@@ -1,0 +1,615 @@
+diff --git a/.dependency-cruiser.cjs b/.dependency-cruiser.cjs
+index 734dabb27..d1ed50e28 100644
+--- a/.dependency-cruiser.cjs
++++ b/.dependency-cruiser.cjs
+@@ -202,10 +202,8 @@ const allowed = {
+     T('scheduling'),
+     T('knowledge'),
+     T('ledger'),
+-    // Import of files (part 40, TIMPS1): understanding tables, and reading customer files.
+-    T('intake'),
++    // Import of files (part 40, TIMPS1): reading customer files; understanding tables is below.
+     T('intake-files'),
+-    T('site'),
+     T('experiments'),
+     T('site'),
+     T('intake'),
+diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
+index 5333590d3..25d5b01ed 100644
+--- a/autobuild/FABLE_OWED.md
++++ b/autobuild/FABLE_OWED.md
+@@ -539,6 +539,15 @@ Planned on Opus at high; the commits are filled in at closing.
+ 
+ | TIMPA | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPA/PLAN_REVIEW.md` |
+ | part 45 | design review | review of the design of a new part before it is built (`autobuild/COORDINATION.md` section 13, Fable point 4): `docs/design/part-45.md`, the 18 specs `autobuild/specs/TWS*`, first of all the repairs listed in the review page, which nobody has reviewed again, `autobuild/tracks/part-45.json`. Done on Opus at high effort by an agent that did not see the work (`docs/design/part-45-review.md`); the Fable review is owed and arranged by chain D's session | branch `claude/part-45-design` |
++| TIMPS1 | TIMPS1S02 | the independent isolation review of the nine tables (migrations 4000 to 4003), done on Opus at high | `git log --oneline --grep '^TIMPS1S02'`: 8fa2cec9d, 100c3010f |
++| TIMPS1 | TIMPS1S04 | the independent permissions review of whose project it is (projects, runs, procedures), done on Opus at high | `git log --oneline --grep '^TIMPS1S04'`: ae248e887, b02a93b00 |
++| TIMPS1 | TIMPS1S05 | the independent isolation review of the file kind of a source and its uploads, done on Opus at high | `git log --oneline --grep '^TIMPS1S05'`: 77fa5f813, 6d4bc2c31 |
++| TIMPS1 | TIMPS1S06d | the independent review of reading a scanned file into staging and showing staging, done on Opus at high | `git log --oneline --grep '^TIMPS1S06d'`: f9a83d1c9, 3268dbc5e |
++| TIMPS1 | TIMPS1S07 | the independent permissions review of the targets of a plan and of saving it, done on Opus at high | `git log --oneline --grep '^TIMPS1S07'`: ac11258ba, e6b2a7131 |
++| TIMPS1 | TIMPS1S09a | the independent review of the mark: who can write it, what it makes quiet, done on Opus at high | `git log --oneline --grep '^TIMPS1S09a'`: a972a268b, bbedf38c5 |
++| TIMPS1 | TIMPS1S09b | the independent review of settling the ledger of a run, done on Opus at high | `git log --oneline --grep '^TIMPS1S09b'`: c85cb389f, 01511729d |
++| TIMPS1 | TIMPS1S10b | the independent isolation review of what a restore does with imports, done on Opus at high | `git log --oneline --grep '^TIMPS1S10b'`: 9e7b09ed9, 07dd6a17a |
++| TIMPS1 | TIMPS1S11 | the independent review of the whole track (isolation, permissions, the mark) and its repairs, done on Opus at high | `git log --oneline --grep '^TIMPS1S11'`: the step's own commits |
+ - TLFC (part 39, the catalogue of businesses): combined independent review of isolation and permissions, steps TLFCS05, 06, 07 and 15 and the import's store (was fable high, ran on opus high, verdict pass: `autobuild/reviews/TLFC-isolation-permissions.md`) — commits: 1d96aa28, d3c9f381, 0199d42b, 90cd0a9e, their review commits c3e49fcc, 52b2f64b, e7fd25e5, 3713892a, and the commit `TLFC: independent review of isolation and permissions`
+ - TLFC repair (part 39): the database role `erp_finder_import`, the removal list and its staff procedures (TLFCS21), and the check of the import's bucket key (TLFCS22) (was fable high, ran on opus high, verdict pass: `autobuild/archive/TLFC/reports/TLFCS21.review.md`, `TLFCS22.review.md`) — commit: `TLFCS21, TLFCS22: the import with little power, a checked index, removals`
+ - TLFC second repair (part 39): TLFCS23, bounds and grants of migration 3902, clause 1.10 of `docs/contracts/tenancy.md`, the seven questions about the import's bucket key (was fable high, ran on opus high, verdict pass: `autobuild/archive/TLFC/reports/TLFCS23.review.md`) — commits: `TLFCS23: built, not yet reviewed` and `TLFCS23: the independent review and its repairs`
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 67a267526..d3819c7d3 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -3,13 +3,13 @@
+     "value": 0,
+     "target": "0 leaks over >= 40 cases",
+     "pass": true,
+-    "detail": "3831 cases, 0 failed; tenant tables covered 130 of 130; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69"
++    "detail": "4006 cases, 0 failed; tenant tables covered 139 of 139; tenant procedures covered 321 of 321; tenant jobs covered 72 of 72"
+   },
+   "K2": {
+     "value": 100,
+     "target": "100% of >= 500 cases",
+     "pass": true,
+-    "detail": "23830 of 23830 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 15529)"
++    "detail": "23981 of 23981 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 15680)"
+   },
+   "K3": {
+     "value": 86.5,
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index cd78a9b43..c93fb6414 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -11340,3 +11340,8 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - TIMPS1S10c: `answered` of `intake.*` lets no error out as it came unless the request path has an answer of its own for it (a contract error, `TENANT_BUSY`, a move or restore, no connection, a wrong database). Before, the error of a failed `files.start` or `plan.save` reached `reportError` with the database's message, detail and parameters, which hold a file's name and cells of the plan. Repaired in the intake alone: every other procedure still reports such an error whole.
+ - TIMPS1S10c: "the database holds nothing of the project" is read as: nothing but ids in the audit log and the outbox, which are append-only, and the rows of `file_objects`, out of use, named `intake_source` and without the project's id.
+ - TIMPS1S10c: the switch `INTAKE_CASES` is gone; every file of `intake-cases/` is always mounted.
++
++## TIMPS1S11 (25 December 2026)
++
++- TIMPS1S11: a type a person may update but neither read nor create is no target of an import. REQUIREMENTS section 6 lets every company decide what a role reaches, and the store answers an update of a record that may not be read as one of an unknown record (permissions.md 4.3), so `targetsFor` offered a type of which every row would have failed. A type the person may create stays a target without the right to read, with the fields they may write. The matrix of part 40 now holds the roles that update without reading.
++- TIMPS1S11: the audit log cuts what an import's rows say of records (`written`, `refused` and `writes` of a run, `links` of a project) for a reader who does not read every record of every type, as it does for other rows that count records without naming their type (T12GS06b). The line stands in `COUNTS_OF_ALL` of `packages/server/src/procedures/audit.ts`, where every module registers its counts; that the row itself (ids, action, person) is in the log for who may read the log is the log's purpose and stays.
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index d464fed23..0089f4693 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -2574,3 +2574,5 @@ fails unless this table has a row for that KPI.
+ | 2026-12-23 | S081 | K6 | navigation p95 65.8 ms; shell 319.89 kB gzip | target met; visited p95 65.8 ms, hovered p95 36.7 ms; browser test e2e/perf/navigation.spec.ts |
+ | 2026-12-23 | S083 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 40 ms, p95 2052 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+ | 2026-12-23 | S081 | K6 | navigation p95 60.8 ms; shell 321.44 kB gzip | target met; visited p95 60.8 ms, hovered p95 41.5 ms; browser test e2e/perf/navigation.spec.ts |
++| 2026-12-25 | TIMPS1S11 | K1 | 0 leaks (4006 cases, 0 failed; tenant tables 139 of 139, procedures 321 of 321, jobs 72 of 72) | target met; `pnpm kpi:k1 --gate` with no time cut, 319.7 s; as a suite it may take 240 s |
++| 2026-12-25 | TIMPS1S11 | K2 | 100% (23981 of 23981 matrix cases) | target met; `pnpm kpi:k2 --gate`, 103 s; with the roles that update a type they may not read |
+diff --git a/packages/permissions/test/matrix/part-40-oracle.ts b/packages/permissions/test/matrix/part-40-oracle.ts
+index c1125303c..8b3e39f30 100644
+--- a/packages/permissions/test/matrix/part-40-oracle.ts
++++ b/packages/permissions/test/matrix/part-40-oracle.ts
+@@ -2,14 +2,13 @@
+ // section 6; autobuild/SPEC.md Q40.107, Q40.112), written from the design and docs/contracts/
+ // permissions.md and not from `targetsFor`:
+ //
+-//   a type is a target when the role may create it or update it, on its own records alone too;
++//   a type is a target when the role may create it, or may read it and update it, on its own records
++//   alone too: to a role that may not read a type every record is as unknown as a missing one
++//   (permissions.md 4.3), so the right to update alone writes nothing;
+ //   its fields are all the role may see: none that is hidden, and of a type it may not read only
+ //   those it may write;
+ //   a field can be filled unless it is hidden, read-only, computed or numbered: then the store drops
+ //   the value it is given (permissions.md 4.1, records.md 6.8).
+-//
+-// A role that may update a type but not read it is not among the cases: every record is as unknown to
+-// it as a missing one (permissions.md 4.3), so no update of the store can be compared.
+ 
+ export const READS = ['every record', 'own records', 'none'] as const;
+ export const UPDATES = ['every record', 'own records', 'none'] as const;
+@@ -31,9 +30,7 @@ export const NUMBERED = 'numbered';
+ 
+ export const targetCases: readonly TargetCase[] = READS.flatMap((read) =>
+   [true, false].flatMap((create) =>
+-    UPDATES.filter((update) => read !== 'none' || update === 'none').flatMap((update) =>
+-      MARKS.map((marks) => ({ read, create, update, marks })),
+-    ),
++    UPDATES.flatMap((update) => MARKS.map((marks) => ({ read, create, update, marks }))),
+   ),
+ );
+ 
+@@ -42,9 +39,12 @@ export interface ExpectedTarget {
+   fields: Record<string, boolean>;
+ }
+ 
++/** Whether the store takes an update of the role: the right to it, on a record the role may read. */
++export const canUpdate = (c: TargetCase): boolean => c.read !== 'none' && c.update !== 'none';
++
+ /** What the role of a case may import into the type with the fields `keys`; null: not a target. */
+ export function expectedTarget(c: TargetCase, keys: readonly string[]): ExpectedTarget | null {
+-  if (!c.create && c.update === 'none') return null;
++  if (!c.create && !canUpdate(c)) return null;
+   const hidden = c.marks === 'a hidden field' || c.marks === 'both' ? [HIDDEN] : [];
+   const readonly = c.marks === 'a read-only field' || c.marks === 'both' ? [READONLY] : [];
+   // A computed field is read-only for everyone (permissions.md 3.10).
+diff --git a/packages/permissions/test/matrix/part-40.test.ts b/packages/permissions/test/matrix/part-40.test.ts
+index bd1ee4edf..33bdb696a 100644
+--- a/packages/permissions/test/matrix/part-40.test.ts
++++ b/packages/permissions/test/matrix/part-40.test.ts
+@@ -37,6 +37,7 @@ import {
+ } from '../contract/support.ts';
+ import {
+   COMPUTED,
++  canUpdate,
+   type ExpectedTarget,
+   expectedTarget,
+   HIDDEN,
+@@ -85,6 +86,14 @@ const PAIRS: [name: string, rules: RoleDef['rules'][string][], expected: string[
+     ],
+     [READONLY],
+   ],
++  [
++    'one may read what the other may only update',
++    [
++      { read: ALLOW, fields: { email: 'readonly', phone: 'readonly' } },
++      { update: ALLOW, fields: { email: 'hidden' } },
++    ],
++    [HIDDEN],
++  ],
+ ];
+ 
+ it('the matrix of part 40 has at least 100 cases', () => {
+@@ -205,9 +214,7 @@ describe.each(STORAGES)('targets of an import on %s storage', (storage) => {
+       const { create, update, policy } = await accepted([ruleOf(c)]);
+       expect(told(policy)).toEqual(expected);
+       expect(create, 'what a create keeps').toEqual(c.create ? writable(expected) : null);
+-      expect(update, 'what an update keeps').toEqual(
+-        c.update === 'none' ? null : writable(expected),
+-      );
++      expect(update, 'what an update keeps').toEqual(canUpdate(c) ? writable(expected) : null);
+     },
+   );
+ 
+diff --git a/packages/server/src/intake/targets.ts b/packages/server/src/intake/targets.ts
+index 5cb785763..5a7fb4b57 100644
+--- a/packages/server/src/intake/targets.ts
++++ b/packages/server/src/intake/targets.ts
+@@ -56,13 +56,17 @@ const isNumbered = ({ autoNumber }: FieldDef): boolean =>
+  * The record types the person may create or update, each with the fields they may see. `writable` is
+  * false for a computed, a numbered and a read-only field.
+  *
++ * - A type the person may update but neither read nor create is none: the store answers every update of
++ *   it as one of an unknown record (permissions.md 4.3), so a plan for it could not write a single row.
+  * - Of a type the person may not read only the fields they may write are given: for such a type the
+  *   policy calls a field its roles hide read-only (permissions.md 2.3, 2.4), so the two look alike.
+  * - `referenceTo` is given only for a type that is a target itself and that the person may read.
+  */
+ export function targetsFor({ schema, policy, config }: TargetAccess): TargetType[] {
+-  const types = schema.types.filter(({ id }) => mayImport(policyOf(policy, id), 'upsert'));
+   const reads = ({ id }: { id: string }) => policyOf(policy, id)?.read.allow === true;
++  const types = schema.types.filter((type) =>
++    mayImport(policyOf(policy, type.id), reads(type) ? 'upsert' : 'create'),
++  );
+   const referable = new Map(types.filter(reads).map(({ id, key }) => [id, key]));
+   const shownTypes = new Map(config.recordTypes.map((type) => [type.id, type]));
+ 
+diff --git a/packages/server/src/procedures/audit.ts b/packages/server/src/procedures/audit.ts
+index f3e2ac79a..6e98dfe6f 100644
+--- a/packages/server/src/procedures/audit.ts
++++ b/packages/server/src/procedures/audit.ts
+@@ -68,15 +68,19 @@ const RELEASE_ACTION = 'inbox.conversation.release';
+  * By object kind, the members that count records of every type: the stages of the records' split
+  * storage (`records-split.ts` of @erp/db), a restore of the workspace (`restore/` of the staff
+  * app), whose totals are per table and per event topic, an exchange with the assistant
+- * (`ai/conversations.ts`), whose tools found records of any type for the member who asked, and the
++ * (`ai/conversations.ts`), whose tools found records of any type for the member who asked, the
+  * upkeep of stored totals (`jobs/totals-sync.ts`, `jobs/totals-check.ts`), whose types the row does
+- * not name; its other members count stored totals.
++ * not name; its other members count stored totals. A load of another system's data
++ * (`intake/settle.ts`, `jobs/intake-sweep.ts`) names no type either: its ledger holds a row, and its
++ * project a link, for each record written; its other members count runs and rows of files.
+  */
+ const COUNTS_OF_ALL: ReadonlyMap<string, readonly string[]> = new Map([
+   ['tenant_storage', ['rows', 'removed', 'index_rows']],
+   ['tenant_restore_run', ['tables', 'outbox', 'totals']],
+   ['ai_conversation', ['groundsCount']],
+   ['totals', ['applied', 'built', 'deleted']],
++  ['intake_run', ['written', 'refused', 'writes']],
++  ['intake_project', ['links']],
+ ]);
+ /**
+  * The object kinds whose `before` and `after` only a reader with the grant `customize` sees: module
+diff --git a/packages/server/test/intake/collect-job.test.ts b/packages/server/test/intake/collect-job.test.ts
+index 834fbce96..a0d9eaaa6 100644
+--- a/packages/server/test/intake/collect-job.test.ts
++++ b/packages/server/test/intake/collect-job.test.ts
+@@ -11,6 +11,7 @@ import { newId } from '@erp/db/id';
+ import { scratchQueue, withConn } from '@erp/db/testing';
+ import { dispatchOnce, type JobContext, jobByName, runJob } from '@erp/jobs';
+ import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import { NotFoundError } from '@erp/records';
+ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
+ import type * as ScanModule from '../../src/adapters/scan.ts';
+@@ -54,6 +55,8 @@ const away = vi.hoisted(() => ({
+   scanFails: 0,
+   pending: false,
+   scans: 0,
++  /** Runs while the scanner looks at a file. */
++  during: null as (() => Promise<unknown>) | null,
+ }));
+ vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
+   const real = await importOriginal<typeof ObjectStoreModule>();
+@@ -81,6 +84,7 @@ vi.mock('../../src/adapters/scan.ts', async (importOriginal) => {
+       away.scanFails--;
+       throw new Error('the scanner is away');
+     }
++    await away.during?.();
+     return away.pending ? { verdict: 'pending' } : real.scanFile(ref, deps);
+   };
+   return { ...real, scanFile };
+@@ -828,6 +832,45 @@ describe('scanSource', () => {
+     });
+     expect(away.scans).toBe(0);
+   });
++
++  it('nor one that is dropped while the scanner looks at it, nor a file of another kind', async () => {
++    const projectId = await project(['a', 'b']);
++    const [dropped, other] = (await files(projectId)).map((file) => ({
++      id: String(file.id),
++      projectId,
++      fileId: String(file.fileId),
++    }));
++    if (!dropped || !other) throw new Error('two files');
++    const setFile = (fileId: string, column: 'status' | 'kind', value: string) =>
++      sql(
++        ws,
++        `update tenant.file_objects set ${column} = $3
++          where tenant_id = $1::uuid and id = $2::uuid`,
++        [fileId, value],
++      );
++    away.during = () => setFile(dropped.fileId, 'status', 'failed');
++    try {
++      await expect(scanSource(contextOf(null), dropped)).rejects.toBeInstanceOf(NotFoundError);
++    } finally {
++      away.during = null;
++    }
++    expect((await statesOf(projectId))[0]).toMatchObject({ source: 'uploaded', file: 'failed' });
++
++    await setFile(other.fileId, 'kind', 'attachment');
++    const { scans } = away;
++    expect(await scanSource(contextOf(null), other)).toEqual({
++      state: 'failed',
++      code: 'file_gone',
++    });
++    expect(away.scans).toBe(scans);
++    // The file of the other kind is not the import's to drop.
++    const [file] = await sql(
++      ws,
++      `select kind, status from tenant.file_objects where tenant_id = $1::uuid and id = $2::uuid`,
++      [other.fileId],
++    );
++    expect(file).toEqual({ kind: 'attachment', status: 'scanning' });
++  });
+ });
+ 
+ // The queue is driven as a worker does it, not by `runJobsUntilIdle`: that one dispatches new
+diff --git a/packages/server/test/intake/plan.test.ts b/packages/server/test/intake/plan.test.ts
+index 270def122..525789ccf 100644
+--- a/packages/server/test/intake/plan.test.ts
++++ b/packages/server/test/intake/plan.test.ts
+@@ -270,7 +270,7 @@ describe('targetsFor', () => {
+   });
+ 
+   it('gives the types the person may create or update, and names no other one', () => {
+-    const types = ['both', 'create', 'update', 'read', 'none'].map((id) =>
++    const types = ['both', 'create', 'update', 'blind', 'read', 'none'].map((id) =>
+       typeOf(id, [
+         { key: 'to_both', type: 'reference', targetTypeId: 'both' },
+         { key: 'to_create', type: 'multiReference', targetTypeId: 'create' },
+@@ -284,6 +284,8 @@ describe('targetsFor', () => {
+         // May not be read: so a field its roles hide is called read-only by the policy.
+         create: { read: no, update: no, readonly: ['f_to_read'] },
+         update: { create: no, update: { allow: true, when: { v: 1, root: {} as never } } },
++        // An update of what may not be read finds no record, whoever holds the right.
++        blind: { read: no, create: no },
+         read: { create: no, update: no },
+       }),
+     );
+@@ -300,7 +302,7 @@ describe('targetsFor', () => {
+     // Nothing at all without a rule, and everything for a policy of all types.
+     expect(targetsFor(access(types, {}))).toEqual([]);
+     const system = { ...access(types, {}), policy: { types: {}, all } };
+-    expect(targetsFor(system)).toHaveLength(5);
++    expect(targetsFor(system)).toHaveLength(6);
+   });
+ });
+ 
+diff --git a/packages/server/test/intake/projects.test.ts b/packages/server/test/intake/projects.test.ts
+index 8eba71b70..2493cf4fb 100644
+--- a/packages/server/test/intake/projects.test.ts
++++ b/packages/server/test/intake/projects.test.ts
+@@ -1,19 +1,21 @@
+ // The projects and runs of the intake (TIMPS1S04; docs/design/part-40-core.md section 4.3): what
+ // each procedure answers and refuses, and what `intake/store.ts` writes. That nobody but its
+ // maker can tell that a project exists is `isolation/intake-cases`; here one short check of it.
+-import { getTenantDb, ValidationError } from '@erp/db';
++import { getTenantDb, registerPreCommitCheck, ValidationError } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+-import { beforeAll, describe, expect, it } from 'vitest';
++import { beforeAll, describe, expect, it, vi } from 'vitest';
+ import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
+ import {
+   activeRunOf,
+   IntakeConflictError,
++  moveRun,
+   ownProject,
+   RUN_JOBS,
+   RUN_STATE_MAX_BYTES,
+   type RunKind,
+   type RunState,
++  runAtWork,
+   saveCursor,
+   saveProgress,
+   startIntakeRun,
+@@ -524,6 +526,35 @@ describe('intake.runs.cancel', () => {
+   });
+ });
+ 
++it('runs.cancel leaves a run that ended since it was read as it is', async () => {
++  const projectId = await make();
++  const runId = await addRun(ws, { projectId, kind: 'collect', state: 'running' });
++  // Runs after the run was read and before the change locks it.
++  const undo = registerPreCommitCheck(async (change) => {
++    if (change.object.id !== runId) return;
++    await sql(
++      ws,
++      `update tenant.intake_runs set state = 'done', finished_at = now()
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      [runId],
++    );
++  });
++  try {
++    const view = ok(await as(me, 'runs.cancel', { projectId, runId }));
++    expect(view).toMatchObject({ state: 'done' });
++  } finally {
++    undo();
++  }
++  const rows = await sql(
++    ws,
++    `select state, cancel_requested from tenant.intake_runs
++      where tenant_id = $1::uuid and id = $2::uuid`,
++    [runId],
++  );
++  expect(rows).toEqual([{ state: 'done', cancel_requested: false }]);
++  expect((await logOf(ws, runId)).filter((l) => l.name.startsWith('job.'))).toEqual([]);
++});
++
+ describe('a preview and a workspace without the module', () => {
+   it('every change is FORBIDDEN from a preview, before the project is looked at', async () => {
+     const admin = ws.members.admin.session;
+@@ -670,6 +701,61 @@ describe('intake/store.ts inside a transaction', () => {
+     });
+   });
+ 
++  it('a run that ends while its person cancels it waits for the cancel, and ends as cancelled', async () => {
++    const run = { projectId: await make(), runId: '' };
++    run.runId = await addRun(ws, { projectId: run.projectId, kind: 'collect', state: 'running' });
++    let ending: Promise<{ state: RunState }> | undefined;
++    await inChange(ws, async (tx) => {
++      await tx.query(
++        `update tenant.intake_runs set cancel_requested = true
++          where tenant_id = $1::uuid and id = $2::uuid`,
++        [tx.tenantId, run.runId],
++      );
++      const [me] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
++      ending = inChange(ws, (other) => moveRun(other, run, { state: 'done' }));
++      await vi.waitFor(
++        async () => {
++          const waiting = await sql(
++            ws,
++            `select 1 from pg_stat_activity
++              where $1::uuid is not null and $2::int = any(pg_blocking_pids(pid))`,
++            [me?.pid],
++          );
++          expect(waiting).toHaveLength(1);
++        },
++        { timeout: 10_000, interval: 10 },
++      );
++    });
++    expect((await ending)?.state).toBe('cancelled');
++  });
++
++  it('a run is at work only while it is queued or running, and only as its own kind', async () => {
++    const db = getTenantDb(ws.tenantId);
++    for (const state of ['queued', 'running', 'paused', 'done', 'failed', 'cancelled'] as const) {
++      const runId = await addRun(ws, { projectId: await make(), kind: 'collect', state });
++      const found = (await runAtWork(db, runId, 'collect'))?.run.id ?? null;
++      expect(found, state).toBe(['queued', 'running'].includes(state) ? runId : null);
++      expect(await runAtWork(db, runId, 'propose'), state).toBeNull();
++    }
++  });
++
++  it('progress and cursor are of a run of the project that is named, else nothing is written', async () => {
++    const runId = await addRun(ws, { projectId: await make(), kind: 'collect', state: 'running' });
++    const other = { projectId: await make(), runId };
++    for (const save of [
++      () => inChange(ws, (tx) => saveProgress(tx, { ...other, progress: { n: 1 } })),
++      () => inChange(ws, (tx) => saveCursor(tx, { ...other, cursor: { n: 1 } })),
++    ]) {
++      expect(await caught(save())).toMatchObject({ reason: 'run_ended' });
++    }
++    const rows = await sql(
++      ws,
++      'select progress, cursor from tenant.intake_runs where tenant_id = $1::uuid and id = $2::uuid',
++      [runId],
++    );
++    expect(rows).toEqual([{ progress: {}, cursor: {} }]);
++  });
++
+   it('progress and cursor are saved at 1,048,576 bytes and refused one over, as the database measures', async () => {
+     const projectId = await make();
+     const runId = await addRun(ws, { projectId, kind: 'collect', state: 'running' });
+diff --git a/packages/server/test/intake/settle.test.ts b/packages/server/test/intake/settle.test.ts
+index 88bb93902..8db029a6b 100644
+--- a/packages/server/test/intake/settle.test.ts
++++ b/packages/server/test/intake/settle.test.ts
+@@ -692,6 +692,16 @@ describe('the version of a link', () => {
+   });
+ });
+ 
++it('a row that has its result is not called skipped for a second id that wrote nothing', async () => {
++  const runId = await newRun();
++  await stage(['i:1']);
++  const made = await hand(runId, 'i:1', { row_no: 1 });
++  await create(made);
++  await hand(runId, 'i:1', { row_no: 1 });
++  expect(await settle(runId)).toEqual({ done: true, written: 1, refused: 1 });
++  expect(await stagedRows()).toEqual([['i:1', 'created', null]]);
++});
++
+ describe('in slices, twice and at once', () => {
+   /** `n` rows of a run, all but every tenth written, straight into ledger and history. */
+   async function many(runId: string, n: number): Promise<void> {
+diff --git a/packages/server/test/intake/sweep.test.ts b/packages/server/test/intake/sweep.test.ts
+index 16858b6ec..1527656e7 100644
+--- a/packages/server/test/intake/sweep.test.ts
++++ b/packages/server/test/intake/sweep.test.ts
+@@ -3,7 +3,7 @@
+ // after. The rows are of now and the clock of the job is moved forward. Every sweep of these tests is
+ // followed by a second one at the same time, which must write nothing (`sweep`). That nothing of
+ // another workspace changes is `isolation-jobs/intake.ts`.
+-import { getTenantDb, type JsonObject, type TenantDb } from '@erp/db';
++import { getTenantDb, type JsonObject, registerPreCommitCheck, type TenantDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import { type JobResult, registeredSchedules } from '@erp/jobs';
+@@ -576,6 +576,21 @@ describe('uploads and files', () => {
+     },
+   );
+ 
++  it('files of another kind are nothing to the sweep, without a source or dropped', async () => {
++    const files = [await upload(await project()), await upload(await project())];
++    await sql(ws, 'delete from tenant.intake_sources where tenant_id = $1::uuid');
++    await sql(
++      ws,
++      `update tenant.file_objects set kind = 'attachment',
++              status = case when id = $2::uuid then 'failed' else status end
++        where tenant_id = $1::uuid`,
++      [files[1]],
++    );
++    await idle(1.1 * HOURS);
++    expect(await fileOf(files[0] as string)).toEqual(KEPT);
++    expect(await fileOf(files[1] as string)).toEqual(['failed', false, true]);
++  });
++
+   it('`files.sweep` leaves source files alone', async () => {
+     const projectId = await project();
+     const files = [await upload(projectId), await upload(projectId, 'uploading')];
+@@ -828,6 +843,27 @@ describe('the job', () => {
+     });
+   });
+ 
++  it('staging without a project stays when its project is back before the sweep comes to it', async () => {
++    const [lost, projectId] = [newId(), await project()];
++    await stage(lost);
++    // As a restore ends between the read that finds the rows and the change that deletes them.
++    const undo = registerPreCommitCheck(async (change) => {
++      if (change.action !== 'intake.project.clear_orphans' || change.object.id !== lost) return;
++      await set('projects', projectId, 'id = $3::uuid', [lost]);
++    });
++    try {
++      await once(0);
++    } finally {
++      undo();
++    }
++    const rows = await sql(
++      ws,
++      'select 1 from tenant.intake_rows where tenant_id = $1::uuid and project_id = $2::uuid',
++      [lost],
++    );
++    expect(rows).toHaveLength(2);
++  });
++
+   it('its audit entries hold numbers only', async () => {
+     const projectId = await project();
+     await upload(projectId);
+diff --git a/packages/server/test/intake/uploads.test.ts b/packages/server/test/intake/uploads.test.ts
+index 8bd115cb6..cca5d7aab 100644
+--- a/packages/server/test/intake/uploads.test.ts
++++ b/packages/server/test/intake/uploads.test.ts
+@@ -7,12 +7,14 @@ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
++import { projectOwner } from '../../src/intake/store.ts';
+ import {
+   addSource,
+   dropSourceFile,
+   MAX_SOURCES,
+   removeSourceBytes,
+   SOURCE_TYPES,
++  startSource,
+ } from '../../src/intake/uploads.ts';
+ import { type QuotaUsageCache, quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
+ import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
+@@ -581,6 +583,25 @@ describe('the quota storage.bytes', () => {
+   });
+ });
+ 
++it('a project its person closes while a file is announced takes no file', async () => {
++  const projectId = await project(enforced);
++  const db = getTenantDb(enforced.tenantId);
++  let closed = 0;
++  // The quota is asked after the first look at the project and before its row is locked.
++  const read = async () => {
++    ok(await as(enforced, 'projects.update', { projectId, state: 'closed' }));
++    closed += 1;
++    return [];
++  };
++  const owner = await projectOwner(db, projectId);
++  const quota = { limits: enforced.limits, cache: quotaUsageCache({ read }) };
++  await expect(startSource(db, ACTOR, owner, announce(projectId), quota)).rejects.toMatchObject({
++    reason: 'project_closed',
++  });
++  expect(closed).toBe(1);
++  expect((await counts(projectId, enforced))?.sources).toBe(0);
++});
++
+ describe('addSource', () => {
+   const add = (projectId: string, more: object = {}, actor: typeof ACTOR | object = ACTOR) =>
+     addSource(
+diff --git a/packages/server/test/procedures/audit.test.ts b/packages/server/test/procedures/audit.test.ts
+index 24a22c174..5eacd81c0 100644
+--- a/packages/server/test/procedures/audit.test.ts
++++ b/packages/server/test/procedures/audit.test.ts
+@@ -1146,6 +1146,36 @@ describe('audit.list: counts of records', () => {
+     }
+   });
+ 
++  it('the records an import of another system wrote, for who reads all of every type', async () => {
++    const [projectId, runId] = [newId(), newId()];
++    // As `settleRun` of `intake/settle.ts` and `jobs/intake-sweep.ts` write them.
++    const seeds = [
++      ['intake.run.settle', 'intake_run', runId, { projectId, runId }, { written: 9, refused: 2 }],
++      ['intake.run.clear_ledger', 'intake_run', runId, {}, { writes: 9 }],
++      [
++        'intake.project.delete',
++        'intake_project',
++        projectId,
++        { runs: 3, projects: 1 },
++        { links: 9 },
++      ],
++    ] as const;
++    await seedRows(
++      seeds.map(([action, kind, object, rest, counted]) => ({
++        table: 'tenant.audit_log_v2' as const,
++        action,
++        kind,
++        object,
++        detail: { ...rest, ...counted },
++      })),
++    );
++    for (const [action, , , rest, counted] of seeds) {
++      const detailOf = async (member: Member) => (await walk({ action }, 10, member))[0]?.detail;
++      expect(await detailOf(ws.members.admin), action).toEqual({ ...rest, ...counted });
++      expect(await detailOf(auditor), action).toEqual(rest);
++    }
++  });
++
+   it('the rows of API keys count calls and no records: whole for who manages the keys', async () => {
+     // T09A: as `api-keys/store.ts` and the job `api_keys.audit` write them. No member of theirs
+     // names a record type or counts records, so there is no type to name, and `apiKeys.list` and
