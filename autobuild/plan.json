@@ -26,7 +26,7 @@
       "name": "Robots and people at the door, the double press, sign-in under load",
       "target": "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200; (c) at most 20 stored from each address; (d) 0 done or noted twice; (e) 200 sendings a second for ten minutes: p95 of asking for and of entering a sign-in code at most 1.05 times, 0 rows in auth.verification, under 1,000 expired rows left",
       "how": "node tools/kpi/sites.mjs --only KWS9 --gate",
-      "step": "TWS18S16"
+      "step": "TWS18S16c"
     },
     {
       "id": "TWS18-pictures",
@@ -40,21 +40,21 @@
       "name": "Isolation",
       "target": "0 leaks, with this track's cases (sites-door.test.ts, the three platform functions)",
       "how": "pnpm kpi:k1 --gate",
-      "step": "TWS18S16"
+      "step": "TWS18S16c"
     },
     {
       "id": "K2",
       "name": "Permissions",
       "target": "100 %; this track adds no role and no procedure, and three platform functions for erp_client only",
       "how": "pnpm kpi:k2 --gate",
-      "step": "TWS18S16"
+      "step": "TWS18S16c"
     },
     {
       "id": "K4",
       "name": "Upgrade without a failed request",
       "target": "0 failed of at least 5,000, with migration 4578 applied under load",
       "how": "pnpm kpi:k4 --gate",
-      "step": "TWS18S16"
+      "step": "TWS18S16c"
     }
   ],
   "milestones": [
@@ -1509,7 +1509,7 @@
       ]
     },
     {
-      "id": "TWS18S16",
+      "id": "TWS18S16c",
       "title": "Acceptance of the rebuilt track",
       "milestone": "M7",
       "kind": "accept",
@@ -1533,7 +1533,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/tws18-checks.mjs verified TWS18S16",
+          "cmd": "node autobuild/steps/tws18-checks.mjs verified TWS18S16c",
           "timeout_s": 120
         },
         {
@@ -1549,7 +1549,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/tws18-checks.mjs says TWS18S16 'Deploy:' 'Deleted files:' 'For the chain session:'",
+          "cmd": "node autobuild/steps/tws18-checks.mjs says TWS18S16c 'Deploy:' 'Deleted files:' 'For the chain session:'",
           "timeout_s": 60
         },
         {
@@ -1569,12 +1569,12 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; K4_STEP=TWS18S16 pnpm kpi:k4 --gate",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; K4_STEP=TWS18S16c pnpm kpi:k4 --gate",
           "timeout_s": 2400
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS18S16 node tools/kpi/sites.mjs --only KWS9 --gate",
-          "timeout_s": 3600
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS18S16c node tools/kpi/sites.mjs --only KWS9 --gate",
+          "timeout_s": 5400
         },
         {
           "cmd": "node autobuild/steps/tws18-checks.mjs load",

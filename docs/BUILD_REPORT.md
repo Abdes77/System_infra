@@ -4586,7 +4586,7 @@ Deploy: migrations 4578 and 4579 before the release, no variable needed to start
 | TWS18S14 | Independent review of the rebuilt door (Fable; no MUST; 2 SHOULD, 2 NOTE) | done | not run, report only |
 | TWS18S14b | Repairs (3 findings repaired, one of them in the documents; 1 noted) | done | exit 0, 1404 s |
 | TWS18S15 | Documents | this section | not run, documents only |
-| TWS18S16 | Acceptance | after this section | in its report |
+| TWS18S16c | Acceptance | after this section | in its report |
 
 | KPI | Target | Reading | Verdict |
 | --- | --- | --- | --- |
@@ -4597,9 +4597,9 @@ Deploy: migrations 4578 and 4579 before the release, no variable needed to start
 | KWS9 (d): one ticket twice, a double press, at the two sample endpoints | 0 done or noted twice | 0 of 5,000 | target met |
 | KWS9 (e): p95 of sign-in under 200 sendings a second, over without | code asked for and code entered at most 1.05, each interval at most 0.03 to either side; 0 rows in `auth.verification`; under 1,000 expired rows after two minutes | asked for 1.019 (1.004 to 1.037), entered 1.034 (1.017 to 1.054); quiet ratio 1.027 (without load, the second half of the turns over the first); over turns with nothing sent at all 1.032 and 1.038; 203.3 sendings a second for 600 s, 0 rows, 0 left; one machine, 4 cores | target met; the door does cost the sign-in 2 to 3 hundredths, and a true value a little over 1.05 is not shut out |
 | Hostile pictures: 500 files | 0 exceptions, none over 10 s or 512 MB | 0 exceptions, slowest 9,517 ms, most memory added 450 MB | target met |
-| K1 | pass | see autobuild/kpi.json, measured by TWS18S16 | - |
-| K2 | pass | see autobuild/kpi.json, measured by TWS18S16 | - |
-| K4 | pass | see autobuild/kpi.json, measured by TWS18S16 | - |
+| K1 | pass | see autobuild/kpi.json, measured by TWS18S16c | - |
+| K2 | pass | see autobuild/kpi.json, measured by TWS18S16c | - |
+| K4 | pass | see autobuild/kpi.json, measured by TWS18S16c | - |
 
 The KWS9 readings are those of TWS18S13c's counted run, taken before TWS18S13b moved the script and TWS18S14b changed
 the counters; a later run replaces them in `autobuild/kpi.json`. Earlier runs of (e) read otherwise: one of the first

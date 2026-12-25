@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T04:03:44Z",
   "runner": "01LiNex3BzcP5vB2KJ1Livz8",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS18S16c",
+    "phase": "build",
+    "attempt": 1,
+    "base": "53b6ebcb6b555ca8795b5444d5889fa5d5031582",
+    "issued": true,
+    "issued_at": "2026-12-25T06:00:26Z"
+  },
   "steps": {
     "TWS18S01": {
       "status": "done",
@@ -171,7 +178,7 @@
     },
     "TWS18S16": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWS18S11b": {
       "status": "done",
@@ -195,6 +202,10 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TWS18S16c": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
