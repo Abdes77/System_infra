@@ -102,7 +102,7 @@ const ALLOWED = [
   /^packages\/db\/src\/(tenant-tables|platform-api|contract|ads-lists|index)\.ts$/, /^packages\/db\/src\/schema\/(tenant|platform)\.ts$/,
   /^packages\/db\/test\//, /^packages\/permissions\/test\/matrix\//, /^packages\/i18n\/locales\/(en|ar-XB)\.json$/,
   // TADSS02c and TADSS02d, each held to its own files by `only`. No other step touches the kernel (plan.json protects it).
-  /^packages\/ads\/(src\/(capabilities|plan-rules|guard|index)|test\/(capabilities|plan-rules|spend-effect|exports)\.test)\.ts$/,
+  /^packages\/ads\/(src\/(capabilities|plan-rules|guard|index)|test\/(capabilities|plan-rules|spend-effect|exports|hostile)\.test)\.ts$/,
   /^tools\/(ads|kpi|seed|accept)\//, /^tools\/test\//, /^vitest\.config\.ts$/, /^package\.json$/,
   /^tools\/contract-(frozen|pending)\.json$/, /^THIRD_PARTY\.md$/,
   /^docs\/(ARCHITECTURE|HOWTO|RUNBOOK|THREAT_MODEL|DECISIONS|BUILD_REPORT|HUMAN_TODO|KPI_LOG)\.md$/, /^docs\/acceptance\/suites\.json$/,
