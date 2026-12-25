@@ -72,6 +72,7 @@ A lost answer is cleared up by reading back, never by hoping, and what is found 
 
 ## Done when
 
+- **a pause whose answer was lost** (contract section 15): sent again at once and then every minute, with no read before it; the platform had taken the first: the read after it shows paused, applied, one pause in the journal; never read: never done, counted, `pause_failed` after the third try; no longer wanted (a person started it with consent, the stop ended): no repeat leaves. A start, a create, a budget, an end day and a cap with a lost answer: nothing leaves before the read. Planted faults, one each way: the look put before the pause; the look left out before a start
 - **a rule of places cannot hide a start**: a start whose answer is lost, then the places can no longer be vouched for (the wrapper refuses, its `build` throws): the read-back finds it active and records it; found not started: the change goes back to the claim and the refusal ends
   it there; no `build` of a step in doubt is called and no changing request leaves under a read-back, at all five platforms (counted by the observer of `core/send.ts`); LinkedIn's pause read with `readState`; and: two caps of one day, the first answer lost, the second sent: each row ends with what the platform holds
 - `start` lost at LinkedIn with the group active: not `applied` before the campaign itself is; a step whose key or input depends on

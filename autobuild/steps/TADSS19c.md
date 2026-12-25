@@ -66,6 +66,7 @@ and a pause that fails is tried until it works.
 - A pause is confirmed with the step's own `readBack` when it has one (LinkedIn asks `readState`, because a wrong currency makes its wire refuse `getObject`), else with `getObject`.
 - The seal and the stop hold for a cap too: `watchSpend` and the guard are asked again when it goes on.
 - The job names its `account` (contract section 8, order 684) as soon as chain F's form is in this checkout; until then the report says the value.
+- **The pause job repeats a lost pause without a look** (Q41.1154, 25 December 2026) and stops repeating when the pause is no longer wanted; `confirmed` comes from a read alone.
 
 ## Done when
 
