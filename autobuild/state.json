@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:36:50Z",
   "runner": "016RdqYkaZxWvJuVajQ6qRau",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS10SS05",
+    "phase": "review",
+    "attempt": 1,
+    "base": "2acb8c43659d9edcacad14556249ead06acebfa8",
+    "issued": false,
+    "issued_at": "2026-12-25T01:17:26Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS10SS01": {
       "status": "done",
@@ -40,7 +49,7 @@
     },
     "TS10SS05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS10SS06": {
       "status": "todo",
@@ -67,6 +76,5 @@
   ],
   "watchdog": "trig_01TTfnUhVkR1qaUjYjAL1sCx",
   "runner_started_at": "2026-12-22T21:36:53Z",
-  "taken_over_at": "2026-12-24T23:14:45Z",
-  "reason": "brief of TS10SS05 gets the points of the seam reading"
+  "taken_over_at": "2026-12-24T23:14:45Z"
 }

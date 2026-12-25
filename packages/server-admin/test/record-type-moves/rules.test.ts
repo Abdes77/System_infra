@@ -34,6 +34,8 @@ const row = (patch: Partial<MoveRow> = {}): MoveRow => ({
   cleaned_at: null,
   requested_at: '2026-12-01T00:00:00Z',
   confirmed_at: null,
+  cancel_requested_at: new Date('2026-12-01T03:00:00.000Z'),
+  retry_requested_at: null,
   updated_at: new Date('2026-12-02T02:00:00.000Z'),
   ...patch,
 });
@@ -129,6 +131,8 @@ describe('recordTypeMoves rules', () => {
       cleanedAt: null,
       requestedAt: '2026-12-01T00:00:00.000Z',
       confirmedAt: null,
+      cancelRequestedAt: '2026-12-01T03:00:00.000Z',
+      retryRequestedAt: null,
       updatedAt: '2026-12-02T02:00:00.000Z',
     });
   });

@@ -135,12 +135,26 @@ describe('the requests', () => {
     cancel: ['requested', 'flagged', 'planned', 'created', 'copying', 'ready', 'failed'],
     retry: ['failed'],
   };
-  /** The columns a request writes, besides `updated_at` and, for `prepare`, `state`. */
+  /** The columns a request writes, besides `updated_at`, `CLEARED` and, for `prepare`, `state`. */
   const COLUMN: Record<MoveRequest, string> = {
     prepare: 'requested',
     confirm: 'confirmed',
     cancel: 'cancel_requested',
     retry: 'retry_requested',
+  };
+  /** The older requests a new one sets to null, time and staff id. */
+  const CLEARED: Record<MoveRequest, string[]> = {
+    prepare: [
+      'confirmed_at',
+      'confirmed_by',
+      'cancel_requested_at',
+      'cancel_requested_by',
+      'retry_requested_at',
+      'retry_requested_by',
+    ],
+    confirm: [],
+    cancel: [],
+    retry: ['confirmed_at', 'confirmed_by'],
   };
 
   it('store: every state against every request', async () => {
@@ -168,8 +182,17 @@ describe('the requests', () => {
         expect(await later(key, [at, 'updated_at'], since), name).toBe(true);
         if (before) {
           expect(changed(before, after as Row), name).toEqual(
-            [at, by, 'updated_at', ...(request === 'prepare' ? ['state'] : [])].sort(),
+            [
+              at,
+              by,
+              'updated_at',
+              ...CLEARED[request],
+              ...(request === 'prepare' ? ['state'] : []),
+            ].sort(),
           );
+          for (const column of CLEARED[request]) {
+            expect((after as Row)[column], `${name}, ${column}`).toBeNull();
+          }
         } else {
           // A new row holds the request and the table's defaults.
           const filled = Object.entries(after as Row).filter(([, value]) => value !== null);
@@ -194,6 +217,129 @@ describe('the requests', () => {
         expect(answer, name).toMatchObject({ tenantName: moves.tenants.get(key.tenantId) });
       }),
     );
+  });
+
+  it('an old click never acts on a new round', async () => {
+    const api = platformApi('client', moves.scratch.env);
+    /** What the tenant's job reads of the type. */
+    const readByJob = async (key: MoveKey) =>
+      (await api.record_type_moves_for(key.tenantId)).items.find((i) => i.typeId === key.typeId);
+    const none = { confirmedAt: null, cancelRequestedAt: null, retryRequestedAt: null };
+    for (const state of ['cancelled', 'reverted'] as const) {
+      // The row holds a confirmation, a cancel and a retry of the round before.
+      const key = await moveIn(state);
+      expect(await readByJob(key), state).not.toMatchObject(none);
+      expect(await ask('prepare', key), state).toMatchObject({ state: 'requested', ...none });
+      expect(await readByJob(key), state).toMatchObject(none);
+      // The new round reaches `ready`: nothing stands as confirmed.
+      await api.record_type_move_report(key.tenantId, [{ typeId: key.typeId, state: 'ready' }]);
+      expect(await readByJob(key), state).toMatchObject(none);
+      expect(await moves.rowOf(key), state).toMatchObject({ state: 'ready', confirmed_by: null });
+    }
+    // A retry leads to a new `ready`, so the confirmation before it goes; a cancel stays.
+    const failed = await moveIn('failed');
+    const before = (await moves.rowOf(failed)) as Row;
+    const kept = {
+      requested_at: before.requested_at,
+      cancel_requested_at: before.cancel_requested_at,
+      cancel_requested_by: BY,
+    };
+    expect(await ask('retry', failed)).toMatchObject({ confirmedAt: null });
+    expect(await moves.rowOf(failed)).toMatchObject({
+      ...kept,
+      confirmed_at: null,
+      confirmed_by: null,
+    });
+    // `confirm` clears nothing, a waiting cancel least of all.
+    const ready = await moveIn('ready');
+    await ask('confirm', ready);
+    expect(await moves.rowOf(ready)).toMatchObject({ ...kept, retry_requested_by: BY });
+  });
+
+  it(
+    'a tenant that is not active is refused',
+    async () => {
+      const closing = moves.tenantIds[19] as string;
+      const setStatus = `update platform.tenants set status = $2 where id = $1::uuid`;
+      const allowed = [
+        ['prepare', 'cancelled'],
+        ['prepare', 'reverted'],
+        ['confirm', 'ready'],
+        ['cancel', 'copying'],
+        ['retry', 'failed'],
+      ] as const;
+      const plantAll = async () => {
+        const keys = allowed.map(([request, state]) => {
+          return { request, state, tenantId: closing, typeId: newId(), updatedAt: OLD };
+        });
+        await moves.plant(keys);
+        return keys;
+      };
+      const closed = await plantAll();
+      const fresh = { tenantId: closing, typeId: newId() };
+      await moves.sql(setStatus, [closing, 'closed']);
+      try {
+        for (const key of closed) {
+          const before = await moves.rowOf(key);
+          await expect(ask(key.request, key), key.state).rejects.toBeInstanceOf(UnknownTenantError);
+          expect(await moves.rowOf(key), key.state).toEqual(before);
+        }
+        await expect(ask('prepare', fresh)).rejects.toBeInstanceOf(UnknownTenantError);
+        expect(await moves.rowOf(fresh)).toBeUndefined();
+        // Also in a state that refuses the request: the tenant is the reason that is told.
+        await expect(ask('confirm', closed[0] as MoveKey)).rejects.toBeInstanceOf(
+          UnknownTenantError,
+        );
+      } finally {
+        await moves.sql(setStatus, [closing, 'active']);
+      }
+
+      // The tenant is being closed while the request is made: the request waits for the outcome.
+      for (const how of ['commit', 'rollback'] as const) {
+        for (const key of [...(await plantAll()), { ...fresh, request: 'prepare' as const }]) {
+          const name = `${key.request}, ${how} of the closing`;
+          const before = await moves.rowOf(key);
+          await moves.holding(
+            'admin',
+            (conn) => conn.query(setStatus, [closing, 'closed']),
+            async (held) => {
+              const waiter = await moves.waiting((conn) =>
+                requestMove(key.request, key, STAFF, conn),
+              );
+              await held.end(how);
+              const answer = await waiter.settled;
+              if (how === 'commit') expect(answer, name).toBeInstanceOf(UnknownTenantError);
+              else expect(answer, name).toMatchObject({ typeId: key.typeId });
+            },
+          );
+          if (how === 'commit') {
+            expect(await moves.rowOf(key), name).toEqual(before);
+            await moves.sql(setStatus, [closing, 'active']);
+          }
+        }
+      }
+    },
+    LOCK_TEST_MS,
+  );
+
+  it('a waiting cancel and a waiting retry are shown', async () => {
+    const api = platformApi('client', moves.scratch.env);
+    const key = { tenantId: tenant, typeId: newId() };
+    const shown = async () =>
+      (await listMoves({ tenantId: tenant, cursor: null, limit: 50 }, moves.scratch.admin)).items;
+    const time = expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+    await ask('prepare', key);
+    expect(await shown()).toMatchObject([{ cancelRequestedAt: null, retryRequestedAt: null }]);
+    await api.record_type_move_report(tenant, [{ typeId: key.typeId, state: 'failed' }]);
+    const retried = await ask('retry', key);
+    expect(retried).toMatchObject({ cancelRequestedAt: null, retryRequestedAt: time });
+    const cancelled = await ask('cancel', key);
+    expect(cancelled).toMatchObject({
+      state: 'failed',
+      cancelRequestedAt: time,
+      retryRequestedAt: retried.retryRequestedAt,
+    });
+    expect(await shown()).toEqual([cancelled]);
   });
 
   it('prepare for an unknown tenant', async () => {
@@ -328,10 +474,11 @@ describe('the requests', () => {
     const requested = (row: Row) =>
       Object.fromEntries(Object.entries(row).filter(([c]) => isRequest(c)));
     const steps = [
-      ['cancel', 'copying'],
+      // In the order of one round: `prepare` and `retry` clear older requests.
       ['prepare', 'cancelled'],
-      ['confirm', 'ready'],
       ['retry', 'failed'],
+      ['cancel', 'copying'],
+      ['confirm', 'ready'],
     ] as const;
     for (const [i, [request, state]] of steps.entries()) {
       const before = await moves.rowOf(key);
@@ -512,5 +659,27 @@ describe('the settings', () => {
         updatedBy: BY,
       });
     }
+  });
+
+  it('the settings written last have the last time', async () => {
+    const input = { autoSwitch: false, quietFrom: 2, quietTo: 5, maxTablesPerDatabase: 200 };
+    await moves.holding(
+      'admin',
+      // Its transaction begins before the other change and writes after it.
+      (conn) => conn.query('select 1'),
+      async (held) => {
+        const row = 'platform.record_type_move_settings';
+        await writeMoveSettings(input, BY, moves.scratch.admin);
+        const [first] = await moves.sql(`select updated_at::text as at from ${row}`);
+        const last = await writeMoveSettings(input, STAFF, held.conn);
+        await held.end('commit');
+        expect(
+          await moves.sql(`select updated_at > $1::text::timestamptz as later from ${row}`, [
+            first?.at,
+          ]),
+        ).toEqual([{ later: true }]);
+        expect(await readMoveSettings(moves.scratch.admin)).toEqual(last);
+      },
+    );
   });
 });

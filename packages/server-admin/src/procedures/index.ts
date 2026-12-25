@@ -85,6 +85,15 @@ import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from '
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
 import {
+  recordTypeMovesCancel,
+  recordTypeMovesConfirm,
+  recordTypeMovesList,
+  recordTypeMovesPrepare,
+  recordTypeMovesRetry,
+  recordTypeMovesSettings,
+  recordTypeMovesSettingsSet,
+} from './record-type-moves.ts';
+import {
   rolloutsCancel,
   rolloutsCreate,
   rolloutsGet,
@@ -220,6 +229,15 @@ export const implemented: Tree = {
   usage: { daily: usageDaily },
   limits: { report: limitsReport },
   recordStorage: { tenant: recordStorageTenant },
+  recordTypeMoves: {
+    list: recordTypeMovesList,
+    settings: recordTypeMovesSettings,
+    settingsSet: recordTypeMovesSettingsSet,
+    prepare: recordTypeMovesPrepare,
+    confirm: recordTypeMovesConfirm,
+    cancel: recordTypeMovesCancel,
+    retry: recordTypeMovesRetry,
+  },
   totalsRollups: {
     tenant: totalsRollupsTenant,
     create: totalsRollupsCreate,

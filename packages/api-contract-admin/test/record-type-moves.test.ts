@@ -1,4 +1,4 @@
-// The staff contract of `recordTypeMoves` (docs/design/part-33.md 4.2), not yet in `adminContract`.
+// The staff contract of `recordTypeMoves` (docs/design/part-33.md 4.2).
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
@@ -111,6 +111,8 @@ describe('staff contract of recordTypeMoves', () => {
       cleanedAt: null,
       requestedAt: null,
       confirmedAt: null,
+      cancelRequestedAt: null,
+      retryRequestedAt: null,
       updatedAt: '2026-12-22T00:00:00.000Z',
     };
     expect(recordTypeMoveItemSchema.parse(item)).toEqual(item);

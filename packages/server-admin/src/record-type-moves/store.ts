@@ -31,18 +31,19 @@ export class MoveStateError extends Error {
   }
 }
 
-/** `prepare` names a tenant that does not exist. */
+/** The request names a tenant that does not exist or is not active. */
 export class UnknownTenantError extends Error {
   override name = 'UnknownTenantError';
   constructor() {
-    super('unknown tenant');
+    super('unknown or closed tenant');
   }
 }
 
 /** The columns of a `MoveRow` but the tenant's name, of the row `m`. */
 const COLUMNS = `m.tenant_id::text as tenant_id, m.type_id::text as type_id, m.type_key, m.state,
   m.live_count, m.counted_at, m.copied, m.total, m.ddl_pending, m.last_error, m.window_ms,
-  m.moved_at, m.cleaned_at, m.requested_at, m.confirmed_at, m.updated_at`;
+  m.moved_at, m.cleaned_at, m.requested_at, m.confirmed_at, m.cancel_requested_at,
+  m.retry_requested_at, m.updated_at`;
 
 // ---- the list ----
 
@@ -132,7 +133,10 @@ export const readMoveSettings = async (
     ),
   );
 
-/** Writes the settings; the table refuses a value outside its bounds. */
+/**
+ * Writes the settings; the table refuses a value outside its bounds. `clock_timestamp()`: of two
+ * writes, the one that is stored last has the later time, whenever its transaction began.
+ */
 export const writeMoveSettings = async (
   input: RecordTypeMoveSettingsInput,
   staffId: string,
@@ -142,7 +146,8 @@ export const writeMoveSettings = async (
     await conn.query<MoveSettingsRow & Row>(
       `update platform.record_type_move_settings
           set auto_switch = $1::boolean, quiet_from = $2::smallint, quiet_to = $3::smallint,
-              max_tables_per_database = $4::int, updated_at = now(), updated_by = $5::uuid
+              max_tables_per_database = $4::int, updated_at = clock_timestamp(),
+              updated_by = $5::uuid
         where id = 1
         returning ${SETTINGS_COLUMNS}`,
       [input.autoSwitch, input.quietFrom, input.quietTo, input.maxTablesPerDatabase, staffId],
@@ -160,36 +165,56 @@ const RETURNING = `returning ${COLUMNS},
 // and `excluded.*` (worked out before the wait) would make a request that waited for a report look
 // older than the state it answers, and the job acts only on a newer one.
 
-const PREPARE = `insert into platform.record_type_moves as m
+/**
+ * The tenant of every request, inside the write: only an active one, because no job runs for a
+ * closed tenant and the request would act when the tenant is opened again. The lock makes a request
+ * and the closing of the tenant follow one another: a running closing is waited for and seen.
+ */
+const ACTIVE_TENANT = `with tenant as (
+    select t.id from platform.tenants t where t.id = $1::uuid and t.status = 'active' for share)`;
+
+/** The assignments that take back older requests: one of an earlier round must never act again. */
+const clear = (...requests: string[]): string =>
+  requests.map((request) => `${request}_at = null, ${request}_by = null`).join(', ');
+
+const PREPARE = `${ACTIVE_TENANT}
+  insert into platform.record_type_moves as m
     (tenant_id, type_id, state, requested_at, requested_by, updated_at)
-  values ($1::uuid, $2::uuid, 'requested', clock_timestamp(), $3::uuid, clock_timestamp())
+  select tenant.id, $2::uuid, 'requested', clock_timestamp(), $3::uuid, clock_timestamp()
+    from tenant
   on conflict (tenant_id, type_id) do update
     set state = 'requested', requested_at = clock_timestamp(), requested_by = $3::uuid,
+        ${clear('confirmed', 'cancel_requested', 'retry_requested')},
         updated_at = clock_timestamp()
     where m.state = any($4::text[])
   ${RETURNING}`;
 
 /** `confirm`, `cancel` and `retry` leave the state to the tenant's job. */
-const mark = (request: 'confirmed' | 'cancel_requested' | 'retry_requested'): string =>
-  `update platform.record_type_moves m
-      set ${request}_at = clock_timestamp(), ${request}_by = $3::uuid,
+const mark = (
+  request: 'confirmed' | 'cancel_requested' | 'retry_requested',
+  ...cleared: string[]
+): string =>
+  `${ACTIVE_TENANT}
+  update platform.record_type_moves m
+      set ${[`${request}_at = clock_timestamp()`, `${request}_by = $3::uuid`, ...cleared].join(', ')},
           updated_at = clock_timestamp()
-    where m.tenant_id = $1::uuid and m.type_id = $2::uuid and m.state = any($4::text[])
+     from tenant
+    where m.tenant_id = tenant.id and m.type_id = $2::uuid and m.state = any($4::text[])
   ${RETURNING}`;
 
+// A retry leads to a new `ready`, which has to be confirmed anew. `confirm` and `retry` never clear
+// a cancel: the job answers it first.
 const REQUEST_SQL: Readonly<Record<MoveRequest, string>> = {
   prepare: PREPARE,
   confirm: mark('confirmed'),
   cancel: mark('cancel_requested'),
-  retry: mark('retry_requested'),
+  retry: mark('retry_requested', clear('confirmed')),
 };
 
-const FOREIGN_KEY_VIOLATION = '23503';
-
 /**
- * Writes one staff request and answers the item after it. `MoveStateError` when the state does
- * not allow it, also when `confirm`, `cancel` or `retry` find no move; `UnknownTenantError` when
- * `prepare` names no tenant.
+ * Writes one staff request and answers the item after it. `UnknownTenantError` when the tenant does
+ * not exist or is not active; `MoveStateError` when the state does not allow the request, also when
+ * `confirm`, `cancel` or `retry` find no move.
  */
 export async function requestMove(
   request: MoveRequest,
@@ -197,22 +222,17 @@ export async function requestMove(
   staffId: string,
   conn: SqlRunner = authDb('admin'),
 ): Promise<RecordTypeMoveItem> {
-  let rows: MoveRow[];
-  try {
-    rows = await conn.query<MoveRow & Row>(REQUEST_SQL[request], [
-      tenantId,
-      typeId,
-      staffId,
-      MOVE_REQUEST_STATES[request],
-    ]);
-  } catch (error) {
-    // The table's one foreign key is the tenant.
-    if ((error as { code?: unknown } | null)?.code === FOREIGN_KEY_VIOLATION) {
-      throw new UnknownTenantError();
-    }
-    throw error;
-  }
-  const [row] = rows;
-  if (!row) throw new MoveStateError(request);
-  return moveItemOf(row);
+  const [row] = await conn.query<MoveRow & Row>(REQUEST_SQL[request], [
+    tenantId,
+    typeId,
+    staffId,
+    MOVE_REQUEST_STATES[request],
+  ]);
+  if (row) return moveItemOf(row);
+  // Nothing was written; this read only chooses which refusal is told.
+  const [active] = await conn.query(
+    `select 1 from platform.tenants where id = $1::uuid and status = 'active'`,
+    [tenantId],
+  );
+  throw active ? new MoveStateError(request) : new UnknownTenantError();
 }

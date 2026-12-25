@@ -19,6 +19,7 @@ import { setIsolationCheckForTests } from '../src/fleet/isolation.ts';
 import { implemented } from '../src/procedures/index.ts';
 import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
 import { fakeIsolationSeam } from './fleet/isolation-seam.ts';
+import { REFUSED_SETTINGS } from './record-type-moves/inputs.ts';
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
 
@@ -47,7 +48,9 @@ function sample(schema: Schema | null): unknown {
 const procedures = contractToJson(adminContract).procedures.map((p) => ({
   path: p.path,
   meta: p.meta as unknown as AdminMeta,
-  input: sample(p.input as Schema | null),
+  // Never the generated input there: it is valid and would change the shared settings row.
+  input:
+    p.path === 'recordTypeMoves.settingsSet' ? REFUSED_SETTINGS : sample(p.input as Schema | null),
 }));
 
 /** The dotted paths of the procedures that have a handler. */
@@ -119,6 +122,7 @@ describe('support is held to its permissions', () => {
       'experiments.manage',
       'jobs.manage',
       'plans.write',
+      'recordTypeMoves.manage',
       'staff.manage',
       'templates.write',
       'tenants.restore',

@@ -84,6 +84,8 @@ export interface MoveRow {
   cleaned_at: Time | null;
   requested_at: Time | null;
   confirmed_at: Time | null;
+  cancel_requested_at: Time | null;
+  retry_requested_at: Time | null;
   updated_at: Time;
 }
 
@@ -143,6 +145,8 @@ export const moveItemOf = (row: MoveRow): RecordTypeMoveItem => ({
   cleanedAt: isoOrNull(row.cleaned_at),
   requestedAt: isoOrNull(row.requested_at),
   confirmedAt: isoOrNull(row.confirmed_at),
+  cancelRequestedAt: isoOrNull(row.cancel_requested_at),
+  retryRequestedAt: isoOrNull(row.retry_requested_at),
   updatedAt: iso(row.updated_at),
 });
 

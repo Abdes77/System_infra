@@ -17,6 +17,7 @@ import { createAdminApp } from '../../src/app.ts';
 import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
 import { implemented } from '../../src/procedures/index.ts';
 import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
+import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
 
@@ -46,7 +47,9 @@ const procedures = contractToJson(adminContract).procedures.map((p) => ({
   path: p.path,
   permission: (p.meta as unknown as AdminMeta).permission,
   /** An input the procedure accepts, so it gets past validation to its handler. */
-  input: sample(p.input as Schema | null),
+  // Never the generated input there: it is valid and would change the shared settings row.
+  input:
+    p.path === 'recordTypeMoves.settingsSet' ? REFUSED_SETTINGS : sample(p.input as Schema | null),
 }));
 
 /** The dotted paths of the procedures that have a handler. */
@@ -225,6 +228,13 @@ describe('the gate', () => {
       'plans.setFeature',
       'plans.setLimit',
       'recordStorage.tenant',
+      'recordTypeMoves.cancel',
+      'recordTypeMoves.confirm',
+      'recordTypeMoves.list',
+      'recordTypeMoves.prepare',
+      'recordTypeMoves.retry',
+      'recordTypeMoves.settings',
+      'recordTypeMoves.settingsSet',
       'rollouts.cancel',
       'rollouts.create',
       'rollouts.get',

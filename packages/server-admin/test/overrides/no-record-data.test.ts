@@ -33,6 +33,7 @@ import {
 } from '../../src/testing.ts';
 import { ROOFING_PLAYBOOK } from '../fixtures/playbooks/documents.ts';
 import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
+import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
 import { COMPANY, COMPANY_FIELDS, crmWorkspace, unique, type Workspace } from './support.ts';
 
 const owned = vi.hoisted(() => ({
@@ -207,6 +208,15 @@ describe('no record data in a staff answer', () => {
       'audit.list': { tenantId },
       'connectorTypes.list': undefined,
       'recordStorage.tenant': { tenantId },
+      // The moves of large record types: no tenant and no type of these ids, so nothing is asked
+      // for; the settings are refused, so the shared row other files assert is never written here.
+      'recordTypeMoves.list': { tenantId },
+      'recordTypeMoves.settings': undefined,
+      'recordTypeMoves.settingsSet': REFUSED_SETTINGS,
+      'recordTypeMoves.prepare': { tenantId: newId(), typeId: newId() },
+      'recordTypeMoves.confirm': { tenantId, typeId: newId() },
+      'recordTypeMoves.cancel': { tenantId, typeId: newId() },
+      'recordTypeMoves.retry': { tenantId, typeId: newId() },
       // Writes refused without a write: no record type of that id, no rollup of those ids.
       'totalsRollups.tenant': { tenantId },
       'totalsRollups.create': {
@@ -514,6 +524,19 @@ describe('no record data in a staff answer', () => {
         'finder.removals.list',
       ]),
     );
+
+    // No move was asked for and the settings stay: only the two reads succeeded.
+    expect(succeeded).toEqual(
+      expect.arrayContaining(['recordTypeMoves.list', 'recordTypeMoves.settings']),
+    );
+    expect(refusal('recordTypeMoves.settingsSet')).toMatchObject({ status: 400 });
+    expect(refusal('recordTypeMoves.prepare')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    for (const name of ['confirm', 'cancel', 'retry']) {
+      expect(refusal(`recordTypeMoves.${name}`), name).toMatchObject({
+        status: 422,
+        data: issue('state', 'invalid_state'),
+      });
+    }
 
     // No playbook was written: each write was refused for the reason pinned by its input.
     expect(succeeded).toContain('staff.playbooks.list');

@@ -1,7 +1,6 @@
 // The staff contract of moving a large record type to its own table (docs/design/part-33.md,
-// sections 3.1 and 4.2): the group `recordTypeMoves`. It is not in `adminContract` yet, because a
-// contract procedure without a handler fails the tests of packages/server-admin and a stub that
-// answers success is forbidden; TS10SS05 adds it together with the handlers.
+// sections 3.1 and 4.2): the group `recordTypeMoves` of `adminContract`. The handlers are
+// packages/server-admin/src/procedures/record-type-moves.ts.
 import { z } from 'zod';
 import { adminProcedure } from './meta.ts';
 
@@ -48,6 +47,9 @@ export const recordTypeMoveItemSchema = z.object({
   cleanedAt: z.string().nullable(),
   requestedAt: z.string().nullable(),
   confirmedAt: z.string().nullable(),
+  /** The last cancel and the last retry staff asked for in this round; the job answers them later. */
+  cancelRequestedAt: z.string().nullable(),
+  retryRequestedAt: z.string().nullable(),
   updatedAt: z.string(),
 });
 export type RecordTypeMoveItem = z.infer<typeof recordTypeMoveItemSchema>;
@@ -93,7 +95,10 @@ export const recordTypeMovesContract = {
   settingsSet: adminProcedure('recordTypeMoves.manage')
     .input(recordTypeMoveSettingsInputSchema)
     .output(recordTypeMoveSettingsSchema),
-  /** Asks for the move of one record type. */
+  /**
+   * Asks for the move of one record type. This and the three below: `NOT_FOUND` for a tenant that is
+   * not active, `VALIDATION` (`invalid_state`) in a state that does not allow it.
+   */
   prepare: change(),
   /** Confirms the switch of a type that is ready. */
   confirm: change(),
