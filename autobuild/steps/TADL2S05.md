@@ -61,6 +61,9 @@ the speaker runs in TADR's frame.
   each.
 - Run the whole free half once in the merged tree.
 
+From the review of S09 (isolation): the door compares ids without their kind. Check that the core's `owned` answers by kind and id, as the lines "for `TADL2S05`" in
+docs/DECISIONS.md, track TADL2, say; if it does not, that goes to the chain session, and no `tie:` step is built before it does.
+
 ## Done when
 
 - the report has `Names:`, `Q41.1519:` (member by member), `Exception:`, `Plan changes needed:` (step, old sentence, new

@@ -636,6 +636,72 @@
    ]
   },
   {
+   "id": "TADL2S09a",
+   "title": "[free] The wire refuses digits that do not fit the currency (money)",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Opus high: money; with 0 digits a budget in USD leaves 100 times too large. Every operation with money is checked, and no pause may be stopped by it.",
+   "depends_on": [
+    "TADL2S09"
+   ],
+   "covers": [
+    "Q41.1586",
+    "Q41.1508"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test packages/ads-wire-linkedin",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs fixtures TADL2S09a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S09a 'Rule 14:' 'Provides:' 'Red first:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S09a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts",
+    "packages/money",
+    ".dependency-cruiser.cjs"
+   ]
+  },
+  {
    "id": "TADL2S05",
    "title": "[after TADM, TADR] Check what was merged",
    "milestone": "M1",
@@ -647,7 +713,8 @@
     "TADL2S01",
     "TADL2S04b",
     "TADL2S06a",
-    "TADL2S09"
+    "TADL2S09",
+    "TADL2S09a"
    ],
    "covers": [
     "Q41.1503",

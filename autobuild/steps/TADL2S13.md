@@ -38,6 +38,9 @@ the last minor unit.
   the history.
 - Raising changes are allowed in at least 80 % and refused in at least 50 % of the histories.
 
+From S09a (money, board orders 477, 494 and 508): a case through the binding with a currency and digits that do not fit, and one with a currency the wire does not know:
+no request with money leaves, the change ends with a clear code, and a pause of the same account still goes out.
+
 ## Done when
 
 - KAD26 passes with 200 histories, and with every plant found

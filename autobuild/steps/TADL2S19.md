@@ -41,6 +41,8 @@ wrongly, and what was found is repaired.
   session starts that reading, after this step's gate and before its review). A fault in TADS's exception: `BLOCKED`, to
   the chain session.
 
+Also read S09a (money): is there a path from `currencyDigits` to an amount sent or read that misses the wire's check, and can the check ever stop a pause.
+
 ## Done when
 
 - the report has `Exception:`, `Findings:`, `Planted:`
