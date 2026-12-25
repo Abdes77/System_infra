@@ -25,7 +25,9 @@ export interface MetaCountrySpend {
 
 /**
  * Not shown by any page: that Meta charges its location fee by the country that stands in these rows.
- * The fee goes by where an ad was shown; the rows say where the people reached "are located".
+ * The fee goes by "where your audience is located and your ads are delivered (ad impressions)":
+ * https://www.facebook.com/business/help/1238737454289085
+ * The rows say where the people reached "are located", taken from their home town among others:
  * https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/insights
  * https://developers.facebook.com/documentation/ads-commerce/marketing-api/insights/breakdowns
  * Until a person has compared a bill of Meta with these rows (TADF2-10 in docs/HUMAN_TODO.md), all
@@ -39,7 +41,7 @@ export interface MetaDaySpend {
   countries: { country: string; spendMinor: number }[];
   /** Never below 0. Whoever sets a price counts it at the dearest rate. */
   unassignedMinor: number;
-  /** The rows together are more than the account's figure. */
+  /** The rows together are more than the account's figure, by more than rounding explains. */
   differs: boolean;
 }
 

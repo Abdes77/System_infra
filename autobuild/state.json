@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T01:24:33Z",
   "runner": "01LiNex3DME8oTmo8Gae2jZf",
   "lean": true,
-  "current": {
-    "id": "TADF2S04f",
-    "phase": "review",
-    "attempt": 3,
-    "base": "4f7b1490a6dc00ca4ac7a4cbfb758a901da89de5",
-    "issued": false,
-    "issued_at": "2026-12-25T01:54:58Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADF2S01a": {
       "status": "done",
@@ -176,8 +167,12 @@
       "review": "applied"
     },
     "TADF2S04f": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-25T02:08:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -216,12 +211,5 @@
   ],
   "watchdog": "trig_01K5EJu7itfBbwZBsZTEjxb8",
   "runner_started_at": "2026-12-23T01:24:36Z",
-  "last_failure": {
-    "id": "TADF2S04f",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "\"node autobuild/steps/tadf2-checks.mjs report TADF2S04f 'Rule 14:' 'Not confirmed:' 'Provides:'\" exited with code 1 (twice in a row). Last output:\ntadf2-checks report TADF2S04f Rule 14: Not confirmed: Provides: failed:\n  autobuild/reports/TADF2S04f.md has no \"Provides:\" with an answer (write \"none\")",
-    "log": "autobuild/logs/TADF2S04f.build.2.log",
-    "at": "2026-12-25T01:54:58Z"
-  }
+  "reason": "replan: paper block, text length, order 616"
 }
