@@ -2698,3 +2698,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | T06D | KM1-T06D | 0 tenants with another sum, 0 units twice, 0 units astray | target met; pnpm kpi:meter, seed 262488177, whole run 65.6 s |
 | 2026-12-25 | T06Dmerge1 | KM1-T06D | 0 tenants with another sum, 0 units twice, 0 units astray | target met; pnpm kpi:meter, seed 1986206185, whole run 67.8 s |
 | 2026-12-25 | T06Dmerge1 | KM1-T06D | 0 tenants with another sum, 0 units twice, 0 units astray | target met; pnpm kpi:meter, seed 934409000, whole run 68.6 s |
+| 2026-12-25 | T06D | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 135 ms, p95 3810 ms; queue empty after 13 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | T06D | KB1 | 30.9 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 209.1 s) |
+| 2026-12-25 | T06D | KB2 | 100 % (576 of 576 cases pass) | target met; pnpm kpi:billing (whole run 209.1 s) |
+| 2026-12-25 | T06D | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 209.1 s) |
+| 2026-12-25 | T06D | KB-trial | card-less trial signup 0.21 s (signup.start, code, signup.verify, hand-off), provisioning 0.15 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-25 | T06D | KM1-T06D | 0 tenants with another sum, 0 units twice, 0 units astray | target met; pnpm kpi:meter, seed 103515401, whole run 70.3 s |

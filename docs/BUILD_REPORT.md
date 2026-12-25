@@ -7373,6 +7373,11 @@ Second closing run after the repairs T06DR01 to T06DR03 (head e5022667, 25 Decem
 (`autobuild/archive/T06D/reports/*.second.md`, `T06DR0*.review.md`): a tenant pays only for use beyond the allowance it had when it made
 the use, noted at the moment its limits change.
 
+On the merge of main d4c2ca2bc (head 7611582a, 25 December 2026): `pnpm verify` exit 0 in 2,769 s, 111,150 tests passed, 63 skipped;
+`pnpm test:e2e` passed in 2,187 s; K1 0 leaks in 3,901 cases; K4 0 failed of 5,114; KB1 to KB3 and KM1-T06D at target. **K2 not met on
+time:** 100 % of 23,854 cases, but `kpi:k2` was stopped at its 100 s in the acceptance run; alone it took 103 s. Main's last record is
+65.8 s on 23 December; main was not measured here. The limit is unchanged; its room is the keeper's (`docs/DECISIONS.md`, T06D merge 1).
+
 Open: the suite `kpi:k1:selftest` no longer fits its 300 s (`autobuild/FINDINGS.md`, T06D-F3; not
 caused by this track).
 
