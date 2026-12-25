@@ -7022,6 +7022,8 @@ read, change or withdraw another's offers. Repaired, each with a test:
   `SHELF_BUSY` (`tenants.delete`: `CONFLICT` `shelf_busy`), and the same call may be made again (`4033`). A withdrawal has then changed
   nothing. A deletion asks before it cancels or removes anything; when the row is held only at its end, the records are gone already, so it tries
   its last part three times before it is refused, and running it again finishes it.
+  Changed by the merge of main b069e2035 (`docs/DECISIONS.md`): a deletion no longer asks first and no longer repeats its last part itself. It waits
+  less than 2 seconds, `tenants.delete` answers `deleted: false`, and the lifecycle tick tries the last part again, five times in all.
 - A search by signature finds nothing when it is asked with more than 20 signatures or with one that is none (`4033`).
 - The staff list of offers reads a page by an index (`4034`). Its order named the text of the id, which no index held; it now names the
   column, and the order is the same.

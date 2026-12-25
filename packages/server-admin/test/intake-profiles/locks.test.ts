@@ -7,7 +7,7 @@
 // This file has databases of its own, copies of the run's: the shelf has one lock for everybody,
 // and the cases that wait out the limit would hold up the other test files. So the sessions that
 // `pg_locks` shows are this file's alone. The only time that counts is the limit of the wait itself.
-import { PlatformApiError, platformApi, type SqlRunner } from '@erp/db';
+import { authDb, PlatformApiError, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -370,7 +370,13 @@ describe('a deletion that finds a lock of the shelf held gives up whole', () => 
       await publishedFrom(other);
       const [before, ofOther] = [await standing(offer), await standing(other)];
       expect(before).toHaveLength(4);
-      const last = vi.fn(async () => {});
+      const limits = `select current_setting('lock_timeout') as lock,
+                             current_setting('statement_timeout') as statement`;
+      const had = await authDb('admin').query(limits);
+      // The limits are for the wait alone: what follows it runs with those of the connection.
+      const last = vi.fn(async (tx: SqlRunner) => {
+        expect(await tx.query(limits)).toEqual(had);
+      });
       await holding(lock, params(offer), async () => {
         expect(await codeOf(deleteTenant(offer.tenantId, last))).toBe('SHELF_BUSY');
         expect(await standing(offer)).toEqual(before);
@@ -390,6 +396,82 @@ describe('a deletion that finds a lock of the shelf held gives up whole', () => 
   it('waits less than 2 seconds in all: three locks at most, one after the other', () => {
     expect(3 * SHELF_WAIT_MS).toBeLessThan(2_000);
   });
+
+  it(
+    'when many share the row and let go one by one: it gives up all the same, not one wait after another',
+    async () => {
+      const offer = await offered();
+      await publishedFrom(offer);
+      const before = await standing(offer);
+      // As rows that name the workspace lock it while they are written. PostgreSQL waits for each
+      // holder on its own, and `lock_timeout` starts again with each.
+      const SHARED = 'select 1 from platform.tenants where id = $1::uuid for key share';
+      const letGo: (() => void)[] = [];
+      const pids: number[] = [];
+      const held: Promise<void>[] = [];
+      try {
+        // One after the other: they are waited for in the order in which they came.
+        for (let n = 1; n <= 12; n++) {
+          held.push(
+            holding(SHARED, [offer.tenantId], ({ pid }) => {
+              pids.push(pid);
+              return new Promise<void>((resolve) => letGo.push(resolve));
+            }),
+          );
+          await vi.waitFor(() => expect(pids).toHaveLength(n), 20_000);
+        }
+        const deletion = deleteTenant(offer.tenantId);
+        const code = codeOf(deletion);
+        let ended = false;
+        void code.then(() => {
+          ended = true;
+        });
+        await withConn('migrator', 'platform', (c) => waiterOf(c, 'deletion', deletion, pids));
+        // Each lets go well within the limit of one wait, all of them long after the limit in all.
+        for (const go of letGo) {
+          if (ended) break;
+          await new Promise((resolve) => setTimeout(resolve, SHELF_WAIT_MS / 2));
+          go();
+        }
+        expect(await code).toBe('SHELF_BUSY');
+        expect(await standing(offer)).toEqual(before);
+      } finally {
+        for (const go of letGo) go();
+        await Promise.all(held);
+      }
+      expect(await deleteTenant(offer.tenantId)).toEqual(DELETED);
+      await expectGone(offer);
+    },
+    WAIT_CASE_MS,
+  );
+
+  it(
+    'a withdrawal remembered after the look for an offer: it fails by the foreign key, undone whole, and the next run finishes',
+    async () => {
+      const { tenantId } = await createTestTenant({ status: 'closed' });
+      const late = newId();
+      const failed = await withConn('migrator', 'platform', async (c) => {
+        const [me] = await c.query<{ pid: number }>('select pg_catalog.pg_backend_pid() as pid');
+        await c.query('begin');
+        await c.query('select platform_api.intake_profile_withdraw($1::uuid, $2::uuid)', [
+          tenantId,
+          late,
+        ]);
+        // Nobody sees the row yet: the deletion finds no offer and waits for the workspace's row.
+        const deletion = refusalOf(deleteTenant(tenantId));
+        await waiterOf(c, 'deletion', deletion, [Number(me?.pid)]);
+        await c.query('commit');
+        return deletion;
+      });
+      expect(failed).toMatchObject({ code: '23503' });
+      expect(await tenantGone(tenantId)).toBe(false);
+      expect(await offerRow(late)).toMatchObject({ state: 'withdrawn', body: null });
+      expect(await deleteTenant(tenantId)).toEqual(DELETED);
+      expect(await tenantGone(tenantId)).toBe(true);
+      expect(await offerRow(late)).toBeUndefined();
+    },
+    WAIT_CASE_MS,
+  );
 
   it(
     'a failure between leaving the shelf and the row of the workspace undoes both, and the next run finishes',

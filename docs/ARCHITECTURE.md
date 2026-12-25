@@ -11329,10 +11329,10 @@ changes of staff and the deletion of a workspace take it before they lock an off
 statement, so a withdrawal and a publish at the same moment never leave a published profile without a
 standing offer. `intake_profile_offer` does not take it; it locks only its workspace's row.
 
-The order is always the lock of the shelf, then the row of the workspace (`platform.intake_profiles_lock_tenant`), then
+The order is always the lock of the shelf, then the row of the workspace (in a withdrawal by `platform.intake_profiles_lock_tenant`), then
 offers, then the profile, and nobody who holds the row of a workspace asks for the shelf, so no two wait in a
 ring; the comment of `leaveShelf` in `packages/server-admin/src/lifecycle/delete.ts` has the whole order of a deletion. A withdrawal waits for the row
-5 seconds at most, because everybody else waits for the shelf meanwhile. Then the call is refused with `SHELF_BUSY`:
+5 seconds at most for each transaction that holds it, because everybody else waits for the shelf meanwhile. Then the call is refused with `SHELF_BUSY`:
 its transaction changed nothing, and the same call may be made again.
 
 ### Limits
@@ -11347,7 +11347,7 @@ its transaction changed nothing, and the same call may be made again.
 | unfamiliar headers of an offer | 2,000 of 1 to 60 characters | `INVALID_OFFER` |
 | profiles in one answer | 20, those that share the most signatures first | the rest is left out |
 | signatures in one search | 20, each 64 hexadecimal characters; one may stand twice | no profile, no error |
-| the wait for the row of the workspace, in a withdrawal | 5 seconds | `SHELF_BUSY` |
+| the wait for the row of the workspace, in a withdrawal | 5 seconds for each transaction that holds it | `SHELF_BUSY` |
 | the wait for each lock of the shelf, in the deletion of a workspace with an offer | 0.6 seconds, less than 2 in all | `SHELF_BUSY`: the platform phase is undone, and the lifecycle tick tries it again |
 
 ### Leaving and restoring

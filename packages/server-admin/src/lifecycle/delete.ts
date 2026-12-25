@@ -154,9 +154,10 @@ export async function cancelTenantSubscriptions(tenantId: string): Promise<void>
 }
 
 /**
- * The most `leaveShelf` waits for one lock. It meets three at most, one after the other (the shelf,
- * then the tenant's row, which PostgreSQL may lock in two steps), so it adds less than 2 seconds
- * to the platform transaction; the waiting beyond that is the tick's.
+ * The most `leaveShelf` waits for one lock: once for the shelf, and twice as long in all for the
+ * tenant's row, which PostgreSQL may lock in two steps. So it adds less than 2 seconds to the
+ * platform transaction; the waiting beyond that is the tick's. The row has the limit in all because
+ * several transactions may share its lock: PostgreSQL waits for each of them on its own.
  */
 export const SHELF_WAIT_MS = 600;
 
@@ -181,8 +182,8 @@ export const SHELF_WAIT_MS = 600;
  * for 2. So nobody who holds the tenant's row waits for the shelf, and this must not either: the
  * row may never be locked before the shelf in the same transaction.
  *
- * A lock at 2 or 3 that is not free within `waitMs` throws `PlatformApiError` `SHELF_BUSY`, which
- * undoes the caller's transaction: "try again".
+ * A lock at 2 or 3 that is not free within `waitMs` (3: within twice that in all) throws
+ * `PlatformApiError` `SHELF_BUSY`, which undoes the caller's transaction: "try again".
  */
 async function leaveShelf(tx: SqlRunner, tenantId: string, waitMs: number): Promise<void> {
   const [offer] = await tx.query(
@@ -192,20 +193,29 @@ async function leaveShelf(tx: SqlRunner, tenantId: string, waitMs: number): Prom
   // An offer or withdrawal that is written after this look fails the delete of the tenant's row by
   // its foreign key: undone whole and run again, like a lock that is held.
   if (!offer) return;
-  const [before] = await tx.query<{ had: string }>(`select current_setting('lock_timeout') as had`);
-  const limit = (value: string) =>
-    tx.query(`select set_config('lock_timeout', $1::text, true)`, [value]);
-  await limit(`${waitMs}ms`);
+  const [before] = await tx.query<{ lock: string; statement: string }>(
+    `select current_setting('lock_timeout') as lock,
+            current_setting('statement_timeout') as statement`,
+  );
+  const limit = (lock: string, statement: string) =>
+    tx.query(
+      `select set_config('lock_timeout', $1::text, true),
+              set_config('statement_timeout', $2::text, true)`,
+      [lock, statement],
+    );
+  // `lock_timeout` starts again with every holder of a shared row lock; the statement's does not.
+  await limit(`${waitMs}ms`, `${2 * waitMs}ms`);
   try {
     await tx.query('select platform.intake_profiles_lock()');
     // As the delete itself locks it, so that nobody adds a row that names the tenant meanwhile.
     await tx.query('select 1 from platform.tenants where id = $1::uuid for update', [tenantId]);
   } catch (error) {
-    // 55P03: lock_not_available.
-    if ((error as { code?: unknown }).code === '55P03') throw new PlatformApiError('SHELF_BUSY');
+    // 55P03: lock_not_available; 57014: query_canceled, by the limit of the statement.
+    const { code } = error as { code?: unknown };
+    if (code === '55P03' || code === '57014') throw new PlatformApiError('SHELF_BUSY');
     throw error;
   }
-  await limit(String(before?.had ?? '0'));
+  await limit(before?.lock ?? '0', before?.statement ?? '0');
   // A later statement than the locks, so that it sees what staff published just before.
   await tx.query(
     `select platform_api.intake_profile_withdraw(o.tenant_id, o.id)
