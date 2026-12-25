@@ -66,7 +66,7 @@ const TENANT_PROCEDURES = allProcedures.filter((p) => p.meta.scope !== 'app');
  * case over all of it came near the runner's time limit. Together the slices are the whole list
  * (checked below), so every case still attacks every procedure.
  */
-const SLICE = 64;
+const SLICE = 32;
 const SLICES = Array.from({ length: Math.ceil(TENANT_PROCEDURES.length / SLICE) }, (_, n) => ({
   part: `${n + 1}`,
   procedures: TENANT_PROCEDURES.slice(n * SLICE, (n + 1) * SLICE),
