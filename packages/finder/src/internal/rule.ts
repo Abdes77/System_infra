@@ -12,6 +12,7 @@ import type {
   StopPage,
 } from '../types.ts';
 import { canonicalJson } from './canonical.ts';
+import { DUTIES } from './duties.ts';
 import { fnv1a128Hex } from './hash.ts';
 import { languagesOf } from './languages.ts';
 
@@ -39,7 +40,6 @@ const DATA: StopFacts['data'] = [
   { kind: 'email', value: 'info@sample.example' },
   { kind: 'website', value: 'https://sample.example' },
 ];
-const DUTIES: Duty[] = ['who', 'postal_address', 'where_found', 'stop_link', 'is_advertising'];
 
 /** The second and third argument of the hash; `row` is the law row as it is. */
 export function ruleParts(country: string, channel: FinderChannel, render: RuleRender) {
@@ -57,13 +57,17 @@ export function ruleParts(country: string, channel: FinderChannel, render: RuleR
     rendered[language] = {
       // Alone, and below a text: how the lines are joined to the letter is approved too.
       letter: [[], ['Sample text one.', 'Sample text two.']].map((paragraphs) =>
-        render.finishLetter({ subject: '', paragraphs, usedFacts: [], usedQuote: null }, DUTIES, {
-          country,
-          language,
-          sender: SENDER,
-          found: { url: 'https://sample.example/about', on: '2026-01-02' },
-          stopUrl: 'https://sample.example/stop',
-        }),
+        render.finishLetter(
+          { subject: '', paragraphs, usedFacts: [], usedQuote: null },
+          [...DUTIES],
+          {
+            country,
+            language,
+            sender: SENDER,
+            found: { url: 'https://sample.example/about', on: '2026-01-02' },
+            stopUrl: 'https://sample.example/stop',
+          },
+        ),
       ),
       stopPage: [...FOUND.map((found) => ({ sender: SENDER, data: DATA, found })), null].map(
         (facts) => render.stopPage(facts, language, country),

@@ -2,13 +2,10 @@
 // approached, and with which duties. Approval, switches, stops, known and recent are the
 // database's. Whatever is missing or not of its type is a no, and nothing is thrown.
 import { dayNumber } from './internal/dates.ts';
+import { ALWAYS, DUTIES } from './internal/duties.ts';
 import { LAW, lawRowOf } from './law.ts';
 import type { ApproachCase, ApproachNo, Duty, LawRow, LawTable } from './types.ts';
 
-/** The duties of every approach, calls too. */
-const ALWAYS: readonly Duty[] = ['who', 'postal_address', 'where_found', 'stop_link'];
-/** Every duty, in the order of the type `Duty`. */
-const DUTIES: readonly Duty[] = [...ALWAYS, 'is_advertising'];
 /** So many days after it was seen, a published address still counts. */
 const EVIDENCE_DAYS = 30;
 

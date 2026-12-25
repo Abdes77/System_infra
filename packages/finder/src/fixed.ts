@@ -3,7 +3,8 @@
 // approves, so a change of it changes the hash of the countries that use it.
 import raw from './data/fixed-texts.json' with { type: 'json' };
 import { dayNumber } from './internal/dates.ts';
-import { languagesOf } from './internal/languages.ts';
+import { ALWAYS, DUTIES } from './internal/duties.ts';
+import { languagesOf, toFinderLanguage } from './internal/languages.ts';
 import { hashOfRule, ruleParts } from './internal/rule.ts';
 import { lawRowOf } from './law.ts';
 import type {
@@ -18,15 +19,6 @@ import type {
   StopPage,
 } from './types.ts';
 
-/** The duties in the order of the type, which is the order of their lines. */
-const DUTIES = [
-  'who',
-  'postal_address',
-  'where_found',
-  'stop_link',
-  'is_advertising',
-] as const satisfies readonly Duty[];
-const ALWAYS = DUTIES.slice(0, 4);
 const RIGHTS = [
   'right_see',
   'right_correct',
@@ -45,10 +37,15 @@ export function fixedTexts(language: FinderLanguage) {
   return { letter: { ...letter }, stopPage: { ...stopPage }, caller: { ...caller } };
 }
 
-/** `wanted` when the country writes it, else the country's first language, else English. */
+/**
+ * `wanted`, also as the tag a plan has (`sv-FI`), when the country writes it, else the country's
+ * first language, else English.
+ */
 export function fixedLanguageOf(country: string, wanted: string): FinderLanguage {
   const languages = languagesOf(country);
-  return languages.find((language) => language === wanted) ?? languages[0] ?? 'en';
+  // `String`: the stop page never throws, whatever language it is given.
+  const asked = toFinderLanguage(String(wanted));
+  return languages.find((language) => language === asked) ?? languages[0] ?? 'en';
 }
 
 /** Puts the values into the places of a text, once: a place inside a value stays as it is. */

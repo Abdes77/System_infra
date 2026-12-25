@@ -7309,6 +7309,7 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TLFKS14: in the histories switching lead finding off sends `stop` to every open row in the same transaction, as design 4.3 has it; a switch without it would leave a grant that advertising no longer sees (for TLFM, `docs/ARCHITECTURE.md`).
 - TLFKS14: the clock moves at the same places of every history, so that each sees three months; accounts outside UTC, killed jobs and the 24 hours of a pending share are left to the database half (TLFM).
 - TLFKS14: `test/same-answer.jsonl` holds 340 calls of the 27 functions; the three constants are covered by the functions that read them. Texts are compared, so the order of members counts too.
+- TLFKS14a: (decided by the calling session) the plan's acceptance step lacked `skip_verify` with a check of the proof of a full run, as every other track has it, so the gate gave the full `pnpm verify` 1,000 s where it takes about 3,200 s. The step was cut anew as TLFKS14a: the builder runs `pnpm verify` to its end and the gate reads that run's log and results. No limit was raised and no test changed.
 
 ## Final build, track T12F
 

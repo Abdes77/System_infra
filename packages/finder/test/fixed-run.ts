@@ -111,12 +111,19 @@ export function registerFixedTests(windowType: 'object' | 'undefined'): void {
     it.each([
       ['FI', 'sv', 'sv'],
       ['FI', 'en', 'fi'],
+      // The language of a plan is a tag.
+      ['FI', 'sv-SE', 'sv'],
+      ['CA', 'fr-CA', 'fr'],
       ['CA', 'fr', 'fr'],
       ['SE', 'nb', 'sv'],
       ['DE', 'sv', 'en'],
       ['toString', 'fi', 'en'],
     ])('%s wanting %s: %s', (country, wanted, got) => {
       expect(fixedLanguageOf(country, wanted)).toBe(got);
+    });
+
+    it('does not throw for a language that is no text', () => {
+      expect(fixedLanguageOf('FI', null as unknown as string)).toBe('fi');
     });
   });
 

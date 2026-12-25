@@ -2,17 +2,12 @@
 // which duties, and where that was read. Reading, not legal advice: a lawyer approves each country
 // before the first letter. A country without a row is closed.
 import raw from './data/law.json' with { type: 'json' };
-import type { Duty, FinderChannel, LawRow, LawSource, LawTable, LegalForm } from './types.ts';
+import { dayNumber } from './internal/dates.ts';
+import { DUTIES } from './internal/duties.ts';
+import type { FinderChannel, LawRow, LawSource, LawTable, LegalForm } from './types.ts';
 
 const CHANNELS = ['email', 'call'] satisfies FinderChannel[];
 const FORMS = ['legal_person', 'sole_trader', 'unknown'] satisfies LegalForm[];
-const DUTIES = [
-  'who',
-  'postal_address',
-  'where_found',
-  'stop_link',
-  'is_advertising',
-] satisfies Duty[];
 const HOW = ['official', 'copy', 'search'] satisfies LawSource['how'][];
 
 /** Reads one value of the JSON, or throws with the place where the table is wrong. */
@@ -48,9 +43,7 @@ const country: Reader<string> = (value, at) => {
 /** A day of the calendar: 30 February is none. */
 const day: Reader<string> = (value, at) => {
   const written = text(value, at);
-  const ms = /^\d{4}-\d{2}-\d{2}$/.test(written) ? Date.parse(`${written}T00:00:00Z`) : Number.NaN;
-  const real = !Number.isNaN(ms) && new Date(ms).toISOString().startsWith(written);
-  return real ? written : wrong(at, 'a day');
+  return dayNumber(written) === null ? wrong(at, 'a day') : written;
 };
 
 const source: Reader<LawSource> = (value, at) => {

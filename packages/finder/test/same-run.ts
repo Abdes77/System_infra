@@ -146,7 +146,7 @@ export function registerSameTests(windowType: 'object' | 'undefined'): void {
       expect(keysOf(facts({ site: 'exempel-ett.se' }))).toEqual([first]);
     });
 
-    it('never throws, and each key is well formed and there once', () => {
+    it('never throws, and each key is well formed and there once', async () => {
       const odd = fc.oneof(
         fc.constantFrom(
           null,
@@ -165,6 +165,8 @@ export function registerSameTests(windowType: 'object' | 'undefined'): void {
         fc.webUrl(),
         fc.emailAddress(),
         fc.stringMatching(/^[+0]{0,2}[\d ()/-]{0,20}$/),
+        // Long enough for a telephone key, which the line above almost never is.
+        fc.stringMatching(/^(?:\+46|0046|0)8[1-9]\d{6}$/),
       );
       const any = fc.record({
         site: odd,
@@ -174,7 +176,8 @@ export function registerSameTests(windowType: 'object' | 'undefined'): void {
         country: fc.oneof(odd, fc.constantFrom('SE', 'US', 'constructor', '__proto__')),
         email: odd,
       });
-      fc.assert(
+      // It gives a promise: without `await` a broken property would pass.
+      await fc.assert(
         fc.property(any, (some) => {
           const keys = allKeysOf(some as BusinessFacts);
           expect(new Set(keys).size).toBe(keys.length);

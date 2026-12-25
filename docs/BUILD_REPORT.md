@@ -6924,3 +6924,23 @@ Deploy: no migration, no variable, no start-up check, no online step.
 - Going back to the old build breaks nothing new: it reads the objects stored meanwhile. The old faults come back
   for rows still in the old form (the 500, and trial limits that do not hold), and its admin server stores strings
   again, so 5984's statement has to be sent again after the next release.
+
+## Final build, track TLFK
+
+The kernel of lead finding was built: `packages/finder` (`docs/ARCHITECTURE.md`, "Lead finding: the kernel"), rules
+without a database, network or clock. Nothing changes for people using the app: nobody imports the package yet, and
+no table, procedure, feature key or screen was made. No country is open: that takes a lawyer (`docs/HUMAN_TODO.md`,
+39-1).
+
+| Measure | Reading of 24 December 2026 |
+| --- | --- |
+| KLF1, model half: histories of money that break a rule | 0 of 100,000 (2,841,580 events, 261,367 refused; seed 39109) |
+| KLF2, pure half: approaches allowed that a second table refuses | 0 of 100,000 (34,778 allowed; seed 39107) |
+| Stored answers that are the same in node and in happy-dom | 340 of 340, over all 27 functions |
+
+The runs of `pnpm verify` and `pnpm test:e2e` are in `autobuild/reports/TLFKS14a.md` (the same work before the last
+merge of main: `TLFKS14.md`); the steps and their reviews in `autobuild/reports/`.
+
+Not verified: accounts outside UTC, killed jobs and the 24 hours of a pending share (the database half of KLF1, TLFM);
+approvals, stops, switches and the 14 days (KLF2, TLFG); the law rows and the fixed texts by a lawyer; the texts in
+Finnish, Norwegian, Swedish and French by a native reader.

@@ -6,11 +6,10 @@ import { sameOwnDomain } from './internal/domain.ts';
 import { fnv1a128Hex } from './internal/hash.ts';
 import { toFinderLanguage } from './internal/languages.ts';
 import { findPhrases, phraseList, wordsOf } from './internal/words.ts';
+import { SHARE_RULE } from './share.ts';
 import type { FinderPlan, FinderPlanContext, FinderPlanProblem } from './types.ts';
 
 const MAX_BYTES = 64 * 1024;
-/** Fewer matching places give no share (design 4.2, rule 5). */
-const MIN_PLACES = 200;
 const KEY = /^[a-z][a-z0-9_]{0,39}$/;
 const COUNTRY = /^[A-Z]{2}$/;
 const TAG = /^[A-Za-z]{2}(?:-[A-Za-z0-9]{1,8})*$/;
@@ -171,7 +170,7 @@ export function checkFinderPlan(
           list(entries, p, 1, 50, (entry, q, j) => place(entry, q, ctx.knownPlaces?.[i]?.[j])),
       }),
     );
-    if (ctx.matching !== null && ctx.matching < MIN_PLACES) {
+    if (ctx.matching !== null && ctx.matching < SHARE_RULE.minPlaces) {
       add('too_few_places', path, 'warning');
     }
   };

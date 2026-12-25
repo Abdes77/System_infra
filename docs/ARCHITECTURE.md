@@ -11244,3 +11244,73 @@ A stop holds per platform and account after HTTP `429` or `noteRate` (`retry-aft
 ### Who may import what
 
 `sendWire`, `sendWireAsPage` and `sendDiscovery`: only `packages/server/src/advertising/**`. `sendManager`: only `advertising/managed/` (TADM). Never workflows, scripts or the public API. `test/advertising/transport/importers.test.ts` reads the imports.
+
+## Lead finding: the kernel (`@erp/finder`)
+
+The sources are `docs/design/part-39.md` (the contract) and `autobuild/SPEC.md` of track TLFK (Q39.101 to Q39.113).
+`packages/finder` holds the rules of lead finding and nothing that acts: whom one may approach, what a letter may say,
+how much of a budget it gets and how that money is held and booked. It is pure: no clock, network, randomness, database
+or `process` (`test/purity.test.ts`), and the same answer in node and in the browser (`test/same-answer.jsonl`). It
+imports **two packages and no third**, `tldts` and `libphonenumber-js`; so its hashes are FNV-1a, which find a change
+and stop nobody who looks for a collision. One entry (`src/index.ts`); `test/surface.test.ts` holds the list of its
+values. No app or package imports it yet. Every word list and every text for people stands in `src/data/*.json`.
+
+| Module | What it answers |
+| --- | --- |
+| `plan.ts` | `checkFinderPlan`: every fault of a plan, by code and path; `finderPlanHash` |
+| `same.ts` | `keysOf`, `allKeysOf`: one equal key means one business; `KEY_RULES`, the numbered rules |
+| `form.ts`, `address.ts` | whether a business is a legal person, and whether an address is a general one; in doubt `unknown` and `personal`, which close |
+| `law.ts` | `LAW`, `lawRowOf`, `openCountries`: per country and channel what is open, for whom, with which duties, and where it was read |
+| `guard.ts` | `mayApproach`: the first no, or the duties; approval, switches, stops and "recent" are the database's (TLFG) |
+| `score.ts` | `scoreOf` a business against the plan's questions, `orderOf` equal scores |
+| `share.ts` | `shareOf`: the part of a month's budget, by the table of design 4.2; `SHARE_RULE`, its numbers |
+| `money.ts` | `emptyShare`, `shareStep`, `guardView`: the money of a share, below |
+| `letter.ts` | `checkLetter`: every problem of a letter a model wrote (`src/internal/letter-claims.ts`: numbers, prices and claims without a fact) |
+| `fixed.ts` | `finishLetter`, `stopPage`, `callerText`, `fixedTexts`, `fixedLanguageOf`: the texts nobody writes anew; `ruleHash`, what a lawyer approves |
+| `days.ts` | `sendAt` (hours and holidays), `mailboxAllowance`, `brakeOf`; the one file with `Intl` |
+| `answer.ts` | `newTextOf` a message without its quote, and `answerMeans`: stop, refusal or other |
+
+**The money.** A `ShareState` is one tenant's share in one UTC month. Always, after every event: booked ≤ charged,
+reserved + charged ≤ granted ≤ wanted ≤ planned, and room for a new hold comes through `grant` alone, which gives the
+largest whole amount that the budget and the money leave beside advertising. A refused event returns the same object.
+
+| Phase | When | What it takes | Its amounts |
+| --- | --- | --- | --- |
+| `open` | from the first event | everything | as decided and granted |
+| `stopped` | after `stop` | `plan` above 0 opens it again; holds end, bookings go on | planned = wanted = granted = held and charged |
+| `closing` | after `close`, while a hold is open or a charge is not booked | holds end, bookings go on | the same |
+| `closed` | with the last hold and the last booking | nothing new | all charged and booked; `guardView` counts 0 |
+
+**What changes, and what follows.**
+
+- *A rule of the keys.* A "no" is kept for ever as a hash of keys, so a version that was used never changes, nor do the
+  versions of the two libraries it reads with. Add a version; the steps stand over `KEY_RULES` in `src/same.ts`.
+  Version 1 is not in use yet: until then its list, `test/key-vectors-1.json` and the hash in it change together.
+- *A law row* (`src/data/law.json`), with the page, section and day it was read, or *a fixed text*
+  (`src/data/fixed-texts.json`), or how `fixed.ts` joins them: `ruleHash` of each country that uses it changes, the new
+  value goes into `src/data/rule-hashes.json`, and **the country is closed until a lawyer's approval of the new hash is
+  entered** (`docs/HUMAN_TODO.md`, 39-1). A new country also needs its languages (`src/internal/languages.ts`), a
+  complaint line, holidays, zones and legal forms.
+- *Any answer that changes on purpose*: `same-answer` fails and prints the new line for `test/same-answer.jsonl`.
+
+**For whoever calls it.**
+
+- The money (TLFM): send the present `plan` before each `grant`; `paidDays` holds every month with a row that is not
+  closed and the present and next month, `othersOpenMinor` leaves the row's own month out; make the new month's row in
+  the transaction that closes the old one; switching lead finding off sends `stop` to every open row in the same
+  transaction, else a grant from before outlives it. The 24 hours of a pending share come on top.
+- `share_rule` of staff: check that `minApproaches` is a whole number before it is stored; `shareOf` throws otherwise.
+- A law table of one's own (TLFG): of several open rows of a country and channel `lawRowOf` takes the first, and a
+  closed one wins. Tighten by an extra row with `open: false`, never by a second open one.
+- The stop page and the caller's text (TLFG, TLFL, TLFS): `stopPage` takes the recipient's country, for the authority to complain to;
+  where the data was found is a page or open data.
+- Languages (TLFW): the fixed part is in `fixedLanguageOf(country, plan.language)`; the checker wants the letter's own
+  language, the first part of the plan's tag (`toFinderLanguage`, not exported yet).
+- Answers (TLFN): take the sentences of the letter that was sent out of an answer before `answerMeans`: a quote without
+  marks may stay, and the letter itself speaks of stopping.
+- Servers: British Columbia and Alberta stopped changing their clocks in 2026, so `sendAt` needs the time zone data
+  2026e or later (`process.versions.tz`); Node 22.24 has it.
+
+**Measured** (`docs/KPI_LOG.md`): KLF1, `node tools/kpi/finder-money.mjs --only model`, plays 100,000 random histories of
+one tenant beside an advertising side that wants the same money (`test/histories.ts` names the rules); KLF2,
+`pnpm test packages/finder`, asks the guard 100,000 cases against a second table. The halves with a database follow.
