@@ -158,6 +158,18 @@ async function canBeAsked(home: ProposalHome, kind: TestKind, subject: string): 
 }
 
 /**
+ * Takes the kind's next subject that can be asked about; null when none is left. The next one is of
+ * the same kind: were the turn given away, a kind whose first subject is broken for good would lose
+ * it on every day whose places the other kinds fill.
+ */
+async function nextOf(home: ProposalHome, { kind, due }: Turn): Promise<string | null> {
+  for (let subject = due.shift(); subject !== undefined; subject = due.shift()) {
+    if (await canBeAsked(home, kind, subject)) return subject;
+  }
+  return null;
+}
+
+/**
  * At most `most` subjects worth a question: the kinds in turn, beginning with the one asked the
  * longest ago. A subject that cannot be asked about is passed by for the next one, else it would
  * stay never asked and come first every day.
@@ -178,15 +190,17 @@ export async function chooseSubjects(
   turns.sort((a, b) => earlier(a.last, b.last) || (a.kind.key < b.kind.key ? -1 : 1));
 
   const chosen: ProposalSubject[] = [];
-  const rounds = Math.max(0, ...turns.map((turn) => turn.due.length));
-  for (let round = 0; round < rounds; round += 1) {
-    for (const { kind, due } of turns) {
+  let left = turns;
+  while (left.length > 0) {
+    const again: Turn[] = [];
+    for (const turn of left) {
       if (chosen.length >= most) return chosen;
-      const subject = due[round];
-      if (subject !== undefined && (await canBeAsked(home, kind, subject))) {
-        chosen.push({ kind: kind.key, subject });
-      }
+      const subject = await nextOf(home, turn);
+      if (subject === null) continue;
+      chosen.push({ kind: turn.kind.key, subject });
+      again.push(turn);
     }
+    left = again;
   }
   return chosen;
 }

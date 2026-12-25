@@ -258,7 +258,7 @@ describe('the choice', () => {
       now,
       5,
     );
-    expect(chosen.map((c) => c.subject)).toEqual(['d1', 'c2', 'd2', 'c3', 'd3']);
+    expect(chosen.map((c) => c.subject)).toEqual(['c2', 'd1', 'c3', 'd2', 'd3']);
     const messages = logged.mock.calls.map((call) => String(call[0]));
     expect(messages).toEqual([
       `experiments tick: choose failed for the kind ${broken.key} (Error)`,
@@ -294,6 +294,22 @@ describe('the choice', () => {
       await answer(now, ...made);
     }
     expect(taken).toEqual(made.map((m) => m.key));
+  });
+
+  it('keeps the turn of a kind whose first subject is never able to be asked about', async () => {
+    const half = kind('a', named('a', 4), {
+      current: async (subject) => (subject === 'a1' ? null : { ref: 'now', content: null }),
+    });
+    const made = [half, kind('b', named('b', 10))];
+    const day = firstDay();
+    const taken: string[] = [];
+    for (const now of [0, 7, 14, 21].map((days) => later(day, days * DAY))) {
+      const chosen = await chooseSubjects(home, made.map(testKindOf), now, 1);
+      taken.push(...chosen.map((c) => c.subject));
+      expect(await home.addDue(chosen, now)).toBe(1);
+      await answer(now, ...made);
+    }
+    expect(taken).toEqual(['a2', 'b1', 'a3', 'b2']);
   });
 
   it('takes the longest not asked first, and no subject that rests', async () => {
