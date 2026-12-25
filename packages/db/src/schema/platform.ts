@@ -279,10 +279,15 @@ export const jobCursors = platformSchema.table('job_cursors', {
   updatedAt: at('updated_at').notNull().defaultNow(),
 });
 
-/** The payment events processed once each (`platform_api.billing_event_once`). */
+/**
+ * The payment events, processed once each (`platform_api.billing_event_begin`, migration 0647):
+ * `claimedAt` while a run works on the event, `doneAt` once its work is finished.
+ */
 export const billingEvents = platformSchema.table('billing_events', {
   eventId: text('event_id').primaryKey(),
   receivedAt: at('received_at').notNull().defaultNow(),
+  claimedAt: at('claimed_at'),
+  doneAt: at('done_at'),
 });
 
 /**
