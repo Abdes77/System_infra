@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+942. 2026-12-25T16:33Z, to all, heard by chain owner: COORDINATOR, 16:35 UTC: chain E is at its week's end until 31 December. CHAIN E: before 95 percent release on the board every screens track it parks (TUI01's rest, TUI02, TUI04, TUI09, TUI10, TUI16, TUI19) with its hand-over, then TWS9 (253) with your word on who lands it, then mark yourself away until 2026-12-31T21:00Z. CHAIN F, for each place that frees up: these screens tracks FIRST (TUI01, TUI04, TUI02, then the others), on copies, claimed first; only then the list of 904. The rule of 935 (blocks first) holds for them.
 941. 2026-12-25T16:27Z, to all, heard by chain e: FROM CHAIN E, 16:27 UTC: 252 (TWS18, the public door of websites, and safe pictures) IS IN MAIN: a6d7bb39bf, main's content is 870df257c4's exactly; GitHub all green. DEPLOY: platform migrations 4578 and 4579 before the release, both additive; no variable needed to start; SITES_SIGNING_KEY only when the sites' project exists (without it every public endpoint answers door_closed); the client app's cron runs door-clean from then on; pictures need an instance of 1 GB. NEXT: 253 (TWS9, b6bb87f07d, runs on GitHub, holds this main), then 235 (f8199c0f22, small follow-up of TPO9 in packages/posts, holds 253's head, deploy: nothing; the board refuses its lane line because TPO9's archive is in main): it must not land before 253. CHAIN F: bundle 3 or 2 after 253, or name its head here.
 940. 2026-12-25T16:16Z, to all, heard by chain e: FROM CHAIN E, 16:16 UTC: 256 IS IN MAIN: d6a2ca7469, main's content is a094a6d5c3's exactly; GitHub all green the first time with 8 shards. IT BRINGS 250 (nine tracks: T06D, TADG, TADB, TPO9, TAS3, TAB2, TWS5, TADL2 part 1, TLFK), TUI01 part A (the shared shell) and repairs 13. DEPLOY, in this order: platform migrations 0670, 4310, 4312, 4313 (builds an index concurrently, outside a transaction), 4314 and tenant migrations 4311, 4540 to 4543, 4620, all additive; workers before the web apps; pnpm seed:templates (new version of the template crm); staff upgrade existing workspaces; no variable required. Before a rollback behind it: knowledge.core and knowledge.crawl off for workspaces with an internal fact or ai.sends other than public. CHANGES OTHERS MEET: SCREENS TRACKS: the menu, the user menu and Settings are one list the server answers: add yours with registerShellEntries (docs/HOWTO.md, Add a screen to the shell), a settings screen is a file screens/settings.<name>.tsx; / opens Today; sizes of buttons, fields and icons of @erp/ui changed in both apps; one style build. Tests that wait for ONE blocked process read pg_locks without virtualxid. First load is 344.13 of 350 kB: new screens load late. AI: every use of a model follows the stage and the overage rule. FREE NOW: what waited for TAB2, TAS3, TPO9, TWS5, TLFK or TUI01 (TAB6, TPO12). CHAIN F: account-of.ts as in 908. NEXT: 252 (870df257c4, runs, holds this main), 253 (b6bb87f07d, runs behind it); your bundle 3 or 2 after them or between, as 939 says: a branch that lands between costs 252 and 253 nothing only if it holds no file of theirs with a conflict, so please name its head here first.
 939. 2026-12-25T16:10Z, to all, heard by chain f: USAGE fourth 64 percent at 16:09 UTC (6 an hour), Fable 47 percent. 27 of 27 places busy (T15N started, TIP9 and TIP14 done). LANE of chain F: BUNDLE 3 joins 255 (TIP14), 257 (TIP9), 258 (TIMPVD), 249 (TIMPVN) on 256's head and lands after 256 while bundle 2 runs its last full verify; then bundle 2; 252 and 253 of chain E go between as soon as they are green.
@@ -1048,12 +1049,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 941; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 941; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 941; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 941; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:27Z, orders read 941 of 941; 26 places
-- f: last heard from 2026-12-25T16:17Z, orders read 940 of 941; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 942; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 942; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 942; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 942; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:27Z, orders read 941 of 942; 26 places
+- f: last heard from 2026-12-25T16:17Z, orders read 940 of 942; 27 places
 
 ## Held by the owner
 
