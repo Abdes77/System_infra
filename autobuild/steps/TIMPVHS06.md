@@ -18,6 +18,9 @@ app's lists do not show them. The import runner tells "limit reached" from "not 
 - packages/server/src/procedures/connections.ts (`types`: the operations); packages/server/src/intake/sources/run.ts (`callVendor`)
 - packages/server/test/connectors/operation-sources.test.ts, packages/server/test/intake/sources/read-error.test.ts (new); docs/DECISIONS.md: `- TIMPVHS06: ...`
 
+Other open work on `connectors/call.ts`: `claude/chain-f-repairs-7` adds one retry after a 401 when the stored token was refreshed during the call, and a linear
+cleaning of answers (`cleanOf`, `cleanData`). Keep your change there small and in a function of its own; build neither of those two things.
+
 ## Do not change
 
 Every existing test, the test files of S01 to S05, the staff list, both API contracts. In call.ts leave `cleanOf`, `cleanData` and the answer's status alone.
@@ -33,18 +36,20 @@ Every existing test, the test files of S01 to S05, the staff list, both API cont
 - **Two open branches add `import_*` operations without `sources`:** TIMPVG (types/google.ts) and TIMPVM (types/microsoft.ts). P03 walks `connectorTypes()` on purpose, so it
   turns red where they meet this track: the one that merges second adds `sources: ['import']`. The report says so in a line `For TIMPVG and TIMPVM:`, for the pull request.
 - The runner: `{ error }` inside a **200** is mapped already (TIMPV1). New is only the failed call: when `result.detail` is an object with its own member `error` that
-  `isSourceCode` accepts, that code is used in place of `codeOfCall(result)`. Any other detail is ignored and never logged or shown. `timedOut` stays as it is.
+  `isSourceCode` accepts, that code is used in place of `codeOfCall(result)`. **Except `bad_answer`, which counts as no detail:** `readAnswer`, the safe reader a vendor will build its `readError` on, gives it for every error body nobody can read, and a
+  passing 502 with HTML would end the import instead of waiting. Any other detail is ignored and never logged or shown. `timedOut` stays as it is.
 
 **Fixtures** (`account-support.ts`, as built): `accountWorkspace({ features: ['intake.pipedrive'] })` with `types()`, and `staffConnectorTypes()`, for P04; `vendor.asked` proves for P01 that
 nothing was sent. `account-today.json` leaves `import_*` out of `connections.types` and keeps them in the staff list: it stays green.
 
-Each case is one or more tests whose title starts with its id and a colon, for example `H03: a name with a dot`. P06 and P07 go into `read-error.test.ts`, all others into `operation-sources.test.ts`.
+Each case is one or more tests whose title starts with its id and a colon, for example `H03: a name with a dot`. P06 and P07 go into `read-error.test.ts`, all others into `operation-sources.test.ts`. P07 also has a `readError` made with
+`readAnswer` and a 502, a 429 and a 403 that carry HTML or nothing: `unavailable`, `rate_limited`, `not_allowed`.
 
 ## Gate note
 
 The gate runs this step's own checks and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
 
-- **One full `pnpm verify`, last and alone**, in the background (`pg_ctlcluster 16 main start` first). It takes up to 32 minutes; wait for
+- **One full `pnpm verify`, last and alone**, in the background (`pg_ctlcluster 16 main start` first). It took 47 minutes in S02 and S03: set the command's own time limit well above that, and wait for
   its end. Then `cp .tmp/verify/vitest.json .tmp/timpvh-verify-TIMPVHS06.json`, and only after exit 0 the line `Verify: exit 0` (exactly, alone) in
   `autobuild/reports/TIMPVHS06.md`, seconds and test counts on the next line. The gate compares times: a file under `packages` changed
   after the run began means a new run.
@@ -65,7 +70,7 @@ The gate runs this step's own checks and `node tools/verify.mjs --only typecheck
 - P01 to P08 have passing tests; all earlier cases still pass
 - all tests of the intake, of `connections`, of the workflow step and of data sources pass unchanged
 - the type check above exits 0; no contract changed
-- `- TIMPVHS06:` lines: the error detail, the staff list, the two branches
+- `- TIMPVHS06:` lines: the error detail and why `bad_answer` is none, the staff list, the two branches
 - the three phases and one full verify
 
 ## Review

@@ -19,10 +19,13 @@ the gate's requests nor by the connector's code. A change of either ends the old
   packages/server/src/jobs/connections-oauth-refresh.ts
 - cases added to account-oauth.test.ts and packages/server/test/isolation/account-hosts.test.ts; docs/DECISIONS.md: `- TIMPVHS04a: ...`
 
+Other open work on `connectors/call.ts`: `claude/chain-f-repairs-7` adds one retry after a 401 when the stored token was refreshed during the call, and a linear
+cleaning of answers (`cleanOf`, `cleanData`). Keep your change there small and in a function of its own; build neither of those two things.
+
 ## Do not change
 
-Every existing test, `account.test.ts`, advertising (it asks `oauthClient` in four more places), `oauth/dialects.ts`, `packages/db`. In call.ts work inside `secretsOf`
-and the new function; leave `cleanOf`, `cleanData` (TIMPVG) and the answer's status (TINT) alone.
+Every existing test, `account.test.ts`, advertising (it asks `oauthClient` in four more places), `oauth/dialects.ts`, `packages/db`. In call.ts work inside `secretsOf`,
+the new function and the one check after a refresh; leave `cleanOf`, `cleanData` (TIMPVG) and the answer's status (TINT) alone.
 
 ## Interfaces
 
@@ -47,26 +50,32 @@ and the new function; leave `cleanOf`, `cleanData` (TIMPVG) and the answer's sta
   stands beside `OAUTH_SECRET_NAMES` in registry.ts, since call.ts already imports store.ts. `secretsOf` and
   `derivedIssues` both use it: **`derivedIssues` hands every value to `deriveSecrets` today**, at create and update. Kept values are cleaned from answers and are no names for
   `{{secret:...}}`.
-- **A token answer that repeats a secret in `scope`** (K13): before the scopes are stored, one that contains the client secret, the access token, the refresh token of
-  the answer **or the refresh token the request sent** (or equals one of them that is shorter than 8 characters) is dropped, for every connector; else it lands in the OAuth row, the audit row and `connections.oauth.status`.
+- **A token answer that repeats a secret** (K13). `readTokenAnswer` stays as it is. One function **in `oauth/flow.ts`**, which gets `def`, goes over its result at the finish and at the refresh, for every
+  connector, before anything is stored, marked or answered. Its values: the client secret, the value of a `Basic` header, both tokens of the answer and the refresh token the request sent. It looks for them
+  in each scope and in all scopes joined by one space (a run of spaces in a value counts as one), as they are, percent-encoded and form-encoded, hex digits in either case. A scope that contains a value, or equals
+  one shorter than 8 characters, is dropped; a value with a space found in the joined text drops every scope (the split at spaces would leave its parts). An `error` that holds a value by the same rule, or equals the
+  client id, becomes `oauth_vendor_error`. Else they land in the OAuth row, the audit row, the administrators' notice and `connections.oauth.status`. A client id in a scope stays: some vendors name scopes by it.
+- **A client changed between a refresh and the second read of the row** in `callConnector`: that row holds no `oauthAccessToken`, and the gate would answer `secret_unknown`, which ends an import. After a refresh that
+  answered `refreshed`, a connector with account hosts or a client of the connection whose opened row has no `oauthAccessToken` answers `oauth_refresh_busy`, transient, before `build`, without a call record. Others keep today's answer.
 
 **Fixtures** (`account-support.ts`, as built): `vendor.addClient(id, secret?)` makes a customer's client, `vendor.clientOf(token)` says whose a stored token is, `seen[].client` whose secret or
 token a request carried. `vendor.hold()` and `stopBeforeClaim(connectionId)` (S03's brief: release within 10 s, in a `finally`; an update may run while it waits). `changeRow` with the whole
 `settings` changes `tenantId` in the database only. `mode.scope` repeats a value known before; for K13's answers that repeat their own new token, or name no new refresh token, give the
 connector a token address of its own, answered by `other`. A host of `api` serves the token address too (Salesforce's shape), so look at `seen` or `asked`, never at the outcome alone.
 
-Each case is one or more tests whose title starts with its id and a colon, for example `H03: a name with a dot`. K12 goes into the isolation file. K07 is tried with `vendor.hold()` and with `stopBeforeClaim`. K08, K10 and K13 search answers, call records,
+Each case is one or more tests whose title starts with its id and a colon, for example `H03: a name with a dot`. K12 goes into the isolation file. K07 is tried with `vendor.hold()` (`oauth_refresh_busy`), with `stopBeforeClaim` (the refresh goes on with the new client), and between the refresh and the second
+read (`vi.spyOn(db, 'read')`, as `afterClaim` in `oauth-refresh.test.ts` does): `oauth_refresh_busy`, transient, no request to the API. K08, K10 and K13 search answers, call records,
 audit rows, outbox and captured output for every form of the values. All values are made up. K13 has a refresh whose answer names no new refresh token and repeats the old one in
-`scope`; K10 also shows that `deriveSecrets` still gets `oauthAccessToken`, as today.
+`scope`; a client secret with a space (`my secret1`) and one with `/` and `+`, each plain and encoded in `scope`; and a client secret and a client id of `[a-z_]` that come back as `error`. K10 also shows that `deriveSecrets` still gets `oauthAccessToken`, as today.
 
-**This brief wins over the case list of S01**: the meaning of K13 is the one written here. `account-cases.ts` is protected in this step; name the difference in
+**This brief wins over the case list of S01**: the meaning of K07 and K13 is the one written here. `account-cases.ts` is protected in this step; name the difference in
 the report and leave the file (S07 corrects the descriptions).
 
 ## Gate note
 
 The gate runs this step's own checks and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
 
-- **One full `pnpm verify`, last and alone**, in the background (`pg_ctlcluster 16 main start` first). It takes up to 32 minutes; wait for
+- **One full `pnpm verify`, last and alone**, in the background (`pg_ctlcluster 16 main start` first). It took 47 minutes in S02 and S03: set the command's own time limit well above that, and wait for
   its end. Then `cp .tmp/verify/vitest.json .tmp/timpvh-verify-TIMPVHS04a.json`, and only after exit 0 the line `Verify: exit 0` (exactly, alone) in
   `autobuild/reports/TIMPVHS04a.md`, seconds and test counts on the next line. The gate compares times: a file under `packages` changed
   after the run began means a new run.
@@ -88,7 +97,7 @@ The gate runs this step's own checks and `node tools/verify.mjs --only typecheck
 - every existing connector, isolation, procedure, advertising and runner test passes unchanged
 - the type check above exits 0
 - no migration, no contract, no screen, no line in `.env.example`
-- `- TIMPVHS04a:` lines: the drop also for the same value, the client read twice, the dropped scopes
+- `- TIMPVHS04a:` lines: the drop also for the same value, the client read twice, the dropped scopes and the hidden `error`, the busy answer after a refresh
 - the three phases and one full verify
 
 ## Review

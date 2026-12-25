@@ -132,3 +132,18 @@ A reader checked the briefs of S03 to S06 against S02's code. S04a, S05 and S06 
 
 - **S03**: an existing test pins the sealed names of the sign-in state for fixed connectors, so the new members go into a second sealed box beside it, for every connector. One sealed box for account hosts only was weighed and refused: a client may choose a connection's id, so a connection can be made again under its id with another fixed connector. Known limit, for the independent review: someone who can write the state table could strip the second box of a fixed connector's state, which then passes as one from before this change; an account connector's state is refused.
 - **S03, S04b**: S02's check in `prepare` answers first (`secrets_unavailable`) for an account setting changed only in the database.
+
+## Adversarial reading before S04a (25 December 2026)
+
+One reader tried odd vendor answers and races against the steps not yet built: 7 items for the briefs, 5 notes. Each was checked against the code by reading; no test was run. No id, model or dependency changed.
+
+| No. | Finding | Result |
+| --- | --- | --- |
+| 1, must | A refresh answer without a lifetime gives a token without an end | **Applied in part.** With `defaultLifetimeSeconds` no token is stored without an end; B06 has the case. **Refused for connectors without it:** Q40.228 keeps today's behaviour; a known limit in S09 |
+| 2, must | A gateway page ends an import through `readError` and `readAnswer` | Applied, S06: `bad_answer` in a detail is no detail; P07, mutant M15 |
+| 3, should | A useless `expires_in` beside a rotated refresh token | Applied with the member (B05). Without it `oauth-golden.json` pins `oauth_bad_answer`; a known limit in S09 |
+| 4, should | K13 misses secrets with a space, encoded ones and those in `error` | Applied, S04a, in one function of `oauth/flow.ts`; `readTokenAnswer` and its golden file stay. Added: the value of the `Basic` header, which decodes to the secret. The client id is hidden in `error` only: some vendors name scopes by it |
+| 5, low | A platform value in `scope` | Applied: S04b extends that function (V01, mutant M12). `plan.json`: S04b protects the other five files of `oauth/`, so `flow.ts` is the only one it can change |
+| 6, low | `secret_unknown` for a client changed right after a refresh | Applied, S04a (K07): `oauth_refresh_busy`, only for account hosts or a client of the connection; others keep today's answer |
+| 7, low | A vendor's cursor with `}}` ends the read | **Applied otherwise:** refused are `{{` and `{secret:`, no longer `}}`. A placeholder cut in two at any place still has one of the two in one part, and JSON text never has them outside its strings, so a cursor passes and still names nothing. One rule for every text, because nobody can tell a cursor from a tenant's text at the call. Replaces the pair of round 2 (N8) |
+| 8 to 12 | A token answer that is no OAuth answer; one that was lost; over 100 scopes; no refresh after a `401`; over 64 KiB | Known limits, one sentence each (S09); nothing is built. For 10 the reader's one line in S04a was refused: new scope |

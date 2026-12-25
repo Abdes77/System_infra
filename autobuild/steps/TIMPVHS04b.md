@@ -15,12 +15,15 @@ another place.
 
 ## Owns
 
-- packages/server/src/connectors/registry.ts, call.ts, store.ts, index.ts
+- packages/server/src/connectors/registry.ts, call.ts, store.ts, index.ts; in oauth/flow.ts only S04a's function that drops secrets from a token answer (K13)
 - cases added to packages/server/test/connectors/account.test.ts; docs/DECISIONS.md: `- TIMPVHS04b: ...`
+
+Other open work on `connectors/call.ts`: `claude/chain-f-repairs-7` adds one retry after a 401 when the stored token was refreshed during the call, and a linear
+cleaning of answers (`cleanOf`, `cleanData`). Keep your change there small and in a function of its own; build neither of those two things.
 
 ## Do not change
 
-Every existing test, account-oauth.test.ts, the isolation file, `packages/egress`, `oauth/`. In call.ts leave `cleanOf`, `cleanData` and the answer's status alone.
+Every existing test, account-oauth.test.ts, the isolation file, `packages/egress`, everything else in `oauth/`. In call.ts leave `cleanOf`, `cleanData` and the answer's status alone.
 
 ## Interfaces
 
@@ -31,26 +34,30 @@ Every existing test, account-oauth.test.ts, the isolation file, `packages/egress
 - At the call the values are read before the token refresh; missing or blank is `oauth_not_configured`, nothing is sent. They join what the gate may fill in, after
   `deriveSecrets`; a derived value of the same name loses. They are always cleaned from answers and records, also when the request did not use them. `build`, `deriveSecrets`
   and `cleanSecrets` never get them. They are in no list, audit row, log or error text.
+- **A token answer that names one:** in S04a's function in `oauth/flow.ts` the connector's platform values count as secrets beside the others, in scopes and in `error`; one that is missing or blank is not looked for.
+  V01 has a token answer with the app key in `scope` (`vendor.mode.scope`): it is in no OAuth row, audit row or `connections.oauth.status`.
 - **A tenant cannot name one.** The gate fills `{{secret:<name>}}` wherever it stands, and `build` is made of the tenant's settings and input. For a connector with
-  `platformSecrets` any text of a setting or an input that contains `{{` or `}}` (this includes `{{secret:`), also nested and also as the name of a member, is refused: in the settings at create and update (`invalid_setting` at
+  `platformSecrets` any text of a setting or an input that contains `{{` or `{secret:`, also nested and also as the name of a member, is refused: in the settings at create and update (`invalid_setting` at
   `settings.<name>`), and in settings and input at the call (`invalid_input`), before the refresh and before `build`; only for the setting that names the account, changed in the database, S02's check in `prepare` answers first (`secrets_unavailable`). Other connectors stay as they are (V06), for there the name
-  can only be the tenant's own. Texts are looked at one by one, as they came, never a JSON text made of the whole input. A comment at `platformSecrets` says that `build` never joins two tenant texts
-  without a fixed character between them, and that a text of JSON may be refused here.
+  can only be the tenant's own. Texts are looked at one by one, as they came, never a JSON text made of the whole input. **The rule is the same for a text of the vendor** (the cursor of the page before comes back as an input, and nobody can tell it from a tenant's):
+  no text can name a value, whole or cut in two at any place, while the `}}` at the end of a vendor's JSON cursor, `{"a":{"b":1}}`, passes: `}}` alone names nothing. A comment at `platformSecrets` says that `build` never joins two
+  texts of settings or input without a fixed character between them, never puts one directly after a brace of its own, and never decodes one (base64, percent, JSON escapes) into a URL or a header; and that a cursor that does hold
+  `{{` or `{secret:` ends a read as `refused`.
 
 **Fixtures** (`account-support.ts`, as built): `startAccountVendor` with `other` for the echo; `vendor.watch('appKey', value)` makes `seen` name the value wherever a request carries it;
 `vendor.addClient` for the customer's client of V01; `accountWorkspace().changeRow` for V04, with the whole `settings`.
 
 Each case is one or more tests whose title starts with its id and a colon, for example `H03: a name with a dot`. V04 also changes the setting only in the database. V05 uses an operation that copies an input into a header and into the path, and a vendor that echoes it
-reversed; it also tries the split in two (`{{sec` and `ret:appKey}}`, and cuts inside the braces), joined by the operation with nothing between them. V01 searches answers, call records, audit rows, outbox and captured output. All values are made up.
+reversed; it also tries the split in two (`{{sec` and `ret:appKey}}`, and every other cut, those inside the braces too), joined by the operation with nothing between them; and a cursor that is JSON text ending in `}}` passes and arrives unchanged. V01 searches answers, call records, audit rows, outbox and captured output. All values are made up.
 
-**This brief wins over the case list of S01**: the meaning of V03 and V05 is the one written here. `account-cases.ts` is protected in this step; name the difference in
+**This brief wins over the case list of S01**: the meaning of V03, V04 and V05 is the one written here. `account-cases.ts` is protected in this step; name the difference in
 the report and leave the file (S07 corrects the descriptions).
 
 ## Gate note
 
 The gate runs this step's own checks and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
 
-- **One full `pnpm verify`, last and alone**, in the background (`pg_ctlcluster 16 main start` first). It takes up to 32 minutes; wait for
+- **One full `pnpm verify`, last and alone**, in the background (`pg_ctlcluster 16 main start` first). It took 47 minutes in S02 and S03: set the command's own time limit well above that, and wait for
   its end. Then `cp .tmp/verify/vitest.json .tmp/timpvh-verify-TIMPVHS04b.json`, and only after exit 0 the line `Verify: exit 0` (exactly, alone) in
   `autobuild/reports/TIMPVHS04b.md`, seconds and test counts on the next line. The gate compares times: a file under `packages` changed
   after the run began means a new run.
@@ -72,7 +79,7 @@ The gate runs this step's own checks and `node tools/verify.mjs --only typecheck
 - every existing connector, isolation, procedure, advertising and runner test passes unchanged
 - the type check above exits 0
 - no migration, no contract, no screen, no line in `.env.example`
-- `- TIMPVHS04b:` lines: the refused text (`{{` and `}}`), the refused `label` and `fromSetting` forms, who wins a name
+- `- TIMPVHS04b:` lines: the refused text (`{{` and `{secret:`; why `}}` alone passes), the refused `label` and `fromSetting` forms, who wins a name
 - the three phases and one full verify
 
 ## Review

@@ -27,8 +27,11 @@ must compile and behave as before).
   `content-type: application/json`. With `clientAuth: 'basic'` the client stays in the header and is not in the body; with `body` it is in the body, handed over as the form
   does it today. One JSON post serves this and the TikTok dialect. The policy rule of S03 holds for both bodies.
 - A connector whose dialect makes its own token request (`token: 'tiktok'`) keeps it; `tokenBody` together with one is refused.
+  The table names `tiktok_ads` only, which is registered, and a repeated key is refused first (registry.ts, `duplicate key`): B07 defines it after `vi.resetModules()` with registry.ts imported alone, and asserts the message.
 - `defaultLifetimeSeconds?`: a whole number from 300 to 31,536,000, else refused. Taken when the answer names no lifetime, with or without a refresh token. Without the
-  member nothing changes: 3,600 s with a refresh token, no end without one. It reaches `readTokenAnswer` as one added optional argument, the fifth, after the dialect,
+  member nothing changes, also where that is wrong (Q40.228): 3,600 s with a refresh token, no end without one, and a useless `expires_in` stays `oauth_bad_answer` (`oauth-golden.json` pins it); S09 writes it down.
+  **With the member no token is ever stored without an end:** also for a refresh answer that names neither a lifetime nor a new refresh token (else the connection is never renewed again), and an `expires_in` that is
+  there but is no lifetime (0, negative, a fraction, other text, too large) takes the default too: the vendor may have rotated the refresh token already, and refusing the answer would lose the connection. It reaches `readTokenAnswer` as one added optional argument, the fifth, after the dialect,
   **from the finish and from the refresh**. `tokenRequest(def, client, grant)` and `readTokenAnswer(res, now, scopes)` keep working as advertising calls them.
 - **The code flow without a refresh token** (B06): such a token now has an end and nobody can renew it. Wanted: calls use it until 60 seconds before its end; the job marks the
   connection `oauth_no_refresh_token` up to an hour earlier, as it does today for a vendor that names a lifetime. So the member is not for a vendor whose tokens never end:
@@ -38,14 +41,15 @@ must compile and behave as before).
 `startAccountVendor({ clientAuth })` accepts just the one proof. `vendor.requests` has the headers and the body as sent. `vendor.mode.expiresIn = null` leaves the lifetime out,
 `vendor.mode.refreshTokens = false` the refresh token.
 
-Each case is one or more tests whose title starts with its id and a colon, for example `H03: a name with a dot`. B01 runs one existing connector of each flow. B06 proves with the stored `expires_at` that a `client_credentials` token is asked for again after the time, and for
+Each case is one or more tests whose title starts with its id and a colon, for example `H03: a name with a dot`. B01 runs one built-in connector of the code flow and, since no built-in one has `client_credentials`, one of the test's own without the new members. B05 also has a refresh with a rotated refresh token and `expires_in: 0`: both new tokens are
+stored with the default (this brief wins over the case list). B06 also has the code flow whose refresh answer names neither a lifetime nor a refresh token (a token address of the test's own, answered by the vendor's `other`): it gets the default, and is asked for again after it. B06 proves with the stored `expires_at` that a `client_credentials` token is asked for again after the time, and for
 the code flow that a call still works after the job marked the connection.
 
 ## Gate note
 
 The gate runs this step's own checks and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
 
-- **One full `pnpm verify`, last and alone**, in the background (`pg_ctlcluster 16 main start` first). It takes up to 32 minutes; wait for
+- **One full `pnpm verify`, last and alone**, in the background (`pg_ctlcluster 16 main start` first). It took 47 minutes in S02 and S03: set the command's own time limit well above that, and wait for
   its end. Then `cp .tmp/verify/vitest.json .tmp/timpvh-verify-TIMPVHS05.json`, and only after exit 0 the line `Verify: exit 0` (exactly, alone) in
   `autobuild/reports/TIMPVHS05.md`, seconds and test counts on the next line. The gate compares times: a file under `packages` changed
   after the run began means a new run.
@@ -66,7 +70,7 @@ The gate runs this step's own checks and `node tools/verify.mjs --only typecheck
 - B01 to B07 have passing tests; all earlier cases still pass
 - `oauth-golden.test.ts`, `oauth-tiktok.test.ts` and every other existing test pass unchanged, the advertising transport included
 - the type check above exits 0
-- `- TIMPVHS05:` lines: the bounds of the lifetime, the dialect's precedence, the code flow without a refresh token
+- `- TIMPVHS05:` lines: the bounds of the lifetime, a useless `expires_in` with and without the member, the dialect's precedence, the code flow without a refresh token
 - the three phases and one full verify
 
 ## Review

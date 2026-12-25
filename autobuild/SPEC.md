@@ -31,11 +31,13 @@ Where these lines and design section 6 differ, these win. Each is a decision lin
 - **The state box** already holds the workspace's `host`. It gains `connector`, `apiHost` and `oauthHost`. `storeTokens` compares, under the row lock and before it opens the box, the connector and the `api` host of the row the
   request was built from, and refuses with an error of its own (`OAuthHostChangedError`).
 - **A refresh takes client and hosts from the row read under its lease.** (6.2 relied on the lost lease alone.)
-- **For a connector with `platformSecrets`, any text of a setting or an input that contains `{{` or `}}` is refused** (this includes `{{secret:`), nested values and names included.
+- **For a connector with `platformSecrets`, any text of a setting or an input that contains `{{` or `{secret:` is refused**, nested values and names included. The same rule holds for a vendor's cursor, which comes back as an input; its `}}` alone passes.
 - **A stored row whose host no longer fits** answers with a named code: `secrets_unavailable` for a call, a refresh, a start and a revoke, `oauth_state_invalid` for a finish. A refresh
   whose connection was moved through an update has lost its lease: `oauth_refresh_busy`, as today.
 - **Kept from the connector's code and the gate** (6.2) are the OAuth names without `oauthAccessToken`, and the two values of a connection's own client.
-- A scope of a token answer that repeats a secret, the refresh token the request sent included, is dropped before it is stored.
+- A scope of a token answer that repeats a secret, plain or encoded, the refresh token the request sent and the connector's platform values included, is dropped before it is stored; an `error` that repeats one becomes `oauth_vendor_error`.
+- With `defaultLifetimeSeconds` no token is stored without an end, and a useless `expires_in` takes the default. Connectors without it stay as they are.
+- `bad_answer` from a vendor's error body chooses no code in the import runner: the status decides.
 
 ## Requirements
 

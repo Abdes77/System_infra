@@ -40,7 +40,7 @@ After this step closes, the same reviewer reads the difference since its reviewe
 
 The gate runs this step's own checks and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
 
-- **One full `pnpm verify`, only if you changed a file under `packages/*/src`, last and alone**, in the background (`pg_ctlcluster 16 main start` first). It takes up to 32 minutes; wait for
+- **One full `pnpm verify`, only if you changed a file under `packages/*/src`, last and alone**, in the background (`pg_ctlcluster 16 main start` first). It took 47 minutes in S02 and S03: set the command's own time limit well above that, and wait for
   its end. Then `cp .tmp/verify/vitest.json .tmp/timpvh-verify-TIMPVHS07b.json`, and only after exit 0 the line `Verify: exit 0` (exactly, alone) in
   `autobuild/reports/TIMPVHS07b.md`, seconds and test counts on the next line. The gate compares times: a file under `packages` changed
   after the run began means a new run.

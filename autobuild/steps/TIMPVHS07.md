@@ -18,7 +18,7 @@ The isolation reading of the whole is **not** this step: an independent reviewer
 ## Owns
 
 - the files S02 to S06 own, for repairs only; the new test files of those steps and `account-cases.ts`, for added cases
-- in `account-cases.ts` also the descriptions of H19, O06, O12, K13, V03 and V05: the briefs of S02 to S04b changed their meaning after S01, and their text wins. Correct the words; no id goes
+- in `account-cases.ts` also the descriptions of H19, O06, O12, K07, K13, V03, V04, V05 and B05: the briefs of S02 to S05 changed their meaning after S01, and their text wins. Correct the words; no id goes
 - docs/HUMAN_TODO.md: the four lines below, nothing else
 - docs/DECISIONS.md: `- TIMPVHS07: ...`; autobuild/reports/TIMPVHS07.md
 
@@ -37,9 +37,9 @@ reviewer beside you reads committed code (`git show`), so your faults do not rea
 - M7 the OAuth policy read from the filled URL, with a wrong fill. M8 the connector not compared: at the finish, and under
   the lock of `storeTokens`.
 - M9 `updateConnection` keeps the OAuth row when the client changes. M10 the refresh with the client read before the lease.
-- M11 the client secret handed to `deriveSecrets` or the gate. M12 a platform value not cleaned from the answer. M13 `{{` and `}}` looked for
-  only in top-level texts, or only `{{secret:`.
-- M14 the platform's client allowed at a typed host, `platformSecrets` with `fromSetting`. M15 `sources` not checked. M16 the check for the platform's own hosts on `api` only.
+- M11 the client secret handed to `deriveSecrets` or the gate, or looked for only in single scopes. M12 a platform value not cleaned from the answer, or left in `scope`. M13 `{{` and `{secret:`
+  looked for only in top-level texts, or only `{{secret:`.
+- M14 the platform's client allowed at a typed host, `platformSecrets` with `fromSetting`. M15 `sources` not checked, and `bad_answer` of a detail taken by the runner. M16 the check for the platform's own hosts on `api` only.
 
 **Generated settings.** Run `settingsFrom(seed, 5_000).each(...)` with at least 20 other seeds through the checks of H19 and O10 (a loop of your own, not
 committed). A seed that finds something becomes a case. Report line `Settings tried:` with the numbers.
@@ -47,6 +47,13 @@ committed). A seed that finds something becomes a case. Report line `Settings tr
 **Hardening.** Look for what the cases do not try: two updates at once with a refresh, a start and a move at once, a connection disabled in between, an answer with
 the wrong content type at the token address, a redirect of the token address, very long names. Then the lines `Findings:` (weight, place, repair, test), `Known limits:`
 and `Open at high: 0`.
+
+**Repairs already known**, from a second independent review of S02 (autobuild/reviews/TIMPVHS02-second-review.md; read it after the mutants). Repair its three low
+findings, each with the test it names: `defineConnector` refuses a `hosts` object that has not exactly one known form; tests over unregistered forms for the
+check of the resulting host; one choice's `api` host may not be another choice's `oauth` host.
+From the second review of S03 (autobuild/reviews/TIMPVHS03-second-review.md, same rule): L1, a refused refresh marks and notifies only when the row still names the
+host and connector that refused; L2, the second sealed box also holds the connection's id and the finish compares it; L4, a row whose host no longer fits is
+refused before a lease is claimed. L4 may not let the job skip or starve other rows. Its list of mutants that would live: a test for each that can be reached.
 
 For M10 use `stopBeforeClaim` (release within 10 s), for a redirect or a wrong content type at the token address a token address of your own, answered by the vendor's `other`.
 
@@ -64,7 +71,7 @@ is the vendor's approval needed; may we keep the data; what to ask the lawyer; t
 
 The gate runs this step's own checks and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
 
-- **One full `pnpm verify`, only if you changed a file under `packages/*/src`, last and alone**, in the background (`pg_ctlcluster 16 main start` first). It takes up to 32 minutes; wait for
+- **One full `pnpm verify`, only if you changed a file under `packages/*/src`, last and alone**, in the background (`pg_ctlcluster 16 main start` first). It took 47 minutes in S02 and S03: set the command's own time limit well above that, and wait for
   its end. Then `cp .tmp/verify/vitest.json .tmp/timpvh-verify-TIMPVHS07.json`, and only after exit 0 the line `Verify: exit 0` (exactly, alone) in
   `autobuild/reports/TIMPVHS07.md`, seconds and test counts on the next line. The gate compares times: a file under `packages` changed
   after the run began means a new run.
