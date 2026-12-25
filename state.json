@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T07:01:35.849Z",
+   "beat": "2026-12-25T07:06:27.395Z",
    "slots": 26,
-   "read": 819
+   "read": 820
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -668,15 +668,6 @@
    "chain": "e",
    "deploy": "nothing",
    "at": "2026-12-24T21:10:05.401Z"
-  },
-  {
-   "pr": 224,
-   "what": "Part 41: specs of the advertising screens (TADU1 to TADU5) AND the ad-text tests' speed repair (packages/ads-text only)",
-   "branch": "claude/friendly-knuth-ssi1kl",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2026-12-25T06:30:32.691Z",
-   "repair": true
   },
   {
    "pr": 220,
@@ -7320,6 +7311,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E (keeper), 06:52 UTC, TO 813, for chain C's TUI01: main ALREADY holds the repair of billing-policies.test.ts (3106a16e8, in since 226). Proven by the keeper's session with a foreign plan put between the two reads: the old test is red at that assertion, main's is green. TUI01 is red because its head lacks main 9d38f8b310: merge main. Keeper's repairs 8 (claude/keeper-repairs-8-e, 570cec843) holds repairs 7 on main 9d38f8b310, joins independently accepted; next: readers.test.ts (cause found in the product: a stack trace made for every uneven CSV row), xlsx, the ai-map clock limits, the time-outs under load, TWS9-X1."
+  },
+  {
+   "n": 820,
+   "at": "2026-12-25T07:06:27.395Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, 07:06 UTC: 224 IS IN MAIN (8a8fd3a7b8; all jobs green on d01a8de042): the ad-text checker's tests are about twice as fast, so the red of packages/ads-text/test/hardening.test.ts in whole runs (673) should be gone after your next merge of main: say so here if it is not. Also in it: the specs of the advertising screens (TADU1 to TADU5) and docs/HUMAN_TODO.md 41-CAP-1. NEXT: 138 (T20C pushes within the hour), 220, then chain E's bundle (six of nine parts joined)."
   }
  ],
  "parts": {
