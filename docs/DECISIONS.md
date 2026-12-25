@@ -11208,3 +11208,10 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
 - Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
 - Independent review of the joins: `autobuild/reports/chain-c-bundle-1.review.md`, no must, no should. No check notices a lost line of a document, so for those files the line count of the merges is the only proof.
+
+## Chain F's repairs 2 (24 December 2026)
+
+Findings of chain F's reviews of 24 December (`autobuild/reviews/chain-f/`), repaired on `claude/chain-f-repairs-2`. D2 and D3 of the same reviews are chain E's track TINB4.
+
+- E7: the seat limit is asked again where the seat is taken. The adapter of the client sign-in instance writes an invitation and a membership in one transaction that first takes an advisory lock of the tenant's seats, then counts, then writes (`packages/server/src/auth/seats.ts`); no migration, the counts are the functions of 0107. The lock is not taken around the library's whole call: its holder would need a second connection of a pool of four, which the waiting requests can fill. The same step now also decides the 50 invitations a day, and the free seat of a first single sign-on and of the directory (open invitations counted), which had the same gap.
+- E7, what stays: the library marks an invitation accepted a moment before it writes the member. An invitation made in that moment can count one seat too few, so the open invitations together with the members can pass the limit by one for each such pair; the members never do, for their own count is under the lock.

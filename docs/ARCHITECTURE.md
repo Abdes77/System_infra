@@ -3014,7 +3014,9 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
   the tables, columns and endpoints both instances really generate. Email texts live in
   `packages/server/src/emails/locales/en.json`. Sessions last 30 days, cookies are
   host-only, ids come from `newId()`. Users cannot create organizations; an organization is
-  created only by provisioning. The member limit is the tenant's seat limit. Better Auth's own
+  created only by provisioning. The member limit is the tenant's seat limit; the seats are counted
+  and the invitation or membership is written in one transaction under a lock of the tenant's seats
+  (`auth/seats.ts`), so requests at one moment do not pass it together. Better Auth's own
   roles are ignored: access comes from `tenant.user_roles`. Users created by server code
   (`findOrCreateUser`: provisioning, seeds) start with an unproven address; their first
   sign-in by code makes the library reserve a `verification` row under a key it derives
