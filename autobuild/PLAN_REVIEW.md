@@ -134,3 +134,11 @@ A reading of S02 as committed (de0ea5de1), with experiments. Its review was stil
 
 - Bring in TIP1's runner (`tools/kpi/industry.mjs`, its two tests and `industry-fixtures/`) before S03.
 - S06 reports an honest miss of the 95 %; the repair step before S08 is yours to decide.
+
+## Round 6, 25 December 2026, after S04
+
+Two independent readings, one of the briefs against the finished code and one of the repairs S03's review made. Changed: S09 (a still
+code was counted 4 to 5 times by the real reader on a slow device: `package/turns.ts`), S06 (three wrong texts to repair before the first
+reading; the still pictures go the worker's way; what counts as wrong beside a right code), S05 (a camera that is off always has a
+way back; the language command), S07 (a hidden page is told from a found code), S08 (what callers must know). Order and checks are
+unchanged.
