@@ -2,13 +2,14 @@
 // non-blocking notes of autobuild/merge-checks/TK3.md; step T12DS03d). Tenants A and B each hold a
 // few hundred records of the same sample type in the same shared table, B's with other values and
 // counts. One read transaction of A forces the planner to a parallel plan (settings local to the
-// transaction), runs `EXPLAIN (ANALYZE)` of the very statement `totals` builds, asserts that
-// workers were launched, and runs the statement; its groups and sums must be those computed in
-// JavaScript from A's rows only. Workers get `app.tenant_id` and the row-level security of the
-// table with the rest of the leader's settings; this keeps that from changing unseen.
+// transaction), runs `EXPLAIN (ANALYZE)` of the very statement `totals` builds, asserts that the
+// plan reads the table with workers, and runs the statement; its groups and sums must be those
+// computed in JavaScript from A's rows only, and one of the answers must have had workers. Workers get
+// `app.tenant_id` and the row-level security of the table with the rest of the leader's settings;
+// this keeps that from changing unseen.
 import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { createTestTenant, pollUntil, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createRecordStore,
@@ -17,7 +18,7 @@ import {
   type TotalsQuery,
 } from '../src/index.ts';
 import { systemPolicy } from '../src/system.ts';
-import { insertRawRecord, sampleSchema } from '../src/testing.ts';
+import { insertRawRecord, recordTablesOf, sampleSchema } from '../src/testing.ts';
 
 const STORAGES = ['json', 'table'] as const;
 const actor = { userId: newId(), staffId: null, requestId: 'test.totals-tenant-parallel' };
@@ -81,22 +82,27 @@ async function insertAll(
   }
 }
 
-/** The highest `Workers Launched` of any node of a JSON plan from `EXPLAIN (ANALYZE)`. */
-function launchedWorkers(node: unknown): number {
-  if (typeof node !== 'object' || node === null) return 0;
-  const n = node as { 'Workers Launched'?: number; Plans?: unknown[]; Plan?: unknown };
-  const children = [...(n.Plans ?? []), ...(n.Plan ? [n.Plan] : [])];
-  return Math.max(n['Workers Launched'] ?? 0, ...children.map(launchedWorkers));
+interface PlanNode {
+  'Relation Name'?: string;
+  'Parallel Aware'?: boolean;
+  'Workers Planned'?: number;
+  'Workers Launched'?: number;
+  Plans?: PlanNode[];
 }
+const nodesOf = (node: PlanNode): PlanNode[] => [node, ...(node.Plans ?? []).flatMap(nodesOf)];
+/** The most workers of any node of a plan: asked for (`Planned`) or had (`Launched`). */
+const workers = (nodes: PlanNode[], what: 'Planned' | 'Launched'): number =>
+  Math.max(0, ...nodes.map((n) => n[`Workers ${what}`] ?? 0));
 
 /**
  * A test-only handle on `db`: its read transaction forces the planner to parallel plans with
  * settings local to that transaction, and for the statement of a `totals` call (the one that
  * starts with `with p as`) first runs `EXPLAIN (ANALYZE)` of it in the same transaction and
- * notes the workers it launched, then runs the statement itself, so the store gets the rows of
- * the statement that was explained.
+ * notes the nodes of its plan, then runs the statement itself, so the store gets the rows of the
+ * statement that was explained. Only a row costs anything, so that workers pay off as soon as the
+ * planner expects rows at all; that it does is what the `analyze` of `beforeAll` sees to.
  */
-function forcingParallel(db: TenantDb, launched: number[]): TenantDb {
+function forcingParallel(db: TenantDb, plans: PlanNode[][]): TenantDb {
   return {
     ...db,
     tenantId: db.tenantId,
@@ -114,13 +120,17 @@ function forcingParallel(db: TenantDb, launched: number[]): TenantDb {
                 `set_config('min_parallel_table_scan_size', '0', true), ` +
                 `set_config('parallel_setup_cost', '0', true), ` +
                 `set_config('parallel_tuple_cost', '0', true), ` +
-                `set_config('seq_page_cost', '0', true)`,
+                `set_config('seq_page_cost', '0', true), ` +
+                `set_config('cpu_tuple_cost', '100', true), ` +
+                `set_config('parallel_leader_participation', 'off', true)`,
             );
-            const [plan] = await tx.query<{ 'QUERY PLAN': unknown }>(
+            const [row] = await tx.query<{ 'QUERY PLAN': { Plan: PlanNode }[] }>(
               `explain (analyze, format json) ${text}`,
               params,
             );
-            launched.push(launchedWorkers(((plan?.['QUERY PLAN'] ?? []) as unknown[])[0]));
+            const [plan] = row?.['QUERY PLAN'] ?? [];
+            if (!plan) throw new Error('no plan');
+            plans.push(nodesOf(plan.Plan));
             return tx.query(text, params);
           },
         } as typeof tx),
@@ -147,6 +157,7 @@ describe.each(STORAGES)(
     let b: TestTenant;
     let dbA: TenantDb;
     let dbB: TenantDb;
+    let table: string;
     const type = sampleType(storage);
     const rowsA = rowsOfA(240);
     const rowsB = rowsOfB(310);
@@ -162,67 +173,84 @@ describe.each(STORAGES)(
       dbB = getTenantDb(b.tenantId);
       await insertAll(dbA, type, rowsA);
       await insertAll(dbB, type, rowsB);
+      // Other test files fill and empty the table: statistics taken while it was empty make the
+      // planner expect no rows, and then no setting makes it ask for workers.
+      table = type.table ? `tenant.${type.table}` : (await recordTablesOf(dbA)).records;
+      await withConn('migrator', 'tenant', (c) => c.query(`analyze ${table}`));
     }, 60_000);
     afterAll(async () => {
       await Promise.all([a, b].map((t) => (t ? purgeTenant(t.tenantId) : undefined)));
     });
 
-    /** The totals of A through the forced parallel plan; one more try when no worker started. */
-    async function parallelTotals(q: TotalsQuery) {
-      const launched: number[] = [];
-      const store: RecordStore = createRecordStore({
-        db: forcingParallel(dbA, launched),
-        schema: sampleSchema(),
-        policy: systemPolicy(),
-        actor,
-      });
-      let result = await store.totals(q);
-      // The workers come from the server-wide pool, which can be busy while other files run.
-      if (Math.max(...launched) < 1) result = await store.totals(q);
-      return { result, launched };
+    type Result = Awaited<ReturnType<RecordStore['totals']>>;
+    const groupsOf = (result: Result) => new Map(result.groups.map((g) => [g.key, g.values]));
+
+    /**
+     * The totals of A through the forced parallel plan, until an answer had workers: they come from
+     * the server-wide pool, which other test files may hold whole for a moment. Every answer goes
+     * through `check`, and every plan must ask for workers on the table of the records.
+     */
+    async function parallelTotals(q: TotalsQuery, check: (result: Result) => void) {
+      await pollUntil(async () => {
+        const plans: PlanNode[][] = [];
+        const store: RecordStore = createRecordStore({
+          db: forcingParallel(dbA, plans),
+          schema: sampleSchema(),
+          policy: systemPolicy(),
+          actor,
+        });
+        check(await store.totals(q));
+        expect(plans).toHaveLength(1);
+        const nodes = plans[0] as PlanNode[];
+        // The table itself, or the one of its parts that holds A's rows.
+        const scans = nodes.filter(
+          (n) => `tenant.${n['Relation Name']}`.replace(/_p\d+$/, '') === table,
+        );
+        expect(scans.map((n) => n['Parallel Aware'])).toEqual([true]);
+        expect(workers(nodes, 'Planned')).toBeGreaterThanOrEqual(1);
+        return workers(nodes, 'Launched') >= 1;
+      }, 30_000);
     }
 
-    const groupsOf = (result: Awaited<ReturnType<RecordStore['totals']>>) =>
-      new Map(result.groups.map((g) => [g.key, g.values]));
-
     it('keeps the other tenant out of a total by choice that runs with parallel workers', async () => {
-      const { result, launched } = await parallelTotals({
-        typeId: type.id,
-        groupBy: { field: idOf(type, 'choice') },
-        measures,
-      });
-      expect(Math.max(...launched)).toBeGreaterThanOrEqual(1);
       const want = sumBy(
         rowsA,
         (r) => r.choice,
         (r) => r.number,
       );
-      expect(result.truncated).toBe(false);
-      expect(groupsOf(result)).toEqual(new Map([...want].map(([k, g]) => [k, [g.count, g.sum]])));
+      await parallelTotals(
+        { typeId: type.id, groupBy: { field: idOf(type, 'choice') }, measures },
+        (result) => {
+          expect(result.truncated).toBe(false);
+          expect(groupsOf(result)).toEqual(
+            new Map([...want].map(([k, g]) => [k, [g.count, g.sum]])),
+          );
+        },
+      );
       // B's rows exist and differ: counted as A's, the totals would not be these.
       const own = [...want.values()].reduce((n, g) => n + g.count, 0);
       expect(own).toBe(rowsA.length);
       expect(rowsB.length).not.toBe(rowsA.length);
-    });
+    }, 60_000);
 
     it('keeps the other tenant out of a total by month that runs with parallel workers', async () => {
-      const { result, launched } = await parallelTotals({
-        typeId: type.id,
-        groupBy: { field: idOf(type, 'date'), period: 'month' },
-        measures,
-      });
-      expect(Math.max(...launched)).toBeGreaterThanOrEqual(1);
       const want = sumBy(
         rowsA,
         (r) => (r.date === null ? null : `${r.date.slice(0, 7)}-01`),
         (r) => r.number,
       );
-      expect(groupsOf(result)).toEqual(new Map([...want].map(([k, g]) => [k, [g.count, g.sum]])));
-      // None of B's months (2023) is among the groups.
-      expect(result.groups.some((g) => typeof g.key === 'string' && g.key.startsWith('2023'))).toBe(
-        false,
+      await parallelTotals(
+        { typeId: type.id, groupBy: { field: idOf(type, 'date'), period: 'month' }, measures },
+        (result) => {
+          expect(groupsOf(result)).toEqual(
+            new Map([...want].map(([k, g]) => [k, [g.count, g.sum]])),
+          );
+          // None of B's months (2023) is among the groups.
+          const keys = result.groups.map((g) => String(g.key));
+          expect(keys.some((k) => k.startsWith('2023'))).toBe(false);
+        },
       );
-    });
+    }, 60_000);
 
     it("totals the other tenant's own rows with its own handle", async () => {
       const result = await createRecordStore({

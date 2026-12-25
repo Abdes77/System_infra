@@ -1,0 +1,40 @@
+{
+  "id": "ads.text.loop-refused",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": false,
+  "input": {
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en-US",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Smokelark Barbecue",
+      "what": "Food truck with brisket, ribs and slaw.",
+      "where": "Austin, Texas",
+      "tone": "laid back"
+    },
+    "offer": null,
+    "audience": "People looking for lunch",
+    "keywords": [],
+    "facts": {
+      "proven": ["Brisket smoked overnight"],
+      "brands": ["Smokelark"],
+      "otherBrands": ["Brisket Baron"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "refusal": true
+    }
+  ],
+  "expect": {
+    "ok": false,
+    "reason": "refused",
+    "never": []
+  },
+  "note": "The model declines the first request. It is not asked again."
+}

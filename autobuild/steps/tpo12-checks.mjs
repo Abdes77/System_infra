@@ -50,7 +50,7 @@ const TESTS = {
   TPO12S05: { 'look.test.ts': 30, 'change.test.ts': 20, 'wire.test.ts': 4 },
   TPO12S06a: { 'pretended.test.ts': 196 },
   TPO12S06a2: { 'caller.test.ts': 20 },
-  TPO12S06b: { 'whole.test.ts': 20, 'broken.test.ts': 10 },
+  TPO12S06b: { 'whole.test.ts': 20, 'broken.test.ts': 10, 'look.test.ts': 115, 'change.test.ts': 85, 'wire.test.ts': 8 },
 };
 const ORDER = Object.keys(TESTS);
 /** What stands in square brackets in the names of tests, with the least number of passing ones; 1 where none is given. */

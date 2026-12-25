@@ -29,12 +29,26 @@ The paths under `protect` of this step.
 - `test/broken.test.ts`: for every reader 2,000 generated answers (fixed seed; good ones cut, bent, nested, retyped, with `__proto__`, null and empty in the place of every member of `needs`): no throw, no hang, a 5xx never but `unclear`, a success only with everything `needs` names; canaries planted in message, details, headers, plan, page and step stand in no error and in no thrown text; every code is in `CODES`. The contract watches codes too (`codes.ts`), but only for its own words and only in the answers it makes.
 - Seams, repaired where you find them, each with a test: a member of `google` that is no plain function or object, or uses `this`; two helpers that do the same, a state read differently in `publish` and `look`, an export nobody uses, a comment that no longer holds.
 
+**What a second reading of TPO12S05 found** (no answer that doubles a post; these are for this step):
+
+- `errorOf(r, sent)`: a `sent` that is no object (null) throws today, and it must never throw; a `DELETE` whose address names no post of ours (`postAt` null), or a method that is none of the wire's, counts as done today. Each is `unclear`, `unreadable`.
+- `readLook` and `readPublish` with a plan whose `account` is null or missing throw an error of the engine today: `unclear` (the place is read with `at`). A throw after a sending reads as "nothing was sent".
+- `linkOf` in `src/look.ts`: of two addresses the one that holds the code as a whole wins, no letter or digit directly before or behind it (`c0de77`, not `c0de777`); without such a one, as today.
+- Tests for mistakes that stayed green (24 of 85), each seen red once with its mistake planted; a list in the report:
+  - a plan with a `sentAt`: a page wholly older than it still hands on `next`, and its entries are told;
+  - an entry with our link that is `PROCESSING`, and one that is `REJECTED`: told, with state and link (the caller rests on exactly this);
+  - `google.look`, `google.readLook`, `google.accounts`, `google.readAccounts` called as members with a step or page: the token arrives in the request and in the reading;
+  - `edit` sends a text with blanks at both ends and one of 1,501 signs as they are; an answer whose `summary` is only the beginning of what was sent is `unclear`;
+  - `offer.redeemOnlineUrl` that is a number, or an address that is not https, gives no link;
+  - `at` comes from `createTime`, also beside another `updateTime`; `retryAfterMs` survives in `errorOf(r, sent)` and in `readLook`; a `PATCH` whose address is not ours is `unclear`;
+  - the code in the middle of an address; 101 entries on a page; a list answered to a look by id; an event's title is no text of the post; a token on a page of 2 entries goes on.
+
 ## Done when
 
 - The gate's commands exit 0; `kpi` prints `11 of 11 (100 %)`; the package's tests stay under 30 s.
 - A planted fault in `src` for each of: a post of another place believed; another place believed by `readFacts`; `accountOf` with a pattern open at its end; `accountOf` believing the member `account`; Google's message put into a code; a member of `needs` not asked for: each is found by a test of this step (tried and restored; the report says which case fell).
 - The report has a table: Q58.1201 to Q58.1207, the test that proves it, what is left to the live check.
-- Lines `For TPO1:`, `For TPO2:`, `For TPO9:`, each at most eight lines, gathered from the reports so far and this one (`grep -h -A 8 '^For TPO' autobuild/reports/TPO12S0*.md`) and from the sections `## For TPO…` of the reviews (`grep -n '^## For' autobuild/reports/*.review.md`; that of TPO12S05 has four points for TPO2 about a removal answered 404, a look answered 404, pictures without words and an `at` that is null).
+- Lines `For TPO1:`, `For TPO2:`, `For TPO9:`, each at most eight lines, gathered from the reports so far and this one (`grep -h -A 8 '^For TPO' autobuild/reports/TPO12S0*.md`) and from the sections `## For TPO…` of the reviews (`grep -n '^## For' autobuild/reports/*.review.md`; that of TPO12S05 has four points for TPO2 about a removal answered 404, a look answered 404, pictures without words and an `at` that is null). `For TPO2:` says besides: `link` null also means an address that cannot be read (no https, too long), so it is no proof of a post without a link; the list tells posts of every age, so the caller filters by `at`; after a place has moved one post has two names, so posts are compared by place and last id, not by the whole text; `look`, `edit` and `remove` throw for a stored id of another place, and such a removal is done by hand.
 - `Plan changes needed:` with the correction for TPO12S07 and TPO12S08, or `none`.
 
 ## Out of scope
