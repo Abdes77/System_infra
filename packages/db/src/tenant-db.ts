@@ -17,7 +17,7 @@
 // to it, runs once more on the database itself, under the place it already holds.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
-import { markInTransaction } from './connection-failure.ts';
+import { markHeldUp, markInTransaction } from './connection-failure.ts';
 import type {
   DatabaseKind,
   DbRole,
@@ -63,6 +63,7 @@ import {
   reportingStatementTimeoutMs,
 } from './reporting.ts';
 import { type TenantWorkPlace, takeTenantWorkPlace } from './tenant-work.ts';
+import { noteWrite, touchesEnded } from './touch.ts';
 import { scrubUrlError } from './url-scrub.ts';
 
 export type Sql = ReturnType<typeof postgres>;
@@ -149,9 +150,13 @@ const openings = new Map<string, Promise<Sql>>();
 /** Every pool of a sealed URL, also once it left the map (a concurrent caller's 28P01, review). */
 const sealedPools = new WeakSet<Sql>();
 
-/** Ends a pool that left the map: running queries get 5 s, then its connections are closed. */
+/**
+ * Ends a pool that left the map: a running transaction gets the limit a transaction of an app role
+ * has in this process (30 s in a worker), at least 5 s, and 5 s when there is no limit; then its
+ * connections are closed.
+ */
 function endPool(sql: Sql): void {
-  sql.end({ timeout: 5 }).catch(() => {});
+  sql.end({ timeout: Math.max(5, transactionLimitMs('client') / 1000) }).catch(() => {});
 }
 
 /** The pool of `url` if it is open, marked as the most recently used. */
@@ -165,8 +170,8 @@ function usePool(url: string): Sql | undefined {
 
 /**
  * Keeps `pool` as the most recently used and ends the least recently used ones beyond
- * `TENANT_POOL_MAX`. A transaction on an ended pool finishes within 5 s or fails with the
- * driver's connection error; a later statement on it is refused (CONNECTION_ENDED).
+ * `TENANT_POOL_MAX`. A transaction on an ended pool finishes in the time `endPool` gives or fails
+ * with the driver's connection error; a later statement on it is refused (CONNECTION_ENDED).
  */
 function keepPool(url: string, pool: Pool): Sql {
   if (pool.sealed) sealedPools.add(pool.sql);
@@ -437,11 +442,15 @@ export async function reportingStatement(
   return rows.map((row) => ({ ...row }));
 }
 
-/** Ends every pool of this process (a tool before it exits; tests). */
+/**
+ * Ends every pool of this process (a tool before it exits; tests), and waits for the touches its
+ * last writes started, 5 seconds at most (touch.ts).
+ */
 export async function endTenantPools(): Promise<void> {
   const open = [...pools.values()];
   pools.clear();
   await Promise.all(open.map(({ sql }) => sql.end({ timeout: 5 }).catch(() => {})));
+  await touchesEnded();
 }
 
 const databaseIds = new Map<string, { databaseId: string; at: number }>();
@@ -907,6 +916,8 @@ async function transactionOn<T>(
       logTransaction(event, { tenantId, role, mode, ms, limitMs });
     }
   };
+  // True while a write waits for the tenant's locks: nothing of `fn` has run yet.
+  let waiting = false;
   // Set by the transaction's callback: stops its deadline once `sql.begin` has settled.
   let disarm = (): void => {};
   // The state `fn` and what it starts see; ended with the transaction. A refused attempt has its
@@ -1044,10 +1055,12 @@ async function transactionOn<T>(
             // exclusively, and reads the tenant's hosting row after that wait.
             const setTenant = `set_config('app.tenant_id', $${params.length + 1}, true)`;
             await query(`select ${[setTenant, ...settings].join(', ')}`, [...params, tenantId]);
+            waiting = true;
             await entering(`select hosting.enter($1::uuid, $2, true), ${sharedRecordsLock(1)}`, [
               tenantId,
               databaseId,
             ]);
+            waiting = false;
             [stateRow] = await query(`select ${STORAGE_COLUMNS}`);
           } else {
             // Every other transaction reads the state in its second statement, after the tenant
@@ -1092,6 +1105,11 @@ async function transactionOn<T>(
     // a connection failure a client may simply retry (`isDbUnavailable`, design part 31,
     // 2.10). Before it, nothing of the transaction ran.
     if (ended.startedAt !== null) markInTransaction(failure);
+    if (waiting) {
+      const code = (failure as { code?: unknown } | null)?.code;
+      if (ended.timedOut) markHeldUp(ended.timedOut);
+      else if (code === '57014' || code === '55P03') markHeldUp(failure);
+    }
     if (ended.timedOut) {
       log('tx.timeout');
       throw ended.timedOut;
@@ -1101,6 +1119,8 @@ async function transactionOn<T>(
   }
   scope.ended = true;
   log('tx.slow');
+  // Committed, on this database: a dedicated one is noted as in use, beside the caller's way.
+  if (mode === 'read write') noteWrite(databaseId, role, env);
   return result;
 }
 

@@ -11,7 +11,7 @@
 // The pages and answers are adapted from packages/knowledge/src/crawl/crawl.db.test.ts of the
 // owner's repository (THIRD_PARTY.md).
 import { createHash } from 'node:crypto';
-import { commitChange, type Json, type UsageItem } from '@erp/db';
+import { commitChange, type Json, platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext, JobResult } from '@erp/jobs';
@@ -27,6 +27,7 @@ import {
   websiteKey,
 } from '../../src/knowledge/extract.ts';
 import { archiveItem, createItem, updateItem } from '../../src/knowledge/items.ts';
+import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { grantFeatures } from '../inbox/support.ts';
 import {
@@ -197,6 +198,7 @@ function scripted(answers: Record<string, Proposed[]>, tokens = 120) {
 function runtimeWith(change: {
   stage?: 'restricted' | 'shut';
   aiRequests?: number;
+  limits?: Record<string, number>;
   features?: readonly string[];
 }) {
   const real = runtimeReader();
@@ -208,10 +210,11 @@ function runtimeWith(change: {
         ...state,
         features: change.features ? [...state.features, ...change.features] : state.features,
         billing: change.stage ? { ...state.billing, stage: change.stage } : state.billing,
-        limits:
-          change.aiRequests === undefined
-            ? state.limits
-            : { ...state.limits, aiRequests: change.aiRequests },
+        limits: {
+          ...state.limits,
+          ...change.limits,
+          ...(change.aiRequests === undefined ? {} : { aiRequests: change.aiRequests }),
+        },
       };
     },
   };
@@ -580,6 +583,84 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
       [site.sourceId],
     );
     expect(source?.last_error_code).toBeNull();
+  });
+
+  it('stops at the AI tokens of the month before the call; the next crawl reads the page again', async () => {
+    const t = await knowledgeTenant('kx');
+    const site = await seedSite(t);
+    const was = setQuotaUsage(quotaUsageCache());
+    try {
+      const day = new Date().toISOString().slice(0, 10);
+      await platformApi().usage_add([
+        { tenantId: t.tenantId, day, metric: 'ai_tokens', value: 500 },
+      ]);
+      extractHooks.runtime = runtimeWith({
+        limits: { 'ai.tokens_month': 500, 'limits.enforce': 1 },
+      });
+      const model = scripted(ANSWERS);
+      useModel(model);
+      // Answered, not thrown: the queue does not try again; the last attempt leaves the same mark.
+      await extractAll(t, site);
+      const about = pageOf(site, '/about');
+      const waiting = { content_hash: null, error_code: 'knowledge_ai_month_limit' };
+      for (const page of site.pages.values()) expect(await pageRow(t, page)).toEqual(waiting);
+      const again = await seedSite(t, PAGES, site.sourceId);
+      await extract(t, pageOf(again, '/about'), { lastAttempt: true });
+      expect(await pageRow(t, about)).toEqual(waiting);
+      expect(model.asked).toHaveLength(0);
+      expect(usage).toHaveLength(0);
+      expect(await factsOf(t)).toEqual([]);
+
+      // Room for one page: its own tokens (120) stop the next one at once.
+      const third = await seedSite(t, PAGES, site.sourceId);
+      extractHooks.runtime = runtimeWith({
+        limits: { 'ai.tokens_month': 501, 'limits.enforce': 1 },
+      });
+      await extractAll(t, third);
+      expect(model.asked).toHaveLength(1);
+      expect(await pageRow(t, pageOf(third, '/'))).toMatchObject({ error_code: null });
+      expect(await pageRow(t, about)).toEqual(waiting);
+
+      // The plan is raised: the next crawl's pages are read.
+      const fourth = await seedSite(t, PAGES, site.sourceId);
+      extractHooks.runtime = runtimeWith({
+        limits: { 'ai.tokens_month': 100_000, 'limits.enforce': 1 },
+      });
+      await extractAll(t, fourth);
+      expect(model.asked).toHaveLength(4);
+      expect(await pageRow(t, about)).toMatchObject({ error_code: null });
+    } finally {
+      setQuotaUsage(was);
+    }
+  });
+
+  it('a quota that cannot be read is thrown for the queue; the last attempt leaves the page to the next crawl', async () => {
+    const t = await knowledgeTenant('kx');
+    const site = await seedSite(t);
+    const page = pageOf(site, '/services');
+    const was = setQuotaUsage(
+      quotaUsageCache({
+        read: async () => {
+          throw new Error('the platform is away');
+        },
+      }),
+    );
+    try {
+      extractHooks.runtime = runtimeWith({ limits: { 'ai.tokens_month': 5, 'limits.enforce': 1 } });
+      const model = scripted(ANSWERS);
+      useModel(model);
+      await expect(extract(t, page)).rejects.toThrow('the platform is away');
+      expect(await pageRow(t, page)).toEqual({ content_hash: page.contentHash, error_code: null });
+      await expect(extract(t, page, { lastAttempt: true })).rejects.toThrow('the platform is away');
+      expect(await pageRow(t, page)).toEqual({
+        content_hash: null,
+        error_code: 'knowledge_extract_failed',
+      });
+      expect(model.asked).toHaveLength(0);
+      expect(usage).toHaveLength(0);
+    } finally {
+      setQuotaUsage(was);
+    }
   });
 
   it("reads a tenant's pages on its own route: eu with ai.route_eu, never the default one", async () => {

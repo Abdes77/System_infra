@@ -9,9 +9,11 @@
 //     after it wrote an effect, and started again. A kill counts when the killed process is gone,
 //     had written at least one effect and work was left; otherwise it is done again. Pass: every
 //     event has both jobs recorded and its `processed_at` (0 lost), no event and job has two
-//     effects (0 twice).
-//  3. KJ2 delay: with one fresh worker, 500 events committed at a steady 10 per second; p95 of
-//     the time from the commit (`created_at` of the outbox row) to the handler's start <= 3 s.
+//     effects (0 twice). The kills leave runs queued twice: the effects are read, and KJ2 starts,
+//     only when no job of KJ1 is left. A queue that is not empty after 120 s fails the KPI.
+//  3. KJ2 delay: with one fresh worker and an empty queue, 500 events committed at a steady 10
+//     per second; p95 of the time from the commit (`created_at` of the outbox row) to the
+//     handler's start <= 3 s.
 //  4. KJ3 fairness: on the same worker, one tenant queues 2,000 `automation` probe jobs; once they
 //     run, another tenant commits 100 events one after another (one a second), each taken by an
 //     `automation` probe job; p95 of their wait from the commit to the handler's start <= 5 s.
@@ -59,6 +61,8 @@ const FAIR_TOPIC = 'kjprobe.fair';
 const FLOOD_JOB = 'kjprobe.flood';
 /** How long KJ1 waits for every run after the start of its first worker. */
 const KJ1_WAIT_MS = 480_000;
+/** How long the jobs KJ1 left behind may take to end once every run is recorded. */
+export const KJ1_EMPTY_MS = 120_000;
 /** How long KJ2 and KJ3 wait for their last handler after the last commit. */
 const LATE_WAIT_MS = 60_000;
 
@@ -243,6 +247,37 @@ async function until(what, probe, ms) {
   }
 }
 
+/**
+ * What KJ1 left behind, in one snapshot: `pointers`, its events not yet handed to the queue, and
+ * `jobs`, everything in the queue that waits, waits for another try or runs. Nothing but KJ1 has
+ * queued work by then, so every job counts, whatever its name.
+ */
+export const KJ1_LEFT_SQL = `select json_build_object(
+  'pointers', (select count(*) from jobs.due where topic = '${DELIVERY_TOPIC}'),
+  'jobs', (select count(*) from pgboss.job where state in ('created', 'retry', 'active')))`;
+
+/**
+ * Resolves once `left()` counts no pointer and no job, with the first count and the time it took;
+ * throws when that is not so within `limitMs`.
+ */
+export async function waitForEmptyQueue(left, limitMs = KJ1_EMPTY_MS, everyMs = 250) {
+  const t0 = Date.now();
+  let first;
+  for (;;) {
+    const now = await left();
+    first ??= now;
+    const tookMs = Date.now() - t0;
+    if (now.pointers === 0 && now.jobs === 0) return { first, tookMs };
+    if (tookMs >= limitMs) {
+      throw new Error(
+        `KJ1: the queue is not empty ${limitMs / 1000} s after every run was recorded: ` +
+          `${now.pointers} pointers and ${now.jobs} jobs left`,
+      );
+    }
+    await sleep(everyMs);
+  }
+}
+
 /** Starts a worker and resolves once it took its queues. */
 async function startWorker() {
   const child = spawnChild('worker');
@@ -370,6 +405,14 @@ async function measureKj1(tenants) {
   const allIn = finished();
   const tookS = Math.round((Date.now() - t0) / 1000);
   log(`KJ1: ${allIn ? 'every run recorded' : 'NOT every run recorded'} after ${tookS} s`);
+  // Without every run KJ1 has lost work and says so below; there is no end to wait for.
+  let emptied = '';
+  if (allIn) {
+    const { first, tookMs } = await waitForEmptyQueue(() => json(KJ1_LEFT_SQL));
+    const left = first.pointers + first.jobs;
+    emptied = `; queue empty ${seconds(tookMs)} s later (${left} left-over jobs)`;
+    log(`KJ1: queue empty after ${seconds(tookMs)} s more; ${left} jobs were left over`);
+  }
   await stopChild(worker);
   const events = json(
     `select coalesce(json_agg(json_build_object(
@@ -386,7 +429,7 @@ async function measureKj1(tenants) {
     events,
     kills,
     tenants: tenants.length,
-    extra: `; all in after ${tookS} s${idle ? `; ${idle} kill(s) of an idle worker done again` : ''}`,
+    extra: `; all in after ${tookS} s${emptied}${idle ? `; ${idle} kill(s) of an idle worker done again` : ''}`,
   });
 }
 
