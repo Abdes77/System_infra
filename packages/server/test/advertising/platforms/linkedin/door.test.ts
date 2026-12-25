@@ -816,6 +816,15 @@ describe('a list in the address', () => {
           expect(look(get(path), origin, ids), path).toBe('other_object');
           expect(look(get(path), origin, [...ids, id]), path).toBe('ok');
         }
+    // In another form it is an id as it is written, so no id of the row is taken for it.
+    const forms = ['%2B7', '-7', '7%20', '%207', '7.0', '%EF%BC%97', '%D9%A7', '%2B%D9%A7'];
+    const long = encodeURIComponent('\u0667\u0660\u0660\u0660\u0660\u0660\u0660\u0660\u0667');
+    for (const id of [...forms, long, `%2B${long}`, `x${long}`])
+      for (const path of [...at(id), `${figures(own)}&others=${own},${long}`])
+        for (const origin of ORIGINS)
+          expect(look(get(path), origin, [...ids, '700000007', ACCOUNT]), path).toMatch(
+            /^(?:other_object|unreadable)$/,
+          );
     for (const path of ['/rest/adAccounts/7', figures('7'), `${figures(own)}&account=7`])
       for (const origin of ORIGINS)
         expect(look(get(path), origin, ids), path).toBe('other_account');

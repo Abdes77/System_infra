@@ -145,8 +145,13 @@ const LISTED_WORD = /^[A-Z]+(?:_[A-Z]+)*$/;
 
 /** Five digits or more in a row: an id where nothing else is expected. */
 const DIGITS = /\d{5}/;
-/** LinkedIn: a whole part of an address, which is an id of any length where ids stand. */
-const NUMBER = /^\d+$/;
+/** The same at LinkedIn, in the digits of any script. */
+const LINKEDIN_DIGITS = /\p{Nd}{5}/u;
+/**
+ * LinkedIn: a whole part of an address with digits of any script and no letter, so also with a sign
+ * or a blank. Where ids stand it is an id of any length, compared as it is written.
+ */
+const NUMBER = /^(?=.*\p{Nd})\P{L}+$/su;
 
 // ---------------------------------------------------------------------------------------------
 // Reading
@@ -217,8 +222,9 @@ class Look {
       // The URNs of the segment are its ids.
     } else if (this.platform === 'linkedin' && before === 'adaccounts') {
       this.add('account', segment);
-    } else if (DIGITS.test(segment) || (this.platform === 'linkedin' && NUMBER.test(segment)))
-      this.add('object', segment);
+    } else if (this.platform === 'linkedin') {
+      if (LINKEDIN_DIGITS.test(segment) || NUMBER.test(segment)) this.add('object', segment);
+    } else if (DIGITS.test(segment)) this.add('object', segment);
   }
 
   private readQuery(query: string | null): void {
@@ -253,7 +259,7 @@ class Look {
       for (const id of rest.replace(/^List\(|\)$/g, '').split(',')) {
         if (id !== '') this.add('object', id);
       }
-    else if (DIGITS.test(rest)) this.add('object', rest);
+    else if (LINKEDIN_DIGITS.test(rest)) this.add('object', rest);
     else
       for (const part of rest.split(/[(),:\s]+/)) if (NUMBER.test(part)) this.add('object', part);
   }
@@ -267,7 +273,7 @@ class Look {
       if (!URN_CONSTANTS.has(word)) this.add(URN_ROLES.get(word) ?? 'object', id);
     }
     const rest = text.replace(URN, '');
-    if (found && DIGITS.test(rest)) this.add('object', rest);
+    if (found && LINKEDIN_DIGITS.test(rest)) this.add('object', rest);
     return found;
   }
 
@@ -314,7 +320,7 @@ class Look {
   /** The members of LinkedIn's `entities` are the ids of a batch; others can be ids too. */
   private readMemberName(member: string, parent: string): void {
     if (/^\s*urn[:%]/i.test(member)) this.readUrns(decoded(member));
-    else if (parent === 'entities' || DIGITS.test(member)) this.add('object', member);
+    else if (parent === 'entities' || LINKEDIN_DIGITS.test(member)) this.add('object', member);
   }
 
   /**
