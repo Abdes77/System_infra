@@ -896,6 +896,21 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  // Public links (T20D, migration 2001). The record, role, page and creator are ids, no foreign key.
+  portal_links: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      token_hash: createHash('sha256').update(newId()).digest('hex'),
+      record_type_id: newId(),
+      record_id: newId(),
+      role_id: newId(),
+      page_id: newId(),
+      param_name: 'id',
+      expires_at: '2030-01-01T00:00:00Z',
+      created_by: newId(),
+    },
+  }),
   print_outputs: (tenantId) => ({
     row: {
       tenant_id: tenantId,

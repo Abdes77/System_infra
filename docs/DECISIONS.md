@@ -11268,3 +11268,8 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - `portalUsers.invite` takes its locks in the order T20B wrote down: the roles, then the tenant's portal users (the ceiling), then the row.
 - `autobuild/kpi.json` keeps `main`'s readings; only `KL3`, which `main` has no reading of, comes from T20C.
 - The T20CS01 line on answers that stay uncharged names "a 500 of a settings read that failed for another reason than the database cap"; after the merge that is two 503s as well: with the settings entry older than 30 seconds, `503 TENANT_MOVING` (the tenant's database is `incoming`, `restored` or `moved`) and `503 SERVICE_UNAVAILABLE` (it cannot be reached) of the gate's own settings read are charged to nobody, carry no `RateLimit-*` headers and are not counted in usage, while the same refusal one stage later is. Left so: it is not known then whether the portal is on, and the answer comes before the body is read (review of the merge, finding 5; `docs/THREAT_MODEL.md`, "Not charged").
+
+## Final build, track T20D
+
+- T20D: max_attempts 2 instead of the 4 of CHAIN.md: from the third attempt ab.mjs builds on fable, and COORDINATION.md section 13 has no build on fable (T20DS01)
+- T20D: `tenant.portal_links` is `keep` in the restore manifest, because a link is a credential and a restore must not bring back a revoked one; it stays in the tenant export like every `keep` table, because the row holds only the SHA-256 of the token's 32 random bytes, never the token, so nobody opens a link from an archive (T20DS01)

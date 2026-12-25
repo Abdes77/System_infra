@@ -2284,6 +2284,37 @@ export const portalSessions = tenantSchema.table(
   ],
 );
 
+/**
+ * A public link to one record, viewed with a portal role (track T20D, migration 2001; only the
+ * token's hash is stored). No foreign key: a link outlives its record, role, page and creator and
+ * is judged on each request.
+ */
+export const portalLinks = tenantSchema.table(
+  'portal_links',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    recordTypeId: uuid('record_type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    roleId: uuid('role_id').notNull(),
+    pageId: uuid('page_id').notNull(),
+    paramName: text('param_name').notNull(),
+    note: text('note'),
+    expiresAt: at('expires_at').notNull(),
+    revokedAt: at('revoked_at'),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('portal_links_note_check', sql`length(${t.note}) <= 200`),
+    uniqueIndex('portal_links_token_key').on(t.tenantId, t.tokenHash),
+    index('portal_links_record_idx').on(t.tenantId, t.recordTypeId, t.recordId),
+    index('portal_links_creator_idx').on(t.tenantId, t.createdBy, t.createdAt),
+  ],
+);
+
 // Comments and timeline entries (part 7, migrations 0720 and 0721).
 export const comments = tenantSchema.table(
   'comments',

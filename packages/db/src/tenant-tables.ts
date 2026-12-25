@@ -177,6 +177,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   portal_users: { restore: 'keep' },
   portal_codes: { restore: 'keep' },
   portal_sessions: { restore: 'keep' },
+  // T20D: a public link is a credential; a restore must not bring back a revoked one.
+  portal_links: { restore: 'keep' },
   // T08E: hook signing secrets (credentials), the receipts that refuse a replayed call, and the
   // usage that the limits count (runs started, calls made and mails sent stay done).
   workflow_hooks: { restore: 'keep' },

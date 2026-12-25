@@ -149,6 +149,7 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.portal_users",
   "SELECT, INSERT, UPDATE, DELETE on tenant.portal_codes",
   "SELECT, INSERT, UPDATE, DELETE on tenant.portal_sessions",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.portal_links",
   "SELECT, INSERT, UPDATE, DELETE on tenant.comments",
   "SELECT, INSERT on tenant.activity",
   "SELECT, INSERT, UPDATE on tenant.print_outputs",
