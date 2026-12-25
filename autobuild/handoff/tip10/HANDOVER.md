@@ -8,12 +8,10 @@ steps are and `node autobuild/ab.mjs start` gives the next action; this file hol
 - 25 December 2026, 20:00 UTC: S01 to S05 and S09 done and reviewed, briefs corrected (round 8 of `PLAN_REVIEW.md`); `main` (cf5644d00) merged between S03 and S04 (conflict only in
   `docs/DECISIONS.md`, both sides kept). Then `main` (44bf6a0d1, with TAS3) merged after S09. Next: S10. What S03 cannot read is listed in `autobuild/reports/TIP10S03.review.md`.
 - **25 December 2026, 20:45 UTC, stopped by the account's weekly limit (open again on 31 December, 13:00 UTC).** Done and reviewed: S01 to
-  S05, S09 (6 of 10). S10 is built but not gated and not reviewed: its code is in the commit marked "WIP, not reviewed". Its full
-  `pnpm verify` began at 20:23 UTC (`.tmp/tip10/verify-TIP10S10.log`, not in git); no end seen yet when this was written.
-  - **Go on:** `pg_ctlcluster 16 main start`; read the end of that log. `VERIFY-END exit 0` and `autobuild/reports/TIP10S10.md`
-    there: run the gate. Else resume the builder, or start it again with the prompt of `node autobuild/ab.mjs next`, telling it that its
-    code is in the tree and that report and full verify are missing. The step's base is `29ee75d56`; the WIP commit lies inside it.
-  - Then the review of S10 (all changes since `29ee75d56`), S07, S06, S08, and the closing.
+  S05, S09 (6 of 10). S10 is built, its full verify ended with exit 0
+  (138,938 tests) and its gate passed at about 22:00 UTC; **its review has not begun**.
+  - **Go on:** `pg_ctlcluster 16 main start`; `node autobuild/ab.mjs next` prints the review of S10 (base `29ee75d56`): start it. Then S07, S06,
+    S08 and the closing.
   - The merge of `main` (fbaad2be6) was read independently: sound. Its two small text corrections are still to be made between two
     steps: in `docs/DECISIONS.md` ("eleven fixtures": the client's file holds both devices in all thirteen but for the one fault of three)
     and in `docs/ARCHITECTURE.md` (the line that names only `microphone=(self)` names the camera too).
