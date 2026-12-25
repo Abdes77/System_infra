@@ -210,6 +210,15 @@ function tenantOfMetadata(
 const madeByStaff = (sub: Stripe.Subscription): boolean =>
   !signupOf(sub.metadata) && !tenantOfMetadata(sub.metadata);
 
+/**
+ * Whether a subscription ends with its present period. Stripe says it in one of two ways, by the way it
+ * was cancelled and the subscription's billing mode: `cancel_at_period_end`, or that very moment as
+ * `cancel_at`. Another day in `cancel_at` is not one of these, and our row has no place for it.
+ */
+const endsWithPeriod = (sub: Stripe.Subscription): boolean =>
+  sub.cancel_at_period_end ||
+  (typeof sub.cancel_at === 'number' && sub.cancel_at === sub.items.data[0]?.current_period_end);
+
 /** What a Stripe subscription says about the tenant's row: status, seats, period, trial. */
 export function subscriptionFields(sub: Stripe.Subscription): SubscriptionFields {
   const item = sub.items.data[0];
@@ -223,7 +232,7 @@ export function subscriptionFields(sub: Stripe.Subscription): SubscriptionFields
     // A trial with card (design 2.15): `billing_state` reads `trial_end` (its rule 4).
     trialStart: dateOf(sub.trial_start),
     trialEnd: dateOf(sub.trial_end),
-    cancelAtPeriodEnd: sub.cancel_at_period_end,
+    cancelAtPeriodEnd: endsWithPeriod(sub),
     canceledAt: dateOf(sub.canceled_at),
     endedAt: dateOf(sub.ended_at),
     billingInterval: item?.price.recurring?.interval ?? null,

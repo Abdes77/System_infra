@@ -2,7 +2,7 @@
 // `stripe_customer_id` of an organization (docs/contracts/tenancy.md §1.3). Reached only through
 // the keyed functions of migration 0107 (finding F-01, docs/design/part-01.md section 3.1), never
 // table SQL; a subscription belongs to the organization whose id is the tenant id.
-import { type AuthDb, authDb } from '@erp/db';
+import { type AuthDb, authDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { recordAuthCall } from '../auth/keys.ts';
 
@@ -181,4 +181,31 @@ export async function customerOfTenant(tenantId: string, given?: AuthDb): Promis
     [tenantId],
   );
   return (row?.customer as string | null | undefined) ?? null;
+}
+
+/** The SQLSTATE of a function the database does not have (yet). */
+const NO_SUCH_FUNCTION = '42883';
+
+/**
+ * When the tenant stops paying, by our own rows: the end of the period of its current subscriptions, when
+ * every one of them is cancelled to that end (the latest, when there are several). Null while one goes
+ * on, without a current one, and before migration 5987, whose function names them.
+ */
+export async function subscriptionEndsAt(tenantId: string, given?: AuthDb): Promise<Date | null> {
+  let ids: string[];
+  try {
+    const current = await platformApi().billing_current_subscriptions(tenantId);
+    ids = current.map((one) => one.subscriptionId);
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code !== NO_SUCH_FUNCTION) throw error;
+    return null;
+  }
+  const rows = await Promise.all(ids.map((id) => storedRow(id, given)));
+  const ends = rows.map((row) =>
+    row?.cancel_at_period_end === true && row.period_end
+      ? Date.parse(String(row.period_end))
+      : null,
+  );
+  const known = ends.filter((end) => end !== null);
+  return known.length > 0 && known.length === ends.length ? new Date(Math.max(...known)) : null;
 }

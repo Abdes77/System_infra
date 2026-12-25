@@ -545,6 +545,8 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
     new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(iso));
   const since = data.pastDueSince ? day(data.pastDueSince) : '';
   const trial = trialOf(data);
+  // Cancelled and still running; nothing is charged at its end.
+  const cancelled = data.endsAt ? { date: day(data.endsAt) } : null;
   const state = data.locked
     ? t('page.stateLocked', { since })
     : data.pastDueSince && data.lockAt
@@ -552,12 +554,17 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
       : trial === 'ended'
         ? t('page.stateTrialEnded')
         : data.state === 'trialing'
-          ? t('page.stateTrial')
+          ? cancelled && trial === 'card'
+            ? t('page.stateTrialCancelled', cancelled)
+            : t('page.stateTrial')
           : data.portal === false
             ? t('page.stateNoPayment')
             : data.subscribed === false
               ? t('page.stateNoSubscription')
-              : t('page.stateOk');
+              : cancelled
+                ? t('page.stateCancelled', cancelled)
+                : // Nobody but the payer is told whether there is a subscription at all.
+                  t(data.billingUser ? 'page.stateOk' : 'page.stateNothingDue');
   // After an ended trial there are no payment details yet to update.
   const payer = data.payer
     ? t(trial === 'ended' ? 'page.payerTrial' : 'page.payer', {
@@ -565,6 +572,9 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
         email: data.payer.email,
       })
     : t(trial === 'ended' ? 'page.payerUnknownTrial' : 'page.payerUnknown');
+  // Nothing is owed there, so nobody is asked to pay: only who can answer questions, when known.
+  const over =
+    trial === 'card' ? cancelled : trial === null && (cancelled || data.subscribed === false);
   const seesTrial = data.billingUser || me?.grants?.manageMembers === true;
 
   return (
@@ -598,6 +608,13 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
         ) : data.pastDueSince || trial === 'ended' ? (
           <p className="m-0" data-slot="billing-payer">
             {payer}
+          </p>
+        ) : over && data.payer ? (
+          <p className="m-0 text-sm" data-slot="billing-payer">
+            {t('page.whoToAsk', {
+              name: data.payer.name || data.payer.email,
+              email: data.payer.email,
+            })}
           </p>
         ) : null}
       </PlanPage>

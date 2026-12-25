@@ -216,7 +216,7 @@ describe('who sees what in each state', () => {
   });
 
   it.each<[StateName, string]>([
-    ['active', 'Your subscription is paid up.'],
+    ['active', 'No payment is overdue for this workspace.'],
     ['cardless', 'Your workspace is in a free trial.'],
     ['card', 'Your workspace is in a free trial.'],
     ['pastDue', 'A payment has been overdue since'],
@@ -363,6 +363,106 @@ describe('a subscription that ended, without self service', () => {
     await settle();
     expect(text()).toContain(en.billing.page.received);
     expect(slot('billing-state')).toBe(en.billing.page.stateOk);
+  });
+});
+
+describe('a subscription that is over or set to end (review E3)', () => {
+  const day = (iso: string) =>
+    new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(iso));
+  const contact =
+    'For questions, ask Pat Payer (pat@example.test), who manages billing for this workspace.';
+
+  it('ended: a member reads that there is none, and whom to ask', async () => {
+    as('member', { ...paid, subscribed: false });
+    await open();
+    expect(slot('billing-state')).toBe('This workspace has no active subscription.');
+    expect(slot('billing-payer')).toBe(contact);
+    expect(host().querySelectorAll('button')).toHaveLength(0);
+  });
+
+  it('ended, and nobody is known who pays: no empty sentence', async () => {
+    as('member', { ...paid, subscribed: false });
+    stub.status.mockResolvedValue({
+      ...paid,
+      subscribed: false,
+      billingUser: false,
+      payer: null,
+    });
+    await open();
+    expect(slot('billing-state')).toBe('This workspace has no active subscription.');
+    expect(slot('billing-payer')).toBeUndefined();
+  });
+
+  it.each<Role>(['payer', 'admin', 'member'])(
+    '%s: a subscription cancelled to the end of the period',
+    async (role) => {
+      const endsAt = inDays(12);
+      as(role, {
+        ...paid,
+        endsAt,
+        ...(role === 'payer' ? { portal: true, subscribed: true } : {}),
+      });
+      await open();
+      expect(slot('billing-state')).toBe(
+        `The subscription is cancelled. It ends on ${day(endsAt)}, and nothing is charged after that.`,
+      );
+      expect(slot('billing-payer')).toBe(role === 'payer' ? undefined : contact);
+      if (role === 'payer') expect(filled()).toEqual([PORTAL_BUTTON]);
+      expect(accessProblems(host())).toEqual([]);
+    },
+  );
+
+  it.each<Role>(['payer', 'admin', 'member'])(
+    '%s: a trial with a card, cancelled before the first charge',
+    async (role) => {
+      const status = STATES.card();
+      as(role, { ...status, endsAt: status.trialEndsAt });
+      await open();
+      expect(slot('billing-state')).toBe(
+        `The free trial is cancelled. It ends on ${day(status.trialEndsAt)}, and nothing is charged.`,
+      );
+      expect(slot('billing-payer')).toBe(role === 'payer' ? undefined : contact);
+      // Who sees the days left still does; the sentence about the card is gone.
+      expect(slot('trial')).toBe(
+        role === 'member'
+          ? undefined
+          : `14 days left in the trial. Last day: ${day(status.trialEndsAt)}.`,
+      );
+    },
+  );
+
+  it.each<StateName>(['pastDue', 'unpaid', 'shut'])(
+    '%s and cancelled: the overdue payment is what the page says',
+    async (name) => {
+      const status = STATES[name]();
+      as('member', status);
+      await open();
+      const before = [slot('billing-state'), slot('billing-payer')];
+      as('member', { ...status, endsAt: inDays(12) });
+      await open();
+      expect([slot('billing-state'), slot('billing-payer')]).toEqual(before);
+    },
+  );
+
+  it.each<[string, object, string]>([
+    ['a paying workspace, and an answer without the fields', paid, 'stateNothingDue'],
+    [
+      'a free workspace, or one billed outside Stripe',
+      { ...paid, seats: { used: 3, limit: null } },
+      'stateNothingDue',
+    ],
+    ['a running trial without a card', STATES.cardless(), 'stateTrial'],
+    ['a running trial with a card', STATES.card(), 'stateTrial'],
+    [
+      'a card-less trial that ended',
+      { ...STATES.trialEnded(), subscribed: false },
+      'stateTrialEnded',
+    ],
+  ])('%s: a member reads only what is true of it', async (_name, status, key) => {
+    as('member', status);
+    await open();
+    expect(slot('billing-state')).toBe(en.billing.page[key]);
+    expect(text()).not.toContain('For questions, ask');
   });
 });
 

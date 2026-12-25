@@ -26,6 +26,7 @@ import {
   priceObjectOf,
   sameCurrency,
   stripeClient,
+  subscriptionEndsAt,
   subscriptionSeats,
   TenantCheckoutError,
   type TenantCheckoutRefusal,
@@ -109,6 +110,11 @@ export const billing = {
         // Who to ask is a convenience: the state of the payment is shown without it.
       }
     }
+    // The reads `billing.portal` and `billing.checkout` make, and our own rows; nothing is asked of the
+    // payment service.
+    const portal = (await customerOfTenant(t.tenant.id)) !== null;
+    const subscribed = (await subscriptionSeats(t.tenant.id)) !== null;
+    const endsAt = subscribed ? await subscriptionEndsAt(t.tenant.id) : null;
     return {
       // The name staff gave a public plan; the key for any other plan (../billing/plan-names.ts).
       plan: { key: runtime.planKey, name: await planName(runtime.planKey) },
@@ -123,13 +129,12 @@ export const billing = {
       state,
       trialEndsAt: trialEndsAt ? iso(trialEndsAt) : null,
       billingUser,
-      // The reads `billing.portal` and `billing.checkout` make; nothing is asked of the payment service.
+      ...(endsAt ? { endsAt: iso(endsAt) } : {}),
+      // A member hears of a subscription only that it is over, so that the page does not call the
+      // workspace paid up. Without a payment customer there never was one.
       ...(billingUser
-        ? {
-            portal: (await customerOfTenant(t.tenant.id)) !== null,
-            subscribed: (await subscriptionSeats(t.tenant.id)) !== null,
-          }
-        : { payer }),
+        ? { portal, subscribed }
+        : { payer, ...(portal && !subscribed ? { subscribed: false } : {}) }),
     };
   }),
 

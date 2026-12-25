@@ -36,6 +36,19 @@ export function billingState(billing: Billing): StateWord {
   return ended ? 'trialEnded' : billing.billingState;
 }
 
+/**
+ * The words of a customer whose subscription is over or set to end; null for any other, and while a
+ * payment is overdue. Its state and stage are those of one that goes on paying.
+ */
+export function subscriptionState(
+  billing: Billing,
+): 'ended' | 'endedNoDate' | 'paidEnds' | 'trialEnds' | null {
+  const { subscription, billingState: state } = billing;
+  if (!subscription || (state !== 'active' && state !== 'trialing')) return null;
+  if (subscription.ended) return subscription.at ? 'ended' : 'endedNoDate';
+  return state === 'active' ? 'paidEnds' : 'trialEnds';
+}
+
 /** A trial without a card, running or just ended: the only one `trials.extend` takes. */
 export function canExtendTrial(billing: Billing): boolean {
   if (!billing.trialEndsAt || billing.pastDueSince) return false;
@@ -160,7 +173,13 @@ export function BillingFacts({
   const when = useMoment();
   const last = billing.override;
   const facts: [string, string, ReactNode][] = [
-    ['state', 'billing-state', t(`billingTab.states.${billingState(billing)}`)],
+    [
+      'state',
+      'billing-state',
+      t(`billingTab.states.${subscriptionState(billing) ?? billingState(billing)}`, {
+        date: when(billing.subscription?.at ?? null),
+      }),
+    ],
     ['stage', 'billing-stage', t(`billingTab.stages.${billing.stage}`)],
     [
       'policy',
