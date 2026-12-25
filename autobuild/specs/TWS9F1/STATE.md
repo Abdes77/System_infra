@@ -24,4 +24,10 @@ The KWS20 histories, or the review first; then join S5a.
 
 ## Checks
 
-CHECKS_HERE
+- Green: typecheck 57 of 57; `run.mjs --no-database --no-build`; `frozen.mjs`; server-admin `test/lifecycle` (with the new
+  `refunds.test.ts`), `gate`, `overrides`, `coverage`, `tenant-access`, `export-delete`; `payments-cancel.test.ts` (14, with
+  100 rounds of cancel against the job); api-contract-admin; the changed files of packages/db; `tools/seed/platform.test.ts`;
+  the two admin pages' tests.
+- **Not run on this tree:** K1 `--gate`, K2, KWS20, the whole payments, jobs and server-admin suites (the wide run was
+  stopped for time after three failures in `export-delete.test.ts`, repaired since), `test/isolation`, step 2's tests against
+  the old source ("red before").
