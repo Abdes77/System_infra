@@ -11208,3 +11208,9 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
 - Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
 - Independent review of the joins: `autobuild/reports/chain-c-bundle-1.review.md`, no must, no should. No check notices a lost line of a document, so for those files the line count of the merges is the only proof.
+
+## TIP14S01: the registry of record panels, and blocks that are absent (24 December 2026)
+
+- TIP14S01: `blockShown` is in `packages/blocks/src/Boundary.tsx`: `contract.ts` cannot import `migrateNode` (`registry.ts` imports `contract.ts`), and the boundary is where a block is judged today.
+- TIP14S01: a `shown` that throws leaves one console warning with the block's type only. The error itself is left out: it may quote settings, which on a made screen are its writer's text.
+- TIP14S01: the page prefetch and the start from the device skip only the block that is not shown, not the blocks inside it, exactly as they already do for a block whose feature is off. No block with `shown` has blocks inside it; the first one that does needs a change of both.

@@ -83,15 +83,20 @@ const RESOLVED = {
   },
 };
 
-/** A registry of fake block types; each `component` resolves when the test lets it. */
-function registry(hang: string[] = []) {
+/**
+ * A registry of fake block types; each `component` resolves when the test lets it. `shown` gives
+ * a type its answer to "has this person something to see here".
+ */
+function registry(hang: string[] = [], shown: Record<string, () => boolean> = {}) {
   const loaders = new Map<string, ReturnType<typeof vi.fn>>();
   const def = (type: string, feature: string) => {
     const component = vi.fn(() =>
       hang.includes(type) ? new Promise<never>(() => {}) : Promise.resolve({ default: () => null }),
     );
     loaders.set(type, component);
-    return { type, feature, component };
+    const settings = { safeParse: (data: unknown) => ({ success: true, data }) };
+    const asked = shown[type] && { version: 1, settings, shown: shown[type] };
+    return { type, feature, component, ...asked };
   };
   const defs = new Map(
     [
@@ -175,6 +180,15 @@ describe('preloadStartScreen', () => {
     // Nothing was asked of the server for it.
     expect(fake.api.config.resolved).not.toHaveBeenCalled();
     expect(fake.api.me.get).not.toHaveBeenCalled();
+  });
+
+  it('loads no code for a block that is not shown, and still loads the others', async () => {
+    const device = await started();
+    const absent = vi.fn(() => false);
+    const { reg, loaded } = registry([], { x_list: absent, x_text: () => true });
+    await device.preloadStartScreen(reg, `/p/${PAGE_ID}`);
+    expect(loaded().sort()).toEqual(['x_tabs', 'x_text']);
+    expect(absent).toHaveBeenCalledWith({}, { features: ME.features, recordTypes: [] });
   });
 
   it('waits at most START_BLOCKS_WAIT_MS for code that does not come', async () => {

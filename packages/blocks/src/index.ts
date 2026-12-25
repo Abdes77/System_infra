@@ -5,6 +5,7 @@ export {
   type BlockBoundaryProps,
   BlockChunkError,
   BlockPlaceholder,
+  blockShown,
   loadBlock,
   type PlaceholderReason,
   preloadBlock,
@@ -13,6 +14,7 @@ export { andExpr, bindScope, knownSort } from './blocks/list/query.ts';
 export * from './contract.ts';
 export * from './fields/index.ts';
 export * from './hooks.ts';
+export * from './panels.ts';
 export * from './registry.ts';
 export { ShowOnlyContext } from './show-only.ts';
 export { registerStandardBlocks } from './standard.ts';

@@ -155,6 +155,29 @@ describe('loadPage', () => {
     expect(component).not.toHaveBeenCalled();
   });
 
+  it('loads and reads nothing for a block that is not shown, and still loads the others', async () => {
+    const absent = rowsBlock();
+    const shown = vi.fn(() => false);
+    const { rt, api } = sourceOf({ ...absent.def, shown });
+    const other = rowsBlock();
+    rt.registry.register({ ...other.def, type: 'other', data: () => [], shown: () => true });
+    const both = config(
+      [page('home', 'Home', node('other', {}, { children: [node('rows')] }))],
+      [nav('i-home', 'Home', 'home')],
+    );
+    const me = meOf();
+    await loadPage({ ...rt, config: both, openable: openablePages(both) }, client(), '/p/home', me);
+    expect(absent.component).toHaveBeenCalledTimes(0);
+    expect(api.list).not.toHaveBeenCalled();
+    expect(api.get).not.toHaveBeenCalled();
+    expect(other.component).toHaveBeenCalledTimes(1);
+    // Asked with what the runtime already holds.
+    expect(shown).toHaveBeenCalledWith(
+      {},
+      { features: me.features, recordTypes: both.recordTypes },
+    );
+  });
+
   it('does not wait for a read whose answer is already cached, and refreshes a stale one', async () => {
     const { def } = rowsBlock();
     const { rt, api } = sourceOf(def);

@@ -15,7 +15,8 @@ import {
   useMemo,
 } from 'react';
 import type { AnyBlockDefinition, BlockNode, BlockProps, EventPayload } from './contract.ts';
-import { useBlockRuntime } from './hooks.ts';
+import { useBlockRuntime, usePageScope } from './hooks.ts';
+import type { PanelView } from './panels.ts';
 import { BlockMigrationError, type BlockRegistry, migrateNode } from './registry.ts';
 import { ShowOnlyContext } from './show-only.ts';
 
@@ -110,6 +111,29 @@ export function loadBlock(def: AnyBlockDefinition): Promise<void> {
   );
 }
 
+/**
+ * Whether the block has anything to show this person: the one place that asks a definition's
+ * `shown`. Never throws. True without `shown`, and true when the settings cannot be migrated or
+ * `shown` throws, so that the block shows its own placeholder instead of vanishing.
+ */
+export function blockShown(def: AnyBlockDefinition, node: BlockNode, view: PanelView): boolean {
+  if (!def.shown) return true;
+  let settings: unknown;
+  try {
+    settings = migrateNode(def, node).settings;
+  } catch {
+    // The boundary reports it and shows the placeholder.
+    return true;
+  }
+  try {
+    return def.shown(settings, view);
+  } catch {
+    // Without the error: it may quote the settings, which on a made screen are its writer's text.
+    console.warn(`block "${def.type}": shown failed; the block is drawn`);
+    return true;
+  }
+}
+
 /** One lazy component per definition; a failed load is forgotten so a later mount retries. */
 function lazyComponent(def: AnyBlockDefinition): LazyBlock {
   let found = lazyComponents.get(def);
@@ -177,14 +201,27 @@ export interface BlockBoundaryProps {
 
 /**
  * One block node. Renders nothing at all, and loads no chunk, when the block's feature is not
- * among the tenant's features (read from `BlockRuntimeContext`).
+ * among the tenant's features (read from `BlockRuntimeContext`) or its `shown` says no.
  */
 export function BlockBoundary(props: BlockBoundaryProps) {
   const runtime = useBlockRuntime('BlockBoundary');
   const def = props.registry.get(props.node.type);
   if (!def) return <BlockPlaceholder reason="unknown" type={props.node.type} />;
   if (!runtime.features.includes(def.feature)) return null;
+  if (def.shown) return <AskedBlock {...props} def={def} />;
   return <KnownBlock {...props} def={def} />;
+}
+
+/** A block with `shown`: only such a block reads the page scope before it is drawn. */
+function AskedBlock(props: BlockBoundaryProps & { def: AnyBlockDefinition }) {
+  const { def, node } = props;
+  const { features } = useBlockRuntime('BlockBoundary');
+  const { recordTypes } = usePageScope();
+  const shown = useMemo(
+    () => blockShown(def, node, { features, recordTypes }),
+    [def, node, features, recordTypes],
+  );
+  return shown ? <KnownBlock {...props} /> : null;
 }
 
 function KnownBlock({
