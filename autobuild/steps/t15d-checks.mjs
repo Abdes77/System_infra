@@ -538,13 +538,25 @@ async function acceptance() {
   finish(`fresh readings; accept --check names ${problems.length} suite(s), all without an entry at the start or on main too`);
 }
 
+/**
+ * The lines of `file` that others wrote: those it had at the start and those each merge brought in.
+ * `ownLines` leaves merges out, so a line this track wrote in a merge commit is known only by its
+ * absence here.
+ */
+function linesOfOthers(file) {
+  const merges = must(git('log', '--first-parent', '--merges', '--format=%P', `${START}..HEAD`)).split('\n').filter(Boolean);
+  const others = [START, ...merges.flatMap((m) => m.split(' ').slice(1))];
+  return new Set(others.flatMap((c) => must(git('show', `${c}:${file}`)).split('\n')));
+}
+
 function docs() {
   for (const f of ['docs/BUILD_REPORT.md', 'docs/DECISIONS.md', 'docs/HUMAN_TODO.md', 'docs/RUNBOOK.md', 'docs/THREAT_MODEL.md', 'docs/HOWTO.md']) {
     // A line this track wrote itself may be reworded; every other line stays.
     const { added, removed } = ownLines(f);
     const own = new Set(added);
     const now = new Set(read(f).split('\n'));
-    for (const l of removed) if (l.trim() !== '' && !own.has(l) && !now.has(l)) fail(`${f}: a line of another track was removed or changed: "${l.slice(0, 80)}"`);
+    const given = linesOfOthers(f);
+    for (const l of removed) if (l.trim() !== '' && !own.has(l) && !now.has(l) && given.has(l)) fail(`${f}: a line of another track was removed or changed: "${l.slice(0, 80)}"`);
   }
   const section = (text, head) => {
     const all = text.split('\n');

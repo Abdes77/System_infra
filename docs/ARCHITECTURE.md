@@ -11409,3 +11409,61 @@ enforces them.
 **Files.** `packages/ads-text/**`, `packages/server/src/ai/ads-text/{index,types,input,prompt,repair}.ts`,
 `packages/server/test/ai-eval/{cases/ads.text,ads-text}/**`, `packages/server/test/ai-eval/ads-text*.test.ts`,
 `tools/kpi/ads-text.mjs`.
+
+## Posted documents (track T15D)
+
+The guarantee "a posted document never changes", and what posting a document needs. No procedure posts a document yet and no template uses the tables (track T15I). The attacks, the accepted rest and what is not protected (the setting guards against mistakes, not against SQL run as the client role) are in `docs/THREAT_MODEL.md`, "Posted documents (track T15D)".
+
+### Typed, document and line tables
+
+A **typed table** is a record table with real columns, made by a migration. A **document table** is one whose rows are `draft`, `posted` or `reversed` by the column `status`; a **line table** has rows that each belong to one document. The three invoice tables are `tenant.rt_invoice` (document, area `sales`), `tenant.rt_invoice_line` (lines) and `tenant.rt_invoice_tax` (lines that only the system makes).
+
+The registry `TYPED_TABLES` is in `packages/records/src/model/typed-tables.ts`, one file per module under `typed-tables/`. It says for each column its kind and whether it is a system or an operational column (a system column that still changes after posting); `rows: 'system'` marks rows only the system makes; `mapAll` asks a record type on the table for a field on every column that is not `optional`, and only a template layer may bring such a type (`optional` is for a column added after the first release). A table holds one type; the parent field of a line type is a `reference` to the document's type with `onDelete: 'cascade'`; a system column takes no formula and no default formula. On a document or line table `stored: true` is refused; a formula that reads an operational field of its record (on a document table also `updatedAt` or `updatedBy`) is computed when read, and the other formulas of the record itself are stored by the writes until the posting and by the posting.
+
+### The guards
+
+Migrations `1510` (functions) and `1515` (repair) hold the rules for `erp_client` and `erp_admin`; the owner `erp_migrator` passes. A trigger raises a code as its message.
+
+| Function | Trigger arguments | Holds |
+| --- | --- | --- |
+| `tenant_fn.document_guard` | area, date column, entity column, system columns, operational columns | a row is inserted as a draft; a system column changes only with the setting `erp.document_write`; posting needs company, date, number, `posted_at` and an open period; a posted row changes in operational columns only (besides `version`, `updated_at` and `updated_by`), and may go to `reversed`; no `DELETE` |
+| `tenant_fn.document_line_guard` | document table, parent column, system columns | the document is a draft, locked `for share` (also with the setting); no `DELETE` |
+| `tenant_fn.period_guard` | area, date column, entity column | a dated row is not written into a locked period (attached to no table yet; not ready for `DELETE`) |
+
+Codes: `DOCUMENT_POSTED`, `PERIOD_LOCKED`, `DOCUMENT_SYSTEM_COLUMN`, `DOCUMENT_PARENT`, `DOCUMENT_TRANSITION`, `DOCUMENT_DELETE`; an update that changes `tenant_id` is refused with `42501`. The store turns the first four into `ValidationError` (`document_posted`, `period_locked`, `system_column`, `document_parent`).
+
+### The store
+
+A sent value of a system column is dropped (`dropSystem`, like a computed value). `create`, `update` and `remove` of a system-row type are `ForbiddenError`; a write to a document that is not a draft, or to a line of one, is `document_posted`; `document_parent` when the caller cannot read the line's document. A number that exists is `number_taken` (index `<table>_number_key`); a value refused by a check named `<table>_<column>_check` is `unknown_option` or `invalid_format` at its field. `checkWrite` (`store/rights.ts`, a create or update tried without writing) answers the same refusals from short reads, without a lock, so the write decides again; it reports a sent system value as `read_only_field` instead of dropping it, and leaves unique values such as `number_taken` to the write. `setRecordOwner` (`store/owner.ts`) is `ForbiddenError` on a system-row type and `document_posted` on a document that is not a draft or a line of one. `checkNumbers` (`store/numbering.ts`) asks nothing about documents: it refuses the day of a create that no fiscal number can be taken for, and skips a field numbered at posting. The delete rules, stored formulas and number fill leave a posted document and its lines as they are, and end.
+
+### System writes
+
+`packages/records/src/store/documents.ts`, exported from `@erp/records/system`: `lockDocument`, `readChildren`, `writeSystemColumns` (one row), `writeSystemRows` (up to 1,000 rows of one document), `insertSystemRows`, `replaceSystemRows` and `takePostingNumber`. Each works in the transaction it is given and switches the setting on around its own statements. They ask no policy and write no audit row and no event: the caller's `commitChange` must audit each row written and return its `record.created`, `record.updated` or `record.deleted` event, on which workflows, rollups and the stored totals (which follow the change log) depend. `fillEmpty` is the one way to write a user field: only an empty one, on a draft or a line of one, never the document's date or company or a line's parent.
+
+Lock order, everywhere: the document (`lockDocument`), then its lines, all in id order, then the company, then the number counter. The store takes the document before a line too. A change that writes several documents locks all of them first, in id order.
+
+`countPostedDocuments(tx)` of `@erp/records` counts the posted and reversed documents of a tenant over every document table. Nothing calls it yet: the automatic deletion of an account has to ask it (order 573), and `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`) has no entry for these tables yet (track T15I adds them in T15IS17, before anything can post).
+
+### Numbers at posting
+
+A field with `autoNumber.at: 'post'` (the column `number` of a document table only) gets no number at create. `takePostingNumber` takes it in the change that posts, from a counter row locked until that change ends, so a refused posting gives it back. `money.numbering.setNext` refuses a raise that would open a gap once a posted or reversed document stands in the scope (`gap_free`).
+
+### Period locks
+
+`tenant.period_locks` holds per company and area (`sales`, `purchases`, `inventory`, `ledger`, `all`) the last closed day. `assertPeriodOpen` (`packages/server/src/finance/periods.ts`) takes the company's row `for key share` and then reads the locks; a lock takes it `for update`, so neither passes the other. The guards hold the same rule. Feature `finance.periods`, in no plan.
+
+| Procedure | Who | What |
+| --- | --- | --- |
+| `finance.periods.list` | every member | the locks |
+| `finance.periods.lock` | `customize` | moves the lock forward to the last day of a fiscal period |
+| `finance.periods.reopen` | `customize` | moves it back, with a reason |
+
+The page for them is deferred (`autobuild/UI_DEFERRED.md`).
+
+### Stored files
+
+`tenant.document_renders` holds one file per document and kind, written once (the app roles cannot change or delete the row). `storeDocumentFile` writes the object, its `file_objects` row (kind `document`) and the render row; it refuses a draft or unknown document (`not_posted`) and a second file of a kind (`already_rendered`). `renderDownloadAllowed` asks for the record and for every field the file shows, with the caller's rights. No procedure serves these files yet (`packages/server/src/finance/renders.ts`).
+
+### Restore and check
+
+In a tenant restore, the invoice tables and `document_renders` are of kind `guard` (the run is refused while their rows differ from the snapshot), `period_locks` is `keep`. `tools/documents/typed-check.mjs` lists tenants whose published configuration breaks the registry rule.

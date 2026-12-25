@@ -11713,3 +11713,16 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - CONTRACT 2026-12-25 | file: `docs/contracts/tenancy.md` | sha256: f8a7c70f10f0da90e4dca41ade5baf88fc9659854d662de2ac7d6f763d4162dd | merge of: 8243824e29385518954024c1975d53424972c4a9f1d25579d78814bc438f9e11, 3c8c24172691bb183ed5a5e7354d30802d602b6a30e49ead4fb44f301479a45d
 - T15D merge of main 2e056ed73, independent review (25 December 2026, `autobuild/reports/T15Dmerge4.review.md`): approved with one repair: `checkWrite` judges the state of a document before it looks at the form of the sent values, as `update` does.
 - T15D (order 573, asked by the chain session): `countPostedDocuments(tx)` of `@erp/records` counts the posted and reversed documents of a tenant over every document table of the registry. Nothing calls it yet: the deletion of an account must ask it before its phase `objects`, and `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`) needs its entries before the first document is posted.
+
+## Final build, track T15D
+
+- T15DS14: (settled in T15DS02) the money currency columns stand in the trigger arguments of the guards beside their amounts, so they are system columns as the amounts are.
+- T15DS14: (settled in T15DS02) one statement that posts a document and adds a line to it is refused `DOCUMENT_POSTED` (a case of `guards.test.ts` holds it).
+- T15DS14: (settled in T15DS04) `updated_at` and `updated_by` of a line table are stored as `save` formulas read them: only on a document table is a formula that reads them computed when read.
+- T15DS14: (settled in T15DS04) `documentTypeOf` covers line tables too and takes the smallest id when several types are on a table.
+- T15DS14: (settled in T15DS05) `renderDownloadAllowed` answers false, not an error, when the store refuses or does not know the type.
+- T15DS14: (settled in T15DS06) the default company, org unit, number, default and formula never fill a system field.
+- T15DS14: (settled in T15DS08) a `status` jump is thrown on as the guard's error, and a new document that is not `draft` is `InvalidChangeError`.
+- T15DS14: (settled in T15DS12) a posting that still uses an earlier number pattern holds another counter, and a raise does not wait for it.
+- T15DS14: acceptance was run by the builder step by step, because it does not fit the caps: `accept:run` stopped K1 and K2 at their caps, so each was run complete once; the suite `verify` was left out of `accept:run` (cap 1,000 s) and proven by one full run; K3 runs by its own command; attempt 3 carried over the results of attempt 1 for an unchanged source tree (details: `autobuild/reports/T15DS13.md`).
+- T15D check `docs` (25 December 2026, after T15DS14's first attempt): `autobuild/steps/t15d-checks.mjs docs` took two of this track's own contract record lines (records.md 5c8dd89d…, tenancy.md f2178b62…) for lines of another track, because `ownLines` leaves merge commits out and both lines were first written in one. It now fails on a removed line that stood in the file at the track's start or in any commit merged since (`linesOfOthers`). Tried: a line of the start removed and a line of merge 4 changed both still fail.

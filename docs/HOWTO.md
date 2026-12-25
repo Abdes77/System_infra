@@ -1213,6 +1213,34 @@ it (design part 38, 2.4). Do all of this in the same change:
    column that holds a time or a version number that caches key on may need a replay step (the
    swap already publishes the configuration again; see `docs/ARCHITECTURE.md` section 13).
 
+## Add a document table
+
+For a table of documents that are posted and then never change (track T15D; `docs/ARCHITECTURE.md`, "Posted documents (track T15D)"). The invoice tables are the example (`1512_invoicing_tables.sql`). Do "Add a tenant table" too, in the same change.
+
+1. The migration, in your part's number block: the ten system columns (`tenant_id`, `id`, `type_id`, `owner_id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version`, `deleted_at`), `extra jsonb not null default '{}'`, the two indexes (type and owner, `where deleted_at is null`), `select tenant_fn.protect(...)`, `revoke delete` from `erp_client` and `erp_admin`, and the trigger. JSON columns are `jsonb`, never `json`.
+   - Document table: `tenant_fn.document_guard('<area>', '<date column>', '<entity column>', '<system columns>', '<operational columns>')`, `before insert or update or delete`, with the columns `status`, `number`, `posted_at`, `posted_by` as in `rt_invoice`. The area is one of `periodAreas()`. A money column is listed with its `_currency` column.
+   - Line table: `tenant_fn.document_line_guard('<document table>', '<parent column>', '<system columns>')`, `before insert or update or delete`.
+   - A plain table of dated money that is not a document: `tenant_fn.period_guard('<area>', '<date column>', '<entity column>')`, `before insert or update`. Not for `DELETE` (`docs/THREAT_MODEL.md`).
+   - No foreign key with `cascade` or `set null`: it runs as the owner, whom the guards let pass.
+2. A unique index of company and number on a document table, by the name `<table>_number_key` (the store answers `number_taken` from that name).
+3. Every check on the value of one column is named `<table>_<column>_check`, and no other check is named so.
+4. An entry in a file under `packages/records/src/model/typed-tables/` (kinds, system and operational columns equal to the trigger's arguments, `mapAll`, `rows: 'system'`, `document` or `parent`) and its line in `typed-tables.ts`.
+5. The table's description in `packages/db/src/schema/tenant.ts`, its row factory in `packages/db/test/tenant-rows.ts`, its line in `packages/db/test/client-role.extras.json` and its `TENANT_TABLES` entry (restore kind `guard` for posted money and files).
+6. An entry in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`), so the deletion of an account keeps the posted documents. `countPostedDocuments` finds a new document table by the registry.
+7. The record type, in a template (a tenant may not add one on a `mapAll` table): every column that is not `optional` mapped, the parent field a `reference` to the document's type with `onDelete: 'cascade'`, the number field with `at: 'post'`, counting by the document's own company and date fields. No `stored: true` formula.
+8. A column added in a later release: `optional: true` in the registry, so that tenants on an older template version can still publish.
+9. `@erp/records/system` may be imported only by the files of `docs/contracts/permissions.md` §6.1. A new posting module needs its entry there and in `system-importers.allow.json`: a change of a frozen contract ("How to change a frozen contract").
+10. The posting is one `commitChange`, in this order, with `post` in `packages/server/test/finance/documents-flow.test.ts` as the example:
+    1. `claimCommand`, before anything else;
+    2. `lockDocument` (every document the change writes, in id order, first), then `readChildren`;
+    3. the checks, on what was read under the locks;
+    4. `assertPeriodOpen`, then `lockEntityCurrency`;
+    5. `takePostingNumber`;
+    6. the system writes (`writeSystemRows`, `replaceSystemRows`, and `writeSystemColumns` with the number and `status: 'posted'` in one call);
+    7. `completeCommand`;
+    8. the audit row, and the `record.*` event of every row written (without them workflows, rollups and stored totals miss the posting).
+11. Tests to copy: `packages/db/test/documents/guards.test.ts` (attacks as the client role), `packages/records/test/documents/registry.test.ts` and `triggers.test.ts` (registry against triggers), `packages/server/test/finance/documents-flow.test.ts`, and your part's K1 and K2 cases (`part-15.test.ts` under `isolation/` and `matrix/`).
+
 ## Add a table that names a tenant outside schema tenant
 
 A table of the platform database (`platform`, `auth`, `staff`) or of a tenant database outside

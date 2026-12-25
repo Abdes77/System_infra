@@ -4,7 +4,17 @@
   "started_at": "2026-12-23T07:22:01Z",
   "runner": "01Mqro997mc7tJd4r6xqAbYz",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15DS14",
+    "phase": "review",
+    "attempt": 2,
+    "base": "97517ace7e1f808d1b6eb59d8b5a04860867d538",
+    "issued": false,
+    "issued_at": "2026-12-25T05:09:09Z",
+    "top": true,
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T15DS01": {
       "status": "done",
@@ -112,7 +122,9 @@
     },
     "T15DS14": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true,
+      "retried": true
     },
     "T15DS08b": {
       "status": "done",
@@ -141,5 +153,13 @@
     "T15DS14"
   ],
   "watchdog": "trig_01SdUxzy7vvn5kryT7LMJdTp",
-  "runner_started_at": "2026-12-23T07:22:03Z"
+  "runner_started_at": "2026-12-23T07:22:03Z",
+  "last_failure": {
+    "id": "T15DS14",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T15DS14.md) says:\n# T15DS14: documents of track T15D\n\nThe documents are written. One \"Done when\" item cannot pass: the plan's `docs` check refuses two changes that earlier commits of this track made to `docs/DECISIONS.md`, and the check is wrong about them (below). This step only added lines.\n\n## Done when\n\n- `node autobuild/steps/t15d-checks.mjs docs`: **fails**, exit 1, with these two failures and no other (the mode collects all):\n  `docs/DECISIONS.md: a line of another track was removed or changed: \"- CONTRACT 2026-12-23 | file: `docs/contracts/records.md` | sha256: 5c8dd89d48a6\"`\n  `docs/DECISIONS.md: a line of another track was removed or changed: \"- CONTRACT 2026-12-23 | file: `docs/contracts/tenancy.md` | sha256: f2178b628961\"`\n- `node tools/checks/findings.mjs --report`: exit 0, \"findings ok\".\n- `node tools/verify.mjs --only check`: exit 0, \"check ok\", \"verify: ok in 88.8 s\".\n- `Deploy:` and `For the chain session:` are below.\n\n## What is wrong with the check\n\n- The two lines are this track's own record lines, not another track's: neither sha256 record is in `docs/DECISIONS.md` at the start 73dab2b50 or on `origin/main` (merge base 2e056ed73).\n- They were written in the track's merge commits",
+    "log": null,
+    "at": "2026-12-25T05:08:40Z"
+  }
 }

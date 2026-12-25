@@ -7166,3 +7166,66 @@ The track adds no security finding to `docs/security/findings.json`. These are t
 For the next tracks: a claim of one bare word lifts nothing, so `facts.proven` has to hold "licensed plumber" or "licensed and insured", in the wording the ad will use; and the first try stands at its floor of 57, so a further word that costs a brief needs a new round of recording.
 
 Closing, 23 December 2026, after the merge of `main` 869ea4c4 (head 3ac9d3353): the full `pnpm verify` exit 0 in 1,245 s (64,354 tests passed, 48 skipped, none failed; over the 1,000 s limit on time alone), `pnpm test:e2e` 190 passed, KAD9 100 % / 95 % (57 of 60) / 0, KX1, KX2 and KX7 100 %, K6 navigation p95 58.9 ms and shell 319.77 kB, both `--reviewed` checks exit 0.
+
+## Final build, track T15D
+
+Track T15D added the foundations of posted documents: database guards, the registry of typed tables, three invoice tables, the system writes, numbers taken at posting, period locks and stored document files. Nothing changes for people using the app until a configuration uses it: the tables are empty, no template has a type on them, no procedure posts a document, `finance.periods` is off and in no plan, and there is no screen.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T15DS01 | Database guards for posted documents and the period-lock table | done |
+| T15DS02 | The three invoice tables and document_renders, guarded; attacks as the client role (KD1) | done |
+| T15DS03 | Period locks: finance/periods.ts and the procedures finance.periods.* | done |
+| T15DS04 | Registry of typed tables, the schema rule, and the check of existing configuration | done |
+| T15DS05 | Stored files of posted documents: finance/renders.ts | done |
+| T15DS06 | Store writes on typed document tables | done |
+| T15DS07 | Background writes on documents: delete rules and stored formulas | done |
+| T15DS08 | System writes: store/documents.ts | done |
+| T15DS08b | System writes of many rows: writeSystemRows | done |
+| T15DS09 | Numbers taken at posting (KD2) | done |
+| T15DS10 | Isolation cases (K1, part 15 cases 4 to 7) and permission cases (K2, part 15 cases 1 to 3) | done |
+| T15DS11 | The whole flow, repairs and the threat model | done |
+| T15DS12 | The gap_free rule: a series that has started cannot be raised | done |
+| T15DS13 | Acceptance run of track T15D (KD1, KD2, K1 to K7, KA; full verify by the builder) | done |
+| T15DS14 | Documents: architecture, how-to, runbook, owner list, build report, decisions | done |
+
+Main was merged during the track; the fourth merge, of `main` 2e056ed73, has its own review (`autobuild/reports/T15Dmerge4.review.md`).
+
+Readings at the start are of 73dab2b50 (`T15D-start` rows of `docs/KPI_LOG.md`); at the end, the last rows of T15DS13, `autobuild/kpi.json` and `docs/acceptance/suites.json`. These are later runs than some figures quoted in the T15DS13 report (for example K4 5118 requests there).
+
+| Measure | At the start | At the end | Verdict |
+| --- | --- | --- | --- |
+| KD1 attack statements refused | none (new) | 1318 of 1318 | target met |
+| KD2 gap-free numbers | none (new) | one company: 180 posted, 20 failed; two companies: 360 posted, 40 failed; 0 gaps, 0 duplicates | target met |
+| K1 isolation leaks | 0 (2510 cases) | 0 (3877 cases; tables 135 of 135, procedures 309 of 309, jobs 69 of 69) | NOT MET ON TIME: the complete run passed with no leak in 372 s of 240 s; no limit was raised, nothing was skipped |
+| K2 permission matrix | 100 % (13003 of 13003) | 100 % (23857 of 23857) | NOT MET ON TIME: the complete run passed in 126 s of 100 s; no limit was raised, nothing was skipped |
+| K3 list p95; grouped total | 34.7 ms; 502 ms | 59.1 ms; 656.8 ms | over the start by more than the room, within target; not worse in the runs of the same day (below) |
+| K4 failed requests | 0 of 5111 | 0 of 5114; 0 jobs lost or run twice | not worse |
+| K5 signup; provisioning | 6.11 s; 1.3 s | 7.02 s; 1.37 s | within target; signup 0.91 s above the start, cause not looked for |
+| K6 navigation p95; shell | 53.7 ms; 319.7 kB | 81.1 ms; 320.85 kB | shell over the start by more than the room, within target (below) |
+| K7 fixtures that open | 100 % (69 of 69) | 100 % (70 of 70) | not worse |
+| KA browser suites | e2e 190 passed, a11y 29 passed | e2e 209 passed, a11y 29 passed, none failed | not worse |
+
+K1 over its cap: 372 s of 240 s, 0 failed
+
+K2 over its cap: 126 s of 100 s, 0 failed
+
+K3 over the start: list p95 57 ms and grouped total 653 ms, then 59.1 ms and 656.8 ms (start 34.7 ms, 502 ms; room 20 ms, 100 ms; target of 300 ms and 1,000 ms met). Not this track's code: the start commit's own code, timed today in turn with this tree on the same database, is just as slow (list p95 median 51.9 ms against 50.3 ms, total 584.9 ms against 600.5 ms), and main 2e056ed73 is level with this tree within the spread of the rounds. The likely cause is the machine (up since 24 December 11:07 UTC, the start reading is of 23 December); that part is inferred, not measured.
+
+K6 over the start: shell 320.85 kB, then 320.86 kB (start 319.7 kB, room 1 kB; target of 350 kB met). `pnpm bundle:report` in the three trees gives 319.71 kB (start 73dab2b50), 320.81 kB (main 2e056ed73) and 320.85 kB (this track): 1.10 kB came with main and 0.04 kB is this track's, in the shared chunk `src-*.js` with the feature key `finance.periods` and its description. Navigation p95 83.7 ms and 77.5 ms is within the 40 ms room of the start's 53.7 ms.
+
+Frozen contracts changed, each with its record line in `docs/DECISIONS.md`:
+
+| File | Clause | Reviews |
+| --- | --- | --- |
+| `docs/contracts/records.md` | §1.2, §1.5, §3.1, §3.2, §6.8 to §6.10, §6.15, §6.17 | T15DS04, T15DS06, T15DS07, T15DS09, T15Dmerge3, T15Dmerge4 |
+| `docs/contracts/tenancy.md` | §1.4 | T15DS01, T15DS02, T15Dmerge3, T15Dmerge4 |
+| `docs/contracts/configuration.md` | §2.3, §4.2 | T15DS04, T15DS09, T15Dmerge4 |
+| `packages/config/test/contract/format.test.ts` | the table name of one `storage_changed` case | T15DS04 |
+| `packages/server-admin/test/contract/templates.test.ts` | the table name of one `storage_changed` case | T15DS04 |
+
+A Fable second look is owed for the track: its row in `autobuild/FABLE_OWED.md`. Deferred page: `/settings/periods` (`autobuild/UI_DEFERRED.md`).
+
+Deploy: seven tenant migrations (1510 to 1516: new functions, empty tables and two columns of an empty table), no variable, no online step, no start-up check
+
+Not verified: `signin:takeover`, `signin:routes`, `signin:existing-sessions`, `signin:library-facts` were not run by this track (`docs/acceptance/suites.json` holds a passing entry of 23 December for each, as `main` does). The 17 suites that `accept --check` names without an entry were not run either; the track added none of them. No hosted database was used.

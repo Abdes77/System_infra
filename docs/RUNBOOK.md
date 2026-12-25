@@ -3273,3 +3273,18 @@ files, else import another release and put that into use (the one in use cannot 
 **In production a missing file usually shows as `store_failed` instead**: the app's key may not list, so S3
 answers 403. It answers 404, and so `catalogue_missing`, only to a key with `ListBucket`. Do not give the app that
 right for this.
+
+## Reopen a locked period (track T15D)
+
+A locked period refuses the posting of documents dated on or before the last closed day of a company and area. Reopening moves that day back. There is no screen yet (`autobuild/UI_DEFERRED.md`): call the procedures through the API, with `finance.periods` on for the workspace (it is in no plan).
+
+1. Who: a member with the grant `customize`, in a workspace with the feature `finance.periods`.
+2. Read the lock: `finance.periods.list` answers `legalEntityId`, `area`, `lockedThrough` and `version`.
+3. Call `finance.periods.reopen` with `legalEntityId`, `area`, `through` (the last day of an earlier fiscal period), `expectedVersion` and a `reason` (up to 500 characters). A day that is not earlier than the lock is refused `not_earlier`; a stale version is `CONFLICT`; an area with no lock is `NOT_FOUND`.
+4. What it lets happen: documents dated after `through` can be posted again, and dated rows written. Documents already posted stay as they are. A lock of the area `all` closes every area, so reopen it too if it covers the day.
+5. Where it shows: the workspace's audit log, action `finance.period.reopen`, object `<company id>:<area>`, with the old and new day and reason.
+6. To lock again: `finance.periods.lock` with the day to close through (the last day of a period that is over or ends today) and the current `expectedVersion`.
+
+## Check typed tables after a release or a rollback (track T15D)
+
+Run `pnpm exec tsx tools/documents/typed-check.mjs --target <target>` before and after a release that adds a typed table or changes the registry rule, and after a configuration rollback (a rollback does not check typed tables again). It lists each tenant whose published configuration the rule refuses; exit 0 means none.
