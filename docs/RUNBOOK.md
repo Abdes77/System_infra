@@ -2033,6 +2033,10 @@ for the owner's mockups); until then read the alert through `alerts.list`.
 - `credits_pending` (info, no email): a month's service credits are computed and still not applied 6
   days after the month ended. Open the credits ("Service credits each month"), then apply, hold or
   waive them. It resolves when the month is applied or waived.
+- `billing_event_open` (warning): payment events of Stripe were first taken more than an hour ago and
+  their work is still not done; the alert names how many. A customer may have paid and wait. Follow
+  "A payment event that is never done". It resolves at the next look (hourly) after the last of them
+  is done.
 - `finder_canary_missing` (warning): the file `t/finder-canary` is not in the bucket, so the import of the catalogue
   of businesses cannot prove that its key reaches no tenant's file. Start no import or clean; put it back with the
   app's key (`docs/HUMAN_TODO.md`, 39.TLFC-1, step 1) and find out who removed it. It resolves at the next look
@@ -2385,6 +2389,220 @@ access key, the model id, the vendor's status page and the quota. `AI_DECLINED` 
 the model declined the question.
 
 After changing this section run `node tools/checks/runbook.mjs`; it must pass.
+
+## Paid, but no subscription row or no workspace
+
+Until migration `0647` a payment event was recorded before its work. When the work failed once
+(the database or Stripe did not answer while the webhook ran), Stripe's retry was answered as done
+and the work was never finished (`docs/DECISIONS.md`, "Chain F repairs 14"). Since `0647` the
+retry finishes it. Customers hit before are found with the four lists below; run them once
+after the release, and again whenever a customer reports a payment that changed nothing. The
+lists only read: run them with `psql` on the platform database between `begin transaction read
+only;` and `rollback;`.
+
+1. **A workspace of a signup without a subscription row.** It works, but has no seat limit from
+   the subscription (the plan's limit applies) and the billing page shows no subscription.
+
+   ```sql
+   select s.id as signup_id, s.email, s.seats, s.created_at, t.id as tenant_id, t.subdomain
+     from platform.signups s
+     join platform.tenants t on t.id = s.tenant_id
+     left join platform.tenant_billing b on b.tenant_id = t.id
+    where s.status = 'provisioned' and t.status = 'active'
+      and b.trial_ends_at is null
+      and not exists (select 1 from auth.subscription a where a.reference_id = t.id)
+    order by s.created_at;
+   ```
+
+   A tenant with a `trial_ends_at` began as a card-less trial and has no subscription by design,
+   so it is left out here. One of them that paid since is on list 4.
+
+2. **A paid signup without a workspace.** `signup.status` finishes it only while the owner has
+   the signup page open.
+
+   ```sql
+   select s.id as signup_id, s.email, s.company_name, s.subdomain, s.seats, s.created_at
+     from platform.signups s
+    where s.status = 'paid' and s.tenant_id is null
+      and s.created_at < now() - interval '1 hour'
+    order by s.created_at;
+   ```
+
+3. **Paid at Stripe, but the signup still says `started`.** The platform holds no trace of the
+   payment, so this list starts at Stripe: in the dashboard, the paid Checkout sessions of the
+   time in question, each with its `client_reference_id` (the signup id). Put the ids in:
+
+   ```sql
+   select s.id as signup_id, s.email, s.status, s.tenant_id, s.created_at
+     from platform.signups s
+    where s.id = any ('{<signup id>,<signup id>}'::uuid[]) and s.status = 'started';
+   ```
+
+4. **An existing workspace that paid and has no subscription row.** A workspace that buys a
+   subscription itself (`billing.checkout`, usually at the end of a card-less trial) has no
+   signup in its session: the session's metadata names the workspace (`tenantId`), and it has no
+   `client_reference_id`. Such a customer pays and stays on a trial that ends. This list starts
+   at Stripe too: the paid Checkout sessions of the time in question whose metadata has a
+   `tenantId`, each with its subscription (`sub_...`). Put the pairs in:
+
+   ```sql
+   select v.tenant_id, v.subscription_id, t.subdomain, t.status, b.trial_ends_at
+     from (values ('<tenant id>'::uuid, '<sub id>'),
+                  ('<tenant id>'::uuid, '<sub id>')) v (tenant_id, subscription_id)
+     left join platform.tenants t on t.id = v.tenant_id
+     left join platform.tenant_billing b on b.tenant_id = v.tenant_id
+    where not exists (select 1 from auth.subscription a
+                       where a.stripe_subscription_id = v.subscription_id)
+    order by 1;
+   ```
+
+   Every row is a paid subscription that no workspace holds.
+
+**What to do with a row.** In Stripe's dashboard find the Checkout session (lists 1 to 3: search
+the signup id; list 4: the session you started from) and send its event
+`checkout.session.completed` again ("Resend"). Its work is safe to repeat: for a signup it marks
+the signup paid, makes or completes the one workspace of the signup and writes the subscription
+row and the seat limit; for a workspace it attaches the subscription. The answers:
+
+- 200 with `processed: true`: the run ended without an error. That alone is not proof that
+  something changed. **Run the list again.** When the row is still there, the event had nothing
+  to do, for one of two reasons:
+  - The session was paid by a delayed method (a bank debit): its `checkout.session.completed`
+    says `payment_status: unpaid` and changes nothing. The event to resend is the session's
+    `checkout.session.async_payment_succeeded`.
+  - The subscription was not attached to the workspace (list 4). The server's log has the line
+    `billing: Checkout session <id> not attached: <reason>` (the workspace is closed, it has
+    another current subscription, the customer is another workspace's). That is for a person to
+    settle with the customer, usually with a refund; nothing more is to resend.
+- 200 with `processed: false`: the event id is recorded as done, before `0647` or by a server of
+  the old build. The record must be taken away first, see below.
+- 409: another run of the same event is at work; Stripe sends it again by itself.
+- 500: the work failed again; the server's log names the cause. Stripe sends it again for three
+  days in live mode, then no more: resend it after the cause is repaired. Such an event is also
+  on the list of the next section.
+
+**The one write of this section.** Only for a `checkout.session.completed` or
+`checkout.session.async_payment_succeeded` event of the session you found, never for an invoice
+or subscription event, and only after the resend was answered `processed: false`:
+
+```sql
+delete from platform.billing_events where event_id = '<evt id>';
+```
+
+with the migrator's connection, then resend. Name the event id and the signup or workspace in the
+incident note. The resend is then an ordinary run: it reads the subscription from Stripe and
+saves nothing from the event's own old copy.
+
+An event can be resent from Stripe's dashboard for 15 days after it was made, and with Stripe's
+command line (`stripe events resend <event id> --webhook-endpoint=<endpoint id>`) for 30. A
+resend by hand does not stop Stripe's own repeats of an event that failed; they find it done.
+For an older row of list 1 change nothing in
+the database: any change of the subscription in Stripe (for example a metadata note) makes a new
+`customer.subscription.updated` event, which writes the row and the seat limit of the workspace
+of the signup that the subscription's metadata names. An older row of list 2, 3 or 4 goes to a
+developer.
+
+## A payment event that is never done
+
+A payment event whose work fails is answered 500 and stays open: Stripe sends it again for three
+days (live mode), then no more. An event whose run died is taken over by Stripe's next delivery
+after 300 seconds. Both are rows of `platform.billing_event_claims` until the event is done. The
+alert `billing_event_open` (warning, by email to `ALERT_EMAILS`) tells you when at least one is
+older than an hour; it resolves by itself within the hour after the last one is done. The list,
+read-only as above:
+
+```sql
+select c.event_id, c.first_at, c.tries, c.claimed_at
+  from platform.billing_event_claims c
+ where c.first_at < now() - interval '1 hour'
+   and not exists (select 1 from platform.billing_events e where e.event_id = c.event_id)
+ order by c.first_at;
+```
+
+`tries` is how often a run took the event; `claimed_at` is set while a run holds it and empty
+after a failure. For each row:
+
+1. Find the event in Stripe's dashboard by its id: its kind and which customer it is about. A
+   paid Checkout among them is a customer who paid and waits.
+2. Find the cause in the server's log at the times of its deliveries (the 500 answers of
+   `/api/auth/stripe/webhook`). Possible causes: the database or Stripe did not answer for a while
+   (then the next delivery ends it, and there is nothing to do), the Stripe key of the server
+   cannot read the subscription (wrong mode or account), the workspace's address was taken.
+3. When the cause is repaired, resend the event from the dashboard. Answer 200: it is done and
+   leaves the list.
+4. An event that must never be applied (it is of a test, or of something sold at Stripe that is
+   not ours): `delete from platform.billing_event_claims where event_id = '<evt id>';` with the
+   migrator's connection, with a line in the incident note. Stripe's later deliveries of it would
+   open it again, so do this only once Stripe has stopped sending it.
+
+While servers of the build before `0647` still answer webhooks, they do not see these rows: such
+a server takes an open event as new, records it and does the work in its old way. The row is
+then gone from this list although its work may have failed; that case is the first section's.
+
+## A customer pays every month and is still overdue or shut
+
+The non-payment clock (`platform.tenant_billing.past_due_since`) is cleared only when no invoice
+of the subscription whose payment was tried is left open at Stripe. Stripe is less strict: by
+default the subscription's status follows its most recent invoice, so a customer who pays the
+newest invoice (with a new card, say) while an older one that failed is still open reads
+`active` at Stripe and stays overdue here; at the end of the grace days the workspace is shut.
+The customers this can be about, read-only as above (a clock that runs beside a subscription
+that reads paid up):
+
+```sql
+select b.tenant_id, t.subdomain, b.past_due_since,
+       a.stripe_customer_id, a.stripe_subscription_id, a.status
+  from platform.tenant_billing b
+  join platform.tenants t on t.id = b.tenant_id
+  join auth.subscription a on a.reference_id = b.tenant_id
+ where b.past_due_since is not null and a.status in ('active', 'trialing')
+ order by b.past_due_since;
+```
+
+For each row:
+
+1. Open the subscription in Stripe's dashboard (by its id) and look at its invoices with the
+   status `open` (the dashboard can show another badge on them, such as "Past due" or
+   "Retrying"). Each one whose payment was tried holds the clock. Whether Stripe leaves such an
+   invoice open for ever or writes it off after its last try is a setting of the account at
+   Stripe (its failed payment settings).
+2. The way out is one of two, per open invoice. The customer pays it: send the customer the
+   invoice's page, or "Charge customer" on the invoice's page in the dashboard. Or the debt is forgiven: "Change invoice
+   status" to "Void", or to "Uncollectible". Each sends an event (`invoice.paid`,
+   `invoice.voided`, `invoice.marked_uncollectible`), and the one about the last open invoice
+   clears the clock at once. An invoice that Stripe itself wrote off after its last try is not
+   forgiven by that: void it when the debt is given up.
+3. The customer must work now and the invoice cannot be settled today: `overrides.setStage` with
+   `graceUntil` and `shutUntil` and the reason (section "Plans, trial offers, stage overrides and
+   the billing sweep"). It moves the dates, not the clock; take it back when the invoice is
+   settled.
+4. Nothing is open at Stripe and the clock still runs: the event that would have cleared it did
+   not arrive. Look whether the endpoint sends all eight events (next section) and whether the
+   event is in "A payment event that is never done". An event that was answered as done is not
+   applied again when it is resent; the next paid invoice of the subscription clears the clock,
+   and step 3 bridges the time until then. There is no staff procedure that writes the clock.
+
+## The events the Stripe endpoint must send
+
+The webhook endpoint at Stripe (Developers, Webhooks, `https://app.<domain>/api/auth/stripe/webhook`)
+must have these eight events selected; the server does nothing with any other
+(`HANDLED_EVENTS` in `packages/server/src/billing/events.ts`):
+
+| Event | What the server does on it |
+|---|---|
+| `checkout.session.completed`, `checkout.session.async_payment_succeeded` | the paid signup gets its workspace and its subscription row; a paid `billing.checkout` gets its row |
+| `customer.subscription.updated`, `customer.subscription.deleted` | status, seats and plan as Stripe has them now; the end |
+| `invoice.payment_failed` | starts the non-payment clock, when the payment is still owed at Stripe |
+| `invoice.paid` | clears the clock, when no attempted invoice of the subscription is left open |
+| `invoice.voided` | the same as a payment: staff voided the invoice that was owed |
+| `invoice.marked_uncollectible` | the same, when staff wrote it off by hand; an invoice Stripe wrote off by itself after its last try clears nothing |
+
+An event that is not selected is never sent, and nothing here notices that it is missing. Without
+the last two, a customer whose debt staff forgave at Stripe stays overdue, and is shut in the end,
+until the next invoice of the subscription is paid: a month, or a year on a yearly plan. Look at
+the endpoint's list whenever a customer says so. An event that happened while it was not selected
+is not sent afterwards by selecting it: resend it from the event's page in the dashboard (15
+days), or have the next payment clear the clock.
 
 ## Plans, trial offers, stage overrides and the billing sweep (track T06B)
 
