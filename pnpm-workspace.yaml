@@ -128,6 +128,8 @@ catalog:
   "openid-client": 6.9.1
   "@node-saml/node-saml": 5.2.0
   "xml-crypto": 6.4.0
+  # Checks the query texts of the monday.com fake against a schema (TIMPVDS01b; MIT, development only).
+  graphql: 17.1.0
 
 onlyBuiltDependencies:
   - esbuild

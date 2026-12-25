@@ -184,6 +184,8 @@ const allowedMajor = {
   // Reads the open data of places for the monthly import of the finder's catalogue, in tools/ only
   // (TLFCS01, design part 39 section 1.4; MIT).
   '@duckdb/node-api': '2',
+  // Checks the query texts of the monday.com fake against a schema (TIMPVDS01b; MIT, development only).
+  graphql: '17',
 };
 
 // A package whose every version carries a suffix, with the one exact form it must match. Every
