@@ -12,6 +12,10 @@ In the admin app staff see what the AI proposed and why, start or decline it, re
 - autobuild/designs/vanyre/BRIEF.md and mockups/{BlockDetail,BlockOverview,Components,DesignAdmin}.dc.html, for the look only; packages/ui/src
 - e2e/README.md; e2e/admin/connectors.spec.ts, e2e/a11y/{admin.spec.ts,scan.ts}, e2e/db.ts (`seedFailedJob`)
 
+## Blocks first (order 935, docs/REQUIREMENTS.md section 4.2, rule of CLAUDE.md)
+
+The owner's rule of 25 December holds for this step. Look in this order, for each part of both pages, before you code it: (a) an existing block with its settings on a configured page; (b) the same block with one more setting; (c) a new general block, named for what it does, with settings, offered in the builder; (d) a hand-coded part only for what cannot be a block today. If a track of part 60 (module data as a source of blocks, a button that runs a module's operation, general blocks) is in this branch by now, use it. Staff-only code stays in the four staff packages. For each hand-coded page or part the report has one line `NOT FROM BLOCKS: <screen>: <reason>`; the reason names what the blocks lack. The file names under "Owns" give way where a block does the work; the behaviour under "Interfaces" and "Done when" does not.
+
 ## Owns
 
 - apps/admin/src/routes/experiments/{proposals.tsx,results.tsx,queries.ts} and parts of them in that folder; two routes in router.tsx; their tests beside them
@@ -38,7 +42,7 @@ In the admin app staff see what the AI proposed and why, start or decline it, re
 
 ## For the reviewer
 
-Start the stack (`pnpm dev:stack`, and stop it), open both pages at 1,440 and 390 px and look: would a person who knows no statistics understand what they say yes to? Is every amount shown that is sent? Is anything of a company fetched before it was chosen?
+Start the stack (`pnpm dev:stack`, and stop it), open both pages at 1,440 and 390 px and look: would a person who knows no statistics understand what they say yes to? Is every amount shown that is sent? Is anything of a company fetched before it was chosen? Could a hand-coded list, form or part have been an existing block, or one with one more setting? Is each `NOT FROM BLOCKS:` line there and true?
 
 ## Out of scope
 
