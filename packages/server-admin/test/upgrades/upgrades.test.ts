@@ -1842,4 +1842,89 @@ describe('T08ES18b: template upgrades and upgrades.rollback run the workflow che
     });
     expect(await stateOf(holds.db)).toEqual(stateBefore);
   });
+
+  // The join of G9 and TUI04S01e/f (TUI04 merge 3): the same version brings a field back with
+  // another type and makes the condition of the service role reach what is hidden from the role.
+  it('G9 with TUI04S01f: a plan and an apply that type_changed refuses carry no notices, though a workflow and a key act as a role whose condition changes; the tenant without old values is upgraded and told', async () => {
+    const code = newId();
+    const codeAs = (type: string) =>
+      add(code, 'field', 'code', { ...field(T.type, 'Code', 50), type });
+    const total = totalOver('name');
+    const totalId = total.object.id;
+    const templateId = await template([
+      [...withRole(pickingRole(totalId), total), codeAs('text')],
+      [{ op: 'remove', id: code }],
+      [codeAs('number'), { op: 'update', id: totalId, body: totalBody('secret') }],
+    ]);
+    const made = async () => {
+      const flow = newId();
+      const tenant = await tenantWith(templateId, [[flow, workflowBody('Notify')]]);
+      return { ...tenant, flow, key: await addKey(tenant.db, 'Shop sync') };
+    };
+    const holds = await made();
+    const empty = await made();
+    const allow = { allow: true } as const;
+    const schema = toSchemaView(effectiveConfig(await loadConfigInput(holds.tenantId)));
+    const store = createRecordStore({
+      db: holds.db,
+      schema,
+      policy: {
+        types: {},
+        all: { read: allow, create: allow, update: allow, delete: allow, hidden: [], readonly: [] },
+      },
+      actor: staffActor,
+    });
+    await store.create(T.type, { values: { [code]: 'abc' } });
+    // Version 2 only takes the field away: nothing to refuse and nothing to say.
+    const second = await apply(templateId, [holds.tenantId, empty.tenantId]);
+    expect(second).toMatchObject([
+      { ok: true, version: 3 },
+      { ok: true, version: 3 },
+    ]);
+    for (const result of second) expect(Object.hasOwn(result, 'notices')).toBe(false);
+    const stateBefore = await stateOf(holds.db);
+
+    const request = {
+      tenantIds: [holds.tenantId, empty.tenantId],
+      target: { templateId, version: 3 },
+    };
+    const issue = {
+      path: `objects.${code}`,
+      code: 'type_changed',
+      message: expect.stringContaining('text'),
+    };
+    const told = [
+      picksByHidden(empty.flow, totalId),
+      actingNotice('api_key', empty.key, 'Shop sync', totalId),
+    ];
+    const planned = await staffCall('upgrades.plan', request);
+    expect(planned.status, JSON.stringify(planned.data)).toBe(200);
+    const plans = (planned.data as { results: Record<string, unknown>[] }).results;
+    expect(plans).toMatchObject([
+      { tenantId: holds.tenantId, ok: true, issues: [issue] },
+      { tenantId: empty.tenantId, ok: true, issues: [] },
+    ]);
+    expect(Object.hasOwn(plans[0] ?? {}, 'notices')).toBe(false);
+    expect(plans[1]?.notices).toEqual(told);
+    // The read half itself: refused by the fields alone, and nothing said of the conditions.
+    const layer = await platformApi().template_version(templateId, 3);
+    const { doc } = layer as NonNullable<typeof layer>;
+    const read = await planTenantUpgrade(holds.tenantId, { ...request.target, doc });
+    expect(read.plan.issues).toEqual([]);
+    expect(read.workflowIssues).toEqual([]);
+    expect(read.fieldIssues).toEqual([issue]);
+    expect(read.notices).toEqual([]);
+
+    const applied = await staffCall('upgrades.apply', request);
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    const results = (applied.data as { results: Record<string, unknown>[] }).results;
+    expect(results).toMatchObject([
+      { tenantId: holds.tenantId, ok: false, code: 'VALIDATION', issues: [issue] },
+      { tenantId: empty.tenantId, ok: true, version: 4 },
+    ]);
+    expect(Object.hasOwn(results[0] ?? {}, 'notices')).toBe(false);
+    expect(results[1]?.notices).toEqual(told);
+    expect(await stateOf(holds.db)).toEqual(stateBefore);
+    nothingSecret(planned.data, applied.data);
+  });
 });

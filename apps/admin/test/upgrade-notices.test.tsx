@@ -28,7 +28,7 @@ interface Texts {
 interface Admin {
   upgradeNotices: Texts;
   rollback: { open: string; confirm: string; done: string };
-  upgradeReview: { apply: string };
+  upgradeReview: { apply: string; setBack: string };
   upgradesPage: { showChanges: string; select: string; apply_one: string; upgraded: string };
 }
 const catalogs = Object.fromEntries(
@@ -350,6 +350,50 @@ describe('an upgrade that asks for a look at a condition', () => {
     await until(() => expect(shown()).toEqual(expected('en', 'upgraded')));
     expect(all('upgrade-result')[0]?.getAttribute('data-status')).toBe('ok');
     nothingLeaks();
+  });
+
+  // The join of the two things an applied upgrade may say beside its number (TUI04 merge 3): the
+  // choices that were set back to the tenant's, and the conditions to look at.
+  it('an applied upgrade says both the choices that were set back and the condition to look at', async () => {
+    const unit = `/rules/${TICKET}/update`;
+    const merged = {
+      id: SVC,
+      kind: 'role',
+      key: 'svc',
+      change: 'merged',
+      fromRev: 1,
+      toRev: 2,
+      units: [
+        { unit, status: 'both', take: 'tenant', setBack: true },
+        { unit: '/grants/export', status: 'both', take: 'template' },
+      ],
+    };
+    answers['upgrades.plan'] = planOf([notice()]);
+    answers['upgrades.apply'] = {
+      results: [
+        { tenantId: TENANT, ok: true, version: 3, ...pins, items: [merged], notices: [notice()] },
+      ],
+    };
+    await mount(<ReviewPage tenantId={TENANT} templateId={TEMPLATE} version={2} />);
+    await until(() => expect(shown()).toEqual(expected('en', 'planned')));
+    expect(all('review-set-back')).toEqual([]);
+    await click(upgradeReview.apply);
+    await until(() => expect(shown()).toEqual(expected('en', 'upgraded')));
+    expect(all('review-result')[0]?.getAttribute('data-status')).toBe('ok');
+    const setBack = all('review-set-back');
+    expect(setBack).toHaveLength(1);
+    expect(setBack[0]?.firstElementChild?.textContent).toBe(textsOf('en').upgradeReview.setBack);
+    // Only the unit that was set back, not the one that took the template's value.
+    expect(setBack[0]?.querySelectorAll('li')).toHaveLength(1);
+    expect(setBack[0]?.querySelector('li')?.textContent).toContain(TICKET.slice(-8));
+
+    // Without a unit set back the line is not there, and the notice still is.
+    await unmount();
+    answers['upgrades.apply'] = applied([notice()]);
+    await mount(<ReviewPage tenantId={TENANT} templateId={TEMPLATE} version={2} />);
+    await click(upgradeReview.apply);
+    await until(() => expect(shown()).toEqual(expected('en', 'upgraded')));
+    expect(all('review-set-back')).toEqual([]);
   });
 
   // The review of TUI04S01e: the notice of the plan is no word on an upgrade that was refused.

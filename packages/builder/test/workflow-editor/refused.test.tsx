@@ -3,7 +3,7 @@
 import { act, createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DraftSource } from '../../src/source.ts';
-import { type DraftStore, useDraftStore } from '../../src/store.ts';
+import { type DraftStore, objectName, publishIssueText, useDraftStore } from '../../src/store.ts';
 import { catalog, click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
 import {
   button,
@@ -126,10 +126,10 @@ describe('a refused change', () => {
 });
 
 describe('DraftStore.refused', () => {
-  async function store(source: DraftSource) {
+  async function store(source: DraftSource, issueText?: Parameters<typeof useDraftStore>[1]) {
     let held: DraftStore | undefined;
     const Probe = () => {
-      held = useDraftStore(source);
+      held = useDraftStore(source, issueText);
       return null;
     };
     view = mount();
@@ -161,6 +161,87 @@ describe('DraftStore.refused', () => {
     });
     expect(at().refused).toEqual([]);
     expect(at().refusedCode).toBeNull();
+  });
+
+  // The join of the two sides of the store (TUI04 merge 3): the caller who takes a refusal itself
+  // (`onRefused`) says it itself, so neither `error` nor `refused` moves; without one both are set.
+  it('leaves error, refused and refusedCode as they were when the caller takes the refusal, and sets all three when nobody does', async () => {
+    const source = memorySource();
+    const at = await store(source);
+    const forbidden = refusal('FORBIDDEN');
+    const taken: unknown[] = [];
+    source.refuse = forbidden;
+    await act(async () => {
+      expect(await at().applyOps(change, (error) => taken.push(error))).toBe(false);
+    });
+    expect(taken).toEqual([forbidden]);
+    expect(at().error).toBeNull();
+    expect(at().refused).toEqual([]);
+    expect(at().refusedCode).toBeNull();
+
+    // Nobody takes it: the store says it, in both forms.
+    source.refuse = off;
+    await act(async () => {
+      expect(await at().applyOps(change)).toBe(false);
+    });
+    const issues = [{ path: 'ops.0', code: 'feature_off' }];
+    const said = at().error;
+    expect(said).toContain(SERVER_ENGLISH);
+    expect(said).toContain('ops.0: feature_off');
+    expect(at().refused).toEqual(issues);
+    expect(at().refusedCode).toBe('VALIDATION');
+
+    // A later refusal a caller takes changes nothing of what the store said before.
+    source.refuse = refusal('CONFLICT', { reason: 'draft_rev' });
+    await act(async () => {
+      expect(await at().applyOps(change, (error) => taken.push(error))).toBe(false);
+    });
+    expect(taken).toEqual([forbidden, source.refuse]);
+    expect(at().error).toBe(said);
+    expect(at().refused).toEqual(issues);
+    expect(at().refusedCode).toBe('VALIDATION');
+
+    // The next success empties both, whoever would have taken a refusal.
+    source.refuse = null;
+    await act(async () => {
+      expect(await at().applyOps(change, (error) => taken.push(error))).toBe(true);
+    });
+    expect(taken).toHaveLength(2);
+    expect(at().error).toBeNull();
+    expect(at().refused).toEqual([]);
+    expect(at().refusedCode).toBeNull();
+  });
+
+  // A refused publish says both: `error` in the words of the catalog for the issues that have a
+  // text, with the name the draft has for the object, and `refused` the issues as they came.
+  it('a refused publish says what its issues mean in error and keeps them in refused', async () => {
+    const texts = (catalog.builder as { publishIssue: Record<string, string> }).publishIssue;
+    const source = memorySource();
+    const at = await store(source, (issue, objects) =>
+      publishIssueText(
+        (key, values) =>
+          (texts[key.replace('publishIssue.', '')] ?? key).replace(
+            '{{field}}',
+            values?.field ?? '',
+          ),
+        issue,
+        (id) => objectName(objects, id, 'en'),
+      ),
+    );
+    const issues = [
+      { path: `objects.${ON_DEAL}`, code: 'exceeds_own_rights', message: 'field_shown' },
+    ];
+    source.publish = vi.fn(async () => {
+      throw refusal('VALIDATION', { issues });
+    });
+    await act(async () => {
+      expect(await at().publish()).toBe(false);
+    });
+    const shown = (texts.field_shown as string).replace('{{field}}', 'Tell sales');
+    expect(at().error).toBe(`${shown} (objects.${ON_DEAL}: exceeds_own_rights)`);
+    expect(at().error).not.toContain(SERVER_ENGLISH);
+    expect(at().refused).toEqual(issues);
+    expect(at().refusedCode).toBe('VALIDATION');
   });
 
   it('is filled by a refused publish and page save, and emptied by a discard', async () => {

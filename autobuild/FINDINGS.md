@@ -721,3 +721,4 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2026-12-25, TUI04S01f-F1 (permissions, low), left open by TUI04S01f: judging at use. The case stands in no file; the track session has it.
 - 2026-12-25, TUI04S01f-R1: permissions (the upgrade notice for API keys and webhooks), low, not met: accepted for a notice by the chain session, not built in TUI04.
 - 2026-12-25, TUI04S01f-R2: permissions (outgoing webhooks), low, in `main` before this track. Who: the keeper, in its next round; the chain session holds the details. Not repaired here.
+- 2026-12-25, TUI04merge3-F1 (low, in `main` before this track, whose: the keeper): docs/contracts/configuration.md §7.14 reports `type_changed` second among the issues of a publish; `publishCheck` in `packages/server/src/procedures/publishing.ts` reports it after the hidden fields.
