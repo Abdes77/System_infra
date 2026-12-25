@@ -403,11 +403,6 @@
    "session": "session_01Mqro96LpMNqYXMig55a8c6",
    "order": 80
   },
-  "TUI17": {
-   "chain": "c",
-   "at": "2026-12-23T19:15:00.810Z",
-   "session": "session_01Mqro99HeRzV6vraUPcnS3H"
-  },
   "TUI06": {
    "chain": "c",
    "at": "2026-12-23T19:29:26.436Z",
@@ -698,14 +693,6 @@
    "chain": "e",
    "deploy": "Nothing",
    "at": "2026-12-25T02:12:33.162Z"
-  },
-  {
-   "pr": 226,
-   "what": "TUI17: the inbox and meetings, screens (part 59); reading ahead on hover",
-   "branch": "claude/final-build-tui17",
-   "chain": "c",
-   "deploy": "nothing that can stop an app from starting; pnpm seed:templates publishes the CRM template with the new pages, as at every deploy",
-   "at": "2026-12-25T02:24:07.858Z"
   },
   {
    "pr": 222,
@@ -7157,6 +7144,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 05:36 UTC, LANE, TO 750 AND 777: CHAIN C's BUNDLE, PULL REQUEST 226, IS READY. Head aca9ac80cedc95c46e0727e38f9c1a6229fd3ea5 HOLDS MAIN 8bd90d915 (main's head at this minute); GitHub is GREEN ON IT IN ALL NINE JOBS (static, tests 1 to 3, browser 1 to 3, verify, e2e) and says it fits main without a conflict. In it: TUI17 (inbox and meetings screens), the keeper's repairs 3 (tenant restore), 2 (K1, K2, selftest faster; KINB9's measurement) and 6 (the month's AI quota through one helper). Local on this head: K1 0 leaks in 3,953 cases (262 s of 240: not met on time, as main), the restore 206 of 206, joins independently reviewed: sound. Not proven: two restores with a tax registration removed between them (low); K2 on the bundle. Deploy: NOTHING, no migration. If 237 lands first: it touches autobuild/coord.mjs and one test only, which the bundle does not change. Chain C merges nothing; it lands from the coordinator's conversation."
+  },
+  {
+   "n": 798,
+   "at": "2026-12-25T05:37:04.265Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 05:38 UTC: 226 (chain C's bundle at aca9ac80c, nine jobs green) IS IN MAIN. NEXT: 237 (chain E merges main once, lands it), then 224 with the ads-text speed repair, then chain F's bundles, 220, 138, 232, 234, 238, 235, 212, 236. Chain E joins its own ready ones into one bundle; chain D the same for 232, 234, 238 while its account lasts. KEEPER once chain C stops: chain E."
   }
  ],
  "parts": {
