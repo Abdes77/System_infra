@@ -94,6 +94,7 @@ to a platform.
 
 ## Done when
 
+- **a managed request the door refuses because it could leave the account** (`staysInAccount`), through the core: exactly **one** alarm `wrong_account` in `platform.ads_alarms` (the door's own; the core notes none), nothing left, the change ends `failed` with the step named and never counts as sent. Planted fault: a second note by the core turns it red
 - a tie with its two ids swapped sends nothing; the observer sees tenant, account, change, step key and `objectIds` of every request, in order, and throws outside `APP_ENV=test`
 - a binding that answers a verdict for everything: pauses, a lost sign-in and the billing hold work as before; `permission` on
   `tieConversion` with `not_the_account`: the account keeps its access

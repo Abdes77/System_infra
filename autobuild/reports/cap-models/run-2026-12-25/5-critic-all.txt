@@ -1,0 +1,335 @@
+all the rule 1987 runs of 3 days from seed 200001 60001 ms 26870 events
+{"over the money, after a refund":{"n":305,"max":22},"excess amount":{"n":383,"max":14781},"LITERAL: caps above the money, whoever is paused":{"n":349,"max":1190},"daily cap not needed any more: money, split, reading, limit or unit changed":{"n":87,"max":0},"over the money, after a counter anew":{"n":57,"max":2166},"repeat writes":{"n":50,"max":2},"over the money, after a refund, the pause cannot be sent":{"n":18,"max":224},"a raise: more than there is":{"n":1,"max":111},"over the money, WITHOUT EITHER":{"n":1,"max":10},"over the money, after a counter anew, the pause cannot be sent":{"n":2,"max":173}}
+accounts that stood still for a sign: 298, minutes on average 112, at most 1080; with nothing else in the way 161, on average 70, at most 199
+minutes above, by what held a cap: {"nothing held it":{"n":58,"max":4},"applied, works in a while":{"n":137,"max":21},"plan":{"n":18,"max":2},"in doubt":{"n":14,"max":9},"several":{"n":35,"max":30},"lock":{"n":10,"max":14},"auth":{"n":10,"max":224},"breaker":{"n":10,"max":2},"gap":{"n":12,"max":2},"not confirmed":{"n":11,"max":2},"busy":{"n":4,"max":14},"job":{"n":5,"max":14}} 
+pauses: {"no place":129,"not confirmed":84,"breaker":34,"waited job":26,"its counter began anew":331,"plan":34,"below one unit":73,"in doubt":101,"refused":18,"waited busy":36,"auth":38,"gap":37,"waited lock":22,"waited ":5}
+
+## over the money, after a refund
+0d00:15 run: A1 cap more=4500 (lower) written [recv 18000 left 18000 may 4927]
+0d00:15 run: A2 cap more=8130 (lower) written [recv 18000 left 18000 may 8986]
+0d00:18 A0 cap applied: limit 4000, leaves 4000
+0d00:18 A2 cap applied: limit 9000, leaves 8086
+0d00:19 A1 cap applied: limit 5900, leaves 4427
+0d00:35 A0 counter begins anew, new id
+0d01:48 A2 starts
+0d03:11 split: A1 now 6
+0d03:11 run: A0 cap more=1806 (lower) written [recv 18000 left 18000 may 4000]
+0d03:11 run: A2 cap more=3613 (lower) written [recv 18000 left 18000 may 8086]
+0d03:14 A0 cap applied: limit 1800, leaves 1800
+0d03:15 A2 cap applied: limit 4500, leaves 3586
+0d03:31 run: A1 cap more=7055  written [recv 18000 left 18000 may 4427]
+0d03:32 run: cap 7055 of A1 cancelled (overtaken)
+0d03:32 run: A1 cap more=12000  written [recv 18000 left 18000 may 4427]
+0d03:34 A1 cap applied: limit 13400, leaves 11927
+0d03:49 A2 held: breaker until +239
+0d07:02 A2 held: gap until +97
+0d08:25 A1 starts
+0d08:39 A2 free of gap
+0d09:13 A0 starts
+0d12:16 payment 10000
+0d12:16 run: A0 cap more=2810  written [recv 28000 left 28000 may 1800]
+0d12:16 run: A1 cap more=18666  written [recv 28000 left 28000 may 11927]
+0d12:16 run: A2 cap more=5620  written [recv 28000 left 28000 may 3586]
+0d12:20 A0 cap applied: limit 2800, leaves 2800
+0d12:20 A1 cap applied: limit 20100, leaves 18627
+0d12:20 A2 cap applied: limit 6500, leaves 5586
+0d13:10 payment 5000
+0d13:10 run: A0 cap more=3311  written [recv 33000 left 33000 may 2800]
+0d13:10 run: A1 cap more=22000  written [recv 33000 left 33000 may 18627]
+0d13:10 run: A2 cap more=6624  written [recv 33000 left 33000 may 5586]
+0d13:13 A0 cap applied: limit 3300, leaves 3300
+0d13:14 A1 cap applied: limit 23400, leaves 21927
+0d13:15 A2 cap applied: limit 7500, leaves 6586
+0d13:53 refund 5000
+0d13:53 run: A0 cap more=2810 (lower) written [recv 28000 left 28000 may 3300]
+0d13:53 run: A1 cap more=18666 (lower) written [recv 28000 left 28000 may 21927]
+0d13:53 run: A2 cap more=5620 (lower) written [recv 28000 left 28000 may 6586]
+0d13:53 >>> above by 4872: A0 lets 3300 runs true, A1 lets 21927 runs true, A2 lets 6586 runs true
+0d13:57 A2 cap applied: limit 6500, leaves 5586
+0d13:58 A0 cap applied: limit 2800, leaves 2800
+0d13:59 A1 cap applied: limit 20100, leaves 18627
+0d14:33 payment 10000
+0d14:33 run: A0 cap more=3813  written [recv 38000 left 38000 may 3300]
+0d14:33 run: A1 cap more=25333  written [recv 38000 left 38000 may 18627]
+0d14:33 run: A2 cap more=7627  written [recv 38000 left 38000 may 5586]
+0d14:37 A1 cap applied: limit 26800, leaves 25327
+0d14:38 A2 cap applied: limit 8500, leaves 7586
+0d14:39 A0 cap applied: limit 3800, leaves 3800
+0d16:38 A2 held: lock until +5
+0d16:38 refund 2000
+0d16:38 run: A0 cap more=3613 (lower) written [recv 36000 left 36000 may 3800]
+0d16:38 run: A1 cap more=24000 (lower) written [recv 36000 left 36000 may 25327]
+0d16:38 run: A2 cap more=7226 (lower) written [recv 36000 left 36000 may 7586]
+0d16:38 >>> above by 1932: A0 lets 3800 runs true, A1 lets 25327 runs true, A2 lets 7586 runs true
+0d16:42 A0 cap applied: limit 3600, leaves 3600
+0d16:42 A1 cap applied: limit 25400, leaves 23927
+0d16:43 A2 free of lock
+0d16:45 A2 cap applied: limit 8100, leaves 7186
+
+## excess amount
+0d00:00 start: received 10000, A0 fee 5% w3 endless, A1 fee 10.7% w3 endless
+0d00:03 run: A1 cap more=4516  written [recv 10000 left 10000 may 0]
+0d00:04 run: A0 cap more=4761  written [recv 10000 left 10000 may 0]
+0d00:07 A0 cap applied: limit 4700, leaves 4700
+0d00:07 A1 cap applied: limit 4500, leaves 4500
+0d00:53 A1 starts
+0d02:36 A1 held: lock until +169
+0d02:36 refund 10000
+0d02:36 A0 paused cap_full: below one unit
+0d02:36 A1 paused cap_full: below one unit
+0d02:36 >>> above by 4982: A0 lets 4700 runs false, A1 lets 4500 runs true
+
+## LITERAL: caps above the money, whoever is paused
+0d00:00 start: received 10000, A0 fee 0% w3, A1 fee 5% w3
+0d00:04 run: A1 cap more=4761  written [recv 10000 left 10000 may 0]
+0d00:05 run: A0 cap more=5000  written [recv 10000 left 10000 may 0]
+0d00:09 A1 cap applied: limit 4700, leaves 4700
+0d00:11 A0 cap applied: limit 7000, leaves 4937
+0d00:15 A1 counter begins anew
+0d01:27 A0 starts
+0d03:19 refund 10000
+0d03:19 run: A0 cap more=0 (lower) written [recv 0 left 0 may 4937]
+0d03:19 A1 paused cap_full: below one unit
+0d03:19 >>> above by 4937: A0 lets 4937 runs true, A1 lets 4700 runs false
+0d03:23 A0 cap applied: limit 2000, leaves 0
+
+## daily cap not needed any more: money, split, reading, limit or unit changed
+0d00:00 start: received 10000, A0 fee 0% w1 endless, A1 fee 5% w1 endless
+0d00:01 A1 not confirmed any more
+0d00:04 run: A0 cap more=5000  written [recv 10000 left 10000 may 0]
+0d00:07 A0 cap applied: limit 7100, leaves 4979
+0d00:53 A1 read, not confirmed: figures 0
+0d01:53 A1 read, not confirmed: figures 0
+0d02:53 A1 read, not confirmed: figures 0
+0d03:50 A0 held: auth until +168
+0d03:50 refund 2000
+0d03:50 run: A0 cap more=4000 (lower) written [recv 8000 left 8000 may 4979]
+0d03:53 A1 read, not confirmed: figures 0
+0d04:53 A1 read, not confirmed: figures 0
+0d05:53 A1 read, not confirmed: figures 0
+0d06:13 payment 2000
+0d06:13 run: cap 4000 of A0 cancelled (overtaken)
+
+## over the money, after a counter anew
+0d07:22 A1 read: spent 0 (counter 0, figures 0, base 0, sign)
+0d07:22 A1 paused cap_full: its counter began anew
+0d07:53 A1 read: spent 0 (counter 0, figures 0, base 0, sign)
+0d08:23 A1 goes on: the caps fit again
+0d10:16 A1 spends 476
+0d10:53 A1 read: spent 476 (counter 476, figures 476, base 0)
+0d10:59 A1 not confirmed any more
+0d11:28 A1 counter corrected
+0d11:53 A1 read, not confirmed: figures 476
+0d12:53 A1 read, not confirmed: figures 476
+0d13:53 A1 read, not confirmed: figures 476
+0d14:53 A1 read, not confirmed: figures 476
+0d15:03 A1 spends 4468
+0d15:53 A1 read, not confirmed: figures 476
+0d16:53 A1 held: busy until +159
+0d16:53 refund 2000
+0d16:53 A1 read, not confirmed: figures 4944
+0d16:53 A1 paused cap_full: not confirmed
+0d16:53 run: A1 cap more=1414 (lower) written [recv 7550 left 7074 may 5524]
+0d16:53 >>> above by 1940: A0 lets 3300 runs true, A1 lets 1081 runs true
+0d17:53 A1 read, not confirmed: figures 4944
+0d18:48 A1 held: auth until +88
+0d18:48 refund 2606
+0d18:48 run: cap 1414 of A1 cancelled (overtaken)
+0d18:48 run: A1 cap more=893 (lower) written [recv 4944 left 4468 may 5524]
+0d19:18 split: A1 now 1
+0d20:16 A1 free of auth
+0d20:53 A1 read, not confirmed: figures 4944
+0d21:53 A1 read, not confirmed: figures 4944
+0d22:58 A1 read, not confirmed: figures 4944
+0d23:53 A1 read, not confirmed: figures 4944
+1d00:53 A1 read, not confirmed: figures 4944
+1d01:53 A1 read, not confirmed: figures 4944
+1d02:53 A1 read, not confirmed: figures 4944
+1d03:53 A1 read, not confirmed: figures 4944
+1d04:53 A1 read, not confirmed: figures 4944
+1d05:53 A1 read, not confirmed: figures 4944
+1d06:53 A1 read, not confirmed: figures 4944
+1d07:53 A1 read, not confirmed: figures 4944
+1d08:53 A1 read, not confirmed: figures 4944
+1d09:53 A1 read, not confirmed: figures 4944
+1d10:53 A1 read, not confirmed: figures 4944
+1d11:53 A1 read, not confirmed: figures 4944
+1d12:53 A1 read, not confirmed: figures 4944
+1d13:53 A1 read, not confirmed: figures 4944
+1d14:53 A1 read, not confirmed: figures 4944
+1d15:58 A1 read, not confirmed: figures 4944
+1d16:53 A1 read, not confirmed: figures 4944
+1d17:53 A1 read, not confirmed: figures 4944
+1d18:53 A1 read, not confirmed: figures 4944
+1d19:53 A1 read, not confirmed: figures 4944
+1d20:53 A1 read, not confirmed: figures 4944
+1d21:53 A1 read, not confirmed: figures 4944
+1d22:53 A1 read, not confirmed: figures 4944
+1d23:53 A1 read, not confirmed: figures 4944
+2d00:53 A1 read, not confirmed: figures 4944
+2d01:53 A1 read, not confirmed: figures 4944
+2d02:53 A1 read, not confirmed: figures 4944
+2d03:53 A1 read, not confirmed: figures 4944
+2d04:53 A1 read, not confirmed: figures 4944
+
+## repeat writes
+0d00:00 start: received 10000, A0 fee 5% w3 endless, A1 fee 10.7% w1 endless, A2 fee 5% w1
+0d00:05 run: A1 cap more=1806  written [recv 10000 left 10000 may 0]
+0d00:06 run: A0 cap more=5714  written [recv 10000 left 10000 may 0]
+0d00:06 run: A2 cap more=1904  written [recv 10000 left 10000 may 0]
+0d00:07 A1 cap applied: limit 1800, leaves 1800
+0d00:08 refund 450
+0d00:08 run: A1 cap more=1725 (lower) written [recv 9550 left 9550 may 1800]
+0d00:08 run: cap 5714 of A0 cancelled (overtaken)
+0d00:08 run: A0 cap more=5457  written [recv 9550 left 9550 may 0]
+0d00:08 run: cap 1904 of A2 cancelled (overtaken)
+0d00:08 run: A2 cap more=1797  written [recv 9550 left 9550 may 0]
+0d00:08 run: cap 5457 of A0 cancelled (overtaken)
+0d00:08 run: A0 cap more=5400  written [recv 9550 left 9550 may 0]
+
+## over the money, after a refund, the pause cannot be sent
+0d00:00 start: received 20000, A0 fee 10.7% w3 endless, A1 fee 0% w1
+0d00:02 run: A0 cap more=13550  written [recv 20000 left 20000 may 0]
+0d00:05 run: A1 cap more=5000  written [recv 20000 left 20000 may 0]
+0d00:07 A0 cap applied: limit 13500, leaves 13500
+0d00:10 A1 cap applied: limit 5000, leaves 5000
+0d01:00 A0 starts
+0d03:31 split: A0 now 5
+0d03:31 run: A1 cap more=3333 (lower) written [recv 20000 left 20000 may 5000]
+0d03:36 A1 cap applied: limit 3300, leaves 3300
+0d03:53 run: A0 cap more=15055  written [recv 20000 left 20000 may 13500]
+0d03:58 A0 cap applied: limit 15000, leaves 15000
+0d05:17 A0 spends 2429
+0d05:54 refund 5000
+0d05:54 run: A0 cap more=11291 (lower) written [recv 15000 left 15000 may 15000]
+0d05:54 run: A1 cap more=2500 (lower) written [recv 15000 left 15000 may 3300]
+0d05:54 >>> above by 1346: A0 lets 12571 runs true, A1 lets 3300 runs false
+0d05:58 A0 cap applied: limit 11200, leaves 11200
+0d05:58 A1 cap applied: limit 2500, leaves 2500
+0d06:00 A0 read: spent 2429 (counter 2429, figures 2429, base 0)
+0d06:00 run: A1 cap more=2095 (lower) written [recv 15000 left 12571 may 3300]
+0d06:04 A1 cap applied: limit 2000, leaves 2000
+0d07:28 refund 5000
+0d07:28 run: A0 cap more=5699 (lower) written [recv 10000 left 7571 may 8771]
+0d07:28 run: A1 cap more=1261 (lower) written [recv 10000 left 7571 may 2000]
+0d07:28 >>> above by 2139: A0 lets 8771 runs true, A1 lets 2000 runs false
+0d07:32 A0 cap applied: limit 8100, leaves 5671
+0d07:32 A1 cap applied: limit 1200, leaves 1200
+0d08:17 A0 held: auth until +223
+0d08:17 refund 5000
+0d08:17 run: A0 cap more=1934 (lower) written [recv 5000 left 2571 may 5671]
+0d08:17 A0 paused cap_full: auth
+0d08:17 A1 paused cap_full: no place
+0d08:17 >>> above by 3707: A0 lets 5671 runs true, A1 lets 1200 runs false
+0d10:44 A1 counter begins anew
+0d11:39 split: A1 now 4
+0d11:39 run: cap 1934 of A0 cancelled (overtaken)
+0d11:39 run: A0 cap more=1289 (lower) written [recv 5000 left 2571 may 5671]
+0d12:00 A0 free of auth
+
+## a raise: more than there is
+0d00:00 start: received 10000, A0 fee 10.7% w2 endless, A1 fee 10.7% w2, A2 fee 10.7% w1
+0d00:04 run: A0 cap more=3613  written [recv 10000 left 10000 may 0]
+0d00:05 run: A1 cap more=3613  written [recv 10000 left 10000 may 0]
+0d00:06 run: A2 cap more=1806  written [recv 10000 left 10000 may 0]
+0d00:08 A0 cap applied: limit 4400, leaves 3534
+0d00:09 A1 cap applied: limit 5500, leaves 3560
+0d00:11 A2 cap applied: limit 1800, leaves 1800
+0d03:16 A2 starts
+0d04:25 split: A2 now 4
+0d04:25 run: A0 cap more=2258 (lower) written [recv 10000 left 10000 may 3534]
+0d04:25 run: A1 cap more=2258 (lower) written [recv 10000 left 10000 may 3560]
+0d04:25 run: A2 cap more=1938  written [recv 10000 left 10000 may 1800]
+0d04:29 A1 cap applied: limit 4100, leaves 2160
+0d04:29 A2 cap applied: limit 1900, leaves 1900
+0d04:30 A0 cap applied: limit 3100, leaves 2234
+0d07:18 A2 spends 1900
+0d07:46 A2 read: spent 1900 (counter 1900, figures 1900, base 0)
+0d07:46 run: A2 cap more=2921  written [recv 10000 left 8100 may 0]
+0d07:49 refund 5000
+0d07:49 run: A0 cap more=700 (lower) written [recv 5000 left 3100 may 2234]
+0d07:49 run: A1 cap more=700 (lower) written [recv 5000 left 3100 may 2160]
+
+## over the money, WITHOUT EITHER
+0d00:00 start: received 10000, A0 fee 10.7% w2 endless, A1 fee 10.7% w2, A2 fee 10.7% w1
+0d00:04 run: A0 cap more=3613  written [recv 10000 left 10000 may 0]
+0d00:05 run: A1 cap more=3613  written [recv 10000 left 10000 may 0]
+0d00:06 run: A2 cap more=1806  written [recv 10000 left 10000 may 0]
+0d00:08 A0 cap applied: limit 4400, leaves 3534
+0d00:09 A1 cap applied: limit 5500, leaves 3560
+0d00:11 A2 cap applied: limit 1800, leaves 1800
+0d03:16 A2 starts
+0d04:25 split: A2 now 4
+0d04:25 run: A0 cap more=2258 (lower) written [recv 10000 left 10000 may 3534]
+0d04:25 run: A1 cap more=2258 (lower) written [recv 10000 left 10000 may 3560]
+0d04:25 run: A2 cap more=1938  written [recv 10000 left 10000 may 1800]
+0d04:29 A1 cap applied: limit 4100, leaves 2160
+0d04:29 A2 cap applied: limit 1900, leaves 1900
+0d04:30 A0 cap applied: limit 3100, leaves 2234
+0d07:18 A2 spends 1900
+0d07:46 A2 read: spent 1900 (counter 1900, figures 1900, base 0)
+0d07:46 run: A2 cap more=2921  written [recv 10000 left 8100 may 0]
+0d07:49 refund 5000
+0d07:49 run: A0 cap more=700 (lower) written [recv 5000 left 3100 may 2234]
+0d07:49 run: A1 cap more=700 (lower) written [recv 5000 left 3100 may 2160]
+0d07:51 A2 cap applied: limit 4800, leaves 2900
+0d07:51 >>> above by 111: A0 lets 2234 runs false, A1 lets 2160 runs false, A2 lets 2900 runs true
+0d07:52 run: A2 cap more=1400 (lower) written [recv 5000 left 3100 may 2900]
+0d07:52 A0 cap applied: limit 1500, leaves 634
+0d07:53 A1 cap applied: limit 2600, leaves 660
+0d07:54 A2 cap applied: limit 3300, leaves 1400
+0d08:01 stop
+
+## over the money, after a counter anew, the pause cannot be sent
+0d00:00 start: received 20000, A0 fee 0% w1, A1 fee 0% w2 endless
+0d00:04 run: A1 cap more=13333  written [recv 20000 left 20000 may 0]
+0d00:06 run: A0 cap more=6666  written [recv 20000 left 20000 may 0]
+0d00:08 A1 cap applied: limit 13300, leaves 13300
+0d00:11 A0 cap applied: limit 6600, leaves 6600
+0d00:53 A1 starts
+0d02:15 split: A1 now 4
+0d02:15 run: A0 cap more=4000 (lower) written [recv 20000 left 20000 may 6600]
+0d02:17 A0 cap unknown
+0d05:30 A1 spends 4844
+0d05:53 A1 read: spent 4844 (counter 4844, figures 0, base 0)
+0d06:50 A0 cap applied: limit 4000, leaves 4000
+0d07:52 A0 not confirmed any more
+0d08:00 A0 read, not confirmed: figures 0
+0d08:05 refund 2000
+0d08:05 A0 paused cap_full: not confirmed
+0d08:05 run: A0 cap more=2631 (lower) written [recv 18000 left 13156 may 6600]
+0d09:00 A0 read, not confirmed: figures 0
+0d10:00 A0 read, not confirmed: figures 0
+0d10:43 refund 5000
+0d10:43 run: cap 2631 of A0 cancelled (overtaken)
+0d10:43 run: A0 cap more=1631 (lower) written [recv 13000 left 8156 may 6600]
+0d10:43 run: A1 cap more=6524 (lower) written [recv 13000 left 8156 may 8456]
+0d10:43 >>> above by 300: A0 lets 4000 runs false, A1 lets 8456 runs true
+0d10:47 A1 cap applied: limit 11300, leaves 6456
+0d11:00 A0 read, not confirmed: figures 0
+0d12:00 A0 read, not confirmed: figures 0
+0d12:02 payment 2000
+0d12:02 run: cap 1631 of A0 cancelled (overtaken)
+0d12:02 run: A0 cap more=2031 (lower) written [recv 15000 left 10156 may 6600]
+0d13:00 A0 read, not confirmed: figures 0
+0d14:00 A0 read, not confirmed: figures 0
+0d15:05 A0 read, not confirmed: figures 0
+0d15:07 A1 spends 2557
+0d15:53 A1 read: spent 7401 (counter 7401, figures 4844, base 0)
+0d15:53 run: cap 2031 of A0 cancelled (overtaken)
+0d15:53 run: A0 cap more=1519 (lower) written [recv 15000 left 7599 may 6600]
+0d16:00 A0 read, not confirmed: figures 0
+0d17:00 A0 read, not confirmed: figures 0
+0d17:57 A1 counter corrected
+0d18:00 A0 read, not confirmed: figures 0
+0d18:15 A1 held: auth until +200
+0d18:15 refund 7599
+0d18:15 run: cap 1519 of A0 cancelled (overtaken)
+0d18:15 run: A1 cap more=0 (lower) written [recv 7401 left 0 may 3899]
+0d18:15 A1 paused cap_full: auth
+0d18:15 >>> above by 3932: A0 lets 4000 runs false, A1 lets 3932 runs true
+0d19:00 A0 read, not confirmed: figures 0
+0d19:06 A0 held: auth until +70
+0d20:16 A0 free of auth
+0d21:00 A0 read, not confirmed: figures 0
+0d21:07 A1 held: lock until +162
