@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TIP1S14",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "3fb1488b32a1bcdd1f12e69376ab85e2b591fb6a",
-    "issued": true,
-    "issued_at": "2026-12-25T20:36:32Z"
+    "issued": false,
+    "issued_at": "2026-12-25T20:36:32Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIP1S01": {
