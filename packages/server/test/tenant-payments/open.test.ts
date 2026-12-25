@@ -10,7 +10,12 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspect } from 'node:util';
-import { DatabaseMismatchError, platformApi, registerPreCommitCheck } from '@erp/db';
+import {
+  DatabaseMismatchError,
+  platformApi,
+  registerPreCommitCheck,
+  setTransactionLimitMs,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -53,6 +58,8 @@ definePaymentPurpose({
 const CANCEL = 'https://shop.example.test/basket';
 const root = fileURLToPath(new URL('../../../..', import.meta.url));
 const childFile = fileURLToPath(new URL('./pay-child.ts', import.meta.url));
+
+const TX_LIMIT = process.env.TENANT_TX_LIMIT_MS;
 
 const app = testApp();
 let rig: PaymentsRig;
@@ -635,6 +642,39 @@ describe('Stripe fails', () => {
     expect(new Set(creates().map((r) => r.body)).size).toBe(1);
     expect(await trace(p)).toEqual(OPENED(p));
     // A move is no failure: nothing of it is logged.
+    expect(logged.join('\n')).not.toContain('/api/pay/');
+  });
+
+  it('or a tenant restore holds the change up: a sentence and when to try again, and the same page is used after it', async () => {
+    const p = await made(shop);
+    delete process.env.TENANT_TX_LIMIT_MS;
+    setTransactionLimitMs(700);
+    try {
+      await withConn('migrator', 'tenant', async (c) => {
+        await c.query('begin');
+        try {
+          // The tenant's records lock, which the swap of a restore holds alone.
+          await c.query(
+            `select pg_advisory_xact_lock(hashtextextended('erp.records:' || ($1::uuid)::text, 0))`,
+            [shop.tenantId],
+          );
+          const { res } = await open(p.token, shop.host);
+          expect(await answerOf(res)).toEqual(says('unavailable', 503, null));
+          expect(res.headers.get('retry-after')).toBe('5');
+        } finally {
+          await c.query('rollback');
+        }
+      });
+    } finally {
+      setTransactionLimitMs(5000);
+      if (TX_LIMIT !== undefined) process.env.TENANT_TX_LIMIT_MS = TX_LIMIT;
+    }
+    expect(await stored(p)).toMatchObject({ session_id: null, alarm_code: null });
+    expect(await trace(p)).toEqual(NOTHING);
+    const [page] = pagesOf(p);
+    expect(await opened(p)).toEqual(to(page?.url));
+    expect(pagesOf(p)).toHaveLength(1);
+    // Nothing failed: nothing of it is logged.
     expect(logged.join('\n')).not.toContain('/api/pay/');
   });
 

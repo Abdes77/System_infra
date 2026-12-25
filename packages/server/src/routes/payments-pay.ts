@@ -10,7 +10,7 @@
 // the address: `privatePathStage` gives every answer its headers, and a log line or a reported
 // error names the route by its pattern (`PAY_ROUTE`), never the token, the address or the page.
 import { createHmac, hkdfSync } from 'node:crypto';
-import { isDbUnavailable, TenantBusyError } from '@erp/db';
+import { isDbUnavailable, isWriteHeldUp, TenantBusyError } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
 import { authSecret } from '../auth/instance.ts';
 import { platformAppHost, resolveWorkspace } from '../domain.ts';
@@ -143,6 +143,12 @@ export const paymentsPayRoute: RouteModule = {
         const moving = hostingRefusal(error);
         if (moving !== null) {
           const { retryAfterSeconds: retryAfter } = moving;
+          return page({ why: 'unavailable', status: 503, cancelUrl: null, retryAfter });
+        }
+        // The swap of a tenant restore held the change up until its time was over. Nothing was
+        // stored, and the next opening gets the same page.
+        if (isWriteHeldUp(error)) {
+          const retryAfter = RETRY_SECONDS;
           return page({ why: 'unavailable', status: 503, cancelUrl: null, retryAfter });
         }
         // Nothing below is given the token except to hash it; this holds should that change.

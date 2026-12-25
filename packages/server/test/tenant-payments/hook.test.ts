@@ -38,6 +38,7 @@ import {
   type PayingTenant,
   payingTenant,
   setPayments,
+  setStage,
   withoutIds,
 } from './support.ts';
 
@@ -153,6 +154,19 @@ describe('a payment that was paid', () => {
     expect((await sent(event)).status).toBe(200);
     expect(await effectsOf(p)).toEqual(PAID_ONCE);
   });
+
+  it.each(['restricted', 'shut'] as const)(
+    'is worked off while the workspace is %s for not paying us',
+    async (stage) => {
+      const t = await payingTenant(rig);
+      const p = await rig.opened(t);
+      const event = await paidEvent(p);
+      await setStage(t.tenantId, stage);
+      expect((await sent(event)).status).toBe(200);
+      expect(await storedPayment(p)).toMatchObject({ state: 'paid' });
+      expect(await effectsOf(p)).toEqual(PAID_ONCE);
+    },
+  );
 
   it('of a closed workspace is ignored, and worked off once the workspace is open again', async () => {
     const t = await payingTenant(rig);

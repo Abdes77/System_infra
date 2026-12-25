@@ -13,7 +13,8 @@
 // Neither names the payer or a sum: ids, the code and the last day, and Stripe shows the rest.
 import { platformApi, type TenantWriteTx } from '@erp/db';
 import { enqueueJob, type JobContext } from '@erp/jobs';
-import { canSendEmail, sendEmail } from '../adapters/email.ts';
+import { sendEmail } from '../adapters/email.ts';
+import { canSendEmail } from '../adapters/email-provider.ts';
 import { createAuth } from '../auth/index.ts';
 import { instanceOf } from '../auth/instance.ts';
 import { type PaymentNoticeMailKind, paymentNoticeMessage } from '../emails/index.ts';
