@@ -9,6 +9,8 @@ Written: 25 December 2026, 20:45 UTC, chain F, session `session_016RdqYiYTuMBQvD
 - For the pull request, word for word: "when TUI19 is in main, the entry moves to views/care/nav.ts right after Alerts, and the switch uses ConfirmCare (views/care/confirm.tsx)".
 - Open question that S09 decides: whether a company's export keeps the audit rows `personal.changed` and the events `personal.*`.
 
+**Stand at 22:12 UTC (account at 95 percent; no new agent until Thursday 31 December 13:00 UTC):** S09's builder (fable) has finished review and repairs; its full verify was still running. Its work is in `S09-wip.patch` (against 759063b619 or later, outside autobuild/) and its report draft at the end of `S09-findings.md`, both beside this file, marked WIP, not reviewed; when the lines below name a gate that passed, the commit "TUP5S09: ..." replaces both. After the reset: is there such a commit, start S09's review (opus, high); is there none, apply the patch, run the full verify, finish the report, gate, then the review. S09's builder is not run again on fable.
+
 What follows is the older hand-over of chain E; its places, rulings and traps still hold where the lines above do not speak.
 
 ## Wake rule (first thing after any stop of more than two hours, before any work)
