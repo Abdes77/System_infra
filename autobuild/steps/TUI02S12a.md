@@ -32,6 +32,7 @@ On the access page an admin sees for one record who can see it, through which ro
 ## Done when
 
 - `pnpm test apps/client/test` passes, with cases for `visible` true, false and null, no role, several roles, two pages, a member who left between two pages, a refused call, a hidden name of the record; no text holds a UUID
+- "Load more" answered `VALIDATION` `invalid_cursor` (path `cursor`): the page reads the list again from its first page, once, and shows no error; a second refusal in a row, or any other refusal, is shown as an error with "Try again". A case for each (order 644 of the board)
 - `pnpm test:e2e e2e/access-explain.spec.ts e2e/a11y/access.spec.ts` passes with the picture; `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 2.5` pass
 - `Verify: exit 0` from one full run
 
