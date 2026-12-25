@@ -2640,7 +2640,9 @@ The package is `packages/posts` (`docs/ARCHITECTURE.md`, "Posts on channels"). I
    also needs `comment`, `removeComment`, `noticeOf` and `setFigures`. `standing` tells the link and its title,
    the files (by our `mediaId`, in order) and, at Google, the answers of an offer as they arrived. A list begins a
    second page after fewer than 120 items; set `accounts` of the stage, or the pages of accounts are not
-   followed. What the cases leave uncompared stands in `docs/ARCHITECTURE.md`.
+   followed. A wire with `comments.fields` sets `fieldsSaid` too (the network's answer for the apps it is given),
+   and `read` takes the account as its third parameter: an entry with the account's id is never read as "none".
+   What the cases leave uncompared stands in `docs/ARCHITECTURE.md`.
 7. **Server.** One line in `packages/server/src/posts/wires.ts` (the file is TPO1's).
 8. **KPO3.** `node tools/kpi/posts.mjs --only KPO3 --gate`. A number of a kind the measurement does not know
    ends it with an error: give it a limit in `tools/kpi/posts/kpo3-limits.mjs`; a new rule of a choice needs

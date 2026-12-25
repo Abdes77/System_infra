@@ -16,6 +16,12 @@ import type {
 } from '../wire.ts';
 import type { FaultKind, PretendedNetwork } from './network.ts';
 
+/** One app in an answer about the fields notified of; `fields` null: the entry does not say them. */
+export interface FieldsEntry {
+  id: string;
+  fields: readonly string[] | null;
+}
+
 export interface Stage {
   wire: PostWire;
   /** Fresh: nothing stands on it. What it takes is public within an hour. */
@@ -29,6 +35,11 @@ export interface Stage {
    * that follows the pages of accounts is left out, and nothing finds a wire that reads the first one only.
    */
   accounts?: readonly string[];
+  /**
+   * The network's answer to `comments.fields.request` that lists exactly these apps, on one page. Missing:
+   * the case about fields that must not be lost is left out, and the wire proves it by recorded answers.
+   */
+  fieldsSaid?(apps: readonly FieldsEntry[]): WireResponse;
   /** What `noticeOf` signs with; default: the pretended network's own. */
   secret?: string;
   /** A post of this form that the network takes. Asked only for the forms its rules allow. */

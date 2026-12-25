@@ -5,8 +5,9 @@
 // where its wire has comments or figures. `standing` has to tell the link, the files with our `mediaId`s
 // and, at Google, the answers of an offer as they arrived: a case compares them with what was sent
 // (`contract-whole.ts`). A list has to begin a second page after at most 120 items. `accounts` of the stage
-// is optional: only the case that follows the pages of accounts is left out without it. No code of an error
-// may hold a word of an answer (`codes.ts`). What stands beside the sending is in `contract-beside.ts`.
+// is optional: only the case that follows the pages of accounts is left out without it. So is `fieldsSaid`,
+// for the case of the fields the network notifies of (`contract-fields.ts`). No code of an error may hold a
+// word of an answer (`codes.ts`). What stands beside the sending is in `contract-beside.ts`.
 import { NOTHING_PREPARED } from '../limits.ts';
 import { rulesOf } from '../rules/index.ts';
 import type { PostForm } from '../rules.ts';
@@ -32,6 +33,7 @@ import {
   type WireCase,
 } from './sending.ts';
 
+export type { FieldsEntry } from './sending.ts';
 export interface WireStage extends Stage {}
 
 function goesOut(stage: WireStage, form: PostForm): void {

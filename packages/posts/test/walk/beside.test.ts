@@ -108,8 +108,76 @@ describe('comments at Facebook', () => {
         { id: 'our-app', subscribed_fields: ['messages'] },
       ],
     });
-    expect(comments.fields?.read(answer, 'our-app')).toEqual({ ok: true, value: ['messages'] });
-    expect(comments.fields?.read(answer, 'new-app')).toEqual({ ok: true, value: [] });
+    expect(comments.fields?.read(answer, 'our-app', page)).toEqual({
+      ok: true,
+      value: ['messages'],
+    });
+    expect(comments.fields?.read(answer, 'new-app', page)).toEqual({ ok: true, value: [] });
+  });
+});
+
+// Meta's guide shows an entry with the id of the Page, its reference one with the id of the app
+// (docs/DECISIONS.md, TPO9S11).
+describe('the fields of an entry that carries the id of the Page', () => {
+  const { fields } = comments;
+  if (!fields) throw new Error('none');
+  const other = { id: 'another-app', subscribed_fields: ['feed'] };
+  const ours = { id: 'our-app', subscribed_fields: ['messages'] };
+  const ofPage = { id: '5', subscribed_fields: ['leadgen'] };
+  const told = (data: unknown, more = {}, account = page) =>
+    fields.read(json(200, { data, ...more }), 'our-app', account);
+  const isUnclear = { ok: false, error: { class: 'unclear' } };
+
+  it('are told, and the next write still holds them', () => {
+    const said = told([other, ofPage]);
+    expect(said).toEqual({ ok: true, value: ['leadgen'] });
+    if (!said.ok) throw new Error('not read');
+    const next = fields.write(page, [...said.value, 'feed']);
+    expect(bodyOf(next)).toEqual({ subscribed_fields: ['leadgen', 'feed'] });
+  });
+
+  it('are all told when several carry it, each once', () => {
+    const second = { id: '5', subscribed_fields: ['messages', 'leadgen'] };
+    expect(told([ofPage, second])).toEqual({ ok: true, value: ['leadgen', 'messages'] });
+  });
+
+  it('are told of the Page behind an Instagram account too', () => {
+    const instagramAccount = { ...page, externalId: '17', parentExternalId: '5' };
+    expect(told([ofPage], {}, instagramAccount)).toEqual({ ok: true, value: ['leadgen'] });
+  });
+
+  it('are not known when it says none, as in the sample of the guide', () => {
+    const sample = { category: 'Business', link: 'https://a.example', name: 'My App', id: '5' };
+    for (const data of [[sample], [ofPage, sample], [{ ...sample, subscribed_fields: [] }]]) {
+      expect(told(data)).toMatchObject(isUnclear);
+    }
+  });
+
+  it('do not count beside an entry of our app', () => {
+    expect(told([ofPage, ours])).toEqual({ ok: true, value: ['messages'] });
+    expect(told([{ id: '5' }, ours])).toEqual({ ok: true, value: ['messages'] });
+  });
+
+  it('are none only where neither our app nor the Page has an entry', () => {
+    expect(told([other])).toEqual({ ok: true, value: [] });
+    expect(told([])).toEqual({ ok: true, value: [] });
+    expect(told([{ ...ours, subscribed_fields: [] }])).toEqual({ ok: true, value: [] });
+  });
+
+  it('are not known where the answer can hide some', () => {
+    const more = { paging: { next: 'https://graph.facebook.com/next' } };
+    expect(told([other], more)).toMatchObject(isUnclear);
+    expect(told([ofPage], more)).toMatchObject(isUnclear);
+    expect(told([ours], more)).toEqual({ ok: true, value: ['messages'] });
+    for (const data of [
+      [{ id: 'our-app' }],
+      [{ ...ours, subscribed_fields: ['messages', { name: 'leadgen' }] }],
+      [{ ...ofPage, subscribed_fields: 'leadgen' }],
+      [{ subscribed_fields: ['leadgen'] }],
+      undefined,
+    ]) {
+      expect(told(data)).toMatchObject(isUnclear);
+    }
   });
 });
 

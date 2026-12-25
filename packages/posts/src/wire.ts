@@ -277,12 +277,18 @@ export interface CommentWire {
     ): WireAnswer<WirePage<{ ref: string; name: string }>>;
   };
   /**
-   * The fields the network notifies our app about for this account. The answer can list other apps too:
-   * `appId` says which is ours. `write` replaces the whole list and is answered by `errorOf(r, sent)`.
+   * The fields the network notifies our app about for this account. The answer can list other apps too.
+   * An entry with the id `appId` is ours, and its fields are the answer. Without one, an entry with the
+   * account's own id, or that of its parent, may be ours: the fields of all such entries are the answer,
+   * and never "none". It is `unclear` when an entry that counts does not say its fields, or one with the
+   * account's id says an empty list, or ours may stand where we do not see it (a further page). `[]` only
+   * when the whole answer is readable and holds neither, or when our own entry says an empty list.
+   * `write` replaces the whole list and is answered by `errorOf(r, sent)`. So the caller writes the fields
+   * it read together with its own, never its own alone, and writes nothing after `unclear`.
    */
   fields?: {
     request(account: WireAccount): WireRequest;
-    read(r: WireResponse, appId: string): WireAnswer<readonly string[]>;
+    read(r: WireResponse, appId: string, account: WireAccount): WireAnswer<readonly string[]>;
     write(account: WireAccount, fields: readonly string[]): WireRequest;
   };
 }

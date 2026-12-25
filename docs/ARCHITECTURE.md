@@ -10629,6 +10629,19 @@ does not say what its page says is `unclear`, so nothing counts as removed that 
 `published` and `accepted` are further ids of the same post, kept with the target and matched beside
 `externalId` for its comments.
 
+**The fields a network notifies of** (`comments.fields`, since TPO9S11). `write` replaces the whole list, and
+other parts of the product use the same app at the same Page (`leadgen` for leads). So the caller reads, writes
+the fields it read together with its own, and writes nothing after `unclear`. `read(r, appId, account)` goes by
+the id of each entry, because Meta's guide shows the id of the Page where its reference has that of the app:
+
+| The answer holds | `read` answers |
+| --- | --- |
+| an entry with our app's id | its fields, whatever else stands there |
+| else entries with the account's own id, or its parent's | the fields of all of them |
+| such an entry that does not say its fields, or one with the account's id and an empty list | `unclear` |
+| neither, and the whole answer was seen | `[]` |
+| neither, and there is a further page or an entry without an id | `unclear` |
+
 **Who seals `addresses`.** The package seals nothing. Whoever keeps `Prepared` (the sender of TPO2) seals the
 member `addresses` before storing it (`sealSecrets`), logs none of it and empties it when the target is final:
 whoever has such an address can upload.
@@ -10694,11 +10707,15 @@ documents, hostile ones too; code in common would make them agree about a fault.
 call; `errorOf` and every reader believe none of the strange answers, a 401, 404 or 429 that cannot be read
 is `unclear`; no code holds a token or a word of an answer; the link and its title, the files (by `mediaId`, in
 order) and at Google the answers of an offer arrive as sent; every list is followed to its second page (the
-names of authors excepted, which a network may give at once). **What it does not compare:** the title of a
+names of authors excepted, which a network may give at once); and, where the stage has `fieldsSaid` (it writes
+the network's answer for the apps it is given), `comments.fields` loses no field, by the table above.
+**What it does not compare:** the title of a
 post, alternative texts, the mark for AI, a button and the choices of other networks. Not caught either: the code in
 `FoundAccount.blocked` is watched by no case, `LookPost.link` is not compared with what was sent, the pages of
 the answers under one comment are not followed, and a wire written as a class with `#private` members would
-fail there (the wires so far are plain objects).
+fail there (the wires so far are plain objects). Without `fieldsSaid` nothing holds a wire to the table of
+`comments.fields`: it proves it by its recorded answers. With it, a further page of apps and an entry without an
+id are still not asked; each wire of Meta proves these by its recorded answers.
 
 Commands: `pnpm test packages/posts`; `node tools/kpi/posts.mjs --only KPO3 --gate` (`--plant all --gate` for the
 planted faults, `--record` writes the reading).
