@@ -2,15 +2,13 @@
 
 The hand-over is HANDOVER.md; facts for every builder and reviewer are FACTS.md. This file holds what the coming steps and other tracks must be told, and the lines of the closing.
 
-## Rulings of the chain session, 25 December 2026, 05:00 UTC: one small new step before S08b, with a review
+## Rulings of the chain session, 25 December 2026, 05:00 and 05:14 UTC: one small new step before S08b, with a review
 
-Not in the plan yet: add it (for example `TWS1S08a3`, Opus high, reviewed) with `node autobuild/ab.mjs replan` after S08a2's review is closed. Both are deviations from the spec's letter: a line each in `docs/DECISIONS.md` with the reason.
+Not in the plan yet: add it (for example `TWS1S08a3`, Opus high, reviewed) with `node autobuild/ab.mjs replan` after S08a2's review is closed. All three are deviations from the spec's letter: a line each in `docs/DECISIONS.md` with the reason.
 
 1. **An old style address answers with today's file for 60 s**, as the script already does, so that a page the network still keeps never shows without style after a release. Test as ruled: a release that changes the style, then the old address: 200 with today's bytes inside the window, 404 after it. To settle when building: the script's rule as built is a cache time of 60 s on the answer for any other hash, not a window that ends in a 404; look at `routes.ts`, and if the two cannot both hold, say so to the chain session.
-2. **robots.txt allows `/_s/style/`, `/_s/script/` and `/_s/i/`**, the rest of `/_s/` stays disallowed: search engines must see a page as people do. Test: the three allowed, every other `/_s/` path refused, and nothing private served under the three (the test names what lives there).
-
-   **Against it stands a finding of S08a2's review**: a search engine that may not fetch `/_s/preview/...` never sees its `noindex`, so a private link somebody publishes could be listed with its token. `Allow: /_s/preview/` would cure that and contradicts "every other `/_s/` path refused": asked of the chain session on 25 December, 05:20 UTC; without an answer build the ruling as it stands.
-3. Not ruled on: every picture width from 1 to 1,920 is an address of its own in the network, so a stranger can force up to 1,920 reads of the store for each picture and minute (`autobuild/reports/TWS1S08a2.review.md`).
+2. **robots.txt allows `/_s/style/`, `/_s/script/`, `/_s/i/` and `/_s/preview/`** (ruling of 05:14, in place of the one of 05:00), the rest of `/_s/` stays disallowed. Reasons: search engines must see a page as people do; and an engine that may not fetch a published private link can still list its address, with the token, and never sees `noindex`. Condition: EVERY answer below `/_s/preview/` (200, 404, an expired token, any error) carries the HTTP header `X-Robots-Tag: noindex, nofollow` besides the page's own meta tag, and `no-store` as S08a2's review made it. Tests: the header on each of those answers; the four allowed, every other `/_s/` path refused; nothing private served under the first three (the test names what lives there).
+3. **Picture widths are answered only for a fixed list** (about ten, those the page's own `srcset` uses); any other width is a 404 that never touches the object store, so a stranger cannot force 1,920 reads for each picture. The list goes into DECISIONS. `SITE_IMAGE_WIDTHS` of `@erp/site` has 480, 960, 1440 and 1920 today. It replaces "the nearest width" of the briefs S06 and S08a2: their tests for other widths change with it, for this reason, recorded.
 
 ## Put into the prompts of the coming steps (besides the brief)
 
