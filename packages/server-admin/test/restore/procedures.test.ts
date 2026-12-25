@@ -27,6 +27,7 @@ import {
   failRun,
   loadRestoreRun,
   type RestoreRun,
+  requestRun,
 } from '../../src/restore/engine.ts';
 import { registerRestoreReplay } from '../../src/restore/replay.ts';
 import { restoreSource } from '../../src/restore/source.ts';
@@ -402,6 +403,49 @@ describe('tenantRestore through the staff API and the staff job', () => {
     },
     CASE_MS,
   );
+
+  it('refuses preview and start for a tenant another region serves, and writes no run (TS7B-F4)', async () => {
+    const finished = await insertRun(e.tenantId, { state: 'done', finishedAt: new Date() });
+    const runs = () =>
+      sql<{ id: string }>(
+        `select id::text as id from platform.tenant_restore_runs where tenant_id = $1::uuid
+          order by id`,
+        [e.tenantId],
+      );
+    const requests = () =>
+      withConn('migrator', 'tenant', (c) =>
+        c.query(
+          'select id::text as id from tenant.audit_log where tenant_id = $1::uuid order by id',
+          [e.tenantId],
+        ),
+      );
+    const inRegion = (region: string) =>
+      sql('update platform.tenants set region = $2 where id = $1::uuid', [e.tenantId, region]);
+    const calls = [
+      ['tenantRestore.preview', { tenantId: e.tenantId, at: at.toISOString(), reason: REASON }],
+      ['tenantRestore.start', { previewRunId: finished, confirmSubdomain: e.subdomain }],
+    ] as const;
+    const before = [await runs(), await requests()];
+    try {
+      // `ca` has no deployment of its own: the one of `na` serves it.
+      for (const region of ['na', 'ca']) {
+        await inRegion(region);
+        for (const [path, input] of calls) {
+          const res = await api.call(path, input);
+          expect(res.status, `${path} ${region}`).toBe(409);
+          expect(body(res)).toMatchObject({ code: 'CONFLICT', data: { reason: 'other_region' } });
+        }
+        expect([await runs(), await requests()]).toEqual(before);
+      }
+    } finally {
+      await inRegion('eu');
+    }
+    // Back in the EU the same request is taken (not through the API: a case below counts its audit
+    // rows).
+    const request = { tenantId: e.tenantId, at, reason: REASON };
+    const { runId } = await requestRun(request, owner.actor(), { source: kit.source });
+    await cancelRun(runId, owner.actor(), { source: kit.source });
+  });
 
   it('refuses every procedure on a tenant whose feature is off', async () => {
     const ofO = await insertRun(o.tenantId);
