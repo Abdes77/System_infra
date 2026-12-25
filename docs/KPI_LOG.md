@@ -2613,3 +2613,16 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T15D-start | KS2 | split of 2000000 records in 4.6 min; longest lock 7 ms | target met; 1001 tenants moved |
 | 2026-12-23 | T15D-start | K3 | list p95 34.7 ms; total 502 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-23 | T15D-start | K6 | navigation p95 53.7 ms; shell 319.7 kB gzip | target met; visited p95 53.7 ms, hovered p95 34.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | T15DS13 | K5 | signup 7.71 s; provisioning 1.24 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | T15DS13 | K6 | navigation p95 83.7 ms; shell 320.85 kB gzip | target met; visited p95 83.7 ms, hovered p95 54.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | T15DS13 | K6 | navigation p95 77.5 ms; shell 320.86 kB gzip | target met; visited p95 77.5 ms, hovered p95 47.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | T15DS13 | K5 | signup 6.77 s; provisioning 1.29 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | T15DS13 | K6 | navigation p95 77.7 ms; shell 320.86 kB gzip | target met; visited p95 77.7 ms, hovered p95 62.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | T15DS13 | K4 | 0 failed of 5118; old session worked; jobs 1537 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 5981 ms, p95 9732 ms; queue empty after 32 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | T15DS13 | K3 | list p95 57 ms; total 653 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | T15DS13 | K3 | list p95 59.1 ms; total 656.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | T15DS13 | K3 vs base | branch median total 600.5 ms, base 584.9 ms (ratio 1.027); list p95 median 50.3 ms | not worse than 73dab2b5; 3 rounds each; absolute 1000 ms met |
+| 2026-12-25 | T15DS13 | K3 vs base | branch median total 578.3 ms, base 619.3 ms (ratio 0.934); list p95 median 50.5 ms | not worse than 2e056ed7; 3 rounds each; absolute 1000 ms met |
+| 2026-12-25 | T15DS13 | K5 | signup 7.02 s; provisioning 1.37 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | T15DS13 | K6 | navigation p95 81.1 ms; shell 320.85 kB gzip | target met; visited p95 81.1 ms, hovered p95 55.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | T15DS13 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 107 ms, p95 4398 ms; queue empty after 10 s | target met; pnpm rehearse:upgrade |
