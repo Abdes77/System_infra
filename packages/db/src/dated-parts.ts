@@ -28,7 +28,7 @@
 // with retention `archive` once an archive holds exactly its rows per tenant. Not exported either.
 import type postgres from 'postgres';
 import type { Env } from './env.ts';
-import { quoteIdent } from './migrate.ts';
+import { quoteIdent } from './ident.ts';
 import { environmentDatabaseIds, staffDatabaseIds, unreachedReason } from './reach.ts';
 import { openTenantPool, reachStatement } from './tenant-db.ts';
 

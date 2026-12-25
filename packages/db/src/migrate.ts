@@ -22,6 +22,7 @@ import { DatabaseIdentityError } from './contract.ts';
 import { formatDatedPartAction, maintainDatedPartsOn } from './dated-parts.ts';
 import { commandEnv, type Env, isMigrateTarget, loadDbEnv, targetFromArgs } from './env.ts';
 import { type ApplyGeneratedResult, applyGeneratedMigrations } from './generated/apply.ts';
+import { quoteIdent } from './ident.ts';
 import { JSON_TYPES } from './json-types.ts';
 import {
   flipToOps,
@@ -45,6 +46,7 @@ import {
 } from './ops-reach.ts';
 import { withTryLock } from './runner-lock.ts';
 
+export { quoteIdent } from './ident.ts';
 export { assertLockHolder, LockLostError, withTryLock } from './runner-lock.ts';
 
 export type MigrationKind = 'platform' | 'tenant';
@@ -148,11 +150,6 @@ export function assertDirectUrl(url: string): void {
 export const databaseName = (url: string): string => new URL(url).pathname.replace(/^\//, '');
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-
-export function quoteIdent(name: string): string {
-  if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error(`not a plain identifier: ${name}`);
-  return `"${name}"`;
-}
 
 /** Opens the one connection a runner uses (the advisory lock belongs to this session). */
 export function connect(url: string): postgres.Sql {

@@ -1,15 +1,16 @@
 # Hand-over of track T12H (chain F)
 
-Written 25 December 2026, 18:58 UTC. Pull request 221 (draft). Check-in trig_01ASCpkdMoH1kVLoAZGyJw7S.
+Written 25 December 2026, 20:40 UTC. Pull request 221 (draft). Check-in trig_01ASCpkdMoH1kVLoAZGyJw7S.
 
 - **Closed** (table in `autobuild/GITHUB_VERIFY.md`): T12HS01, T12HS01b, T12HS01c.
-- **T12HS02a** (c7f9adadc), **T12HS02b** (1b2afba0b) and **T12HS03** (4bdb4802d; review: no changes needed) are built and reviewed, not
-  closed. The reviewer's full verify on 4bdb4802d was green (116,593 tests), but with `autobuild/state.json` uncommitted, so it is evidence, no proof.
-- **Main 4cdcc8344 is merged** (18:55 UTC; read independently: `autobuild/reports/T12HmergeMain1.review.md`). Its payment guards name the
-  roles they bind and not `erp_ops`; the new step **T12HS03b** closes that before any tick becomes `erp_ops`. The full run comes after it.
+- **Built and reviewed, not closed:** T12HS02a (c7f9adadc), T12HS02b (1b2afba0b), T12HS03 (4bdb4802d), T12HS03b (f1f109dda).
+  The full run for these four started on the commit "the migrator and the dated parts" at 20:40 UTC. Exit 0: four `local` lines in
+  `autobuild/GITHUB_VERIFY.md` with that commit and base 4cdcc8344. A red one: find the cause, it closes nothing.
+- **Main 4cdcc8344 is merged** (`autobuild/reports/T12HmergeMain1.review.md`). **Main 44bf6a0d1 is not**: eight conflicts, among them
+  `tenancy.md`, `migrate.ts` and `purge.ts`; merge it before T12HS04a, with an independent reading of the merged contract text.
 - **One full run for up to four steps** (`autobuild/GITHUB_VERIFY.md`): the next one on the head after T12HS03b. It needs
   about 80 minutes with nothing beside it.
-- **The plan** (28 steps) holds the corrections of all seven readings of 25 December; no plan change is waiting.
+- **The plan** (29 steps) holds the corrections of all seven readings of 25 December; no plan change is waiting.
 - **Models (orders 871, 874, 877):** Fable only for the one review of a step that changes who reaches tenant data; every other
   reading on Opus high.
 - **Pushing:** this session pushes only `claude/final-build-t12h`; the gate does it by itself. A GitHub run which that
