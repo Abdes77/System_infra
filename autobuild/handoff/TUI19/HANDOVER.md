@@ -1,6 +1,6 @@
 # TUI19 (part 59, looking after customers as staff): hand-over
 
-Written at 25 December 2026, 02:49 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
+Written at 25 December 2026, 03:14 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
 
 ## Where it stands
 
@@ -9,6 +9,10 @@ Written at 25 December 2026, 02:49 UTC, renewed at every closed step. Branch `cl
 
 - The next three things: (1) S10c: opus review (it also reads the merge d9a6fbba0 and takes the restore pictures again), gate. (2) S14b moved right after S10c (milestone M4, depends on S10c only; order of chain D, 25 December: nobody sees billing alerts until it is in main); its shapes: `alerts-resolve-contract.md` in this folder (copy of TUI08's 9c53156a4). (3) S11.
 - `Deploy:` none so far: no migration, no variable, no server code changed against main. HUMAN_TODO: nothing from this track so far.
+
+- Foreign commits carried: five files of PR 168's head feb2ee83 (autobuild kit), TUI08's 442d25f13 (`page-parts.tsx`), TUI01's 65177944; at the merge main's own versions win, our additions to `page-parts.tsx` stay.
+- Owed: the review of whatever is built and has no `.review.md` in `autobuild/reports/`; K1 `--gate`, K2, K6 at S15; the FABLE_OWED row of S13a. Main is at f4948a84c or later: merge it between two steps (order 705: time-sorted cursors; this track has no copies of `utcText`/`afterSql`).
+- S14b does not touch `apps/admin/src/routes/plans/page.tsx` and `routes/credits/month.tsx` (TUI08 repaired both).
 
 ## How to go on
 
@@ -44,3 +48,4 @@ Written at 25 December 2026, 02:49 UTC, renewed at every closed step. Branch `cl
 
 - All browser seconds after S02b are estimates; two scan readings cost 2.1 to 2.7 s, not 1.7. A real restore does not run in the browser (no restore source there).
 - `erp_test` grows: drop it, `pnpm db:setup`, `pnpm db:migrate` before each full verify; nothing runs beside a verify (36 to 48 minutes since main 4b92b1610). A verify across midnight UTC can be red in `sealed-path.test.ts`.
+- One more test red by its milliseconds alone: `packages/intake/test/plan-size.test.ts` ("50 tables of 500 columns"); repair on `claude/chain-d-repairs-2`.
