@@ -1,0 +1,209 @@
+diff --git a/apps/admin/test/template-edit.test.tsx b/apps/admin/test/template-edit.test.tsx
+new file mode 100644
+index 000000000..4fafbfea2
+--- /dev/null
++++ b/apps/admin/test/template-edit.test.tsx
+@@ -0,0 +1,101 @@
++// The page of the template editor (track TUI05, S26): who may write templates gets the builder, with
++// the staff's own words for the "Views" tab and for the AI help; who may only read them (support)
++// gets a refusal and no builder, also when the address is typed in. The staff API and the builder
++// itself are fakes; the builder on a real server is e2e/a11y/template-assist.spec.ts.
++import { readFileSync } from 'node:fs';
++import type { BuilderProps } from '@erp/builder';
++import { I18nextProvider, initI18n } from '@erp/i18n';
++import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
++import {
++  createMemoryHistory,
++  createRootRoute,
++  createRouter,
++  RouterProvider,
++} from '@tanstack/react-router';
++import { act } from 'react';
++import { createRoot, type Root } from 'react-dom/client';
++import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++
++(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++
++const fake = vi.hoisted(() => ({
++  permissions: [] as string[],
++  /** The props of every render of the builder. */
++  builder: [] as unknown[],
++}));
++
++vi.mock('../src/api', () => ({
++  meQuery: () => ({
++    queryKey: ['me'],
++    queryFn: async () => ({ staffId: 's', roleKey: 'r', permissions: fake.permissions }),
++  }),
++  api: { templates: { get: async () => ({ id: 't', key: 'crm', name: 'CRM' }) } },
++}));
++vi.mock('@erp/builder', async (original) => ({
++  ...(await original<typeof import('@erp/builder')>()),
++  Builder: (props: unknown) => {
++    fake.builder.push(props);
++    return <div data-slot="builder" />;
++  },
++}));
++
++const { EditPage } = await import('../src/routes/templates/edit');
++
++const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
++const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
++
++let host: HTMLElement;
++let root: Root;
++
++async function open(permissions: string[]): Promise<void> {
++  fake.permissions = permissions;
++  const router = createRouter({
++    routeTree: createRootRoute({ component: () => <EditPage templateId="t" /> }),
++    history: createMemoryHistory({ initialEntries: ['/'] }),
++  });
++  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
++  await act(async () => {
++    root.render(
++      <QueryClientProvider client={client}>
++        <I18nextProvider i18n={i18n}>
++          <RouterProvider router={router as never} />
++        </I18nextProvider>
++      </QueryClientProvider>,
++    );
++  });
++  await act(() =>
++    vi.waitFor(() => {
++      if (!host.querySelector('[role="alert"], [data-slot="builder"]')) throw new Error('not yet');
++    }),
++  );
++}
++
++beforeEach(() => {
++  fake.builder.length = 0;
++  host = document.body.appendChild(document.createElement('div'));
++  root = createRoot(host);
++});
++afterEach(async () => {
++  await act(async () => root.unmount());
++  host.remove();
++});
++
++it('QU05.93: who may only read templates gets no builder at the address of the editor', async () => {
++  await open(['templates.read']);
++  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
++    'Your role may not edit templates.',
++  );
++  expect(fake.builder).toEqual([]);
++});
++
++it("QU05.66 and .93: the builder gets the staff's own words for the views and for the AI help", async () => {
++  await open(['templates.read', 'templates.write']);
++  const props = fake.builder.at(-1) as BuilderProps;
++  expect(props.viewsNote).toBe(
++    'A workspace needs the function "Saved views". Without it, a block with a view says that the view is not available.',
++  );
++  expect(props.assistTexts).toEqual({
++    reads: 'It reads this template only, never the data of a customer.',
++    dailyLimit: 'You have used your 200 AI requests for today. Try again tomorrow.',
++  });
++});
+diff --git a/e2e/a11y/template-assist.spec.ts b/e2e/a11y/template-assist.spec.ts
+index 0bd8a6cc2..56d47c9b6 100644
+--- a/e2e/a11y/template-assist.spec.ts
++++ b/e2e/a11y/template-assist.spec.ts
+@@ -1,9 +1,10 @@
+ // The AI help in the staff's template editor (track TUI05), on a template of its own: one journey
+ // with one sign-in. The owner opens the "Views" tab with its note, makes a view, describes a change,
+ // reads the proposal with its page and applies it: the draft holds it, the versions stay as they
+-// were. Only the AI's words are scripted (`e2e/assist.ts`). That support has no way to the editor is
+-// seen in e2e/admin/templates.spec.ts.
++// were. Only the AI's words are scripted (`e2e/assist.ts`). Afterwards the template is gone. That
++// support has no way to the editor is seen in e2e/admin/templates.spec.ts.
+ import { expect, type Page, test } from '@playwright/test';
++import postgres from 'postgres';
+ import { newId } from '../../packages/db/src/id';
+ import { ADMIN, signInStaff } from '../admin/helpers';
+ import { addPageAnswer, answerPropose } from '../assist';
+@@ -23,19 +24,25 @@ const NOTE =
+   'A workspace needs the function "Saved views". Without it, a block with a view says that the view is not available.';
+ 
+ let page: Page;
++/** Another tab of the same person, for the sign-in and the calls of the staff API. */
++let calls: Page;
+ let templateId: string;
+ 
+ // biome-ignore lint/suspicious/noExplicitAny: the shape of the answer depends on the procedure
+ async function ok(procedure: string, input: unknown): Promise<any> {
+-  const res = await call(page, ADMIN, procedure, input);
++  const res = await call(calls, ADMIN, procedure, input);
+   expect(res.status, `${procedure} ${JSON.stringify(res.data)}`).toBe(200);
+   return res.data;
+ }
+ const stored = () => ok('templates.draftGet', { templateId });
+ 
+ test.beforeAll(async ({ browser }) => {
+-  page = await (await browser.newContext()).newPage();
+-  await signInStaff(page, 'owner');
++  const context = await browser.newContext();
++  page = await context.newPage();
++  calls = await context.newPage();
++  // A fresh server compiles the staff app when it is first asked for: meanwhile the owner signs in.
++  await page.goto(`http://${ADMIN}/login`, { waitUntil: 'commit' });
++  await signInStaff(calls, 'owner');
+   templateId = (await ok('templates.create', { key, name: `Template ${key}` })).id;
+   const allow = { allow: true };
+   const add = (id: string, kind: string, objectKey: string, body: unknown) => ({
+@@ -60,19 +67,32 @@ test.beforeAll(async ({ browser }) => {
+       }),
+     ],
+   });
++  await page.goto(`http://${ADMIN}/templates/${templateId}/edit`, { waitUntil: 'commit' });
+ });
+ 
++// Also after a failure: no template of this file. The staff API removes none, and this one is never
++// published, so its rows may go.
+ test.afterAll(async () => {
++  // The page first: a write of its own that is still on its way must not come after.
+   await page?.context().close();
++  const sql = postgres(process.env.MIGRATOR_PLATFORM_DATABASE_URL ?? '', { max: 1 });
++  try {
++    await sql`delete from platform.template_versions v using platform.templates t
++      where t.id = v.template_id and t.key = ${key}`;
++    await sql`delete from platform.templates where key = ${key}`;
++  } finally {
++    await sql.end({ timeout: 5 });
++  }
+ });
+ 
+ test('QU05.66: the Views tab of a template says what a workspace needs, and a new view is made', async () => {
+-  await page.goto(`http://${ADMIN}/templates/${templateId}/edit`);
+   await page
+     .getByRole('navigation', { name: 'Sections' })
+     .getByRole('button', { name: 'Views', exact: true })
+     .click();
+   const editor = page.locator('[data-slot="views-editor"]');
++  // Here and below `waitFor` sees a part at once, where `expect` looks ever less often.
++  await editor.waitFor();
+   await expect(editor.locator('[data-slot="views-note"]')).toHaveText(NOTE);
+   await scanState(page, 'views tab of a template with its note');
+ 
+@@ -117,6 +137,7 @@ test('QU05.93 and .95: staff describe a change, read the proposal with its page
+ 
+   await page.locator('[data-slot="assist-open"]').click();
+   const drawer = page.locator('[data-slot="assist-panel"]');
++  await drawer.waitFor();
+   await expect(drawer.locator('[data-slot="assist-reads"]')).toHaveText(
+     'It reads this template only, never the data of a customer.',
+   );
+@@ -125,11 +146,13 @@ test('QU05.93 and .95: staff describe a change, read the proposal with its page
+   await drawer.getByLabel('What should be made or changed?').fill('A page that lists the things');
+   await drawer.getByRole('button', { name: 'Propose', exact: true }).press('Enter');
+   const view = page.locator('[data-slot="assist-proposal"]');
++  await view.waitFor();
+   await expect(view.locator('[data-slot="assist-changes"] > li')).toHaveText([
+     'Added: field "Priority"',
+     `Added: page "${title}"`,
+   ]);
+   // The columns of the draft and of the proposal; a template has no records.
++  await view.locator('[data-slot="list-block"] th[data-column]').first().waitFor();
+   await expect(view.locator('[data-slot="list-block"] th[data-column]')).toHaveText([
+     'Name',
+     'Priority',

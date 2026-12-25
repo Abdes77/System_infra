@@ -1,3 +1,27 @@
+From 781012bf8c64c71abb33884e3604debf2a158eea Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 13:44:09 +0000
+Subject: [PATCH] local only: S26
+
+---
+ apps/admin/src/routes/templates/edit.tsx      |   5 +
+ apps/admin/src/routes/templates/source.ts     |  10 +-
+ apps/admin/test/template-source.test.ts       | 108 ++++++++++++-
+ autobuild/reports/TUI05S26.md                 |  52 +++++++
+ .../pictures/template-proposal-desktop.png    | Bin 0 -> 36117 bytes
+ .../pictures/template-proposal-phone.png      | Bin 0 -> 26769 bytes
+ .../pictures/template-views-desktop.png       | Bin 0 -> 25974 bytes
+ .../reports/pictures/template-views-phone.png | Bin 0 -> 16182 bytes
+ docs/DECISIONS.md                             |   4 +
+ e2e/a11y/template-assist.spec.ts              | 147 ++++++++++++++++++
+ 10 files changed, 323 insertions(+), 3 deletions(-)
+ create mode 100644 autobuild/reports/TUI05S26.md
+ create mode 100644 autobuild/reports/pictures/template-proposal-desktop.png
+ create mode 100644 autobuild/reports/pictures/template-proposal-phone.png
+ create mode 100644 autobuild/reports/pictures/template-views-desktop.png
+ create mode 100644 autobuild/reports/pictures/template-views-phone.png
+ create mode 100644 e2e/a11y/template-assist.spec.ts
+
 diff --git a/apps/admin/src/routes/templates/edit.tsx b/apps/admin/src/routes/templates/edit.tsx
 index 3572d526d..57c6a8e92 100644
 --- a/apps/admin/src/routes/templates/edit.tsx
@@ -171,6 +195,64 @@ index cf3b1e8a9..2abbcbb8c 100644
 +    expect(config.recordTypes[0]?.fields.map((f) => f.id)).toEqual([NAME, ADDED]);
 +  });
 +});
+diff --git a/autobuild/reports/TUI05S26.md b/autobuild/reports/TUI05S26.md
+new file mode 100644
+index 000000000..e37d2f30c
+--- /dev/null
++++ b/autobuild/reports/TUI05S26.md
+@@ -0,0 +1,52 @@
++STATUS: BLOCKED
++
++Verify: shared run, not run yet
++
++Built and green. One "Done when" item does not hold here: the browser time is 8.8 s, over the step's limit in this tree (share 6 s, plus 1.0 s that S11, S25 and S31 left). `budget` exits 1.
++
++## Built
++
++- `apps/admin/src/routes/templates/source.ts`: `isCurrent` (reads `templates.draftGet`, compares with `sameDocument`); the preview config answers the grant `config.publish`.
++- `apps/admin/src/routes/templates/edit.tsx`: passes `viewsNote` and `assistTexts` to `Builder`. No new text: the three keys were in the catalogs.
++- `apps/admin/test/template-source.test.ts`: three tests added (same document in another member order; a colleague's change; the proposed field is drawn with no publishing role).
++- `e2e/a11y/template-assist.spec.ts` (new), four pictures in `autobuild/reports/pictures/`.
++
++## Browser time
++
++Browser time: 8.8 s (second of three runs in a row on the final spec, each `heavy --alone` on a fresh database and server, the smallest: tests 10.0, 7.3 and 7.8 s; plus `beforeAll` 1.45 s and `afterAll` 0.02 s, which Playwright's test seconds leave out, read in two further instrumented runs)
++
++Cause (timed step by step in one run): sign-in and making the template through the API about 2.0 s; the builder's first load on a fresh server and the Views tab's chunk about 2.0 s; the two scanned states (four scans) about 3.1 s; the rest is the proposal, its preview and Apply. No scan and no expectation was dropped. S19 runs earlier in the order and is not in this tree: its unused seconds count too, so with S19 at 8.2 s or less of its 10 the check passes unchanged (limit 7.0 + 10 - S19). Otherwise S26 needs a share of 9 s; the track's 60 s then leave S19 at most 8 s. Signing staff in through the API instead of in the page would save under 1 s and would not close the gap; not done.
++
++## Done when
++
++| Item | Proof |
++|---|---|
++| C5 row: a template of its own made through the API | `beforeAll` of `template-assist.spec.ts` (`templates.create`, `templates.draftApply`) |
++| Views tab with its note, scanned; a new view | test `QU05.66`; the view is read back from `templates.draftGet` |
++| Describe, preview (scanned), Apply; the draft holds the page | test `QU05.93 and .95`; the staff's own "reads" text, four focuses, the columns Name and Priority in the preview, field and page ids in the draft |
++| Versions unchanged | `templates.versions` answers `[]` after Apply |
++| A second staff change is refused | `template-source.test.ts` (`isCurrent`) with `apply.test.tsx`; with `isCurrent` answering true in a throw-away copy, the colleague test goes red |
++| Support has no way to the editor | `e2e/admin/templates.spec.ts` unchanged, passes ("support reads the library and has no edit or publish button") |
++| Note in the Views tab and at a list block's picker, nowhere in the client app | tab: browser test; picker: `packages/builder/test/forms/view-widget.test.tsx` (S15, not rerun here); `git grep viewsNote apps` has one hit, `apps/admin/src/routes/templates/edit.tsx` |
++| Spec three times in a row | 2 passed each, `exit 0 timed1` to `timed3` |
++| Every picture looked at | four kept and the drawer's two: nothing to mend |
++
++Scanned once: 3 states, 0 findings
++template-views (tab with note), the staff's drawer, template-proposal. Each in English at 1280 and in `ar-XB` at 390, by `scanState` in a temporary `e2e/pictures.spec.ts`, since deleted.
++
++## The note of S23's review, checked
++
++With a template whose only role may not publish, the staff preview before this step's grant would have drawn no field and no view that the proposal adds (only published ones). With the grant they are drawn: unit test (red without the grant) and browser test (column "Priority"). Still not drawn in a template's preview: any record (a template has none; the list says "No records match.").
++
++## Commands (through `heavy` and `tui05-iso.sh tui05s26`)
++
++- `pnpm test apps/admin/test packages/builder/test/assist`: 16 files, 394 tests, exit 0.
++- `pnpm test:e2e e2e/a11y/template-assist.spec.ts e2e/admin/templates.spec.ts`: 5 passed, exit 0.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each.
++- `pnpm test apps/admin/test/template-source.test.ts` in two broken copies (no grant; `isCurrent` true): 1 failed, 4 passed each, as wanted.
++- `tui05-checks.mjs titles … 66 93 95`, `pictures`, `lines`: exit 0. `budget`: exit 1 (above).
++- `! test -e e2e/pictures.spec.ts`: holds.
++
++Deviations: none from the brief. No fault found in `packages/builder`.
++
++Skipped: none. `verified` is left to the shared run.
 diff --git a/autobuild/reports/pictures/template-proposal-desktop.png b/autobuild/reports/pictures/template-proposal-desktop.png
 new file mode 100644
 index 0000000000000000000000000000000000000000..d8f957f8b7ae80b50fd135ca1c913e53fe277137
@@ -2086,6 +2168,18 @@ v=UJYF<4*gZ{*Svv|9|Fxdtk%qjF03-iuhUicjeoSaTsx7X`xbqpFaN&i>U>L
 literal 0
 HcmV?d00001
 
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 7afa4c0f2..30ca57303 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -13153,3 +13153,7 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+ - TUI05S18: the list in the preview is drawn anew when what the view reads or shows changes, so a sort chosen by a click on a column does not outlive an edit; its answer is shared with the preview's own read for 5 seconds, so a pause costs one `records.list`.
+ - TUI05S18: the key of a period is shown as the day it starts on, with the period in the header ("Created (Month)", "Dec 1, 2026"), because the chart's month names are not exported from `@erp/blocks`; names of records and people in the totals are asked for all groups in one call instead of one by one through `FieldValue`.
+ - TUI05S18: the preview says its state in a `role="status"` line of its own beside the preview, not in the editor's "Saved" line, because it stands in place of the records.
++- TUI05S26: the template editor's preview client answers the grant `config.publish`, whether or not a role of the template holds it: the staff member publishes the template, and without the grant `resolveProposed` draws none of the fields and views a proposal adds.
++- TUI05S26: `isCurrent` compares the documents alone, so a colleague's publish that leaves the document as it was does not make a proposal stale.
++- TUI05S26: the browser journey's template has one role without `config.publish`, so the grant above is proven on screen, and its scripted page gets a key without `x_`, which a template refuses.
++- TUI05S26: the staff's drawer is scanned once with its picture looked at, and only the two pictures the gate names per state are kept, in 64 colours.
 diff --git a/e2e/a11y/template-assist.spec.ts b/e2e/a11y/template-assist.spec.ts
 new file mode 100644
 index 000000000..0bd8a6cc2
@@ -2239,3 +2333,6 @@ index 000000000..0bd8a6cc2
 +  expect(ids).toEqual(expect.arrayContaining([answer.pageId, added]));
 +  expect((await ok('templates.versions', { templateId })).versions).toEqual([]);
 +});
+-- 
+2.43.0
+

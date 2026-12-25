@@ -16,7 +16,7 @@ index 6d8d68812..e1de3b084 100644
 +- TUI05S27: when the code of the proposal view cannot be loaded, the focus goes to "Discard", the only thing left to press. The classes that turned the shared dialog and switch round in the builder are gone: `packages/ui` does it now.
 +- TUI05S27: the texts `views:json.*`, `builder:forms.valueKind.label`, `.value` and `.pageName` are out of the catalog (SPEC B3.6). `.page` has no caller either, but SPEC does not name it, so it stays.
 diff --git a/packages/blocks/test/form-block-formula.test.tsx b/packages/blocks/test/form-block-formula.test.tsx
-index f442c0792..c1bddc62e 100644
+index f442c0792..2755aacba 100644
 --- a/packages/blocks/test/form-block-formula.test.tsx
 +++ b/packages/blocks/test/form-block-formula.test.tsx
 @@ -1128,3 +1128,72 @@ it('a field of a type the form does not know breaks nothing beside the formulas'
@@ -68,13 +68,13 @@ index f442c0792..c1bddc62e 100644
 +});
 +
 +describe('text that looks like something else', () => {
-+  const HTML = '<img src=x onerror="alert(1)"><b>no</b>';
++  const HTML = '<img src=x onerror=alert(1)><b>no</b>';
 +  const HEBREW = 'הסכום חייב להיות חיובי';
 +  const w = world(
 +    {
 +      amount: { type: 'number' },
 +      note: { type: 'text', showWhen: formula('amount > 5') },
-+      label: { type: 'text', computed: formula(`"${HTML.replaceAll('"', '\\"')}" & amount`) },
++      label: { type: 'text', computed: formula(`"${HTML}" & amount`) },
 +    },
 +    { 'amount > 0': HTML, 'amount > 1': HEBREW },
 +  );
@@ -727,10 +727,10 @@ index 20c7f573e..3b171dcaf 100644
      expect(editorShown()).toBe(true);
 diff --git a/packages/builder/test/forms/expr-unknown-type.test.tsx b/packages/builder/test/forms/expr-unknown-type.test.tsx
 new file mode 100644
-index 000000000..61aac8851
+index 000000000..ef59ded46
 --- /dev/null
 +++ b/packages/builder/test/forms/expr-unknown-type.test.tsx
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,58 @@
 +// A field of a type this build does not know, as after a rollback to an older build: whoever
 +// edits a condition (the role editor hands over every field) must still get the editor.
 +import type { Expr } from '@erp/records/expr';
@@ -738,7 +738,7 @@ index 000000000..61aac8851
 +import { afterEach, expect, it } from 'vitest';
 +import { ExprEditor, FormLookupsProvider, queryToExpr, type RuleField } from '../../src';
 +import { operatorsOf } from '../../src/forms/expr-rules.ts';
-+import { lookups, type Mounted, mount, QTY, setValue } from './helpers.tsx';
++import { lookups, type Mounted, mount, QTY, setValue, TYPE } from './helpers.tsx';
 +
 +const NEWER = '0190a2c4-0000-7000-8000-000000000033';
 +const type = 'constructor' as FieldTypeKey;
@@ -746,6 +746,13 @@ index 000000000..61aac8851
 +  { id: QTY, type: 'number' },
 +  { id: NEWER, type },
 +];
++
++const withNewer = {
++  ...lookups,
++  recordTypes: lookups.recordTypes.map((r) =>
++    r.id === TYPE ? { ...r, fields: [...r.fields, { id: NEWER, type, name: { en: 'Newer' } }] } : r,
++  ),
++};
 +
 +let view: Mounted | undefined;
 +afterEach(() => {
@@ -770,8 +777,8 @@ index 000000000..61aac8851
 +    root: { op: 'gt', left: { field: QTY }, right: { value: 2 } },
 +  };
 +  await view.render(
-+    <FormLookupsProvider lookups={lookups}>
-+      <ExprEditor value={value} onChange={() => {}} fields={fields} />
++    <FormLookupsProvider lookups={withNewer}>
++      <ExprEditor typeId={TYPE} value={value} onChange={() => {}} />
 +    </FormLookupsProvider>,
 +  );
 +  const field = [...view.host.querySelectorAll('select')].find((s) =>
@@ -1011,7 +1018,7 @@ index 348038b15..d2583c58c 100644
    });
 diff --git a/packages/builder/test/harden/probes.test.tsx b/packages/builder/test/harden/probes.test.tsx
 new file mode 100644
-index 000000000..03b758da8
+index 000000000..de8ba2a10
 --- /dev/null
 +++ b/packages/builder/test/harden/probes.test.tsx
 @@ -0,0 +1,293 @@
@@ -1166,7 +1173,7 @@ index 000000000..03b758da8
 +async function openRule(host: HTMLElement) {
 +  await press(button(host, 'Data'));
 +  await press(host.querySelector<HTMLElement>('[data-type-key="company"]'));
-+  await press(button(host, /^Edit rule 1/) ?? button(host, 'Edit'));
++  await press(button(host, 'Change rule 1'));
 +  return (await until(
 +    '[data-slot="rule-form"] textarea[aria-autocomplete]',
 +  )) as HTMLTextAreaElement;
@@ -1184,7 +1191,7 @@ index 000000000..03b758da8
 +    expect(area.value).toContain(HTML);
 +    // A formula reads from left to right whatever stands in it.
 +    expect(area.getAttribute('dir')).toBe('ltr');
-+    await fill(area, 'x_');
++    await fill(area, 'x');
 +    await settle(40);
 +    const options = [...host.querySelectorAll('[role="option"]')].map((o) => o.textContent);
 +    expect(options.some((o) => o?.includes(HTML))).toBe(true);
@@ -1380,10 +1387,10 @@ index 000000000..371ae3ee4
 +});
 diff --git a/packages/builder/test/store/typed-during-refusal.test.tsx b/packages/builder/test/store/typed-during-refusal.test.tsx
 new file mode 100644
-index 000000000..c7eeb658e
+index 000000000..e2fc6d6cd
 --- /dev/null
 +++ b/packages/builder/test/store/typed-during-refusal.test.tsx
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,118 @@
 +// An edit typed while the draft is loaded after a refusal. Somebody else changed the same page: the
 +// edit stands on the page before that, and sent under the new revision it would undo their change
 +// without a word. An edit of a page nobody else touched is kept and sent.
@@ -1402,6 +1409,8 @@ index 000000000..c7eeb658e
 +  vars: [],
 +  root: { id: block, type: 'text', v: 1, settings: { text: { en: 'Hello' } } },
 +});
++const FIRST = page('Hello', '0190f200-0000-7000-8000-0000000000c1');
++const SECOND = page('Other', '0190f200-0000-7000-8000-0000000000c2');
 +const titled = (en: string) => (b: PageBody) => ({ ...b, title: { en } });
 +
 +function Probe({ source, out }: { source: DraftSource; out: { store?: DraftStore } }) {
@@ -1417,13 +1426,13 @@ index 000000000..c7eeb658e
 +
 +/** A store whose next load waits for `answer`, with the title of the page already changed elsewhere. */
 +async function opened() {
-+  const source = memorySource(page('Hello', '0190f200-0000-7000-8000-0000000000c1'), [
++  const source = memorySource(FIRST, [
 +    {
 +      id: OTHER_ID,
 +      kind: 'page',
 +      key: 'other',
 +      rev: 1,
-+      body: page('Other', '0190f200-0000-7000-8000-0000000000c2'),
++      body: SECOND,
 +    },
 +  ]);
 +  const out: { store?: DraftStore } = {};
@@ -1431,7 +1440,7 @@ index 000000000..c7eeb658e
 +  await view.render(<Probe source={source} out={out} />);
 +  const store = () => out.store as DraftStore;
 +  const mine = store().state as DraftState;
-+  await source.apply(mine, [{ op: 'update', id: PAGE_ID, body: { title: { en: 'Theirs' } } }]);
++  await source.apply(mine, [{ op: 'update', id: PAGE_ID, body: titled('Theirs')(FIRST) }]);
 +  const { load } = source;
 +  let answer = () => {};
 +  const asked = new Promise<void>((loading) => {
@@ -1471,7 +1480,7 @@ index 000000000..c7eeb658e
 +    const { source, store, asked, answer } = await opened();
 +    await act(async () => {
 +      const applied = store().applyOps([
-+        { op: 'update', id: OTHER_ID, body: { title: { en: 'Renamed' } } },
++        { op: 'update', id: OTHER_ID, body: titled('Renamed')(SECOND) },
 +      ]);
 +      await asked;
 +      store().editPage(PAGE_ID, titled('Mine, later'), { delayMs: 60_000 });
@@ -1487,7 +1496,7 @@ index 000000000..c7eeb658e
 +    const { source, store, asked, answer } = await opened();
 +    await act(async () => {
 +      const applied = store().applyOps([
-+        { op: 'update', id: PAGE_ID, body: { title: { en: 'Refused' } } },
++        { op: 'update', id: PAGE_ID, body: titled('Refused')(FIRST) },
 +      ]);
 +      await asked;
 +      store().editPage(OTHER_ID, titled('Kept'), { delayMs: 60_000 });

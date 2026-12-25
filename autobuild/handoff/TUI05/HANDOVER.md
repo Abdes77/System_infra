@@ -5,11 +5,9 @@
 Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/final-build-tui05` only. Read CLAUDE.md, autobuild/CHAIN.md ("A track session, step by step"), CHAIN_D.md, then this file; notes and all findings: `NOTES.md` beside it. Plan: autobuild/plan.json (37 steps, order as there), SPEC: autobuild/SPEC.md, briefs: autobuild/steps/TUI05S*.md.
 
 ## Where it stands (11:00 UTC, 25 December, chain F)
-- Closed: 28 of 37, up to S25 and S13. `ab.mjs` is paused ("merge of main"): the merge of main 0f415bde3 was tried (three append-only documents conflict: keep both sides), tests green, a Fable review of it and of S23, S11b, S11c runs in wt-base.
-- Main 0f415bde3 is merged and Fable-reviewed. S16, S17, S18 are joined to one step S16. Built and reviewed, not gated: S31 (wt-R31), S16 with S17 (wt-R17). S18 being built on it (wt-S18). S27a (F4, F5): in review (wt-base).\n- 28 of 35 closed.
-- Next: main merged, S31 and S16 closed on one full verify; S17 with S18; S19; S26; S27; S29; S28.
-
-- 12:35: V13 = shared full verify of S31 and S16 (wt-V13) runs; S19, S26, S27 (wt-H27, holds S27a) being built.
+- 14:10 UTC: 30 of 35 closed (S31 and S16 too, full verify exit 0 with 117,522 tests). `ab.mjs` is paused between two steps.
+- Being built or reviewed, not gated: S19 (wt-S19), S26 (built, in review: wt-R26, browser time), S27 (wt-H27; its first commit S27a = repairs F4 and F5 with review).
+- Next: S19, S26, S27 on one shared full verify if they change no common file; then S29, S28, closing.
 
 ## Where the unfinished work lies: autobuild/ahead/
 See its README. The scripts of chain D's session are in the tools.tar.gz of commit 85ebd97cd.

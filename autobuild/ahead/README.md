@@ -1,1 +1,1 @@
-Work built ahead by chain F's session, not gated. <worktree>.patch: local commits from the tree of TUI05S13's review on ('git am -3'); <worktree>.open.patch: uncommitted on top ('git apply -3'). State: autobuild/handoff/TUI05/HANDOVER.md. Goes before the track closes.
+Work built ahead by chain F's session, not gated. <worktree>.patch: local commits of that step only ('git am -3'); <worktree>.open.patch: uncommitted on top ('git apply -3'). State: autobuild/handoff/TUI05/HANDOVER.md. Goes before the track closes.
