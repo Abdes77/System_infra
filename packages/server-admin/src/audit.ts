@@ -19,6 +19,10 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.me',
   'staff.settingPresets.list',
   'staff.playbooks.list',
+  'staff.intakeProfiles.offers',
+  'staff.intakeProfiles.offer',
+  'staff.intakeProfiles.list',
+  'staff.intakeProfiles.get',
   'staffRoles.list',
   'staffUsers.list',
   'tenants.list',
@@ -172,6 +176,8 @@ export const REDACTED = '[redacted]';
  */
 export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.settingPresets.set': ['value'],
+  // Headers of a workspace's file: a withdrawn one must not stand here for ever (design part 40, L7).
+  'staff.intakeProfiles.publish': ['confirmHeaders'],
   // What a person asks the model is never kept (design part 13, T13E).
   'templates.aiPropose': ['description'],
   // The content of a version is kept with the test alone, and so are the words of a tenant's test:
