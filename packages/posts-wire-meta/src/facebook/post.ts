@@ -1,6 +1,6 @@
 // A post of words, with a link, or with pictures on a Page: `fb.photo` and `fb.post` of
 // docs/research/posting-meta.md. Each picture is uploaded unseen; the one call that makes anything public is
-// `publishPost`. A look comes from the network's list of posts (track step TPO10S08).
+// `publishPost`. The look is in `look.ts`.
 //
 // What stands in `Prepared.values`:
 //   files      the `mediaId`s of the plan's pictures, in order, as JSON
@@ -76,6 +76,8 @@ function photosOf(t: SendPlan, done: Prepared): string[] {
 
 /** The next picture to upload, unseen; null: all are there, and for a post without pictures. */
 export function preparePost(t: SendPlan, done: Prepared): WireRequest | null {
+  // First: `readPreparePost` could keep no answer with a time that it cannot read.
+  msOf(t.now);
   const page = pageOfPlan(t);
   checkPictures(t);
   const picture = t.media[photosOf(t, done).length];

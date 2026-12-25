@@ -1,0 +1,34 @@
+{
+  "page": "https://developers.facebook.com/documentation/video-api/guides/reels-publishing.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows a post_id in this answer; it is never asked for, only read when it stands there.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "status": {
+        "video_status": "ready",
+        "uploading_phase": {
+          "status": "completed"
+        },
+        "processing_phase": {
+          "status": "completed"
+        },
+        "publishing_phase": {
+          "status": "completed",
+          "publish_status": "published",
+          "publish_time": 1798102800
+        }
+      },
+      "id": "8001",
+      "post_id": "9001"
+    }
+  },
+  "value": {
+    "state": "published",
+    "externalId": "8001",
+    "url": null,
+    "otherIds": ["9001"]
+  }
+}

@@ -1,7 +1,7 @@
 // A Reel on a Page in four requests: `fb.reel.start`, `.upload`, `.status` and `.finish` of
 // docs/research/posting-meta.md. Meta fetches the file itself from our signed address. Nothing is public
 // before the finish, which is sent as `PUBLISHED` only: no page shows a `DRAFT` finished a second time.
-// The video id is what a look asks about afterwards (track step TPO10S08, with `reelState`).
+// The video id is what a look asks about afterwards (`look.ts`, with `reelState`).
 //
 // What stands in `Prepared.values`:
 //   files  the `mediaId` of the file, as JSON
@@ -21,10 +21,10 @@ import type {
 } from '@erp/posts';
 import { rulesOf } from '@erp/posts';
 import { UPLOAD_HOST } from '../constants.ts';
-import { failed, notFoundAs, readAnswer } from '../errors.ts';
+import { failed, notFoundAs, questionAs, readAnswer } from '../errors.ts';
 import { at, idOf, objectIdOf } from '../read.ts';
 import { get, post } from '../request.ts';
-import { ageOf } from '../time.ts';
+import { ageOf, msOf } from '../time.ts';
 import { checkFiles, namesOfFiles, pageOfPlan } from './post.ts';
 
 const TOKEN = 'OAuth {{secret:oauthAccessToken}}';
@@ -96,8 +96,20 @@ function stepOf(t: SendPlan, done: Prepared): Step {
   return sent === undefined ? { ask: 'upload' } : null;
 }
 
+/** `fb.reel.status`, asked before the finish and by a look. */
+export const askStatus = (page: string, video: string): WireRequest =>
+  get(`/${video}`, { fields: 'status' }, page);
+
+/** Whether an answer speaks of the video asked about; the state of another one says nothing of ours. */
+export function isAbout(json: unknown, video: string): boolean {
+  const id = at(json, 'id');
+  return id === undefined || idOf(id) === video;
+}
+
 /** The next step before the finish; null: the video is ready. */
 export function prepareReel(t: SendPlan, done: Prepared): WireRequest | null {
+  // First: with a time that `readPrepareReel` cannot read, each call would begin another video.
+  msOf(t.now);
   const page = pageOfPlan(t);
   const video = videoOf(t);
   const step = stepOf(t, done);
@@ -107,7 +119,7 @@ export function prepareReel(t: SendPlan, done: Prepared): WireRequest | null {
     case 'upload':
       return upload(done.addresses.reel, video.url);
     case 'state':
-      return get(`/${step.id}`, { fields: 'status' }, page);
+      return askStatus(page, step.id);
     default:
       return null;
   }
@@ -254,9 +266,7 @@ function readStatus(
     publishing: unknown;
   }
   const read = readAnswer<Found>(r, (json) => {
-    const id = at(json, 'id');
-    // The state of another video says nothing of ours.
-    if (id !== undefined && idOf(id) !== asked) return null;
+    if (!isAbout(json, asked)) return null;
     const found = reelState(json);
     return found === null
       ? null
@@ -266,7 +276,7 @@ function readStatus(
           publishing: at(json, 'status', 'publishing_phase', 'status'),
         };
   });
-  if (!read.ok) return notFoundAs('unclear', read);
+  if (!read.ok) return questionAs(t.sentAt, read);
   const { found, uploading, publishing } = read.value;
   switch (found.state) {
     case 'public':
@@ -325,6 +335,15 @@ export function readPrepareReel(
   }
 }
 
+/**
+ * `post_id` as `otherIds`, for the finish and for a look. Without the video's own id and the Page's:
+ * comments of the whole Page would else count as those of this Reel.
+ */
+export function otherIdsIn(json: unknown, video: string, page: string): { otherIds?: string[] } {
+  const id = objectIdOf(at(json, 'post_id'));
+  return id === null || id === video || id === page ? {} : { otherIds: [id] };
+}
+
 export function publishReel(t: SendPlan, done: Prepared): WireRequest {
   const page = pageOfPlan(t);
   const video = videoOf(t);
@@ -353,10 +372,7 @@ export function readPublishReel(
   const read = readAnswer<PublishAnswer>(r, (json) => {
     const id = idOf(done.draftId);
     if (id === null || at(json, 'success') !== true) return null;
-    const postId = objectIdOf(at(json, 'post_id'));
-    // Comments of the whole Page would else count as those of this Reel.
-    const isOther = postId !== null && postId !== id && postId !== pageOfPlan(t);
-    return { state: 'accepted', externalId: id, ...(isOther ? { otherIds: [postId] } : {}) };
+    return { state: 'accepted', externalId: id, ...otherIdsIn(json, id, pageOfPlan(t)) };
   });
   return notFoundAs('unclear', read);
 }

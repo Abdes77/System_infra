@@ -1,0 +1,19 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows an answer that names another post.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "success": true,
+      "deleted_id": "17920238422000009"
+    }
+  },
+  "error": {
+    "class": "unclear",
+    "code": "unknown",
+    "retryAfterMs": null
+  }
+}

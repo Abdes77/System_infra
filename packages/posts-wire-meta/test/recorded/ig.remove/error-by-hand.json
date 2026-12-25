@@ -1,0 +1,23 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The body is put together from the error page's form; the code is that of the page's failed delete.",
+  "answer": {
+    "status": 400,
+    "headers": {},
+    "body": {
+      "error": {
+        "message": "Text",
+        "type": "OAuthException",
+        "code": -1,
+        "error_subcode": 2207073
+      }
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "by_hand",
+    "retryAfterMs": null
+  }
+}

@@ -4,7 +4,7 @@
 import type { WireErrorClass, WireRequest, WireResponse } from '@erp/posts';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { errorOf, failed, readAnswer } from '../src/errors.ts';
+import { errorOf, failed, questionAs, readAnswer } from '../src/errors.ts';
 import { del, get, post } from '../src/request.ts';
 
 const encoder = new TextEncoder();
@@ -337,6 +337,41 @@ describe('readAnswer and failed', () => {
   it('is unclear where the reader finds nothing or throws', () => {
     expect(readAnswer(answer(200, {}), id)).toStrictEqual(failed('unclear', 'unknown'));
     expect(readAnswer(answer(200, 'null'), id)).toStrictEqual(failed('unclear', 'unknown'));
+  });
+
+  it('does not believe a success that says no, whatever stands beside it', () => {
+    for (const success of [false, 'false']) {
+      expect(readAnswer(answer(200, { id: '5', success }), id)).toStrictEqual(
+        failed('unclear', 'unknown'),
+      );
+      const waiting = { ...answer(200, { id: '5', success }), headers: { 'retry-after': '7' } };
+      expect(readAnswer(waiting, id)).toStrictEqual(failed('unclear', 'unknown', 7_000));
+      // The status alone still says that something was answered.
+      expect(errorOf(answer(200, { id: '5', success }))).toBeNull();
+    }
+    for (const success of [true, 'true', null, 0, 'no']) {
+      expect(readAnswer(answer(200, { id: '5', success }), id).ok).toBe(true);
+    }
+  });
+
+  it('a question that is refused is unclear once a sending has begun', () => {
+    const SENT_AT = '2027-01-04T08:00:00.000Z';
+    const refused = failed('refused', 'no_right', 5);
+    const missing = failed('not_found', 'gone', 5);
+    const unclear = failed('unclear', 'unknown', 5);
+    expect(questionAs(null, refused)).toStrictEqual(refused);
+    expect(questionAs(SENT_AT, refused)).toStrictEqual(unclear);
+    for (const sentAt of [null, SENT_AT]) {
+      expect(questionAs(sentAt, missing)).toStrictEqual(unclear);
+      for (const same of [
+        failed('later', 'rate', 5),
+        failed('sign_in', 'signed_out'),
+        unclear,
+        { ok: true, value: 1 } as const,
+      ]) {
+        expect(questionAs(sentAt, same)).toStrictEqual(same);
+      }
+    }
   });
 
   it('failed writes the error', () => {

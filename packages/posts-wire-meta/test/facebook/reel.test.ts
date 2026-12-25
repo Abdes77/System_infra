@@ -974,6 +974,78 @@ describe('what no caller may give', () => {
   });
 });
 
+describe('a question that is refused', () => {
+  const REFUSED: [string, number, number | undefined, string][] = [
+    ['100 without a subcode', 100, undefined, 'invalid'],
+    ['10', 10, undefined, 'no_right'],
+    ['200', 200, undefined, 'no_right'],
+    ['190/492', 190, 492, 'role_missing'],
+  ];
+  const NAMED = { 'retry-after': '120' };
+
+  // An earlier finish may be public: `refused` would end the target, and a new version double the Reel.
+  it.each(REFUSED)('%s refuses the Reel only before a sending', (_name, x, y, code) => {
+    for (const [when, done] of ASKED) {
+      const read = (sentAt: string | null, headers = {}) =>
+        readPrepareReel(errorAnswer(x, y, headers), plan({ sentAt }), done);
+      expect(read(null), when).toStrictEqual(failed('refused', code));
+      expect(read(null, NAMED), when).toStrictEqual(failed('refused', code, 120_000));
+      expect(read(ago(300)), when).toStrictEqual(UNCLEAR);
+      expect(read(ago(300), NAMED), when).toStrictEqual(failed('unclear', 'unknown', 120_000));
+    }
+  });
+
+  it('later, sign_in and a state that failed stay, whenever it began', () => {
+    const broken = json(200, status('error', 'complete', 'error', 'not_started'));
+    for (const sentAt of [null, ago(300)]) {
+      const read = (answer: WireResponse) => readPrepareReel(answer, plan({ sentAt }), SENT);
+      expect(read(errorAnswer(4))).toStrictEqual(failed('later', 'rate'));
+      expect(read(errorAnswer(190))).toStrictEqual(failed('sign_in', 'signed_out'));
+      expect(read(broken)).toStrictEqual(MEDIA);
+    }
+  });
+
+  it.each([100, 200])('%i once after a lost finish that did act: one Reel', (code) => {
+    // It went through, and its answer was lost. The caller goes on from what it has kept.
+    let done = READY;
+    const finishes = [publishReel(plan(), done)];
+    const said: unknown[] = [];
+    const published = status('ready', 'complete', 'complete', 'complete', 'published');
+    for (const [i, answer] of [errorAnswer(code), json(200, published)].entries()) {
+      const t = plan({ sentAt: NOW, now: later(120 + i * 60) });
+      const r = prepareReel(t, done);
+      if (r === null) finishes.push(publishReel(t, done));
+      else expect(r).toStrictEqual(ASK);
+      const read = readPrepareReel(answer, t, done);
+      said.push(read);
+      if (read.ok && read.value.kind === 'prepared') done = read.value;
+      // As the caller does with both: what was made is given up, and a new one follows.
+      else if (!read.ok && ['refused', 'not_found'].includes(read.error.class)) {
+        done = NOTHING_PREPARED;
+      }
+    }
+    expect(said).toStrictEqual([UNCLEAR, ALREADY]);
+    expect(finishes).toStrictEqual([FINISH]);
+    expect(done).toStrictEqual(READY);
+  });
+});
+
+describe('what is not believed', () => {
+  it.each(['2027-01-04T08:00:00.123456Z', '2027-01-04T08:00:00+00:00', ''])(
+    'the time %j throws before any request',
+    (now) => {
+      for (const done of [NOTHING_PREPARED, BEGUN, SENT, READY]) {
+        expect(() => prepareReel(plan({ now }), done)).toThrow(TypeError);
+      }
+    },
+  );
+
+  it.each([false, 'false'])('success %j beside the id of a new video', (success) => {
+    const answer = json(200, { video_id: '8001', upload_url: ADDRESS, success });
+    expect(readPrepareReel(answer, plan(), NOTHING_PREPARED)).toStrictEqual(UNCLEAR);
+  });
+});
+
 describe('the bytes', () => {
   const text = 'a "b"\n \u{1F600} שלום {{secret:oauthAccessToken}} {"access_token":"x"}';
   const deep = <T>(x: T): T => {

@@ -427,3 +427,24 @@ describe('the bytes', () => {
     expect(accountOfFacebook(publishPost(t, done))).toBe(PAGE);
   });
 });
+
+describe('a time that cannot be read', () => {
+  it.each(['2027-01-04T08:00:00.123456Z', '2027-01-04T08:00:00+00:00', ''])(
+    '%j throws before any request, with pictures and with words alone',
+    (now) => {
+      for (const t of [plan({ media: pictures(1) }), plan({ media: pictures(3) }), plan()]) {
+        expect(() => preparePost({ ...t, now }, NOTHING_PREPARED)).toThrow(TypeError);
+      }
+    },
+  );
+});
+
+describe('success false beside an id', () => {
+  it.each([false, 'false'])('%j is unclear, at a picture and at the post', (success) => {
+    const t = plan({ media: pictures(1) });
+    const picture = json(200, { id: '7001', success });
+    expect(readPreparePost(picture, t, NOTHING_PREPARED)).toStrictEqual(UNCLEAR);
+    expect(readPublishPost(json(200, { id: '3001_9001', success }), plan())).toStrictEqual(UNCLEAR);
+    expect(readPublishPost(json(200, { id: '3001_9001', success: true }), plan()).ok).toBe(true);
+  });
+});

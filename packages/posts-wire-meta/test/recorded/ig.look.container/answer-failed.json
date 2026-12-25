@@ -1,0 +1,19 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-container.md",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "No page shows an answer with ERROR: put together from \"If status_code is ERROR, this value will be an error subcode.\"",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "status_code": "ERROR",
+      "status": "2207051",
+      "id": "17889455560000002"
+    }
+  },
+  "value": {
+    "state": "refused",
+    "code": "blocked"
+  }
+}

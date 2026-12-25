@@ -1,11 +1,4 @@
 [
-  "fb.look.feed",
-  "fb.look.reel",
-  "ig.look.container",
-  "ig.look.media",
-  "fb.edit",
-  "fb.remove",
-  "ig.remove",
   "fb.notice",
   "ig.notice",
   "fb.comments.list",

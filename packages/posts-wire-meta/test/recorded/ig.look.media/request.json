@@ -1,0 +1,15 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page of this list shows neither fields nor limit, and its sample has ids only: the media's own fields are put in.",
+  "request": {
+    "method": "GET",
+    "path": "/17841400000000001/media",
+    "query": {
+      "fields": "id,caption,permalink,timestamp",
+      "limit": 50
+    },
+    "headers": {}
+  }
+}

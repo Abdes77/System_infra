@@ -214,12 +214,32 @@ export function notFoundAs<T>(kind: 'refused' | 'unclear', read: WireAnswer<T>):
   return failed(kind, kind === 'refused' ? code : 'unknown', retryAfterMs);
 }
 
-/** An answer with a reader: `errorOf` first, then `read`; its null, or what it throws, is `unclear`. */
+/**
+ * An error in answer to a question before the publishing (a state, the day's limit). It refuses the question
+ * and not the post: once a sending has begun (`sentAt`), an earlier one may be public, and a target that ends
+ * as `refused` would be sent anew beside it. Before that nothing can stand there, and it stays `refused`.
+ * `not_found` can be a missing right, so it never drops what was made.
+ */
+export function questionAs<T>(sentAt: string | null, read: WireAnswer<T>): WireAnswer<T> {
+  const known = notFoundAs('unclear', read);
+  if (known.ok || known.error.class !== 'refused' || sentAt === null) return known;
+  return failed('unclear', 'unknown', known.error.retryAfterMs);
+}
+
+/**
+ * An answer with a reader: `errorOf` first, then `read`; its null, or what it throws, is `unclear`. So is a
+ * `success` that says no, whatever id stands beside it.
+ */
 export function readAnswer<T>(r: WireResponse, read: (json: unknown) => T | null): WireAnswer<T> {
   const found = errorOf(r);
   if (found !== null) return { ok: false, error: found };
   try {
-    const value = read(readJson(r.body));
+    const json = readJson(r.body);
+    const success = at(json, 'success');
+    if (success === false || success === 'false') {
+      return failed('unclear', 'unknown', waitOf(r, null));
+    }
+    const value = read(json);
     return value === null ? failed('unclear', 'unknown') : { ok: true, value };
   } catch {
     return failed('unclear', 'unknown');

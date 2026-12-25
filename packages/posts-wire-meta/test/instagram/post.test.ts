@@ -13,7 +13,13 @@ import { describe, expect, it } from 'vitest';
 import { json, mediaOf, planOf, walk } from '../../../posts/test/walk/run.ts';
 import { accountOfInstagram } from '../../src/account-of.ts';
 import { errorOf, failed } from '../../src/errors.ts';
-import { prepare, publish, readPrepare, readPublish } from '../../src/instagram/post.ts';
+import {
+  codeOfError,
+  prepare,
+  publish,
+  readPrepare,
+  readPublish,
+} from '../../src/instagram/post.ts';
 import { get } from '../../src/request.ts';
 
 const G = 'https://graph.facebook.com/v27.0';
@@ -780,5 +786,145 @@ describe('the bytes', () => {
     expect(JSON.stringify(publish(t, done))).toBe(JSON.stringify(publish(t, done)));
     expect(accountOfInstagram(publish(t, done))).toBe(IG);
     expect(readPublish(idAnswer(POST), t, done).ok).toBe(true);
+  });
+});
+
+describe('a question that is refused', () => {
+  const NAMED = { 'retry-after': '120' };
+  const QUESTIONS: [string, Prepared, WireRequest][] = [
+    ['the state', made(ONE), STATE as WireRequest],
+    ['the limit', made(ONE, { ready: NOW }), LIMIT as WireRequest],
+  ];
+  const REFUSED: [string, number, number | undefined, string][] = [
+    ['100 without a subcode', 100, undefined, 'invalid'],
+    ['10', 10, undefined, 'no_right'],
+    ['200', 200, undefined, 'no_right'],
+    ['190/492', 190, 492, 'role_missing'],
+  ];
+
+  describe.each(QUESTIONS)('%s', (_question, done, asked) => {
+    // An earlier sending may be public: `refused` would end the target, and a new version double the post.
+    it.each(REFUSED)('%s refuses the post only before a sending', (_name, x, y, code) => {
+      const answer = errorAnswer(x, y);
+      const waiting = { ...answer, headers: NAMED };
+      expect(prepare(ONE, done)).toStrictEqual(asked);
+      expect(readPrepare(answer, ONE, done)).toStrictEqual(failed('refused', code));
+      expect(readPrepare(waiting, ONE, done)).toStrictEqual(failed('refused', code, 120_000));
+      const sending = { ...ONE, sentAt: ago(300) };
+      expect(readPrepare(answer, sending, done)).toStrictEqual(UNCLEAR);
+      expect(readPrepare(waiting, sending, done)).toStrictEqual(
+        failed('unclear', 'unknown', 120_000),
+      );
+    });
+
+    it('later and sign_in stay, whenever it began', () => {
+      for (const sentAt of [null, ago(300)]) {
+        const t = { ...ONE, sentAt };
+        expect(readPrepare(errorAnswer(4), t, done)).toStrictEqual(failed('later', 'rate'));
+        expect(readPrepare(errorAnswer(190), t, done)).toStrictEqual(
+          failed('sign_in', 'signed_out'),
+        );
+      }
+    });
+  });
+
+  it.each([100, 200])('%i once after a lost publishing that did act: one post', (code) => {
+    // It went through, and its answer was lost. The caller goes on from what it has kept.
+    let done = ready(ONE);
+    const posts = [publish(ONE, done)];
+    const said: unknown[] = [];
+    for (const [i, answer] of [errorAnswer(code), stateAnswer('PUBLISHED')].entries()) {
+      const t = { ...ONE, sentAt: NOW, now: later(120 + i * 60) };
+      const r = prepare(t, done);
+      if (r === null) posts.push(publish(t, done));
+      else expect(r).toStrictEqual(STATE);
+      const read = readPrepare(answer, t, done);
+      said.push(read);
+      if (read.ok && read.value.kind === 'prepared') done = read.value;
+      // As the caller does with both: what was made is given up, and a new one follows.
+      else if (!read.ok && ['refused', 'not_found'].includes(read.error.class)) {
+        done = NOTHING_PREPARED;
+      }
+    }
+    expect(said).toStrictEqual([UNCLEAR, failed('unclear', 'already_public')]);
+    expect(posts).toStrictEqual([PUBLISH]);
+    expect(done).toStrictEqual(ready(ONE));
+  });
+});
+
+describe('why a container failed', () => {
+  const ERROR = (status: unknown) => stateAnswer('ERROR', { id: DRAFT, status });
+
+  it.each<[unknown, string]>([
+    ['2207050', 'account_restricted'],
+    ['2207051', 'blocked'],
+    ['2207010', 'text'],
+    ['2207040', 'text'],
+    [2207040, 'text'],
+    ['2207026', 'media'],
+    ['2207999', 'media'],
+    ['2207051 ', 'media'],
+    [undefined, 'media'],
+  ])('%j is refused, %s, whenever the sending began', (status, code) => {
+    expect(codeOfError(status)).toBe(code);
+    for (const sentAt of [null, ago(300)]) {
+      const read = readPrepare(ERROR(status), { ...ONE, sentAt }, made(ONE));
+      expect(read).toStrictEqual(failed('refused', code));
+    }
+  });
+
+  it('2207042 is made anew once, and the new one is held back by the limit', () => {
+    const anew: Prepared = { ...NOTHING_PREPARED, values: { again: '1' } };
+    expect(readPrepare(ERROR('2207042'), ONE, made(ONE))).toStrictEqual({ ok: true, value: anew });
+    const { done, calls } = go(ONE, anew, 2);
+    expect(calls.map((r) => r.method)).toStrictEqual(['POST', 'GET']);
+    expect(prepare(ONE, done)).toStrictEqual(LIMIT);
+    expect(readPrepare(limitAnswer(50), ONE, done)).toStrictEqual(QUOTA);
+    // A second time, and once a sending has begun, it is the end.
+    const second = made(ONE, { again: '1' });
+    expect(readPrepare(ERROR('2207042'), ONE, second)).toStrictEqual(failed('refused', 'quota'));
+    const sending = { ...ONE, sentAt: ago(300) };
+    expect(readPrepare(ERROR('2207042'), sending, made(ONE))).toStrictEqual(
+      failed('refused', 'quota'),
+    );
+  });
+});
+
+describe('a time that cannot be read', () => {
+  it.each(['2027-01-04T08:00:00.123456Z', '2027-01-04T08:00:00+00:00', '2027-01-04', ''])(
+    '%j throws before any request',
+    (now) => {
+      for (const t of [ONE, ROW, REEL]) {
+        for (const done of [NOTHING_PREPARED, made(t), ready(t)]) {
+          expect(() => prepare({ ...t, now }, done)).toThrow(TypeError);
+        }
+      }
+    },
+  );
+});
+
+describe('an id or an answer that is not believed', () => {
+  const PAGE = '3001';
+  const joined = (t: SendPlan): SendPlan => ({
+    ...t,
+    account: { ...t.account, parentExternalId: PAGE },
+  });
+  const whole = go(ROW, NOTHING_PREPARED, 3).done;
+  /** What takes an id: a picture's container, a child, a row's container, the post. */
+  const READERS: [string, (r: WireResponse) => unknown][] = [
+    ['a container', (r) => readPrepare(r, joined(ONE), NOTHING_PREPARED)],
+    ['a child', (r) => readPrepare(r, joined(ROW), NOTHING_PREPARED)],
+    ['the container of a row', (r) => readPrepare(r, joined(ROW), whole)],
+    ['a Reel', (r) => readPrepare(r, joined(REEL), NOTHING_PREPARED)],
+    ['a post', (r) => readPublish(r, joined(ONE), ready(ONE))],
+  ];
+
+  it.each(READERS)('%s with the id of the Page, or beside success false', (_name, read) => {
+    expect(read(idAnswer('5009'))).toMatchObject({ ok: true });
+    expect(read(json(200, { id: '5009', success: true }))).toMatchObject({ ok: true });
+    for (const id of [PAGE, Number(PAGE)]) expect(read(idAnswer(id))).toStrictEqual(UNCLEAR);
+    for (const success of [false, 'false']) {
+      expect(read(json(200, { id: '5009', success }))).toStrictEqual(UNCLEAR);
+    }
   });
 });

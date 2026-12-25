@@ -1,0 +1,14 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page says that only success is always there; its sample has deleted_id too.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "success": true
+    }
+  },
+  "value": null
+}

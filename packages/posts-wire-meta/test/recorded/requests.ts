@@ -7,6 +7,7 @@ import {
   type SendMedia,
   type SendPlan,
   type WireAnswer,
+  type WireError,
   type WireRequest,
   type WireResponse,
 } from '@erp/posts';
@@ -18,6 +19,9 @@ import {
   readFacts,
   readGranted,
 } from '../../src/accounts.ts';
+import { errorOf } from '../../src/errors.ts';
+import { edit, remove } from '../../src/facebook/change.ts';
+import { lookPost, lookReel, readLookPost, readLookReel } from '../../src/facebook/look.ts';
 import {
   preparePost,
   publishPost,
@@ -30,6 +34,8 @@ import {
   readPrepareReel,
   readPublishReel,
 } from '../../src/facebook/reel.ts';
+import { errorOfInstagram, remove as removeMedia } from '../../src/instagram/change.ts';
+import { look, readLook } from '../../src/instagram/look.ts';
 import { prepare, publish, readPrepare, readPublish } from '../../src/instagram/post.ts';
 import type { RequestKey } from './keys.ts';
 
@@ -111,6 +117,25 @@ const MADE: Prepared = {
 };
 const FINISHED: Prepared = { ...MADE, values: { ...MADE.values, ready: IG_PICTURE.now } };
 const ROOM: Prepared = { ...FINISHED, values: { ...FINISHED.values, room: IG_PICTURE.now } };
+
+/** The two looks for a list, at the day of the page's sample. */
+const looked = (t: SendPlan): SendPlan => ({
+  ...t,
+  now: '2026-12-24T09:05:00.000Z',
+  sentAt: '2026-12-24T09:00:00.000Z',
+  linkCode: 'abc',
+  appId: '5001',
+});
+const FEED = looked(planOf([]));
+const LIST = looked(IG_PICTURE);
+
+const FACEBOOK = REEL.account;
+const EDIT = edit(FACEBOOK, '3001_9001', 'Open on Sunday.');
+const REMOVE = remove(FACEBOOK, '3001_9001');
+const REMOVE_MEDIA = removeMedia(INSTAGRAM, '17920238422000001');
+/** A request without a reader of its own. */
+const answered = (error: WireError | null): WireAnswer<null> =>
+  error === null ? { ok: true, value: null } : { ok: false, error };
 
 export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
   accounts: {
@@ -202,5 +227,47 @@ export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
     build: () => publish(IG_PICTURE, ROOM),
     read: (r) => readPublish(r, IG_PICTURE, ROOM),
     needs: ['id'],
+  },
+  'fb.look.feed': {
+    wire: 'facebook',
+    build: () => lookPost(FEED, null),
+    read: (r) => readLookPost(r, FEED, null),
+    needs: ['data', 'data.0.id'],
+  },
+  'fb.look.reel': {
+    wire: 'facebook',
+    build: () => lookReel(REEL, READY, null),
+    read: (r) => readLookReel(r, REEL, READY, null),
+    needs: ['status', 'status.publishing_phase.publish_status'],
+  },
+  'ig.look.container': {
+    wire: 'instagram',
+    build: () => look(IG_PICTURE, ROOM, null),
+    read: (r) => readLook(r, IG_PICTURE, ROOM, null),
+    needs: ['status_code'],
+  },
+  'ig.look.media': {
+    wire: 'instagram',
+    build: () => look(LIST, ROOM, 'media'),
+    read: (r) => readLook(r, LIST, ROOM, 'media'),
+    needs: ['data', 'data.0.id'],
+  },
+  'fb.edit': {
+    wire: 'facebook',
+    build: () => EDIT,
+    read: (r) => answered(errorOf(r, EDIT)),
+    needs: ['success'],
+  },
+  'fb.remove': {
+    wire: 'facebook',
+    build: () => REMOVE,
+    read: (r) => answered(errorOf(r, REMOVE)),
+    needs: ['success'],
+  },
+  'ig.remove': {
+    wire: 'instagram',
+    build: () => REMOVE_MEDIA,
+    read: (r) => answered(errorOfInstagram(r, REMOVE_MEDIA)),
+    needs: ['success'],
   },
 };

@@ -1,7 +1,7 @@
 // A picture, a row of up to ten pictures, or a Reel on Instagram: `ig.child`, `ig.container`, `ig.reel`,
 // `ig.status`, `ig.limit` and `ig.publish` of docs/research/posting-meta.md. Meta fetches the files itself
 // from our signed addresses into a container that nobody sees; the one call that makes anything public is
-// `publish`. The look comes with track step TPO10S08.
+// `publish`. The look is in `look.ts`.
 //
 // What stands in `Prepared.values`:
 //   files      the `mediaId`s the containers were made from, in order, as JSON
@@ -21,10 +21,10 @@ import type {
 } from '@erp/posts';
 import { rulesOf } from '@erp/posts';
 import { facts, readFacts } from '../accounts.ts';
-import { failed, notFoundAs, readAnswer } from '../errors.ts';
+import { failed, notFoundAs, questionAs, readAnswer } from '../errors.ts';
 import { at, idOf, wholeOf } from '../read.ts';
 import { get, post } from '../request.ts';
-import { instantOf, msOf } from '../time.ts';
+import { ageOf, instantOf, msOf } from '../time.ts';
 
 const MINUTE = 60_000;
 /** "Containers expire after 24 hours". */
@@ -35,10 +35,31 @@ const READY_MS = MINUTE;
 const ROOM_MS = 10 * MINUTE;
 /** "once per minute, for no more than 5 minutes" */
 const WAIT: WireWait = Object.freeze({ kind: 'wait', ms: MINUTE, most: 5 });
-/** The subcodes beside `ERROR` for which Meta says to try again. */
-const MAY_PASS: ReadonlySet<number | null> = new Set([2207001, 2207003, 2207032, 2207053]);
+/**
+ * The subcodes beside `ERROR` after which everything is made anew once: those for which Meta says to try
+ * again, and 2207042. A container that failed by the day's limit never becomes public, and the new one is
+ * held back by the limit itself, which is asked before the publishing.
+ */
+const MAY_PASS: ReadonlySet<number | null> = new Set([2207001, 2207003, 2207032, 2207042, 2207053]);
 
-function accountIdOf(t: SendPlan): string {
+/** Why a container failed: the `status` beside `ERROR`, by the subcodes of the error page. */
+export function codeOfError(status: unknown): string {
+  switch (wholeOf(status)) {
+    case 2207050:
+      return 'account_restricted';
+    case 2207051:
+      return 'blocked';
+    case 2207010:
+    case 2207040:
+      return 'text';
+    case 2207042:
+      return 'quota';
+    default:
+      return 'media';
+  }
+}
+
+export function accountIdOf(t: SendPlan): string {
   const id = idOf(t.account.externalId);
   if (id === null) throw new TypeError('the account must be 1 to 20 digits');
   return id;
@@ -97,12 +118,6 @@ function childrenOf(t: SendPlan, done: Prepared): string[] {
   return ids;
 }
 
-/** The milliseconds from a kept instant to `now`; infinite when none is kept or it lies ahead. */
-function ageOf(kept: string | undefined, now: string): number {
-  const age = kept === undefined ? -1 : msOf(now) - msOf(kept);
-  return age < 0 ? Number.POSITIVE_INFINITY : age;
-}
-
 /** What `prepare` asks for next. */
 type Step =
   | { ask: 'child'; picture: SendMedia; children: readonly string[] }
@@ -146,8 +161,24 @@ function containerBody(
   return { image_url: first.url, ...caption, ...altOf(first), ...mark };
 }
 
+/** `ig.status`, asked before the publishing and by a look. */
+export const askState = (account: string, draftId: string): WireRequest =>
+  get(`/${draftId}`, { fields: 'status_code,status' }, account);
+
+/** What an answer says of the container asked about; null: it speaks of another one. */
+export function stateIn(
+  json: unknown,
+  draftId: string,
+): { state: unknown; status: unknown } | null {
+  const id = at(json, 'id');
+  if (id !== undefined && idOf(id) !== draftId) return null;
+  return { state: at(json, 'status_code'), status: at(json, 'status') };
+}
+
 /** The next container, question for its state or for the day's limit; null: ready to publish. */
 export function prepare(t: SendPlan, done: Prepared): WireRequest | null {
+  // First: with a time that `readPrepare` cannot read, each call would make another container.
+  msOf(t.now);
   const account = accountIdOf(t);
   const step = stepOf(t, done);
   switch (step?.ask) {
@@ -160,13 +191,19 @@ export function prepare(t: SendPlan, done: Prepared): WireRequest | null {
     case 'container':
       return post(`/${account}/media`, containerBody(t, step.files, step.children));
     case 'state':
-      return get(`/${step.draftId}`, { fields: 'status_code,status' }, account);
+      return askState(account, step.draftId);
     case 'limit':
       return facts(t.account);
     default:
       return null;
   }
 }
+
+/** The ids of the account and of the Page behind it, which no container and no post has. */
+export const idsOf = (t: SendPlan): (string | null)[] => [
+  accountIdOf(t),
+  t.account.parentExternalId,
+];
 
 /**
  * A container that was just made; an id that is already another thing's is no new container. The request
@@ -182,7 +219,7 @@ function readMade(
 ): WireAnswer<Prepared> {
   const read = readAnswer<Prepared>(r, (json) => {
     const id = idOf(at(json, 'id'));
-    if (id === null || id === accountIdOf(t) || children.includes(id)) return null;
+    if (id === null || [...idsOf(t), ...children].includes(id)) return null;
     const values = { ...done.values, files: namesOfFiles(t) };
     return {
       ...done,
@@ -198,28 +235,18 @@ function readMade(
 }
 
 /**
- * An error in answer to a question. `not_found` would make the caller drop the container, and it can be a
- * missing right. Only the state `EXPIRED` says that the container is gone: a second one would be made for a
- * post that stands there.
+ * The state of the container before it is made public. Only `EXPIRED` says that the container is gone, never
+ * an error: a second one would be made for a post that stands there.
  */
-const keepingDraft = (read: ReturnType<typeof failed>): ReturnType<typeof failed> =>
-  read.error.class === 'not_found' ? failed('unclear', 'unknown', read.error.retryAfterMs) : read;
-
-/** The state of the container before it is made public. */
 function readState(
   r: WireResponse,
   t: SendPlan,
   done: Prepared,
   draftId: string,
 ): WireAnswer<Prepared | WireWait> {
-  const read = readAnswer<{ state: unknown; why: number | null }>(r, (json) => {
-    const id = at(json, 'id');
-    // The state of another container says nothing of ours.
-    if (id !== undefined && idOf(id) !== draftId) return null;
-    return { state: at(json, 'status_code'), why: wholeOf(at(json, 'status')) };
-  });
-  if (!read.ok) return keepingDraft(read);
-  const { state, why } = read.value;
+  const read = readAnswer(r, (json) => stateIn(json, draftId));
+  if (!read.ok) return questionAs(t.sentAt, read);
+  const { state, status } = read.value;
   switch (state) {
     case 'FINISHED':
       return { ok: true, value: { ...done, values: { ...done.values, ready: t.now } } };
@@ -232,11 +259,11 @@ function readState(
       return failed('unclear', 'already_public');
     case 'ERROR':
       // Made anew by itself once, and never after a sending has begun.
-      if (MAY_PASS.has(why) && t.sentAt === null && done.values.again === undefined) {
+      if (MAY_PASS.has(wholeOf(status)) && t.sentAt === null && done.values.again === undefined) {
         const anew = { values: { again: '1' }, draftId: null, addresses: {}, keptUntil: null };
         return { ok: true, value: { kind: 'prepared', ...anew } };
       }
-      return failed('refused', 'media');
+      return failed('refused', codeOfError(status));
     default:
       return failed('unclear', 'unknown');
   }
@@ -245,7 +272,7 @@ function readState(
 function readLimit(r: WireResponse, t: SendPlan, done: Prepared): WireAnswer<Prepared> {
   const read = readFacts(r, t.account);
   // Asked about the account: no error here speaks of the container.
-  if (!read.ok) return keepingDraft(read);
+  if (!read.ok) return questionAs(t.sentAt, read);
   const { perDay, postedToday } = read.value;
   if (perDay === null || postedToday === null) return failed('unclear', 'unknown');
   if (postedToday >= perDay) return failed('later', 'quota');
@@ -302,12 +329,12 @@ export function readPublish(
 ): WireAnswer<PublishAnswer> {
   const read = readAnswer<PublishAnswer>(r, (json) => {
     const id = idOf(at(json, 'id'));
-    const known = [accountIdOf(t), done.draftId, ...childrenOf(t, done)];
+    const known = [...idsOf(t), done.draftId, ...childrenOf(t, done)];
     if (id === null || known.includes(id)) return null;
     return { state: 'published', externalId: id, url: null };
   });
   if (read.ok) return read;
-  if (read.error.code !== 'not_ready') return keepingDraft(read);
+  if (read.error.code !== 'not_ready') return notFoundAs('unclear', read);
   // Whatever wait a header names: after a minute `prepare` asks the state before anything is published.
   const wait = Math.max(read.error.retryAfterMs ?? 0, READY_MS);
   return failed(read.error.class, 'not_ready', wait);
