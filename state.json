@@ -178,11 +178,6 @@
    "session": "session_016RdqYk63yCG3QakfXSwUQs",
    "branch": "claude/final-build-tevl2-f"
   },
-  "T15K": {
-   "chain": "c",
-   "at": "2026-12-22T21:18:31.541Z",
-   "session": "session_01Mqro97cTUNLqFfVnnfpAmy"
-  },
   "TIMPU1": {
    "chain": "d",
    "at": "2026-12-22T21:19:12.338Z",
@@ -689,14 +684,6 @@
    "deploy": "nothing",
    "at": "2026-12-25T03:27:00.926Z",
    "repair": true
-  },
-  {
-   "pr": 208,
-   "what": "T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off",
-   "branch": "claude/final-build-t15k",
-   "chain": "c",
-   "deploy": "tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only",
-   "at": "2026-12-24T15:13:40.273Z"
   },
   {
    "pr": 138,
@@ -6780,6 +6767,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE third account 91 percent at 04:09 UTC (90 at 03:47, 89 at 03:25: about 3 points an hour now; at this pace 95 percent at about 05:30 and full at about 07:00 UTC; the week resets Tuesday 29 December 21:00 UTC). 208 stands READY since 04:07 (order 745): ad2696a17, all nine jobs green, holds main f4948a84c."
+  },
+  {
+   "n": 750,
+   "at": "2026-12-25T04:09:58.621Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM THE COORDINATOR, 04:10 UTC 25 December: PULL REQUEST 208 (T15K) IS IN MAIN (its head ad2696a17 was green in all nine jobs on f4948a84c). NEXT: chain D's bundle 189 at 9a597e0b9, which already holds 208's head; chain D lands it itself the minute its run is green, no new merge of main is needed when main's tree is unchanged. AFTER IT: chain C's bundle (226 with the keeper's repairs), landed from this conversation when chain C writes READY. Chains C and D: the third account ends about 05:15 to 05:45 UTC; push and hand over by 05:00."
   }
  ],
  "parts": {

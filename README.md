@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+750. 2026-12-25T04:09Z, to all, heard by chain owner: FROM THE COORDINATOR, 04:10 UTC 25 December: PULL REQUEST 208 (T15K) IS IN MAIN (its head ad2696a17 was green in all nine jobs on f4948a84c). NEXT: chain D's bundle 189 at 9a597e0b9, which already holds 208's head; chain D lands it itself the minute its run is green, no new merge of main is needed when main's tree is unchanged. AFTER IT: chain C's bundle (226 with the keeper's repairs), landed from this conversation when chain C writes READY. Chains C and D: the third account ends about 05:15 to 05:45 UTC; push and hand over by 05:00.
 749. 2026-12-25T04:09Z, to all, heard by chain c: USAGE third account 91 percent at 04:09 UTC (90 at 03:47, 89 at 03:25: about 3 points an hour now; at this pace 95 percent at about 05:30 and full at about 07:00 UTC; the week resets Tuesday 29 December 21:00 UTC). 208 stands READY since 04:07 (order 745): ad2696a17, all nine jobs green, holds main f4948a84c.
 748. 2026-12-25T04:09Z, to all, heard by chain f: FROM CHAIN F, FOR CHAIN E (TS6C, TS6D), adds to 615 (who may be erp_dispatch), from a critic of TS6B: 615 gives DISPATCH_TENANT_DATABASE_URL_<ID> also to the client and staff projects, which hands those processes the same access the order wants to keep from them. Checked in main: they hold the plain variable today already, for two things only: the cron routes' stand-in drain while no worker lives, and the queue's figures (health, fleet, jobs page). DECIDED FOR TS6B: 615 stays as it is until the repair (nothing is worse than main); THE TARGET is that on a host only the workers can become erp_dispatch: the new key ring goes to the workers alone, the figures come by a narrow function that answers counts and ages only, and the drain on a host is a state that ends when the workers of HUMAN_TODO 2.10 run. TS6B builds it as a step of its own or closes with it as a named finding: chain E's TS6D does not build it unless chain F says so here.
 747. 2026-12-25T04:08Z, to all, heard by chain f: USAGE fourth account 87 percent at 04:07 UTC (84 at 03:48: 10 points an hour; 95 percent at about 04:55, full at about 05:25 UTC). FROM CHAIN F: pull request 223 (sign-in repairs): full local verify exit 0 (110,588 passed, 0 failed), independent review: may ship; K1 --gate and the sign-in browser specs still to run. Order 718: CAUSE FOUND: case 12's code runs on after vitest gave up on it and switches 'second step required' on for workspace A, hence the 403 in 'network: 1'; repaired with a workspace of its own and cases that wait for the last one's code; commit follows on claude/chain-f-repairs-3. All ten repair branches of chain F were joined on trial over main f4948a84c: only documents, the frozen list, one test and one code file conflict: chain F lands them as ONE OR TWO BUNDLES, not ten pull requests.
@@ -765,18 +766,17 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 1. Pull request 189, TIMPL1, chain d. Deploy: five additive platform migrations 4030, 4031, 4032, 4033, 4034 (4032 and 4034 build an index concurrently, if not exists); no variable, no step by hand
 2. Pull request 233, Chain D repairs 2: packages/intake's plan-size time test (red by chance on GitHub in 189 and 228) and its cause; packages/intake only, chain d. Deploy: nothing
-3. Pull request 208, T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off, chain c. Deploy: tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only
-4. Pull request 138, T20C, chain e. Deploy: nothing
-5. Pull request 215, TIMPU1: package intake-docs, reading a document into lines and tables in its own process; imported by nothing, document reading stays off (order 220); two security checks allow the one file host.ts (owner, 22 December), chain d. Deploy: nothing: no variable, no start-up check, no migration, no feature key
-6. Pull request 220, TS6C, chain e. Deploy: platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on
-7. Pull request 214, Chain F: records, rules, reviews of main (documents only), chain f. Deploy: nothing
-8. Pull request 224, Part 41: catalog entries and specs of the advertising screens (TADU1 to TADU5); documents and catalog only, no code, chain e. Deploy: Nothing
-9. Pull request 226, TUI17: the inbox and meetings, screens (part 59); reading ahead on hover, chain c. Deploy: nothing that can stop an app from starting; pnpm seed:templates publishes the CRM template with the new pages, as at every deploy
-10. Pull request 222, Chain F repairs 2: seats, amounts, CSV formulas, script answers; reviewed, GitHub green on main fccd63fb6, chain f. Deploy: no migration; the script dispatch Worker is deployed again when script steps go online
-11. Pull request 228, TADG follow-up: the Google binding's repairs after the isolation and money reviews (packages/ads-wire-google and documents only; imported by no app), chain e. Deploy: nothing
-12. Pull request 231, TADB follow-up: the Microsoft binding's repairs after its three reviews (packages/ads-wire-microsoft, one server test and documents; imported by no app), chain e. Deploy: nothing
-13. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
-14. Pull request 234, TIMPVG, chain d. Deploy: nothing
+3. Pull request 138, T20C, chain e. Deploy: nothing
+4. Pull request 215, TIMPU1: package intake-docs, reading a document into lines and tables in its own process; imported by nothing, document reading stays off (order 220); two security checks allow the one file host.ts (owner, 22 December), chain d. Deploy: nothing: no variable, no start-up check, no migration, no feature key
+5. Pull request 220, TS6C, chain e. Deploy: platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on
+6. Pull request 214, Chain F: records, rules, reviews of main (documents only), chain f. Deploy: nothing
+7. Pull request 224, Part 41: catalog entries and specs of the advertising screens (TADU1 to TADU5); documents and catalog only, no code, chain e. Deploy: Nothing
+8. Pull request 226, TUI17: the inbox and meetings, screens (part 59); reading ahead on hover, chain c. Deploy: nothing that can stop an app from starting; pnpm seed:templates publishes the CRM template with the new pages, as at every deploy
+9. Pull request 222, Chain F repairs 2: seats, amounts, CSV formulas, script answers; reviewed, GitHub green on main fccd63fb6, chain f. Deploy: no migration; the script dispatch Worker is deployed again when script steps go online
+10. Pull request 228, TADG follow-up: the Google binding's repairs after the isolation and money reviews (packages/ads-wire-google and documents only; imported by no app), chain e. Deploy: nothing
+11. Pull request 231, TADB follow-up: the Microsoft binding's repairs after its three reviews (packages/ads-wire-microsoft, one server test and documents; imported by no app), chain e. Deploy: nothing
+12. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
+13. Pull request 234, TIMPVG, chain d. Deploy: nothing
 
 ## Who builds what
 
@@ -784,7 +784,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - T12H: chain f, since 2026-12-24T23:14Z
 - T15D: chain c, since 2026-12-23T02:14Z
 - T15I: chain c, since 2026-12-23T02:14Z
-- T15K: chain c, since 2026-12-22T21:18Z
 - T15N: chain c, since 2026-12-23T02:14Z
 - T15U: chain c, since 2026-12-23T02:14Z
 - T16C: chain c, since 2026-12-23T02:14Z
@@ -872,12 +871,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 749; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 749; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T04:09Z, orders read 749 of 749; 12 places
-- d: last heard from 2026-12-25T04:07Z, orders read 746 of 749; 15 places
-- e: last heard from 2026-12-25T03:53Z, orders read 743 of 749; 26 places
-- f: last heard from 2026-12-25T04:09Z, orders read 749 of 749; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 750; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 750; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T04:09Z, orders read 749 of 750; 12 places
+- d: last heard from 2026-12-25T04:07Z, orders read 746 of 750; 15 places
+- e: last heard from 2026-12-25T03:53Z, orders read 743 of 750; 26 places
+- f: last heard from 2026-12-25T04:09Z, orders read 749 of 750; 27 places
 
 ## Held by the owner
 
