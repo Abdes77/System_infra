@@ -1662,6 +1662,74 @@ Stored totals are built and off. In this order:
   - Confirm: each point is ticked in the head of `intake/sources/pipedrive.ts` or
     `connectors/types/pipedrive.ts`, or the code is corrected.
 
+## Connected platforms: Notion (track TIMPVN)
+
+- [ ] **TIMPVN-1 (owner, first): the terms.** May this product read a customer's data from Notion through Notion's
+  programming interface (API)? The text to read is Notion's Developer Terms,
+  `https://www.notion.so/Developer-Terms-ba4131408d0844e08330da2cbb225c20`, "last updated 2 April 2026", section 3.1.
+  The words below were "read in a browser on 24 December 2026" by the planner of this work. The plain address gives
+  a program an empty page with only scripts, so the builders could not compare the words again; the date and the
+  address are confirmed by Notion's changelog. Read the page yourself before you answer.
+  "You may not:"
+  - **3.1(l)** "solicit or receive End User tokens, credentials, or Bot tokens from End User". In plain words: we may
+    not ask a customer for their Notion token, or take it. A customer who pastes a token into our app is just that,
+    and it is how the connection is built today.
+  - **3.1(c)** "access or use the API in order to replicate or compete with the Services". In plain words: we may not
+    use the interface to copy what Notion does or to compete with it. A product that moves a customer's tables away
+    from Notion may count as that.
+  - **3.1(h)** "use the API to develop an Integration that competes with or substantially replicates Notion’s
+    Services". In plain words: the same ban, for the connection we built itself.
+  - For the same person to look at, **3.1(g)** "use any scraping, data harvesting, web crawlers, or other data
+    extraction methods to extract data from the API". In plain words: an import copies a customer's data out of
+    Notion, which this may be read to forbid.
+
+  On that text the entry with a pasted token **must not be switched on** without a decision of the owner or a lawyer.
+  A sign-in with Notion (a later track, TIMPVO) would answer 3.1(l), but not (c), (h) and (g). Until this line is
+  ticked: no account, no app, no token, no live check, and `intake.notion` stays off for everyone. **Importing
+  Notion's export file does not depend on this.** The same question for eight vendors is item 12.TIMP-1.
+  - Confirm: a yes or no is an `OWNER:` line of `docs/DECISIONS.md`. Then write the word `yes` or `no` behind
+    the answer line below (the line then reads `Answer: yes` or `Answer: no`). Keep that line indented by two spaces,
+    on a line of its own, or the live test stays locked: it wants both the tick and the yes. Tick this item only on
+    a yes. On a no the key stays off for good.
+  Answer:
+- [ ] **TIMPVN-2 (only after a yes to TIMPVN-1): a test workspace and its token.** Make a Notion workspace with
+  made-up data only, as point 8 of section 6 of `docs/design/part-40-vendors/notion.md` lists (every column type, a
+  database with two data sources, a two-way relation, a relation to a table that is not shared, a row with 30 links,
+  a table over 10,000 rows, archived and trashed rows, a guest in a people column, a file kept at Notion and an
+  outside one). Make an internal integration with **read content** and **user information with e-mail** only, no
+  write and no comments, share the test pages with it, and copy its token.
+  - Confirm: the integration shows exactly those two rights and no other.
+- [ ] **TIMPVN-3 (after TIMPVN-2): run the live check.** Set the token as `INTAKE_NOTION_TOKEN` outside the
+  repository, run `pnpm db:setup`, then `pnpm test:live intake-notion`. It only reads and prints counts, codes,
+  statuses and lengths, and takes more than ten minutes (it tries a cursor again after ten). Revoke the token
+  afterwards. It does not try these; try them by hand before a second run: a row archived, a row restored from the
+  trash (does its time of last edit move), a column renamed, a relation whose table is not shared.
+  - Confirm: the run passes and the table counts fit the test workspace.
+- [ ] **TIMPVN-4 (Claude, with TIMPVN-3): check the facts no page of Notion states.** Each is built on a guess:
+  - Which characters a cursor and a property id can hold, how long a cursor can be and how long it lives.
+  - How long an address or how many `filter_properties` a query takes (ours: 100 ids, 6,000 characters), and whether
+    an encoded id goes into the query as it arrived (Notion's Python and Go examples encode it again).
+  - Whether an ordinary answer carries `request_status`, whether search takes 100 results a page, and whether a
+    second page takes a smaller size.
+  - The order of rows with the same time of creation, also between queries that ask for different columns.
+  - What the items of a rollup carry as their id, whether the pieces of one text stay one item there, what stands in
+    place of the 26th mention in a text, and whether more than 100 pieces of a text, options or files are cut.
+  - Whether `time_zone` of a date is ever filled.
+  - What the made-up Notion only assumes: that a table in the trash still answers at its own address with
+    `in_trash`, and that a database still lists a data source that cannot be read, with id and name.
+  - Whether restoring a row from the trash moves its time of last edit, and whether a change of a formula, a rollup or
+    the other side of a relation does (built as if neither did; the live check asks none of these).
+  - Whether a query of 100 rows of a wide table answers within 3 seconds, and whether the request limit of a public
+    connection counts per installed workspace.
+  - Confirm: each point is ticked in the head of the file it concerns (`connectors/types/notion.ts`,
+    `intake/sources/notion*.ts`), or the code is corrected.
+- [ ] **TIMPVN-5 (only after TIMPVN-1, 3 and 4, and after TIMPVH is in main): switch it on.** TIMPVH makes it
+  impossible for a workflow step to call the reading operations; it was not in the code when this was written. Grant
+  `connectors.core` and `intake.notion` to one test workspace, then to customers. Tell a customer to share the parent
+  page **and every related table** with the integration. Nothing in the app starts a read until the import's screens
+  for connected platforms exist (TIMPVW).
+  - Confirm: the test workspace's connection test passes, and no other workspace has the key.
+
 ## Part 39: the catalogue of businesses (track TLFC)
 
 From `docs/design/part-39.md`, section 14 (39-3, 39-4). Nothing of this was run against a real bucket, a hosted database or Norway's register.

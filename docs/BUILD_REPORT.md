@@ -8215,3 +8215,57 @@ Screens owed (for TIMPVW, orders 471 and 507; this track builds none, `docs/DECI
 Frozen clauses changed: none.
 
 Deploy: nothing.
+
+## Final build, track TIMPVN
+
+Reading the tables a person shared from Notion: a connector, a source behind the runner of TIMPV1, and a made-up
+Notion that proves it (`docs/ARCHITECTURE.md`, "Reading from Notion (track TIMPVN)"). Nothing changes for people
+using the app: `intake.notion` is off and nothing starts a read. No migration, no procedure, no job, no screen, no
+copied file and no new dependency.
+
+The terms: clause 3.1(l) of Notion's Developer Terms (last updated 2 April 2026) forbids receiving a customer's token,
+which is what this connection does, so it stays off until the owner or a lawyer decides (`docs/HUMAN_TODO.md`,
+TIMPVN-1).
+
+| Step | What | State | Full `pnpm verify` that covers it |
+| --- | --- | --- | --- |
+| TIMPVNS01 | What exists; the vendor facts, page by page | done | the run of TIMPVNS03 (documents and decisions only) |
+| TIMPVNS02 | The made-up Notion: protocol, windows, switches | done | the run of TIMPVNS03; again in that of TIMPVNS07 |
+| TIMPVNS03 | The connector, its feature key and labels | done | own run: exit 0 in 3900 s, 97,016 tests |
+| TIMPVNS04 | Columns and cells | done | the run of TIMPVNS07 |
+| TIMPVNS05 | The window rule | done | the run of TIMPVNS07 |
+| TIMPVNS02b | The made-up Notion after a second reading of the vendor's pages (added) | done | the run of TIMPVNS07; a run on its own commit ended with 1 failure in a restore test of another track (97,212 passed) |
+| TIMPVNS06 | The made-up Notion: the odd tables | done | the run of TIMPVNS07 |
+| TIMPVNS06b | The lists: tables, columns, people (added) | done | the run of TIMPVNS07 |
+| TIMPVNS07 | The source: reading, changes, KIMP20 to KIMP22 | done | own run: exit 0 in 3367 s, 97,553 passed; the review changed the source and its test after it, covered by the run of TIMPVNS09 |
+| TIMPVNS08 | Harden | done | the run of TIMPVNS09 |
+| TIMPVNS09 | Acceptance, live test file, readings | done | own run: exit 0 in 3435 s, 97,690 passed; the live test was repaired and reviewed after it |
+| TIMPVNS10 | Documents | this section | not run, documents only; the closing run is still to come |
+
+| Measure | Target | Reading (TIMPVNS09, against the made-up Notion) | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: 506 rows, 0 missing, 0 repeated; 15 pages, 15 stops | met; wide tables are not in it |
+| KIMP21: only reading | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another | 0 and 0 (1,113 requests) | met |
+| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 1 planted | met |
+| K6 bundle | not worse than at the start; p95 at most 150 ms, shell at most 350 kB | start: p95 139.4 ms, shell 319.4 kB; end: 71.8 ms, 319.82 kB | limits met; as worded, the shell is 0.42 kB larger (a feature key and catalog texts were added; whether the difference is theirs was not measured) |
+
+Commands that prove it:
+
+- `pnpm test packages/server/test/intake/sources packages/server/test/connectors`
+- `INTAKE_NOTION_TOKEN=none pnpm test:live intake-notion` (stops at the terms)
+- `pnpm test:e2e e2e/admin/connectors.spec.ts`
+- `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`
+- `K6_STEP=TIMPVNS09 pnpm kpi:k6 --gate`
+- `pnpm verify`
+
+Not verified:
+
+- **Nothing was checked against Notion.** No request was ever sent to its API. Everything is proven against a made-up
+  Notion built from its pages, and the open facts are `docs/HUMAN_TODO.md`, TIMPVN-4.
+- The words of the clauses were read once, by the planner; no builder could compare them.
+- The live test's lines about a rollup over titles and a rollup answered as a single item were only read and
+  type-checked.
+
+Deploy: nothing to migrate, one optional variable (`INTAKE_NOTION_TOKEN`, for the live check only).
+
+Frozen clauses changed: none.

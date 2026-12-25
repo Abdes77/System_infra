@@ -410,6 +410,11 @@ export const FEATURES = [
       "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
   },
   {
+    key: 'intake.notion',
+    description:
+      "Reading a customer's tables from Notion for an import, with a pasted token and never writing; off unless granted",
+  },
+  {
     key: 'ai.actions',
     description:
       'The assistant proposes creating and updating records and starting workflows, which the user confirms; needs ai.history; off unless granted',

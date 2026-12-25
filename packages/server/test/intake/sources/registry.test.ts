@@ -9,6 +9,7 @@ const KEYS = [
   // one key per line: a track adds its own
   'pipedrive',
   'monday',
+  'notion',
 ];
 
 describe('registry', () => {

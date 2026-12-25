@@ -1499,6 +1499,27 @@ person's right to use the connection and the project at the start of a read and 
 Proof: `packages/server/test/intake/sources/harden.test.ts`, the kit (`kit.ts`, `cases.ts`, `cases-extra.ts`),
 `run.test.ts`, `pipedrive-connector.test.ts`; all against a made-up vendor.
 
+### Notion (track TIMPVN)
+
+The part above holds for Notion too, with these differences. `intake.notion` is off.
+
+- **Requests.** Two of the operations are a POST, to the vendor's search and to the query of a table; both only
+  read, with a body made from a fixed shape. The others are GETs. Ids are checked by pattern before they stand in
+  a path.
+- **The token.** It is an integration token a customer pastes. It reads all that was shared with the integration;
+  the customer can make it without the right to write. Receiving it is forbidden by the vendor's terms until the
+  owner has decided (`docs/HUMAN_TODO.md`, TIMPVN-1).
+- **Known limit 2** is closed for JSON escapes: the connector names the token in `cleanSecrets`, so what was read
+  is cleaned again. A token split over two pieces of a text, or with U+0000 inside, is still joined in a cell
+  (two tests pin it).
+- **One thread for all tenants.** `cleanJson` in `connectors/call.ts` searches each text of an output by itself, so
+  an answer of very many short texts holds the thread. An answer of over 100,000 texts is refused (`too_large`);
+  what still passes takes up to about 2 s (calculated). Other connectors with `cleanSecrets` were not looked at.
+- **Memory.** Labels of saved options repeat in every row; a page of over 64,000,000 characters is refused.
+
+Proof: `packages/server/test/intake/sources/notion-harden.test.ts` (H1 to H14), `notion-connector.test.ts`; all
+against a made-up Notion.
+
 ## The assistant proposes, the person confirms (track T13B)
 
 Added by T13BS07 (design `docs/design/part-13.md`, 2.27, 2.28, 5.2 and 5.4). With `ai.actions` on (it
