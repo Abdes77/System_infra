@@ -2291,6 +2291,16 @@
           "endDay": "2027-04-01"
         },
         {
+          "key": "camp_two",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 12000,
+          "endDay": "2027-04-01"
+        },
+        {
           "key": "camp_b",
           "kind": "campaign",
           "account": "account_b",
@@ -2344,6 +2354,14 @@
         "action": "set_status",
         "object": "camp_a",
         "status": "paused"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_two",
+        "status": "active"
       }
     ],
     "requests": null,
@@ -2354,6 +2372,13 @@
           "tenant": "a",
           "status": "paused",
           "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "object": "camp_two",
+          "tenant": "a",
+          "status": "paused",
+          "dailyMinor": 12000,
           "endDay": "2027-04-01"
         },
         {
@@ -2380,6 +2405,10 @@
         {
           "step": 4,
           "state": "applied"
+        },
+        {
+          "step": 5,
+          "state": "held"
         }
       ],
       "sent": [
@@ -3203,6 +3232,16 @@
         }
       ],
       "order": [
+        {
+          "tenant": "a",
+          "first": {
+            "operation": "figures"
+          },
+          "later": {
+            "is": "raises"
+          },
+          "all": false
+        },
         {
           "tenant": "a",
           "step": 3,

@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T02:14:57Z",
   "runner": "01LiNex1XBibiRR4LcrD1CsJ",
   "lean": true,
-  "current": {
-    "id": "TADRS01c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "404f5c6fd003ef7e616c1a72c73898f282b0e459",
-    "issued": false,
-    "issued_at": "2026-12-25T09:37:23Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADRS01a": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "TADRS01c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T11:43:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADRS01e": {
       "status": "todo",
@@ -226,5 +221,6 @@
     "TADRS19"
   ],
   "watchdog": "trig_01YGZucVEDjrjpZxLBb5iV5z",
-  "runner_started_at": "2026-12-25T02:14:59Z"
+  "runner_started_at": "2026-12-25T02:14:59Z",
+  "reason": "corrections to the cases of TADRS01b and to the briefs after TADRS01c"
 }

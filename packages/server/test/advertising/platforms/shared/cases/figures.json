@@ -1759,6 +1759,118 @@
     }
   },
   {
+    "id": "corrected_day_up_is_booked_anew",
+    "requirement": "Q41.1507.5",
+    "about": "A booked day of 50.00 becomes 56.00: the 6.00 more are the customer’s too, the day is booked again with its new amount, and 944.00 of 1,000.00 is left.",
+    "needs": [],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-10T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a",
+          "receivedMinor": 100000
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-03-13"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "spends",
+        "object": "camp_a",
+        "minor": 5000
+      },
+      {
+        "do": "time",
+        "to": "2027-03-15T09:00:00Z"
+      },
+      {
+        "do": "corrects",
+        "object": "camp_a",
+        "day": "2027-03-10",
+        "minor": 5600
+      },
+      {
+        "do": "job",
+        "tenant": "a",
+        "account": "account_a",
+        "job": "figures",
+        "reading": "corrections"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "figures": [
+        {
+          "account": "account_a",
+          "day": "2027-03-10",
+          "spendMinor": 5600
+        }
+      ],
+      "booked": [
+        {
+          "account": "account_a",
+          "day": "2027-03-10",
+          "minors": [5000, 5600]
+        }
+      ],
+      "funds": [
+        {
+          "tenant": "a",
+          "leftMinor": 94400
+        }
+      ],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
     "id": "figures_of_a_second_tenant",
     "requirement": "Q41.1507.7",
     "about": "Two tenants on one manager and one sign-in: 11.11 are the first one’s, 22.22 the second one’s, in figures, bookings and funds.",

@@ -4902,6 +4902,176 @@
     }
   },
   {
+    "id": "raises_that_arrived_are_not_sent_again",
+    "requirement": "Q41.1507.6",
+    "about": "A start, a higher budget and a later end day arrive and each answer is lost: the look finds them done, and none is sent a second time.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [
+        {
+          "key": "a"
+        }
+      ],
+      "managers": [
+        {
+          "key": "our_manager",
+          "whose": "ours"
+        }
+      ],
+      "signIns": [
+        {
+          "key": "login",
+          "tenants": ["a"],
+          "identities": ["page_a"]
+        }
+      ],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "key": "camp_two",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 12000,
+          "endDay": "2027-04-01"
+        }
+      ],
+      "fates": [
+        {
+          "operation": "setStatus",
+          "nth": 1,
+          "is": "lost_after"
+        },
+        {
+          "operation": "setBudget",
+          "nth": 1,
+          "is": "lost_after"
+        },
+        {
+          "operation": "setEndDay",
+          "nth": 1,
+          "is": "lost_after"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_status",
+        "object": "camp_a",
+        "status": "active"
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_budget",
+        "object": "camp_two",
+        "dailyMinor": 15000
+      },
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "set_end_day",
+        "object": "camp_two",
+        "endDay": "2027-04-05"
+      },
+      {
+        "do": "time",
+        "to": "2027-03-04T09:00:00Z"
+      }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        },
+        {
+          "object": "camp_two",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 15000,
+          "endDay": "2027-04-05"
+        }
+      ],
+      "changes": [
+        {
+          "step": 1,
+          "state": "applied"
+        },
+        {
+          "step": 2,
+          "state": "applied"
+        },
+        {
+          "step": 3,
+          "state": "applied"
+        }
+      ],
+      "sent": [
+        {
+          "tenant": "a",
+          "operation": "setStatus",
+          "times": 1
+        },
+        {
+          "tenant": "a",
+          "operation": "setBudget",
+          "times": 1
+        },
+        {
+          "tenant": "a",
+          "operation": "setEndDay",
+          "times": 1
+        }
+      ],
+      "alarms": []
+    }
+  },
+  {
     "id": "resume_after_each_fate",
     "requirement": "Q41.1507.6",
     "about": "A start, with each fate at each of its requests, the looks before it too, runs the campaign in the end.",
@@ -5904,17 +6074,9 @@
         }
       ],
       "sent": [],
-      "order": [
+      "looksAgain": [
         {
-          "tenant": "a",
-          "step": 1,
-          "first": {
-            "is": "read"
-          },
-          "later": {
-            "is": "raises"
-          },
-          "all": false
+          "step": 1
         }
       ],
       "alarms": []
@@ -5923,7 +6085,7 @@
   {
     "id": "end_day_with_the_first_ad_group_removed",
     "requirement": "Q41.1519.9",
-    "about": "Between two runs of a later end day the first ad group is removed and another added: each one that stands then gets the day, none is skipped.",
+    "about": "Between two runs of a later end day the first ad group is removed and another added: each one that stands then gets the day once, none is skipped.",
     "needs": [],
     "origins": ["connected"],
     "world": {
@@ -6099,6 +6261,30 @@
           "tenant": "a",
           "operation": "setBudget",
           "times": 0
+        },
+        {
+          "tenant": "a",
+          "operation": "setEndDay",
+          "names": "group_one",
+          "times": "at_most_once"
+        },
+        {
+          "tenant": "a",
+          "operation": "setEndDay",
+          "names": "group_two",
+          "times": "at_most_once"
+        },
+        {
+          "tenant": "a",
+          "operation": "setEndDay",
+          "names": "group_three",
+          "times": "at_most_once"
+        },
+        {
+          "tenant": "a",
+          "operation": "setEndDay",
+          "names": "group_four",
+          "times": "at_most_once"
         }
       ],
       "alarms": []
@@ -6107,7 +6293,7 @@
   {
     "id": "end_day_with_the_last_ad_group_removed",
     "requirement": "Q41.1519.9",
-    "about": "Between two runs of a later end day the last ad group is removed and another added: each one that stands then gets the day, none is skipped.",
+    "about": "Between two runs of a later end day the last ad group is removed and another added: each one that stands then gets the day once, none is skipped.",
     "needs": [],
     "origins": ["connected"],
     "world": {
@@ -6283,6 +6469,30 @@
           "tenant": "a",
           "operation": "setBudget",
           "times": 0
+        },
+        {
+          "tenant": "a",
+          "operation": "setEndDay",
+          "names": "group_one",
+          "times": "at_most_once"
+        },
+        {
+          "tenant": "a",
+          "operation": "setEndDay",
+          "names": "group_two",
+          "times": "at_most_once"
+        },
+        {
+          "tenant": "a",
+          "operation": "setEndDay",
+          "names": "group_three",
+          "times": "at_most_once"
+        },
+        {
+          "tenant": "a",
+          "operation": "setEndDay",
+          "names": "group_four",
+          "times": "at_most_once"
         }
       ],
       "alarms": []

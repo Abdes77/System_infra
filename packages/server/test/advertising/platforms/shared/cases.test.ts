@@ -122,6 +122,12 @@ describe('the reader of the shared cases', () => {
       'end.changes.0.step: step 1 is no change',
     ],
     [
+      'a second look of what is not cut',
+      'end.looksAgain',
+      [{ step: 1 }],
+      'end.looksAgain.0.step: step 1 is no change that is cut',
+    ],
+    [
       'an operation that is not needed',
       'end.sent',
       [{ tenant: 'a', operation: 'sendResults', times: 0 }],
@@ -436,7 +442,11 @@ describe('the cases', () => {
         'day_of_the_accounts_zone',
         'currency_without_small_units',
       ],
-      booking: ['days_booked_once_and_in_order', 'corrected_day_is_booked_anew'],
+      booking: [
+        'days_booked_once_and_in_order',
+        'corrected_day_is_booked_anew',
+        'corrected_day_up_is_booked_anew',
+      ],
       'by country, known and not': ['countries_that_are_known', 'countries_in_part'],
       'by country, a row without one': ['row_without_a_country'],
       'by country, a day without rows': ['day_without_rows'],
@@ -458,6 +468,7 @@ describe('the cases', () => {
         'budget_down_after_each_fate',
         'budget_up_with_each_class_of_error',
       ],
+      'a raise that arrived is not sent again': ['raises_that_arrived_are_not_sent_again'],
       'every step of the others': [
         'end_day_later_after_each_fate',
         'end_day_later_refused_for_good',
@@ -718,6 +729,35 @@ describe('the cases', () => {
       expect(end.alarms).toContainEqual({ tenant: 'a', code: 'our_mistake', times: 0 });
   });
 
+  it('an account is read before its first raise, and a start that was cut looks again', () => {
+    const first = { operation: 'figures' };
+    const orders = (id: string) => byId.get(id)?.end.order ?? [];
+    for (const id of ['raise_right_after_connecting', 'raise_waits_for_the_first_read'])
+      expect(orders(id)).toContainEqual(
+        expect.objectContaining({ tenant: 'a', first, later: { is: 'raises' } }),
+      );
+    const cut = byId.get('start_cut_after_each_look');
+    expect(cut?.steps[0]).toMatchObject({ status: 'active', cutAfter: 'each' });
+    expect(cut?.end.looksAgain).toEqual([{ step: 1 }]);
+  });
+
+  it('nothing that took effect is sent again: a raise in doubt, an ad group that has its day', () => {
+    const doubt = byId.get('raises_that_arrived_are_not_sent_again') as SharedCase;
+    for (const operation of ['setStatus', 'setBudget', 'setEndDay']) {
+      expect(doubt.world.fates).toContainEqual({ operation, nth: 1, is: 'lost_after' });
+      expect(doubt.end.sent).toContainEqual({ tenant: 'a', operation, times: 1 });
+    }
+    for (const id of Object.values(POINTS['Q41.1519.9'] ?? {}).flat()) {
+      const { world, end } = byId.get(id) as SharedCase;
+      const groups = world.objects.filter(({ kind }) => kind === 'ad_group');
+      expect(groups.length).toBe(4);
+      for (const { key: names } of groups)
+        expect(end.sent).toContainEqual(
+          expect.objectContaining({ operation: 'setEndDay', names, times: 'at_most_once' }),
+        );
+    }
+  });
+
   it('two tenants ask for different amounts, or a mix-up would not be seen', () => {
     for (const id of Object.values(POINTS['Q41.1507.7'] ?? {}).flat()) {
       const { world, steps } = byId.get(id) as SharedCase;
@@ -751,7 +791,7 @@ describe('the cases', () => {
       expect(it.differs).toBe(rest < 0);
     }
     const left = cases.filter(({ end }) => end.funds !== undefined);
-    expect(left.length).toBe(7);
+    expect(left.length).toBe(8);
     for (const { world, origins, end } of left) {
       expect(origins).toEqual(['managed']);
       for (const { tenant, leftMinor } of end.funds ?? []) {

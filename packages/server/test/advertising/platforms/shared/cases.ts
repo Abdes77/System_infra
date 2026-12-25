@@ -381,7 +381,8 @@ const objectSchema = z.strictObject({
   status: words(STATUSES).optional(),
   dailyMinor: minor.optional(),
   budgetIs: words(BUDGETS).optional(),
-  /** null: it has none and runs on. */
+  /** null: it has none and runs on. A platform keeps end day and budget at the campaign or at the ad group
+   *  alone: there the world puts them, and there the end reads them, for a campaign and its ad groups. */
   endDay: day.nullable().optional(),
   /** The most for one click. */
   maxClickMinor: minor.optional(),
@@ -745,6 +746,10 @@ const endSchema = z.strictObject({
       all: z.boolean(),
     }),
   ).optional(),
+  /** Of a change with `cutAfter`: the run that sends its raise has itself asked, before it, everything that
+   *  the play without a cut asks before it. What an earlier run read does not count (Q41.1519, 8). At a
+   *  platform that asks nothing before it the case is listed as left out. */
+  looksAgain: list(z.strictObject({ step })).optional(),
   /** The change of this step. */
   changes: list(
     z.strictObject({ step, state: words(CHANGE_STATES), code: z.string().min(1).optional() }),
@@ -985,6 +990,11 @@ function problemsOf(one: SharedCase): string[] {
   for (const [i, it] of (changes ?? []).entries())
     if (steps[it.step - 1] && steps[it.step - 1]?.do !== 'change')
       out.push(`end.changes.${i}.step: step ${it.step} is no change`);
+  for (const [i, it] of (end.looksAgain ?? []).entries()) {
+    const cut = steps[it.step - 1];
+    if (cut && !(cut.do === 'change' && cut.cutAfter !== undefined))
+      out.push(`end.looksAgain.${i}.step: step ${it.step} is no change that is cut`);
+  }
   const judged = [
     ...[answers, accounts, wanted, objects, changes, marked, shares, sent],
     ...[running, figures, through, booked, funds, countries],

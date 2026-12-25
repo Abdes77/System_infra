@@ -12069,3 +12069,4 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TADRS01c: a plan without a last day is launched and gets an end day (35 days ahead in an account of the tenant, TADS Q41.1163); only a change `create_campaign` without one is refused.
 - TADRS01c: a reading that breaks off leaves the figures of its first pages out too, not only `figures_read_at` (TADS Q41.1171, "staged").
 - TADRS01c: `raise_in_doubt_counts` is not played at LinkedIn: the kernel counts twice the budget there for every day, so no limit lets the first raise pass and not the second for that reason alone.
+- TADRS01c (review): a start that was cut is judged by an end word of its own, `looksAgain` (the run that raises asks everything again): that some read comes before the raise does not show it, and a platform that looks at nothing before a start would fail for no reason.
