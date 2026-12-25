@@ -1334,5 +1334,72 @@ order 447; the reviewed one is 66ed8d51b); it gave TADY migration numbers that a
 (corrected to 4172 to 4176, order 458); in one ready check it fetched main and the branch in one
 command and so checked main's head (run again with the branch fetched alone).
 
+### 25 December, 00:40 to 02:40 UTC: 219 in main, three pull requests waiting, the week nearly used
+
+**In main now (`fccd63fb6`, 01:34 UTC):** 216 (the keeper's repairs 4, 00:11), 128 (chain E's
+bundle), 219 (TADK, the advertising spend guard `@erp/ads`, 01:34). All landed from the
+coordinator's conversation; the chain session merged nothing and merges nothing.
+
+**Open pull requests of chain C, each on a head that holds main `fccd63fb6`:**
+
+| Pull request | Track, branch, head | State at 02:35 | For whoever brings it through |
+| --- | --- | --- | --- |
+| 208, lane place 2 | T15K, `claude/final-build-t15k` 7305d53f0 | Merge independently reviewed; K1 0 leaks in 3,882 cases (354 s of 240, not met on time); GitHub's run started 02:20. The head before (bf8477f47) was green in all nine jobs. | Changes the frozen `docs/contracts/tenancy.md` §1.4 (recorded, reviewed); deletes `packages/tax/src/starter.ts` on purpose; tenant migrations 1500 to 1502. Eight files conflict at a merge of main (both feature keys, `advertising.text` then `finance.tax`); the track writes the rule on the board. |
+| 225, lane place 8 | Keeper's repairs 5, `claude/keeper-repairs-5-c` dd9cb94e9 | Checked by the chain session in a clean copy (typecheck, lint, check 0; frozen and e2e-gate reviewed). NO green whole verify before the pull request: GitHub's run on this head is that; the track's own runs too. | Frozen `docs/contracts/records.md`, deviation §6.4; an old time-sort cursor is refused once (`invalid_cursor`). Helpers of order 454: `utcText` (`store/get.ts`), `afterSql` (`store/cursor.ts`). |
+| 226, lane place 9 | TUI17, `claude/final-build-tui17` f3605ffc0 | Clean-copy checks on 4ee992790 (differs only by the merge of main and records); K6 on the head alone 65.5 ms, 323.35 kB; K1 0 leaks in 3,837 cases on 8cb2ed4a7 (392 s). GitHub's run started 02:24. | Touches inbox server files chain E's TINB4 meets (order 647). |
+
+**Usage, third account:** 68 % at 23:24, 75 at 00:25, 79 at 01:25, 84 at 02:24 UTC: about five
+points an hour with twelve sessions. At that pace full at about 05:30 UTC; the week resets Tuesday
+29 December 21:00 UTC. The five-hour window reset at 01:30 (repairs 6 and TUI18 were cut and told
+to go on); the next is 06:30. Reminders: hourly check-in at minute 25; after-reset survey 06:36 UTC
+(sends nothing if the week is used up); weekly reminder 29 December 21:06 UTC.
+
+**THE HAND-OVER, as of 02:35 UTC on 25 December.** Another chain may take any of these from its
+pushed head (said on the board, order 651). Each track was told at 02:30 to push after every piece
+and to keep `autobuild/handoff/<track>/HANDOVER.md` true.
+
+| Track | Session | Branch, pushed head | State and next |
+| --- | --- | --- | --- |
+| TUI01 (shell) | `session_01Mqro99A51zuFQhcd8safgw` | `claude/final-build-tui01-c` df6d9a744 | S05 closed; S05b, S06 to S09 open. Leaves `login-second-factor.tsx` to chain F; takes chain F's one commit of sign-in callers only after that page is in main (603, 624). Waits with the closed list of `tenants.mine` for chain D (574). |
+| TUI06 | `session_01Mqro9796BervUwNWzyvAFH` | `claude/final-build-tui06` f062be6af | 17 or more of 21. |
+| TUI18 | `session_01Mqro96RYMy5BxbNMWA2ouj` | `claude/final-build-tui18` 1df3c67c4 | Building; cut at 01:27, told to go on. |
+| TADY | `session_01Mqro97h7X2dv59y2fK62er` | `claude/final-build-tady-c` 8121a5835 | 25 or more of 29; migrations 4172 to 4176. Asked by chain E (609, 618) for a price reading (`FundsViewPort`: quote, openCharge): it answers on the board itself. |
+| T15I | `session_01Mqro98Md2TF28HbUgSMA4t` | `claude/final-build-t15i` 6399511ce | 14 or more of 28; hand-over and prepared patches under `autobuild/handoff/T15I`; waits for T15D's word that its merge a36d9255c is verified and reviewed. |
+| T15D | `session_01Mqro997mc7tJd4r6xqAbYz` | `claude/final-build-t15d` e62ebe79c | 13 of 15; merged main 2e056ed73 (a36d9255c), whole verify and merge review running; adds `countPostedDocuments(tx)` before S13 (the default of order 584: an account with a posted financial document is never deleted automatically). |
+| Keeper's repairs 2 | `session_01Mqro9623zLr4EbWRXhXeeB` | `claude/keeper-repairs-2-c` b2e7f8f84 | The budget table is done (below). Next: main merged, the reviewer's faults on item B (the K1 time), the one line for `standby`, ONE whole verify, then ready. Reviewed: C, D, H, I, G, A1, A3, the experiments race, KINB9 66ed8d51b, K (9bd16328a). Not reviewed when last told: B, A2, A4, J, L. |
+| Keeper's repairs 3 | `session_01Mqro97Yb3qDSyFKuHDSpXs` | `claude/keeper-repairs-3-c` a6534e0cb | The tenant restore. K1 green on the merged head; ONE whole verify running; then C-4 (order 562) small or as KR3-26. Open after it: KR3-24, KR3-23. |
+| Keeper's repairs 6 | `session_01Mqro999rd2mvQXxqxS9nfW` | `claude/keeper-repairs-6-c` 69a9ef007 | The monthly AI quota on job paths (map in order 518). Tests green; review and K2 timing open. |
+| Keeper's repairs 7 | `session_01Mqro97ZBWtPkNUdKHDqVtE` | `claude/keeper-repairs-7-c` a589f8475 | Item 1: the markup linear-time test by counting work (order 554), to be named on the board when reviewed. Item 2: order 528 (the last answer shown after a refused read). Item 3: the lifecycle isolation case at 3.5 to 4.0 s of 5 s (order 634). |
+
+Done and closed since the last entry: TADK (219 in main), repairs 4 (216 in main). Passed to
+chain E with `coord pass` (order 584): TADS (270c4ba64), TADM (d9d58bdca), TADI (a36c5e17c).
+
+**The design of parts 49, 53, 55 and 57:** chain F brought it over and fitted it
+(`claude/chain-f-designs-49-53-55-57`, 954cec91f; orders 597, 637). That is the one version; chain
+C brings none. The chain session started a bring-over at 02:22 without having read those two
+orders; its session stopped before a file moved and checked chain F's branch instead (no commit of
+159's branch, no PDF, nothing outside `docs/` and `autobuild/`; all 57 files of chain C's list are
+there). It now reads chain F's changes of meaning to the four designs; `claude/design-49-53-55-57-c`
+holds at most that one reading. The old branch `claude/parts-49-53-55-57-design` still never lands.
+
+**The acceptance budget (order 402): it does not fit; the owner's question, default the caps
+stay.** `autobuild/reports/keeper-budget-table.md` on `claude/keeper-repairs-2-c` (b12938695). At
+1.5 times the longest measured time the core suites need 23,230 s against 12,600 (all: 25,980
+against 16,200). Main's own suites on today's machines: verify 3,249 s (limit 1,000), test:split
+3,134 (960), test:legacy 505 (225), K1 252 to 392 on four machines (240). Ruling (order 647): no
+limit raised, no cap moved; the smaller package was not taken (K1 alone needs 588 s to hold on the
+slowest machine); a suite gives room only down to 1.5 times its slowest recorded run.
+
+**Added to the keeper's list:** `standby` red on main (the role `erp_finder_import`, one line with
+repairs 2); `tools/accept/run.mjs --floor` red on main (190 passed, 191 required; raised by 226 to
+199); the lifecycle isolation case near its limit (repairs 7); `warm-start.spec.ts` hung once for
+15 s (TUI17-close-18, cause unknown); "load more" should start over on `invalid_cursor` (asked of
+the screens' tracks, order 644); KI1 warm against cold 0.85 where at most 0.6 is the target.
+
+**The chain session's errors in this stretch:** it told TUI17 which main to merge twice while main
+moved (now it reads `origin/main` right before saying so, and waiting pull requests merge at their
+turn); it started the design bring-over on orders it had not yet read (fifty orders behind): the
+board is read BEFORE a new session is started.
+
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
