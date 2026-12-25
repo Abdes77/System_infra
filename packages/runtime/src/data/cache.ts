@@ -487,11 +487,13 @@ const cursorRefused = new WeakSet<Query>();
  * a second `invalid_cursor` in a row is an error like any other.
  */
 function startsOver(client: QueryClient, query: Query): boolean {
-  if (!query.state.fetchMeta?.fetchMore || query.state.data === undefined) return false;
+  if (query.state.data === undefined) return false;
+  // Also when a page read again by the new start itself was refused.
   if (startingOver.has(query) || cursorRefused.has(query)) {
     cursorRefused.add(query);
     return false;
   }
+  if (!query.state.fetchMeta?.fetchMore) return false;
   startingOver.add(query);
   // The list left the screen, or the cache of this user, meanwhile.
   const wanted = () => queryOf(client, query.queryKey) === query && query.isActive();

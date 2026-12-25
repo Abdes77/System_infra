@@ -91,6 +91,8 @@ async function mount(node: ReactNode): Promise<void> {
     (answer: (cursor: string | undefined) => unknown) =>
     async ({ cursor }: { cursor?: string }) => {
       asked.push(cursor);
+      // A list that never stops asking fails its test instead of hanging it.
+      if (asked.length > 40) return new Promise(() => undefined);
       return (instead ?? answer)(cursor);
     };
   const api = {
@@ -186,6 +188,21 @@ describe.each([
     expect(asked).toEqual(['1:2', undefined, '2:2']);
     expect(shown.ids.join('')).toBe('abcd');
   });
+});
+
+it('a list of several pages starts over once as well when no cursor is taken any more', async () => {
+  await mount(<List />);
+  await more();
+  instead = (cursor) => {
+    if (cursor) throw invalidCursor();
+    return answerRows(cursor);
+  };
+  asked = [];
+  await more();
+  expect(asked).toEqual(['1:4', undefined, '1:2']);
+  expect(shown).toMatchObject({ status: 'error', code: 'VALIDATION', ids: [...'abcd'] });
+  await more();
+  expect(asked).toHaveLength(4);
 });
 
 it('starts over again at a later release, once pages were answered in between', async () => {
