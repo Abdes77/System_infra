@@ -16,4 +16,4 @@ The branch holds TWS18's history up to 6c3259f7, not only `countDoor`. TWS18 has
 6. Remove this folder in the last commit.
 
 ## Follow-ups of others
-TWS9-F1 (refunds of a closed workspace) and the gate line in `tenant-payments/events.ts`: chain E. `isActiveSiteAddress`: TWS1.
+TWS9-F1 (refunds and payment events of a closed workspace): chain E, spec in `TWS9-F1.md` of this folder. Before this folder is removed the spec moves to where the new track keeps it (`autobuild/specs/`). `isActiveSiteAddress`: TWS1.
