@@ -3,7 +3,7 @@
 import type { UnitsApi, UnitsHandles } from '../api.ts';
 import type { SaleNetReader, SaleScheme } from '../margin.ts';
 import { UnitRefusal } from '../refusal.ts';
-import type { Money, Subject, UnitClass } from '../types.ts';
+import type { Money, Subject, UnitClass, UnitProfile } from '../types.ts';
 import type { UnitEvent } from './options.ts';
 import { createPretendedUnits } from './pretended.ts';
 
@@ -29,7 +29,7 @@ export type UnitsBench<H extends UnitsHandles> = {
   ctx(o?: { hidden?: readonly string[] }): H['ctx'];
   /** Every key of design 3.2 is there; an empty field is `null`, never absent. */
   fields(unitId: string): Promise<Record<string, unknown> | null>;
-  /** The events since `open`, oldest first. */
+  /** The events named `unit.*` since `open`, oldest first, and no other: a real change writes its own too. */
   events(): Promise<UnitEvent[]>;
   setAskedPrice(unitId: string, price: Money | null): Promise<void>;
   decideHold(holdId: string): Promise<void>;
@@ -37,6 +37,8 @@ export type UnitsBench<H extends UnitsHandles> = {
   party(n: 1 | 2): Subject;
   /** Both have the currency `currency`. */
   legalEntities: readonly [string, string];
+  /** A third one, whose currency is another one than `currency`. */
+  foreignEntity: string;
   branches: readonly [string, string];
   /** `plain` has a measure and a kind of identifier without a pattern, and requires no field. */
   classes: {
@@ -60,6 +62,17 @@ export type UnitsBench<H extends UnitsHandles> = {
 
 const TODAY = '2026-03-16';
 const DAY = 86_400_000;
+const FOREIGN_ENTITY = 'entity-3';
+/** As on the server, the id of the required field is not its key. */
+const REQUIRED = { id: 'id-of-needed', key: 'needed' };
+
+/** The stand-in keeps a field by its key; `profile.fields` goes by id. */
+function byKey<P extends { profile: UnitProfile }>(input: P): P {
+  const { [REQUIRED.id]: value, ...others } = input.profile.fields ?? {};
+  if (value === undefined) return input;
+  const fields = { ...others, [REQUIRED.key]: value };
+  return { ...input, profile: { ...input.profile, fields } };
+}
 
 const unitClass = (key: string, more: Partial<UnitClass> = {}): UnitClass => ({
   key,
@@ -96,9 +109,9 @@ export function pretendedHarness(): UnitsHarness<UnitsHandles> {
         classes: [
           unitClass('plain'),
           unitClass('without-measure', { measure: null, measureUnit: null }),
-          unitClass('requiring', { fields: ['needed'], required: ['needed'] }),
+          unitClass('requiring', { fields: [REQUIRED.key], required: [REQUIRED.key] }),
         ],
-        currencyOf: () => 'EUR',
+        currencyOf: (entity) => (entity === FOREIGN_ENTITY ? 'USD' : 'EUR'),
         convert: rated,
         now: () => new Date(`${TODAY}T10:00:00Z`),
         newId,
@@ -113,8 +126,16 @@ export function pretendedHarness(): UnitsHarness<UnitsHandles> {
       for (const [scheme, reader] of Object.entries(saleNet)) {
         units.registerSaleNet(scheme as SaleScheme, reader);
       }
+      const api: UnitsApi<UnitsHandles> = {
+        ...units,
+        receiveUnit: (c, i) => units.receiveUnit(c, byKey(i)),
+        orderUnit: (c, i) => units.orderUnit(c, byKey(i)),
+        intakeUnit: (ctx, i) => units.intakeUnit(ctx, byKey(i)),
+        bringInUnits: (ctx, i) =>
+          units.bringInUnits(ctx, { ...i, units: i.units.map((row) => byKey(row)) }),
+      };
       return {
-        api: units,
+        api,
         close: async () => {},
         async change(work) {
           const before = units.snapshot();
@@ -134,11 +155,12 @@ export function pretendedHarness(): UnitsHarness<UnitsHandles> {
         newId,
         party: (n) => ({ typeId: 'person', id: `party-${n}` }),
         legalEntities: ['entity-1', 'entity-2'],
+        foreignEntity: FOREIGN_ENTITY,
         branches: ['branch-1', 'branch-2'],
         classes: {
           plain: 'plain',
           withoutMeasure: 'without-measure',
-          requiring: { key: 'requiring', field: 'needed', fieldKey: 'needed' },
+          requiring: { key: 'requiring', field: REQUIRED.id, fieldKey: REQUIRED.key },
         },
         today: TODAY,
         currency: 'EUR',

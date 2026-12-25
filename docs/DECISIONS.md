@@ -12696,7 +12696,11 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 - TIP9S07b: the shared suite takes a harness (`unitsSuite(harness)`) where the spec writes `unitsSuite(api)`: the real functions need a transaction, a caller and registrations that end with the case.
 - TIP9S07b: `needs` of a case has a third value, `checks`, for the holds of TIP7, beside `unit` (TIP2) and `money` (TIP3).
 - TIP9S07b: an owner in the registrations of the suite is registered and on (`true`), registered and off (`false`) or not registered (absent), so that "off" and "nobody" are both tested.
-- TIP9S07b: "the last sold period that stands", whose price the margin takes, is that of the present holding of ours, else of the last one: a unit bought back or passed to a sister entity is not sold, so its margin is of the asked price and the costs of the new holding (10.2: "sold: `sale_price`, else `asked_price`").
+- TIP9S07b: the margin's price is that of the last sale period of the present holding of ours (else of the last one) that is not undone: when it is sold, its price, else the asked price. So a unit bought back, passed to a sister entity or on sale again is not sold, and its margin is of the asked price (10.2: "sold: `sale_price`, else `asked_price`").
 - TIP9S07b: a lower reading is kept and marked but does not become `usage_amount`, as the track's spec says ("a lower reading does not change the stored last reading"); 3.2 has only "the last accepted reading". TIP2 does the same.
 - TIP9S07b review: the lists of a `UnitClass` (`fields`, `required`, `identifiers`, `publicFields`) hold keys, as the pack file of design part 48, 4.1 writes them (`"required": ["veh_fuel"]`, while the field's id is a uuid); only `profile.fields` goes by field id.
 - TIP9S07b review: `bringInUnits` is of TIP2 and its purchase cost of TIP3 (their specs, 211 and 311), so the suite has its cases once as `unit` without a cost and once as `money`.
+- TIP9S07c: the line of TIP9S07a on the margin's price is read the same way: the last sale period of the present holding that is not undone; when it is sold, its price, else the asked price.
+- TIP9S07c: `days_held` is written by TIP2 with the holdings, although Q48.305 lists it for TIP3; it stays in the `unit` cases.
+- TIP9S07c: `unitCostEntries` and `unitSales` answer in the order the rows were written, also across units; `unitHoldings` and `unitReadings` answer as 10.2 says.
+- TIP9S07c: archiving empties `received_on`, whoever holds the unit (D19 names only delivery and `to: null`).

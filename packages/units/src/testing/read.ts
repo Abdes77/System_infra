@@ -48,13 +48,23 @@ export function holdings(s: Store, ctx: unknown, unitIds: string[]) {
   );
 }
 
+/** In the order they were written, whichever unit they are of. */
+const asWritten = <T extends { id: string }>(s: Store, list: T[]): T[] =>
+  list.sort((a, b) => (s.data.written.get(a.id) ?? 0) - (s.data.written.get(b.id) ?? 0));
+
 export function costEntries(s: Store, ctx: unknown, unitIds: string[]) {
-  return rows(s, ctx, 'unit_costs', unitIds, (u) => u.costs);
+  return asWritten(
+    s,
+    rows(s, ctx, 'unit_costs', unitIds, (u) => u.costs),
+  );
 }
 
 export function sales(s: Store, ctx: unknown, unitIds: string[]) {
-  return rows(s, ctx, 'unit_sale_periods', unitIds, (u) =>
-    u.sales.map(({ closedSeq: _, ...period }) => period),
+  return asWritten(
+    s,
+    rows(s, ctx, 'unit_sale_periods', unitIds, (u) =>
+      u.sales.map(({ closedSeq: _, ...period }) => period),
+    ),
   );
 }
 

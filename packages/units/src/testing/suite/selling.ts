@@ -159,6 +159,22 @@ export function selling<H extends UnitsHandles>(add: Add<H>): void {
     await told(id, () => t.take(u, { undoesSale: id, onDate: t.day(-1) }), 'undone');
   });
 
+  add('money', '10.2 unitSales: in the order the rows were written', async (t) => {
+    const [u, v] = [t.newId(), t.newId()];
+    await t.take(u);
+    await t.take(v);
+    // The one written later begins earlier.
+    const first = await t.openSale(u, t.day(-9));
+    const second = await t.openSale(v, t.day(-15));
+    await t.closeSale(u, t.day(-8), { reason: 'withdrawn' });
+    const third = await t.openSale(u, t.day(-7));
+    same(
+      (await t.api.unitSales(t.all, [v, u])).map((p) => p.id),
+      [first.id, second.id, third.id],
+      'the periods',
+    );
+  });
+
   add('money', '3.2 back from sold: the sale fell through, a new period opens', async (t) => {
     const { unitId: u, periodId } = await t.soldUnit();
     await t.go(u, 'back');

@@ -86,7 +86,8 @@ export type Desk<H extends UnitsHandles> = ReturnType<typeof desk<H>>;
 
 export function desk<H extends UnitsHandles>(b: UnitsBench<H>, needs: Needs) {
   const { api } = b;
-  const withMoney = needs !== 'unit';
+  // TIP7's `checks` need no function of TIP3.
+  const withMoney = needs === 'money';
   const all = b.ctx();
   const source = b.party(1);
 
@@ -363,10 +364,15 @@ export function desk<H extends UnitsHandles>(b: UnitsBench<H>, needs: Needs) {
      * Ours since `day(-20)`, on sale since `day(-15)`, sold on `day(-5)` for 12000 with 1000 spent on it;
      * still here and still ours.
      */
-    async soldUnit(more: More<'receiveUnit'> = {}, closing: More<'closeSalePeriod'> = {}) {
+    async soldUnit(
+      more: More<'receiveUnit'> = {},
+      closing: More<'closeSalePeriod'> = {},
+      beforeSale?: (unitId: string, holdingId: string) => Promise<unknown>,
+    ) {
       const unitId = b.newId();
       const { holdingId } = await t.take(unitId, more);
       await t.cost(unitId, 1000, { holdingId });
+      await beforeSale?.(unitId, holdingId);
       await t.openSale(unitId, day(-15));
       await t.go(unitId, 'for_sale', 'sold');
       await t.closeSale(unitId, day(-5), { price: money(12_000), ...closing });

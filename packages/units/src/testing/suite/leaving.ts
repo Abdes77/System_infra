@@ -381,6 +381,17 @@ export function leaving<H extends UnitsHandles>(add: Add<H>): void {
       'the sale stands',
     );
     const open = at(await t.openPeriods(u), 0, 'open period');
+    await t.setAskedPrice(u, t.money(13_000));
+    // The margin is that of the period it is on sale in now: the asked price, not the old sale's.
+    const asked = async (period: string, when: string) => {
+      const margin = await t.margin(u);
+      same(
+        [margin?.periodId, margin?.net, margin?.margin],
+        [period, t.money(13_000), t.money(12_000)],
+        `the margin ${when}`,
+      );
+    };
+    await asked(open.id, 'on sale again');
     const back = await t.take(u, { undoesSale: periodId, onDate: t.day(-1) });
     same([back.how, back.holdingId], ['return', holdingId], 'the answer');
     await t.place(u, 'received', 'own', {
@@ -394,6 +405,8 @@ export function leaving<H extends UnitsHandles>(add: Add<H>): void {
     same(periods.find((p) => p.id === periodId)?.undone, true, 'the sale is undone');
     await t.sale(u, null);
     await t.came(u, 'intake', 'return');
+    await t.go(u, 'for_sale');
+    await asked(at(await t.openPeriods(u), 0, 'open period').id, 'on sale after the undoing');
   });
 
   add('money', 'TIP9 undoesSale: already_ours and other_holder', async (t) => {

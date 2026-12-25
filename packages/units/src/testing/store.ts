@@ -91,6 +91,8 @@ export type Data = {
   keys: Map<string, unknown>;
   events: UnitEvent[];
   seq: number;
+  /** When each cost entry and sale period was written, by its id. */
+  written: Map<string, number>;
 };
 
 export const isOurs = (kind: string | null | undefined): boolean =>
@@ -116,7 +118,14 @@ export function saleNow(u: Unit): SaleNow {
 }
 
 export class Store<H extends UnitsHandles = UnitsHandles> {
-  data: Data = { units: new Map(), holds: new Map(), keys: new Map(), events: [], seq: 0 };
+  data: Data = {
+    units: new Map(),
+    holds: new Map(),
+    keys: new Map(),
+    events: [],
+    seq: 0,
+    written: new Map(),
+  };
   readonly classes: readonly UnitClass[];
   readonly type: H['type'] | null;
   readonly currencyOf: (legalEntityId: string) => string;
@@ -268,6 +277,11 @@ export class Store<H extends UnitsHandles = UnitsHandles> {
   next(): number {
     this.data.seq += 1;
     return this.data.seq;
+  }
+
+  /** Notes that the row with this id is written now. */
+  wrote(id: string): void {
+    this.data.written.set(id, this.next());
   }
 
   setState(u: Unit, to: UnitState): void {

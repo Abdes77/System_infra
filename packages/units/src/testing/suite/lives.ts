@@ -143,11 +143,23 @@ export function lives<H extends UnitsHandles>(add: Add<H>): void {
   });
 
   add('money', 'D19 a whole life: bought back, then undone: sale_not_last', async (t) => {
-    const { unitId: u, holdingId, periodId } = await t.soldUnit();
+    const sold = await t.soldUnit({}, {}, (unitId, holding) => t.purchase(unitId, holding, 5000));
+    const { unitId: u, holdingId, periodId } = sold;
     await t.go(u, 'delivered');
     await t.pass(u, t.party(1), t.day(-4));
     const again = await t.take(u, { onDate: t.day(-2) });
     await t.purchase(u, again.holdingId, 6000, { date: t.day(-2) });
+    // One purchase cost for each holding: the earlier one still stands.
+    same(
+      (await t.entries(u))
+        .filter((e) => e.kind === 'purchase' && !e.reverses && !e.reversed)
+        .map((e) => [e.holdingId, e.amount]),
+      [
+        [holdingId, t.money(5000)],
+        [again.holdingId, t.money(6000)],
+      ],
+      'the purchase costs that stand',
+    );
     await t.setAskedPrice(u, t.money(9000));
     await t.refused('sale_not_last', u, (c) =>
       t.api.receiveUnit(c, t.incoming(u, { undoesSale: periodId, onDate: t.day(-1) })),

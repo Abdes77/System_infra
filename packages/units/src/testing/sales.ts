@@ -32,6 +32,7 @@ export function newPeriod(s: Store, u: Unit, holding: UnitHolding, day: string):
     closedSeq: 0,
   };
   u.sales.push(period);
+  s.wrote(period.id);
   changed(s, u, period);
   return period;
 }

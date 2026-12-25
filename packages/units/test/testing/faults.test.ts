@@ -132,6 +132,168 @@ describe('the shared suite finds a planted fault', () => {
       '10.2 closeSalePeriod: other, which is no sale',
     ]);
   });
+
+  it('a cost converted into the currency of who bore it', async () => {
+    const harness = withFault((bench) => ({
+      unitCostEntries: async (ctx, ids) =>
+        (await bench.api.unitCostEntries(ctx, ids)).map((e) =>
+          e.legalEntityId === bench.foreignEntity ? { ...e, base: null } : e,
+        ),
+    }));
+    const failed = await failures(unitsSuite(harness));
+    expect([...failed.keys()]).toEqual([
+      'D21 borne by another entity: the holding’s entity has the currency',
+    ]);
+  });
+
+  it('a purchase cost that is one per unit, not one per holding', async () => {
+    const harness = withFault(({ api }) => ({
+      unitCostEntries: async (ctx, ids) => {
+        const list = await api.unitCostEntries(ctx, ids);
+        const standing = list.filter((e) => e.kind === 'purchase' && !e.expected && !e.reversed);
+        return list.map((e) =>
+          standing.includes(e) && standing.some((o) => o.unitId === e.unitId && o.date > e.date)
+            ? { ...e, reversed: true }
+            : e,
+        );
+      },
+    }));
+    const failed = await failures(unitsSuite(harness));
+    expect([...failed.keys()]).toContain(
+      'D19 a whole life: bought back, then undone: sale_not_last',
+    );
+  });
+
+  it('a unitHolders that names the owner to whom the holder is hidden', async () => {
+    const harness = withFault(({ api }) => ({
+      unitHolders: (_ctx, ids, at) => api.unitHolders({}, ids, at),
+    }));
+    const failed = await failures(unitsSuite(harness));
+    expect([...failed.keys()]).toEqual([
+      'D16 hidden: the party of a holding, the holdings, the identifiers',
+    ]);
+  });
+
+  it('a unitHolder that answers own for a hidden holder', async () => {
+    const harness = withFault(({ api }) => ({
+      unitHolder: async (ctx, id, at) => {
+        const answer = await api.unitHolder(ctx, id, at);
+        const seen = await api.unitHolder({}, id, at);
+        // Only where the holdings are seen, so that it is the party that is hidden.
+        const holdings = await api.unitHoldings(ctx, [id]);
+        const hidden = answer.kind === 'unknown' && seen.kind === 'other' && holdings.length > 0;
+        return hidden ? { kind: 'own' } : answer;
+      },
+    }));
+    const failed = await failures(unitsSuite(harness));
+    expect([...failed.keys()]).toContain(
+      'D16 hidden: the party of a holding, the holdings, the identifiers',
+    );
+  });
+
+  it('a decision that ends every hold of the unit', async () => {
+    const harness = withBench((bench) => {
+      const holds = new Map<string, string[]>();
+      return {
+        api: {
+          ...bench.api,
+          placeUnitHold: async (c, i) => {
+            const placed = await bench.api.placeUnitHold(c, i);
+            holds.set(i.unitId, [...(holds.get(i.unitId) ?? []), placed.id]);
+            return placed;
+          },
+        },
+        decideHold: async (holdId) => {
+          const all = [...holds.values()].find((ids) => ids.includes(holdId)) ?? [];
+          for (const id of all) await bench.decideHold(id);
+        },
+      };
+    });
+    const failed = await failures(unitsSuite(harness));
+    expect([...failed.keys()]).toEqual(['D23 a hold stops while one of two is open']);
+  });
+
+  it('a unit_class that names a required field by its id', async () => {
+    const harness = withBench((bench) => ({
+      api: {
+        ...bench.api,
+        unitClass: async (ctx, key) => {
+          const found = await bench.api.unitClass(ctx, key);
+          const { field, fieldKey } = bench.classes.requiring;
+          return (
+            found && { ...found, required: found.required.map((k) => (k === fieldKey ? field : k)) }
+          );
+        },
+      },
+    }));
+    const failed = await failures(unitsSuite(harness));
+    expect([...failed.keys()]).toEqual(['10.2 unitClass: known or unknown']);
+  });
+
+  it('costs by their day and sale periods by their first one, not as written', async () => {
+    const harness = withFault(({ api }) => ({
+      unitCostEntries: async (ctx, ids) =>
+        (await api.unitCostEntries(ctx, ids)).sort((a, b) => a.date.localeCompare(b.date)),
+      unitSales: async (ctx, ids) =>
+        (await api.unitSales(ctx, ids)).sort((a, b) => a.from.localeCompare(b.from)),
+    }));
+    const failed = await failures(unitsSuite(harness));
+    expect([...failed.keys()]).toEqual(
+      expect.arrayContaining([
+        '10.2 unitSales: in the order the rows were written',
+        '10.2 unitCostEntries: in the order the rows were written',
+      ]),
+    );
+  });
+
+  it('a margin of the last sale that stands, on sale again or not', async () => {
+    const harness = withFault(({ api }) => ({
+      unitMargin: async (ctx, id) => {
+        const margin = await api.unitMargin(ctx, id);
+        const sold = (await api.unitSales(ctx, [id])).findLast(
+          (p) => p.endReason === 'sold' && !p.undone && p.holdingId === margin?.holdingId,
+        );
+        return margin && sold?.salePrice ? { ...margin, net: sold.salePrice } : margin;
+      },
+    }));
+    const failed = await failures(unitsSuite(harness));
+    expect([...failed.keys()]).toContain(
+      'D19 undoesSale for a unit that came back before without it',
+    );
+  });
+});
+
+/** TIP2 runs the `unit` cases and TIP7 the `checks` ones, whether TIP3 is there or not. */
+describe('the cases without money', () => {
+  it('need no function of costs, prices or sale periods', async () => {
+    const missing = async (): Promise<never> => {
+      throw new Error('not there yet');
+    };
+    const harness = withBench(({ api }) => ({
+      api: {
+        ...api,
+        unitCostEntries: missing,
+        unitSales: missing,
+        unitMargin: missing,
+        addUnitCost: missing,
+        setUnitPurchaseCost: missing,
+        reverseUnitCost: missing,
+        openSalePeriod: missing,
+        setSalePrice: missing,
+        closeSalePeriod: missing,
+        canSeeUnitCosts: () => {
+          throw new Error('not there yet');
+        },
+      },
+      setAskedPrice: missing,
+      convert: missing,
+    }));
+    const cases = unitsSuite(harness);
+    const without = cases.filter((c) => c.needs !== 'money');
+    expect(new Set(without.map((c) => c.needs))).toEqual(new Set(['unit', 'checks']));
+    expect([...(await failures(without))]).toEqual([]);
+    expect((await failures(cases.filter((c) => c.needs === 'money'))).size).toBeGreaterThan(0);
+  });
 });
 
 /** The server's functions differ from the stand-in in this, so the suite must not lean on it. */
@@ -151,6 +313,25 @@ describe('the suite fits a harness of the server', () => {
             return bench.api.receiveUnit(c, { ...i, profile: { ...i.profile, fields } });
           },
         },
+      };
+    });
+    expect([...(await failures(unitsSuite(harness)))]).toEqual([]);
+  });
+
+  it('whose changes write events of their own', async () => {
+    const harness = withBench((bench) => {
+      let others = 0;
+      return {
+        change: async (work) => {
+          const answer = await bench.change(work);
+          others += 1;
+          return answer;
+        },
+        // A real harness leaves these out (harness.ts); the case on 200 units does not lean on it.
+        events: async () => [
+          ...(await bench.events()),
+          ...Array.from({ length: others }, () => ({ name: 'record.changed', payload: {} })),
+        ],
       };
     });
     expect([...(await failures(unitsSuite(harness)))]).toEqual([]);

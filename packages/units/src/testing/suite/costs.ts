@@ -267,6 +267,35 @@ export function costs<H extends UnitsHandles>(add: Add<H>): void {
     same([margin?.state, margin?.margin], ['incomplete', null], 'the margin');
   });
 
+  add('money', 'D21 borne by another entity: the holding’s entity has the currency', async (t) => {
+    const u = t.newId();
+    const { holdingId } = await t.take(u);
+    await t.cost(u, 500, { legalEntityId: t.foreignEntity });
+    const entry = at(await t.entries(u), 0);
+    same(
+      [entry.holdingId, entry.legalEntityId, entry.base],
+      [holdingId, t.foreignEntity, t.money(500)],
+      'the holding, who bore it and base',
+    );
+    const f = await t.fields(u);
+    same([f.cost_total, f.cost_incomplete ?? false], [t.money(500), false], 'the totals');
+  });
+
+  add('money', '10.2 unitCostEntries: in the order the rows were written', async (t) => {
+    const [u, v] = [t.newId(), t.newId()];
+    await t.take(u);
+    await t.take(v);
+    const first = await t.cost(u, 1, { date: t.day(-3) });
+    const second = await t.cost(v, 2, { date: t.day(-9) });
+    const third = await t.cost(u, 3, { date: t.day(-12) });
+    const back = await t.reverse(first.id);
+    same(
+      (await t.api.unitCostEntries(t.all, [v, u])).map((e) => e.id),
+      [first.id, second.id, third.id, back.id],
+      'the entries',
+    );
+  });
+
   // The margin
 
   add('money', '10.2 the margin before a sale: no price, then the asked one', async (t) => {

@@ -44,6 +44,7 @@ function addEntry(s: Store, u: Unit, holdingId: string | undefined, i: NewCost):
     note: i.note ?? null,
     at: s.now().toISOString(),
   });
+  s.wrote(id);
   s.emit('unit.cost.added', { unitId: u.id, costId: id });
   return id;
 }
@@ -52,6 +53,7 @@ function takeBack(s: Store, u: Unit, entry: UnitCostEntry, note?: string): strin
   const back = reverseOf(entry, { id: s.newId(), at: s.now().toISOString(), note });
   entry.reversed = true;
   u.costs.push(back);
+  s.wrote(back.id);
   s.emit('unit.cost.added', { unitId: u.id, costId: back.id });
   return back.id;
 }

@@ -230,10 +230,13 @@ export function keys<H extends UnitsHandles>(add: Add<H>): void {
     }));
     const u = t.newId();
     await t.take(u);
-    const before = (await t.allEvents()).length;
+    // A real change writes an event of its own, so only those of units are counted.
+    const count = async () =>
+      (await t.allEvents()).filter((e) => e.name.startsWith('unit.')).length;
+    const before = await count();
     await t.refused('too_many', u, () =>
       t.api.bringInUnits(t.all, { commandId: t.newId(), units }),
     );
-    same((await t.allEvents()).length, before, 'the number of events');
+    same(await count(), before, 'the number of events');
   });
 }

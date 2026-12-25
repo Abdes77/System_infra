@@ -155,8 +155,11 @@ export function reading<H extends UnitsHandles>(add: Add<H>): void {
     // TIP9: both fields are needed, and it is absent alike for every unit.
     for (const hidden of [['holder_person'], ['holder_company']]) {
       for (const u of [his, ours]) same(await party(u, hidden), 'absent', `without ${hidden}`);
-      const holder = await t.api.unitHolder(t.ctx({ hidden }), his, t.noon(-1));
-      same('ownerId' in holder, false, `unitHolder names the owner without ${hidden}`);
+      const ctx = t.ctx({ hidden });
+      const unknown = { kind: 'unknown' };
+      same(await t.api.unitHolder(ctx, his, t.noon(-1)), unknown, `unitHolder without ${hidden}`);
+      const many = await t.api.unitHolders(ctx, [his], t.noon(-1));
+      same(many.get(his), unknown, `unitHolders without ${hidden}`);
     }
     const noHolding = t.ctx({ hidden: ['holding'] });
     same(await t.api.unitHoldings(noHolding, [his]), [], 'without holding');
@@ -260,6 +263,24 @@ export function reading<H extends UnitsHandles>(add: Add<H>): void {
     );
     await t.decideHold(first.id);
     await t.go(sold, 'delivered');
+  });
+
+  add('checks', 'D23 a hold stops while one of two is open', async (t) => {
+    // Whichever of the two is decided first.
+    for (const firstDecided of [0, 1]) {
+      const u = t.newId();
+      await t.take(u);
+      const place = () =>
+        t.change((c) => t.api.placeUnitHold(c, { unitId: u, reasonKey: 'other' }));
+      const ids = [(await place()).id, (await place()).id];
+      await t.decideHold(at(ids, firstDecided));
+      same((await t.fields(u)).on_hold, true, 'on_hold while one is open');
+      const answer = await t.quiet(u, () => t.ask(u, 'for_sale'));
+      same(answer, { moved: false, reason: 'on_hold', from: 'received' }, 'the move to for_sale');
+      await t.decideHold(at(ids, 1 - firstDecided));
+      same((await t.fields(u)).on_hold ?? false, false, 'on_hold after both');
+      await t.go(u, 'for_sale');
+    }
   });
 
   add('checks', 'TIP9 back under a hold does not land in for_sale', async (t) => {
