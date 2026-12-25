@@ -20,6 +20,11 @@
 // changed by something other than `updateConnection` (which ends the lease), and the answer is
 // `secrets_unavailable` with nothing stored or marked and the lease given back.
 //
+// A client of the connection (`ConnectionOAuth`) is read twice. The first read only finds what needs
+// no lease: no client, or a box that does not open. The client that is sent is the one of the row
+// read under the lease: an update before the claim is seen there, and one after it ends the lease,
+// so no token of an old client is stored beside a new one.
+//
 // Nothing here returns, throws or logs a token or the vendor's text: the answers are codes; the
 // vendor's own code is kept only in the `integration_oauth` row (`markRefreshFailed`).
 import type { Actor, TenantDb } from '@erp/db';
@@ -29,14 +34,16 @@ import { getConnector, oauthFlowUsable } from '../registry.ts';
 import { SecretsUnavailableError } from '../secret-box.ts';
 import { ConnectionNotFoundError, readConnection } from '../store.ts';
 import {
+  cleanTokenAnswer,
   OAUTH_TIMEOUT_MS,
-  oauthClient,
+  type OAuthClient,
   readTokenAnswer,
   type TokenGrant,
   tokenRequest,
 } from './flow.ts';
 import {
   claimRefreshLease,
+  clientOf,
   ensureRefreshLease,
   markRefreshFailed,
   OAuthHostChangedError,
@@ -180,10 +187,17 @@ export async function refreshConnection(
   }
   // 4. A refused grant is not asked again (client credentials: not within 15 minutes).
   if (failedNow(flow, status)) return refusal('oauth_refresh_failed');
-  // 5. A code-flow connection needs a sign-in first; the platform's client must be configured.
+  // 5. A code-flow connection needs a sign-in first; the client must be there: the platform's
+  //    configured, the connection's own given.
   if (flow === 'code' && status?.connected !== true) return refusal('oauth_not_connected');
-  const client = oauthClient(def);
-  if (client === null) return refusal('oauth_not_configured');
+  let early: OAuthClient | null;
+  try {
+    early = clientOf(connection, def);
+  } catch (error) {
+    if (error instanceof SecretsUnavailableError) return refusal('secrets_unavailable');
+    throw error;
+  }
+  if (early === null) return refusal('oauth_not_configured');
 
   // 6. One refresh at a time.
   const leaseId = await claimRefreshLease(db, actor, id, def);
@@ -202,6 +216,9 @@ export async function refreshConnection(
 
     // Before a failure can be marked: a row that names another host says nothing of the vendor.
     const target = signInTarget(row, def);
+    // Only this client is sent, never the one of step 5.
+    const client = clientOf(row, def);
+    if (client === null) return refusal('oauth_not_configured');
 
     /** The vendor refused: its code only in the row. */
     const refused = async (code: string): Promise<RefreshResult> => {
@@ -236,7 +253,11 @@ export async function refreshConnection(
     // Without `scope` in a refresh answer the scopes are the ones granted (RFC 6749 section 6).
     const requested =
       flow === 'code' && now !== null && now.scopes.length > 0 ? now.scopes : granted;
-    const answer = readTokenAnswer(res, new Date(), requested);
+    const read = readTokenAnswer(res, new Date(), requested);
+    const answer = cleanTokenAnswer(def, read, {
+      client,
+      ...(grant.type === 'refresh_token' ? { refreshToken: grant.refreshToken } : {}),
+    });
     if (!answer.ok) return refused(answer.code);
 
     // 9. The tokens, only while this caller still holds the lease.

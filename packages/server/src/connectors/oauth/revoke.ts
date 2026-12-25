@@ -7,16 +7,16 @@
 // travels in the form body of the request (`revokeRequest`), which the gate never records; only
 // the client's proof is a placeholder secret. The refresh token is revoked when there is one (the
 // vendor then also ends the access tokens it issued), else the access token. A connection removed twice at once may be revoked twice: the
-// vendor answers 200 for an unknown token (RFC 7009 2.2). Token and host come from one read of the
-// row: a row that no longer gives its host opens no token (`openTokens`) and asks no vendor.
+// vendor answers 200 for an unknown token (RFC 7009 2.2). Token, host and a client of the
+// connection's own come from one read of the row: a row that no longer gives its host opens no token (`openTokens`) and asks no vendor.
 import type { TenantDb } from '@erp/db';
 import { EgressError } from '@erp/egress';
 import { egress } from '../../adapters/egress.ts';
 import { getConnector } from '../registry.ts';
 import { SecretsUnavailableError } from '../secret-box.ts';
 import { readConnection } from '../store.ts';
-import { oauthClient, revokeRequest } from './flow.ts';
-import { openTokens } from './store.ts';
+import { revokeRequest } from './flow.ts';
+import { clientOf, openTokens } from './store.ts';
 
 /** `ok` (the vendor answered 2xx), `none` (nothing to revoke) or the code of what went wrong. */
 export type RevokeOutcome = string;
@@ -34,7 +34,7 @@ export async function revokeTokens(db: TenantDb, connectionId: string): Promise<
     const { accessToken, refreshToken } = openTokens(row, def);
     const token = refreshToken ?? accessToken;
     if (token === undefined) return 'none';
-    const client = oauthClient(def);
+    const client = clientOf(row, def);
     if (client === null) return 'oauth_not_configured';
     const { request, secrets, policy } = revokeRequest(
       def,

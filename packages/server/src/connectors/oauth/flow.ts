@@ -21,12 +21,18 @@
 // repository (THIRD_PARTY.md).
 import type { JsonObject } from '@erp/config';
 import type { EgressPolicy, EgressRequest, EgressResponse } from '@erp/egress';
-import { accountHosts, type ConnectorDef, type ConnectorOAuth, hostsForm } from '../registry.ts';
+import {
+  accountHosts,
+  type ConnectionOAuth,
+  type ConnectorDef,
+  type ConnectorOAuth,
+  hostsForm,
+} from '../registry.ts';
 import { type OAuthDialect, oauthDialect } from './dialects.ts';
 import { isVerifierShape } from './pkce.ts';
 import { isStateShape } from './state.ts';
 
-/** The platform's client at the vendor, from the environment. */
+/** The client at the vendor: the platform's (`oauthClient`) or the connection's own (`clientOf`). */
 export interface OAuthClient {
   id: string;
   secret: string;
@@ -85,7 +91,10 @@ const SCOPE_TOKEN = /^[\x21\x23-\x5B\x5D-\x7E]+$/;
 /** The largest `expires_in` taken: about 68 years, so the expiry is always a valid date. */
 const MAX_EXPIRES_IN = 2_147_483_647;
 
-function oauthOf(def: ConnectorDef, fn: string): ConnectorOAuth {
+/** The OAuth part of a connector, whosever client it signs in with. */
+type AnyOAuth = ConnectorOAuth | ConnectionOAuth;
+
+function oauthOf(def: ConnectorDef, fn: string): AnyOAuth {
   if (def.oauth === undefined) throw new TypeError(`${fn}: ${def.key} is not an OAuth connector`);
   return def.oauth;
 }
@@ -140,12 +149,13 @@ function envParams(dialect: OAuthDialect | undefined): [name: string, value: str
 }
 
 /**
- * The client id and secret from the environment; null when either is empty, or a variable the
- * connector's dialect needs (`paramsFromEnv`).
+ * The platform's client id and secret from the environment; null when either is empty, or a
+ * variable the connector's dialect needs (`paramsFromEnv`), and for a connector whose client is the
+ * connection's own (`clientOf` of `store.ts` opens that one).
  */
 export function oauthClient(def: ConnectorDef): OAuthClient | null {
   const o = def.oauth;
-  if (o === undefined) return null;
+  if (o === undefined || o.client === 'connection') return null;
   const id = process.env[o.clientIdEnv] ?? '';
   const secret = process.env[o.clientSecretEnv] ?? '';
   if (id.trim() === '' || secret.trim() === '') return null;
@@ -209,19 +219,25 @@ function policyOf({ host }: Address): EgressPolicy {
   };
 }
 
+/** The value of a Basic header; RFC 6749 2.3.1: form-encoded id and secret, a colon, then base64. */
+function basicValue(client: OAuthClient): string {
+  const pair = `${formEncode(client.id)}:${formEncode(client.secret)}`;
+  return Buffer.from(pair, 'utf8').toString('base64');
+}
+
+const provesByBasic = (o: AnyOAuth): boolean => (o.clientAuth ?? 'basic') === 'basic';
+
 /** A form POST to the address with the client's proof (Basic placeholder, or the pair in the form). */
 function formPost(
-  o: ConnectorOAuth,
+  o: AnyOAuth,
   address: Address,
   client: OAuthClient,
   form: URLSearchParams,
 ): OAuthRequest {
   const headers: Record<string, string> = { 'content-type': FORM, accept: 'application/json' };
   const secrets: Record<string, string> = {};
-  if ((o.clientAuth ?? 'basic') === 'basic') {
-    // RFC 6749 2.3.1: id and secret form-encoded, joined by a colon, then base64.
-    const pair = `${formEncode(client.id)}:${formEncode(client.secret)}`;
-    secrets.oauthClientBasic = Buffer.from(pair, 'utf8').toString('base64');
+  if (provesByBasic(o)) {
+    secrets.oauthClientBasic = basicValue(client);
     headers.authorization = 'Basic {{secret:oauthClientBasic}}';
   } else {
     form.set('client_id', client.id);
@@ -252,7 +268,7 @@ function nonEmpty(value: unknown): value is string {
 type CodeGrant = Extract<TokenGrant, { type: 'authorization_code' }>;
 
 /** The checks of a code grant; a TypeError never holds a value. */
-function checkCodeGrant(def: ConnectorDef, o: ConnectorOAuth, grant: CodeGrant): void {
+function checkCodeGrant(def: ConnectorDef, o: AnyOAuth, grant: CodeGrant): void {
   if (o.flow !== 'code') throw new TypeError(`tokenRequest: ${def.key} has no code flow`);
   if (!nonEmpty(grant.code) || !nonEmpty(grant.redirectUri)) {
     throw new TypeError('tokenRequest: no code or redirect URI');
@@ -266,7 +282,7 @@ function checkCodeGrant(def: ConnectorDef, o: ConnectorOAuth, grant: CodeGrant):
  */
 function tiktokTokenRequest(
   def: ConnectorDef,
-  o: ConnectorOAuth,
+  o: AnyOAuth,
   address: Address,
   client: OAuthClient,
   grant: TokenGrant,
@@ -478,4 +494,69 @@ export function readTokenAnswer(
       scopes,
     },
   };
+}
+
+/** A value shorter than this counts as repeated only by a scope or an error that is the value. */
+const SHORT_SECRET = 8;
+
+const oneSpace = (text: string): string => text.replace(/ +/g, ' ').trim();
+
+/** A text as it is, percent-decoded and form-decoded; hex digits in either case. */
+function readingsOf(text: string): string[] {
+  const decoded = (t: string) =>
+    t.replace(/(?:%[0-9a-f]{2})+/gi, (run) =>
+      Buffer.from(run.replaceAll('%', ''), 'hex').toString('utf8'),
+    );
+  return [text, decoded(text), decoded(text.replaceAll('+', ' '))].map(oneSpace);
+}
+
+/** Whether a text holds the value, or with `whole` is the value: plain, percent- or form-encoded. */
+function repeats(text: string, value: string, whole: boolean): boolean {
+  // The encoded forms too: a `%` right before one would spoil its decoding.
+  const form = formEncode(value);
+  const encoded = [form, form.replaceAll('+', '%20')];
+  const lower = encoded.map((e) => e.replace(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase()));
+  const forms = [value, ...encoded, ...lower];
+  return readingsOf(text).some((reading) =>
+    whole ? forms.includes(reading) : forms.some((one) => reading.includes(one)),
+  );
+}
+
+/**
+ * What `readTokenAnswer` read, without the scopes and the vendor's error that repeat a secret of the
+ * exchange: the client secret, the value of the Basic header, the tokens of the answer and the
+ * refresh token that was sent. Scopes and errors are stored, audited and shown, so every token
+ * answer that is stored, marked or answered goes through here first. A scope that repeats one is
+ * dropped. A value with a space comes apart at the split of the scopes: found in all of them
+ * joined, it drops every one. An error that repeats a value or is the client id becomes
+ * `oauth_vendor_error`; a client id in a scope stays, for some vendors name scopes by it.
+ */
+export function cleanTokenAnswer(
+  def: ConnectorDef,
+  answer: TokenAnswer,
+  sent: { client: OAuthClient; refreshToken?: string },
+): TokenAnswer {
+  const { client, refreshToken } = sent;
+  const o = oauthOf(def, 'cleanTokenAnswer');
+  const tokens = answer.ok ? [answer.tokens.accessToken, answer.tokens.refreshToken] : [];
+  const values = [
+    client.secret,
+    // Without its padding, which an echo may leave out.
+    ...(provesByBasic(o) ? [basicValue(client).replace(/=+$/, '')] : []),
+    ...tokens,
+    refreshToken,
+  ]
+    .map((value) => oneSpace(value ?? ''))
+    .filter(nonEmpty);
+  const repeatsOne = (text: string) =>
+    values.some((value) => repeats(text, value, value.length < SHORT_SECRET));
+  if (!answer.ok) {
+    const error = answer.code.replace(/^oauth_/, '');
+    const hidden = error === client.id || repeatsOne(error);
+    return hidden ? { ok: false, code: 'oauth_vendor_error' } : answer;
+  }
+  const joined = answer.tokens.scopes.join(' ');
+  const apart = values.some((value) => value.includes(' ') && repeats(joined, value, false));
+  const scopes = apart ? [] : answer.tokens.scopes.filter((scope) => !repeatsOne(scope));
+  return { ok: true, tokens: { ...answer.tokens, scopes } };
 }

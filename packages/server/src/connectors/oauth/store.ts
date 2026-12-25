@@ -45,7 +45,7 @@ import {
   type ConnectionRow,
   lockConnection,
 } from '../store.ts';
-import { MAX_TOKEN_BYTES, type OAuthTokens } from './flow.ts';
+import { MAX_TOKEN_BYTES, type OAuthClient, type OAuthTokens, oauthClient } from './flow.ts';
 
 const ACCESS = 'oauthAccessToken';
 const REFRESH = 'oauthRefreshToken';
@@ -348,6 +348,15 @@ export function signInTarget(
   return { connector: def.key, apiHost: api, oauthHost: oauth };
 }
 
+/** The values in a connection's box; the checks are those `openTokens` and `clientOf` name. */
+function openBox(row: ConnectionRow, def: ConnectorDef): Record<string, string> {
+  if (row.secretBox === null) return {};
+  if (def.key !== row.connector || !storedHostFits(row, def)) {
+    throw new SecretsUnavailableError('the secrets of this connection cannot be opened');
+  }
+  return openSecrets(row.tenantId, boxOwner(row), row.secretBox);
+}
+
 /**
  * The tokens in a connection's box, for the refresh and revoke code of this folder only (not
  * exported from `connectors/index.ts`). The box opens only for the row's own owner, and only when
@@ -358,15 +367,23 @@ export function openTokens(
   row: ConnectionRow,
   def: ConnectorDef,
 ): { accessToken?: string; refreshToken?: string } {
-  if (row.secretBox === null) return {};
-  if (def.key !== row.connector || !storedHostFits(row, def)) {
-    throw new SecretsUnavailableError('the secrets of this connection cannot be opened');
-  }
-  const opened = openSecrets(row.tenantId, boxOwner(row), row.secretBox);
+  const opened = openBox(row, def);
   return {
     ...(Object.hasOwn(opened, ACCESS) ? { accessToken: opened[ACCESS] as string } : {}),
     ...(Object.hasOwn(opened, REFRESH) ? { refreshToken: opened[REFRESH] as string } : {}),
   };
+}
+
+/**
+ * The client a connection signs in with, for the refresh and revoke code of this folder only:
+ * its own one, opened from its box under the checks of `openTokens` (`SecretsUnavailableError` for a
+ * box that does not open), or the platform's. Null when either value is missing or blank, which is
+ * `oauth_not_configured`.
+ */
+export function clientOf(row: ConnectionRow, def: ConnectorDef): OAuthClient | null {
+  if (def.oauth?.client !== 'connection') return oauthClient(def);
+  const { clientId: id = '', clientSecret: secret = '' } = openBox(row, def);
+  return id.trim() === '' || secret.trim() === '' ? null : { id, secret };
 }
 
 class NotClaimed extends Error {}

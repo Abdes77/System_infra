@@ -92,10 +92,9 @@ export interface ConnectorOperation {
  * vendor. Every URL is `https` on one of the connector's fixed hosts; with account hosts it is
  * written `https://{oauth}/path`, which `oauth/flow.ts` fills with the sign-in host of the
  * connection's settings (`{api}` only where the form names no sign-in host: the two are one). The
- * client id and secret are the platform's, read from the environment variables named here; the
  * tokens go to the connection's secret box under the names of `OAUTH_SECRET_NAMES`.
  */
-export interface ConnectorOAuth {
+interface OAuthEndpoints {
   /** 'code': authorization code with PKCE (S256); 'client_credentials': no user, no browser. */
   flow: 'code' | 'client_credentials';
   /** Only for 'code', where the browser goes. */
@@ -103,16 +102,35 @@ export interface ConnectorOAuth {
   tokenUrl: string;
   /** Each a scope token of RFC 6749 3.3; sent joined by one space. */
   scopes: string[];
-  /** The environment variable of the client id, `OAUTH_…`. */
-  clientIdEnv: string;
-  /** The environment variable of the client secret, `OAUTH_…`. */
-  clientSecretEnv: string;
   /** More parameters of the authorize URL (never one the flow sets itself). */
   extraParams?: Record<string, string>;
   /** RFC 7009 revocation, when the vendor has it. */
   revokeUrl?: string;
   /** How the client proves itself at the token and revoke URLs; default 'basic' (RFC 6749 2.3.1). */
   clientAuth?: 'basic' | 'body';
+}
+
+/** Signs in with the platform's client, read from the environment variables named here. */
+export interface ConnectorOAuth extends OAuthEndpoints {
+  client?: 'platform';
+  /** The environment variable of the client id, `OAUTH_…`. */
+  clientIdEnv: string;
+  /** The environment variable of the client secret, `OAUTH_…`. */
+  clientSecretEnv: string;
+}
+
+/**
+ * Signs in with a client of the connection: its id and secret are the connection's own secrets
+ * `clientId` and `clientSecret`, which the connector declares. They are used for the token and
+ * revoke requests alone (`clientOf` of `oauth/store.ts`); `splitSecrets` keeps them back from
+ * everything else, and `updateConnection` ends the token when either is given or cleared.
+ */
+export interface ConnectionOAuth extends OAuthEndpoints {
+  client: 'connection';
+  /** No person signs in: a code flow with a client per customer is not built. */
+  flow: 'client_credentials';
+  clientIdEnv?: undefined;
+  clientSecretEnv?: undefined;
 }
 
 /** Secret names that belong to the platform's OAuth code; no connector declares them. */
@@ -122,6 +140,36 @@ export const OAUTH_SECRET_NAMES: readonly string[] = [
   'oauthClientBasic',
   'oauthClientSecret',
 ];
+
+/** The one OAuth name handed to the gate and seen by the connector's code. */
+export const OAUTH_GATE_NAME = 'oauthAccessToken';
+/** The secrets of a connection that are its own client (`ConnectionOAuth`). */
+const CLIENT_SECRET_NAMES: readonly string[] = ['clientId', 'clientSecret'];
+
+/** The names of a connection's own client; none for a connector with the platform's client. */
+export function clientSecretNames(def: ConnectorDef): readonly string[] {
+  return def.oauth?.client === 'connection' ? CLIENT_SECRET_NAMES : [];
+}
+
+/**
+ * The one split of a connection's opened values: `seen` is what the connector's code
+ * (`deriveSecrets`, `cleanSecrets`) and the gate get, `kept` the values of the platform's OAuth code
+ * and of the connection's own client, which are only cleaned from what comes back.
+ */
+export function splitSecrets(
+  def: ConnectorDef,
+  values: Readonly<Record<string, string>>,
+): { seen: Record<string, string>; kept: string[] } {
+  const back = [
+    ...OAUTH_SECRET_NAMES.filter((name) => name !== OAUTH_GATE_NAME),
+    ...clientSecretNames(def),
+  ];
+  const entries = Object.entries(values);
+  return {
+    seen: Object.fromEntries(entries.filter(([name]) => !back.includes(name))),
+    kept: entries.filter(([name]) => back.includes(name)).map(([, value]) => value),
+  };
+}
 
 /** The feature key every OAuth connector needs besides its own. */
 export const OAUTH_FEATURE = 'connectors.oauth' satisfies FeatureKey;
@@ -155,7 +203,7 @@ export interface ConnectorDef {
    */
   cleanSecrets?(values: Readonly<Record<string, string>>): string[];
   /** OAuth 2 sign-in of the connection; usable only with `connectors.oauth` (`oauthUsable`). */
-  oauth?: ConnectorOAuth;
+  oauth?: ConnectorOAuth | ConnectionOAuth;
 }
 
 /** An input (or a secret value) a connector refuses; T08AS07 reports it as `invalid_input`. */
@@ -306,9 +354,19 @@ function platformClientIssue(form: AccountHosts, o: ConnectorOAuth): string | nu
     : null;
 }
 
+/** Why a client of the connection is refused, or null: it is never mixed with the platform's. */
+function connectionClientIssue(def: ConnectorDef, o: ConnectionOAuth): string | null {
+  if (o.flow !== 'client_credentials') return 'code flow has a client of the connection';
+  if (o.clientIdEnv !== undefined || o.clientSecretEnv !== undefined) {
+    return "names a variable of the platform's client beside a client of the connection";
+  }
+  const missing = CLIENT_SECRET_NAMES.find((name) => !def.secrets.some((s) => s.name === name));
+  return missing === undefined ? null : `client of the connection needs the secret ${missing}`;
+}
+
 /** The checks of `ConnectorDef.oauth`; a TypeError names the connector and the rule. */
 function checkOAuth(def: ConnectorDef): void {
-  const o = def.oauth as ConnectorOAuth;
+  const o = def.oauth as ConnectorOAuth | ConnectionOAuth;
   // Typed by name, so that the compiler knows nothing follows a refusal.
   const refuse: (why: string) => never = (why) => {
     throw new TypeError(`defineConnector: ${def.key} oauth ${why}`);
@@ -331,15 +389,19 @@ function checkOAuth(def: ConnectorDef): void {
     const issue = oauthUrlIssue(value, hosts);
     if (issue !== null) refuse(`${name} ${issue}`);
   }
-  if (hosts.form === 'account') {
-    const issue = platformClientIssue(hosts.account, o);
+  if (o.client === 'connection') {
+    const issue = connectionClientIssue(def, o);
     if (issue !== null) refuse(issue);
-  }
-  for (const [name, value] of [
-    ['clientIdEnv', o.clientIdEnv],
-    ['clientSecretEnv', o.clientSecretEnv],
-  ] as const) {
-    if (typeof value !== 'string' || !OAUTH_ENV.test(value)) refuse(`${name} is not OAUTH_*`);
+  } else {
+    if (o.client !== undefined && o.client !== 'platform') refuse('has an unknown client');
+    const issue = hosts.form === 'account' ? platformClientIssue(hosts.account, o) : null;
+    if (issue !== null) refuse(issue);
+    for (const [name, value] of [
+      ['clientIdEnv', o.clientIdEnv],
+      ['clientSecretEnv', o.clientSecretEnv],
+    ] as const) {
+      if (typeof value !== 'string' || !OAUTH_ENV.test(value)) refuse(`${name} is not OAUTH_*`);
+    }
   }
   if (!Array.isArray(o.scopes)) refuse('scopes is not a list');
   for (const scope of o.scopes) {

@@ -7,6 +7,9 @@
 //
 // The same for a connection that is signed in (O07: the call, the refresh, the start, the finish,
 // the revoke and the removal), and two tenants that sign in at one vendor account (O08).
+//
+// Last, connections that bring their own client (6.2): two tenants with one account name (K12), and a
+// row whose other settings were changed in the database only.
 import type { JsonObject } from '@erp/config';
 import { platformApi } from '@erp/db';
 import { withConn } from '@erp/db/testing';
@@ -39,6 +42,7 @@ import {
   accountWorkspace,
   HOSTILE_NAMES,
   startAccountVendor,
+  stopBeforeClaim,
 } from '../connectors/account-support.ts';
 
 const SITE = 'timpvhs02-k1.example.test';
@@ -610,5 +614,148 @@ describe('two tenants with one account at the vendor', () => {
     expect(await revokeTokens(b.db, id)).toBe('secrets_unavailable');
     expect(vendor.asked).toEqual([]);
     expect(await call(a, id, 'own')).toMatchObject({ ok: true });
+  });
+});
+
+describe('a client of the connection', () => {
+  /** Salesforce's shape: the sign-in is at the customer's own host. */
+  const ownDef = defineConnector({
+    ...nameDef,
+    key: 'timpvhs04a_k1_own',
+    secrets: ['clientId', 'clientSecret'].map((name) => ({ name, labelKey })),
+    oauth: {
+      client: 'connection',
+      flow: 'client_credentials',
+      tokenUrl: 'https://{oauth}/token',
+      revokeUrl: 'https://{oauth}/revoke',
+      scopes: ['read'],
+    },
+  });
+  const settings = { account: 'customer-a' };
+  let clients = 0;
+  const secretsOfNew = () => {
+    clients += 1;
+    const { id, secret } = vendor.addClient(`k12-client-${clients}`);
+    return { clientId: id, clientSecret: secret };
+  };
+  const tokenOf = async (ws: AccountWorkspace, id: string) =>
+    openTokens(await rowOf(ws, id), ownDef).accessToken;
+  /** The audit and outbox rows of the connection. */
+  async function written(ws: AccountWorkspace, id: string) {
+    const [row] = await ws.asMigrator(
+      `select (select count(*)::int from tenant.audit_log
+                where tenant_id = $1::uuid and object_id = $2) as audit,
+              (select count(*)::int from tenant.outbox
+                where tenant_id = $1::uuid and payload->>'connectionId' = $2) as outbox`,
+      [ws.tenantId, id],
+    );
+    return row;
+  }
+
+  for (const shared of [false, true]) {
+    const which = shared ? 'with one client' : 'with two clients';
+    it(`K12: two tenants with one account name, ${which}, share no token and no lease`, async () => {
+      const ofA = secretsOfNew();
+      const ofB = shared ? ofA : secretsOfNew();
+      const input = { connector: ownDef.key, settings };
+      const id = await a.create({ ...input, secrets: ofA });
+      // Under one id too: nothing but the tenant tells the two connections apart.
+      await b.create({ ...input, secrets: ofB, id });
+
+      const hold = vendor.hold();
+      const refreshing = refresh(a, id);
+      try {
+        await hold.reached;
+        expect((await a.oauthRow(id))?.refresh_lease_id).not.toBeNull();
+        expect(await b.oauthRow(id)).toBeNull();
+        expect(await refresh(b, id)).toEqual({ ok: true, refreshed: true });
+      } finally {
+        hold.release();
+      }
+      expect(await refreshing).toEqual({ ok: true, refreshed: true });
+      const [tokenA = '', tokenB = ''] = [await tokenOf(a, id), await tokenOf(b, id)];
+      expect(tokenA).not.toBe(tokenB);
+      expect(vendor.clientOf(tokenA)).toBe(ofA.clientId);
+      expect(vendor.clientOf(tokenB)).toBe(ofB.clientId);
+      vendor.watch('accessOfA', tokenA);
+      vendor.watch('accessOfB', tokenB);
+      const from = vendor.seen.length;
+      expect(await call(a, id, 'own')).toMatchObject({ ok: true });
+      expect(await call(b, id, 'own')).toMatchObject({ ok: true });
+      expect(vendor.seen.slice(from)).toMatchObject([
+        { host: A_HOST, client: ofA.clientId, secrets: ['accessOfA', 'accessToken'] },
+        { host: A_HOST, client: ofB.clientId, secrets: ['accessOfB', 'accessToken'] },
+      ]);
+
+      // A change of the one's client ends the one's token alone.
+      expect((await a.update(id, { secrets: ofA })).status).toBe(200);
+      expect(await tokenOf(a, id)).toBeUndefined();
+      expect(await tokenOf(b, id)).toBe(tokenB);
+      expect(await b.oauthRow(id)).not.toBeNull();
+      // The one's client and token open nowhere in the other's row.
+      const { secretBox } = await rowOf(a, id);
+      await b.asMigrator(
+        `update tenant.integration_connections set secret_box = $3::text::jsonb
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [b.tenantId, id, JSON.stringify(secretBox)],
+      );
+      await b.asMigrator(
+        'delete from tenant.integration_oauth where tenant_id = $1::uuid and connection_id = $2::uuid',
+        [b.tenantId, id],
+      );
+      vendor.asked.length = 0;
+      expect(await refresh(b, id)).toMatchObject({ ok: false, code: 'secrets_unavailable' });
+      expect(await call(b, id, 'own')).toMatchObject({ ok: false, code: 'secrets_unavailable' });
+      expect(await b.oauthRow(id)).toBeNull();
+      expect(vendor.asked).toEqual([]);
+    });
+  }
+
+  it('a tenantId changed in the database only: secrets_unavailable, with no lease, no audit row and nothing sent', async () => {
+    const unavailable = { ok: false, code: 'secrets_unavailable', transient: false };
+    const changed = { settings: { ...settings, tenantId: 'another' } };
+    const input = { connector: ownDef.key, settings: { ...settings, tenantId: 'mine' } };
+    for (const state of ['no token yet', 'a token that runs out', 'a good token']) {
+      const id = await a.create({ ...input, secrets: secretsOfNew() });
+      if (state !== 'no token yet') await refresh(a, id);
+      if (state === 'a token that runs out') {
+        await a.asMigrator(
+          `update tenant.integration_oauth set expires_at = now() + interval '30 seconds'
+            where tenant_id = $1::uuid and connection_id = $2::uuid`,
+          [a.tenantId, id],
+        );
+      }
+      await a.changeRow(id, changed);
+      const before = { oauth: await a.oauthRow(id), rows: await written(a, id) };
+      vendor.asked.length = 0;
+      expect(await call(a, id, 'own'), state).toMatchObject(unavailable);
+      if (state !== 'a good token') expect(await refresh(a, id), state).toEqual(unavailable);
+      expect(await revokeTokens(a.db, id), state).toBe('secrets_unavailable');
+      expect({ oauth: await a.oauthRow(id), rows: await written(a, id) }, state).toEqual(before);
+      expect(vendor.asked, state).toEqual([]);
+      // The row as it was works again.
+      await a.changeRow(id, { settings: input.settings });
+      expect(await call(a, id, 'own'), state).toMatchObject({ ok: true });
+    }
+  });
+
+  it('a tenantId changed in the database only between the first read and the claim: the same, the lease given back', async () => {
+    const id = await a.create({ connector: ownDef.key, settings, secrets: secretsOfNew() });
+    const stop = stopBeforeClaim(id);
+    const refreshing = refresh(a, id);
+    try {
+      await stop.reached;
+      await a.changeRow(id, { settings: { ...settings, tenantId: 'another' } });
+    } finally {
+      stop.release();
+    }
+    expect(await refreshing).toEqual({ ok: false, code: 'secrets_unavailable', transient: false });
+    expect(vendor.asked).toEqual([]);
+    expect(await a.oauthRow(id)).toMatchObject({
+      refresh_lease_id: null,
+      refresh_lease_until: null,
+      connected_at: null,
+      refresh_failed_at: null,
+    });
   });
 });

@@ -40,7 +40,13 @@ import {
   readConnection,
 } from '../store.ts';
 import { oauthDialect } from './dialects.ts';
-import { oauthClient, readTokenAnswer, tokenRequest, vendorErrorCode } from './flow.ts';
+import {
+  cleanTokenAnswer,
+  oauthClient,
+  readTokenAnswer,
+  tokenRequest,
+  vendorErrorCode,
+} from './flow.ts';
 import { isVerifierShape } from './pkce.ts';
 import { OAUTH_FINISH_PATH, oauthRedirectUri } from './redirect.ts';
 import { oauthStateOwner, openStateTarget } from './start.ts';
@@ -338,7 +344,8 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
   let answer: ReturnType<typeof readTokenAnswer>;
   try {
     const res = await egress().request({ ...request, secrets }, policy);
-    answer = readTokenAnswer(res, new Date(), def.oauth.scopes, oauthDialect(def.key));
+    const read = readTokenAnswer(res, new Date(), def.oauth.scopes, oauthDialect(def.key));
+    answer = cleanTokenAnswer(def, read, { client });
   } catch (error) {
     if (error instanceof EgressError) return failed(error.code);
     throw error;

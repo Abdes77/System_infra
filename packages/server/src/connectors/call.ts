@@ -16,8 +16,9 @@
 // An OAuth connector (TOAUS06) needs `connectors.core` and `connectors.oauth` besides its own
 // feature (`oauthFlowUsable`, the rule of its sign-in and refresh too); its token is refreshed
 // before the call when it runs out within 60 seconds (`oauth/refresh.ts`). Of the
-// platform's OAuth names only the access token is handed to the gate; the refresh token is cleaned
-// from the answer and the record like the values a connector names.
+// platform's OAuth names only the access token is handed to the gate; the refresh token and a
+// client of the connection (`splitSecrets`) are cleaned from the answer and the record like the
+// values a connector names.
 // A caller that reads rows (part 9, 2.45) asks for the body (`ConnectorCallInput.body`); what its
 // `read` makes of it is cleaned once more, also of the secrets the request itself carried.
 import { randomInt, randomUUID } from 'node:crypto';
@@ -46,10 +47,11 @@ import {
   getConnector,
   hostOf,
   hostsForm,
-  OAUTH_SECRET_NAMES,
+  OAUTH_GATE_NAME,
   oauthFlowUsable,
   oauthUsable,
   policyFor,
+  splitSecrets,
 } from './registry.ts';
 import { openSecrets, SecretsUnavailableError } from './secret-box.ts';
 import { boxOwner, type ConnectionRow, readConnection } from './store.ts';
@@ -144,9 +146,6 @@ const DEFAULT_CONTENT_TYPE = 'application/octet-stream';
 
 /** A token that runs out within this many seconds is refreshed before the call. */
 export const OAUTH_REFRESH_WITHIN_SECONDS = 60;
-/** The one OAuth name handed to the gate; the platform's other names never are. */
-const OAUTH_GATE_NAME = 'oauthAccessToken';
-const OAUTH_KEPT_NAMES: readonly string[] = OAUTH_SECRET_NAMES.filter((n) => n !== OAUTH_GATE_NAME);
 
 /** Cleans every form of the values a connector names from a text; the identity when none. */
 type Clean = (text: string) => string;
@@ -264,8 +263,8 @@ function errorDetail(
   }
 }
 
-function refused(code: string, started: number): ConnectorCallResult {
-  return { ok: false, code, ms: Date.now() - started, transient: false };
+function refused(code: string, started: number, transient = false): ConnectorCallResult {
+  return { ok: false, code, ms: Date.now() - started, transient };
 }
 
 function bodyBytes(body: EgressRequest['body']): number {
@@ -472,6 +471,18 @@ async function prepare(
 }
 
 /**
+ * After a refresh that answered `refreshed`: whether the row read since then lost the token again,
+ * to an update that moved the connection or gave it another client. Without this the gate would
+ * answer `secret_unknown`, which ends an import; the next try gets a new token. Asked only of the
+ * connectors whose updates can do that beside a refresh: account hosts and a client of their own.
+ */
+function tokenGone(connection: ConnectionRow, def: ConnectorDef): boolean {
+  const own = hostsForm(def).form === 'account' || def.oauth?.client === 'connection';
+  // Written in one statement with the box, always.
+  return own && !connection.secretNames.includes(OAUTH_GATE_NAME);
+}
+
+/**
  * Step 2: the opened and derived secrets, or the refusal (no call record). The box opens only for
  * the host this call goes to and the way of sending the settings name (`boxOwner`): a row whose
  * base URL, connector or `auth` was changed by anything but `updateConnection` keeps a box that
@@ -506,18 +517,13 @@ function secretsOf(
     if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
     throw error;
   }
-  // The platform's OAuth values other than the access token (the refresh token) stay here: they
-  // are never handed to the gate or to the connector's code, only cleaned from what comes back.
-  const own: Record<string, string> = {};
-  const kept: string[] = [];
-  for (const [name, value] of Object.entries(values)) {
-    if (OAUTH_KEPT_NAMES.includes(name)) kept.push(value);
-    else own[name] = value;
-  }
+  // The kept values (the refresh token, a client of the connection) stay here: they are never
+  // handed to the gate or to the connector's code, only cleaned from what comes back.
+  const { seen: own, kept } = splitSecrets(def, values);
   try {
-    // Derived names are added; an opened value of the same name is never replaced.
-    const secrets: Record<string, string> = { ...(def.deriveSecrets?.(own) ?? {}), ...own };
-    for (const name of OAUTH_KEPT_NAMES) delete secrets[name];
+    // Derived names are added, but none of the kept ones; an opened value is never replaced.
+    const derived = splitSecrets(def, def.deriveSecrets?.(own) ?? {}).seen;
+    const secrets: Record<string, string> = { ...derived, ...own };
     const cleanWith = (more: readonly string[]) =>
       cleanOf(def, own, [...kept, ...fromCaller, ...more]);
     return { secrets, clean: cleanWith([]), cleanWith };
@@ -560,6 +566,9 @@ export async function callConnector(
     if (fresh.refreshed) {
       prepared = await prepare(db, c);
       if ('refusal' in prepared) return refused(prepared.refusal, started);
+      if (tokenGone(prepared.connection, prepared.def)) {
+        return refused('oauth_refresh_busy', started, true);
+      }
     }
   }
   const { connection, def, op } = prepared;

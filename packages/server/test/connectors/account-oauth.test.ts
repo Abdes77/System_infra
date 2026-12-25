@@ -1,5 +1,7 @@
 // OAuth on account hosts (docs/design/part-40-sources.md 6.1): the cases O01 to O06 and O09 to O12
-// of `account-cases.ts`; O07 and O08 are in `../isolation/account-hosts.test.ts`. O06 and O12 are
+// of `account-cases.ts`; O07 and O08 are in `../isolation/account-hosts.test.ts`. Then a client per
+// connection (6.2): K01 to K13 but for K12, which is there too; K07 and K13 mean what the brief of
+// TIMPVHS04a says. O06 and O12 are
 // read as the brief of TIMPVHS03 says: a refresh whose connection was moved by an update answers
 // `oauth_refresh_busy`, and the swap of O12 is tried before and during the exchange.
 //
@@ -18,6 +20,7 @@ import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   type AccountHosts,
   authorizeUrl,
+  type ConnectionOAuth,
   type ConnectorDef,
   ConnectorInputError,
   type ConnectorOAuth,
@@ -31,6 +34,8 @@ import {
   OAuthHostChangedError,
   OAuthLeaseLostError,
   type OAuthRequest,
+  type OAuthTokens,
+  oauthClient,
   oauthStateOwner,
   openSecrets,
   readConnection,
@@ -44,7 +49,8 @@ import {
   storeTokens,
   tokenRequest,
 } from '../../src/connectors/index.ts';
-import { openTokens } from '../../src/connectors/oauth/store.ts';
+import { cleanTokenAnswer } from '../../src/connectors/oauth/flow.ts';
+import { clientOf, openTokens } from '../../src/connectors/oauth/store.ts';
 import { refreshOAuthConnections } from '../../src/jobs/connections-oauth-refresh.ts';
 import {
   type AccountVendor,
@@ -56,6 +62,8 @@ import {
   stopBeforeClaim,
   type VendorClient,
 } from './account-support.ts';
+import { captureOutput, tenantRows } from './leak-support.ts';
+import { formsOf, foundIn } from './needles.ts';
 
 const SITE = 'timpvhs03.example.test';
 const NAME = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
@@ -1190,5 +1198,1050 @@ describe('a connection removed and made again under its id', () => {
       expect(await stored(id)).toEqual(NOTHING);
       vendor.reset();
     }
+  });
+});
+
+// ---------- a client of the connection ----------
+
+describe('a client of the connection', () => {
+  const OWN_SUFFIX = `.my.${SITE}`;
+  const ownHost = (name: string) => `${name}${OWN_SUFFIX}`;
+  /** Salesforce's shape: a name before the ending, and the sign-in at the customer's own host. */
+  const orgs: AccountHosts = {
+    setting: 'account',
+    label: { pattern: NAME, suffix: OWN_SUFFIX },
+  };
+  const OWN_SECRETS = [
+    { name: 'clientId', labelKey },
+    { name: 'clientSecret', labelKey },
+    { name: 'note', labelKey },
+  ];
+  const ownOAuth = (host: string, over: Partial<ConnectionOAuth> = {}): ConnectionOAuth => ({
+    client: 'connection',
+    flow: 'client_credentials',
+    tokenUrl: `https://${host}/token`,
+    revokeUrl: `https://${host}/revoke`,
+    scopes: ['read'],
+    ...over,
+  });
+  const ownDefinition = (
+    hosts: ConnectorDef['hosts'],
+    over: Partial<ConnectorDef> = {},
+  ): ConnectorDef => ({
+    ...definition(hosts, codeFlow('{oauth}')),
+    secrets: OWN_SECRETS,
+    oauth: ownOAuth('fixed' in hosts ? (hosts.fixed[0] ?? '') : '{oauth}'),
+    ...over,
+  });
+
+  // What the connector's own code was given, as text.
+  const saw: { by: string; text: string }[] = [];
+  const note = (by: string, value: unknown) => saw.push({ by, text: JSON.stringify(value) });
+  const textOf = (body: Uint8Array) => Buffer.from(body).toString('utf8');
+  /** `me`, an operation that places the input's text, and one whose answer repeats values. */
+  const withCode = (hosts: ConnectorDef['hosts'], over: Partial<ConnectorDef> = {}) => {
+    const base = ownDefinition(hosts);
+    const operation = (
+      key: string,
+      path: string,
+      headers: (input: JsonObject) => Record<string, string>,
+      raw?: true,
+    ): ConnectorDef['operations'][number] => ({
+      key,
+      labelKey,
+      input: [],
+      output: [],
+      build: (conn, input) => {
+        note('build', [conn, input]);
+        return {
+          method: 'GET',
+          url: `https://${conn.host}${path}${String(input.query ?? '')}`,
+          headers: headers(input),
+        };
+      },
+      read: (res) => {
+        note('read', [res.headers, textOf(res.body)]);
+        return { text: textOf(res.body) };
+      },
+      readError: (res) => {
+        note('readError', [res.headers, textOf(res.body)]);
+        return { text: textOf(res.body) };
+      },
+      ...(raw === undefined ? {} : { raw }),
+    });
+    const bearer = { authorization: 'Bearer {{secret:oauthAccessToken}}' };
+    return defineConnector({
+      ...base,
+      operations: [
+        operation('me', '/api/me', () => bearer),
+        operation('place', '/echo', (input) => ({ ...bearer, 'x-place': String(input.text) })),
+        operation('echo', '/echo', () => bearer),
+        operation('bytes', '/echo', () => bearer, true),
+      ],
+      deriveSecrets: (values) => {
+        note('deriveSecrets', values);
+        return {};
+      },
+      cleanSecrets: (values) => {
+        note('cleanSecrets', values);
+        return [];
+      },
+      ...over,
+    });
+  };
+
+  const orgDef = withCode({ account: orgs });
+  /** ServiceTitan's shape: two environments, each with a sign-in host. */
+  const envDef = withCode({ account: regions });
+  const fixedDef = withCode({ fixed: [FIRST] });
+  const org = (name: string): Account => ({
+    def: orgDef,
+    settings: { account: name },
+    api: ownHost(name),
+    oauth: ownHost(name),
+  });
+  const env = (name: keyof typeof REGIONS): Account => ({ ...region(name), def: envDef });
+  const fixed: Account = { def: fixedDef, settings: {}, api: FIRST, oauth: FIRST };
+  const SHAPES = [org('acme'), env('eu'), fixed];
+
+  /** Answers `/echo` and `/own/token`; set by a test, gone after it. */
+  let echo: () => { status: number; headers?: Record<string, string>; body: string };
+  let tokenReply: (fields: URLSearchParams) => { status: number; body: JsonObject };
+  let outer: AccountVendor;
+
+  beforeAll(async () => {
+    outer = vendor;
+    vendor = await startAccountVendor({
+      api: [ownHost('acme'), ownHost('acme-2'), REGIONS.eu.api, REGIONS.sa.api, REGIONS.us.api],
+      oauth: [REGIONS.eu.oauth, REGIONS.us.oauth, FIRST],
+      other: (req) => {
+        if (req.path === '/echo') {
+          const { headers, ...reply } = echo();
+          return { ...reply, headers: { 'content-type': 'application/json', ...headers } };
+        }
+        if (req.path !== '/own/token') return { status: 404, body: '' };
+        const { status, body } = tokenReply(new URLSearchParams(req.body));
+        return {
+          status,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        };
+      },
+    });
+    setEgressForTests(vendor.gate);
+    vendor.stubClient(ENV.clientIdEnv, ENV.clientSecretEnv);
+  }, 60_000);
+  beforeEach(() => {
+    vendor.reset();
+    saw.length = 0;
+    echo = () => ({ status: 200, body: '{}' });
+    tokenReply = () => ({ status: 500, body: {} });
+  });
+  afterAll(async () => {
+    const own = vendor;
+    vendor = outer;
+    setEgressForTests(vendor.gate);
+    vendor.stubClient(ENV.clientIdEnv, ENV.clientSecretEnv);
+    await own.close();
+  });
+
+  let clients = 0;
+  const newClient = (secret?: string) => vendor.addClient(`customer-client-${++clients}`, secret);
+  const secretsOf = (client: VendorClient) => ({
+    clientId: client.id,
+    clientSecret: client.secret,
+  });
+  const makeOwn = (
+    { def, settings }: Pick<Account, 'def' | 'settings'>,
+    secrets: Record<string, string>,
+  ) => ws.create({ connector: def.key, settings, secrets });
+  const callOp = (id: string, operation: string, input: JsonObject = {}) =>
+    callConnector(ws.db, ws.actor, {
+      connectionId: id,
+      operation,
+      input,
+      source: 'import',
+      features: ws.features,
+    });
+  /** The client whose access token the connection holds; undefined without a token. */
+  async function holder(id: string, def: ConnectorDef) {
+    const { accessToken } = openTokens(await rowOf(id), def);
+    return accessToken === undefined ? undefined : vendor.clientOf(accessToken);
+  }
+  async function give(id: string, secrets: Record<string, string | null>): Promise<void> {
+    const { status, data } = await ws.update(id, { secrets });
+    expect(status, JSON.stringify(data)).toBe(200);
+  }
+  /** The audit, outbox and call rows of the connection. */
+  async function written(id: string) {
+    const [row] = await ws.asMigrator(
+      `select (select count(*)::int from tenant.audit_log
+                where tenant_id = $1::uuid and object_id = $2) as audit,
+              (select count(*)::int from tenant.outbox
+                where tenant_id = $1::uuid and payload->>'connectionId' = $2) as outbox,
+              (select count(*)::int from tenant.connector_calls
+                where tenant_id = $1::uuid and connection_id = $2::uuid) as calls`,
+      [ws.tenantId, id],
+    );
+    return row as { audit: number; outbox: number; calls: number };
+  }
+  async function lastUpdateAudit(id: string): Promise<JsonObject> {
+    const rows = await ws.asMigrator(
+      `select detail from tenant.audit_log
+        where tenant_id = $1::uuid and object_id = $2 and action = 'connection.update'
+        order by at desc, id desc limit 1`,
+      [ws.tenantId, id],
+    );
+    return rows[0]?.detail as JsonObject;
+  }
+
+  const CANARY = 'timpvhs04a-canary';
+  /** What the process wrote to the console and its streams while `run` ran. */
+  async function outputOf(run: () => Promise<void>): Promise<string> {
+    const consoleLines: string[] = [];
+    const streamWrites: string[] = [];
+    captureOutput({ canary: CANARY, consoleLines, streamWrites });
+    try {
+      await run();
+      console.error(CANARY);
+      process.stdout.write(CANARY);
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(consoleLines.join('\n')).toContain(CANARY);
+    expect(streamWrites.join('\n')).toContain(CANARY);
+    return [...consoleLines, ...streamWrites].join('\n');
+  }
+  /** Where any form of the values stands: the texts given and every row but the sealed boxes. */
+  async function leaksOf(values: Record<string, string>, texts: Record<string, unknown>) {
+    const needles = Object.entries(values).flatMap(([name, value]) => formsOf(name, value));
+    const rows = await tenantRows(ws.tenantId, { integration_connections: 'secret_box' });
+    for (const table of ['audit_log', 'outbox', 'connector_calls', 'integration_oauth']) {
+      expect(rows.find((sink) => sink.table === table)?.rows, table).toBeGreaterThan(0);
+    }
+    return [
+      ...rows,
+      ...Object.entries(texts).map(([where, value]) => ({
+        where,
+        // As text and as JSON: a quote in a value stands escaped in the second.
+        text: typeof value === 'string' ? value : `${JSON.stringify(value)}`,
+      })),
+    ].flatMap(({ where, text }) => foundIn(text, needles).map((label) => `${where}: ${label}`));
+  }
+
+  // ---------- definitions ----------
+
+  it('K01: a client of the connection is accepted with account hosts of every form, and with fixed ones', () => {
+    for (const hosts of [
+      { account: orgs },
+      { account: regions },
+      { account: companies },
+      { fixed: [FIRST] },
+    ] as const) {
+      const def = ownDefinition(hosts as ConnectorDef['hosts']);
+      expect(defineConnector(def)).toBe(def);
+    }
+    const platform = definition({ fixed: [FIRST] }, codeFlow(FIRST, { client: 'platform' }));
+    expect(defineConnector(platform)).toBe(platform);
+  });
+
+  it('K01: a mix with the platform client, the code flow and missing secrets are refused', () => {
+    const { clientIdEnv, clientSecretEnv } = ENV;
+    const [id, secret] = OWN_SECRETS as [(typeof OWN_SECRETS)[0], (typeof OWN_SECRETS)[0]];
+    const mix = "names a variable of the platform's client beside a client of the connection";
+    const cases: [Partial<ConnectorDef>, string][] = [
+      [{ oauth: { ...ownOAuth('{oauth}'), clientIdEnv } as never }, mix],
+      [{ oauth: { ...ownOAuth('{oauth}'), clientSecretEnv } as never }, mix],
+      [{ oauth: { ...ownOAuth('{oauth}'), ...ENV } as never }, mix],
+      [{ oauth: { ...ownOAuth('{oauth}'), clientIdEnv: '' } as never }, mix],
+      [
+        { oauth: { ...codeFlow('{oauth}'), client: 'connection' } as never },
+        'code flow has a client of the connection',
+      ],
+      [{ secrets: [] }, 'needs the secret clientId'],
+      [{ secrets: [secret] }, 'needs the secret clientId'],
+      [{ secrets: [id] }, 'needs the secret clientSecret'],
+      ...['tenant', '', null, true].map((client): [Partial<ConnectorDef>, string] => [
+        { oauth: { ...codeFlow('{oauth}'), client } as never },
+        'has an unknown client',
+      ]),
+      [
+        {
+          oauth: {
+            ...codeFlow('{oauth}'),
+            client: 'platform',
+            clientIdEnv: undefined,
+          } as never,
+        },
+        'clientIdEnv is not OAUTH_*',
+      ],
+    ];
+    for (const [over, why] of cases) {
+      const def = ownDefinition({ account: regions }, over);
+      const at = JSON.stringify(over);
+      expect(() => defineConnector(def), at).toThrow(TypeError);
+      expect(() => defineConnector(def), at).toThrow(why);
+      expect(getConnector(def.key)).toBeUndefined();
+    }
+  });
+
+  // ---------- whose client, and where it goes ----------
+
+  it('K02: each connection signs in with its own client, and never with the platform one', async () => {
+    for (const { def, settings, api, oauth } of SHAPES) {
+      const [first, second] = [newClient(), newClient()];
+      const ids = [
+        await makeOwn({ def, settings }, secretsOf(first)),
+        await makeOwn({ def, settings }, secretsOf(second)),
+      ];
+      forget();
+      for (const id of ids) expect(await callOp(id, 'me')).toMatchObject({ ok: true, status: 200 });
+      expect(vendor.seen.slice(from).map((r) => [r.host, r.path, r.client])).toEqual([
+        [oauth, '/token', first.id],
+        [api, '/api/me', first.id],
+        [oauth, '/token', second.id],
+        [api, '/api/me', second.id],
+      ]);
+      expect(await holder(ids[0] as string, def)).toBe(first.id);
+      expect(await holder(ids[1] as string, def)).toBe(second.id);
+      // The token held is used again, and one that runs out is asked for with the same client.
+      forget();
+      expect(await callOp(ids[0] as string, 'me')).toMatchObject({ ok: true });
+      await expire(ids[0] as string);
+      expect(await callOp(ids[0] as string, 'me')).toMatchObject({ ok: true });
+      expect(vendor.seen.slice(from).map((r) => [r.path, r.client])).toEqual(
+        ['/api/me', '/token', '/api/me'].map((path) => [path, first.id]),
+      );
+    }
+  });
+
+  it("K03: the client secret reaches the token and revoke address of the customer's host only", async () => {
+    for (const account of [org('acme'), org('acme-2'), env('eu'), env('sa')]) {
+      const { def, api, oauth } = account;
+      const id = await makeOwn(account, secretsOf(newClient()));
+      forget();
+      expect(await callOp(id, 'me')).toMatchObject({ ok: true });
+      expect((await ws.call('connections.remove', { id })).status).toBe(200);
+      expect(got(), def.key).toEqual([
+        [`${oauth}/token`, 'clientSecret'],
+        [`${api}/api/me`, 'accessToken'],
+        [`${oauth}/revoke`, 'accessToken clientSecret'],
+      ]);
+      expect(asked()).toEqual([
+        [oauth, oauth],
+        [api, api],
+        [oauth, oauth],
+      ]);
+      expect(vendor.asked.map((r) => r.secretNames)).toEqual([
+        ['oauthClientBasic'],
+        ['oauthAccessToken'],
+        ['oauthClientBasic'],
+      ]);
+      expect(vendor.live.access.size).toBe(0);
+      vendor.reset();
+    }
+  });
+
+  it('K04: a missing or blank client value: oauth_not_configured, no call, no lease, no audit or outbox row', async () => {
+    const { id: clientId, secret: clientSecret } = newClient();
+    const none = { ok: false, code: 'oauth_not_configured', transient: false };
+    for (const secrets of [
+      {},
+      { note: 'a-note-04' },
+      { clientId },
+      { clientSecret },
+      { clientId: '   ', clientSecret },
+      { clientId, clientSecret: '\t ' },
+    ] as Record<string, string>[]) {
+      for (const shape of SHAPES) {
+        const at = `${shape.def.key} ${Object.keys(secrets)}`;
+        const id = await makeOwn(shape, secrets);
+        const before = await written(id);
+        expect(await callOp(id, 'me'), at).toMatchObject(none);
+        expect(await refresh(id), at).toEqual(none);
+        expect(await written(id), at).toEqual(before);
+        expect(await ws.oauthRow(id), at).toBeNull();
+        expect(clientOf(await rowOf(id), shape.def)).toBeNull();
+      }
+    }
+    expect(vendor.asked).toEqual([]);
+    expect(saw.filter(({ by }) => by === 'build')).toEqual([]);
+  });
+
+  // ---------- a changed client ----------
+
+  it('K05: a client value given, the same one too, or cleared drops the token and the OAuth row', async () => {
+    const client = newClient();
+    const next = newClient();
+    const changes: [string, Record<string, string | null>][] = [
+      ['another secret', { clientSecret: next.secret }],
+      ['another id', { clientId: next.id }],
+      ['both', secretsOf(next)],
+      ['the same secret', { clientSecret: client.secret }],
+      ['the same id', { clientId: client.id }],
+      ['the secret cleared', { clientSecret: null }],
+      ['the id cleared', { clientId: null }],
+    ];
+    for (const [what, secrets] of changes) {
+      const id = await makeOwn(org('acme'), secretsOf(client));
+      expect(await refresh(id), what).toEqual({ ok: true, refreshed: true });
+      expect((await rowOf(id)).secretNames).toContain('oauthAccessToken');
+      await give(id, secrets);
+      const { secretNames } = await rowOf(id);
+      expect(secretNames, what).toEqual(
+        ['clientId', 'clientSecret'].filter((name) => secrets[name] !== null),
+      );
+      expect(await ws.oauthRow(id), what).toBeNull();
+      const detail = await lastUpdateAudit(id);
+      expect(detail, what).toMatchObject({ oauthCleared: true });
+      for (const { id: name, secret } of [client, next]) {
+        expect(foundIn(JSON.stringify(detail), formsOf('id', name))).toEqual([]);
+        expect(foundIn(JSON.stringify(detail), formsOf('secret', secret))).toEqual([]);
+      }
+    }
+  });
+
+  it('K05: any other update keeps the token, and nothing is said to be cleared where nothing was', async () => {
+    const id = await makeOwn(org('acme'), secretsOf(newClient()));
+    await refresh(id);
+    const before = openTokens(await rowOf(id), orgDef);
+    const row = await ws.oauthRow(id);
+    for (const change of [
+      { name: 'Renamed' },
+      { settings: { account: 'acme', tenantId: '42' } },
+      { secrets: { note: 'a-note-05' } },
+      { secrets: { note: null } },
+    ] as JsonObject[]) {
+      expect((await ws.update(id, change)).status).toBe(200);
+      expect(openTokens(await rowOf(id), orgDef)).toEqual(before);
+      expect(await ws.oauthRow(id)).toEqual(row);
+      expect(await lastUpdateAudit(id)).not.toHaveProperty('oauthCleared');
+    }
+    // No token was there yet.
+    const fresh = await makeOwn(org('acme'), {});
+    await give(fresh, secretsOf(newClient()));
+    expect(await lastUpdateAudit(fresh)).not.toHaveProperty('oauthCleared');
+  });
+
+  it("K05: a connector with the platform's client and secrets of those names is untouched", async () => {
+    const def = defineConnector(
+      definition({ account: regions }, codeFlow('{oauth}'), { secrets: OWN_SECRETS }),
+    );
+    const id = await signedIn({ def, settings: { region: 'eu' } });
+    const before = openTokens(await rowOf(id), def);
+    const row = await ws.oauthRow(id);
+    for (const clientSecret of ['a-secret-05', null]) {
+      await give(id, { clientId: 'an-id-05', clientSecret });
+      expect(openTokens(await rowOf(id), def)).toEqual(before);
+      expect(await ws.oauthRow(id)).toEqual(row);
+      expect(await lastUpdateAudit(id)).not.toHaveProperty('oauthCleared');
+    }
+    // And its client is still the platform's.
+    expect(clientOf(await rowOf(id), def)).toEqual(vendor.platformClient);
+  });
+
+  it('K06: a wrong client secret corrected within 15 minutes of its refusal works at once', async () => {
+    const failed = { ok: false, code: 'oauth_refresh_failed', transient: false };
+    for (const shape of SHAPES) {
+      const client = newClient();
+      const id = await makeOwn(shape, { ...secretsOf(client), clientSecret: 'not-the-secret-06' });
+      forget();
+      expect(await callOp(id, 'me')).toMatchObject(failed);
+      expect(await ws.oauthRow(id)).toMatchObject({ refresh_failed_code: 'oauth_invalid_client' });
+      // The wait holds as long as the values stay.
+      expect(await callOp(id, 'me')).toMatchObject(failed);
+      expect(vendor.asked).toHaveLength(1);
+      await give(id, { clientSecret: client.secret });
+      expect(await callOp(id, 'me')).toMatchObject({ ok: true, status: 200 });
+      expect(await ws.oauthRow(id)).toMatchObject({ refresh_failed_at: null });
+      vendor.reset();
+    }
+  });
+
+  // ---------- a client changed beside a refresh ----------
+
+  /** The two clients of a K07 case and a connection with the first one, its token running out. */
+  async function changing(shape: Account) {
+    const [old, next] = [newClient(), newClient()];
+    const id = await makeOwn(shape, secretsOf(old));
+    expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+    await expire(id);
+    forget();
+    return { id, old, next };
+  }
+  /** The client the token requests since `forget` came with, in order. */
+  const tokenClients = () =>
+    vendor.seen
+      .slice(from)
+      .filter((r) => r.path === '/token')
+      .map((r) => r.client);
+
+  it('K07: changed while the vendor answers: oauth_refresh_busy, and nothing of the old client is kept', async () => {
+    for (const shape of SHAPES) {
+      for (const secretOnly of [false, true]) {
+        const { id, old, next } = await changing(shape);
+        const hold = vendor.hold();
+        const refreshing = secretOnly ? callOp(id, 'me') : refresh(id);
+        try {
+          await hold.reached;
+          // The same values again end the refresh too.
+          await give(id, secretOnly ? { clientSecret: old.secret } : secretsOf(next));
+        } finally {
+          hold.release();
+        }
+        expect(await refreshing).toMatchObject(BUSY);
+        expect(tokenClients()).toEqual([old.id]);
+        expect(await ws.oauthRow(id)).toBeNull();
+        expect(await holder(id, shape.def)).toBeUndefined();
+        expect(await callOp(id, 'me')).toMatchObject({ ok: true });
+        expect(await holder(id, shape.def)).toBe(secretOnly ? old.id : next.id);
+      }
+    }
+  });
+
+  it("K07: changed while the vendor refuses the old client: the new one's connection is not marked", async () => {
+    const { id, next } = await changing(org('acme'));
+    vendor.mode.error = { status: 401, error: 'invalid_client' };
+    const hold = vendor.hold();
+    const refreshing = refresh(id);
+    try {
+      await hold.reached;
+      await give(id, secretsOf(next));
+    } finally {
+      hold.release();
+    }
+    expect(await refreshing).toEqual(BUSY);
+    expect(await ws.oauthRow(id)).toBeNull();
+    vendor.mode.error = null;
+    expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+    expect(await holder(id, orgDef)).toBe(next.id);
+  });
+
+  it('K07: changed between the first read and the claim: the refresh goes on with the new client', async () => {
+    for (const shape of SHAPES) {
+      const { id, next } = await changing(shape);
+      const stop = stopBeforeClaim(id);
+      const refreshing = refresh(id);
+      try {
+        await stop.reached;
+        await give(id, secretsOf(next));
+      } finally {
+        stop.release();
+      }
+      expect(await refreshing).toEqual({ ok: true, refreshed: true });
+      expect(tokenClients()).toEqual([next.id]);
+      expect(await holder(id, shape.def)).toBe(next.id);
+      expect(await callOp(id, 'me')).toMatchObject({ ok: true });
+    }
+  });
+
+  it('K07: cleared between the first read and the claim: oauth_not_configured, and the lease is given back', async () => {
+    const { id } = await changing(org('acme'));
+    const stop = stopBeforeClaim(id);
+    const refreshing = refresh(id);
+    try {
+      await stop.reached;
+      await give(id, { clientSecret: null });
+    } finally {
+      stop.release();
+    }
+    expect(await refreshing).toEqual({
+      ok: false,
+      code: 'oauth_not_configured',
+      transient: false,
+    });
+    expect(vendor.asked).toEqual([]);
+    expect(await ws.oauthRow(id)).toMatchObject({ ...NO_LEASE, refresh_failed_at: null });
+  });
+
+  /**
+   * Runs `change` once, just before the first read of the database for which the OAuth row passes
+   * `when`; what that read finds is already changed. Gives back the restore function.
+   */
+  function beforeRead(
+    id: string,
+    when: (row: Record<string, unknown>) => boolean,
+    change: () => Promise<unknown>,
+  ): { done: () => boolean; restore: () => void } {
+    let done = false;
+    const read = ws.db.read.bind(ws.db);
+    const spy = vi.spyOn(ws.db, 'read').mockImplementation(async (fn) => {
+      if (!done) {
+        const row = await ws.oauthRow(id);
+        if (!done && row !== null && when(row)) {
+          done = true;
+          await change();
+        }
+      }
+      return read(fn);
+    });
+    return { done: () => done, restore: () => spy.mockRestore() };
+  }
+
+  it('K07: changed between the claim and the token request: no client is sent', async () => {
+    for (const shape of SHAPES) {
+      const { id, next } = await changing(shape);
+      const race = beforeRead(
+        id,
+        (row) => row.refresh_lease_id !== null,
+        () => give(id, secretsOf(next)),
+      );
+      try {
+        expect(await refresh(id)).toEqual(BUSY);
+      } finally {
+        race.restore();
+      }
+      expect(race.done()).toBe(true);
+      expect(vendor.asked).toEqual([]);
+      expect(await ws.oauthRow(id)).toBeNull();
+    }
+  });
+
+  it('K07: changed between the refresh and the second read: oauth_refresh_busy, no request to the API and no call record', async () => {
+    for (const shape of SHAPES) {
+      const { id, old, next } = await changing(shape);
+      saw.length = 0;
+      const { calls } = await written(id);
+      const race = beforeRead(
+        id,
+        (row) => row.refreshed_at !== null,
+        () => give(id, secretsOf(next)),
+      );
+      try {
+        expect(await callOp(id, 'me')).toMatchObject(BUSY);
+      } finally {
+        race.restore();
+      }
+      expect(race.done()).toBe(true);
+      expect(got().map(([at]) => at)).toEqual([`${shape.oauth}/token`]);
+      expect(tokenClients()).toEqual([old.id]);
+      expect((await written(id)).calls).toBe(calls);
+      expect(saw.filter(({ by }) => by === 'build')).toEqual([]);
+      expect(await callOp(id, 'me')).toMatchObject({ ok: true });
+      expect(await holder(id, shape.def)).toBe(next.id);
+    }
+  });
+
+  it("K07: a connection moved there answers the same; a connector with neither keeps today's answer", async () => {
+    const authDef = defineConnector(
+      definition({ fixed: [FIRST] }, codeFlow(FIRST), {
+        settings: [{ name: 'auth', type: 'text', labelKey }],
+      }),
+    );
+    const cases: [Pick<Account, 'def' | 'settings'>, JsonObject, object][] = [
+      [region('eu'), region('us').settings, BUSY],
+      [
+        { def: authDef, settings: { auth: 'one' } },
+        { auth: 'two' },
+        { ok: false, code: 'secret_unknown', transient: false },
+      ],
+    ];
+    for (const [account, settings, answer] of cases) {
+      const id = await signedIn(account);
+      await expire(id);
+      const race = beforeRead(
+        id,
+        (row) => row.refreshed_at !== null,
+        async () => expect((await ws.update(id, { settings })).status).toBe(200),
+      );
+      try {
+        expect(await call(id)).toMatchObject(answer);
+      } finally {
+        race.restore();
+      }
+      expect(race.done()).toBe(true);
+      expect(got()).toHaveLength(1);
+    }
+  });
+
+  // ---------- who sees the values ----------
+
+  it('K08: either client value echoed in an answer is cleaned, in every form it can come back in', async () => {
+    const client = vendor.addClient('id/with+and"q-08', 'secret/with+and"q-08');
+    const values = secretsOf(client);
+    const forms = [client.id, client.secret].flatMap((value) => [
+      value,
+      encodeURI(value),
+      encodeURIComponent(value),
+    ]);
+    const answers: Record<string, unknown> = {};
+    const id = await makeOwn(org('acme'), values);
+    const output = await outputOf(async () => {
+      for (const status of [200, 404]) {
+        echo = () => ({
+          status,
+          headers: { 'x-echo': forms.join(' ') },
+          body: JSON.stringify({ forms, [client.id]: client.secret }),
+        });
+        for (const operation of ['echo', 'bytes']) {
+          const answer = await callOp(id, operation);
+          expect(answer.ok).toBe(status === 200);
+          const { body, ...rest } = answer as { body?: Uint8Array };
+          answers[`${operation} ${status}`] = [rest, body === undefined ? '' : textOf(body)];
+          expect(JSON.stringify(answers[`${operation} ${status}`])).toContain('[secret]');
+        }
+      }
+      // The path of a call record is cleaned too.
+      echo = () => ({ status: 200, body: '{}' });
+      await callOp(id, 'echo', { query: `/${encodeURIComponent(client.secret)}` });
+    });
+    // `build` got the value from the caller's own input; the rest of the code saw none.
+    const others = saw.filter(({ by }) => by !== 'build');
+    expect(await leaksOf(values, { ...answers, output, others })).toEqual([]);
+    // Positive control: the search finds a value in a text that holds it.
+    expect(foundIn(forms.join(' '), formsOf('clientSecret', client.secret))).not.toEqual([]);
+  });
+
+  it('K09: a request that names either client value is never filled, whoever names it', async () => {
+    /** Its own code gives secrets under the kept names, which count for nothing. */
+    const eagerDef = withCode(
+      { account: orgs },
+      {
+        deriveSecrets: () => ({
+          clientId: 'derived-id-09',
+          clientSecret: 'derived-secret-09',
+          oauthRefreshToken: 'derived-refresh-09',
+        }),
+      },
+    );
+    for (const shape of [...SHAPES, { ...org('acme'), def: eagerDef }]) {
+      const id = await makeOwn(shape, secretsOf(newClient()));
+      expect(await callOp(id, 'place', { text: 'x' })).toMatchObject({ ok: true });
+      forget();
+      for (const name of ['clientSecret', 'clientId', 'oauthRefreshToken', 'oauthClientBasic']) {
+        for (const input of [
+          { text: `{{secret:${name}}}` },
+          { text: 'x', query: `?q={{secret:${name}}}` },
+        ] as JsonObject[]) {
+          expect(await callOp(id, 'place', input), name).toMatchObject({
+            ok: false,
+            code: 'secret_unknown',
+          });
+        }
+      }
+      expect(got()).toEqual([]);
+    }
+  });
+
+  it("K10: the connector's own code sees no client value, and still gets the access token", async () => {
+    const client = newClient();
+    const values = secretsOf(client);
+    const plain = { note: 'a-note-of-10' };
+    const answers: unknown[] = [];
+    let id = '';
+    const output = await outputOf(async () => {
+      id = await makeOwn(env('eu'), { ...values, ...plain });
+      expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+      answers.push(await callOp(id, 'me'));
+      echo = () => ({ status: 400, body: JSON.stringify([client.id, client.secret]) });
+      answers.push(await callOp(id, 'echo'));
+      // Two updates that open the box and seal it again.
+      expect((await ws.update(id, { settings: { region: 'eu', tenantId: '42' } })).status).toBe(
+        200,
+      );
+      await give(id, { note: 'a-note-of-10-new' });
+    });
+    const { accessToken } = openTokens(await rowOf(id), envDef);
+    const derived = saw.filter(({ by }) => by === 'deriveSecrets').map(({ text }) => text);
+    const withToken = (note: string) => ({ note, oauthAccessToken: accessToken });
+    expect(derived.map((text) => JSON.parse(text))).toEqual([
+      plain,
+      withToken(plain.note),
+      withToken(plain.note),
+      withToken(plain.note),
+      withToken('a-note-of-10-new'),
+    ]);
+    const cleaned = saw.filter(({ by }) => by === 'cleanSecrets').map(({ text }) => text);
+    expect(cleaned.length).toBeGreaterThan(0);
+    for (const text of cleaned) expect(JSON.parse(text)).toEqual(withToken(plain.note));
+    expect(new Set(saw.map(({ by }) => by))).toEqual(
+      new Set(['deriveSecrets', 'cleanSecrets', 'build', 'read', 'readError']),
+    );
+    expect(await leaksOf(values, { saw: saw.slice(), answers, output })).toEqual([]);
+    // What the settings page reads names the secrets and holds none.
+    const { data } = await ws.call('connections.list');
+    expect(await leaksOf(values, { data })).toEqual([]);
+  });
+
+  it('K10: the refresh token of a sign-in is not shown to the code either, at an update that seals again', async () => {
+    const seen: string[] = [];
+    const def = defineConnector(
+      definition({ account: regions }, codeFlow('{oauth}'), {
+        secrets: [{ name: 'note', labelKey }],
+        deriveSecrets: (given) => {
+          seen.push(Object.keys(given).sort().join(' '));
+          return {};
+        },
+      }),
+    );
+    const id = await signedIn({ def, settings: { region: 'eu' } });
+    await give(id, { note: 'a-note-10' });
+    expect(await call(id)).toMatchObject({ ok: true });
+    expect(openTokens(await rowOf(id), def).refreshToken).toBeDefined();
+    expect(seen).toEqual(['', 'note oauthAccessToken', 'note oauthAccessToken']);
+  });
+
+  it('K11: the refresh job leaves such a connection out, with and without a token', async () => {
+    const own = await accountWorkspace();
+    const secrets = secretsOf(newClient());
+    const ids = [];
+    for (const { def, settings } of [...SHAPES, org('acme')]) {
+      ids.push(await own.create({ connector: def.key, settings, secrets }));
+    }
+    // All but the last hold a token that runs out within the hour, stored ten minutes ago.
+    for (const id of ids.slice(0, -1)) {
+      const options = { within: 60, features: own.features };
+      expect(await refreshConnection(own.db, own.actor, id, options)).toMatchObject({ ok: true });
+    }
+    const platformId = await own.create({ connector: regionDef.key, settings: { region: 'us' } });
+    const { url, state } = await own.startSignIn(platformId);
+    expect(await own.finishSignIn(state, vendor.codeFor(url))).toBe('ok');
+    await own.asMigrator(
+      `update tenant.integration_oauth
+          set expires_at = now() + interval '20 minutes', connected_at = now() - interval '10 minutes'
+        where tenant_id = $1::uuid`,
+      [own.tenantId],
+    );
+    const before = await Promise.all(ids.map((id) => own.oauthRow(id)));
+    forget();
+    // What `process.env[undefined]` would read.
+    vi.stubEnv('undefined', 'planted-of-no-one-11');
+    for (const { def } of SHAPES) expect(oauthClient(def)).toBeNull();
+    const ctx = {
+      job: 'connections.oauth.refresh',
+      tenantId: own.tenantId,
+      attempt: 1,
+      lastAttempt: false,
+      signal: new AbortController().signal,
+      db: own.db,
+      actor: { userId: null, staffId: null, requestId: 'timpvhs04a-job' },
+      idempotencyKey: 'timpvhs04a',
+    } as unknown as JobContext;
+    await expect(refreshOAuthConnections(ctx)).resolves.toBeUndefined();
+    // The platform's connection alone was due.
+    expect(got()).toEqual([[`${REGIONS.us.oauth}/token`, 'clientSecret refreshToken']]);
+    expect(await Promise.all(ids.map((id) => own.oauthRow(id)))).toEqual(before);
+    expect(before.at(-1)).toBeNull();
+  });
+
+  // ---------- a token answer that repeats a secret ----------
+
+  const percent = (value: string) => encodeURIComponent(value);
+  const lowerHex = (value: string) =>
+    percent(value).replace(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase());
+  const form = (value: string) => new URLSearchParams({ v: value }).toString().slice(2);
+  const basic = ({ id, secret }: VendorClient) =>
+    Buffer.from(`${form(id)}:${form(secret)}`).toString('base64');
+
+  it('K13: the cleaning of an answer: each value, in each form, in a scope and in all of them joined', () => {
+    const client = { id: 'client-id-13', secret: 'client-secret-13' };
+    const at = 'access/token+13==';
+    const rt = 'refresh/token+13==';
+    const sent = 'sent/refresh+13==';
+    const clean = (
+      scopes: string[],
+      over: { client?: VendorClient; def?: ConnectorDef; tokens?: Partial<OAuthTokens> } = {},
+    ) => {
+      const tokens = { accessToken: at, refreshToken: rt, expiresAt: null, scopes, ...over.tokens };
+      const answer = cleanTokenAnswer(
+        over.def ?? orgDef,
+        { ok: true, tokens },
+        { client: over.client ?? client, refreshToken: sent },
+      );
+      // Nothing but the scopes ever changes.
+      expect(answer).toEqual({ ok: true, tokens: { ...tokens, scopes: expect.any(Array) } });
+      return answer.ok ? answer.tokens.scopes : [];
+    };
+    for (const value of [client.secret, basic(client), at, rt, sent]) {
+      for (const text of [value, percent(value), lowerHex(value), form(value)]) {
+        for (const scope of [text, `x-${text}`, `${text}/y`, `a%2f${text}`, `100%${text}`]) {
+          expect(clean(['read', scope, 'write']), scope).toEqual(['read', 'write']);
+        }
+      }
+    }
+    // An echo of the header that leaves the padding out.
+    expect(basic(client)).toMatch(/=$/);
+    expect(clean([basic(client).replace(/=+$/, '')])).toEqual([]);
+    // A client id stays: some vendors name scopes by it. So does a scope that holds no value.
+    const good = [
+      client.id,
+      `api://${client.id}/.default`,
+      'client-secret',
+      'read%20all',
+      '%',
+      '+',
+    ];
+    expect(clean(good)).toEqual(good);
+
+    // Under 8 characters only the whole scope counts, plain or encoded.
+    const short = { id: 'client-id-13', secret: 'pw/1' };
+    expect(clean(['pw/1', 'pw%2F1', 'pw%2f1', 'xpw/1', 'pw/12'], { client: short })).toEqual([
+      'xpw/1',
+      'pw/12',
+    ]);
+    expect(clean(['at', 'data'], { tokens: { accessToken: 'at' } })).toEqual(['data']);
+
+    // A value with a space comes apart at the split: every scope goes.
+    for (const secret of ['my secret1', 'my   secret1', ' my secret1 ', 'a b']) {
+      const spaced = { id: 'client-id-13', secret };
+      const parts = secret.split(' ').filter((part) => part !== '');
+      expect(clean(['read', ...parts, 'write'], { client: spaced }), secret).toEqual([]);
+      for (const text of [percent(secret), form(secret), lowerHex(secret)]) {
+        expect(clean(['read', text], { client: spaced }), text).toEqual([]);
+      }
+      // Its parts, but not beside each other, are not the value.
+      const apart = [parts[1] as string, 'read', parts[0] as string];
+      expect(clean(apart, { client: spaced }), secret).toEqual(apart);
+    }
+    const mixed = { id: 'client-id-13', secret: 'my sec/ret1' };
+    expect(clean(['my', 'sec%2Fret1'], { client: mixed })).toEqual([]);
+
+    // An error: the same rule, and the client id itself.
+    const errorOf = (code: string, own: VendorClient) =>
+      cleanTokenAnswer(orgDef, { ok: false, code }, { client: own });
+    const own = { id: 'the_client_id', secret: 'the_client_secret' };
+    const hidden = { ok: false, code: 'oauth_vendor_error' };
+    for (const error of [own.id, own.secret, `x_${own.secret}_y`]) {
+      expect(errorOf(`oauth_${error}`, own), error).toEqual(hidden);
+    }
+    expect(errorOf('oauth_pw', { ...own, secret: 'pw' })).toEqual(hidden);
+    for (const code of ['oauth_invalid_grant', 'oauth_the_client_id_x', 'oauth_bad_answer']) {
+      expect(errorOf(code, { ...own, secret: 'grant' })).toEqual({ ok: false, code });
+    }
+  });
+
+  /** Connectors whose token address the test answers; the flow of S03 with the platform's client. */
+  const K13_ENV = {
+    clientIdEnv: 'OAUTH_TIMPVHS04A_CLIENT_ID',
+    clientSecretEnv: 'OAUTH_TIMPVHS04A_CLIENT_SECRET',
+  };
+  const tokenUrl = 'https://{oauth}/own/token';
+  const repeatDef = withCode({ account: orgs }, { oauth: ownOAuth('{oauth}', { tokenUrl }) });
+  const signInDef = defineConnector(
+    definition({ account: regions }, codeFlow('{oauth}', { tokenUrl, ...K13_ENV })),
+  );
+  const scopesOf = async (id: string) => (await ws.oauthRow(id))?.scopes;
+  const statusOf = async (id: string) =>
+    (await ws.call<JsonObject>('connections.oauth.status', { connectionId: id })).data;
+
+  it('K13: the token of a client of the connection: a scope that repeats a secret is neither stored nor shown', async () => {
+    const seenValues: Record<string, string> = {};
+    const texts: Record<string, unknown> = {};
+    const id = await makeOwn({ def: repeatDef, settings: { account: 'acme' } }, {});
+    let n = 0;
+    const output = await outputOf(async () => {
+      for (const secret of ['plain-secret-13', 'my secret1', 'sl/ash+plus-13']) {
+        const client = { id: 'repeat-client-13', secret };
+        seenValues[`secret ${secret}`] = secret;
+        for (const encode of [(v: string) => v, percent, lowerHex, form]) {
+          for (const what of ['secret', 'basic', 'token'] as const) {
+            n += 1;
+            const accessToken = `at/repeat+${n}-13`;
+            seenValues[`token ${n}`] = accessToken;
+            const value = { secret, basic: basic(client), token: accessToken }[what];
+            tokenReply = () => ({
+              status: 200,
+              body: { access_token: accessToken, scope: `read ${encode(value)} ${client.id}` },
+            });
+            await give(id, secretsOf(client));
+            expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+            const at = `${what} ${encode(value)}`;
+            const kept = await scopesOf(id);
+            if (what === 'basic') {
+              // The gate handed this one over, so it has cleaned it from the answer before.
+              expect((kept as string[]).join(' '), at).not.toContain(basic(client).slice(0, 12));
+            } else if (what === 'secret' && secret.includes(' ')) expect(kept, at).toEqual([]);
+            else expect(kept, at).toEqual(['read', client.id]);
+            texts[at] = await statusOf(id);
+          }
+        }
+        seenValues[`basic ${secret}`] = basic(client);
+      }
+    });
+    expect(await leaksOf(seenValues, { output, ...Object.values(texts) })).toEqual([]);
+  });
+
+  it('K13: the sign-in and its refresh, with the platform client: the same, for every token of the exchange', async () => {
+    const client = { id: 'platform-client-13', secret: 'platform/secret+13' };
+    vendor.stubClient(K13_ENV.clientIdEnv, K13_ENV.clientSecretEnv, client);
+    const values: Record<string, string> = { clientSecret: client.secret };
+    const answers: unknown[] = [];
+    const output = await outputOf(async () => {
+      for (const encode of [(v: string) => v, percent, lowerHex, form]) {
+        const n = Object.keys(values).length;
+        const [at1, rt1, at2, at3, rt3] = ['at/1+', 'rt/1+', 'at/2+', 'at/3+', 'rt/3+'].map(
+          (start) => `${start}-repeat-${n}-13`,
+        ) as [string, string, string, string, string];
+        for (const value of [at1, rt1, at2, at3, rt3]) values[`${value}`] = value;
+        const reply = (body: JsonObject, repeated: string[]) => {
+          tokenReply = () => ({
+            status: 200,
+            body: { expires_in: 30, ...body, scope: ['read', ...repeated.map(encode)].join(' ') },
+          });
+        };
+        const id = await ws.create({ connector: signInDef.key, settings: { region: 'eu' } });
+        const { state } = await ws.startSignIn(id);
+        reply({ access_token: at1, refresh_token: rt1 }, [client.secret, at1, rt1]);
+        expect(await ws.finishSignIn(state, 'a-code-13')).toBe('ok');
+        expect(await scopesOf(id)).toEqual(['read']);
+        // No new refresh token in the answer, and the old one repeated.
+        reply({ access_token: at2 }, [rt1]);
+        expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+        expect(await scopesOf(id)).toEqual(['read']);
+        expect(openTokens(await rowOf(id), signInDef)).toEqual({
+          accessToken: at2,
+          refreshToken: rt1,
+        });
+        // The refresh token that was sent beside a new one.
+        reply({ access_token: at3, refresh_token: rt3 }, [client.secret, rt1, rt3, at3]);
+        expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+        expect(await scopesOf(id)).toEqual(['read']);
+        answers.push(await statusOf(id));
+      }
+    });
+    expect(await leaksOf(values, { answers, output })).toEqual([]);
+  });
+
+  it('K13: a client secret or a client id that comes back as error is hidden from the row, the audit, the notice and the answer', async () => {
+    const client = { id: 'the_customer_client', secret: 'the_customer_secret' };
+    const error = { of: '' };
+    tokenReply = () => ({ status: 400, body: { error: error.of } });
+    const answers: unknown[] = [];
+    const output = await outputOf(async () => {
+      const id = await makeOwn(
+        { def: repeatDef, settings: { account: 'acme' } },
+        secretsOf(client),
+      );
+      vendor.stubClient(K13_ENV.clientIdEnv, K13_ENV.clientSecretEnv, client);
+      for (const [text, code] of [
+        [client.secret, 'oauth_vendor_error'],
+        [client.id, 'oauth_vendor_error'],
+        ['invalid_scope', 'oauth_invalid_scope'],
+      ] as const) {
+        error.of = text;
+        await give(id, secretsOf(client));
+        const answer = await refresh(id);
+        expect(answer).toMatchObject({ ok: false, code: 'oauth_refresh_failed' });
+        expect(await ws.oauthRow(id)).toMatchObject({ refresh_failed_code: code });
+        const status = await statusOf(id);
+        expect(status).toMatchObject({ refreshFailedCode: code });
+        const connection = await ws.create({
+          connector: signInDef.key,
+          settings: { region: 'eu' },
+        });
+        const { state } = await ws.startSignIn(connection);
+        const finished = await ws.finishSignIn(state, 'a-code-13');
+        expect(finished).toBe(code);
+        answers.push(answer, status, finished);
+      }
+      const notices = await ws.asMigrator(
+        `select subject from tenant.notifications
+          where tenant_id = $1::uuid and kind = 'connections.oauth.failed'
+            and subject->>'connectionId' = $2`,
+        [ws.tenantId, id],
+      );
+      answers.push(notices);
+    });
+    expect(await leaksOf(secretsOf(client), { answers, output })).toEqual([]);
   });
 });

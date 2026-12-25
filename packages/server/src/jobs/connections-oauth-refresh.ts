@@ -7,7 +7,8 @@
 // Which connections: the run's own tenant only (`ctx.db`), active, of a connector that is usable
 // with the tenant's features (`oauthFlowUsable`: `connectors.core`, `connectors.oauth` and the
 // connector's own, the rule of the sign-in too; none while `connectors.core` is off) and whose
-// platform client is configured, whose OAuth row (`tenant.integration_oauth`) expires within the
+// platform client is configured (`oauthClient`: a connector whose client is the connection's own has
+// none, so the job leaves it out and the next call gets its token), whose OAuth row (`tenant.integration_oauth`) expires within the
 // next hour, oldest expiry first; plus the connections of a client-credentials connector whose box
 // holds no `oauthAccessToken` (no row, or a row made by a lease alone). Skipped: a code-flow row
 // with `refresh_failed_at` set (it waits for a new sign-in), a token stored less than 5 minutes ago
