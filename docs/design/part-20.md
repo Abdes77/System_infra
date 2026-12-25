@@ -255,9 +255,10 @@ member who sees only their own invoices cannot give a customer every invoice.
 **2.18 Portal requests count like member requests.** Every request of the portal API is charged
 to the tenant bucket (`rate.tenant`) and, when it has a subject, to the subject's bucket
 `rate.portal` (T06C: default 120 a minute) with `chargeRate(c, { tenantId, limits, subject: {
-kind: 'portal', id } })`; the subject is `u:<portal user id>` for a session and `l:<link id>` for
-a link (T20D). The sign-in routes are charged to the tenant bucket only; codes are throttled by
-2.5. New limit keys in `packages/config/src/fair-use.ts`: `portal.users` (portal users of a
+kind: 'portal', id } })`; the subject is `u:<portal user id>` for a session. A link request (T20D)
+is charged to neither of the two, but as the paragraph after this one says. The sign-in routes are
+charged to the tenant bucket only; codes are throttled by 2.5. New limit keys in
+`packages/config/src/fair-use.ts`: `portal.users` (portal users of a
 tenant, default 1,000, checked by `portalUsers.invite`) and `portal.links` (unexpired, unrevoked
 links, default 1,000, checked by `portalLinks.create`), both through T06C's `over` in `observe`
 mode and refused with `QUOTA_EXCEEDED` in `enforce` mode.
@@ -280,7 +281,9 @@ ceiling, and then no link of that tenant opens for up to a minute, while its mem
 users and other tenants are served; people behind one address share its 600; the buckets are per
 process, so each process admits as much again; and a flood of 17 tenants or more at once can fill the
 store of 100,000 buckets, which then forgets the least recently used ones. The address is a key in
-memory only.
+memory only. The look at the ceiling and the two charges run without a pause on the store in memory,
+so link requests that arrive together cannot all pass the look and each add an address; a shared
+store, when one comes, has to keep that in one call of its own.
 
 ### Public links (T20D)
 

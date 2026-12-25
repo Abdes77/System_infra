@@ -315,9 +315,17 @@ export interface ChargeAlwaysInput {
   forTenant?: string;
 }
 
+/** Whether a store's answer has to be waited for (a shared store); the memory store's has not. */
+const isPending = <T>(answer: Awaitable<T>): answer is Promise<T> =>
+  typeof (answer as { then?: unknown } | null)?.then === 'function';
+
 /**
  * Charges buckets that act in every mode: `limits.enforce` and `LIMITS_ENFORCE` are not read, and
  * nothing is counted as `over`. The headers of a refusal are those of the bucket that refused.
+ * A store that answers at once (the memory store) is asked for all buckets without a pause, so no
+ * other charge of the process comes between a look (`peek`) and the hits behind it: charges that
+ * start together cannot all pass a ceiling they looked at together. A store that has to be waited
+ * for gives no such promise.
  */
 export async function chargeAlways(
   c: RateRequest,
@@ -333,10 +341,12 @@ export async function chargeAlways(
     let ok: boolean;
     let state: RateState;
     if (how === 'peek') {
-      state = await store.peek(key, perMinute);
+      const looked = store.peek(key, perMinute);
+      state = isPending(looked) ? await looked : looked;
       ok = state.remaining >= 1;
     } else {
-      const hit = await store.hit(key, perMinute, 1);
+      const asked = store.hit(key, perMinute, 1);
+      const hit = isPending(asked) ? await asked : asked;
       state = hit;
       ok = hit.ok;
     }

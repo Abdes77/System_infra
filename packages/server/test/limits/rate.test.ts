@@ -339,6 +339,52 @@ describe('chargeAlways', () => {
     expect(store.peek('own', 5).remaining).toBe(4);
   });
 
+  it('charges that start together do not all pass a ceiling they looked at together', async () => {
+    const store = memoryRateStore({ now: clock(0).now });
+    const charge = (own: string) =>
+      chargeAlways(bound(store).r, {
+        scope: 'portal',
+        buckets: [
+          { key: 'top', perMinute: 1, how: 'peek' },
+          { key: own, perMinute: 5 },
+          { key: 'top', perMinute: 1 },
+        ],
+      });
+    const refused = await Promise.all(['a', 'b', 'c'].map(charge));
+    expect(refused.map((r) => r === null)).toEqual([true, false, false]);
+    // The ceiling and the one bucket it had a place for: the two others never entered the store.
+    expect(store.size()).toBe(2);
+    expect(store.peek('b', 5).remaining).toBe(5);
+  });
+
+  it('a store that has to be waited for is charged in the same order', async () => {
+    const inner = memoryRateStore({ now: clock(0).now });
+    const asked: string[] = [];
+    const store = {
+      hit: async (key: string, perMinute: number, cost?: number) => {
+        asked.push(`hit ${key}`);
+        return inner.hit(key, perMinute, cost);
+      },
+      peek: async (key: string, perMinute: number) => {
+        asked.push(`peek ${key}`);
+        return inner.peek(key, perMinute);
+      },
+    };
+    const buckets = [
+      { key: 'top', perMinute: 1, how: 'peek' as const },
+      { key: 'own', perMinute: 1 },
+      { key: 'top', perMinute: 1 },
+    ];
+    const charge = async () => {
+      const r = request();
+      bindRateStore(r.req.raw, store);
+      return chargeAlways(r, { scope: 'portal', buckets });
+    };
+    expect(await charge()).toBeNull();
+    expect(await charge()).toEqual({ scope: 'portal', retryAfterSeconds: 60 });
+    expect(asked).toEqual(['peek top', 'hit own', 'hit top', 'peek top']);
+  });
+
   it("stands in place of the tenant's bucket once per request, for that tenant only", async () => {
     const store = memoryRateStore({ now: clock(0).now });
     const { r } = bound(store);
