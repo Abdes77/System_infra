@@ -335,3 +335,14 @@ chain session".
   that the START of an import with such a column either asks, or names the column in what the person confirms. An
   import never starts with a column silently unmapped.
 - `settled_by_person` comes only where the model wanted something else; if it agreed, the item is in neither list.
+
+### Added 00:35 UTC, 25 December: the cost of deciding (intake/decide/speed.test.ts) after repairs 1
+
+Measured by the chain session on its own machine (4 cores, nothing else running), main 3ba862cac, three runs alone:
+best CPU of 100,000 rows 1,016, 1,107 and 996 ms against the limit of 2,000 ms (contract C7.9); single rounds up to
+1,445 ms. Repairs 1's own machine gave 697 ms; TIMPVG's slow container 1,479 to 1,713 ms (2,224 and 2,256 ms, red,
+before repairs 1). DECISION: no "repairs 2" for this now; the limit holds with about half to spare on a normal
+machine. It stays a listed chance case of the known-red rule only by its CPU figure and only with five green of five
+alone on the same tree. If a track sees it over 1,800 ms alone on a machine that is not loaded, it says so to the
+chain session, and the next step is to look at what decide does per row (the telephone match keys cost as much as
+the deciding itself: 1,042 to 1,134 ms for 100,000 numbers, measured and printed, not limited).
