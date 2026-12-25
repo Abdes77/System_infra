@@ -12049,8 +12049,8 @@ totals when one live rollup has both keys, under all the other rules of "When an
 stored totals". A key is a dimension of the rollup (without a period), or the rollup's date field (with
 a period; a date field with grain `day` also without one). The limit of 1,000 pairs and the order are
 those of the live answer. Computed live, for example: a period on two different date fields, a
-date-time field without a period, a range on a number, and a date range that does not fall on whole
-UTC hours (a half-hour time zone).
+range on a number, and a range on a date-time field that does not fall on whole UTC hours (a half-hour
+time zone). A date-time field as a key without a period is refused, as before (`not_groupable`).
 
 ### The store an export builds
 
@@ -12071,10 +12071,12 @@ UTC hours (a half-hour time zone).
    again, whole, on the database itself. A build that is only slow goes on beside it.
 3. The first of the two that gives a whole document is the file. Nothing of one build reaches the file
    of the other. Both use the same `now`.
-4. There is only one build: when the copy's build ends inside its part with a document, or with an
-   error that is not the copy's; when every read ran on the database itself or no copy is configured
-   (that build has the whole time); and while a read of the copy given up for this tenant has not ended
-   in this process (on the database itself, with the whole time).
+4. There is only one build: when the copy's build ends inside its part with a document, or with any
+   error but "still being prepared" (such an error is a read that failed on the copy and that
+   `@erp/db` did not run again: the export fails with it, and the document is not built on the database
+   itself; finding TS9C-R8); when every read ran on the database itself or no copy is configured (that
+   build has the whole time); and while a read of the copy given up for this tenant has not ended in
+   this process (on the database itself, with the whole time).
 
 A build in which a read failed for a reason that is no refusal of its query (a `TenantBusyError`, a
 lost connection, a time limit of the database) gives no document, with or without a copy. When neither
@@ -12083,7 +12085,9 @@ deadline is `report_too_large`.
 
 **What a read that was given up may still cost.** The running statement is not cancelled. It keeps one
 connection of the copy's pool and one place of the tenant's cap until its own limit (30 s in the
-worker), or until the network gives up. No further statement of its store runs.
+worker), or until the network gives up. No further statement of its store runs. The same holds for the
+build on the database itself when the copy's build gives the file first: an export that is slower than
+its part on the copy costs the database itself one started build.
 
 **Accepted.** An export that needs more than two thirds of its time on the database itself, while a
 copy that counts as usable hangs, ends as `report_too_large`: both do not fit in 15 s.
@@ -12130,7 +12134,12 @@ Those sections stay as they are. Where they differ, this section is right.
 - Same section, "The three jobs": `totals.plan` "stores the definitions the published `figure` and
   `chart` blocks need over types with at least 40,000 live records". Now it reads the four report
   blocks too.
-- "Reporting copy (track TS9A)", "Tests and local use": `pnpm test:replica` "runs
+- "Reporting copy (track TS9A)", "What reads the copy, and what never does": the report exports read
+  through "`exportAccess(copy.db, access, actor)`", and "a document the copy refuses as "still being
+  prepared" is built again with the same export access on the database itself." Now the call has a fourth
+  argument, `options`, and the document is also built on the database itself when the copy's build has
+  not ended within its part of the time (above).
+- Same section, "Tests and local use": `pnpm test:replica` "runs
   `packages/db/test/reporting.replica.test.ts`". Now it also runs
   `packages/records/test/rollup/store.replica.test.ts` and
   `packages/server/test/reports/export.replica.test.ts`.

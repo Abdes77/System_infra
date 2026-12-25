@@ -7635,12 +7635,14 @@ Deploy: nothing (no migration, no variable a process needs, no start-up check).
 | --- | --- | --- | --- |
 | TS9B-KT1 answer time at 2,000,000 records | p95 at most 150 ms for each of 4 questions | worst p95 38.91 ms (count by month 15.91, sum by status 9.09, own records by month 38.91, sum by two keys 21.14) (TS9CS08) | met |
 | TS9B-KT2 exactness | 0 differences in at least 5,000 comparisons | 0 differences in 5,129 comparisons (TS9CS10) | met |
+| TS9B-KT3 save to inclusion | p95 at most 30 s | not measured in this track; worst p95 16.185 s (TS9BS17) | met then |
+| TS9B-KT4 build time | at most 1,200 s for each rollup | slowest 367.2 s (A 259.1 s, B 253 s, C 367.2 s) (TS9CS08) | met |
 | K1 isolation | 0 leaks | 0 leaks in 3,972 cases (TS9CS11) | met |
 | K2 permission matrix | 100 % | 24,026 of 24,026 (TS9CS11) | met |
 | K3 list and grouped total | at most 300 ms and 1,000 ms | list p95 34.6 ms, grouped total 676.3 ms; not worse than at the start of the track, 3 rounds each (663.4 against 658.2 ms) | met |
 | K4 upgrade rehearsal | 0 failed, no job lost or run twice | 0 failed of 5,107 requests, 1,532 job events, 0 lost, 0 run twice | met |
 | K5 signup and provisioning | at most 60 s and 5 s | 8.08 s and 1.23 s | met; signup read higher than on main (7.27 s, another machine), cause not looked for |
-| K6 navigation and shell | at most 150 ms and 350 kB | 92.9 ms, 323.38 kB | met |
+| K6 navigation and shell | at most 150 ms and 350 kB | 92.9 ms, 323.38 kB | met; navigation read higher than on main (56.6 ms, another machine) and than earlier on the branch (65.5 ms), cause not looked for |
 | K7 fixtures | 100 % | 70 of 70 | met |
 
 | Command | Result |
@@ -7668,4 +7670,4 @@ Not verified:
   between the clocks of app and database.
 - The export job run to its end with a really too large report: the tests call `exportReport`.
 - `test:a11y`: the track adds no screen.
-- TS9B-KT3 and KT4 keep their earlier readings.
+- TS9B-KT3: it keeps its reading of track TS9B. The causes of the higher K5 and K6 readings.

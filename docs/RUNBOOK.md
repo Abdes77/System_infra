@@ -3462,8 +3462,10 @@ From a shell, `pnpm db:reporting status` shows the same state ("Reporting copy")
 
 **What reads the copy** (added by track TS9C). The older section "Reporting copy" says: "The CSV export
 (`records.exportCsv`) only". Report exports (`reports.export`) read the copy too. Their files say "Data
-as of". A slow or hung copy does not cost an export its file (`docs/ARCHITECTURE.md`, "Report pages and
-exports on stored totals (track TS9C)").
+as of". When the copy is slow or hangs, the export is made from the database itself after 5 of its 15
+seconds. Only an export that needs more than the other 10 there ends as `report_too_large`. If people
+report that while `usable` is true, look at the copy, or switch it off as in "Reporting copy"
+(`docs/ARCHITECTURE.md`, "Report pages and exports on stored totals (track TS9C)").
 
 **What is planned** (added by track TS9C). The older section "Stored totals: switching on, reading,
 repairing (track TS9B)" says: "It plans totals only for figure and chart blocks on published pages,
