@@ -54,3 +54,6 @@ Deploy lines so far:
 - Repairs 22 also: the readiness check says "ready" when a production client has no mail key (RESEND_API_KEY), although no sign-in code reaches anybody.
 - Repairs 14 land WITHOUT 232 (chain D away until 29 December): branch claude/chain-f-repairs-14c; the join with 232 is kept on claude/chain-f-repairs-14b.
 - Bundle 2 holds main f91b68c121 (head 8aec027340, not pushed yet). To join: 12, 14c, 20, 21, each after its review.
+- 12:27 UTC. Bundle 2 holds main 1a94b9df16, repairs 20 and 21 and the answers to review 22 (reports in autobuild/reviews/chain-f/, uncommitted on purpose). Left: 12, 14c, a second short reading of the newest joins, one full verify.
+- Repairs 23 (browser suite 2,180 of 2,400 s; asked by TPO1): e2e/org-units.spec.ts and its a11y scan on the workspace `basic`; `email.domains` seeded in `gallery` for e2e/email-settings.spec.ts; e2e/a11y/scan.ts waits for animations to end instead of 500 ms. No assertion dropped.
+- Red now and then, cause open (TPO12): packages/server-admin/test/restore/swap.test.ts "sets aside the mail written after the point"; packages/runtime/test/offline-app/wipe.test.ts "not told by a feed".
