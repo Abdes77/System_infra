@@ -57,7 +57,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T21:22:12.865Z",
+   "beat": "2026-12-25T21:37:08.000Z",
    "slots": 27,
    "read": 966
   }
@@ -547,6 +547,14 @@
    "chain": "d",
    "deploy": "platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08",
    "at": "2026-12-25T03:24:02.598Z"
+  },
+  {
+   "pr": 269,
+   "track": "TIMPS1",
+   "branch": "claude/final-build-timps1-f",
+   "chain": "f",
+   "deploy": "tenant migrations 4000 to 4006 before the new build, additive; two optional variables INTAKE_FILE_MAX_CELLS and INTAKE_FILE_MAX_ROWS (and the optional OAUTH_AIRTABLE_ and OAUTH_JOBBER_ client variables); keys off; holds 264 and 266",
+   "at": "2026-12-25T21:37:08.000Z"
   }
  ],
  "laneHeadSince": "2026-12-25T14:15:04.718Z",
