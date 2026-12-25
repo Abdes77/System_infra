@@ -9711,3 +9711,6 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI16S05: pressing the entry of the open conversation reads it again instead of opening it anew (a question on its way stays on screen).
 - TUI16S05: the test "asks with converse" in `chat.test.tsx` now expects `list` to be called, and the helper of `conversation.test.tsx` that finds a button skips the list, which has its own "New conversation" (both held only while there was no list).
 - TUI16S05: a page of "Load more" that comes after the list was started again is left out, and "Load more" reads on from the new list (it would leave a gap).
+- TUI16S05: when the server refuses the cursor of "Load more" (`invalid_cursor`), the list starts over from its first page without an error (board order 644); every other failure keeps what is shown and says so.
+- TUI16S05: an entry on both the old list and the page read again joins them only when it stayed in its place; one that moved up with a new answer does not (entries between could be missing).
+- TUI16S05: after a delete that failed the focus is on "Delete" in the dialog (both buttons were disabled while it ran, and a disabled button loses the focus).

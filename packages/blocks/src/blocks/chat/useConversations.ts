@@ -2,7 +2,12 @@
 // are shown as they come: newest first, the next one behind `nextCursor`. When an answer arrives or
 // a conversation closes, the first page is read again and the pages already shown stay behind it.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type ConversationItem, type ConversationPage, useAsk } from '../../hooks.ts';
+import {
+  type BlockDataError,
+  type ConversationItem,
+  type ConversationPage,
+  useAsk,
+} from '../../hooks.ts';
 import type { ConversationView } from './useConversation.ts';
 
 interface Listed {
@@ -14,7 +19,10 @@ interface Listed {
 export interface ConversationsView extends Listed {
   /** The first page could not be read: reads it again. */
   retry(): void;
-  /** Reads the page after those shown; resolves with what it added. */
+  /**
+   * Reads the page after those shown, or the first one anew when the server refuses the cursor;
+   * resolves with what it added.
+   */
   loadMore(): Promise<ConversationItem[]>;
   loadingMore: boolean;
   moreFailed: boolean;
@@ -24,6 +32,10 @@ export interface ConversationsView extends Listed {
 
 const codeOf = (error: unknown) => (error as { code?: string } | null)?.code;
 const NOT_STORED = 'HISTORY_UNAVAILABLE';
+/** The server does not take the cursor any more: only the first page can be read. */
+const cursorRefused = (error: unknown) =>
+  (error as Partial<BlockDataError> | null)?.issues?.some((i) => i.code === 'invalid_cursor') ??
+  false;
 
 /** The first page read again, with what was shown behind it kept; no entry twice. */
 function withFirstPage(old: Listed, page: ConversationPage): Listed {
@@ -31,8 +43,10 @@ function withFirstPage(old: Listed, page: ConversationPage): Listed {
   const last = page.items.at(-1);
   if (old.status !== 'ready' || page.nextCursor === null || !last) return fresh;
   const ids = new Set(page.items.map((i) => i.id));
-  // Nothing in common: more is new than one page holds, and there would be a gap.
-  if (!old.items.some((i) => ids.has(i.id))) return fresh;
+  // Nothing in common that stayed in its place: more is new than one page holds, and there would be
+  // a gap. An old entry that moved up with a new answer does not close it.
+  const placed = new Map(old.items.map((i) => [i.id, i.updatedAt]));
+  if (!page.items.some((i) => placed.get(i.id) === i.updatedAt)) return fresh;
   // What the page covers and does not hold was deleted; what is older stays.
   const tail = old.items.filter((i) => !ids.has(i.id) && i.updatedAt <= last.updatedAt);
   if (tail.length === 0) return fresh;
@@ -60,21 +74,28 @@ export function useConversations({
   const applied = useRef(0);
   const more = useRef(false);
 
-  const read = useCallback(async () => {
+  /** Reads the first page; `anew` drops the pages shown behind it. */
+  const readFirst = useCallback(async (anew: boolean) => {
     reads.current += 1;
     const order = reads.current;
+    const page = await runnerNow.current?.list?.();
+    if (!page || order < applied.current) return [];
+    applied.current = order;
+    setListed((old) => (anew ? { status: 'ready', ...page } : withFirstPage(old, page)));
+    return page.items;
+  }, []);
+
+  const read = useCallback(async () => {
+    const order = reads.current + 1;
     try {
-      const page = await runnerNow.current?.list?.();
-      if (!page || order < applied.current) return;
-      applied.current = order;
-      setListed((old) => withFirstPage(old, page));
+      await readFirst(false);
     } catch (error) {
       if (codeOf(error) === NOT_STORED) return notKept();
       // A failed reading leaves what is shown.
       if (order !== reads.current) return;
       setListed((old) => (old.status === 'ready' ? old : { ...old, status: 'error' }));
     }
-  }, [notKept]);
+  }, [notKept, readFirst]);
 
   useEffect(() => {
     void read();
@@ -95,7 +116,8 @@ export function useConversations({
 
   return {
     ...listed,
-    items: listed.items.filter((i) => !deleted.has(i.id)),
+    // One found gone leaves at once, with the conversation's input, so that the focus is not lost.
+    items: listed.items.filter((i) => !deleted.has(i.id) && !(state === 'gone' && i.id === id)),
     loadingMore,
     moreFailed,
     retry() {
@@ -109,9 +131,15 @@ export function useConversations({
       more.current = true;
       setLoadingMore(true);
       setMoreFailed(false);
-      try {
-        const page = await list(cursor);
-        const shown = new Set(listed.items.map((i) => i.id));
+      const shown = new Set(listed.items.map((i) => i.id));
+      const readMore = async () => {
+        let page: ConversationPage;
+        try {
+          page = await list(cursor);
+        } catch (error) {
+          if (!cursorRefused(error)) throw error;
+          return readFirst(true);
+        }
         setListed((old) => {
           // The list was started again meanwhile: this page does not follow it.
           if (old.nextCursor !== cursor) return old;
@@ -122,7 +150,10 @@ export function useConversations({
             nextCursor: page.nextCursor,
           };
         });
-        return page.items.filter((i) => !shown.has(i.id));
+        return page.items;
+      };
+      try {
+        return (await readMore()).filter((i) => !shown.has(i.id));
       } catch (error) {
         if (codeOf(error) === NOT_STORED) notKept();
         else setMoreFailed(true);

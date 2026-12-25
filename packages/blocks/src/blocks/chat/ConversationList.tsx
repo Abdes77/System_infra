@@ -32,22 +32,30 @@ export function ConversationList({ view, onNew }: ConversationListProps) {
   const [asking, setAsking] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [landed, setLanded] = useState<string | null>(null);
+  const [landed, setLanded] = useState<{ id: string | undefined } | null>(null);
   const panelId = useId();
   const metaId = useId();
   const toggle = useRef<HTMLButtonElement>(null);
   const newButton = useRef<HTMLButtonElement>(null);
   const entries = useRef(new Map<string, HTMLButtonElement>());
   const opener = useRef<HTMLButtonElement | null>(null);
+  const deleteButton = useRef<HTMLButtonElement>(null);
   const deleted = useRef(false);
   const openNow = useRef(view.id);
   openNow.current = view.id;
 
-  // The last "Load more" takes its button with it: the focus goes to the first entry it brought.
+  // The last "Load more" takes its button with it: the focus goes to the first entry it brought,
+  // or to "New conversation" when it brought none.
   useEffect(() => {
     if (landed === null || document.activeElement !== document.body) return;
-    entries.current.get(landed)?.focus();
+    const entry = landed.id === undefined ? undefined : entries.current.get(landed.id);
+    (entry ?? newButton.current)?.focus();
   }, [landed]);
+
+  // Both buttons were disabled while it ran, and the one in focus lost it.
+  useEffect(() => {
+    if (failed) deleteButton.current?.focus();
+  }, [failed]);
 
   /** Closes the panel of a narrow block; true when it was open. */
   const closePanel = () => {
@@ -73,7 +81,7 @@ export function ConversationList({ view, onNew }: ConversationListProps) {
   };
   const loadMore = async () => {
     const added = await list.loadMore();
-    setLanded(added[0]?.id ?? null);
+    setLanded({ id: added[0]?.id });
   };
   const retry = () => {
     list.retry();
@@ -241,7 +249,7 @@ export function ConversationList({ view, onNew }: ConversationListProps) {
             <Button variant="outline" disabled={deleting} onClick={() => setAsking(false)}>
               {t('chat.list.cancel')}
             </Button>
-            <Button variant="destructive" disabled={deleting} onClick={remove}>
+            <Button ref={deleteButton} variant="destructive" disabled={deleting} onClick={remove}>
               {t('chat.list.remove')}
             </Button>
           </DialogFooter>

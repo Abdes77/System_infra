@@ -17,7 +17,7 @@ export interface Call<I, O> {
   input: I;
   resolve(value: O): Promise<void>;
   /** Fails with a code; the message holds the marker no screen may show. */
-  fail(code?: string): Promise<void>;
+  fail(code?: string, issues?: { path: string; code: string }[]): Promise<void>;
 }
 
 /** Stands in the message of every error; no screen may show it. */
@@ -30,9 +30,15 @@ function queue<I, O>() {
       calls.push({
         input,
         resolve: (value) => act(async () => resolve(value)),
-        fail: (code) =>
+        fail: (code, issues) =>
           act(async () =>
-            reject(Object.assign(new Error(`${MARKER} ${code}`), code ? { code } : {})),
+            reject(
+              Object.assign(
+                new Error(`${MARKER} ${code}`),
+                code ? { code } : {},
+                issues ? { issues } : {},
+              ),
+            ),
           ),
       });
     });

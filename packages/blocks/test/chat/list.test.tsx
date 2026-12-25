@@ -186,6 +186,47 @@ describe('the list of conversations', () => {
     expect(last(fake.listed).input).toBe('after-1');
   });
 
+  it('starts over from the first page when the server refuses the cursor', async () => {
+    await listed([item(1), item(2)], 'after-2');
+    await click(named('Load more'));
+    await last(fake.listed).fail('VALIDATION', [{ path: 'cursor', code: 'invalid_cursor' }]);
+    expect(last(fake.listed).input).toBeUndefined();
+    expect(titles()).toEqual(['Talk 1', 'Talk 2']);
+    // The refused cursor and what stood before it go, even where the pages have entries in common.
+    await last(fake.listed).resolve({ items: [item(1)], nextCursor: 'anew-1' });
+    expect(titles()).toEqual(['Talk 1']);
+    expect(q('[role="alert"]')).toBeNull();
+    await click(named('Load more'));
+    expect(last(fake.listed).input).toBe('anew-1');
+
+    // Reading the first page fails too: what is shown stays, and "Load more" can be pressed again.
+    await last(fake.listed).fail('VALIDATION', [{ path: 'cursor', code: 'invalid_cursor' }]);
+    await last(fake.listed).fail('TENANT_MOVING');
+    expect(titles()).toEqual(['Talk 1']);
+    expect(listRoot()?.textContent).toContain('No more conversations could be loaded.');
+    named('Load more')?.focus();
+    await click(named('Load more'));
+    await last(fake.listed).fail('VALIDATION', [{ path: 'cursor', code: 'invalid_cursor' }]);
+    await last(fake.listed).resolve({ items: [item(1)], nextCursor: null });
+    expect(titles()).toEqual(['Talk 1']);
+    expect(q('[role="alert"]')).toBeNull();
+    // Nothing new came and the button is gone.
+    expect(document.activeElement).toBe(named('New conversation'));
+  });
+
+  it('starts over when only an entry that moved up is on both pages', async () => {
+    await listed([item(5), item(6)], 'after-6');
+    await setValue(q('input'), 'New?');
+    await click(q('button[type="submit"]'));
+    await last(fake.conversed).resolve(answer('c0', 2, words('Yes.')));
+    // Talk 6 got an answer elsewhere; what stands between it and Talk 5 is not known yet.
+    const moved = item(6, { updatedAt: item(1).updatedAt });
+    await last(fake.listed).resolve({ items: [item(0), moved], nextCursor: 'after-moved' });
+    expect(titles()).toEqual(['Talk 0', 'Talk 6']);
+    await click(named('Load more'));
+    expect(last(fake.listed).input).toBe('after-moved');
+  });
+
   it('deletes after the question', async () => {
     await listed([item(1), item(2)]);
     const opener = named('Delete: Talk 2');
@@ -211,6 +252,7 @@ describe('the list of conversations', () => {
     await last(fake.removed).fail('TENANT_MOVING');
     expect(dialog()?.textContent).toContain('The conversation could not be deleted.');
     expect(document.body.innerHTML).not.toContain(MARKER);
+    expect(document.activeElement).toBe(named('Delete', dialog()));
     await click(named('Delete', dialog()));
     await last(fake.removed).resolve();
     await wait(10);
@@ -250,10 +292,14 @@ describe('the list of conversations', () => {
     await last(fake.got).resolve(conversation('c1', [], true));
     expect(page.host.textContent).toContain('ended because your access changed');
     expect(named('Talk 1')?.closest('li')?.textContent).toContain('Closed');
+    named('Talk 2')?.focus();
     await click(named('Talk 2'));
     await last(fake.got).fail('NOT_FOUND');
     expect(page.host.textContent).toContain('This conversation no longer exists.');
     expect(titles()).toEqual(['Talk 1']);
+    // The entry took the focus with it: the notice's own "New conversation" has it.
+    expect(document.activeElement?.textContent).toBe('New conversation');
+    expect(listRoot()?.contains(document.activeElement)).toBe(false);
   });
 
   it('a failed list says so and tries again', async () => {
