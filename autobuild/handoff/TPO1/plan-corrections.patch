@@ -1,8 +1,8 @@
 diff --git a/autobuild/plan.json b/autobuild/plan.json
-index f0fee48..7cc347b 100644
+index f0fee48..db7a84b 100644
 --- a/autobuild/plan.json
 +++ b/autobuild/plan.json
-@@ -631,6 +631,88 @@
+@@ -631,6 +631,91 @@
          "packages/server/test/connectors/send/moved-golden.json"
        ]
      },
@@ -78,6 +78,9 @@ index f0fee48..7cc347b 100644
 +        "packages/server/test/isolation/advertising-transport.test.ts",
 +        "packages/server/test/connectors/send/moved.test.ts",
 +        "packages/server/test/adapters/max-request-bytes.test.ts",
++        "packages/server/test/connectors/oauth.test.ts",
++        "packages/server/test/connectors/oauth-dialects.test.ts",
++        "packages/server/test/connectors/oauth-tiktok.test.ts",
 +        "packages/server/test/connectors/oauth-golden.json",
 +        "packages/server/test/connectors/oauth-golden.test.ts",
 +        "packages/server/test/connectors/oauth-flow.test.ts",
@@ -91,7 +94,7 @@ index f0fee48..7cc347b 100644
      {
        "id": "TPO1S07d",
        "title": "What a request is, and whose account it names",
-@@ -641,6 +723,7 @@
+@@ -641,6 +726,7 @@
        "why": "Pure rules the door rests on: our own reading of the account a request names decides whose page a company posts on. Nothing is sent before S07, whose Fable review takes both together.",
        "depends_on": [
          "TPO1S01",
@@ -99,7 +102,7 @@ index f0fee48..7cc347b 100644
          "TPO1S02",
          "TPO1S05"
        ],
-@@ -703,6 +786,7 @@
+@@ -703,6 +789,7 @@
        "why": "The one door through which a company's token leaves for a network. Fable reviews because that is tenant isolation, and takes S07d with it.",
        "depends_on": [
          "TPO1S01",
@@ -107,7 +110,7 @@ index f0fee48..7cc347b 100644
          "TPO1S02",
          "TPO1S03",
          "TPO1S05",
-@@ -890,7 +974,8 @@
+@@ -890,7 +977,8 @@
          "packages/server/test/advertising",
          "packages/server/test/isolation/advertising-transport.test.ts",
          "packages/server/test/connectors/send/moved-golden.json",
@@ -117,7 +120,7 @@ index f0fee48..7cc347b 100644
        ]
      },
      {
-@@ -1448,13 +1533,12 @@
+@@ -1448,13 +1536,12 @@
        "kind": "build",
        "model": "opus",
        "effort": "high",
@@ -133,7 +136,7 @@ index f0fee48..7cc347b 100644
        ],
        "checks": [
          {
-@@ -1466,8 +1550,8 @@
+@@ -1466,8 +1553,8 @@
            "timeout_s": 30
          },
          {
@@ -144,7 +147,7 @@ index f0fee48..7cc347b 100644
          },
          {
            "cmd": "node tools/verify.mjs --only typecheck",
-@@ -1514,6 +1598,79 @@
+@@ -1514,6 +1601,79 @@
          "packages/server/src/connectors"
        ]
      },
@@ -224,7 +227,7 @@ index f0fee48..7cc347b 100644
      {
        "id": "TPO1S12",
        "title": "What must be gone: the entry before the row, and the sweep",
-@@ -1809,7 +1966,7 @@
+@@ -1809,7 +1969,7 @@
        "depends_on": [
          "TPO1S06b",
          "TPO1S08b",
@@ -233,7 +236,7 @@ index f0fee48..7cc347b 100644
          "TPO1S11"
        ],
        "covers": [
-@@ -2325,7 +2482,7 @@
+@@ -2325,7 +2485,7 @@
            "timeout_s": 30
          },
          {
@@ -244,7 +247,7 @@ index f0fee48..7cc347b 100644
          {
 diff --git a/autobuild/steps/TPO1S01b.md b/autobuild/steps/TPO1S01b.md
 new file mode 100644
-index 0000000..8ac9b15
+index 0000000..4743e41
 --- /dev/null
 +++ b/autobuild/steps/TPO1S01b.md
 @@ -0,0 +1,80 @@
@@ -252,7 +255,7 @@ index 0000000..8ac9b15
 +
 +## Outcome
 +
-+No renewal leaves for a sealed vendor, no caller can widen what the gate allows, and the sender has the members the door of posting needs.
++No renewal that a send starts leaves for a sealed vendor, no caller can widen what the gate allows, and the sender has the members the door of posting needs.
 +
 +## Read
 +
@@ -280,7 +283,7 @@ index 0000000..8ac9b15
 +- **Exactly these five rows of `moved-golden.json` change**, all named "401, then the seal" (DECISIONS line): "ends, a change at Meta", "ends, a read at Meta on the tenant's share", "ends, discovery at Microsoft", "ends, our manager at Google", "ends, the read of a Page's token". In each the second entry of `sent` (the token endpoint) goes, the app's count in `pace`, and `share` where it stands, falls from 2 to 1; the answer stays `platform_stopped`.
 +  "ends, our manager at Meta" and "ends, the call of a Page" have the same name and **stay**: there is no renewal, so their 401 is the answer. Write them by hand; the recording is not made again. The step's check compares the file with the commit that made it.
 +
-+**2. The gate's policy is the sender's.** `call.bodyPolicy` is spread after `hosts`, `maxRedirects` and `timeoutMs`, and its type stops fresh literals only: a variable of the type `EgressPolicy` compiles and wins at run time. One that has `hosts`, `ports`, `maxRedirects`, `timeoutMs` or `maxResponseBytes`, own or inherited, is a `TypeError` in `exchange` before the token is read. A type test says that `BodyPolicy` has one member, so that a new one of the gate is decided on here. The place of the spread stays: the recording holds the order of the keys.
++**2. The gate's policy is the sender's.** `call.bodyPolicy` is spread after `hosts`, `maxRedirects` and `timeoutMs`, and its type stops fresh literals only: a variable of the type `EgressPolicy` compiles and wins at run time. One that has `hosts`, `ports`, `maxRedirects`, `timeoutMs` or `maxResponseBytes`, own or inherited, is a `TypeError` in `exchange` before the token is read. A type test says that `BodyPolicy` has one member, so that a new one of the gate is decided on here. The place of the spread stays: the recording holds the order of the keys. `sendAsPage` makes the same check itself before its read, because the read goes out with an empty `bodyPolicy`; a test sends each of the five members through it: `TypeError`, no token read, no slot, nothing at the gate.
 +
 +**3. Who may take which part.** `posts/transport.ts` and `posts/uploads.ts` get from connectors/send **`index.ts`, `request.ts` and `page-tokens.ts` only**: `exchange` (the uncleaned answer), `gateSecrets` and the rest of `send.ts`, `secrets.ts` and `token.ts` never. A table in the scan, one row a file, any other path and one put together at run time is a finding; TPO1S07d and S07e add their rows. The case that lets posting take `exchange` from `send.ts` becomes a finding for these two files. The head of `index.ts` no longer calls `secrets.ts` free to take.
 +
@@ -315,7 +318,7 @@ index 0000000..8ac9b15
 +
 +## Done when
 +
-+- **the seal goes on while the first answer, a 401, is on its way: 0 requests at the token endpoint, 1 at the vendor**, `platform_stopped`, the token and `refresh_failed_at` as before, the lease free; the same while another process holds the lease; for a tenant's connection, the read of a Page's token and our manager at Google; without a seal one renewal and one repeat, as today
++- **the seal goes on while the first answer, a 401, is on its way: 0 requests at the token endpoint, 1 at the vendor**, `platform_stopped`, the token and `refresh_failed_at` as before, the lease free; while another process holds the lease: 0 requests of ours at the token endpoint, 1 at the vendor, and the lease stays the other's; the answer is `paced` when the holder brings no token (we wait at most 5 s and ask nothing), and `platform_stopped` at the repeat when it stored one; all this for a tenant's connection, the read of a Page's token and our manager at Google; without a seal one renewal and one repeat, as today
 +- a token that is about to end, and a seal between the start and the renewal: 0 requests anywhere; a living token asks the seal once a request, as today
 +- `beforeRenewal` refuses, throws, answers `undefined`: no token request, the refusal word for word or `not_available`, before the first try and after a 401; not asked for a living token, nor for one without an end, whose 401 is the answer
 +- the five rows of `moved-golden.json` changed as named and no other; `moved.test.ts`, advertising's and the OAuth tests pass unedited
@@ -327,7 +330,7 @@ index 0000000..8ac9b15
 +
 +## Out of scope
 +
-+- Who registers the seal in production (TPO1-F7 in FINDINGS.md); the refresh job; anything under `packages/server/src/posts/`.
++- Who registers the seal in production (TPO1-F7 in FINDINGS.md); the other renewals that ask no seal: the refresh job, the managers' job, `callConnector`, the intake (TPO1-F8); anything under `packages/server/src/posts/`.
 diff --git a/autobuild/steps/TPO1S06.md b/autobuild/steps/TPO1S06.md
 index 5f10689..dc42618 100644
 --- a/autobuild/steps/TPO1S06.md
@@ -721,7 +724,7 @@ index 970d40e..9c36bea 100644
 -- Notices (TPO1S08c) and the check (TPO1S09d).
 +- Notices (TPO1S08c), the check (TPO1S09d), and taking unused sign-ins away by itself (TPO1S09e).
 diff --git a/autobuild/steps/TPO1S09.md b/autobuild/steps/TPO1S09.md
-index 058e4cd..b27bb45 100644
+index 058e4cd..d751824 100644
 --- a/autobuild/steps/TPO1S09.md
 +++ b/autobuild/steps/TPO1S09.md
 @@ -13,7 +13,7 @@ A dead sign-in or a lost page turns the right channels at once, whichever signal
@@ -779,7 +782,7 @@ index 058e4cd..b27bb45 100644
 -- 401, a renewal that succeeds, 401 again: turned; 401, then a new sign-in lands before the row lock, in both orders (S-P3): the channel stays `active`; the check asked with one person's token and another signs in before it writes, with the page and without it, and the channel moves to another connection: nothing is written
 -- every outcome writes both columns: `sign_in` with all channels already `sign_in_again`, with a token renewed meanwhile, `not_configured`, a switch, a missing feature, a second `stale`; `until` reached before page two, and a call that is still out then: a miss, written before `until`, no further request
 -- each other answer, `sign_in` with `tokenSince` null and `address_gone` among them, leaves the status unchanged and sends nothing
-+- 401, a renewal that succeeds, 401 again: turned; 401, then a new sign-in lands before the row lock, in both orders (S-P3): the channel stays `active`; the check asked with one person's token and another signs in before it writes, with the page and without it, and the channel moves to another connection: nothing is written; **a channel turned to `sign_in_again` between the answer and the change of the check or of `test`, by 401 and by 190/492**: it stays so, and the check asks nothing more; both channels `sign_in_again`, Facebook's list good, then Instagram's `accounts` 401: neither becomes `active`; the same for going on with a paused one
++- 401, a renewal that succeeds, 401 again: turned; 401, then a new sign-in lands before the row lock, in both orders (S-P3): the channel stays `active`; the check asked with one person's token and another signs in before it writes, with the page and without it, and the channel moves to another connection: nothing is written; **a channel turned to `sign_in_again` between the answer and the change of the check or of `test`, by 401 and by 190/492**: it stays so, and the check asks nothing more; both channels `sign_in_again`, Facebook's list good **but not yet written** when Instagram's `accounts` is answered 401: neither becomes `active` (written before it: Facebook's becomes `active` and is turned again, with one notice); the same for going on with a paused one
 +- Facebook switched off or without its feature, Instagram on: Instagram is asked and written, and its dead sign-in turns both; every outcome writes both columns, of its own network only: `sign_in` with all channels already `sign_in_again`, with a token renewed meanwhile, `not_configured`, `not_built`, a switch, a missing feature, a second `stale`; `until` reached before page two, and a call that is still out then: a miss, written before `until`, no further request; 6 s left at the start: `not_asked`, nothing written
 +- `accounts` answered 190/492: no channel is turned, a miss; each other answer, `sign_in` with `tokenSince` null and `address_gone` among them, leaves the status unchanged and sends nothing
  
@@ -973,15 +976,17 @@ index 34634f1..c19b432 100644
  - `begin` answers null, throws or takes over 2 s: `not_sent`, `cost_ceiling`. **A begin whose answer is lost or late may still have booked: the booking stays in full.** That is the safe side: `used` can stand above what was spent, never below it. Nobody guesses an end for it; it shows under "not
    settled" (DECISIONS line). An `end` that raises (the company was deleted meanwhile) counts as booked in full and is not repeated. `end`: the price for `answered`, also with 401; **the full amount for `lost`**, a timeout or a 5xx (no end at all
 diff --git a/autobuild/steps/TPO1S18.md b/autobuild/steps/TPO1S18.md
-index fc15b10..443ecd4 100644
+index fc15b10..cc4149c 100644
 --- a/autobuild/steps/TPO1S18.md
 +++ b/autobuild/steps/TPO1S18.md
-@@ -62,7 +62,7 @@ the commits. Your report has one line `Q1:` to `Q14:` each, with what you **trie
+@@ -61,8 +61,8 @@ the commits. Your report has one line `Q1:` to `Q14:` each, with what you **trie
+ - Q6 (S10; 5807, roles.ts, server-admin/src/procedures/posts.ts) What do `posts.read` and `posts.manage` open, and to whom?
  - Q7 (S03, S04, S04b; 5800 to 5806) Row security and the connection of 5802; the definer functions: owner, `search_path`, grants, nulls, another tenant's id.
  - Q8 (S08, S08b; connectors/down.ts, store.ts, revoke.ts) Is there a way a connection dies and a channel stays active, or a removal that ends another module's sign-in? What changed for connectors that have nothing to do with posting?
-   TPO1-F1 to F6 (autobuild/FINDINGS.md, proven in autobuild/reports/TPO1.proven.md) are known and older than this track: report one only where the track makes it worse, or where a report claims a repair that is not there.
+-  TPO1-F1 to F6 (autobuild/FINDINGS.md, proven in autobuild/reports/TPO1.proven.md) are known and older than this track: report one only where the track makes it worse, or where a report claims a repair that is not there.
 -- Q9 (S01, S02; connectors/send/**) Is the moved sender the same for advertising, byte for byte? Is `moved-golden.json` from before the move?
-+- Q9 (S01, S01b, S02; connectors/send/**) Is the moved sender the same for advertising, byte for byte? Is `moved-golden.json` from before the move, but for the five rows "401, then the seal" of S01b? Can a renewal still leave under a seal?
++  TPO1-F1 to F8 (autobuild/FINDINGS.md, proven in autobuild/reports/TPO1.proven.md) are known and older than this track: report one only where the track makes it worse, or where a report claims a repair that is not there.
++- Q9 (S01, S01b, S02; connectors/send/**) Is the moved sender the same for advertising, byte for byte? Is `moved-golden.json` from before the move, but for the five rows "401, then the seal" of S01b? Can a renewal that a send starts still leave under a seal (the others: TPO1-F8)?
  - Q10 (S11, S10, S04b) Can two calls pass the ceiling, or money leave without a reservation?
  - Q11 (S12) Does the sweep reach every company, and nothing but what is due? Can a row exist without its entry?
  - Q12 (S18b) Can a token, an address with a token, or a network's text appear in an answer, log, error or row? Is there a sink the leak test does not read?
