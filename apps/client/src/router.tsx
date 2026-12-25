@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/device`, `/outputs` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { useTranslation } from '@erp/i18n';
 import { PageView } from '@erp/runtime';
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
@@ -297,6 +297,23 @@ const connectionsRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <ConnectionsPage />),
 });
 
+// "My files": a chunk of its own with its list (K6: not in the shell).
+const LazyOutputs = pageChunk(
+  () => import('./screens/outputs'),
+  (m) => m.default,
+);
+const OutputsPending = chunkPending('print', 'files.loading');
+
+const outputsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/outputs',
+  // The page's chunk, then the first page of the files, before the page shows.
+  gcTime: 0,
+  loader: () => LazyOutputs.load(),
+  pendingComponent: OutputsPending,
+  component: () => (isAppHost() ? <NotFound /> : <LazyOutputs />),
+});
+
 const billingRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/billing',
@@ -366,6 +383,7 @@ export const router = createRouter({
       emailRoute,
       connectionsRoute,
       deviceRoute,
+      outputsRoute,
       billingRoute,
     ]),
   ]),

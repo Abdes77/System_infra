@@ -3319,6 +3319,55 @@
       "code128": "Code 128",
       "qr": "QR code",
       "mm": "{{mm}} mm"
+    },
+    "files": {
+      "intro": "The files you asked for. A file is removed after seven days unless it is attached to a record.",
+      "caption": "My files",
+      "loading": "Loading your files…",
+      "empty": "You have no files yet.",
+      "loadFailed": "Your files could not be loaded.",
+      "tryAgain": "Try again",
+      "more": "Load more",
+      "untitled": "Document",
+      "columns": {
+        "title": "Title",
+        "kind": "Kind",
+        "state": "State",
+        "asked": "Asked",
+        "keptUntil": "Kept until",
+        "size": "Size",
+        "actions": "Actions"
+      },
+      "kind": {
+        "print": "Document",
+        "report": "Report"
+      },
+      "format": {
+        "pdf": "PDF",
+        "xlsx": "Spreadsheet"
+      },
+      "kindLine": "{{kind}}, {{format}}",
+      "download": "Download",
+      "downloadNamed": "Download {{title}}",
+      "attachNamed": "Attach to record: {{title}}",
+      "attached": "Attached",
+      "withRecord": "With the record",
+      "notAvailable": "This file is not available.",
+      "stale": "This file no longer fits what you may see. Make it again.",
+      "downloadFailed": "The file could not be downloaded. Try again.",
+      "type": "Record type",
+      "field": "Field",
+      "confirm": "Attach",
+      "refusal": {
+        "conflict": "The record changed meanwhile and was read again. Press Attach once more.",
+        "forbidden": "You may not change this record or export this file.",
+        "notFound": "This record is not available.",
+        "too_many": "This field cannot hold another file.",
+        "read_only": "You may not change this field.",
+        "unknown_field": "This field is not available.",
+        "not_attachment": "This field does not hold files.",
+        "failed": "The file could not be attached. Try again."
+      }
     }
   },
   "reports": {

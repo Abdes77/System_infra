@@ -82,6 +82,25 @@ const ANSWERS: Record<string, unknown> = {
     limit: 5,
   },
   'emailSenders.list': { items: [] },
+  'print.outputList': {
+    items: [
+      {
+        id: 'o1',
+        source: 'print',
+        format: 'pdf',
+        state: 'done',
+        title: 'Sheet',
+        createdAt: '2026-03-01T10:00:00.000Z',
+        finishedAt: '2026-03-01T10:00:05.000Z',
+        expiresAt: '2026-03-08T10:00:00.000Z',
+        size: 2500,
+        error: null,
+        notices: [],
+        attached: false,
+      },
+    ],
+    nextCursor: null,
+  },
   'connections.list': {
     items: [
       {
@@ -192,6 +211,7 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
   shell: { error: string; members: Texts; userGroups: Texts; domain: Texts };
   email: Texts & { tabs: Record<string, string> };
   connectors: Texts & { add: string };
+  print: { files: Texts };
 };
 
 type PageSpec = {
@@ -286,6 +306,18 @@ const PAGES: PageSpec[] = [
       { name: 'connectors.core off', me: withoutFeature('connectors.core') },
       { name: 'no config.edit.workflows', me: withoutGrant('config.edit.workflows') },
     ],
+  },
+  // "My files" (TUI10S08), a chunk like the others; every member may open it.
+  {
+    name: 'files',
+    path: '/outputs',
+    module: '../src/screens/outputs.tsx',
+    calls: ['print.outputList'],
+    page: section('files-title'),
+    hasData: (host) => host.querySelector('[data-output="o1"]') !== null,
+    loading: en.print.files.loading,
+    failed: en.print.files.loadFailed,
+    refused: [],
   },
 ];
 const CALLS = PAGES.flatMap((p) => p.calls);
@@ -684,6 +716,26 @@ describe('the settings pages that are their own chunks load chunk and data in th
       // The chunk is not asked for again.
       expect(fake.chunkRequests[spec.name], spec.name).toBe(1);
     }
+  });
+
+  it('loads no part of the document blocks with the shell or with "My files"', async () => {
+    let asked = 0;
+    await restart(() => {
+      vi.doMock('@erp/blocks/document', () => {
+        asked += 1;
+        return {};
+      });
+    });
+    await releaseAll();
+    const spec = PAGES.find((p) => p.name === 'files') as PageSpec;
+    const app = await mountApp('/', spec);
+    await vi.waitFor(() => expect(visible(app.welcome())).toBe(true));
+    // The shell alone has not asked for the page.
+    expect(fake.chunkRequests.files ?? 0).toBe(0);
+    await app.go(spec.path);
+    await vi.waitFor(() => expect(spec.hasData(app.host)).toBe(true));
+    expect(asked).toBe(0);
+    vi.doUnmock('@erp/blocks/document');
   });
 
   it('asks again when the email domains tab is reopened after an error', async () => {

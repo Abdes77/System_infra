@@ -12132,3 +12132,11 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 ## Merge of main fccd63fb6 into TUI10 (25 December 2026)
 
 - CONTRACT 2026-12-25 | file: `docs/contracts/configuration.md` | sha256: 9260c6f8096b68f7dda508c8964bccbd1ffc684c96d65e142c219dde9871c71f | merge of: 2a744043557a799c4053d897f86acc88d61a49b221b347dc26b2b8a296a76c45, ab3cf6e1bfca16b3e3d98e1755eb09b845fedee0886a75f3506ff1e6b9391625
+
+## Final build, track TUI10 (continued)
+
+- TUI10S08: the page imports `isRefusal` and `readAfterRefusal` by a relative path from `packages/runtime/src/data/refusal.ts`, because `@erp/runtime` does not export them and `packages/runtime/src` is frozen for this step; a second copy would be a duplicate.
+- TUI10S08: a ready file has "Download" only when `useOutputs()` gives the runtime (feature `print.templates` or `reports.export`): without it there is no second download path, so a member of a workspace with both features off sees the list without the button.
+- TUI10S08: `outputsEntry` answers a list of one item or none, so the shell's user menu takes it in one line.
+- TUI10S08: the attach dialog preselects the first record type and the first writable attachment field; "Kept until" of an attached file reads "With the record".
+- TUI10S08: the list is keyed by the user id in the app's query client, the one the route's loader reads into; `retryOnMount` is off so a failed first read is shown once and asked again by "Try again".

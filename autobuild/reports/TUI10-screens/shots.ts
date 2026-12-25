@@ -31,7 +31,44 @@ async function showDocument(page: Page, host: string, name: string): Promise<voi
   await expect(sheet.getByRole('heading', { name: `Item sheet: ${name}` })).toBeVisible();
 }
 
+/** Two files of the signed-in person, made once, then "My files" with both ready. */
+async function showFiles(page: Page, host: string): Promise<void> {
+  const listed = await call(page, host, 'print.outputList', {});
+  if (listed.data.items.length < 2) {
+    const templateId = await pageId(page, host, 'x_document');
+    const config = await call(page, host, 'config.resolved');
+    const type = config.data.config.recordTypes.find((t: { key: string }) => t.key === 'x_item');
+    const items = await call(page, host, 'records.list', { typeId: type.id, limit: 2 });
+    for (const row of items.data.rows) {
+      await call(page, host, 'print.render', { pageId: templateId, recordId: row.id });
+    }
+  }
+  await page.goto(`http://${host}/outputs`);
+  await expect(page.getByRole('button', { name: /^Download / })).toHaveCount(2);
+}
+
 export const shots: Record<string, Shot> = {
+  files: { user: 'admin@gallery.test', open: showFiles },
+  'files-empty': {
+    user: 'member@gallery.test',
+    open: async (page, host) => {
+      await page.goto(`http://${host}/outputs`);
+      await expect(page.getByText('You have no files yet.')).toBeVisible();
+    },
+  },
+  'files-attach': {
+    user: 'admin@gallery.test',
+    open: async (page, host) => {
+      await showFiles(page, host);
+      await page.getByRole('button', { name: /^Attach to record: / }).first().click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('combobox', { name: 'Record type' }).click();
+      await page.getByRole('option', { name: 'Item', exact: true }).click();
+      await dialog.getByRole('combobox', { name: 'Record', exact: true }).fill('Item 7');
+      await page.getByRole('option', { name: 'Item 7', exact: true }).click();
+      await expect(dialog.getByRole('button', { name: 'Attach', exact: true })).toBeEnabled();
+    },
+  },
   'document-picker': {
     user: 'admin@gallery.test',
     open: (page, host) => searchDocument(page, host, 'Item 1'),

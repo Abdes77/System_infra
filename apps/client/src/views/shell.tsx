@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
 import { refreshAfterStart, useDeviceBoot } from '../device';
 import { useOfflineApp } from '../offline-view';
+import { outputsEntry } from '../outputs/entry';
 import { holdRuntimeClient, navigateWhenLoaded, runtimeClient } from '../page-data';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
@@ -73,7 +74,7 @@ function useMe() {
 }
 
 export function TenantShell() {
-  const { t } = useTranslation(['shell', 'auth', 'connectors', 'device']);
+  const { t } = useTranslation(['shell', 'auth', 'connectors', 'device', 'print']);
   const router = useRouter();
   // The layout of the design pack `Root` applies (QDSN.4); a new pack changes it in place.
   const { layout, sidebarVariant } = useDesign();
@@ -309,6 +310,7 @@ export function TenantShell() {
                 },
               ]
             : []),
+          ...outputsEntry(me.data, t, () => router.navigate({ to: '/outputs' })),
           {
             key: 'sign-out',
             label: t('auth:signOut'),
