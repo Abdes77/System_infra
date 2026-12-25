@@ -3,9 +3,139 @@
   "status": "running",
   "started_at": "2026-12-24T23:52:01Z",
   "runner": "016RdqYh99g942KikmZkmKss",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TAS1S01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "91f5d803c8831451304ec6c4fd9a912818ecb32d",
+    "issued": false,
+    "issued_at": "2026-12-24T23:52:06Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TAS1S01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TAS1S02a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S02b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S02c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S02d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S02e": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S03a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S06a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S03b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S03c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S11a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S09a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S12a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S04c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S04b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S03d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S06b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S06c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S09b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S10a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S10b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S11b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S12b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS1S15": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TAS1S01",
     "TAS1S02a",

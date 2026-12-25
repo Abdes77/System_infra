@@ -140,6 +140,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // T13B: a restore must not bring back a proposal of a removed conversation, and a confirmed one
   // says what happened.
   ai_proposals: { restore: 'keep' },
+  // TAS1: a turn of the assistant, kept for one day. It says what was asked and saved, and may hold
+  // a user's text: a restore must not bring back one that ended or was swept.
+  assistant_turns: { restore: 'keep' },
   // T12E: sign-in by company and the directory feed. Connections, secrets, identity links, link
   // codes, replay protection, feed tokens and the directory's own copy are security settings and
   // personal data: a restore must neither weaken nor rewind them.

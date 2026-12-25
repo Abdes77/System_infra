@@ -1161,14 +1161,17 @@ export const aiMessages = tenantSchema.table(
  * An action the assistant suggests (migration 1330, docs/design/part-13.md §3), done only when
  * `userId` confirms, under the `commandId` fixed at the proposal. `state` 'proposed' with
  * `decidedAt` set: the command may be running; 'expired' is worked out from `expiresAt` at read.
+ * Migration 4611 (docs/design/part-46.md section 3): kind 'action' names a `procedure` and its
+ * `input`; a proposal of a turn (`turnId`) has no conversation until the turn ends; `turnKey` is
+ * unique in its turn and null once the proposal failed.
  */
 export const aiProposals = tenantSchema.table(
   'ai_proposals',
   {
     tenantId: uuid('tenant_id').notNull(),
     id: uuid('id').notNull(),
-    conversationId: uuid('conversation_id').notNull(),
-    messageSeq: integer('message_seq').notNull(),
+    conversationId: uuid('conversation_id'),
+    messageSeq: integer('message_seq'),
     userId: uuid('user_id').notNull(),
     kind: text('kind').notNull(),
     typeId: uuid('type_id'),
@@ -1183,6 +1186,12 @@ export const aiProposals = tenantSchema.table(
     createdAt: at('created_at').notNull().defaultNow(),
     decidedAt: at('decided_at'),
     expiresAt: at('expires_at').notNull(),
+    procedure: text('procedure'),
+    input: jsonb('input'),
+    turnId: uuid('turn_id'),
+    dependsOn: uuid('depends_on').array().notNull().default(sql`'{}'::uuid[]`),
+    decidedBy: text('decided_by'),
+    turnKey: text('turn_key'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
@@ -1192,12 +1201,28 @@ export const aiProposals = tenantSchema.table(
       columns: [t.tenantId, t.conversationId],
       foreignColumns: [aiConversations.tenantId, aiConversations.id],
     }).onDelete('cascade'),
-    check('ai_proposals_kind_check', sql`${t.kind} in ('create', 'update', 'workflow')`),
+    check('ai_proposals_kind_check', sql`${t.kind} in ('create', 'update', 'workflow', 'action')`),
     check(
       'ai_proposals_state_check',
-      sql`${t.state} in ('proposed', 'confirmed', 'dismissed', 'failed', 'expired')`,
+      sql`${t.state} in ('proposed', 'running', 'confirmed', 'dismissed', 'failed', 'expired', 'unknown')`,
+    ),
+    check('ai_proposals_decided_by_check', sql`${t.decidedBy} in ('user', 'words', 'switch')`),
+    check(
+      'ai_proposals_message_check',
+      sql`(${t.conversationId} is null) = (${t.messageSeq} is null)`,
+    ),
+    check(
+      'ai_proposals_origin_check',
+      sql`${t.conversationId} is not null or ${t.turnId} is not null`,
+    ),
+    check(
+      'ai_proposals_action_check',
+      sql`(${t.kind} = 'action') = (${t.procedure} is not null) and (${t.kind} = 'action') = (${t.input} is not null)`,
     ),
     index('ai_proposals_conversation_idx').on(t.tenantId, t.conversationId),
+    uniqueIndex('ai_proposals_turn_key')
+      .on(t.tenantId, t.turnId, t.turnKey)
+      .where(sql`${t.turnId} is not null`),
   ],
 );
 
@@ -2722,6 +2747,84 @@ export const experimentEvents = tenantSchema.table(
     check('experiment_events_detail_check', sql`jsonb_typeof(${t.detail}) = 'object'`),
     check('experiment_events_detail_len', sql`octet_length(${t.detail}::text) <= 4096`),
     check('experiment_events_origin_check', sql`${t.origin} in ('ai', 'staff', 'kind', 'watch')`),
+  ],
+);
+
+/**
+ * One turn of the assistant (migration 4610, docs/design/part-46.md section 3): a message of
+ * `userId` and what was done about it, worked on by the call that holds the lease, kept for one
+ * day. `calls` never holds a result; `parts` and `grounds` hold ids.
+ */
+export const assistantTurns = tenantSchema.table(
+  'assistant_turns',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    conversationId: uuid('conversation_id'),
+    state: text('state').notNull(),
+    code: text('code'),
+    text: text('text').notNull(),
+    files: uuid('files').array().notNull().default(sql`'{}'::uuid[]`),
+    typed: jsonb('typed'),
+    place: jsonb('place'),
+    calls: jsonb('calls').notNull().default([]),
+    parts: jsonb('parts').notNull().default([]),
+    permit: jsonb('permit'),
+    yesProposalId: uuid('yes_proposal_id'),
+    yesStatementHash: text('yes_statement_hash'),
+    grounds: jsonb('grounds').notNull().default({}),
+    groundsOverflow: boolean('grounds_overflow').notNull().default(false),
+    steps: integer('steps').notNull().default(0),
+    toolCalls: integer('tool_calls').notNull().default(0),
+    saves: integer('saves').notNull().default(0),
+    tokens: integer('tokens').notNull().default(0),
+    costMicroUsd: bigint('cost_micro_usd', { mode: 'number' }).notNull().default(0),
+    attempts: integer('attempts').notNull().default(0),
+    cutSteps: integer('cut_steps').notNull().default(0),
+    accessDigest: text('access_digest').notNull(),
+    leaseId: uuid('lease_id'),
+    leaseUntil: at('lease_until'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'assistant_turns_state_check',
+      sql`${t.state} in ('working', 'done', 'stopped', 'cancelled', 'failed')`,
+    ),
+    check('assistant_turns_code_len', sql`char_length(${t.code}) <= 64`),
+    check(
+      'assistant_turns_code_check',
+      sql`${t.state} <> 'working' or ${t.code} is null or ${t.code} = 'declined'`,
+    ),
+    check('assistant_turns_text_len', sql`char_length(${t.text}) <= 8000`),
+    check('assistant_turns_files_max', sql`cardinality(${t.files}) <= 5`),
+    check('assistant_turns_typed_check', sql`jsonb_typeof(${t.typed}) = 'array'`),
+    check('assistant_turns_place_check', sql`jsonb_typeof(${t.place}) = 'object'`),
+    check('assistant_turns_calls_check', sql`jsonb_typeof(${t.calls}) = 'array'`),
+    check('assistant_turns_calls_size', sql`octet_length(${t.calls}::text) <= 262144`),
+    check('assistant_turns_parts_check', sql`jsonb_typeof(${t.parts}) = 'array'`),
+    check('assistant_turns_permit_check', sql`jsonb_typeof(${t.permit}) = 'object'`),
+    check(
+      'assistant_turns_yes_statement_hash_check',
+      sql`${t.yesStatementHash} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check('assistant_turns_grounds_check', sql`jsonb_typeof(${t.grounds}) = 'object'`),
+    check('assistant_turns_grounds_size', sql`octet_length(${t.grounds}::text) <= 65536`),
+    check(
+      'assistant_turns_grounds_max',
+      sql`jsonb_array_length(jsonb_path_query_array(${t.grounds}, '$.*[*]')) <= 200`,
+    ),
+    check(
+      'assistant_turns_counts_check',
+      sql`least(${t.steps}, ${t.toolCalls}, ${t.saves}, ${t.tokens}, ${t.costMicroUsd}, ${t.attempts}, ${t.cutSteps}) >= 0`,
+    ),
+    check('assistant_turns_lease_check', sql`(${t.leaseId} is null) = (${t.leaseUntil} is null)`),
+    index('assistant_turns_user_idx').on(t.tenantId, t.userId, t.createdAt.desc()),
+    index('assistant_turns_expires_idx').on(t.tenantId, t.expiresAt),
   ],
 );
 

@@ -187,6 +187,7 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.currencies",
   "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates",
   "SELECT, INSERT, UPDATE on tenant.country_pack_entities",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.assistant_turns",
   "SELECT, INSERT, UPDATE, DELETE on tenant.assistant_files",
   "SELECT, INSERT, UPDATE, DELETE on tenant.sso_domains",
   "SELECT, INSERT, UPDATE, DELETE on tenant.sso_connections",
