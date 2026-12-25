@@ -33,7 +33,7 @@ const VALUE = `fragment Value on ColumnValue { id type text
   ... on PeopleValue { persons_and_teams { id kind } } ... on BoardRelationValue { linked_item_ids } ... on DependencyValue { dependency_ids: linked_item_ids }
   ... on DateValue { date time value } ... on TimelineValue { from to } ... on WeekValue { start_date end_date } ... on HourValue { hour minute }
   ... on NumbersValue { symbol } ... on RatingValue { rating } ... on VoteValue { vote_count } ... on TimeTrackingValue { duration } ... on CheckboxValue { checked }
-  ... on EmailValue { email } ... on PhoneValue { phone country_short_name } ... on LinkValue { url url_text }
+  ... on EmailValue { email label } ... on PhoneValue { phone country_short_name } ... on LinkValue { url url_text }
   ... on LocationValue { address } ... on CountryValue { country_value: country { code name } } }`;
 const ITEM = 'id name created_at updated_at board { id } group { id title } parent_item { id }';
 const ROW = `fragment Row on Item { ${ITEM} column_values(ids: $columns) { ...Value } }`;
@@ -876,9 +876,9 @@ const VALUES: Readonly<Record<string, (raw: Json, place: Place) => JsonObject>> 
   },
   checkbox: (raw) => ({ text: raw === true ? 'v' : '', checked: raw === true }),
   email: (raw) => {
-    if (raw === null) return { text: '', email: null };
+    if (raw === null) return { text: '', email: null, label: null };
     const { email, text } = raw as { email: string; text: string };
-    return { text: `${text} - ${email}`, email };
+    return { text: `${text} - ${email}`, email, label: text };
   },
   phone: (raw) => {
     if (raw === null) return { text: '', phone: null, country_short_name: null };
@@ -1935,6 +1935,7 @@ const EMPTY_ROW: Cells = {
   Team: null,
   Assigned: null,
   Email: null,
+  Email_text: null,
   Phone: null,
   Website: null,
   Website_text: null,
@@ -1980,6 +1981,7 @@ const everyType = object(
       Team: 'Night shift',
       Assigned: 'Ada Lindqvist',
       Email: 'shed@example.com',
+      Email_text: 'The shed',
       Phone: '+46701740605',
       Website: 'https://example.com/shed',
       Website_text: 'The shed',
@@ -2153,8 +2155,10 @@ const withEmail = (
 ) =>
   object(
     key,
-    [...OWN, 'group', 'Email'],
-    rows.map(([id, name, minute, Email]) => madeAt(id, name, minute, { group: 'Open', Email })),
+    [...OWN, 'group', 'Email', 'Email_text'],
+    rows.map(([id, name, minute, Email]) =>
+      madeAt(id, name, minute, { group: 'Open', Email, Email_text: null }),
+    ),
   );
 const customers = withEmail(BOARDS.customers, [
   ['8300000001', 'Almby Gård', 500, 'almby@example.com'],

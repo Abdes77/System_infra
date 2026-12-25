@@ -91,7 +91,7 @@ const VALUE = `fragment Value on ColumnValue { id type text
   ... on PeopleValue { persons_and_teams { id kind } } ... on BoardRelationValue { linked_item_ids } ... on DependencyValue { dependency_ids: linked_item_ids }
   ... on DateValue { date time value } ... on TimelineValue { from to } ... on WeekValue { start_date end_date } ... on HourValue { hour minute }
   ... on NumbersValue { symbol } ... on RatingValue { rating } ... on VoteValue { vote_count } ... on TimeTrackingValue { duration } ... on CheckboxValue { checked }
-  ... on EmailValue { email } ... on PhoneValue { phone country_short_name } ... on LinkValue { url url_text }
+  ... on EmailValue { email label } ... on PhoneValue { phone country_short_name } ... on LinkValue { url url_text }
   ... on LocationValue { address } ... on CountryValue { country_value: country { code name } } }`;
 const ITEM = 'id name created_at updated_at board { id } group { id title } parent_item { id }';
 const ROW = `fragment Row on Item { ${ITEM} column_values(ids: $columns) { ...Value } }`;
