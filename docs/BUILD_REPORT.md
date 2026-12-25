@@ -7380,6 +7380,9 @@ read, change or withdraw another's offers. Repaired, each with a test:
   Changed by the merges of main b069e2035 and 3ba862cac (`docs/DECISIONS.md`): a deletion and a withdrawal lock the row of the workspace first and the
   shelf after it, so nobody asks for the row of a workspace while holding the shelf. A deletion no longer asks first and no longer repeats its last part itself. It
   waits 1 second for the shelf, `tenants.delete` answers `deleted: false`, and the lifecycle tick tries the last part again, five times in all.
+  Checked: on 748f300e4 (main fccd63fb6) `pnpm verify` exit 0 in 3,064 s, 110,788 passed, 63 skipped; K1 `--gate` 0 leaks in 3,884 cases. On a
+  plain merge of 3ba862cac the lock cases are red (8 of 18, "deadlock detected"). 13 planted faults, 9 of the track and 4 of the independent
+  reviewer, are red; the reviewer ran the lock cases 20 times, all green.
 - A search by signature finds nothing when it is asked with more than 20 signatures or with one that is none (`4033`).
 - The staff list of offers reads a page by an index (`4034`). Its order named the text of the id, which no index held; it now names the
   column, and the order is the same.
