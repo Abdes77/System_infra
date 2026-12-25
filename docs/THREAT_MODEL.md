@@ -1475,15 +1475,17 @@ this app before, so a contacts token could also write that person's calendar. No
 
 **The client secret.** It goes in the form body of the token requests (not in a header), over TLS, to the one token
 address. A wrong or expired secret is not told apart from a refused grant: each connection refreshed in that time is
-marked and not refreshed again until a new sign-in (`autobuild/FINDINGS.md`, TIMPVM-F3; `docs/HUMAN_TODO.md`,
-12.TIMPVM-1 says how the secret is changed).
+marked, works on until the access token it holds ends, and is not refreshed again until a new sign-in
+(`autobuild/FINDINGS.md`, TIMPVM-F3; `docs/HUMAN_TODO.md`, 12.TIMPVM-1 says how the secret is changed).
 
 **The `common` address.** Any account of any directory, or a personal one, can be attached. No id token is asked for
 and no identity is compared at the sign-in.
 
-**After "remove".** `connections.remove` deletes our copy of the tokens. Microsoft has no address to take back one
-grant, so the app stays among the person's allowed apps until they remove it in their account at Microsoft, and a
-refresh token copied before stays good until Microsoft ends it. A screen for disconnecting has to say where that is.
+**After "remove".** `connections.remove` deletes our copy of the tokens. By our notes Microsoft has no address to take
+back one grant (`docs/research/advertising-sign-in.md`), so the app stays among the person's allowed apps until they
+remove it in their account at Microsoft. A refresh token copied before, from a backup for example, stays good until
+Microsoft ends it; whoever has the copy also needs the key of the secret box and our client secret to use it. A screen
+for disconnecting has to say where the person removes the app.
 
 **A connection nobody uses is kept alive.** The job `connections.oauth.refresh` runs every half hour and refreshes
 every active connection whose token ends within the hour, whether anything reads or not. A disabled or removed
@@ -1494,6 +1496,7 @@ when an import is over.
 does not say whose it is: two address books could be mixed. The source cannot tell. TIMPVW must keep the account's id
 beside the mark and compare it before every read.
 
-**What a 404 may mean.** Microsoft also answers 404 for a mailbox that is moving, has lost its licence or is not there,
-so a living person could be named as deleted. Since TIMPVMS10 a 404 is believed only when the mailbox answered after it
-and the thing is a 404 once more. What still gets through is in the track's "Known limits" in ARCHITECTURE.
+**What a 404 may mean.** From memory, Microsoft also answers 404 for a mailbox that is moving, has lost its licence or
+is not there, so a living person could be named as deleted. Since TIMPVMS10 a 404 is believed only when the mailbox
+answered after it and the thing is a 404 once more. What still gets through is in the track's "Known limits" in
+ARCHITECTURE.

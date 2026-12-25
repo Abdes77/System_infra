@@ -457,7 +457,7 @@ export const FEATURES = [
   {
     key: 'intake.microsoft_contacts',
     description:
-      "Reading a person's Outlook contacts for an import; for no customer before TIMPVH, as until then workflow builders could read them; signed in at Microsoft and never writing; off unless granted",
+      "Reading a person's Outlook contacts for an import, signed in at Microsoft; not for customers before track TIMPVH, as until then workflow builders could read those contacts; never writing; off unless granted",
   },
 ] as const satisfies readonly FeatureInfo[];
 

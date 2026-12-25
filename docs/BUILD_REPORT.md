@@ -6932,7 +6932,8 @@ Screens owed (none is built): the platform in the picker with its sign-in, and t
 allow it, when Conditional Access stops it, and when the mailbox is not in the cloud (use a file); its two objects,
 folders as a choice of what to import, and private matters (birthday, spouse, children) left out until the person asks
 for them; the words for `cursor_expired` ("read again from the start") and for the other codes that end or delay a
-read (the notice codes have theirs since TIMPVMS11).
+read (the notice codes have theirs since TIMPVMS11); and, when a connection is removed, where the person takes the app
+out of their account at Microsoft.
 
 Not verified:
 
@@ -6945,7 +6946,7 @@ Not verified:
 - Nothing calls the read from the app; TIMPVW does. The app has no button for an OAuth sign-in yet.
 - `pnpm test:e2e` was run by no step of this track (no screen changed; K6 ran its one navigation test).
 - Open at medium, in a file of the sign-in code (track TOAU): a refresh refused for our own wrong or expired client
-  secret marks the connection until its person signs in again (`autobuild/FINDINGS.md`, TIMPVM-F3).
+  secret marks the connection until somebody signs in on it again (`autobuild/FINDINGS.md`, TIMPVM-F3).
 - Wrong deletions that remain possible: two outages of the mailbox just around its proof, and the other known limits of
   `docs/ARCHITECTURE.md`.
 
