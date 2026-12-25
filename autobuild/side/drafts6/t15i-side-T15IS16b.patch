@@ -1,22 +1,13 @@
-diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
-index cb10bde0a9..a543e52c50 100644
---- a/autobuild/FABLE_OWED.md
-+++ b/autobuild/FABLE_OWED.md
-@@ -666,3 +666,4 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
- | T15I | T15IS09 | independent review of credit notes: rights, amounts, the change of the credited invoice | `git log --oneline --grep '^T15IS09'` |
- | T15I | T15IS10 | independent review of who may record and void payments, and of the amounts kept | `git log --oneline --grep '^T15IS10'` |
- | T15I | T15IS12 | independent review of the isolation and permission cases of invoices (design section 5, reviewer item 6) | `git log --oneline --grep '^T15IS12'` |
-+| T15I | T15IS16b | independent review of the place of a service: which country gets the tax, on every path of a line | `git log --oneline --grep '^T15IS16b'` |
 diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
-index ab6520af6b..279f1ab3fe 100644
+index 0540783591..d2fff2bb9f 100644
 --- a/docs/contracts/permissions.md
 +++ b/docs/contracts/permissions.md
 @@ -99,7 +99,7 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
  ## 6. `systemPolicy()` and who may use it
  
  - **6.1** `systemPolicy()` (`@erp/records/system`, records.md §3.5) switches every rule of this document off. Only these files may import that module, by its package name or by a relative path: `packages/server/src/inbox/records.ts`, `packages/server/src/invoicing/payments.ts`, `packages/server/src/invoicing/post.ts`, `packages/server/src/invoicing/recalc.ts`, `packages/server/src/provision.ts`, `packages/server/src/schedule/records.ts`, `packages/server/src/usage-sweep.ts`, `packages/server-admin/src/procedures/export.ts`, `packages/server-admin/src/config/upgrade.ts`, `tools/perf/**`, `tools/seed/**`, `packages/records/src/store/computed.ts`.
--- **6.2** `system-importers.allow.json` holds exactly these twelve entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T15IS08 the list also holds `packages/server/src/invoicing/recalc.ts`: the job `invoicing.recalc` reads a draft invoice, its lines, its customer and its products as the system and writes the draft's computed amounts, categories, rates and tax rows; nothing else it reads that way is stored or returned, and the stored values are fields with rules of their own. Since T15IS06 it holds `packages/server/src/invoicing/post.ts`: a member whose role has the action `post` posts a draft they may read; the document, its lines and the version of its customer's record are read as the system, and the computed columns, the number and the empty fields of the draft are written as the system. The customer and the products are read for their values with the poster's own store, a refusal that rests on a value hidden from the poster says only `hidden_field`, and the answer is read with the poster's store. Since T15IS10 it holds `packages/server/src/invoicing/payments.ts`: a member whose role has the action `pay` records or voids a payment of an invoice they may read; the invoice is locked and its paid amount, open amount and payment state are written as the system. It uses no `systemPolicy()`; the rule of `pay` is asked of the locked row with the member's own policy, and a refusal that rests on a value hidden from them says only `hidden_field`.
-+- **6.2** `system-importers.allow.json` holds exactly these twelve entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T15IS08 the list also holds `packages/server/src/invoicing/recalc.ts`: the job `invoicing.recalc` reads a draft invoice, its lines, its customer and its products as the system and writes the draft's computed amounts, categories, rates and tax rows; nothing else it reads that way is stored or returned, and the stored values are fields with rules of their own. Since T15IS16b it, and `packages/server/src/invoicing/post.ts` for `invoicing.documents.calculate` and a posting, also reads as the system one value of a line's product, whose country taxes the service (`service_place`); the job and a posting write that value as the system on the draft's line, where whoever may read the field on the line reads it, also when the product or that field of it is hidden from them. Since T15IS06 it holds `packages/server/src/invoicing/post.ts`: a member whose role has the action `post` posts a draft they may read; the document, its lines and the version of its customer's record are read as the system, and the computed columns, the number and the empty fields of the draft are written as the system. The customer and the products are read for their values with the poster's own store, a refusal that rests on a value hidden from the poster says only `hidden_field`, and the answer is read with the poster's store. Since T15IS10 it holds `packages/server/src/invoicing/payments.ts`: a member whose role has the action `pay` records or voids a payment of an invoice they may read; the invoice is locked and its paid amount, open amount and payment state are written as the system. It uses no `systemPolicy()`; the rule of `pay` is asked of the locked row with the member's own policy, and a refusal that rests on a value hidden from them says only `hidden_field`.
+-- **6.2** `system-importers.allow.json` holds exactly these twelve entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T15IS08 the list also holds `packages/server/src/invoicing/recalc.ts`: the job `invoicing.recalc` reads a draft invoice, its lines, its customer and its products as the system and writes the draft's computed amounts, categories, rates and tax rows; nothing else it reads that way is stored or returned, and the stored values are fields with rules of their own. Since T15IS06 it holds `packages/server/src/invoicing/post.ts`: a member whose role has the action `post` posts a draft they may read; the document and its lines are read as the system, the fields of its customer's record too, but these only to see that they did not change meanwhile, and the system's columns of the draft and of its lines, its tax rows (made anew), the number and the fields of a person that the draft or a line leaves empty are written as the system. The values of the customer and the products are read with the poster's own store, a refusal that rests on a value hidden from the poster says only `hidden_field`, and the answer is read with the poster's store. Since T15IS10 it holds `packages/server/src/invoicing/payments.ts`: a member whose role has the action `pay` records or voids a payment of an invoice they may read; the invoice is locked and its paid amount, open amount and payment state are written as the system. It uses no `systemPolicy()`; the rule of `pay` is asked of the locked row with the member's own policy, and a refusal that rests on a value hidden from them says only `hidden_field`.
++- **6.2** `system-importers.allow.json` holds exactly these twelve entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T15IS08 the list also holds `packages/server/src/invoicing/recalc.ts`: the job `invoicing.recalc` reads a draft invoice, its lines, its customer and its products as the system and writes the draft's computed amounts, categories, rates and tax rows; nothing else it reads that way is stored or returned, and the stored values are fields with rules of their own. Since T15IS16b it, and `packages/server/src/invoicing/post.ts` for `invoicing.documents.calculate` and a posting, also reads as the system one value of a line's product, whose country taxes the service (`service_place`); the job and a posting write that value as the system on the draft's line, where whoever may read the field on the line reads it, also when the product or that field of it is hidden from them. Since T15IS06 it holds `packages/server/src/invoicing/post.ts`: a member whose role has the action `post` posts a draft they may read; the document and its lines are read as the system, the fields of its customer's record too, but these only to see that they did not change meanwhile, and the system's columns of the draft and of its lines, its tax rows (made anew), the number and the fields of a person that the draft or a line leaves empty are written as the system. The values of the customer and the products are read with the poster's own store, a refusal that rests on a value hidden from the poster says only `hidden_field`, and the answer is read with the poster's store. Since T15IS10 it holds `packages/server/src/invoicing/payments.ts`: a member whose role has the action `pay` records or voids a payment of an invoice they may read; the invoice is locked and its paid amount, open amount and payment state are written as the system. It uses no `systemPolicy()`; the rule of `pay` is asked of the locked row with the member's own policy, and a refusal that rests on a value hidden from them says only `hidden_field`.
  - **6.3** `@erp/records/rollup-maintenance` (`packages/records/src/store/rollup/index.ts`, the upkeep of the stored totals of §5.2) also reads records without a policy, and does not import `systemPolicy()`. It gives ids, states, positions and counts of its own work only, never a record value or a total. The check `rollup-importers` (`tools/checks/rollup-importers.json`) names who may import it.
  
  ## 7. Role assignments and their cache (`@erp/permissions/server`)
@@ -149,10 +140,10 @@ index f7f010835f..715aa2384b 100644
      const { rules } = (live.find((o) => o.id === VIEWER) as ConfigObject).body as Rules;
      expect(rules[COMPANY]?.fields).toEqual({ [PHONE]: 'hidden' });
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index 8b76ae4e9b..8141cdfcf6 100644
+index 5b0bcafe46..9c2f3653ee 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -3840,6 +3840,8 @@
+@@ -4112,6 +4112,8 @@
        "refund_exceeds": "⟦Ṁöŕé ŵöüļð ƀé þáíð ƀáçķ ţĥáñ íš öŵéð ţö ţĥé ƀüýéŕ. Íƒ á þáýɱéñţ íš ţö ƀé ṽöíðéð, ṽöíð ţĥé ŕéƒüñð ƒíŕšţ.⟧",
        "regime_not_supported": "⟦Ţĥé ţáẋ öƒ ţĥíš šáļé çáññöţ ƀé ŵöŕķéð öüţ ĥéŕé ýéţ.⟧",
        "required": "⟦Ţĥíš ṽáļüé íš ɱíššíñĝ ĥéŕé. Éñţéŕ íţ.⟧",
@@ -161,7 +152,7 @@ index 8b76ae4e9b..8141cdfcf6 100644
        "supply_mismatch": "⟦Ţĥé ļíñé šáýš ĝööðš áñð ţĥé þŕöðüçţ íš á šéŕṽíçé, öŕ ţĥé öţĥéŕ ŵáý ŕöüñð. Ṁáķé ţĥéɱ ţĥé šáɱé.⟧",
        "supply_required": "⟦Ŵĥéţĥéŕ ţĥíš íš ĝööðš öŕ á šéŕṽíçé çáññöţ ƀé ţáķéñ ƒŕöɱ ţĥé þŕöðüçţ: íţ ŵáš ðéļéţéð, öŕ ýöü ɱáý ñöţ šéé íţ. Çĥööšé íţ öñ ţĥíš ļíñé.⟧",
        "tax_code_required": "⟦Ţĥé ţáẋ çöðé çáññöţ ƀé ţáķéñ ƒŕöɱ ţĥé þŕöðüçţ: íţ ŵáš ðéļéţéð, öŕ ýöü ɱáý ñöţ šéé íţ. Çĥööšé öñé öñ ţĥíš ļíñé.⟧",
-@@ -3872,6 +3874,11 @@
+@@ -4144,6 +4146,11 @@
        "open": "⟦Öþéñ⟧",
        "partial": "⟦Þáŕţļý þáíð⟧",
        "paid": "⟦Þáíð⟧"
@@ -174,10 +165,10 @@ index 8b76ae4e9b..8141cdfcf6 100644
    },
    "inbox": {
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index 4d4c82736f..711e36ae89 100644
+index a9fdfdedfb..c9d934fbc3 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -3840,6 +3840,8 @@
+@@ -4112,6 +4112,8 @@
        "refund_exceeds": "More would be paid back than is owed to the buyer. If a payment is to be voided, void the refund first.",
        "regime_not_supported": "The tax of this sale cannot be worked out here yet.",
        "required": "This value is missing here. Enter it.",
@@ -186,7 +177,7 @@ index 4d4c82736f..711e36ae89 100644
        "supply_mismatch": "The line says goods and the product is a service, or the other way round. Make them the same.",
        "supply_required": "Whether this is goods or a service cannot be taken from the product: it was deleted, or you may not see it. Choose it on this line.",
        "tax_code_required": "The tax code cannot be taken from the product: it was deleted, or you may not see it. Choose one on this line.",
-@@ -3872,6 +3874,11 @@
+@@ -4144,6 +4146,11 @@
        "open": "Open",
        "partial": "Partly paid",
        "paid": "Paid"
@@ -198,6 +189,260 @@ index 4d4c82736f..711e36ae89 100644
      }
    },
    "inbox": {
+diff --git a/packages/records/src/store/documents.ts b/packages/records/src/store/documents.ts
+index d8ec59c75f..1584285a1f 100644
+--- a/packages/records/src/store/documents.ts
++++ b/packages/records/src/store/documents.ts
+@@ -44,6 +44,7 @@ import {
+ } from '../contract.ts';
+ import { parsePattern } from '../model/pattern.ts';
+ import {
++  columnDefOf,
+   documentTypeOf,
+   fieldOfColumn,
+   isSystemField,
+@@ -254,6 +255,7 @@ const versionOf = (
+   raw: RawRow,
+   action: VersionRow['action'],
+   changes: WriteChanges,
++  commandId?: string,
+ ): VersionRow => ({
+   typeId: type.id,
+   recordId: raw.id,
+@@ -262,6 +264,7 @@ const versionOf = (
+   changes,
+   actorUserId: c.actor.userId,
+   actorStaffId: c.actor.staffId,
++  commandId: commandId ?? null,
+ });
+ 
+ /**
+@@ -283,12 +286,13 @@ function savedRow(
+   before: RawRow,
+   after: RawRow,
+   patch: StoredValues,
++  commandId?: string,
+ ): SavedRow {
+   const changes: WriteChanges = {};
+   for (const [id, value] of Object.entries(patch)) {
+     changes[id] = [before.vals?.[id] ?? null, value];
+   }
+-  const version = versionOf(c, type, after, 'update', changes);
++  const version = versionOf(c, type, after, 'update', changes, commandId);
+   return { id: after.id, raw: after, changes, version };
+ }
+ 
+@@ -472,19 +476,33 @@ interface SentRow {
+   id: string;
+   values: StoredValues;
+   expectedVersion?: number;
++  /** Kept in the history row, as that of a save. */
++  commandId?: string;
+ }
+ 
++/** Which fields of a person a system write may name beside the system's own. */
++interface Beyond {
++  fillEmpty?: boolean;
++  overDefault?: boolean;
++}
++
++/** A field of a person whose column is never empty: the table gives it a default. */
++const hasDefault = (type: RecordTypeDef, field: FieldDef): boolean =>
++  !isComputed(field) && columnDefOf(type, field)?.default !== undefined;
++
+ /** What a row takes, checked as far as it can be without the stored row. */
+-function checkSent(type: RecordTypeDef, table: TypedTableDef, row: SentRow, fillEmpty: boolean) {
++function checkSent(type: RecordTypeDef, table: TypedTableDef, row: SentRow, beyond: Beyond) {
+   const given = storedForm(type, row.values);
+-  const filled = type.fields.filter((f) => Object.hasOwn(given, f.id) && !isSystemField(type, f));
++  const own = type.fields.filter((f) => Object.hasOwn(given, f.id) && !isSystemField(type, f));
++  const over = own.filter((f) => beyond.overDefault === true && hasDefault(type, f));
++  const filled = own.filter((f) => !over.includes(f));
+   for (const field of filled) {
+-    if (!fillEmpty || neverFilled(table, field)) {
++    if (beyond.fillEmpty !== true || neverFilled(table, field)) {
+       throw invalid(`the system does not write ${type.key}.${field.key}`);
+     }
+   }
+   if (typeof row.id !== 'string' || !UUID.test(row.id)) throw new NotFoundError('record not found');
+-  return { given, filled };
++  return { given, filled, over };
+ }
+ 
+ /** Refuses a number on a draft: it can be deleted, and its number with it, a gap in the series. */
+@@ -501,7 +519,7 @@ function changesOn(
+   table: TypedTableDef,
+   before: LockedRow,
+   status: string | undefined,
+-  { given, filled }: ReturnType<typeof checkSent>,
++  { given, filled, over }: ReturnType<typeof checkSent>,
+   expectedVersion: number | undefined,
+ ): StoredValues {
+   if (expectedVersion !== undefined && Number(before.version) !== expectedVersion) {
+@@ -518,12 +536,16 @@ function changesOn(
+       throw invalid(`${type.key}.${field.key} is filled on a draft, when it is empty`);
+     }
+   }
++  if (over.length > 0 && status !== 'draft') {
++    throw invalid(`${type.key}.${over[0]?.key} is written on a draft only`);
++  }
+   if (table.document) refuseDraftNumber(type, given, status);
+   return changedComputed(before.vals ?? {}, given);
+ }
+ 
+ /** A row that changes: `changed` is what its caller sent, `patch` has the stored formulas too. */
+ interface RowWrite {
++  sent: SentRow;
+   before: LockedRow;
+   changed: StoredValues;
+   patch: StoredValues;
+@@ -633,7 +655,7 @@ async function writeRows(
+   type: RecordTypeDef,
+   table: TypedTableDef,
+   rows: readonly SentRow[],
+-  fillEmpty: boolean,
++  beyond: Beyond,
+   batch: boolean,
+ ): Promise<RecordRow[]> {
+   /** `check` of each row, in the order given. */
+@@ -645,7 +667,7 @@ async function writeRows(
+         throw batch ? ofRow(error, row.id) : error;
+       }
+     });
+-  const sent = each((row) => checkSent(type, table, row, fillEmpty));
++  const sent = each((row) => checkSent(type, table, row, beyond));
+   const ids = rows.map((row) => row.id);
+   const { rows: locked, parents } = await lockWithParents(c.tx, type, ids);
+   const byId = new Map(locked.map((raw) => [raw.id, raw]));
+@@ -681,7 +703,8 @@ async function writeRows(
+     // Read once: a stored formula reads its own row and the time, no other record.
+     if (!fixed && hasStored(c.schema, type)) made ??= await txTime(c.tx);
+     const formulas = fixed ? {} : await formulasOf(c, type, before, changed, made);
+-    writes.push({ before, changed, patch: { ...changed, ...formulas } });
++    const patch = { ...changed, ...formulas };
++    writes.push({ sent: rows[i] as SentRow, before, changed, patch });
+   }
+   if (writes.length === 0) return stored.map((raw) => answer(type, raw));
+ 
+@@ -693,14 +716,14 @@ async function writeRows(
+         throw error;
+       },
+     );
+-    const saved = writes.map(({ before, changed, patch }, i) => {
++    const saved = writes.map(({ sent: { commandId }, before, changed, patch }, i) => {
+       const raw = after[i] as RawRow;
+       try {
+         refuseRounded(type, raw, changed);
+       } catch (error) {
+         throw batch ? ofRow(error, raw.id) : error;
+       }
+-      return savedRow(c, type, before, raw, patch);
++      return savedRow(c, type, before, raw, patch, commandId);
+     });
+     await afterRows(c, type, saved);
+     return after;
+@@ -740,7 +763,7 @@ export async function writeSystemColumns(
+   return alone(c, async () => {
+     const { type, table } = typeOn(c, typeId);
+     const row = { id, values, expectedVersion: opts.expectedVersion };
+-    const [written] = await writeRows(c, type, table, [row], opts.fillEmpty === true, false);
++    const [written] = await writeRows(c, type, table, [row], { fillEmpty: opts.fillEmpty }, false);
+     if (!written) throw new NotFoundError('record not found');
+     return written;
+   });
+@@ -763,14 +786,25 @@ export async function writeSystemColumns(
+  * (`document_posted` and the other codes at the path `id`). For an id of another tenant it is the
+  * `NotFoundError` of an id that does not exist.
+  *
++ * `overDefault`, for lines of a draft: `values` may also name a field of a person whose column the
++ * registry gives a default, so that it is never empty and `fillEmpty` could never take it. It is
++ * written over whatever it holds: the caller has made sure that no person said that value. A
++ * `commandId` stands in the history row of its row, by which the caller tells its own write there
++ * from others; it is not claimed. The rules of the type are not asked, as nowhere in this file.
++ *
+  * The caller must emit `record.updated` with `{ typeId, id, version }` for each row whose version
+  * rose, and audit the writes as record writes (the head of this file).
+  */
+ export async function writeSystemRows(
+   c: SystemCtx,
+   typeId: string,
+-  rows: readonly { id: string; values: StoredValues; expectedVersion?: number }[],
+-  opts: { fillEmpty?: boolean } = {},
++  rows: readonly {
++    id: string;
++    values: StoredValues;
++    expectedVersion?: number;
++    commandId?: string;
++  }[],
++  opts: { fillEmpty?: boolean; overDefault?: boolean } = {},
+ ): Promise<RecordRow[]> {
+   return alone(c, async () => {
+     const { type, table } = typeOn(c, typeId);
+@@ -779,7 +813,7 @@ export async function writeSystemRows(
+     if (rows.length > most) throw invalid(`more than ${most} rows of ${type.key} in one call`);
+     const ids = new Set(rows.map((row) => row.id));
+     if (ids.size < rows.length) throw invalid(`a row of ${type.key} is named twice`);
+-    return writeRows(c, type, table, rows, opts.fillEmpty === true, true);
++    return writeRows(c, type, table, rows, opts, true);
+   });
+ }
+ 
+diff --git a/packages/records/test/documents/system-batch.test.ts b/packages/records/test/documents/system-batch.test.ts
+index d87fa85eef..a25568cf39 100644
+--- a/packages/records/test/documents/system-batch.test.ts
++++ b/packages/records/test/documents/system-batch.test.ts
+@@ -88,6 +88,7 @@ interface Row {
+   id: string;
+   values: Sent;
+   expectedVersion?: number;
++  commandId?: string;
+ }
+ type Opts = Parameters<typeof writeSystemRows>[3];
+ const FILL = { fillEmpty: true };
+@@ -453,6 +454,43 @@ describe('refused lists', () => {
+     expect(await likeSingle(w, w.line, ...bad, FILL)).toBeInstanceOf(InvalidChangeError);
+   });
+ 
++  it('batch: overDefault writes a field with a default over what it holds, on a draft alone', async () => {
++    const { w, invoice, rows } = await six();
++    const over = { overDefault: true };
++    const ids = rows().map(({ id }) => id);
++    const placed = (place: string) => ids.map((id) => ({ id, values: { service_place: place } }));
++    // Without the option it is a field of a person like every other, a filled one with `fillEmpty`.
++    for (const opts of [{}, FILL]) {
++      const refused = batch(w, w.line, placed('customer'), opts);
++      await expect(refused).rejects.toBeInstanceOf(InvalidChangeError);
++    }
++    const commandId = newId();
++    const named = placed('customer').map((row, i) => (i === 0 ? { ...row, commandId } : row));
++    await batch(w, w.line, named, over);
++    const back = await batch(w, w.line, placed('supplier'), over);
++    expect(back.map(({ version }) => version)).toEqual(ids.map(() => 3));
++    const commands = await w.owner((c) =>
++      c.query(
++        `select version, command_id::text as command from tenant.record_versions
++          where record_id = $1 and version > 1 order by version`,
++        [ids[0]],
++      ),
++    );
++    expect(commands).toEqual([
++      { version: 2, command: commandId },
++      { version: 3, command: null },
++    ]);
++    // No other field of a person, and nothing of a posted document.
++    const refused = async (values: Sent) => {
++      const row = { id: ids[0] as string, values };
++      await expect(batch(w, w.line, [row], over)).rejects.toBeInstanceOf(InvalidChangeError);
++    };
++    await refused({ service_place: 'customer', tax_code: 'S25' });
++    await refused({ service_place: 'customer', invoice });
++    await w.post(invoice);
++    await refused({ service_place: 'customer' });
++  });
++
+   it('batch refusals: fillEmpty on the document of a line and on a computed field', async () => {
+     const { w, invoice, rows } = await six();
+     for (const values of [{ invoice }, { twice: eur(1) }]) {
 diff --git a/packages/runtime/test/invoicing/invoicing.test.tsx b/packages/runtime/test/invoicing/invoicing.test.tsx
 index 2ed8df5a5f..4d75e03450 100644
 --- a/packages/runtime/test/invoicing/invoicing.test.tsx
@@ -512,10 +757,10 @@ index 5033857113..00fb5454cb 100644
    );
    const answer = await computeDocument(types, header, source, entity.baseCurrency, (credited) => ({
 diff --git a/packages/server/src/invoicing/compute.ts b/packages/server/src/invoicing/compute.ts
-index e11863326b..62388bcbae 100644
+index 2faa78591e..8835789f12 100644
 --- a/packages/server/src/invoicing/compute.ts
 +++ b/packages/server/src/invoicing/compute.ts
-@@ -40,6 +40,8 @@ export interface InvoiceLine {
+@@ -54,6 +54,8 @@ export interface InvoiceLine {
    discountPercent: number | null;
    /** `null`: it would come from the product's kind and the caller may not see that. */
    supply: 'goods' | 'services' | null;
@@ -524,7 +769,7 @@ index e11863326b..62388bcbae 100644
    taxCode: string | null;
    /** `hidden`: the caller may not see that value of the product; what it holds is not used. */
    product: {
-@@ -98,6 +100,8 @@ export interface ComputedLine {
+@@ -112,6 +114,8 @@ export interface ComputedLine {
    /** why the code was decided; `null` on a credit note, which repeats the invoice's tax */
    reason: string | null;
    issue?: string;
@@ -533,7 +778,7 @@ index e11863326b..62388bcbae 100644
  }
  
  /** The base amounts are set only on a row that a credit note uses up (`creditAmounts`). */
-@@ -183,6 +187,21 @@ function judgeBuyer(input: InvoiceInput): { buyer: TaxDoc['buyer'] } | { issue:
+@@ -200,6 +204,21 @@ function judgeBuyer(input: InvoiceInput): { buyer: TaxDoc['buyer'] } | { issue:
  /** A line with the code it asks for, or the issue of its own values. */
  type Read = { id: string } & ({ line: TaxDocLine } | { issue: string });
  
@@ -555,7 +800,7 @@ index e11863326b..62388bcbae 100644
  function readLine(line: InvoiceLine, currency: string, kind: InvoiceInput['kind']): Read {
    const { id, quantity, unitPrice, product } = line;
    const refuse = (issue: string) => ({ id, issue });
-@@ -199,6 +218,8 @@ function readLine(line: InvoiceLine, currency: string, kind: InvoiceInput['kind'
+@@ -216,6 +235,8 @@ function readLine(line: InvoiceLine, currency: string, kind: InvoiceInput['kind'
    if (line.taxCode === null && product?.hidden.taxCode === true) return refuse('tax_code_required');
    // Goods and services are taxed differently, so a hidden kind is not read as either.
    if (kind === 'invoice' && line.supply === null) return refuse('supply_required');
@@ -564,7 +809,7 @@ index e11863326b..62388bcbae 100644
    const sound: TaxDocLine = {
      lineId: id,
      taxCode: line.taxCode ?? product?.taxCode ?? null,
-@@ -207,6 +228,7 @@ function readLine(line: InvoiceLine, currency: string, kind: InvoiceInput['kind'
+@@ -224,6 +245,7 @@ function readLine(line: InvoiceLine, currency: string, kind: InvoiceInput['kind'
      discountPercent: line.discountPercent,
      // Only a credit note comes here without one, and its tax is that of the invoice.
      supply: line.supply ?? 'services',
@@ -572,7 +817,7 @@ index e11863326b..62388bcbae 100644
      taxClass: null,
    };
    const unfit = netIssue(sound);
-@@ -245,7 +267,7 @@ function taxDoc(input: InvoiceInput, buyer: TaxDoc['buyer'], lines: TaxDocLine[]
+@@ -262,7 +284,7 @@ function taxDoc(input: InvoiceInput, buyer: TaxDoc['buyer'], lines: TaxDocLine[]
  
  /** What was decided for the lines without an issue, and the document's amounts. */
  interface Decided {
@@ -581,7 +826,7 @@ index e11863326b..62388bcbae 100644
    /** issues by line id */
    refused: Map<string, string>;
    /** issues of the header, and of a credit as a whole: always said */
-@@ -301,14 +323,15 @@ async function decideInvoice(input: InvoiceInput, lines: TaxDocLine[]): Promise<
+@@ -318,14 +340,15 @@ async function decideInvoice(input: InvoiceInput, lines: TaxDocLine[]): Promise<
      }
      return answer;
    }
@@ -599,7 +844,7 @@ index e11863326b..62388bcbae 100644
    }
    const { rows, netTotal, taxTotal, total } = result;
    answer.amounts = { breakdown: rows, netTotal, taxTotal, total };
-@@ -441,6 +464,7 @@ export async function computeInvoice(input: InvoiceInput): Promise<ComputedInvoi
+@@ -464,6 +487,7 @@ export async function computeInvoice(input: InvoiceInput): Promise<ComputedInvoi
        rate: tax?.rate ?? null,
        taxCode: tax?.taxCode ?? null,
        reason: tax?.reason ?? null,
@@ -775,19 +1020,19 @@ index dc1d9c65f8..71976ecb8d 100644
    };
 diff --git a/packages/server/src/invoicing/place.ts b/packages/server/src/invoicing/place.ts
 new file mode 100644
-index 0000000000..a2017d6eca
+index 0000000000..b3987d65ec
 --- /dev/null
 +++ b/packages/server/src/invoicing/place.ts
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,84 @@
 +// Whose country taxes a service (step T15IS16b; Q15.60, Q15.64): `supplier`, the seller's, or
 +// `customer`, the buyer's. The person who sells says it on the product or on one line, and the word
 +// on the line wins. The column of the line is never empty, it starts with `supplier`, so its value
 +// alone does not tell a word from the start: the history of the line does. While nobody said it on
 +// the line, the line goes by its product as it is now, and the system keeps the place it was
-+// computed with on the line (`keepPlaces`), where people see it and can say otherwise. Server only.
++// computed with on the line (`keepPlaces` of `post.ts`), where people see it and can say otherwise. Server only.
 +import { createHash } from 'node:crypto';
 +import type { TenantDb } from '@erp/db';
-+import type { RecordStore, RecordTypeDef } from '@erp/records';
++import type { RecordTypeDef } from '@erp/records';
 +import { columns } from './context.ts';
 +
 +export const SUPPLIER = 'supplier';
@@ -804,7 +1049,7 @@ index 0000000000..a2017d6eca
 + * a row: sent again it is the same write, and in the history it tells that write from one of an API
 + * key, which has no person either.
 + */
-+function placeCommand(by: Keeper, lineId: string, version: number): string {
++export function placeCommand(by: Keeper, lineId: string, version: number): string {
 +  const hex = createHash('sha256')
 +    .update(`invoicing.place:${by}:${lineId}:${version}`)
 +    .digest('hex');
@@ -863,29 +1108,8 @@ index 0000000000..a2017d6eca
 +  version: number;
 +  place: string;
 +}
-+
-+/**
-+ * Writes the places on their lines, through a store of the system: each a change of its own, as an
-+ * update by a person is, with its history. What the store refuses is thrown.
-+ */
-+export async function keepPlaces(
-+  store: Pick<RecordStore, 'update'>,
-+  line: RecordTypeDef,
-+  taken: readonly TakenPlace[],
-+  by: Keeper,
-+): Promise<void> {
-+  const field = placeField(line);
-+  if (field === undefined) return;
-+  for (const { id, version, place } of taken) {
-+    await store.update(line.id, id, {
-+      expectedVersion: version,
-+      values: { [field]: place },
-+      commandId: placeCommand(by, id, version),
-+    });
-+  }
-+}
 diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
-index 985d050aeb..81e3acea10 100644
+index b7b3bbaaaa..46a38d87dd 100644
 --- a/packages/server/src/invoicing/post.ts
 +++ b/packages/server/src/invoicing/post.ts
 @@ -7,8 +7,9 @@
@@ -900,7 +1124,13 @@ index 985d050aeb..81e3acea10 100644
  //
  // A CREDIT NOTE (Q15.66) is posted by the same two functions. It repeats the tax of the invoice it
  // credits, so no pack, engine or VIES decides anything; the invoice is locked with it, its rows are
-@@ -31,7 +32,15 @@ import {
+@@ -26,13 +27,23 @@ import {
+   completeCommand,
+   ForbiddenError,
+   type OutboxEvent,
++  type TenantDb,
+   type TenantReadTx,
+   type TenantWriteTx,
    ValidationError,
  } from '@erp/db';
  import { CURRENCY_CODES, localDay } from '@erp/money';
@@ -914,10 +1144,12 @@ index 985d050aeb..81e3acea10 100644
 +  type RecordRow,
 +  type RecordTypeDef,
 +} from '@erp/records';
- import { type LegalEntity, lockEntityCurrency } from '@erp/records/entities';
- import { effectivePolicy } from '@erp/records/model';
+ import { getEntity, type LegalEntity, lockEntityCurrency } from '@erp/records/entities';
++import { plansOf } from '@erp/records/formula/server';
+ import { effectivePolicy, normalizeValue } from '@erp/records/model';
  import {
-@@ -63,6 +72,7 @@ import {
+   forCaller,
+@@ -63,6 +74,7 @@ import {
  } from './compute.ts';
  import {
    columns,
@@ -925,15 +1157,24 @@ index 985d050aeb..81e3acea10 100644
    type InvoicingContext,
    type InvoicingTypes,
    invoicingTypes,
-@@ -71,6 +81,7 @@ import {
+@@ -71,6 +83,7 @@ import {
  import { InvoicingConflict, InvoicingNotFound } from './errors.ts';
  import { recordDetail, rowEvents } from './events.ts';
  import { cellsOf, hiddenOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
-+import { keepPlaces } from './place.ts';
++import { type Keeper, placeCommand, placeField } from './place.ts';
  import {
    basesOf,
    countLines,
-@@ -152,6 +163,7 @@ const READ = {
+@@ -94,6 +107,8 @@ import { dueDate, paymentReference, TermsError } from './terms.ts';
+ import { unstoredIssues } from './unstored.ts';
+ 
+ export const POST_ACTION = 'invoicing.document.post';
++/** The system's own write of the places lines take from their products. */
++const PLACE_ACTION = 'invoicing.line.place';
+ 
+ export interface PostInput {
+   id: string;
+@@ -152,6 +167,7 @@ const READ = {
      'discount_percent',
      'tax_code',
      'supply',
@@ -941,7 +1182,7 @@ index 985d050aeb..81e3acea10 100644
    ],
  } as const;
  
-@@ -436,6 +448,12 @@ const readerAs = (ctx: InvoicingContext): ReadAs => ({
+@@ -445,6 +461,12 @@ const readerAs = (ctx: InvoicingContext): ReadAs => ({
    actor: ctx.actor,
  });
  
@@ -954,7 +1195,7 @@ index 985d050aeb..81e3acea10 100644
  /** The rate the document is posted with, as it will be read back. */
  async function rateOf(
    ctx: InvoicingContext,
-@@ -480,8 +498,12 @@ function creditedRate(types: InvoicingTypes, source: CreditSource, sent: string
+@@ -489,8 +511,12 @@ function creditedRate(types: InvoicingTypes, source: CreditSource, sent: string
  
  /**
   * Reads everything a posting needs that takes a connection of its own, and refuses what can be
@@ -969,7 +1210,7 @@ index 985d050aeb..81e3acea10 100644
   */
  export async function preparePosting(
    ctx: InvoicingContext,
-@@ -489,6 +511,7 @@ export async function preparePosting(
+@@ -498,6 +524,7 @@ export async function preparePosting(
    input: PostInput,
    sentRate: string | null,
    deps: VatDeps = {},
@@ -977,8 +1218,8 @@ index 985d050aeb..81e3acea10 100644
  ): Promise<PreparedPosting | null> {
    const as = readerAs(ctx);
    const read = await readDocument(ctx.db, types, as, input.id, async (tx, header) =>
-@@ -527,7 +550,10 @@ export async function preparePosting(
-   if (lines.length > MAX_LINES) throw refused('lines', 'too_many_lines');
+@@ -542,7 +569,10 @@ export async function preparePosting(
+   }
    const loaded = await loadInvoiceContext(
      ctx,
 -    { header, lines, schema: ctx.schema, types, reader: ctx, vat: 'posting' },
@@ -989,7 +1230,7 @@ index 985d050aeb..81e3acea10 100644
      deps,
    );
    const { entity } = loaded;
-@@ -542,6 +568,20 @@ export async function preparePosting(
+@@ -556,6 +586,20 @@ export async function preparePosting(
    const issues = judged === null ? [] : issuesOf(types, header, loaded, judged.computed);
    if (issues.length > 0) throw new ValidationError(issues);
    if (judged !== null) assertExpected(expectedTotal, judged.computed);
@@ -1004,13 +1245,13 @@ index 985d050aeb..81e3acea10 100644
 +  if (loaded.places.length > 0) {
 +    // Another product or another word meanwhile: the poster looks again.
 +    if (kept) throw stale();
-+    await keepOnLines(ctx, types, loaded.places);
++    await keepPlaces(ctx.db, as, types, header.id, loaded.places, 'posting');
 +    return preparePosting(ctx, types, input, sentRate, deps, true);
 +  }
    return {
      document,
      customer,
-@@ -549,17 +589,30 @@ export async function preparePosting(
+@@ -563,17 +607,98 @@ export async function preparePosting(
      expectedTotal,
      loaded,
      settings: await invoicingSettingsOf(ctx.db, entity.id),
@@ -1026,30 +1267,98 @@ index 985d050aeb..81e3acea10 100644
    };
  }
  
-+/** Writes the places on their lines as the system, or refuses the posting. */
-+async function keepOnLines(
-+  ctx: InvoicingContext,
-+  { line }: InvoicingTypes,
-+  places: LoadedInvoice['places'],
++/**
++ * Writes the places on lines of the draft `id` as the system, all in one change, however many: line
++ * by line the 1,000 lines of a long invoice took longer than a change may. `InvoicingConflict` when a
++ * line or the draft is not what it was read as; a `ValidationError` at the line that does not take
++ * its place, and then nothing is written. Never inside another change.
++ *
++ * The system writes ask no rule of the tenant, and a line of one with rules must hold to them: there
++ * each line is saved by the store, which asks them, and the lines before the refused one stay.
++ */
++export async function keepPlaces(
++  db: TenantDb,
++  as: ReadAs,
++  types: InvoicingTypes,
++  id: string,
++  taken: LoadedInvoice['places'],
++  by: Keeper,
 +): Promise<void> {
-+  const actor = { userId: null, staffId: null, requestId: ctx.actor.requestId };
-+  const store = createRecordStore({ ...readerAs(ctx), db: ctx.db, actor });
-+  for (const place of places) {
++  const { invoice, line } = types;
++  const field = placeField(line);
++  if (field === undefined || taken.length === 0) return;
++  const actor = { userId: null, staffId: null, requestId: as.actor.requestId };
++  const rows = taken.map(({ id: row, version, place }) => ({
++    id: row,
++    expectedVersion: version,
++    values: { [field]: place },
++    commandId: placeCommand(by, row, version),
++  }));
++  const kept = async (write: () => Promise<unknown>, at?: string): Promise<void> => {
 +    try {
-+      await keepPlaces(store, line, [place], 'posting');
++      await write();
 +    } catch (error) {
 +      if (error instanceof ConflictError || error instanceof NotFoundError) throw stale();
 +      if (!(error instanceof ValidationError)) throw error;
-+      // A rule of the tenant refuses the line as it stands; the poster can correct it there.
-+      throw refused(`lines.${place.id}`, 'service_place_not_kept');
++      // The poster can correct the line as it stands.
++      const { rowId = at } = error as { rowId?: string };
++      throw refused(`lines.${rowId}`, 'service_place_not_kept');
 +    }
++  };
++  if ((plansOf(as.schema).types.get(line.id)?.rules ?? []).length > 0) {
++    const store = createRecordStore({ ...as, db, actor });
++    for (const { id: row, ...input } of rows) {
++      await kept(() => store.update(line.id, row, input), row);
++    }
++    return;
 +  }
++  interface Kept {
++    header: RecordRow;
++    before: RecordRow[];
++    after: RecordRow[];
++  }
++  await kept(() =>
++    commitChange<Kept>(db, {
++      actor,
++      action: PLACE_ACTION,
++      object: { kind: 'record', id },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: async (tx) => {
++        const schema = await publishedSchemaIn(tx);
++        if (!isDeepStrictEqual(invoicingTypes(schema), types)) throw stale();
++        const system: SystemCtx = { tx, schema, actor };
++        const header = await lockDocument(system, invoice.id, id);
++        if (header?.status !== 'draft') throw stale();
++        if ((await countLines(tx, types, { ...as, schema }, id)) > MAX_LINES) throw stale();
++        const before = await readChildren(system, line.id, columns(line).invoice_id as string, id);
++        const versions = new Map(before.map((row) => [row.id, row.version]));
++        if (rows.some((row) => versions.get(row.id) !== row.expectedVersion)) throw stale();
++        const after = await writeSystemRows(system, line.id, rows, { overDefault: true });
++        return { header, before, after };
++      },
++      // The values are in the history of the lines, as those of the figures.
++      audit: ({ header, after }) => ({
++        typeId: invoice.id,
++        version: header.version,
++        changes: {},
++        lines: after.length,
++      }),
++      events: ({ before, after }) => {
++        const written = new Set(after.map((row) => row.id));
++        return rowEvents(
++          before.filter((row) => written.has(row.id)),
++          after,
++        );
++      },
++    }),
++  );
 +}
 +
  // ---------- the change ----------
  
  /** Ends the change of a command that was carried out before; never leaves this file. */
-@@ -569,6 +622,7 @@ interface Posted {
+@@ -583,6 +708,7 @@ interface Posted {
    before: RecordRow;
    after: RecordRow;
    events: OutboxEvent[];
@@ -1057,7 +1366,17 @@ index 985d050aeb..81e3acea10 100644
  }
  
  /**
-@@ -883,6 +937,9 @@ async function post(
+@@ -667,8 +793,7 @@ const onlyEmpty = (
+ /**
+  * The issues of values written on the invoice that its own fields do not take, the seller's among
+  * them. A tenant may map a column with a field of another type (an address of one line): the system
+- * write would refuse the whole posting without a word a person can use. The options of a choice are
+- * not asked, as there.
++ * write would refuse the whole posting without a word a person can use. The options of a choice are not asked, as there.
+  */
+ function unfit(type: RecordTypeDef, values: Readonly<Record<string, FieldValue | null>>): Issue[] {
+   const ids = columns(type);
+@@ -925,6 +1050,9 @@ async function post(
    return {
      before,
      after,
@@ -1067,7 +1386,7 @@ index 985d050aeb..81e3acea10 100644
      events: [
        ...rowEvents(lines, written),
        ...rowEvents(taxesBefore, taxesAfter),
-@@ -896,14 +953,17 @@ async function post(
+@@ -938,14 +1066,17 @@ async function post(
    };
  }
  
@@ -1087,7 +1406,7 @@ index 985d050aeb..81e3acea10 100644
    const { commandId } = input;
    const object = { kind: 'record', id: input.id };
    const change: Change<Posted> = {
-@@ -942,14 +1002,39 @@ export async function writePosting(
+@@ -984,14 +1115,39 @@ export async function writePosting(
      events: ({ events }) => events,
    };
    try {
@@ -1128,14 +1447,17 @@ index 985d050aeb..81e3acea10 100644
 +
  /** What the caller sent, and the configuration: what is said there says nothing about the document. */
  const isBeside = ({ path, code }: Issue): boolean =>
-   path === 'commandId' || code === 'invalid_rate' || code === NO_NUMBER;
-@@ -968,16 +1053,13 @@ async function forPoster(
+   path === 'commandId' || path === 'expectedTotal' || code === 'invalid_rate' || code === NO_NUMBER;
+@@ -1011,19 +1167,16 @@ async function forPoster(
    if (!(error instanceof ValidationError)) return error;
    // As the store applies it: a computed field over a hidden one is hidden too.
    const policy = effectivePolicy(ctx.policy, ctx.schema);
 -  const beside = error.issues.every(isBeside);
+-  const named = error.issues.flatMap(({ path }) => (path in columns(types.invoice) ? [path] : []));
 -  let masked =
--    !beside && (hides(policy, types.invoice, READ.invoice) || hides(policy, types.line, READ.line));
+-    !beside &&
+-    (hides(policy, types.invoice, [...READ.invoice, ...named]) ||
+-      hides(policy, types.line, READ.line));
 -  if (!beside && !masked) {
 +  let masked = false;
 +  if (!error.issues.every(isBeside)) {
@@ -1145,11 +1467,14 @@ index 985d050aeb..81e3acea10 100644
      );
 -    const seen = new Set((await rowsOf(ctx.store, types.line, id)).map((row) => row.id));
 -    masked = document?.lines.some((row) => !seen.has(row.id)) === true;
-+    masked = !(await seesDocument(ctx, types, id, document?.lines ?? []));
++    const { invoice } = types;
++    const named = error.issues.flatMap(({ path }) => (path in columns(invoice) ? [path] : []));
++    masked =
++      hides(policy, invoice, named) || !(await seesDocument(ctx, types, id, document?.lines ?? []));
      if (!masked && document?.beside != null) {
        const { source } = document.beside;
-       const named = cellsOf(types.invoice, document.header).text('credits_id') !== null;
-@@ -1006,13 +1088,14 @@ async function forPoster(
+       const credits = cellsOf(types.invoice, document.header).text('credits_id') !== null;
+@@ -1052,13 +1205,14 @@ async function forPoster(
   * Posts the draft `id` for a member, or refuses and changes nothing; answers the record as the
   * poster may see it. `InvoicingNotFound` for a record they may not read, `ForbiddenError` without
   * the right `post` on it, `InvoicingConflict` when it is not the version they saw or something it
@@ -1166,7 +1491,7 @@ index 985d050aeb..81e3acea10 100644
    const types = requireInvoicingTypes(ctx.schema);
    const invoice = types.invoice.id;
    const shown = async (): Promise<RecordRow> => {
-@@ -1029,6 +1112,8 @@ export async function postInvoice(
+@@ -1075,6 +1229,8 @@ export async function postInvoice(
      throw refused('exchangeRate', 'invalid_rate');
    }
    const call = { ...input, id };
@@ -1175,7 +1500,7 @@ index 985d050aeb..81e3acea10 100644
    try {
      let prepared: PreparedPosting | null = null;
      try {
-@@ -1041,11 +1126,14 @@ export async function postInvoice(
+@@ -1087,11 +1243,14 @@ export async function postInvoice(
          throw error;
        }
      }
@@ -1192,7 +1517,7 @@ index 985d050aeb..81e3acea10 100644
  }
  
  // ---------- the draft of a credit note ----------
-@@ -1062,7 +1150,8 @@ const COPIED = {
+@@ -1108,7 +1267,8 @@ const COPIED = {
      'unit_price',
      'discount_percent',
      'supply',
@@ -1203,7 +1528,7 @@ index 985d050aeb..81e3acea10 100644
    ],
  } as const;
 diff --git a/packages/server/src/invoicing/recalc.ts b/packages/server/src/invoicing/recalc.ts
-index 4c7cafb2e0..c628cd6fea 100644
+index 4c7cafb2e0..0d189f7a7d 100644
 --- a/packages/server/src/invoicing/recalc.ts
 +++ b/packages/server/src/invoicing/recalc.ts
 @@ -5,8 +5,10 @@
@@ -1214,31 +1539,25 @@ index 4c7cafb2e0..c628cd6fea 100644
 -// only the category and the rate they lead to.
 +// The customer and the products are read as the system too. Nothing of them is stored or answered but
 +// the category and the rate they lead to, and the place of a service, which is written on a line that
-+// takes it from its product, where people see it and can say otherwise (`place.ts`). That write is an
-+// update like a person's, before the change of the figures.
++// takes it from its product, where people see it and can say otherwise (`place.ts`). That write is a
++// change of its own, before the change of the figures.
  //
  // A `ValidationError` of `loadInvoiceContext` (no pack, no entity, no engine for the pack) is an
  // answer about the draft: its amounts are emptied and the job is done. So is a value the amounts rest
-@@ -15,8 +17,10 @@ import { isDeepStrictEqual } from 'node:util';
- import { type OutboxEvent, type TenantDb, type TenantWriteTx, ValidationError } from '@erp/db';
- import { type JobContext, jobEvent } from '@erp/jobs';
- import {
-+  ConflictError,
-   createRecordStore,
-   type FieldValue,
-+  NotFoundError,
-   type RecordRow,
-   type RecordTypeDef,
-   type SchemaView,
-@@ -38,6 +42,7 @@ import { type ComputedInvoice, exemptionTextOf, MAX_LINES } from './compute.ts';
+@@ -36,9 +38,11 @@ import { publishedSchemaIn } from '../packs/index.ts';
+ import { defaultSchemaOf } from '../usage-sweep.ts';
+ import { type ComputedInvoice, exemptionTextOf, MAX_LINES } from './compute.ts';
  import { columns, type InvoicingTypes, invoicingTypes } from './context.ts';
++import { InvoicingConflict } from './errors.ts';
  import { recordDetail, rowEvents } from './events.ts';
  import { cellsOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
-+import { isKeptPlace, keepPlaces } from './place.ts';
- import { computeDocument, creditedInvoice } from './post.ts';
+-import { computeDocument, creditedInvoice } from './post.ts';
++import { isKeptPlace } from './place.ts';
++import { computeDocument, creditedInvoice, keepPlaces } from './post.ts';
  import {
    countLines,
-@@ -91,7 +96,9 @@ function writtenOf(event: JobContext['event']): Written | null {
+   holds,
+@@ -91,7 +95,9 @@ function writtenOf(event: JobContext['event']): Written | null {
   * of the system, this job's included: it changed a system field and beside it only formulas over the
   * row, which follow in the same write. A formula a figure rests on may read the figure (a discount
   * from `net_amount`): counted as a change, the job would start itself without end. No person
@@ -1249,7 +1568,7 @@ index 4c7cafb2e0..c628cd6fea 100644
   */
  async function invoicesOf(
    db: TenantDb,
-@@ -101,8 +108,15 @@ async function invoicesOf(
+@@ -101,8 +107,15 @@ async function invoicesOf(
  ): Promise<string[]> {
    if (version === null) return parentField === null ? [id] : [];
    const rows = await db.read((tx) =>
@@ -1267,7 +1586,7 @@ index 4c7cafb2e0..c628cd6fea 100644
                v.changes -> $5::text as moved
           from tenant.record_versions v
          where v.tenant_id = $1::uuid and v.type_id = $2::uuid and v.record_id = $3::uuid
-@@ -113,6 +127,7 @@ async function invoicesOf(
+@@ -113,6 +126,7 @@ async function invoicesOf(
      ),
    );
    const own = rows.find((row) => Number(row.version) === version);
@@ -1275,7 +1594,7 @@ index 4c7cafb2e0..c628cd6fea 100644
    const system = new Set(type.fields.filter((f) => isSystemField(type, f)).map((f) => f.id));
    const computed = new Set(type.fields.filter((f) => f.computed !== undefined).map((f) => f.id));
    if (
-@@ -151,7 +166,7 @@ async function readBasis(
+@@ -151,7 +165,7 @@ async function readBasis(
      const unstored = await unstoredIssues(as.schema, types, document, reader.store);
      if (unstored.length > 0) return { refusedAt: document.header.version };
      const given = { ...document, schema: as.schema, types, reader, vat: 'draft' as const };
@@ -1284,7 +1603,7 @@ index 4c7cafb2e0..c628cd6fea 100644
    } catch (error) {
      if (!(error instanceof ValidationError)) throw error;
      return { refusedAt: document.header.version };
-@@ -296,6 +311,8 @@ async function recalcInvoice(
+@@ -296,6 +310,8 @@ async function recalcInvoice(
    then: OutboxEvent[],
  ): Promise<boolean> {
    const actor = { userId: null, staffId: null, requestId: ctx.idempotencyKey };
@@ -1293,17 +1612,17 @@ index 4c7cafb2e0..c628cd6fea 100644
    for (let turn = 0; turn < TURNS; turn += 1) {
      const schema = await schemaOf();
      const types = invoicingTypes(schema);
-@@ -305,6 +322,17 @@ async function recalcInvoice(
+@@ -305,6 +321,17 @@ async function recalcInvoice(
      if (document === null) return false;
      if (cellsOf(types.invoice, document.header).text('status') !== 'draft') return false;
      const read: Read = { types, basis: await readBasis(ctx, as, types, document, deps) };
 +    const places = read.basis !== null && 'loaded' in read.basis ? read.basis.loaded.places : [];
 +    if (places.length > 0 && !unkept) {
 +      try {
-+        await keepPlaces(createRecordStore({ ...as, db: ctx.db }), types.line, places, 'job');
++        await keepPlaces(ctx.db, as, types, id, places, 'job');
 +      } catch (error) {
 +        if (error instanceof ValidationError) unkept = true;
-+        else if (!(error instanceof ConflictError || error instanceof NotFoundError)) throw error;
++        else if (!(error instanceof InvoicingConflict)) throw error;
 +      }
 +      // The lines are other rows now, or somebody else changed one.
 +      continue;
@@ -1393,10 +1712,10 @@ index 775662919b..4008c8bd9b 100644
        rows: calc.breakdown.map((row) => {
          const codes = judged.map((j) => j.code).filter((code) => inRow(code, row));
 diff --git a/packages/server/test/crm-template.test.ts b/packages/server/test/crm-template.test.ts
-index bba465a3f2..0b57591fc3 100644
+index 8d6a98e1d0..932ee63536 100644
 --- a/packages/server/test/crm-template.test.ts
 +++ b/packages/server/test/crm-template.test.ts
-@@ -558,6 +558,7 @@ describe('product', () => {
+@@ -594,6 +594,7 @@ describe('product', () => {
      [fieldId(PRODUCT, 'tax_code')]: 'S',
      [fieldId(PRODUCT, 'kind')]: 'service',
      [fieldId(PRODUCT, 'active')]: true,
@@ -1404,7 +1723,7 @@ index bba465a3f2..0b57591fc3 100644
    });
  
    beforeAll(async () => {
-@@ -601,6 +602,7 @@ describe('product', () => {
+@@ -637,6 +638,7 @@ describe('product', () => {
        ['tax_code', 'text', false, false],
        ['kind', 'choice', false, false],
        ['active', 'boolean', false, false],
@@ -1412,7 +1731,7 @@ index bba465a3f2..0b57591fc3 100644
      ]);
      expect(shape(COMPANY).slice(8)).toEqual([
        ['vat_number', 'text', false, false],
-@@ -631,6 +633,10 @@ describe('product', () => {
+@@ -667,6 +669,10 @@ describe('product', () => {
        ['goods', 'Goods'],
        ['service', 'Service'],
      ]);
@@ -1423,7 +1742,7 @@ index bba465a3f2..0b57591fc3 100644
    });
  
    it('lets admin do all, sales and viewer only read; viewer gets no unit price', async () => {
-@@ -799,15 +805,7 @@ describe('invoice types', () => {
+@@ -835,15 +841,7 @@ describe('invoice types', () => {
    it.each(KEYS)('%s maps every column of its table by one field of a fitting kind', (key) => {
      const table = typedTable(TABLES[key]);
      const type = typeOf(idOf(key));
@@ -1440,7 +1759,7 @@ index bba465a3f2..0b57591fc3 100644
      expect(columns.length).toBeGreaterThan(0);
      for (const [column, declared] of columns) {
        const fields = type.fields.filter((f) => f.column === column);
-@@ -827,6 +825,10 @@ describe('invoice types', () => {
+@@ -863,6 +861,10 @@ describe('invoice types', () => {
          key: 'posted_tax_code',
          type: 'text',
        });
@@ -1451,7 +1770,7 @@ index bba465a3f2..0b57591fc3 100644
      }
    });
  
-@@ -906,6 +908,7 @@ describe('invoice types', () => {
+@@ -942,6 +944,7 @@ describe('invoice types', () => {
        'tax_category text',
        'tax_rate number',
        'posted_tax_code text',
@@ -1459,7 +1778,7 @@ index bba465a3f2..0b57591fc3 100644
      ]);
      expect(shape('invoice_tax')).toEqual([
        'invoice reference invoice_id indexed invoice cascade',
-@@ -929,9 +932,9 @@ describe('invoice types', () => {
+@@ -965,9 +968,9 @@ describe('invoice types', () => {
          objectById(idOf(key)),
          ...bodiesOf(key).map((f) => objectById(fieldId(idOf(key), f.key))),
        ].map((o) => {
@@ -1471,7 +1790,7 @@ index bba465a3f2..0b57591fc3 100644
        });
      expect(fixed('invoice')).toEqual([
        '4-74a2-b780-eafb8b022a24 type: Invoice',
-@@ -996,6 +999,7 @@ describe('invoice types', () => {
+@@ -1032,6 +1035,7 @@ describe('invoice types', () => {
        '5-77af-8f7a-3c5cb2bd45e9 tax_category: Tax category',
        '5-77b0-b832-89f59a9fbc07 tax_rate: Tax rate (%)',
        '5-77b1-9208-56f477e2f9dd posted_tax_code: Tax code used',
@@ -1479,7 +1798,7 @@ index bba465a3f2..0b57591fc3 100644
      ]);
      expect(fixed('invoice_tax')).toEqual([
        '4-74a4-8390-8472b4460e50 type: Invoice tax row',
-@@ -1025,6 +1029,10 @@ describe('invoice types', () => {
+@@ -1061,6 +1065,10 @@ describe('invoice types', () => {
        ['render_state', 'Pending, Done, Failed'],
        ['delivery_state', 'Sending, Sent, Delivered, Failed'],
        ['supply', 'Goods, Services'],
@@ -1490,7 +1809,7 @@ index bba465a3f2..0b57591fc3 100644
      ]);
    });
  
-@@ -1069,7 +1077,7 @@ describe('invoice types', () => {
+@@ -1105,7 +1113,7 @@ describe('invoice types', () => {
          seen += 1;
        }
      }
@@ -1572,7 +1891,7 @@ index 7e81e2f50d..b0fa0cbe48 100644
      expect(input.lines.every((one) => one.product?.taxCode === 'S12')).toBe(true);
    });
 diff --git a/packages/server/test/invoicing/compute.test.ts b/packages/server/test/invoicing/compute.test.ts
-index 79507cf2d3..f38c7c8119 100644
+index 9743a96244..330698f35d 100644
 --- a/packages/server/test/invoicing/compute.test.ts
 +++ b/packages/server/test/invoicing/compute.test.ts
 @@ -40,6 +40,7 @@ const line = (id: string, over: Partial<InvoiceLine> = {}): InvoiceLine => ({
@@ -1645,10 +1964,10 @@ index 7b4fac885f..ce38027b5c 100644
        taxCode: textOf(row, P.taxCode),
 diff --git a/packages/server/test/invoicing/service-place.test.ts b/packages/server/test/invoicing/service-place.test.ts
 new file mode 100644
-index 0000000000..c4f5fcdb7f
+index 0000000000..ff57d43b50
 --- /dev/null
 +++ b/packages/server/test/invoicing/service-place.test.ts
-@@ -0,0 +1,537 @@
+@@ -0,0 +1,611 @@
 +// Whose country taxes a service (step T15IS16b; Q15.60, Q15.64): the product says it, a line may say
 +// otherwise, and the draft, the job, the posting and the credit note go by one place. On the shipped
 +// CRM template and the shipped Swedish pack.
@@ -1665,14 +1984,14 @@ index 0000000000..c4f5fcdb7f
 +import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 +import { createRecordStore, type ValuesPatch } from '@erp/records';
 +import { systemPolicy } from '@erp/records/system';
-+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 +import { createRegistration } from '../../src/finance/registrations.ts';
 +import { calculateInvoice } from '../../src/invoicing/calculate.ts';
 +import { type InvoicingContext, requireInvoicingTypes } from '../../src/invoicing/context.ts';
 +import { creditInvoice } from '../../src/invoicing/credit.ts';
 +import { registerInvoicingJobs } from '../../src/invoicing/jobs.ts';
 +import { loadInvoiceContext } from '../../src/invoicing/load.ts';
-+import { preparePosting, writePosting } from '../../src/invoicing/post.ts';
++import { keepPlaces, preparePosting, writePosting } from '../../src/invoicing/post.ts';
 +import { testApp } from '../../src/testing.ts';
 +import { answer, objectOf } from '../procedures/support.ts';
 +import {
@@ -2076,6 +2395,37 @@ index 0000000000..c4f5fcdb7f
 +    expect(refusal(await errorOf(late))).toEqual({ conflict: 'stale_version' });
 +  });
 +
++  it('keeps no place when one line is not the one it was read as, or the draft is none', async () => {
++    const { to, admin, product } = world;
++    const { id, lines } = await abroad([
++      service({ product: product.online }),
++      service({ product: product.online }),
++    ]);
++    const types = requireInvoicingTypes(admin.schema);
++    const as = { schema: admin.schema, policy: systemPolicy(), actor: admin.actor };
++    const taken = lines.map((line) => ({ id: line, version: 1, place: 'customer' }));
++    const keep = (rows = taken, of = id) =>
++      errorOf(() => keepPlaces(admin.db, as, types, of, rows, 'posting'));
++    await to.change('line', lines[1] as string, { quantity: 2 });
++    expect(refusal(await keep())).toEqual({ conflict: 'stale_version' });
++    // A line of another draft, and one that is gone.
++    const other = await abroad([service({ product: product.online })]);
++    const foreign = { id: other.lines[0] as string, version: 1, place: 'customer' };
++    expect(refusal(await keep([...taken.slice(0, 1), foreign]))).toEqual({
++      conflict: 'stale_version',
++    });
++    expect(await placesOf(id)).toEqual(['supplier', 'supplier']);
++    await settle();
++    expect((await post(admin, { id })).refused).toBeNull();
++    const now = (await linesOf(id)).map((l) => ({
++      id: l.id,
++      version: l.version,
++      place: 'supplier',
++    }));
++    expect(refusal(await keep(now))).toEqual({ conflict: 'stale_version' });
++    expect(await placesOf(id)).toEqual(['customer', 'customer']);
++  });
++
 +  it('names what a person should confirm, by line, and is not stopped by it', async () => {
 +    const { w, plain, to, product } = world;
 +    const { session } = w.ws.members.admin;
@@ -2184,6 +2534,49 @@ index 0000000000..c4f5fcdb7f
 +    expect((await post(own.admin, { id })).refused).toEqual(
 +      issue(`lines.${lines[0]}`, 'service_place_not_kept'),
 +    );
++  }, 60_000);
++});
++
++// Last: its lines leave more events than the jobs of a test above may take with them.
++describe('a long invoice', () => {
++  it('writes the places of 1,000 lines in one change, within the time a change has', async () => {
++    const { to, admin } = world;
++    const app = await to.product({ kind: 'service' });
++    const { id } = await abroad([service({ product: app })]);
++    // Written beside the store, so that no event waits for the job: the posting finds them first.
++    await sql(
++      tenantId,
++      `insert into tenant.rt_invoice_line
++         (tenant_id, id, type_id, invoice_id, position, product_id, description, quantity,
++          unit_price, unit_price_currency)
++       select $1::uuid, gen_random_uuid(), $2::uuid, $3::uuid, n, $4::uuid, 'Line', 1, 10000, 'SEK'
++         from generate_series(2, 1000) n`,
++      [tenantId, TYPES.line, id, app],
++      true,
++    );
++    await to.change('product', app, { service_place: 'customer' });
++    vi.stubEnv('TENANT_TX_LIMIT_MS', '5000');
++    let posted: Awaited<ReturnType<typeof post>>;
++    try {
++      posted = await post(admin, { id, expectedTotal: SEK(11_900_000) });
++    } finally {
++      vi.unstubAllEnvs();
++    }
++    expect(posted.refused).toBeNull();
++    // The API's own limit of a change, here for the whole call.
++    expect(posted.ms).toBeLessThan(5_000);
++    expect(await stored(id)).toEqual({
++      lines: Array(1_000).fill('customer OSS_DE_STD'),
++      rows: ['S 19 10000000 1900000'],
++    });
++    const kept = await sql<{ lines: number; changes: number }>(
++      tenantId,
++      `select count(*)::int as lines, count(distinct v.at)::int as changes
++         from tenant.record_versions v join tenant.rt_invoice_line l on l.id = v.record_id
++        where l.invoice_id = $1::uuid and v.changes -> $2 = '["supplier", "customer"]'::jsonb`,
++      [id, fieldId('line', 'service_place')],
++    );
++    expect(kept).toEqual([{ lines: 1_000, changes: 1 }]);
 +  }, 60_000);
 +});
 diff --git a/packages/server/test/invoicing/tax-context.test.ts b/packages/server/test/invoicing/tax-context.test.ts
@@ -2305,15 +2698,15 @@ index fafcf8b4d5..a9585afaac 100644
    ]
  }
 diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
-index 6d3e4f2701..252d3b4ead 100644
+index 171c37d35f..32333c2bd7 100644
 --- a/tools/contract-frozen.json
 +++ b/tools/contract-frozen.json
 @@ -3,7 +3,7 @@
    "hash": "sha256",
    "files": {
-     "docs/contracts/configuration.md": "5f679dee81119bd3bfd7cbf0f8ac3a536f2094c106bdb743914259752515333b",
--    "docs/contracts/permissions.md": "c35b4d10603f504a4313c13cef25aca3706ce9c578386a9c6effce9d9e878790",
-+    "docs/contracts/permissions.md": "8798481a714755b3be180926e9e2ea1a3a40945b3537434bce6f7105d597b0ac",
-     "docs/contracts/records.md": "e257a7f4c1e7dc14fbfb83302d7fd482be04caf7c5775e33904a27c1da46ce3d",
-     "docs/contracts/tenancy.md": "307ad8d28aafbd348c01602230339fdbb9b8aad607e71185d90538a6df236bbf",
+     "docs/contracts/configuration.md": "dcee9f62ca066aec821cb803a50791297245c813748f75a534642d99ede6cca0",
+-    "docs/contracts/permissions.md": "6f3bde45e492cf723c25e9e7a921ebe2caecf410f88995fca0bfa4d76e23fa59",
++    "docs/contracts/permissions.md": "b92a42d62a91bba94c004f348aa9fa085c61073c0e3f88691b42979cb7583b16",
+     "docs/contracts/records.md": "51a0effa170a24a29649006c377cbec70b7945ec1d58292c6a7ce63af6c173be",
+     "docs/contracts/tenancy.md": "a3c5af29f5f24d10f09ad06b2546d01e000f35504110c9d2401d1ec8fc883774",
      "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",

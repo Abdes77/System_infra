@@ -1,5 +1,24 @@
 # T15IS12
 
+## On merge 6 (d96691a59, 25 December 2026)
+
+This section counts where it differs from what follows.
+
+Applies after T15IS15, without a conflict and without a change; `side-T15IS12.lines` is unchanged, the row is in `side-T15IS12.owed`. `Repairs: none`.
+
+- Looked at beside main's new rules: `invoicing.recalc` names its account since merge 6, and case 11 (the job of one workspace beside another) passes with it; main's `isolation-jobs` are untouched.
+
+| What | Result |
+|---|---|
+| typecheck, lint | 0 (`check`: see the whole stack in `side-T15IS17.handback.md`) |
+| `packages/permissions/test/matrix/part-15*`, `packages/server/test/isolation/part-15*` | 105 passed |
+| `balance` | 0 |
+
+- **Not run:** K1, K2, the full verify; the faults of the table below were not planted again.
+
+---
+
+
 ## On merge 5 (e761fbe15, 25 December 2026)
 
 There was no hand-back before; this is the first. Applies after T15IS06, 07, 09, 10, 13 and 15 of the same day, without a conflict. The patch holds tests and one row of `FABLE_OWED.md`; no product code changed (`Repairs: none`).

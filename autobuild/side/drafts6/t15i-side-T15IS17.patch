@@ -1,8 +1,8 @@
 diff --git a/docs/THREAT_MODEL.md b/docs/THREAT_MODEL.md
-index f0c39c30ed..c50f6f7360 100644
+index ea257f6950..ee037ddb4c 100644
 --- a/docs/THREAT_MODEL.md
 +++ b/docs/THREAT_MODEL.md
-@@ -1598,3 +1598,44 @@ What is **not** protected:
+@@ -1708,3 +1708,44 @@ What is **not** protected:
  - **`tenant_fn.period_guard` is not ready for `DELETE`.** It reads `app.tenant_id`, which the statement itself could
    have changed by the time a row is deleted, and row security does not check a deleted row again. No table attaches
    it for `DELETE`. A table that wants to needs a rule for it in the function first, with an attack case.

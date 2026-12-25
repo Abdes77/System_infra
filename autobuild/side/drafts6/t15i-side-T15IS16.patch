@@ -1,5 +1,5 @@
 diff --git a/packages/api-contract/src/contract/invoicing.ts b/packages/api-contract/src/contract/invoicing.ts
-index cf0804c6b..650ed4479 100644
+index cf0804c6be..650ed44792 100644
 --- a/packages/api-contract/src/contract/invoicing.ts
 +++ b/packages/api-contract/src/contract/invoicing.ts
 @@ -25,7 +25,8 @@ const core = { feature: 'invoicing.core', scope: 'tenant' } as const;
@@ -13,7 +13,7 @@ index cf0804c6b..650ed4479 100644
       * where the workspace has no invoice types; `FORBIDDEN` when a figure, or a value it is made
       * of, is hidden from the caller. Writes nothing and never asks VIES.
 diff --git a/packages/api-contract/src/schemas/invoicing.ts b/packages/api-contract/src/schemas/invoicing.ts
-index bb62288db..a29f6a71b 100644
+index bb62288db8..a29f6a71bb 100644
 --- a/packages/api-contract/src/schemas/invoicing.ts
 +++ b/packages/api-contract/src/schemas/invoicing.ts
 @@ -47,7 +47,7 @@ export const invoicingCalculationSchema = z.object({
@@ -26,7 +26,7 @@ index bb62288db..a29f6a71b 100644
  });
  
 diff --git a/packages/server/src/invoicing/calculate.ts b/packages/server/src/invoicing/calculate.ts
-index 3fc36853f..503385711 100644
+index 3fc36853f3..5033857113 100644
 --- a/packages/server/src/invoicing/calculate.ts
 +++ b/packages/server/src/invoicing/calculate.ts
 @@ -1,6 +1,11 @@
@@ -53,7 +53,7 @@ index 3fc36853f..503385711 100644
   * figure or a value behind it is hidden from the caller, on a credit note also of what it credits.
   * Lines a rule hides are not in the answer.
 diff --git a/packages/server/src/invoicing/compute.ts b/packages/server/src/invoicing/compute.ts
-index cf4e1136c..e11863326 100644
+index 7d8f36b72b..2faa78591e 100644
 --- a/packages/server/src/invoicing/compute.ts
 +++ b/packages/server/src/invoicing/compute.ts
 @@ -1,7 +1,7 @@
@@ -68,7 +68,7 @@ index cf4e1136c..e11863326 100644
  import {
    type CalcLine,
 diff --git a/packages/server/src/invoicing/rows.ts b/packages/server/src/invoicing/rows.ts
-index 6d5de918a..f47db1c45 100644
+index 6d5de918a7..f47db1c458 100644
 --- a/packages/server/src/invoicing/rows.ts
 +++ b/packages/server/src/invoicing/rows.ts
 @@ -1,7 +1,7 @@
@@ -84,7 +84,7 @@ index 6d5de918a..f47db1c45 100644
  import type { Actor, TenantDb, TenantReadTx } from '@erp/db';
  import { isRate, normalizeRate } from '@erp/money';
 diff --git a/packages/server/src/invoicing/unstored.ts b/packages/server/src/invoicing/unstored.ts
-index 330651a64..0ae9105f1 100644
+index 330651a640..0ae9105f16 100644
 --- a/packages/server/src/invoicing/unstored.ts
 +++ b/packages/server/src/invoicing/unstored.ts
 @@ -2,7 +2,9 @@
@@ -100,7 +100,7 @@ index 330651a64..0ae9105f1 100644
    type RecordStore,
 diff --git a/packages/server/test/invoicing/integration.test.ts b/packages/server/test/invoicing/integration.test.ts
 new file mode 100644
-index 000000000..8fb1cc9b3
+index 0000000000..8fb1cc9b3a
 --- /dev/null
 +++ b/packages/server/test/invoicing/integration.test.ts
 @@ -0,0 +1,738 @@

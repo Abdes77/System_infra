@@ -1,3 +1,35 @@
+# T15IS17
+
+## On merge 6 (d96691a59, 25 December 2026)
+
+This section counts where it differs from what follows.
+
+Applies after T15IS16b, without a conflict; `hardening.test.ts` and the threat model are unchanged. Lines in `side-T15IS17.lines`, the row the brief asks for in `side-T15IS17.owed`.
+
+- **The faults of the table below are no patches any more:** 04a-1, 04a-2 and 06-1 stand in T15IS09, 16b-1 in T15IS16b, each with its test. Their DECISIONS lines moved there. This step changes no product code.
+- **No `- CONTRACT` line:** the join it recorded is in the lines of T15IS10 and T15IS16b now, and this step changes no frozen file.
+- **Two new lines** the brief and `t15i-checks.mjs retention` ask for: what waits for S5a of T15D, and what is owed to T12I (neither is in the tree). The check passes with them.
+
+## The whole stack on d96691a59 (T15IS07 to T15IS17)
+
+Port 5438, two workers, one run at a time; no time-out.
+
+| What | Result |
+|---|---|
+| typecheck, lint, check, `frozen` | 0 (`check` with `.env.test` pointing at 5438; not in a patch) |
+| `packages/server/test/invoicing`, `packages/api-contract`, `packages/permissions/test/contract` | 1,710 passed, 1 skipped (KINV1's measured run) |
+| isolation `part-15*`, `procedures*`, `jobs`, `not-compared`; matrix `part-15*`; billing matrix; `callers`; `crm-template` | 1,467 passed |
+| `packages/i18n`; invoicing of blocks and runtime; `packages/records/test/documents`; `invoicing-upgrade`; the `crm-*` upgrades; `packages/config/test/templates` | 396 passed |
+| `packages/server-admin/test/lifecycle/export*`, `export-delete`; `packages/server/test/crm-*` | 112 passed |
+| `balance`, `retention` | 0 |
+| `frozen --reviewed` | complains only of the reviews that are not written yet: T15Imerge6, T15IS10, T15IS16b |
+
+- **Compared with the old stack:** every file that differs between the two ends was changed by merge 6, and differs by the same lines; `billing-stage/matrix.test.ts`, whose one line both sides changed, holds both.
+- **Order proved:** the nine patches applied one after another to d96691a59 give the tree that was tested, `docs/DECISIONS.md` and `autobuild/FABLE_OWED.md` aside.
+- **Not run:** the full verify, K1, K2, K4, K6, the browser suites.
+
+---
+
 # T15IS17, side draft: hardening of the track
 
 No step report was written; no gate, K1, browser suite or full verify was run. Point 1 (reviews), point 4 (retention) and the merge of main are left to the step.

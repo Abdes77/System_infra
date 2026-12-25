@@ -1,3 +1,27 @@
+# T15IS16b
+
+## On merge 6 (d96691a59, 25 December 2026)
+
+This section counts where it differs from what follows.
+
+Applies after T15IS16. Lines in `side-T15IS16b.lines`, the row in `side-T15IS16b.owed`.
+
+- **The repair 16b-1 is inside** (`autobuild/side/drafts5/fault-T15IS16b-1.patch` is not to be applied again): `keepPlaces` in `post.ts` writes all places in one change, by the option `overDefault` of `writeSystemRows` in `packages/records/src/store/documents.ts`; tests in `system-batch.test.ts` and `service-place.test.ts` (1,000 lines under 5 s with the limit on).
+- **Joined with the reviewed T15IS06 and with T15IS09** in `post.ts`: the answer to the poster masks every hidden column of the invoice, and `seesDocument` judges the lines.
+- **Lines:** the one on how the place is written says what the code does now (one change, all or none); the correction that stood in T15IS17's lines is a line of its own here. One `- CONTRACT` line, hash of this tree; it follows T15IS10's.
+- **Main's rules:** `service_place` of `rt_invoice_line` stands in `export-columns.ts` since merge 6. The field on `product` is a value of an ordinary record, no column: nothing to add. The upgrade test sends the template in parts. No screen is built, so "blocks first" asks nothing.
+
+| What | Result |
+|---|---|
+| typecheck, lint, check, frozen | 0 |
+| `packages/server/test/invoicing`, `crm-template`, `invoicing-upgrade`, `packages/runtime/test/invoicing`, `packages/i18n` | 537 passed, 1 skipped (KINV1's measured run) |
+| `packages/records/test/documents`, `packages/config/test/templates`, the four `crm-*` upgrade files | 344 passed |
+| `balance` | 0 |
+
+**For the builder, missing against the brief:** "`docs/contracts` say exactly how far" the option `overDefault` goes. No contract names it, nor its neighbour `fillEmpty`; it stands in the comment of `writeSystemRows` and in the lines. A sentence for `docs/contracts/permissions.md` 6.2, if it is wanted there: "It writes the place over a field of a person only where the column has a default in the registry, only on lines of a draft and at the version it was read at, all lines or none." Then `node tools/contract/record.mjs` again, here and in T15IS17's base.
+
+---
+
 # T15IS16b, side draft: the place of a service
 
 Base: the local commit "side T15IS16" (2923de2ab). Local commit "side T15IS16b". No step report was written, no gate, K1 or full verify was run.

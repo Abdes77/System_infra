@@ -205,3 +205,10 @@ T15D merges main (b069e2035 or newer) after T15DS12, about 02:00 to 03:00 UTC on
 - Merge 6 (main 67c333883) is finished and joined. T15D with S5a and TAS8 (pull requests 267, 260) lands in main within about an hour: merge 7 takes that main, and ONE independent review covers merges 6 and 7. T15IS07 (tests only) may be built between them.
 - With S5a in main T15IS17 builds the retention of `invoicing_payments` (migration 1522); look for T15D's own rows for the assistant (lock and reopen of a period always ask) beside our finance and invoicing procedures. Take T15D's `not-compared.test.ts`.
 - Send the chain session the reviewed heads of T15IS06 (done: 757f40282) and T15IS09: T15N and T15U wait.
+
+## 25 December 21:00 UTC (chain F)
+- `drafts6/` replaces every older draft; the attack repairs are inside 09 and 16b.
+- 09's builder: a mapped line or tax column that cannot hold the value ends in an internal error too (read, not tried): test it, for an invoice and for a credit note, and repair it.
+- 10's builder: "follow a line to another draft, in both" (`recalc.test.ts`, T15IS08) ran past its 5 s on a loaded machine (under 2 s alone): make it cheaper by its cause, no longer limit, before the full verify. An own test is never "time only".
+- 16b's builder: `docs/contracts` says how far `overDefault` goes; a sentence is in its hand-back.
+- After merge 7 every procedure names its rule row for the assistant: 09 and 10 add theirs (`merge7.handback.md`).

@@ -1,3 +1,23 @@
+# T15IS16
+
+## On merge 6 (d96691a59, 25 December 2026)
+
+This section counts where it differs from what follows.
+
+Applies after T15IS12, without a conflict and without a change; `side-T15IS16.lines` is unchanged. No `FABLE_OWED` row (the brief asks for none).
+
+- The walk passes on main's 67c333883 as it stands, the repairs inside T15IS09 included: no planted country of it is one that is refused now.
+
+| What | Result |
+|---|---|
+| typecheck, lint | 0 (`check`: see the whole stack in `side-T15IS17.handback.md`) |
+| `integration`, `calculate`, `compute` of `packages/server/test/invoicing`, `packages/api-contract/` | 345 passed |
+| `balance` | 0 |
+
+- **Not run:** what "Left to the step itself" below names: the merge of main, K1, K2, K6, the full verify.
+
+---
+
 # T15IS16, side draft: integration of the track through the API
 
 Base: c90d7d31b (drafts 06, 07, 09, 10, 13, 15, 12 on merge 5). Local commit "side T15IS16". No step report was written, no gate and no full verify was run.
