@@ -29,7 +29,7 @@ Before: `pg_ctlcluster 16 main start`; drop `erp_test`, `pnpm db:setup`, `pnpm d
 - [ ] `pnpm accept:run --only test:e2e --strict` (2,400 s; expect main's 199 plus our own new tests, so more than 213)
 - [ ] `pnpm accept:run --only test:a11y --strict`
 - [ ] `pnpm kpi:k1 --gate` and [ ] `pnpm kpi:k2 --gate`: exit 0, 0 leaks, every case; over 240 s or 100 s is written as "not met on time"
-- [ ] `pnpm accept:run --only kpi:k6 --strict` (expect 325.56 kB, see SIZE above)
+- [x] `pnpm accept:run --only kpi:k6 --strict` (expect 325.56 kB, see SIZE above)
 - [ ] `node tools/accept/run.mjs --floor --raise && node tools/accept/run.mjs --floor`
 - [ ] `node tools/checks/report.mjs --extras` after the rows of `docs/BUILD_REPORT.md` are corrected; `docs/BUILD_REPORT.md`, "Final build, track TUI06", gets the new figures
 
