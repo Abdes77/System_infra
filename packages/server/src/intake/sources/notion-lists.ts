@@ -346,10 +346,9 @@ async function searchTables(
   }
   const { rows, next } = page.value;
   for (const row of rows) {
-    if (!isObject(row)) continue;
     // One in the trash is asked for only when its database lists it.
-    if (row.in_trash === true) continue;
-    const table = keptOf(row.id);
+    if (isObject(row) && row.in_trash === true) continue;
+    const table = isObject(row) ? keptOf(row.id) : null;
     if (table === null) {
       if (pass === 1) count(tally, 'table_not_readable');
       continue;

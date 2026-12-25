@@ -413,6 +413,20 @@ describe('objects', () => {
     expect(driven.notices).toEqual({ table_not_readable: 2, list_may_be_short: 1 });
   });
 
+  it('counts a result that is no object, should the connector hand one on', async () => {
+    const { ctx } = question(() => badAnswer);
+    const row = { object: 'data_source', id: tableId(1), parent: {} };
+    const rows: Json[] = [7, null, row];
+    const call = async (): Promise<CallOutcome> => ({ ok: true, value: { rows, next: null } });
+    const page = await askObjects({ ...ctx, call }, null);
+    expect(page.ok && page.value.notices).toEqual([{ code: 'table_not_readable', count: 2 }]);
+    // The search for pages follows, and the table beside them is kept.
+    expect(JSON.parse((page.ok && page.value.cursor) || '{}')).toMatchObject({
+      phase: 'pages',
+      found: Buffer.from(tableId(1).replaceAll('-', ''), 'hex').toString('base64url'),
+    });
+  });
+
   it('says so when a database lists as many tables as the vendor lists at most', async () => {
     for (const [count, notices] of [
       [99, {}],

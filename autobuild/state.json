@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:48:33Z",
   "runner": "016RdqYiMY5urEvFjpAgqhoc",
   "lean": true,
-  "current": {
-    "id": "TIMPVNS06b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "538e5665fe5c2bb0630d6ebbfedd7f4831f19843",
-    "issued": false,
-    "issued_at": "2026-12-25T03:32:38Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVNS01": {
       "status": "done",
@@ -88,8 +79,12 @@
       "review": "applied"
     },
     "TIMPVNS06b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T04:31:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -107,5 +102,6 @@
     "TIMPVNS10"
   ],
   "watchdog": "trig_019F9obLw5RTvPaqJhcqztHu",
-  "runner_started_at": "2026-12-24T23:48:36Z"
+  "runner_started_at": "2026-12-24T23:48:36Z",
+  "reason": "account limit; briefs"
 }
