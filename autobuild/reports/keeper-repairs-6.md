@@ -78,4 +78,11 @@ call): stand, SL2 as KR6-F4. The second round of neighbours had ended green afte
 - `pnpm verify` at `69a9ef007`, alone on the machine, first run: exit 0; 2,367 files and 96,820 tests
   passed, 34 files and 63 tests skipped, 3,143 s.
 
-Next: K1 with fresh databases, KINB9 once more with its full log, the two gates on the head.
+- `pnpm kpi:k1 --gate`, the ten local databases dropped and rebuilt first: exit 0; 0 leaks in 3,831
+  cases, tenant tables 130 of 130, procedures 306 of 306, jobs 69 of 69; 325 s.
+- `pnpm check` (41 checks), `pnpm typecheck`, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`: exit 0.
+- KINB9, 200 conversations, three more runs alone with the full log: one green (p95 7,415 ms, 0
+  missing, 0 double), two red at line 170 (166 on main): 0 and 7 of 10 first runs of `inbox.reply`
+  came back from the harness. That is before a model or the quota is asked.
+
+Next: main's own code under the same runs, to see whether the fault is there as often.
