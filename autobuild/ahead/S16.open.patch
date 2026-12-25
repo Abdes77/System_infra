@@ -1,15 +1,44 @@
 diff --git a/autobuild/reports/TUI05S16.md b/autobuild/reports/TUI05S16.md
 new file mode 100644
-index 0000000000..3063c35b2f
+index 0000000000..d05b2bbb61
 --- /dev/null
 +++ b/autobuild/reports/TUI05S16.md
-@@ -0,0 +1,3 @@
+@@ -0,0 +1,32 @@
 +STATUS: BLOCKED
 +
-+In work (not finished): model.ts, list and forms, editor, tests, browser look, wide checks.
++(BLOCKED only because the step is not finished yet; the product code stands.)
++
++Verify: shared run, not run yet
++
++## Stands
++
++- `packages/builder/src/views-editor/{model.ts,ViewForm.tsx,ViewEditor.tsx,ViewsSection.tsx}` (new), `sections.ts` (tab "Views", lazy), `Builder.tsx` (`Suspense`; the section bar was already `flex flex-wrap gap-1`).
++- `packages/builder/test/views-editor/{model.test.ts,editor.test.tsx}` (new), QU05.50 to .53, .56, .63, .64, .66 in titles.
++- QU05.69: proven by a test of the sources (static imports from `index.tsx` reach no file of `views-editor`), not by `pnpm bundle:report`.
++- No new catalog text was needed.
++
++## Commands so far (through `tui05-checks.mjs heavy bash tui05-iso.sh tui05s16`)
++
++- `pnpm test packages/builder/test packages/i18n`: exit 0, 75 files, 2,651 tests (final product code so far).
++- `node tools/verify.mjs --only typecheck`: exit 0, but BEFORE the two new test files were written; run again.
++
++## Half done
++
++- Browser look: throw-away spec `e2e/zz-s16-look.spec.ts` is running; DELETE IT. Pictures in `/tmp/tui05-iso-tui05s16/dottmp/s16-*.png`, log `s16-t.log` there.
++
++## Missing
++
++- `--only typecheck`, `--only lint`, `--only check`; `pnpm test:e2e e2e/builder-flow.spec.ts e2e/builder-permissions.spec.ts`; `tui05-checks.mjs asserts TUI05S16`; DECISIONS line.
++
++## Defaults taken (one `- TUI05S16:` line still to write in docs/DECISIONS.md)
++
++- `viewIssues(body, type, known?)`: `type` is the draft's `RecordTypeDef`; the third argument tells "other type" from "gone".
++- The editor keeps only the changed members, so a save puts them on the body stored then.
++- Problems of grouping, measures and roles (no editor before S17) stand together above the buttons.
++- Switching the builder's section or the preview drops unsaved edits without asking (as the field form does); only choosing another view or "New view" asks.
 diff --git a/e2e/zz-s16-look.spec.ts b/e2e/zz-s16-look.spec.ts
 new file mode 100644
-index 0000000000..c04c9eb589
+index 0000000000..586a080396
 --- /dev/null
 +++ b/e2e/zz-s16-look.spec.ts
 @@ -0,0 +1,100 @@
@@ -46,7 +75,7 @@ index 0000000000..c04c9eb589
 +}
 +
 +test('look', async ({ page }) => {
-+  test.setTimeout(180_000);
++  test.setTimeout(150_000);
 +  const errors: string[] = [];
 +  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 +  page.on('pageerror', (e) => errors.push(String(e)));
@@ -70,10 +99,10 @@ index 0000000000..c04c9eb589
 +  await page.getByRole('button', { name: 'Create view' }).click();
 +  await expect(page.getByRole('heading', { name: 'Open deals' })).toBeFocused();
 +  const columns = page.getByRole('group', { name: 'Columns' });
-+  await columns.getByRole('button', { name: 'Add' }).click();
-+  await columns.getByRole('button', { name: 'Add' }).click();
++  await columns.getByRole('button', { name: 'Add', exact: true }).click();
++  await columns.getByRole('button', { name: 'Add', exact: true }).click();
 +  const first = await columns.getByRole('combobox', { name: 'Columns' }).first().inputValue();
-+  const up = columns.getByRole('button', { name: 'Move up 2' });
++  const up = columns.getByRole('button', { name: 'Move item 2 up' });
 +  await up.focus();
 +  await page.keyboard.press('Enter');
 +  await expect(columns.getByRole('combobox', { name: 'Columns' }).nth(1)).toHaveValue(first);
@@ -89,7 +118,7 @@ index 0000000000..c04c9eb589
 +  await filter.locator('input.rule-value').last().fill('100');
 +  console.log('LOOK filter text', JSON.stringify(await filter.innerText()));
 +  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
-+  await page.getByRole('group', { name: 'Sort' }).getByRole('button', { name: 'Add' }).click();
++  await page.getByRole('group', { name: 'Sort' }).getByRole('button', { name: 'Add', exact: true }).click();
 +  await all(page, 'edit');
 +  const sent = page.waitForRequest((r) => r.url().includes('builder/draftApply'));
 +  await page.getByRole('button', { name: 'Save', exact: true }).click();

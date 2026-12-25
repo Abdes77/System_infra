@@ -1,3 +1,62 @@
+diff --git a/autobuild/reports/TUI05S25.review.md b/autobuild/reports/TUI05S25.review.md
+new file mode 100644
+index 0000000000..e7fce2dd16
+--- /dev/null
++++ b/autobuild/reports/TUI05S25.review.md
+@@ -0,0 +1,53 @@
++# TUI05S25: independent review
++
++Verdict: **accepted with repairs** (four small ones, below); the browser time of the final spec is the one point still open.
++
++Verify: shared run, not run yet
++
++## Findings and repairs
++
++1. `e2e/a11y/state.ts`, `still()`: could hang for ever. Reproduced on a small page (`content-visibility: hidden` set during a `visibility` transition; also anything that keeps moving, and a stopped `page.clock`). Now it looks again frame by frame, never awaits `finished`, and after 10 s fails with the names of what still moves; only what is not shown (`checkVisibility`) passes. `opacity: 0` counts as shown.
++2. `ai-builder.spec.ts`, records: **did not stand alone.** With more than 25 companies on globex (made by another file) it went red: `records.list` gave 40 rows, the list shows 25. It now asks with `limit: 25`.
++3. `ai-builder.spec.ts`: nothing proved that the proposal view's code is ever seen by the watcher, so "not loaded" would stay green after a renamed file. One expectation added.
++4. `ai-builder.spec.ts`: the last check only looked for `/publish`; now the writes must be exactly two `draftApply`, one for each press. `afterAll` closes the page before it discards, so a late write of the page cannot follow the discard.
++
++No fault found in the files of S20 to S24.
++
++## Faults planted (throw-away copy, each red; exit 1)
++
++These ran on the spec with repairs 3 and 4, before repair 2.
++
++| Fault | Red |
++|---|---|
++| apply without a press; Discard applies; records not through the preview client; nameless button in the view; block 500 px wide in the view | test 2 |
++| a refused proposal applied on the new draft | test 3 |
++| the unscripted question answered with a change; drawer's code at once; proposal's code with the drawer; nameless button in the drawer | test 1 |
++| failure planted in test 1, in test 2 and twice in test 3, with a draft open in tests 2 and 3 | that test; a probe afterwards found no open draft each time |
++
++A failure inside `beforeAll` was not planted.
++
++## Ran (`heavy`, `tui05-iso.sh`)
++
++| What | Exit | Counts |
++|---|---|---|
++| throw-away spec for `still()`, new function | 0 | 14 passed |
++| the same, old function | 1 | 8 passed, 6 failed (all six hang) |
++| ai-builder, formulas, ai-builder again, probe: one database (before repair 2) | 0 | 11 passed |
++| 30 more companies and an open draft left on globex, then ai-builder, before repair 2 | 1 | 3 passed, 1 failed, 1 not run |
++| the same, after repair 2 | 0 | 5 passed |
++| `verify.mjs --only typecheck`, `lint`, `check` (final code) | 0, 0, 0 | |
++| `tui05-checks.mjs titles … 80 84 92 95`, `pictures`, `asserts` | 0, 0, 0 | 11 pictures |
++| role-apps, builder-preview, puck | 0 | 11 passed |
++
++ai-builder and formulas are the only specs that use `still()`; both passed with the new function.
++
++## Read
++
++CLAUDE.md, the brief, the rules, SPEC 4, C2, C5, C7; the diff; `state.ts`, `scan.ts`, `entry.tsx`, `ProposalView.tsx`, `apply.tsx`, `proposed-api.ts`; parts of `ProposedPage.tsx`, `store.ts`, `source.ts`; the builder's report. Statements on `page`, locators and `expect(locator)`: all awaited, by reading; no fixed wait; texts are checked in English only, after the page is back in English; titles name 80, 84, 92 and 95. All 11 pictures looked at, phone and right to left too: nothing to mend.
++
++The step has one form, the drawer; it saves no record and an empty question cannot be sent. The form questions and the change of user were not run here.
++
++## Open
++
++- **Browser time of the final spec: not measured by me.** Three runs with `heavy --alone` were started, no result was read. The builder's 9.9 s is from before the repairs. Log, if they finished: `/tmp/claude-0/s/338008614800/scratchpad/rev25/run4.log`. `Browser time:` must be confirmed at 10 s or less.
++- Reported by the builder, not checked by me: serious accessibility findings in the visual editor itself (`packages/builder/src/puck/PuckEditor.tsx`).
 diff --git a/e2e/a11y/ai-builder.spec.ts b/e2e/a11y/ai-builder.spec.ts
 index 3191a1cd43..15af9c04be 100644
 --- a/e2e/a11y/ai-builder.spec.ts
