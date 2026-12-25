@@ -64,8 +64,12 @@ const workers: WorkerHandle[] = [];
 const realTimeout = globalThis.setTimeout;
 const sleep = (ms: number) => new Promise<void>((resolve) => realTimeout(resolve, ms));
 
-async function until(what: string, probe: () => boolean | Promise<boolean>): Promise<void> {
-  const end = performance.now() + 4_000;
+async function until(
+  what: string,
+  probe: () => boolean | Promise<boolean>,
+  withinMs = 4_000,
+): Promise<void> {
+  const end = performance.now() + withinMs;
   while (!(await probe())) {
     if (performance.now() > end) throw new Error(`${what}: not in time\n${lines.join('\n')}`);
     await sleep(10);
@@ -193,6 +197,7 @@ afterEach(async () => {
   vi.useRealTimers();
   await Promise.all(workers.splice(0).map((w) => w.stop()));
   seen.queueOf = null;
+  registry.setRegistryClock();
   db.setDbRole('client');
   await testing.withConn('migrator', 'platform', (c) =>
     c.query(`delete from platform.job_cursors where name like 'jobs.serves:%'`),
@@ -213,8 +218,11 @@ describe('the drain pass over the registry', () => {
     // The environment names it too: without a list nobody knows whether it may be served.
     at.nameInEnvironment('t1', trap.url);
     try {
+      // Whoever queues the job reads the list first: the region guard opens no tenant database of a
+      // region this process never read (packages/db/test/regions/guard.test.ts). Then it expires.
+      await enqueue(inMain, 'drain-main');
+      registry.setRegistryClock(() => Date.now() + registry.REGISTRY_LIST_TTL_MS);
       await at.withoutList(async () => {
-        await enqueue(inMain, 'drain-main');
         expect(await drain()).toMatchObject({ ran: true, failed: 0 });
         expect(seen.begun.map((b) => b.id)).toEqual(['main']);
         expect(listErrors('drain.error')).toHaveLength(1);
@@ -477,8 +485,9 @@ describe('the platform does not answer', () => {
 
   it('registry-down: at the start main opens and runs jobs, the others open once a list answers', async () => {
     await at.register(Y);
+    // Queued by a process that knows the region of main, as in 'registry-drain' above.
+    await enqueue(inMain, 'start-main');
     await at.withoutList(async () => {
-      await enqueue(inMain, 'start-main');
       await start();
       await until('main runs its job', () => ran('start-main').length > 0);
       expect([opened('main'), begun(Y)]).toEqual([1, 0]);
@@ -486,6 +495,22 @@ describe('the platform does not answer', () => {
     await until('y is open', () => opened(Y) === 1);
     expect(begun('main')).toBe(1);
   });
+
+  it('registry-down: a process that never read a list opens main too, but its job reaches no tenant data until one answers', async () => {
+    await enqueue(inMain, 'cold-main');
+    registry.resetRegistryCaches();
+    await at.withoutList(async () => {
+      await start();
+      const failed = (line: string) =>
+        line.startsWith('job.failed ') && line.includes('"job":"regtest.run"');
+      await until('main tried its job', () => lines.some(failed));
+      expect(opened('main')).toBe(1);
+      expect(ran('cold-main')).toEqual([]);
+    });
+    // The queue's own second try, after 5 seconds and up to as much again.
+    await until('the job runs', () => ran('cold-main').length > 0, 20_000);
+    expect(ran('cold-main')).toEqual([at.names.main]);
+  }, 40_000);
 });
 
 describe('the drain pass and a worker', () => {
