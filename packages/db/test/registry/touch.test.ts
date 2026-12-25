@@ -14,7 +14,12 @@ import type { Change, DbRole } from '../../src/contract.ts';
 import type { Env } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
 import { platformApi } from '../../src/platform-api.ts';
-import { resetRegistryCaches, setRegistryClock } from '../../src/registry.ts';
+import {
+  listDatabases,
+  REGISTRY_LIST_TTL_MS,
+  resetRegistryCaches,
+  setRegistryClock,
+} from '../../src/registry.ts';
 import { endTenantPools, tenantDbFor } from '../../src/tenant-db.ts';
 import { LOCAL_SUPERUSER } from '../../src/testing.ts';
 import {
@@ -354,6 +359,35 @@ describe('a touch never costs the write', () => {
     await write(D1, 'admin');
     await touchesEnded();
     expect(seam.touches).toEqual([D1]);
+  });
+
+  it('touch-failed: a client that knows its database writes and touches while the expired list cannot be read', async () => {
+    // As every request: the region and the kind are remembered past the 60 seconds of the list, so
+    // neither the region guard nor the touch asks for one.
+    let registryNow = 0;
+    setRegistryClock(() => registryNow);
+    expect(await write(D1)).toBe('written');
+    await touchesEnded();
+    expect(seam.touches).toEqual([D1]);
+    registryNow += REGISTRY_LIST_TTL_MS;
+    now += 60_000;
+    await migrator.unsafe(
+      'revoke execute on function platform_api.databases_list() from erp_client',
+    );
+    try {
+      // It has expired, and no new one can be read.
+      await expect(listDatabases({ role: 'client', env })).rejects.toMatchObject({ code: '42501' });
+      const lists = seam.lists;
+      expect(await write(D1)).toBe('written');
+      await touchesEnded();
+      expect(seam.lists).toBe(lists);
+    } finally {
+      await migrator.unsafe(
+        'grant execute on function platform_api.databases_list() to erp_client',
+      );
+    }
+    expect(seam.touches).toEqual([D1, D1]);
+    expect(failures()).toEqual([]);
   });
 
   it('touch-not-waited: the write resolves while the call hangs, before the call is even made', async () => {
