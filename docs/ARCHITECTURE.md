@@ -3702,7 +3702,8 @@ the hook it needs: `erasures` to `privacy.erasures`, `intake_runs` to `intake.st
 `replay_missing:<hook>` when the table exists and the hook does not; `engine.ts` itself imports
 `restore/intake.ts`, so every way into a restore has `intake.stop`: active import runs end `failed`
 `restored`, previews and open questions are cleared, staged tables are `stale`, staged files
-`uploaded` again) are the extension points of other parts. The built-in guards are
+`uploaded` again, and the link of every record nobody wrote after its import goes along to the
+record's new version) are the extension points of other parts. The built-in guards are
 `tenant_absent_at`, `online_step_since:<id>`, `changed_since:<table>`, `records_copying` (the
 tenant's records are being moved to the split table, live or in the snapshot; also
 `changed_since:storage_state` when its record layout differs), `replay_missing:<hook>` and

@@ -40,7 +40,7 @@ const values = (name: string) => ({ [NAME]: name }) as Update['values'];
 const setLedger = (commandId: string, state: string, version: number | null) =>
   sql(
     ws,
-    `update tenant.intake_writes set state = $3, version = $4
+    `update tenant.intake_writes set state = $3, written_version = $4
       where tenant_id = $1::uuid and (command_id = $2::uuid or undo_command_id = $2::uuid)`,
     [commandId, state, version],
   );
@@ -119,7 +119,7 @@ describe('which row of the ledger counts', () => {
   const only = async (row: Partial<LedgerRow>) => {
     await sql(ws, 'delete from tenant.intake_writes where tenant_id = $1::uuid', []);
     await ledger(ws, [
-      { run_id: ws.quiet.runId, command_id: commandId, record_id: id, version: 1, ...row },
+      { run_id: ws.quiet.runId, command_id: commandId, record_id: id, written_version: 1, ...row },
     ]);
   };
 
@@ -155,7 +155,7 @@ describe('which row of the ledger counts', () => {
 
   it('a row of another record or another type marks nothing, by either id', async () => {
     for (const wrong of [{ record_id: newId() }, { type_id: COMPANY }]) {
-      await only({ ...wrong, version: null });
+      await only({ ...wrong, written_version: null });
       expect(await importMarkOf(ws.db, at(1))).toBeNull();
       await only({ ...wrong, command_id: newId(), undo_command_id: undoId });
       expect(await importMarkOf(ws.db, at(2))).toBeNull();

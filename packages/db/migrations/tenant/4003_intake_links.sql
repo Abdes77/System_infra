@@ -49,7 +49,7 @@ create table tenant.intake_writes (
   source_key text not null,
   state text not null default 'handed',
   action text,
-  version int,
+  written_version int,
   undo_command_id uuid,
   kept_reason text,
   primary key (tenant_id, command_id),
@@ -67,4 +67,7 @@ comment on column tenant.intake_writes.source_object is
   'Personal data possible: a name from the customer''s source.';
 comment on column tenant.intake_writes.source_key is
   'Personal data possible: the id of the row at the source, which may be an e-mail address.';
+-- Not named `version`: a restore gives every column of that name a new number (DECISIONS KR3-1).
+comment on column tenant.intake_writes.written_version is
+  'The version of the record this write made; null while there is none. Never the counter of a save.';
 select tenant_fn.protect('tenant.intake_writes');

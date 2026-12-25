@@ -429,7 +429,7 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       source_key: 'i:1',
       state: 'written',
       action: 'create',
-      version: 1,
+      written_version: 1,
     },
   }),
   import_schedules: (tenantId) => ({

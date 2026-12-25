@@ -116,7 +116,7 @@ export interface LedgerRow {
   type_id?: string;
   state?: string;
   action?: string;
-  version?: number | null;
+  written_version?: number | null;
   undo_command_id?: string | null;
   pass?: number;
   import_id?: string | null;
@@ -149,9 +149,9 @@ export async function ledger(ws: Workspace, rows: LedgerRow[]): Promise<void> {
     ws,
     `insert into tenant.intake_writes
        (tenant_id, command_id, run_id, seq, import_id, line, object_no, row_no, pass, type_id,
-        record_id, source_object, source_key, state, action, version, undo_command_id)
+        record_id, source_object, source_key, state, action, written_version, undo_command_id)
      select $1::uuid, command_id, run_id, seq, import_id, line, object_no, row_no, pass, type_id,
-            record_id, source_object, source_key, state, action, version, undo_command_id
+            record_id, source_object, source_key, state, action, written_version, undo_command_id
        from jsonb_populate_recordset(null::tenant.intake_writes, $2::jsonb)`,
     [JSON.stringify(full)],
   );

@@ -9,7 +9,7 @@
 // Audit entries and events hold ids, codes and numbers; the ids of a source may be e-mail addresses.
 import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { RUN_LIMIT_MS } from '@erp/jobs';
-import { WRITTEN_BY_MAX, writtenBy } from '@erp/records';
+import { untouchedSince, WRITTEN_BY_MAX, writtenBy } from '@erp/records';
 import { SLICE_MS } from '../limits/bulk.ts';
 import { change, type RunState, runChanged, UUID } from './store.ts';
 
@@ -78,7 +78,7 @@ export const CANCELLED_WRITES_MS = RUN_LIMIT_MS + 10_000;
 const COLUMNS = `w.command_id::text as "commandId", w.seq::float8 as seq,
   w.import_id::text as "importId", w.line, w.object_no as "objectNo", w.row_no as "rowNo", w.pass,
   w.type_id::text as "typeId", w.record_id::text as "recordId", w.source_object as "sourceObject",
-  w.source_key as "sourceKey", w.state, w.action, w.version,
+  w.source_key as "sourceKey", w.state, w.action, w.written_version as version,
   w.undo_command_id::text as "undoCommandId", w.kept_reason as "keptReason"`;
 
 /** The last row of the page before. */
@@ -269,6 +269,14 @@ async function setLinks(
     moved.add(link);
   }
   if (moved.size === 0) return;
+  // A restore between the write and now raised the record's version, with no row in the history: the
+  // link of a record nobody wrote after it goes along, as `intake.stop` does for the settled ones.
+  const all = [...moved];
+  const untouched = await untouchedSince(
+    tx,
+    all.map((l) => ({ typeId: l.type_id, recordId: l.record_id, version: l.record_version })),
+  );
+  for (const [i, link] of all.entries()) link.record_version = untouched[i] ?? link.record_version;
   await tx.query(
     `insert into tenant.intake_links
        (tenant_id, project_id, source_object, source_key, type_id, record_id, record_version,
@@ -280,7 +288,7 @@ async function setLinks(
         set record_version = excluded.record_version, content_hash = excluded.content_hash,
             source_owner = excluded.source_owner, source_changed_at = excluded.source_changed_at,
             run_id = excluded.run_id`,
-    [tx.tenantId, run.projectId, JSON.stringify([...moved])],
+    [tx.tenantId, run.projectId, JSON.stringify(all)],
   );
 }
 
@@ -298,7 +306,8 @@ export async function afterWritten(
 ): Promise<void> {
   if (rows.length === 0) return;
   await tx.query(
-    `update tenant.intake_writes w set state = 'written', action = g.action, version = g.version
+    `update tenant.intake_writes w
+        set state = 'written', action = g.action, written_version = g.version
        from unnest($2::uuid[], $3::text[], $4::int[]) as g(command_id, action, version)
       where w.tenant_id = $1::uuid and w.command_id = g.command_id`,
     [

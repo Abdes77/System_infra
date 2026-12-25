@@ -6,8 +6,12 @@
 //
 // D has a real project (TIMPS1S10c), collected from three files before the point and changed after
 // it: what its owner sees and may do after the restore, through the API and the jobs of the intake.
+//
+// E and F (TIMPS1S11b), one in each record layout: what the links and the ledger of an import say of
+// its records after a restore, which gives every record a new version, and after a second one.
 import { getTenantDb, type JsonObject, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { setRecordStorage } from '@erp/db/storage';
 import { grantTenantFeature } from '@erp/db/testing';
 import { enqueueJob, jobEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
@@ -236,7 +240,7 @@ async function before(tenant: RestoreTestTenant, i: Ids): Promise<void> {
       source_key: `i:${n + 1}`,
       state: 'handed',
       action: null,
-      version: null,
+      written_version: null,
     });
   }
   await write(tenant, i.rows[0] as Ids['rows'][number]);
@@ -377,14 +381,201 @@ async function throughCommand(...argv: string[]): Promise<RestoreRun> {
   return (await loadRestoreRun(String(runId))) as RestoreRun;
 }
 
+// ---- the versions an import remembers (TIMPS1S11b) ----
+
+type Layout = 'split' | 'legacy';
+const LAYOUTS: readonly Layout[] = ['split', 'legacy'];
+/** What an import knows of one record: `<key>` is its source key, and so the name of its link. */
+type Known =
+  /** Made by the import, or changed by it after a person had; nobody touched it since. */
+  | 'made'
+  | 'updated'
+  /** As `made`, in a typed table; and one whose id a record of the typed table has too. */
+  | 'typed'
+  | 'sameId'
+  /** A person changed it after the import, before the restore point, in either kind of table. */
+  | 'changed'
+  | 'typedChanged'
+  /** A person changed it after the restore point. */
+  | 'changedLater'
+  | 'deleted'
+  | 'gone'
+  /** Written, but the run had not settled it: a new record, a change, a change a person changed. */
+  | 'lateMade'
+  | 'lateUpdated'
+  | 'lateChanged';
+interface Remembered {
+  tenant: RestoreTestTenant;
+  projectId: string;
+  runId: string;
+  records: Record<Known, string>;
+}
+const remembered = {} as Record<Layout, Remembered>;
+const TYPED = sampleSchema().types[1];
+const TYPED_ID = String(TYPED?.id);
+const isTyped = (key: Known) => key.startsWith('typed');
+const typeIdOf = (key: Known) => (isTyped(key) ? TYPED_ID : TYPE_ID);
+const textOf = (typeId: string, text: string) => ({
+  [typeId === TYPED_ID ? String(TYPED?.fields[0]?.id) : TEXT]: text,
+});
+
+/** Changes a record from the version it is at; `commandId`: as an import does. */
+async function edit(m: Remembered, key: Known, commandId?: string): Promise<number> {
+  const store = storeOf(m.tenant);
+  const typeId = typeIdOf(key);
+  const now = await store.get(typeId, m.records[key]);
+  const { version } = await store.update(typeId, m.records[key], {
+    expectedVersion: Number(now?.version),
+    values: textOf(typeId, `changed ${newId()}`),
+    ...(commandId ? { commandId } : {}),
+  });
+  return version;
+}
+let handedOver = 0;
+/** A row of the ledger of `runId`; without `version` its write is not settled. */
+async function hand(m: Remembered, key: string, recordId: string, more: Fields): Promise<string> {
+  const commandId = newId();
+  handedOver += 1;
+  await add(m.tenant, 'intake_writes', {
+    command_id: commandId,
+    run_id: m.runId,
+    seq: handedOver,
+    type_id: TYPE_ID,
+    record_id: recordId,
+    source_object: 'contacts',
+    source_key: key,
+    state: 'handed',
+    action: null,
+    written_version: null,
+    ...more,
+  });
+  return commandId;
+}
+
+/** What the import of a tenant knew at the restore point. */
+async function remember(tenant: RestoreTestTenant): Promise<Remembered> {
+  const fresh = Object.fromEntries(
+    [
+      ...['made', 'updated', 'typed', 'sameId', 'changed', 'typedChanged', 'changedLater'],
+      ...['deleted', 'gone', 'lateMade', 'lateUpdated', 'lateChanged'],
+    ].map((key) => [key, newId()]),
+  ) as Record<Known, string>;
+  const m = { tenant, projectId: newId(), runId: newId(), records: fresh };
+  await add(tenant, 'intake_projects', { id: m.projectId });
+  await add(tenant, 'intake_runs', {
+    ...{ id: m.runId, project_id: m.projectId, kind: 'load', state: 'done' },
+    finished_at: '2026-12-01T10:00:00Z',
+  });
+  const store = storeOf(tenant);
+  const make = (typeId: string, id: string, commandId?: string) =>
+    store.create(typeId, {
+      id,
+      values: textOf(typeId, 'new'),
+      ...(commandId ? { commandId } : {}),
+    });
+  const link = (key: Known, version: number) =>
+    add(tenant, 'intake_links', {
+      project_id: m.projectId,
+      run_id: m.runId,
+      source_object: 'contacts',
+      source_key: key,
+      type_id: typeIdOf(key),
+      record_id: m.records[key],
+      record_version: version,
+    });
+  const written = (key: Known, action: string, written_version: number) =>
+    hand(m, key, m.records[key], {
+      type_id: typeIdOf(key),
+      state: 'written',
+      action,
+      written_version,
+    });
+  for (const key of Object.keys(fresh) as Known[]) {
+    if (key === 'gone' || key === 'lateMade') continue;
+    await make(typeIdOf(key), fresh[key]);
+    if (key === 'updated') continue;
+    await written(key, 'create', 1);
+    await link(key, 1);
+  }
+  // The record of the typed table with the id of `sameId`, at a version of its own.
+  await make(TYPED_ID, fresh.sameId);
+  await edit(m, 'updated');
+  await edit(m, 'updated');
+  await written('updated', 'update', 3);
+  await link('updated', 3);
+  await edit(m, 'changed');
+  await edit(m, 'typedChanged');
+  await store.remove(TYPE_ID, fresh.deleted, { expectedVersion: 1 });
+  await link('gone', 1);
+  await hand(m, 'gone', fresh.gone, { state: 'refused' });
+  // What the import wrote last and never settled.
+  await make(TYPE_ID, fresh.lateMade, await hand(m, 'lateMade', fresh.lateMade, {}));
+  for (const key of ['lateUpdated', 'lateChanged'] as const) {
+    await edit(m, key, await hand(m, key, fresh[key], {}));
+  }
+  await edit(m, 'lateChanged');
+  return m;
+}
+
+/**
+ * What the links tell of the records, by source key: `untouched` (the link is at the record's
+ * version), else the link's own number, and `none` for a record that is not there.
+ */
+const told = (m: Remembered): Promise<Record<string, unknown>> =>
+  onTenant(m.tenant.tenantId, async (q) => {
+    const split = m === remembered.split;
+    const rows = await q(
+      `select l.source_key as key, l.record_version as link, r.version
+         from tenant.intake_links l
+         left join (select id, type_id, version from tenant.${split ? 'records_v2' : 'records'}
+                     where tenant_id = $1::uuid
+                    union all
+                    select id, type_id, version from tenant.rt_sample where tenant_id = $1::uuid) r
+           on r.id = l.record_id and r.type_id = l.type_id
+        where l.tenant_id = $1::uuid and l.project_id = $2::uuid`,
+      [m.tenant.tenantId, m.projectId],
+    );
+    return Object.fromEntries(
+      rows.map(({ key, link, version }) => [
+        key,
+        version === null ? `none ${link}` : link === version ? 'untouched' : link,
+      ]),
+    );
+  });
+/** The version each row of the ledger says its write made. */
+const writtenVersions = async (m: Remembered) =>
+  Object.fromEntries(
+    Object.entries((await rowsOf(m.tenant)).intake_writes).map(([id, row]) => [
+      `${row.source_key} ${id}`,
+      row.written_version,
+    ]),
+  );
+const settleAs = { userId: null, staffId: null, requestId: 'restore-intake-remember' };
+const settleNow = (m: Remembered, runId: string) =>
+  settleRun(getTenantDb(m.tenant.tenantId, 'client'), settleAs, runId);
+async function restoreTo(m: Remembered, point: Date): Promise<void> {
+  const { tenantId, subdomain } = m.tenant;
+  const dry = await throughJob({ tenantId, at: point.toISOString(), reason: REASON }, m.tenant);
+  expect([dry.state, dry.errorCode]).toEqual(['done', null]);
+  const run = await throughJob(
+    { previewRunId: dry.id, confirmSubdomain: subdomain, confirmAccessChanges: true },
+    m.tenant,
+  );
+  expect([run.state, run.errorCode, run.dryRun]).toEqual(['done', null, false]);
+}
+
 beforeAll(async () => {
   await kit.cleanUp();
-  [staff, a, b, c, d] = await Promise.all([
+  let e: RestoreTestTenant;
+  let f: RestoreTestTenant;
+  [staff, a, b, c, d, e, f] = await Promise.all([
     restoreStaffOwner(),
     seedRestoreTenant('na'),
     seedRestoreTenant('nb'),
     seedRestoreTenant('nc'),
     seedRestoreTenant('nd'),
+    seedRestoreTenant('ne'),
+    seedRestoreTenant('nf'),
   ]);
   const all = [
     ['a', a],
@@ -398,6 +589,19 @@ beforeAll(async () => {
       then[name] = await rowsOf(tenant);
     }),
   );
+  await Promise.all(
+    (
+      [
+        ['split', e],
+        ['legacy', f],
+      ] as const
+    ).map(async ([layout, tenant]) => {
+      await grantTenantFeature(tenant.tenantId, 'tenant_restore');
+      await setRecordStorage(tenant.tenantId, layout);
+      remembered[layout] = await remember(tenant);
+    }),
+  );
+  await remember(b);
   useLocalStore();
   for (const feature of ['tenant_restore', 'core', 'intake.core'])
     await grantTenantFeature(d.tenantId, feature);
@@ -415,6 +619,7 @@ beforeAll(async () => {
   await kit.capture(takenAt);
   await Promise.all(all.map(([name, tenant]) => after(tenant, own[name])));
   then.b = await rowsOf(b);
+  for (const m of Object.values(remembered)) await edit(m, 'changedLater');
   // D went on: a corrected file in the place of the old one, a file taken out, another name.
   await send('firms new.csv', [...firms, ['Cog', 'info@cog.example']]);
   expect(await collected()).toMatchObject({ state: 'done', replaced: { count: 1 } });
@@ -656,4 +861,106 @@ describe('a real import after a restore to a point before its last changes', () 
     },
     CASE_MS,
   );
+});
+
+describe.each(LAYOUTS)('the versions an import remembers, records in the %s layout', (layout) => {
+  const AT_POINT = {
+    made: 'untouched',
+    updated: 'untouched',
+    typed: 'untouched',
+    sameId: 'untouched',
+    changed: 1,
+    typedChanged: 1,
+    changedLater: 'untouched',
+    deleted: 1,
+    gone: 'none 1',
+    lateUpdated: 1,
+    lateChanged: 1,
+  };
+  let m: Remembered;
+  let ledger: Record<string, unknown>;
+
+  it(
+    'a restore: an untouched record is known as untouched, one a person changed is not',
+    async () => {
+      m = remembered[layout];
+      ledger = await writtenVersions(m);
+      expect(Object.values(ledger).filter((version) => version === null)).toHaveLength(4);
+      expect(Object.values(ledger)).toContain(3);
+      expect(await told(m)).toEqual({ ...AT_POINT, changedLater: 1 });
+      await restoreTo(m, at);
+      expect(await told(m)).toEqual(AT_POINT);
+    },
+    CASE_MS,
+  );
+
+  it('each row of the ledger says the version its write made, or none, as at the point', async () => {
+    expect(await writtenVersions(m)).toEqual(ledger);
+  });
+
+  it('what was written before the point and is settled after it: known as untouched too', async () => {
+    expect(await settleNow(m, m.runId)).toEqual({ done: true, written: 3, refused: 0 });
+    expect(await told(m)).toEqual({
+      ...AT_POINT,
+      lateMade: 'untouched',
+      lateUpdated: 'untouched',
+      // The import wrote version 2, the person version 3.
+      lateChanged: 2,
+    });
+  });
+
+  it('the first import after it moves the link of a record only the import wrote', async () => {
+    const next = { ...m, runId: newId() };
+    await add(m.tenant, 'intake_runs', {
+      ...{ id: next.runId, project_id: m.projectId, kind: 'load', state: 'done' },
+    });
+    // A person changes one record between the restore and the import, and one after the import.
+    await edit(m, 'changedLater');
+    for (const key of ['made', 'lateUpdated', 'updated', 'changed', 'changedLater'] as const) {
+      await edit(m, key, await hand(next, key, m.records[key], {}));
+    }
+    await edit(m, 'updated');
+    const { updated } = (await rowsOf(m.tenant)).intake_links;
+    expect(await settleNow(m, next.runId)).toEqual({ done: true, written: 5, refused: 0 });
+    const links = (await rowsOf(m.tenant)).intake_links;
+    expect(await told(m)).toEqual({
+      ...AT_POINT,
+      lateMade: 'untouched',
+      lateUpdated: 'untouched',
+      lateChanged: 2,
+      changedLater: links.changedLater?.record_version,
+      updated: Number(updated?.record_version) + 1,
+    });
+    expect(links.changedLater?.record_version).toBe(updated?.record_version);
+  });
+
+  it(
+    'a second restore: the same, also for a link that holds a number the first one gave',
+    async () => {
+      const before = await told(m);
+      const was = await rowsOf(m.tenant);
+      const writes = await writtenVersions(m);
+      const point = new Date(at.getTime() + (layout === 'split' ? 20_000 : 60_000));
+      await kit.capture(new Date(point.getTime() - 10_000));
+      await edit(m, 'typed');
+      expect(await told(m)).toMatchObject({ typed: was.intake_links.typed?.record_version });
+      await restoreTo(m, point);
+      expect(await told(m)).toEqual(before);
+      expect(before).toMatchObject({ typed: 'untouched', made: 'untouched', changed: 1 });
+      const { typed } = (await rowsOf(m.tenant)).intake_links;
+      expect(typed?.record_version).toBeGreaterThan(Number(was.intake_links.typed?.record_version));
+      expect(await writtenVersions(m)).toEqual(writes);
+    },
+    CASE_MS,
+  );
+
+  it("another tenant's links and ledger are as they were", async () => {
+    const { intake_links, intake_writes } = await rowsOf(b);
+    expect({ intake_links, intake_writes }).toEqual({
+      intake_links: then.b.intake_links,
+      intake_writes: then.b.intake_writes,
+    });
+    expect(Object.keys(intake_links)).toHaveLength(11);
+    expect(intake_links.made?.record_version).toBe(1);
+  });
 });

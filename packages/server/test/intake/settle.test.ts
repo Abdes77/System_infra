@@ -9,6 +9,7 @@ import { grantTenantFeature } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { RUN_LIMIT_MS } from '@erp/jobs';
 import type { RecordStore } from '@erp/records';
+import { recordTablesOf } from '@erp/records/testing';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CANCELLED_WRITES_MS,
@@ -680,6 +681,59 @@ describe('the version of a link', () => {
       later: was('later', 5),
       'later, pass 2': was('later, pass 2', 5),
     });
+  });
+
+  /** What a restore does to a record: a new, higher version, and no row in the history. */
+  const raise = async (recordId: string, version: number) => {
+    const { records } = await recordTablesOf(ws.db);
+    const raised = await sql(
+      ws,
+      `update ${records} set version = $3 where tenant_id = $1::uuid and id = $2::uuid returning 1`,
+      [recordId, version],
+    );
+    expect(raised).toHaveLength(1);
+  };
+
+  it('settled after a restore raised the record: at its version when nobody wrote since', async () => {
+    const runId = await newRun();
+    const made = await hand(runId, 'made');
+    await create(made);
+    const changed = await writtenAt(runId, 'changed', 3);
+    await link('changed', changed.recordId, 2);
+    // Two passes of one row: the second one is in the history when the first one is settled.
+    const twice = await writtenAt(runId, 'twice', 2);
+    await link('twice', twice.recordId, 1);
+    const again = await hand(runId, 'twice', { record_id: twice.recordId, pass: 2 });
+    await update(twice.recordId, 2, again.commandId);
+    // A person's change before the import's write, after it, and after the restore.
+    const before = await writtenAt(runId, 'person before', 3);
+    await link('person before', before.recordId, 1);
+    const after = await writtenAt(runId, 'person after', 2);
+    await link('person after', after.recordId, 1);
+    await update(after.recordId, 2);
+    const later = await writtenAt(runId, 'person later', 2);
+    await link('person later', later.recordId, 1);
+    for (const row of [made, changed, twice, before, after, later]) await raise(row.recordId, 9);
+    await update(later.recordId, 9);
+    expect(await settle(runId)).toEqual({ done: true, written: 7, refused: 0 });
+    expect(await links()).toEqual({
+      made: newLink(made, 9, runId),
+      changed: newLink(changed, 9, runId),
+      twice: newLink(twice, 9, runId),
+      'person before': newLink(before, 1, runId),
+      'person after': newLink(after, 2, runId),
+      'person later': newLink(later, 2, runId),
+    });
+    // The ledger says what each write made, not what the restore made of it.
+    expect((await ends(runId)).map(([key, , , version]) => [key, version])).toEqual([
+      ['made', 1],
+      ['changed', 3],
+      ['twice', 2],
+      ['twice', 3],
+      ['person before', 3],
+      ['person after', 2],
+      ['person later', 2],
+    ]);
   });
 
   it('a link to another record stays as it is', async () => {

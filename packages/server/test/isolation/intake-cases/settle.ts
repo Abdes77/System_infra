@@ -48,7 +48,7 @@ async function hand(
         source_key: made.key,
         state,
         action: null,
-        version: null,
+        written_version: null,
       },
     },
   ]);
@@ -91,7 +91,7 @@ async function forget(s: IntakeWorld, commandId: string): Promise<void> {
 async function ended(s: IntakeWorld, row: Row): Promise<unknown[]> {
   const [found] = await sqlOf(
     s.w.a.ids.tenantId,
-    `select w.state, w.version, l.record_id::text as linked
+    `select w.state, w.written_version as version, l.record_id::text as linked
        from tenant.intake_writes w
        left join tenant.intake_links l on l.source_object = w.source_object
         and l.source_key = w.source_key

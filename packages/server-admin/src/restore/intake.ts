@@ -8,11 +8,18 @@
 // passes: the staff job, `pnpm tenant:restore`, the rehearsal. `REPLAY_REQUIRED` (replay.ts) refuses
 // a run without it.
 //
-// One statement a table, each naming only the rows it changes, so that the swap takes no longer
-// than an update of those rows, and a finished run or a project without a preview keeps every
-// column. The rows themselves (`intake_rows`, `intake_keys`) are left to the sweep, which deletes
-// those of a `stale` table and of a project that is gone.
+// The links go along with the versions of the records. `records.versions.raise` has just given every
+// record one new, higher version, so a link would tell of a change nobody made: the next import
+// would leave the record alone, and an undo would keep it. A write leaves a row in the history
+// (`record_versions`, restored with the records), the raise leaves none, neither this one nor that
+// of an earlier restore: so a record without a row above the link's number is as the import left it.
+//
+// One statement a table (the links: one a table of records), each naming only the rows it changes, so
+// that the swap takes no longer than an update of those rows, and a finished run or a project
+// without a preview keeps every column. The rows themselves (`intake_rows`, `intake_keys`) are left
+// to the sweep, which deletes those of a `stale` table and of a project that is gone.
 import type { TenantWriteTx } from '@erp/db';
+import { recordTables } from '@erp/records';
 import { type RestoreReplayHook, registerRestoreReplay } from './replay.ts';
 
 /** The name `REPLAY_REQUIRED` asks for. */
@@ -29,7 +36,8 @@ async function stopIntake(tx: TenantWriteTx): Promise<void> {
     [tx.tenantId],
   );
   // The ledger stays as it is, and `batch_import_id` with it: the sweep or the next preview settles
-  // its rows from the history, which went back together with the records.
+  // its rows from the history, which went back together with the records. It moves their links too:
+  // here a write that is not settled is a later one than the link's, as a person's is.
   await tx.query(
     `update tenant.intake_runs
         set state = 'failed', error_code = $2, finished_at = now(), asked_at = null
@@ -47,6 +55,19 @@ async function stopIntake(tx: TenantWriteTx): Promise<void> {
       where tenant_id = $1::uuid and state <> 'stale'`,
     [tx.tenantId],
   );
+  // A deletion leaves a row in the history too; a link whose record is not there finds none to follow.
+  for (const table of recordTables()) {
+    await tx.query(
+      `update tenant.intake_links l set record_version = r.version
+         from ${table} r
+        where l.tenant_id = $1::uuid and r.tenant_id = $1::uuid
+          and r.id = l.record_id and r.type_id = l.type_id
+          and not exists (select 1 from tenant.record_versions v
+                           where v.tenant_id = $1::uuid and v.type_id = l.type_id
+                             and v.record_id = l.record_id and v.version > l.record_version)`,
+      [tx.tenantId],
+    );
+  }
 }
 
 export const intakeStop: RestoreReplayHook = { name: INTAKE_STOP, run: stopIntake };

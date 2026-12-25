@@ -52,7 +52,8 @@ export async function importMarkOf(db: TenantDb, w: Written): Promise<ImportMark
            select run_id from tenant.intake_writes
             where tenant_id = $1::uuid and command_id = $2::uuid
               and type_id = $3::uuid and record_id = $4::uuid
-              and state not in ('open', 'refused') and (version is null or version = $5::int)
+              and state not in ('open', 'refused')
+              and (written_version is null or written_version = $5::int)
            union all
            select run_id from tenant.intake_writes
             where tenant_id = $1::uuid and undo_command_id = $2::uuid

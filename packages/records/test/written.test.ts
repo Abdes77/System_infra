@@ -1,12 +1,21 @@
 // `writtenBy` (docs/design/part-40-core.md C3; autobuild/SPEC.md Q40.116; step TIMPS1S09b): what a
 // list of writes became, by command id, from the history of the records alone. Every case runs in a
 // workspace of each record layout and on both kinds of storage; the records are written by the store.
+// And `untouchedSince` (TIMPS1S11b): whether a record is still as a write left it, after a restore
+// raised its version too.
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createRecordStore, type RecordStore, WRITTEN_BY_MAX, writtenBy } from '../src/index.ts';
+import {
+  createRecordStore,
+  type RecordStore,
+  recordTables,
+  untouchedSince,
+  WRITTEN_BY_MAX,
+  writtenBy,
+} from '../src/index.ts';
 import { systemPolicy } from '../src/system.ts';
 import { byId, ruleSchema, STORAGES, typeIn } from './links/delete-rules-fixture.ts';
 
@@ -177,4 +186,93 @@ describe('writtenBy: what it is asked', () => {
     expect(lines).toMatch(/Index Cond: [^"]*record_id = w\.record_id/);
     expect(lines).not.toContain('Seq Scan');
   });
+});
+
+describe.each(CASES)('untouchedSince: $layout layout, $storage storage', ({ layout, storage }) => {
+  const type = typeIn(schema, storage);
+  const otherType = typeIn(schema, storage === 'json' ? 'table' : 'json');
+  const text = (value: string) => byId(type, { text: value });
+  const asked = (
+    writes: { recordId: string; version: number; typeId?: string }[],
+    db = spaces[layout].db,
+  ) =>
+    db.read((tx) =>
+      untouchedSince(
+        tx,
+        writes.map((w) => ({ typeId: type.id, ...w })),
+      ),
+    );
+  /** As a restore: a new version, and no row in the history. */
+  const raise = async (id: string, version: number) => {
+    const table = storage === 'table' ? 'rt_sample' : layout === 'split' ? 'records_v2' : 'records';
+    const raised = await asMigrator(
+      spaces[layout].tenantId,
+      `update tenant.${table} set version = $3 where tenant_id = $1::uuid and id = $2::uuid returning 1`,
+      [id, version],
+    );
+    expect(raised).toHaveLength(1);
+  };
+
+  it('the version the record has, raised or not, and null once somebody wrote it later', async () => {
+    const { store } = spaces[layout];
+    const { id } = await store.create(type.id, { values: text('one') });
+    await store.update(type.id, id, { expectedVersion: 1, values: text('two') });
+    const { id: still } = await store.create(type.id, { values: text('still') });
+    const both = [
+      { recordId: id, version: 1 },
+      { recordId: id, version: 2 },
+      { recordId: still, version: 1 },
+    ];
+    expect(await asked(both)).toEqual([null, 2, 1]);
+    await raise(id, 7);
+    await raise(still, 7);
+    expect(await asked(both)).toEqual([null, 7, 7]);
+    // A second restore, asked with the number the first one gave.
+    await raise(id, 9);
+    expect(await asked([{ recordId: id, version: 7 }])).toEqual([9]);
+    await store.update(type.id, id, { expectedVersion: 9, values: text('after') });
+    expect(await asked([...both, { recordId: id, version: 9 }])).toEqual([null, null, 7, null]);
+  });
+
+  it('null for a record that was deleted, is not there, has another type or another workspace', async () => {
+    const { store } = spaces[layout];
+    const { id } = await store.create(type.id, { values: text('mine') });
+    const { id: gone } = await store.create(type.id, { values: text('gone') });
+    await store.remove(type.id, gone, { expectedVersion: 1 });
+    const mine = { recordId: id, version: 1 };
+    expect(
+      await asked([
+        { recordId: gone, version: 1 },
+        { recordId: newId(), version: 1 },
+        { ...mine, typeId: otherType.id },
+        mine,
+      ]),
+    ).toEqual([null, null, null, 1]);
+    const elsewhere = spaces[layout === 'legacy' ? 'split' : 'legacy'].db;
+    expect(await asked([mine], elsewhere)).toEqual([null]);
+    expect(await asked([])).toEqual([]);
+  });
+});
+
+it('recordTables: the record table of the layout and every typed table there is', async () => {
+  const typed = await asMigrator<{ name: string }>(
+    spaces.split.tenantId,
+    // A type's own generated table (design part-33) is none a record is read from yet.
+    `select c.relname::text as name
+       from pg_catalog.pg_class c
+      where c.relnamespace = 'tenant'::regnamespace and c.relkind in ('r', 'p')
+        and not c.relispartition and c.relname !~ '^rt_m_' and c.relname not like 'records%'
+        and $1::uuid is not null
+        and (select count(*) from pg_catalog.pg_attribute a
+              where a.attrelid = c.oid and a.attname in ('id', 'type_id', 'version', 'deleted_at')) = 4
+      order by 1`,
+  );
+  const names = typed.map(({ name }) => `tenant."${name}"`);
+  expect(names).not.toEqual([]);
+  for (const [layout, table] of [
+    ['legacy', 'tenant.records'],
+    ['split', 'tenant.records_v2'],
+  ] as const) {
+    expect(await spaces[layout].db.read(async () => recordTables())).toEqual([table, ...names]);
+  }
 });

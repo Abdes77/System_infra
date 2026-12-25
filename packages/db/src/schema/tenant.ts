@@ -2760,7 +2760,8 @@ export const intakeWrites = tenantSchema.table(
     sourceKey: text('source_key').notNull(),
     state: text('state').notNull().default('handed'),
     action: text('action'),
-    version: integer('version'),
+    /** The version of the record this write made, null while there is none; no counter of a save. */
+    writtenVersion: integer('written_version'),
     undoCommandId: uuid('undo_command_id'),
     keptReason: text('kept_reason'),
   },

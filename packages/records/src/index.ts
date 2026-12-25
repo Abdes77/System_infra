@@ -171,4 +171,4 @@ export {
   uniqueHash,
   wantsKeys,
 } from './store/unique.ts';
-export { WRITTEN_BY_MAX, writtenBy } from './store/written.ts';
+export { recordTables, untouchedSince, WRITTEN_BY_MAX, writtenBy } from './store/written.ts';

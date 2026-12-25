@@ -246,7 +246,7 @@ const TABLES: Record<string, Expected> = {
       'source_key text',
       "state text = 'handed'::text",
       'action text null',
-      'version integer null',
+      'written_version integer null',
       'undo_command_id uuid null',
       'kept_reason text null',
     ],

@@ -95,7 +95,7 @@ async function hand(s: IntakeWorld, row: Handed, tenant = s.w.a.ids): Promise<st
         source_key: `i:${seq}`,
         state: row.state ?? 'handed',
         action: row.action ?? null,
-        version: row.version ?? null,
+        written_version: row.version ?? null,
       },
     },
   ]);
@@ -106,7 +106,7 @@ async function hand(s: IntakeWorld, row: Handed, tenant = s.w.a.ids): Promise<st
 const settle = (s: IntakeWorld, commandId: string, action: string, version: number) =>
   sqlOf(
     s.w.a.ids.tenantId,
-    `update tenant.intake_writes set state = 'written', action = $2, version = $3
+    `update tenant.intake_writes set state = 'written', action = $2, written_version = $3
       where command_id = $1::uuid`,
     [commandId, action, version],
   );

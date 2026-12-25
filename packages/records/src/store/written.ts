@@ -2,8 +2,12 @@
 // asked of the history of the records, `tenant.record_versions`, which is never swept and goes back
 // together with the records in a restore. Never of `tenant.command_log`: it forgets an id after 14
 // days, and a restore keeps it while it rewinds the records, so it would name writes that are gone.
-import type { TenantDb } from '@erp/db';
-import { UUID } from './get.ts';
+//
+// And whether a record is still as a write left it. A tenant restore gives every record a new, higher
+// version and no history row for it (docs/DECISIONS.md KR3-2, KR3-17), so a version that is greater
+// than the write's proves no change; a later row of the history does, for every write leaves one.
+import { type SqlRunner, TENANT_TABLES, type TenantDb } from '@erp/db';
+import { jsonRecordTable, UUID } from './get.ts';
 
 /** The most writes one call of `writtenBy` answers for. */
 export const WRITTEN_BY_MAX = 1000;
@@ -41,4 +45,52 @@ export async function writtenBy(
     ),
   );
   return new Map(found.map(({ id, ...write }) => [id, write]));
+}
+
+/** The tables of the typed record types; a generated one (design part-33) is not among them. */
+const TYPED_TABLES = Object.keys(TENANT_TABLES).filter((name) => /^rt_[a-z0-9_]+$/.test(name));
+
+/**
+ * The tables the records of the running tenant transaction stand in, whatever their type: that of
+ * its layout for the `json` types, and that of each typed one. Throws outside a tenant transaction.
+ */
+export const recordTables = (): string[] => [
+  jsonRecordTable(),
+  ...TYPED_TABLES.map((name) => `tenant."${name}"`),
+];
+
+/**
+ * For each of `writes`, in their order: the version the record has now when nobody wrote it after
+ * version `version`, else null, as for a record that was deleted or is not there. It is `version`
+ * itself unless a restore raised the record since. One statement by the primary keys, so record and
+ * history are of one moment; no value of a record. For jobs, as `writtenBy`.
+ */
+export async function untouchedSince(
+  tx: SqlRunner & { readonly tenantId: string },
+  writes: readonly { typeId: string; recordId: string; version: number }[],
+): Promise<(number | null)[]> {
+  if (writes.length === 0) return [];
+  const present = recordTables()
+    .map(
+      (table) => `select r.version from ${table} r
+                   where r.tenant_id = $1::uuid and r.id = w.record_id and r.type_id = w.type_id`,
+    )
+    .join(' union all ');
+  const rows = await tx.query<{ n: number; version: number }>(
+    `select w.n::int as n, r.version
+       from unnest($2::uuid[], $3::uuid[], $4::int[]) with ordinality
+              as w(type_id, record_id, version, n)
+       cross join lateral (${present}) r
+      where not exists (select 1 from tenant.record_versions v
+                         where v.tenant_id = $1::uuid and v.type_id = w.type_id
+                           and v.record_id = w.record_id and v.version > w.version)`,
+    [
+      tx.tenantId,
+      writes.map((w) => w.typeId),
+      writes.map((w) => w.recordId),
+      writes.map((w) => w.version),
+    ],
+  );
+  const found = new Map(rows.map((row) => [row.n, row.version]));
+  return writes.map((_, i) => found.get(i + 1) ?? null);
 }
