@@ -19,6 +19,7 @@ import {
   type AccessPolicy,
   changedFormulas,
   effectivePolicy,
+  type FieldDef,
   type FormulaPlace,
   formulaReadsHidden,
   type SchemaView,
@@ -44,7 +45,7 @@ export interface FormulaPublishInput {
 }
 
 /** Why a field is refused with `exceeds_own_rights`: the `message` of the issue. */
-export type FieldRefusal = 'field_shown';
+export type FieldRefusal = 'field_shown' | 'field_hidden';
 
 const refusal = (fieldId: string, message: FieldRefusal): ValidationIssue => ({
   path: `objects.${fieldId}`,
@@ -107,6 +108,65 @@ export function fieldsShown({ prev, next, rights, earlier }: FieldsShownInput): 
       if (was === undefined || !hidden(was, id)) continue;
       if (after.every((stillHidden) => stillHidden(type.id, id))) continue;
       issues.push(refusal(id, 'field_shown'));
+    }
+  }
+  return issues.sort(byPath);
+}
+
+/** What fills a field, keeps it unique or shows it: the members `fieldsFilled` judges. */
+const FILLING = ['unique', 'defaultValue', 'computed', 'autoNumber', 'showWhen'] as const;
+/** The same of a field, compared as written; `unique: false` is no `unique`. */
+const filling = (field: FieldDef | undefined): string =>
+  JSON.stringify(
+    FILLING.map((member) => {
+      const value = field?.[member];
+      if (value === undefined || value === false) return null;
+      return typeof value === 'object' ? Object.entries(value).sort() : value;
+    }),
+  );
+
+export interface FieldsFilledInput {
+  prev: SchemaView;
+  next: SchemaView;
+  /** The published rights of the publisher. */
+  policy: AccessPolicy;
+  /** The schemas of the template layers alone, below each side; asked only when a field changed. */
+  below: () => { prev: SchemaView; next: SchemaView };
+}
+
+/**
+ * `exceeds_own_rights` (`field_hidden`) at each field that is hidden from the publisher in the
+ * published version and of which the write changes `unique`, `defaultValue`, `computed`,
+ * `autoNumber` or `showWhen`, though the formula names nothing hidden: a unique field with a
+ * default answers a create with whether some record holds a value the person may not read. A field
+ * of a record type they may neither read nor create nor update records of answers them nothing, so
+ * who only edits the data model still may. A change that is the template's alone, on both sides,
+ * is staff's.
+ */
+export function fieldsFilled({ prev, next, policy, below }: FieldsFilledInput): ValidationIssue[] {
+  const hidden = hiddenIn(policy, prev);
+  const fieldsOf = (schema: SchemaView) =>
+    new Map(schema.types.flatMap((t) => t.fields.map((f) => [f.id, f] as const)));
+  const now = fieldsOf(next);
+  let templates: { was: Map<string, FieldDef>; now: Map<string, FieldDef> } | undefined;
+  const isTemplates = (field: FieldDef, after: FieldDef): boolean => {
+    if (templates === undefined) {
+      const layers = below();
+      templates = { was: fieldsOf(layers.prev), now: fieldsOf(layers.next) };
+    }
+    const [was, is] = [templates.was.get(field.id), templates.now.get(field.id)];
+    if (was === undefined || is === undefined) return false;
+    return filling(was) === filling(field) && filling(is) === filling(after);
+  };
+  const issues: ValidationIssue[] = [];
+  for (const type of prev.types) {
+    const entry = Object.hasOwn(policy.types, type.id) ? policy.types[type.id] : policy.all;
+    if (!entry?.read.allow && !entry?.create.allow && !entry?.update.allow) continue;
+    for (const field of type.fields) {
+      const after = now.get(field.id);
+      if (after === undefined || filling(after) === filling(field)) continue;
+      if (!hidden(type.id, field.id) || isTemplates(field, after)) continue;
+      issues.push(refusal(field.id, 'field_hidden'));
     }
   }
   return issues.sort(byPath);

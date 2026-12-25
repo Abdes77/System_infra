@@ -76,7 +76,7 @@ export type IssueText = (issue: RefusalIssue) => string | undefined;
 
 /** The codes, and the messages of `exceeds_own_rights`, that `builder.publishIssue` has a text for. */
 const PUBLISH_ISSUES = ['invalid_formula', 'exceeds_own_rights'];
-const FIELD_REFUSALS = ['field_shown'];
+const FIELD_REFUSALS = ['field_shown', 'field_hidden'];
 
 /**
  * The `IssueText` of a publish or a rollback; `t` translates in the namespace `builder`, and

@@ -6,7 +6,11 @@ import { type ConfigStack, effectiveConfig, rolesOf, toSchemaView } from '@erp/c
 import { buildAccessPolicy } from '@erp/permissions';
 import type { SchemaView } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
-import { fieldsShown, formulaPublishIssues } from '../../src/procedures/formula-publish.ts';
+import {
+  fieldsFilled,
+  fieldsShown,
+  formulaPublishIssues,
+} from '../../src/procedures/formula-publish.ts';
 import { publishedHolder } from '../../src/workflows/publish-check.ts';
 
 const id = (n: number): string => `0190f810-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -233,5 +237,50 @@ describe('formulaPublishIssues', () => {
     const [had, none] = [withTag(['pii']), stack([...rest, byTag, ticket()])];
     expect(shown(none, had, [[F.other, had]])).toEqual([]);
     expect(shown(none, withTag([]), [[F.other, had]])).toHaveLength(1);
+  });
+
+  it('fieldsFilled: what fills a field hidden from the publisher stays as it is', () => {
+    const filled = (before: ConfigStack, after: ConfigStack) =>
+      fieldsFilled({
+        prev: schemaOf(before),
+        next: schemaOf(after),
+        policy: rightsOf(before)(schemaOf(before)),
+        below: () => ({
+          prev: schemaOf(stack([], before.layers[0]?.doc.objects as Obj[] | undefined)),
+          next: schemaOf(stack([], after.layers[0]?.doc.objects as Obj[] | undefined)),
+        }),
+      }).map((i) => `${i.path} ${i.message}`);
+    const rest = BASE.filter((o) => o.id !== F.secret && o.id !== VAULT_CODE);
+    const at = (secret: Obj = {}, subject: Obj = {}, code: Obj = {}) =>
+      stack([
+        ...rest.filter((o) => o.id !== F.subject),
+        ticket(),
+        field(F.secret, 'x_secret', secret),
+        field(F.subject, 'x_subject', subject),
+        field(VAULT_CODE, 'x_code', code, VAULT),
+      ]);
+    const said = [`objects.${F.secret} field_hidden`];
+    const day = { defaultValue: { formula: 'x_subject' } };
+    expect(filled(at(), at({ unique: true }))).toEqual(said);
+    expect(filled(at({ unique: true }), at())).toEqual(said);
+    expect(filled(at(day), at({ defaultValue: { formula: '"a"' } }))).toEqual(said);
+    expect(filled(at({ showWhen: day.defaultValue }), at())).toEqual(said);
+    // Not changed, or not hidden, or on a type they can neither read nor write records of.
+    expect(filled(at({ ...day, unique: false }), at({ ...day, order: 7 }))).toEqual([]);
+    expect(filled(at(), at({}, { unique: true }))).toEqual([]);
+    expect(filled(at(), at({}, {}, { unique: true }))).toEqual([]);
+    // A calculated field over the secret is hidden with it.
+    const over = (formula: string) => stack([...BASE, ticket(), calc(formula)]);
+    expect(filled(over('x_secret'), over('x_secret & "?"'))).toEqual([
+      `objects.${F.calc} field_hidden`,
+    ]);
+
+    // The template's own change is staff's; the workspace's change over it is not.
+    const layered = (body: Obj, own: Obj[] = []) =>
+      stack([role, ...own], [type(TICKET, 'ticket'), field(F.secret, 'secret', body)]);
+    const own = { ...field(F.secret, 'secret', { unique: true }), base: { layer: id(1), rev: 1 } };
+    expect(filled(layered({}), layered({ unique: true }))).toEqual([]);
+    expect(filled(layered({}), layered({}, [own]))).toEqual(said);
+    expect(filled(layered({}, [own]), layered({}))).toEqual(said);
   });
 });

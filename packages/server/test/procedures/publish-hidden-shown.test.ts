@@ -1,4 +1,4 @@
-// Review findings F2c and the suspicion S5 (configuration.md §7.14): who does not see a field
+// Review findings F2c, F2d and the suspicion S5 (configuration.md §7.14): who does not see a field
 // neither makes it visible to themselves nor changes what fills it. The stored values of a
 // calculated field, and the numbers given by a date, outlive the formula that hid them; a unique
 // field with a default answers a create with whether a hidden value exists. The publisher here edits
@@ -95,6 +95,7 @@ describe('a write that would show the publisher what is hidden from them', () =>
     );
   };
   const shown = (fieldId: string) => `objects.${fieldId} exceeds_own_rights field_shown`;
+  const unseen = (fieldId: string) => `objects.${fieldId} exceeds_own_rights field_hidden`;
   const add = (fieldId: string, key: string, body: object) => ({
     op: 'add',
     object: field(fieldId, key, body),
@@ -160,5 +161,31 @@ describe('a write that would show the publisher what is hidden from them', () =>
     await apply(admin, [update(TOTAL, 'x_total', plain)]);
     expect(refusals(await publish(editor))).toContain(shown(TOTAL));
     ok(await publish(admin));
+  });
+
+  it.each([
+    ['unique', { unique: true }],
+    ['a default over what they see', { defaultValue: { formula: 'name' } }],
+    ['both', { unique: true, defaultValue: { formula: 'name' } }],
+    ['a show-when condition', { showWhen: { formula: 'ISBLANK(name)' } }],
+    ['a formula', { computed: { formula: 'name' } }],
+    ['a number pattern', { autoNumber: { pattern: 'C-{seq:4}' } }],
+  ])('F2d: refuses %s on a field hidden from the publisher', async (_, more) => {
+    const op = update(CODE, 'x_code', { type: 'text', ...more });
+    expect(refusals(await publishAs(editor, [op]))).toEqual([unseen(CODE)]);
+  });
+
+  it('F2d: a new name of it is no such change; who sees it may change all', async () => {
+    const renamed = { type: 'text', name: en('Another name') };
+    ok(await publishAs(editor, [update(CODE, 'x_code', renamed)]));
+    const before = (await draftOf()).baseVersion;
+    const both = { ...renamed, unique: true, defaultValue: { formula: 'name' } };
+    ok(await publishAs(admin, [update(CODE, 'x_code', both)]));
+    // The editor's own work goes on beside it, and a rollback is judged like a publish.
+    ok(await publishAs(editor, [add(id(13), 'x_more', { type: 'text' })]));
+    expect(refusals(await call(editor, 'builder.rollback', { toVersion: before }))).toEqual([
+      unseen(CODE),
+    ]);
+    ok(await call(admin, 'builder.rollback', { toVersion: before }));
   });
 });

@@ -5,6 +5,8 @@
 // `last_admin`). The draft and its edits stand in `builder.ts`.
 import {
   addedTypeIds,
+  CONFIG_SCHEMA_VERSION,
+  type ConfigStack,
   type EffectiveConfig,
   effectiveConfig,
   isMemberRole,
@@ -27,7 +29,7 @@ import {
 } from '../workflows/publish-check.ts';
 import { impl } from './base.ts';
 import { mapped } from './builder.ts';
-import { fieldsAdded, fieldsShown, formulaPublishIssues } from './formula-publish.ts';
+import { fieldsAdded, fieldsFilled, fieldsShown, formulaPublishIssues } from './formula-publish.ts';
 
 /** The rights of nobody: what a write with neither a user nor staff behind it is judged with. */
 const NOBODY = { policy: { types: {} }, grants: grantsOf([]) };
@@ -70,7 +72,8 @@ function managersOf(effective: EffectiveConfig): string[] {
  * Formulas of record types (`formulaPublishIssues`), for the same people: a default, a show-when
  * condition or a rule the write changes may not read what is hidden from that member.
  * Fields (`fieldsShown`), for the same people: no field that was hidden from that member may be
- * one they see once the write is live, whatever of the write opens it.
+ * one they see once the write is live, whatever of the write opens it; and the write may not
+ * change what fills such a field or whether it is unique (`fieldsFilled`).
  * Then, given `memberIds` (reads the tenant's current members, called only when a role loses
  * `manageMembers`, before the lock; the staff API gives none), `last_admin`: under the per-tenant
  * lock of role assignments, when a member held a live role granting `manageMembers` before and
@@ -152,7 +155,20 @@ export function publishCheck(
       const earlier = new Map(
         [...(await lastLive([...back]))].map(([id, s]) => [id, toSchemaView(effectiveConfig(s))]),
       );
-      exceeding.push(...fieldsShown({ prev, next, rights, earlier }));
+      const opened = fieldsShown({ prev, next, rights, earlier });
+      const said = new Set(opened.map((i) => i.path));
+      // Nor may they change what fills a field they do not see, or whether it is unique.
+      const alone = ({ layers }: ConfigStack) =>
+        toSchemaView(
+          effectiveConfig({ layers, doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] } }),
+        );
+      const filled = fieldsFilled({
+        prev,
+        next,
+        policy: rights.was(prev),
+        below: () => ({ prev: alone(before), next: alone(after) }),
+      });
+      exceeding.push(...opened, ...filled.filter((i) => !said.has(i.path)));
       issues.push(...exceeding);
     }
     if (memberIds !== undefined) {

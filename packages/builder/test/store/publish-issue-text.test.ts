@@ -33,12 +33,13 @@ describe('the text of a refused publish', () => {
   });
 
   it('names the field a refusal is about, by its name in the draft or else by its id', () => {
-    const at = (path: string) =>
+    const at = (path: string, message = 'field_shown') =>
       describeError(
-        { data: { issues: [{ path, code: 'exceeds_own_rights', message: 'field_shown' }] } },
+        { data: { issues: [{ path, code: 'exceeds_own_rights', message }] } },
         (issue) => publishIssueText(t, issue, (id) => (id === '7' ? 'Total' : undefined)),
       );
     expect(at('objects.7')).toContain('in the field “Total”, which is hidden from you');
+    expect(at('objects.7', 'field_hidden')).toContain('The field “Total” is hidden from you');
     expect(at('objects.8')).toContain('in the field “8”');
   });
 });
