@@ -1,4 +1,4 @@
-# TIMPS1 · Hand-over (25 December 2026, 01:55 UTC)
+# TIMPS1 · Hand-over (25 December 2026, 02:20 UTC)
 
 Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push to no other. Rules: `autobuild/CHAIN.md` "A track session, step by step",
 `autobuild/CHAIN_D.md`, differences 2 and 4 to 9 of `autobuild/CHAIN_C.md`. What to build: `autobuild/SPEC.md`, `docs/design/part-40-core.md`,
@@ -6,15 +6,15 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 
 ## Where it stands
 
-- 18 of 21 steps built, reviewed, closed and pushed: S01 to S05, S06a to S06e, S07, S08a, S08, S08b, S09a, S09b, S10a, S10b.
-- Merged on 24 December: main up to b069e2035 (PR 184, 197, 210, 213 in it). Typecheck, lint, check and 4,234 tests of the intake, the contract and the config pass; its whole verify is that of S10c's builder.
-- S10c is built and in review. The run is not paused. Whole verify exit 0 in 3,480 s (97,577 tests), which covers the merge of b069e2035.
-- The account is cut off about 06:30 UTC on 25 December until 29 December 21:00 UTC. Before S12: put the condition of 23:50 UTC in `CLOSING_NOTES.md` into S12's brief.
+- 19 of 21 steps built, reviewed, closed and pushed: S01 to S05, S06a to S06e, S07, S08a, S08, S08b, S09a, S09b, S10a, S10b, S10c.
+- Merged on 24 December: main up to b069e2035 (PR 184, 197, 210, 213 in it). Typecheck, lint, check and 4,234 tests of the intake, the contract and the config pass.
+- Whole verify exit 0 in 3,480 s (97,577 tests) on S10c, which covers that merge. **S11 is issued** (an agent that saw nothing builds it; attack trials, FABLE_OWED rows, K1, K2). The run is not paused.
+- The account is cut off about 06:30 UTC on 25 December until 29 December 21:00 UTC.
 - `node autobuild/ab.mjs status` tells the open step; a check that this file is old: `git log -3 --oneline`.
 
 ## What comes next, in this order
 
-1. S10c (whole path, no leaked value, the two limits of a file as variables), S11 (independent review by an agent that saw nothing), S12 (acceptance, documents).
+1. S11 (independent review by an agent that saw nothing), S12 (acceptance, documents).
 2. Closing: `ab.mjs finish`; `git mv` only this track's run files to `autobuild/archive/TIMPS1/` (CORRECTIONS.md too, reports under `reports/`; leave other tracks' files); merge main;
    whole `pnpm verify`, `pnpm test:e2e`; deleted-files reading empty; the "ready" message with `Deploy:` and the screens owed.
 

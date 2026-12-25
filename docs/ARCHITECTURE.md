@@ -2928,10 +2928,11 @@ and table names, never a name of a JSON key or a zip entry.
 
 The most one file may hold, all its tables together, is `FILE_MAX` in `collect.ts` (TIMPS1S10c):
 1,500,000 cells and 250,000 rows, also where a project may hold more. The two are above the 500,000
-cells and 100,000 rows that section 6k names for a server, so the worker can lower them without a
-change of code: `INTAKE_FILE_MAX_CELLS` and `INTAKE_FILE_MAX_ROWS`, read at every file. No value, one
-that is no positive whole number and one above the default give the default. What holds is the least of
-the variable, the project's limit and the reader's own.
+cells and 100,000 rows that section 6k names for a server, so they can be lowered without a
+change of code: `INTAKE_FILE_MAX_CELLS` and `INTAKE_FILE_MAX_ROWS`, read at every file by the process
+that runs the job: the worker, and the client API too, whose cron drains `bulk` while no worker is
+alive. Set them in both. No value, one that is no positive whole number and one above the default give
+the default. What holds is the least of the variable, the project's limit and the reader's own.
 
 What leaves the intake about a failure (TIMPS1S10c, Q40.113): a job's error goes through
 `withholdJobMessage` and `reportableError` as every job's, and an error of a call that is none of the
