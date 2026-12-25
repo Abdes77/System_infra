@@ -1,6 +1,6 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 21:20 UTC. Eighteenth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
+Written 25 December 2026, 21:23 UTC. Nineteenth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
 is empty after the last plant). `autobuild/handoff/TUP5/S09-wip.patch` holds:
 (a) the repair of findings 3 and 4 (the check, two fixtures, its test), green: `pnpm exec vitest run
 tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/personal-tables.mjs` (7334 files);
@@ -216,6 +216,9 @@ differ, the patch is right: `git checkout HEAD -- apps packages tools docs && gi
    sweep (no brief of TUP2 is on this branch; docs/design is not a step's to edit): for the chain session; (b) nobody listens to
    `personal.swept` (sweep.test.ts asserts `subscribersOf` empty; webhooks/events.ts and feed/ do not name it); (c) T12I's hook:
    for the chain session. docs/THREAT_MODEL.md has its section since 21:20 (rows PL-1 to PL-5 and "What remains").
+
+14. **On the tree as this patch has it (21:21 to 21:23):** `node tools/verify.mjs --only typecheck` ok in 34 s, `--only lint` ok in
+   17 s, `--only check` ok in 95 s. Still to run: the "Done when" commands once more, then the full verify alone, then the report.
 
 ## Drafts of report lines (found by `grep -rlE` over apps, packages, tools without tests; 21:07)
 
