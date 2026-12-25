@@ -379,6 +379,11 @@ function platformProblems({ file, code }: Source): string[] {
   ];
   for (const [, from] of taken)
     if (from !== '@erp/ads') out.push(`${file}: AdsPlatform from ${from}`);
+  // All of a wire file under one name, or handed on: the type is in it without being named.
+  if (
+    /\b(?:import|export)\s+(?:type\s+)?\*[^;'"]*\bfrom\s*['"][^'"]*\bwire(?:-types)?\.ts/.test(code)
+  )
+    out.push(`${file}: all of a wire file`);
   return out;
 }
 
@@ -418,6 +423,9 @@ describe('one AdsPlatform', () => {
     ['the door', `import type { AdsPlatform as P } from '../transport/wire-types.ts';`],
     ['a re-export', `export type { AdsPlatform } from './wire.ts';`],
     ['an import in a type', `let p: import('./wire.ts').AdsPlatform;`],
+    ['a namespace', `import type * as wire from '../wire.ts';\nlet p: wire.AdsPlatform;`],
+    ['all handed on', `export type * from './wire.ts';`],
+    ['all handed on by the door', `export * from '../transport/wire-types.ts';`],
   ])('finds a planted seventh: %s', (_, code) => {
     expect(platformProblems({ file: `${ADVERTISING}core/planted.ts`, code })).toHaveLength(1);
   });

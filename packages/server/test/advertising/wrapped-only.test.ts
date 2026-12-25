@@ -3,7 +3,13 @@
 // registers one or says that it is wrapped. The binding itself refuses a bare one (`binding.test.ts`);
 // here nobody else in the server so much as names the two functions.
 import { describe, expect, it } from 'vitest';
-import { ADVERTISING, filesNaming, type Source, serverSources } from './binding-setup.ts';
+import {
+  ADVERTISING,
+  filesNaming,
+  type Source,
+  serverSources,
+  withoutComments,
+} from './binding-setup.ts';
 
 const problems = (sources: readonly Source[]): string[] =>
   filesNaming(
@@ -37,5 +43,25 @@ describe('who registers a binding', () => {
       expect(problems([{ file, code }])).toEqual([file]);
     }
     expect(problems([{ file: `${ADVERTISING}platforms/index.ts`, code }])).toEqual([]);
+  });
+
+  it('sees a call behind a comment, and no comment as a call', () => {
+    const planted = (text: string): string[] =>
+      problems([{ file: `${ADVERTISING}core/planted.ts`, code: withoutComments(text) }]);
+    for (const text of [
+      '/* once */ registerAdsBinding(google);',
+      '/** once */\nregisterAdsBinding(google);',
+      '/*\n * once\n */ registerAdsBinding(google);',
+      'registerAdsBinding(google); // once',
+    ]) {
+      expect(planted(text)).toHaveLength(1);
+    }
+    for (const text of [
+      '// registerAdsBinding(google);',
+      '/** `registerAdsBinding` is called by platforms/. */\nconst a = 1;',
+      '/**\n * See\n * registerAdsBinding.\n */\nconst a = 1;',
+    ]) {
+      expect(planted(text)).toEqual([]);
+    }
   });
 });

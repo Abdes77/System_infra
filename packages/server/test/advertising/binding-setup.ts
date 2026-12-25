@@ -28,11 +28,12 @@ export const ADVERTISING = 'packages/server/src/advertising/';
 export interface Source {
   /** Its path below the repository. */
   file: string;
-  /** Its text without the lines that are only comment. */
+  /** Its text without the comments that begin a line. What stands behind such a comment is code and stays. */
   code: string;
 }
 
-const withoutComments = (text: string): string => text.replace(/^\s*(?:\/\/|\/?\*).*$/gm, '');
+export const withoutComments = (text: string): string =>
+  text.replace(/^\s*(?:\/\/.*|\*\/|\/?\*(?:(?!\*\/).)*(?:\*\/)?)/gm, '');
 
 /** Every source file of the server. */
 export function serverSources(): Source[] {

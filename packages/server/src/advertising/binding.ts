@@ -313,7 +313,9 @@ export interface FactPlace {
   excluded: boolean;
 }
 export interface GroupPlaces {
+  /** The platform's id, as in the wire and in `externalId` of the row. null: still to be made. */
   adGroupId: string | null;
+  /** null: it is of no plan of ours. */
   planKey: string | null;
   /** null: nobody can say what was sent, and a binding refuses a managed row then. */
   places: readonly FactPlace[] | null;
