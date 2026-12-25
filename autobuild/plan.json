@@ -1750,6 +1750,94 @@
       "skip_verify": true
     },
     {
+      "id": "TUI18S18A",
+      "title": "Room in the chat script",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The script stands 2 bytes under its limit and the hardening still repairs in it; opus at high, because a second minifier and shorter code must not change the public script's behaviour.",
+      "depends_on": [
+        "TUI18S18"
+      ],
+      "covers": [
+        "QU18.9",
+        "QU18.16"
+      ],
+      "checks": [
+        "grep -q 'GZIP_BUDGET_BYTES = 15 \\* 1024;' tools/build/widget.mjs || { echo 'the size limit in tools/build/widget.mjs was changed'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S18A.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^KW3: [0-9]+ bytes' autobuild/reports/TUI18S18A.md || { echo 'report line \"KW3: <n> bytes\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S18A.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        {
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/inbox-widget-chat packages/inbox-widget-client tools/build/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp; pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -qE '^KW3: [0-9]+ bytes gzipped of 15360$' .tmp/build-widget.txt && { awk '/^KW3: /{n=$2} END{exit !(n>0 && n<=14850)}' .tmp/build-widget.txt || { echo 'KW3 is over 14850 bytes, the budget of this step'; exit 1; }; }",
+          "timeout_s": 180
+        }
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "apps/client/src/views/settings/inbox-setup",
+        "e2e",
+        "packages/i18n",
+        "apps/client/src",
+        "tools/accept",
+        "tools/dev",
+        "packages/server/test",
+        "tools/checks",
+        "apps/client"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TUI18S19",
       "title": "The served script /widget/v1/chat.js",
       "milestone": "M2",
@@ -1759,7 +1847,7 @@
       "why": "New for the public on every workspace host, beside the app's own service worker and headers; opus at high, with an independent review by an agent that did not see the work (Fable by COORDINATION section 13, owed).",
       "depends_on": [
         "TUI18S01",
-        "TUI18S18"
+        "TUI18S18A"
       ],
       "covers": [
         "QU18.10"

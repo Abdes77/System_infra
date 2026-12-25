@@ -1,12 +1,12 @@
 # Hand-over of track TUI18 (channels, AI replies, knowledge base, website chat; part 59, chain C)
 
-Written 25 December 2026, 06:25 UTC, on `claude/final-build-tui18`, for someone who knows nothing of it. The rules are
+Written 25 December 2026, 06:45 UTC, on `claude/final-build-tui18`, for someone who knows nothing of it. The rules are
 `autobuild/CHAIN_C.md` ("Differences"), then `autobuild/CHAIN.md`, "A track session, step by step", both on the branch
 `claude/keen-brahmagupta-qnntx5`. The plan is `autobuild/plan.json`, the briefs are `autobuild/steps/`, the spec is `autobuild/SPEC.md`.
 
 ## Where it stands
 
-- 18 of 26 steps are closed: built, reviewed independently, through the gate, pushed. Build commit, then review commit:
+- 19 of 27 steps are closed: built, reviewed independently, through the gate, pushed. Build commit, then review commit:
 
   S01: baca94e26 e9ebdaa61
   S02: 130c38334 0e51d7c97
@@ -26,19 +26,18 @@ Written 25 December 2026, 06:25 UTC, on `claude/final-build-tui18`, for someone 
   S15: d1afe37fa 38ed6f171
   S16: 7c03573e9 1df3c67c4
   S17: 21801b14e a068dd05c
+  S18: b98459325 and the commit "TUI18S18: review"
 
-- **In work: the review of S18, "The chat: files".** S18 is built and pushed (b98459325, full verify exit 0). While no commit "TUI18S18: review" exists,
-  the review is not done: run it again whole.
+- **Next: S18A, "Room in the chat script"** (added 25 December), then S19.
 - Main 1a4435b2d is merged (dc1d476d0). No migration, procedure, feature key or variable so far.
 - Never run on this branch: `pnpm test:e2e` as a whole, `pnpm test:a11y`, the KPIs.
 
 ## Taking over
 
 1. A fresh clone: `git fetch --unshallow`, `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`.
-2. If `git log` has no commit "TUI18S18: review": `node autobuild/ab.mjs next` prints the review; give it to an agent, then the gate.
+2. `git log` shows the last closed step (build and review); `node autobuild/ab.mjs next` prints what to do. A review that was cut off runs again whole.
 3. From then on the loop: `node autobuild/ab.mjs next`, an agent with exactly the printed fields, `node autobuild/ab.mjs gate --wait 540`.
    Briefs and plan are changed only between steps: `pause "<reason>"` before the gate that closes a review, edit, `replan`, push, `resume`.
-   Right after S18's review: add a step that makes room in the chat script (15,357 of 15,360 bytes are used, and S23 repairs in it).
 4. S19 the served script, S20 the isolation test, S21 the browser tests.
 5. **Before S22**: pause and merge main in one merge commit (see below). S22 to S25, then the close of `CHAIN.md` with chain C's differences: archive to
    `autobuild/archive/TUI18/`, delete `autobuild/specs/TUI18/` and `autobuild/handoff/TUI18/`, merge main once, verify, e2e, KPIs, "ready". No pull request before that.
@@ -60,7 +59,7 @@ Written 25 December 2026, 06:25 UTC, on `claude/final-build-tui18`, for someone 
   faults of `autobuild/specs/TUI18/FORMS_LOOKBACK.md`; the tests seen red once, in `autobuild/specs/TUI18/KNOWN_FLAKY.md`; the AI settings page after a lost
   answer (repaired in S22); the first message of the team after a reload is not always announced (repaired in S23).
 - UI_DEFERRED row TKNW2S10 "Tenant, the playbook of its segment by section" is not in this plan: a step of its own later.
-- The chat script is at 15,357 of 15,360 bytes after S18; the limit is never raised.
+- The chat script is at 15,357 of 15,360 bytes after S18; S18A makes room, the limit is never raised.
 
 ## Before any run
 
