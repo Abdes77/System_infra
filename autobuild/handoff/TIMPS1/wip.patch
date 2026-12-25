@@ -1,0 +1,1974 @@
+diff --git a/.env.example b/.env.example
+index 32a45a32a..8ad0c73c8 100644
+--- a/.env.example
++++ b/.env.example
+@@ -86,6 +86,10 @@ REPORTING_MAX_LAG_SECONDS=
+ REPORTING_STATEMENT_TIMEOUT_MS=
+ # both (the client API and the staff API projects), the portal API project and the workers, not secret: how many tenant database pools one process keeps open; beyond it the least recently used one is ended (positive integer; default 50). pnpm db:databases does not read it.
+ TENANT_POOL_MAX=
++# the worker (`pnpm worker`), not secret: the most cells one imported file may hold, all its tables together (positive integer; default 1500000, a larger value counts as the default). Lower it on a machine with little memory.
++INTAKE_FILE_MAX_CELLS=
++# the worker (`pnpm worker`), not secret: the most rows one imported file may hold, all its tables together (positive integer; default 250000, a larger value counts as the default).
++INTAKE_FILE_MAX_ROWS=
+ # admin and the staff worker: where a tenant restore reads the past from: none (every restore refused), fake (local copies made by pnpm tenant:restore capture; never in production) or neon (a branch of the Neon project).
+ RESTORE_SOURCE=none
+ # admin and the staff worker: the Neon project of the platform and main tenant databases (RESTORE_SOURCE=neon, and exports from a branch); another tenant database reads NEON_PROJECT_ID_<DATABASE ID>; without one its restore is refused and its export reads the live database, so a second database in this same project names the project there too.
+@@ -487,9 +491,6 @@ KI_STEP=
+ # membership or handoff) and the scratch copy of the test database it uses; leave both empty.
+ K1_FAULT=
+ K1_SCRATCH_DATABASE=
+-# none: tests only: `all` mounts every attack case of the intake (packages/server/test/isolation/intake.test.ts),
+-# also those of parts that are not built yet and so fail. TIMPS1S10c takes it out.
+-INTAKE_CASES=
+ # none: tests only: 1 runs every ordered pair of role sets of the preview matrix
+ # (packages/permissions/test/preview-matrix.test.ts); pnpm kpi:k2 sets it, leave it empty here.
+ KF9_FULL=
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index fb5d01934..1ec3f413e 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -2926,6 +2926,20 @@ its first row. A file that fails is `failed` with a code, its tables
+ `stale`, and the others go on; none read ends the run with `no_source_read`. Notices carry codes, counts
+ and table names, never a name of a JSON key or a zip entry.
+ 
++The most one file may hold, all its tables together, is `FILE_MAX` in `collect.ts` (TIMPS1S10c):
++1,500,000 cells and 250,000 rows, also where a project may hold more. The two are above the 500,000
++cells and 100,000 rows that section 6k names for a server, so the worker can lower them without a
++change of code: `INTAKE_FILE_MAX_CELLS` and `INTAKE_FILE_MAX_ROWS`, read at every file. No value, one
++that is no positive whole number and one above the default give the default. What holds is the least of
++the variable, the project's limit and the reader's own.
++
++What leaves the intake about a failure (TIMPS1S10c, Q40.113): a job's error goes through
++`withholdJobMessage` and `reportableError` as every job's, and an error of a call that is none of the
++contract's through `answered` in `packages/server/src/procedures/intake/projects.ts`, which gives on its
++name, code and frames but not its text, cause or parameters: the database's own error quotes what was
++written, a file's name or a cell of the plan. `packages/server/test/intake/no-values.test.ts` holds the
++places where a name or a cell may stand.
++
+ The clean-up of the intake (TIMPS1S10a, `docs/design/part-40-core.md` C20, 5.4 and 5.7): the job
+ `intake.sweep` (`packages/server/src/jobs/intake-sweep.ts`, queue `bulk`, feature `core`, once a day
+ and after `intake.projects.remove`) works in slices of `SLICE_MS` with at most 20,000 rows a commit
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 2da7c64c9..cd78a9b43 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -11331,3 +11331,12 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
+ - Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
+ - Independent review of the joins: `autobuild/reports/chain-c-bundle-1.review.md`, no must, no should. No check notices a lost line of a document, so for those files the line count of the merges is the only proof.
++
++## TIMPS1S10c (24 December 2026)
++
++- TIMPS1S10c: `INTAKE_FILE_MAX_CELLS` and `INTAKE_FILE_MAX_ROWS` lower the most one imported file may hold; `FILE_MAX` in `packages/server/src/intake/collect.ts` is the one place of the defaults (1,500,000 cells, 250,000 rows). The rows are those of all tables of the file together, as the cells are: the reader counts rows of each table alone, so the server adds them up before the first row is written. With the defaults only a project whose `intake.rows` is above 250,000 notices.
++- TIMPS1S10c: `@erp/db` exports `positiveIntegerOr`, the parser every other positive whole number of the environment goes through, instead of a second one in the server. It touches no database (`packages/db/test/write-path/exports.test.ts`).
++- TIMPS1S10c: attack case 15 (`intake-cases/answers.ts`) holds that two projects that differ only in one e-mail address, a colleague's or nobody's, get the same answers of `collect.start`, `runs.get`, `tables.get`, `plan.propose`, `plan.get` and `plan.save` but for the address, and that none holds a colleague's name, id or other address. Nothing resolves a person in this track; TIMPS adds the part with `unknown_person`.
++- TIMPS1S10c: `answered` of `intake.*` lets no error out as it came unless the request path has an answer of its own for it (a contract error, `TENANT_BUSY`, a move or restore, no connection, a wrong database). Before, the error of a failed `files.start` or `plan.save` reached `reportError` with the database's message, detail and parameters, which hold a file's name and cells of the plan. Repaired in the intake alone: every other procedure still reports such an error whole.
++- TIMPS1S10c: "the database holds nothing of the project" is read as: nothing but ids in the audit log and the outbox, which are append-only, and the rows of `file_objects`, out of use, named `intake_source` and without the project's id.
++- TIMPS1S10c: the switch `INTAKE_CASES` is gone; every file of `intake-cases/` is always mounted.
+diff --git a/packages/db/src/index.ts b/packages/db/src/index.ts
+index 8b78436da..2801548bb 100644
+--- a/packages/db/src/index.ts
++++ b/packages/db/src/index.ts
+@@ -38,6 +38,7 @@ export {
+   datedPartsStatus,
+ } from './dated-parts.ts';
+ export { currentDbRole, setDbRole } from './db-role.ts';
++export { positiveIntegerOr } from './env.ts';
+ export {
+   type ApplyGeneratedOptions,
+   type ApplyGeneratedResult,
+diff --git a/packages/db/test/write-path/exports.test.ts b/packages/db/test/write-path/exports.test.ts
+index 583e43dbe..9259a862a 100644
+--- a/packages/db/test/write-path/exports.test.ts
++++ b/packages/db/test/write-path/exports.test.ts
+@@ -120,6 +120,8 @@ const ENTRY_FUNCTIONS = [
+   'pingDb',
+   'planHash',
+   'platformApi',
++  // TIMPS1S10c: a pure parse of a setting's text into a positive whole number; no database.
++  'positiveIntegerOr',
+   'probeIsolation',
+   'processOutbox',
+   // T11FS01 (part 11, 2.10): one fixed owner-function call each on the admin pool of a tenant
+diff --git a/packages/server-admin/test/restore/intake.test.ts b/packages/server-admin/test/restore/intake.test.ts
+index 2e247ebed..fda4ca2d2 100644
+--- a/packages/server-admin/test/restore/intake.test.ts
++++ b/packages/server-admin/test/restore/intake.test.ts
+@@ -3,20 +3,36 @@
+ // is previewed. A restore point inside a running collect and a load that had written one of its
+ // three rows; afterwards both went on. A goes back through `requestRun` and the staff job, C
+ // through `pnpm tenant:restore`, B is never restored. One capture (tag `admin-restore-intake`).
++//
++// D has a real project (TIMPS1S10c), collected from three files before the point and changed after
++// it: what its owner sees and may do after the restore, through the API and the jobs of the intake.
+ import { getTenantDb, type JsonObject, setDbRole } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { grantTenantFeature } from '@erp/db/testing';
+-import { jobEvent } from '@erp/jobs';
++import { enqueueJob, jobEvent } from '@erp/jobs';
+ import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+ import { createRecordStore, type RecordStore } from '@erp/records';
+ import { systemPolicy } from '@erp/records/system';
+ import { sampleSchema } from '@erp/records/testing';
+-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { signInAs, type TestSession } from '@erp/server/testing';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { main } from '../../../../tools/tenant-restore/cli.ts';
+ import { insertSql } from '../../../db/test/contract/support.ts';
+ import { tenantRows } from '../../../db/test/tenant-rows.ts';
++import { registerIntakeJobs } from '../../../server/src/intake/jobs.ts';
+ import { ledgerOf, settleRun } from '../../../server/src/intake/settle.ts';
+-import { runAtWork } from '../../../server/src/intake/store.ts';
++import { runAtWork, SWEEP_JOB } from '../../../server/src/intake/store.ts';
++import { bytesOf, useLocalStore } from '../../../server/test/files/support.ts';
++import {
++  call,
++  inChange,
++  type LogRow,
++  okOf,
++  type Reply,
++  refusalOf,
++  sql,
++  upload,
++} from '../../../server/test/intake/support.ts';
+ import {
+   registerTenantRestoreJob,
+   setRestoreRuntime,
+@@ -251,6 +267,76 @@ async function after(tenant: RestoreTestTenant, i: Ids): Promise<void> {
+   await add(tenant, 'intake_objects', { project_id: i.late, object_key: 'late' });
+ }
+ 
++// ---- the real project of D ----
++
++/** Each table begins with its header; no two are alike, so that a corrected file finds its own. */
++const people = [
++  ['First name', 'Email'],
++  ['Ada', 'ada@example.com'],
++  ['Bo', 'bo@example.com'],
++];
++const firms = [
++  ['Company', 'Email'],
++  ['Acme', 'info@acme.example'],
++  ['Bolt', 'info@bolt.example'],
++];
++const deals = [
++  ['Deal', 'Stage'],
++  ['Roof', 'New'],
++];
++const csv = (rows: string[][]) => bytesOf(rows.map((row) => `${row.join(',')}\n`).join(''));
++
++let d: RestoreTestTenant;
++let owner: TestSession;
++let projectId: string;
++const ask = (path: string, input: object = {}): Promise<Reply> =>
++  call(d, owner, `intake.${path}`, { projectId, ...input });
++const ok = async (path: string, input: object = {}) => okOf(await ask(path, input));
++const send = async (name: string, rows: string[][]): Promise<string> => {
++  const { sourceId, completed } = await upload(d, owner, projectId, name, csv(rows));
++  expect(completed.status).toBe(200);
++  return sourceId;
++};
++const jobsOfD = () => runJobsUntilIdle({ tenantIds: [d.tenantId] });
++async function collected(): Promise<Reply['data']> {
++  const { runId } = await ok('collect.start');
++  await jobsOfD();
++  return ok('runs.get', { runId });
++}
++/** The client's process: its role and its jobs. The staff job is registered again after `fn`. */
++async function asClient<T>(fn: () => Promise<T>): Promise<T> {
++  setDbRole('client');
++  resetJobs();
++  registerIntakeJobs();
++  try {
++    return await fn();
++  } finally {
++    setDbRole('admin');
++    resetJobs();
++    registerTenantRestoreJob();
++  }
++}
++/** The project as its owner sees it: its files with their state, its tables with theirs. */
++async function seen() {
++  const { name, sources, objects } = await ok('projects.get');
++  return {
++    name,
++    files: sources.map((f: LogRow['detail']) => `${f.name} ${f.errorCode ?? f.state}`).sort(),
++    tables: objects.map((o: LogRow['detail']) => `${o.key} ${o.state} ${o.rows}`).sort(),
++  };
++}
++const tableOf = (object: string) => ask('tables.get', { object, rows: 20 });
++/** The staged rows of D by the state of their table. */
++const stagedRows = () =>
++  sql(
++    d,
++    `select o.object_key as key, o.state, count(r.row_no)::int as rows
++       from tenant.intake_objects o
++       left join tenant.intake_rows r on r.tenant_id = o.tenant_id
++        and r.project_id = o.project_id and r.object_no = o.object_no
++      where o.tenant_id = $1::uuid group by 1, 2 order by 1, 2`,
++  );
++
+ const own = { a: ids(), b: ids(), c: ids() };
+ /** What A and C had at the restore point, and B when the restores begin. */
+ const then = {} as Record<'a' | 'b' | 'c', Rows>;
+@@ -258,20 +344,25 @@ const then = {} as Record<'a' | 'b' | 'c', Rows>;
+ // ---- the two ways into a restore ----
+ 
+ /** `requestRun` with the job's event, then the staff job until the run stops. */
+-async function throughJob(request: DryRunRequest | RealRunRequest): Promise<RestoreRun> {
++async function throughJob(
++  request: DryRunRequest | RealRunRequest,
++  tenant = a,
++): Promise<RestoreRun> {
+   const { runId } = await requestRun(request, staff.actor(), {
+     source: kit.source,
+     events: (id) => [jobEvent(TENANT_RESTORE_JOB, { runId: id })],
+   });
+   for (let waited = 0; waited < 45_000; waited += 200) {
+-    await runJobsUntilIdle({ tenantIds: [a.tenantId] });
++    await runJobsUntilIdle({ tenantIds: [tenant.tenantId] });
+     const run = (await loadRestoreRun(runId)) as RestoreRun;
+     if (['done', 'failed', 'needs_command'].includes(run.state)) return run;
+     await new Promise((resolve) => setTimeout(resolve, 200));
+   }
+   throw new Error('the run did not stop');
+ }
+-const dryRunOfA = () => throughJob({ tenantId: a.tenantId, at: at.toISOString(), reason: REASON });
++const dryRunOf = (tenant: RestoreTestTenant) =>
++  throughJob({ tenantId: tenant.tenantId, at: at.toISOString(), reason: REASON }, tenant);
++const dryRunOfA = () => dryRunOf(a);
+ 
+ /** `pnpm tenant:restore` in this process; the run it made. */
+ async function throughCommand(...argv: string[]): Promise<RestoreRun> {
+@@ -288,11 +379,12 @@ async function throughCommand(...argv: string[]): Promise<RestoreRun> {
+ 
+ beforeAll(async () => {
+   await kit.cleanUp();
+-  [staff, a, b, c] = await Promise.all([
++  [staff, a, b, c, d] = await Promise.all([
+     restoreStaffOwner(),
+     seedRestoreTenant('na'),
+     seedRestoreTenant('nb'),
+     seedRestoreTenant('nc'),
++    seedRestoreTenant('nd'),
+   ]);
+   const all = [
+     ['a', a],
+@@ -306,11 +398,29 @@ beforeAll(async () => {
+       then[name] = await rowsOf(tenant);
+     }),
+   );
++  useLocalStore();
++  for (const feature of ['tenant_restore', 'core', 'intake.core'])
++    await grantTenantFeature(d.tenantId, feature);
++  owner = await signInAs(d.ownerEmail, d.host);
++  resetJobs();
++  registerIntakeJobs();
++  ({ projectId } = okOf(await call(d, owner, 'intake.projects.create', { name: 'Old system' })));
++  await send('people.csv', people);
++  await send('firms.csv', firms);
++  const dealsFile = await send('deals.csv', deals);
++  expect((await collected()).state).toBe('done');
++
+   const takenAt = new Date(Date.now() - 180_000);
+   at = new Date(takenAt.getTime() + 30_000);
+   await kit.capture(takenAt);
+   await Promise.all(all.map(([name, tenant]) => after(tenant, own[name])));
+   then.b = await rowsOf(b);
++  // D went on: a corrected file in the place of the old one, a file taken out, another name.
++  await send('firms new.csv', [...firms, ['Cog', 'info@cog.example']]);
++  expect(await collected()).toMatchObject({ state: 'done', replaced: { count: 1 } });
++  await ok('files.remove', { sourceId: dealsFile });
++  await ok('projects.update', { name: 'Renamed' });
++  await jobsOfD();
+   setRestoreRuntime({ source: kit.source });
+   // The admin process's role: the staff job's event is queued from staff code only.
+   setDbRole('admin');
+@@ -323,6 +433,7 @@ afterAll(async () => {
+   setDbRole('client');
+   resetJobs();
+   await closeJobsHarness();
++  vi.unstubAllEnvs();
+   await kit.cleanUp();
+   expect(await kit.leftovers()).toEqual([]);
+ }, HOOK_MS);
+@@ -458,3 +569,91 @@ describe('a restore to a moment inside an import', () => {
+     expect(then.b.intake_objects[`${own.b.collecting} 1`]?.state).toBe('ready');
+   });
+ });
++
++describe('a real import after a restore to a point before its last changes', () => {
++  const FILES = ['deals.csv', 'firms.csv', 'people.csv'];
++
++  it(
++    'its files are to be read again, and none of its tables is given',
++    async () => {
++      await asClient(async () => {
++        expect(await seen()).toEqual({
++          name: 'Renamed',
++          files: ['firms new.csv staged', 'firms.csv staged', 'people.csv staged'],
++          tables: ['deals stale 1', 'firms ready 3', 'people ready 2'],
++        });
++      });
++      const dry = await dryRunOf(d);
++      expect([dry.state, dry.errorCode]).toEqual(['done', null]);
++      const run = await throughJob(
++        { previewRunId: dry.id, confirmSubdomain: d.subdomain, confirmAccessChanges: true },
++        d,
++      );
++      expect([run.state, run.errorCode, run.dryRun]).toEqual(['done', null, false]);
++      await asClient(async () => {
++        // A restore signs everybody out.
++        expect(refusalOf(await ask('projects.get'))).toBe('UNAUTHENTICATED');
++        owner = await signInAs(d.ownerEmail, d.host);
++        const now = await seen();
++        expect(now.name).toBe('Old system');
++        expect(now.files).toEqual(FILES.map((name) => `${name} uploaded`));
++        const rows = await stagedRows();
++        expect(rows).not.toEqual([]);
++        expect(rows.map(({ state }) => state)).toEqual(rows.map(() => 'stale'));
++        for (const table of ['deals', 'firms', 'people'])
++          expect(refusalOf(await tableOf(table)), table).toBe('CONFLICT object_stale');
++        expect(refusalOf(await ask('plan.propose', { expectedVersion: 0 }))).toBe(
++          'CONFLICT nothing_staged',
++        );
++      });
++    },
++    CASE_MS,
++  );
++
++  it(
++    'a collect reads them again: the tables are as at first, a file without bytes is `file_gone`',
++    async () => {
++      await asClient(async () => {
++        expect(await collected()).toMatchObject({ state: 'done', errorCode: null });
++        const held = (await stagedRows()).filter(({ state }) => state === 'stale');
++        expect(
++          held.some(({ rows }) => Number(rows) > 0),
++          'the sweep has work',
++        ).toBe(true);
++        expect(await seen()).toMatchObject({
++          files: ['deals.csv file_gone', 'firms.csv staged', 'people.csv staged'],
++        });
++        for (const [table, rows] of [
++          ['firms', firms],
++          ['people', people],
++        ] as const)
++          expect(okOf(await tableOf(table))).toMatchObject({
++            columns: rows[0],
++            rows: rows.slice(1),
++          });
++        expect(refusalOf(await tableOf('deals'))).toBe('CONFLICT object_stale');
++      });
++    },
++    CASE_MS,
++  );
++
++  it(
++    'the sweep takes what is stale and leaves the tables read again',
++    async () => {
++      await asClient(async () => {
++        await inChange(d, (tx) => enqueueJob(tx, SWEEP_JOB, {}));
++        await jobsOfD();
++        const rows = await stagedRows();
++        expect(rows.filter(({ state }) => state === 'ready')).toEqual([
++          { key: 'firms', state: 'ready', rows: 2 },
++          { key: 'people', state: 'ready', rows: 2 },
++        ]);
++        const stale = rows.filter(({ state }) => state === 'stale');
++        expect(stale).not.toEqual([]);
++        expect(stale.map((table) => table.rows)).toEqual(stale.map(() => 0));
++        expect(okOf(await tableOf('firms')).rows).toEqual(firms.slice(1));
++      });
++    },
++    CASE_MS,
++  );
++});
+diff --git a/packages/server/src/intake/collect.ts b/packages/server/src/intake/collect.ts
+index bf8c61c69..0c2d09674 100644
+--- a/packages/server/src/intake/collect.ts
++++ b/packages/server/src/intake/collect.ts
+@@ -8,7 +8,13 @@
+ // goes on from the last one. It never calls `ctx.commit`: that records the event of the run done, and
+ // the next slice would not run. A wait is an answer (`again` with seconds), never a sleep.
+ import { INTAKE_LIMITS, intakeLimitsOf } from '@erp/config';
+-import { type Change, commitChange, type JsonObject, type TenantWriteTx } from '@erp/db';
++import {
++  type Change,
++  commitChange,
++  type JsonObject,
++  positiveIntegerOr,
++  type TenantWriteTx,
++} from '@erp/db';
+ import type { Cell, SourceTable } from '@erp/intake';
+ import {
+   type ReadLimits,
+@@ -346,15 +352,27 @@ registerCollector('files', collectFiles);
+ // ---------- a file of tables ----------
+ 
+ /**
+- * The most cells of one file, those a short row is padded with included. A workbook takes 4 to 5 us a
+- * cell: this many are read in 6 to 7 s, so that a slice of 20 s has room for a slower machine and a
+- * page. The reader's own limit, 5,000,000, would take more than the slice. A text file reads some 8
+- * times faster, but what a file is, only the reader knows.
++ * The most cells and rows of one file, all its tables together; the one place that names them.
++ * `cells`, those a short row is padded with included: a workbook takes 4 to 5 us a cell, so this many
++ * are read in 6 to 7 s, and a slice of 20 s has room for a slower machine and a page. The reader's own
++ * limit, 5,000,000, would take more than the slice. A text file reads some 8 times faster, but what a
++ * file is, only the reader knows. `rows` is the reader's own limit of one table.
++ */
++export const FILE_MAX = { cells: 1_500_000, rows: 250_000 } as const;
++/**
++ * `FILE_MAX` as this process holds it. `INTAKE_FILE_MAX_CELLS` and `INTAKE_FILE_MAX_ROWS` lower it on a
++ * worker with less memory or time, without a change of code; neither raises it.
+  */
+-export const READ_MAX_CELLS = 1_500_000;
++function fileMax(): { cells: number; rows: number } {
++  const { cells, rows } = FILE_MAX;
++  return {
++    cells: Math.min(cells, positiveIntegerOr(process.env.INTAKE_FILE_MAX_CELLS, cells)),
++    rows: Math.min(rows, positiveIntegerOr(process.env.INTAKE_FILE_MAX_ROWS, rows)),
++  };
++}
+ /**
+  * The most bytes a file unpacks to, and the most characters its cells give out: a workbook of
+- * `READ_MAX_CELLS` ordinary cells unpacks to 70 to 95 MB. The text files of a zip may unpack to
++ * `FILE_MAX.cells` ordinary cells unpacks to 70 to 95 MB. The text files of a zip may unpack to
+  * `maxBytes` together only, which the reader sees to.
+  */
+ export const READ_MAX_UNPACKED_BYTES = 100_000_000;
+@@ -375,11 +393,12 @@ const NOTICES_MAX = 100;
+ /** What a file may use while it is read: the least of the reader's, the server's and the project's. */
+ export function readLimitsOf(limits: Readonly<Record<string, number>>): Partial<ReadLimits> {
+   const own = intakeLimitsOf(limits);
++  const max = fileMax();
+   const asked: Partial<ReadLimits> = {
+     maxBytes: INTAKE_LIMITS.fileBytes.default,
+-    maxRows: own.rows,
++    maxRows: Math.min(max.rows, own.rows),
+     maxUnpackedBytes: Math.min(READ_MAX_UNPACKED_BYTES, own.stagedBytes),
+-    maxCells: READ_MAX_CELLS,
++    maxCells: max.cells,
+   };
+   // The reader takes its own, higher limit for a value that is no whole number.
+   for (const [name, value] of Object.entries(asked)) {
+@@ -518,7 +537,8 @@ async function stageTables(at: SourceRead): Promise<ReadAnswer> {
+   if (isNew) {
+     const old = sumOf(replaced);
+     const rows = place.total - place.done;
+-    if (held.rows - old.rows + rows > limits.rows)
++    // The reader counts the rows of each table by itself.
++    if (rows > fileMax().rows || held.rows - old.rows + rows > limits.rows)
+       return { state: 'failed', code: 'too_many_rows' };
+     let bytes = held.bytes - old.bytes;
+     for (const table of tables) {
+diff --git a/packages/server/src/procedures/intake/projects.ts b/packages/server/src/procedures/intake/projects.ts
+index 4468c7142..bb282d77c 100644
+--- a/packages/server/src/procedures/intake/projects.ts
++++ b/packages/server/src/procedures/intake/projects.ts
+@@ -4,8 +4,14 @@
+ // is `../../intake/store.ts`: the first thing it asks is `ownProject`, so an administrator is
+ // told of a colleague's project what an unknown id is told.
+ //
++// Any other error of a call is a failure, and goes to the reporter. The database's own holds what was
++// written, a name of a file or a cell of a plan, so `answered` lets none out as it came (Q40.113).
++//
+ // What changes something answers `FORBIDDEN` from a preview before it looks at anything (section
+ // 4.3): the job behind it would act with the person's real rights, not with the previewed ones.
++import { DatabaseMismatchError, isDbUnavailable, TenantBusyError } from '@erp/db';
++import { reportableError } from '@erp/jobs';
++import { ORPCError } from '@orpc/server';
+ import {
+   cancelRun,
+   createProject,
+@@ -18,6 +24,7 @@ import {
+   updateProject,
+ } from '../../intake/store.ts';
+ import { type TenantContext, tenantContext } from '../../middleware/context.ts';
++import { hostingRefusal } from '../../middleware/hosting.ts';
+ import { impl } from '../base.ts';
+ import { readOnlyPreview } from '../preview-guard.ts';
+ import { mapped } from '../records.ts';
+@@ -26,16 +33,41 @@ const PAGE = 25;
+ 
+ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+ 
+-/** Runs a call of the intake's store and answers its refusals with the contract's errors. */
+-export function answered<T>(errors: Record<string, unknown>, run: () => Promise<T>): Promise<T> {
+-  return mapped(errors, async () => {
+-    try {
+-      return await run();
+-    } catch (error) {
+-      if (!(error instanceof IntakeConflictError)) throw error;
+-      throw (errors as Raise).CONFLICT?.({ data: { reason: error.reason } });
+-    }
+-  });
++/** Whether the request path has an answer of its own for the error: those hold ids and codes only. */
++const isAnswer = (error: unknown): boolean =>
++  error instanceof ORPCError ||
++  error instanceof TenantBusyError ||
++  error instanceof DatabaseMismatchError ||
++  hostingRefusal(error) !== null ||
++  isDbUnavailable(error);
++
++/** The error of a call that failed as it may be reported: its name, code and frames, not its text. */
++function withheld(error: unknown): Error {
++  const code = (error as { code?: unknown } | null | undefined)?.code;
++  const known = typeof code === 'string' && /^\w{1,40}$/.test(code);
++  return reportableError(error, `intake: the call failed${known ? ` (${code})` : ''}`);
++}
++
++/**
++ * Runs a call of the intake's store and answers its refusals with the contract's errors. Every other
++ * error leaves without its text, cause and parameters.
++ */
++export async function answered<T>(
++  errors: Record<string, unknown>,
++  run: () => Promise<T>,
++): Promise<T> {
++  try {
++    return await mapped(errors, async () => {
++      try {
++        return await run();
++      } catch (error) {
++        if (!(error instanceof IntakeConflictError)) throw error;
++        throw (errors as Raise).CONFLICT?.({ data: { reason: error.reason } });
++      }
++    });
++  } catch (error) {
++    throw isAnswer(error) ? error : withheld(error);
++  }
+ }
+ 
+ /** `answered` for a call that changes something: refused from a preview. */
+diff --git a/packages/server/test/intake/collect.slow.test.ts b/packages/server/test/intake/collect.slow.test.ts
+index 087d67828..2dcbc67d3 100644
+--- a/packages/server/test/intake/collect.slow.test.ts
++++ b/packages/server/test/intake/collect.slow.test.ts
+@@ -5,7 +5,7 @@
+ // a run of a job has. A slow test: collected only with `ERP_SLOW_TESTS=1` (vitest.config.ts).
+ //
+ // The rows are Excel, the slowest format to read. One file may hold 1,500,000 cells
+-// (`READ_MAX_CELLS`), so they come as two files of 125,000 rows.
++// (`FILE_MAX.cells`), so they come as two files of 125,000 rows.
+ import { readFileSync, writeFileSync } from 'node:fs';
+ import { setFlagsFromString } from 'node:v8';
+ import { runInNewContext } from 'node:vm';
+@@ -24,7 +24,7 @@ import {
+   shared,
+   text,
+ } from '../../../intake-files/test/make/workbook.ts';
+-import { READ_MAX_CELLS } from '../../src/intake/collect.ts';
++import { FILE_MAX } from '../../src/intake/collect.ts';
+ import { COLLECT_JOB } from '../../src/intake/store.ts';
+ import { runIntakeCollect } from '../../src/jobs/intake-collect.ts';
+ import { testApp } from '../../src/testing.ts';
+@@ -292,14 +292,14 @@ it(`stages ${ROWS} rows of ${COLUMNS} columns, and the same when it is killed ${
+ const LONG = 'x'.repeat(790);
+ const TEXTS = 300_000;
+ it.each<[shape: string, file: () => File]>([
+-  ['long', () => ['long.xlsx', book(READ_MAX_CELLS / 20, 20, mixed)]],
+-  ['wide', () => ['wide.xlsx', book(READ_MAX_CELLS / 500, 500, mixed)]],
++  ['long', () => ['long.xlsx', book(FILE_MAX.cells / 20, 20, mixed)]],
++  ['wide', () => ['wide.xlsx', book(FILE_MAX.cells / 500, 500, mixed)]],
+   [
+     'shared strings',
+     () => [
+       'shared.xlsx',
+       book(
+-        READ_MAX_CELLS / 20,
++        FILE_MAX.cells / 20,
+         20,
+         (r, c) => (c % 5 === 4 ? num(r) : shared((r * 20 + c) % TEXTS)),
+         Array.from({ length: TEXTS }, (_, i) => word(i)),
+@@ -311,7 +311,7 @@ it.each<[shape: string, file: () => File]>([
+     () => [
+       'books.zip',
+       zipped(
+-        Array.from({ length: 10 }, (_, i) => [`${i}.xlsx`, book(READ_MAX_CELLS / 100, 10, mixed)]),
++        Array.from({ length: 10 }, (_, i) => [`${i}.xlsx`, book(FILE_MAX.cells / 100, 10, mixed)]),
+         1,
+       ),
+     ],
+diff --git a/packages/server/test/intake/collect.test.ts b/packages/server/test/intake/collect.test.ts
+index 454c0283b..5f01e1e06 100644
+--- a/packages/server/test/intake/collect.test.ts
++++ b/packages/server/test/intake/collect.test.ts
+@@ -20,10 +20,10 @@ import { parts, rows, texts } from '../../../intake-files/test/make/workbook.ts'
+ import { objectStore } from '../../src/adapters/object-store.ts';
+ import { EICAR_TEST_STRING } from '../../src/adapters/scan.ts';
+ import {
++  FILE_MAX,
+   PAGE_BYTES,
+   PROBLEM_COLUMN,
+   READ_BUSY_SECONDS,
+-  READ_MAX_CELLS,
+   READ_MAX_UNPACKED_BYTES,
+   readLimitsOf,
+   registerReader,
+@@ -37,7 +37,7 @@ import { neutralise } from '../../src/procedures/csv-import.ts';
+ import { bytesOf } from '../files/support.ts';
+ import type { PrintWorkspace } from '../print/support.ts';
+ import { exportWorkspace, reportEnv, requestReport } from '../reports/support.ts';
+-import { call, inChange, logOf, type Reply, refusalOf, sql } from './support.ts';
++import { book, call, inChange, logOf, type Reply, refusalOf, sql } from './support.ts';
+ 
+ /** What a test changes at the reader of files; the reading itself is always the real one. */
+ const reader = vi.hoisted(() => ({
+@@ -79,6 +79,8 @@ beforeAll(async () => {
+ }, 240_000);
+ beforeEach(async () => {
+   stubEnv();
++  vi.stubEnv('INTAKE_FILE_MAX_CELLS', '');
++  vi.stubEnv('INTAKE_FILE_MAX_ROWS', '');
+   await setLimits({});
+   Object.assign(reader, { lower: {}, asked: [], before: undefined });
+ });
+@@ -237,15 +239,6 @@ function fixture(group: GroupName, id: string) {
+   if (!found || !('bytes' in found)) throw new Error(`no case ${group}/${id}`);
+   return found;
+ }
+-const book = (...sheets: [name: string, ...rows: string[][]][]): Uint8Array =>
+-  zipped(
+-    parts({
+-      sheets: sheets.map(([name, ...cells]) => ({
+-        name,
+-        rows: rows(...cells.map((row) => texts(...row))),
+-      })),
+-    }),
+-  );
+ const csv = (n: number, from = 1): string =>
+   `Id,Name\n${Array.from({ length: n }, (_, i) => `${from + i},Person ${from + i}\n`).join('')}`;
+ 
+@@ -540,21 +533,73 @@ describe('the limits', () => {
+   it('the reader gets the lowest of its own, the server and the project, whole numbers all', async () => {
+     const server = {
+       maxBytes: 26_214_400,
+-      maxRows: 250_000,
++      maxRows: FILE_MAX.rows,
+       maxUnpackedBytes: READ_MAX_UNPACKED_BYTES,
+-      maxCells: READ_MAX_CELLS,
++      maxCells: FILE_MAX.cells,
+     };
+     await collected([['a.csv', csv(1)]]);
+     await setLimits({ 'intake.rows': 7, 'intake.staged_bytes': 1000 });
+     await collected([['a.csv', csv(1)]]);
+     expect(reader.asked).toEqual([server, { ...server, maxRows: 7, maxUnpackedBytes: 1000 }]);
+     // A higher limit of the project raises none of the server's; no limit is left to a default.
+-    expect(readLimitsOf({ 'intake.staged_bytes': 1e12, 'intake.file_bytes': 1 })).toEqual(server);
++    const higher = { 'intake.staged_bytes': 1e12, 'intake.file_bytes': 1, 'intake.rows': 1e9 };
++    expect(readLimitsOf(higher)).toEqual(server);
+     for (const wrong of [Number.NaN, -1, 1.5, Number.POSITIVE_INFINITY]) {
+       expect(readLimitsOf({ 'intake.rows': wrong, 'intake.staged_bytes': wrong })).toEqual(server);
+     }
+   });
+ 
++  /** What a lowered variable of the worker makes of `content`: its end, and what was staged. */
++  async function withVariable(name: string, value: string, file: File) {
++    vi.stubEnv(name, value);
++    const { projectId } = await collected([file]);
++    const staged = Object.values(await rowsByKey(projectId)).reduce((sum, t) => sum + t.length, 0);
++    return [(await endsOf(projectId))[0]?.[1], staged];
++  }
++
++  it('cells of one file, lowered by the worker: at the limit, and one over it', async () => {
++    // Three rows of two cells: the one a short row lacks counts, the header does not.
++    const file: File = ['a.csv', 'Id,Name\n1,Ann\n2,Bo\n3\n'];
++    expect(await withVariable('INTAKE_FILE_MAX_CELLS', '6', file)).toEqual(['staged', 3]);
++    expect(await withVariable('INTAKE_FILE_MAX_CELLS', '5', file)).toEqual(['too_many_cells', 0]);
++  });
++
++  it('rows of one file, lowered by the worker: at the limit, and one over it', async () => {
++    const one: File = ['a.csv', csv(3)];
++    // The reader counts each table by itself, the limit is of the file.
++    const two: File = [
++      'a.zip',
++      zipped([
++        ['a.csv', csv(2)],
++        ['b.csv', 'X\n1\n'],
++      ]),
++    ];
++    for (const file of [one, two]) {
++      expect(await withVariable('INTAKE_FILE_MAX_ROWS', '3', file)).toEqual(['staged', 3]);
++      expect(await withVariable('INTAKE_FILE_MAX_ROWS', '2', file)).toEqual(['too_many_rows', 0]);
++    }
++    // The limit of the project holds beside it, whichever is less.
++    await setLimits({ 'intake.rows': 2 });
++    expect(await withVariable('INTAKE_FILE_MAX_ROWS', '3', two)).toEqual(['too_many_rows', 0]);
++    await setLimits({ 'intake.rows': 1e6 });
++    expect(await withVariable('INTAKE_FILE_MAX_ROWS', '2', two)).toEqual(['too_many_rows', 0]);
++  });
++
++  it('no value, a senseless one and one above the default give the default', () => {
++    const most = { maxCells: 1_500_000, maxRows: 250_000 };
++    for (const value of [undefined, '', '  ', '0', '-5', '1.5', '1e3', 'many', '9'.repeat(30)]) {
++      vi.stubEnv('INTAKE_FILE_MAX_CELLS', value);
++      vi.stubEnv('INTAKE_FILE_MAX_ROWS', value);
++      expect(readLimitsOf({}), String(value)).toMatchObject(most);
++    }
++    vi.stubEnv('INTAKE_FILE_MAX_CELLS', '1500001');
++    vi.stubEnv('INTAKE_FILE_MAX_ROWS', '250001');
++    expect(readLimitsOf({ 'intake.rows': 1e9 })).toMatchObject(most);
++    vi.stubEnv('INTAKE_FILE_MAX_CELLS', ' 1499999 ');
++    vi.stubEnv('INTAKE_FILE_MAX_ROWS', '249999');
++    expect(readLimitsOf({})).toMatchObject({ maxCells: 1_499_999, maxRows: 249_999 });
++  });
++
+   it('rows: all tables of a file with what stays, counted before the first is written', async () => {
+     await setLimits({ 'intake.rows': 10 });
+     const projectId = await project([['people.csv', csv(6)]]);
+diff --git a/packages/server/test/intake/no-values.test.ts b/packages/server/test/intake/no-values.test.ts
+new file mode 100644
+index 000000000..40497a615
+--- /dev/null
++++ b/packages/server/test/intake/no-values.test.ts
+@@ -0,0 +1,525 @@
++// No personal data beside staging (TIMPS1S10c; docs/design/part-40-core.md section 6, "Other rules";
++// autobuild/SPEC.md Q40.113). Every cell of the files of this test holds a mark that nobody else
++// writes, and every name (of a file, a sheet, an entry of a zip, a column the rules do not know)
++// another one. The import
++// goes its whole way with a failure provoked at each stage, each of them an error that quotes the
++// file. After every stage both marks are looked for, in several spellings, in
++//   - every column of every tenant table, the audit log and the outbox among them;
++//   - `jobs.failures`, the rows of the queue, `usage_daily`;
++//   - what was printed, and what `reportError` was given, hidden members and causes included.
++// The columns they were found in are compared with the lists below, name by name: one more is a leak,
++// one less means that the search is blind.
++import { inspect } from 'node:util';
++import {
++  DatabaseMismatchError,
++  registerPreCommitCheck,
++  TenantBusyError,
++  TenantMovingError,
++} from '@erp/db';
++import { newId } from '@erp/db/id';
++import { WORK_QUEUES } from '@erp/db/queue';
++import { type ScratchQueue, scratchQueue, withConn } from '@erp/db/testing';
++import type { IntakePlan } from '@erp/intake';
++import { consumeDead, dispatchOnce, runJob, settleReports } from '@erp/jobs';
++import { resetJobs } from '@erp/jobs/testing';
++import { ORPCError } from '@orpc/server';
++import { afterAll, beforeAll, expect, it, vi } from 'vitest';
++import { zipped } from '../../../intake-files/test/make/archive.ts';
++import { askModel, setMockFixtures } from '../../src/adapters/model.ts';
++import { intakeAiHooks } from '../../src/intake/ai-map.ts';
++import { registerServerJobs } from '../../src/jobs/index.ts';
++import type * as Report from '../../src/middleware/report.ts';
++import { answered } from '../../src/procedures/intake/projects.ts';
++import { formsOf, foundIn } from '../connectors/needles.ts';
++import { bytesOf, useLocalStore } from '../files/support.ts';
++import type { Workspace } from '../procedures/support.ts';
++import {
++  about,
++  answer,
++  book,
++  call,
++  intakeWorkspace,
++  item,
++  okOf,
++  refusalOf,
++  sql,
++  upload,
++} from './support.ts';
++
++/** What `reportError` was given, whole. */
++const reported = vi.hoisted((): unknown[] => []);
++vi.mock('../../src/middleware/report.ts', async (importOriginal) => ({
++  ...(await importOriginal<typeof Report>()),
++  reportError: (error: unknown, info: unknown) => {
++    reported.push([error, info]);
++  },
++}));
++
++// ---------- the files ----------
++
++const tag = newId().replaceAll('-', '').slice(-10);
++/** In every cell; a number has the digits instead. */
++const CELL = `zqcell${tag}`;
++const DIGITS = `7${Date.now()}`;
++/** In every name. */
++const NAME = `zqname${tag}`;
++const cell = (text: string) => `${CELL} ${text}`;
++
++const col = {
++  // The rules know these by their names, so they bear no mark.
++  first: 'First name',
++  last: 'Last name',
++  email: 'Email',
++  firm: 'Company',
++  stage: 'Stage',
++  amount: 'Amount',
++  odd: `Odd ${NAME}`,
++};
++const PEOPLE = `People ${NAME}`;
++const DEALS = `Deals ${NAME}`;
++const people = (more = '') => [
++  [cell('Ada'), cell('Ek'), `${CELL}.ada@example.com`, cell('Acme'), cell(`odd one${more}`)],
++  [cell('Bo'), cell('Lund'), `${CELL}.bo@example.com`, cell('Bolt'), cell(`odd two${more}`)],
++];
++const deals = [
++  [cell('Roof'), cell('Early'), `${DIGITS}.25`],
++  [cell('Wall'), cell('Late'), `${DIGITS}.50`],
++];
++const workbook = book(
++  [PEOPLE, [col.first, col.last, col.email, col.firm, col.odd], ...people()],
++  [DEALS, ['Name', col.stage, col.amount], ...deals],
++);
++const firmsOf = (...names: string[]) =>
++  bytesOf(
++    [
++      `Name,Website,Odd ${NAME}`,
++      ...names.map((n) => `${cell(n)},https://${CELL}.test,${cell('odd')}`),
++    ]
++      .map((line) => `${line}\n`)
++      .join(''),
++  );
++
++// ---------- the search ----------
++
++const NEEDLES = {
++  cell: [...formsOf('a cell', CELL), ...formsOf('a number', DIGITS)],
++  name: formsOf('a name', NAME),
++};
++type Mark = keyof typeof NEEDLES;
++const STAGING = ['intake_objects', 'intake_rows', 'intake_keys', 'intake_source_info'];
++/** Where a value of the file may stand beside staging: what a person maps by name. */
++const PLAN = ['plan', 'plan_open', 'plan_to_ask', 'plan_checks', 'plan_settled'].map(
++  (column) => `intake_projects.${column}`,
++);
++/** Where a name may stand besides. */
++const NAMES = [
++  'intake_sources.name',
++  'intake_sources.notices',
++  'intake_runs.counts',
++  'intake_runs.cursor',
++  'intake_runs.progress',
++];
++
++const printed: string[] = [];
++/** The runs as they stood after each job, since a slice writes over what the one before noted. */
++const between: string[] = [];
++let ws: Workspace;
++let scratch: ScratchQueue;
++let projectId = '';
++
++/** Everything of a value, as text: what hides in an error (its cause, the parameters) too. */
++const whole = (value: unknown): string =>
++  inspect(value, {
++    depth: 12,
++    showHidden: true,
++    maxArrayLength: null,
++    maxStringLength: null,
++    breakLength: Number.POSITIVE_INFINITY,
++  });
++
++/** What stands anywhere outside the tenant's tables, by its place. */
++async function besides(): Promise<Record<string, string>> {
++  await settleReports();
++  const of = async (target: 'tenant' | 'platform', role: 'migrator' | 'dispatch', from: string) =>
++    (
++      await withConn(role, target, (c) =>
++        c.query(`select to_jsonb(x)::text as row from ${from}`, [ws.tenantId]),
++      )
++    )
++      .map(({ row }) => String(row))
++      .join('\n');
++  return {
++    failures: await of('tenant', 'dispatch', 'jobs.failures x where x.tenant_id = $1::uuid'),
++    queue: await of(
++      'tenant',
++      'migrator',
++      `${scratch.schema}.job x where x.data->>'tenantId' = $1::text`,
++    ),
++    usage: await of('platform', 'migrator', 'platform.usage_daily x where x.tenant_id = $1::uuid'),
++    printed: printed.join('\n'),
++    reported: reported.map(whole).join('\n'),
++  };
++}
++
++/** Every row of the workspace in every tenant table, in one statement. */
++let everyRow = '';
++/** The columns of the workspace's rows that hold a mark, and the places beside the tables. */
++async function found(): Promise<Record<Mark, string[]>> {
++  if (everyRow === '') {
++    const tables = await sql<{ name: string }>(
++      ws,
++      `select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
++        where n.nspname = 'tenant' and c.relkind in ('r', 'p') and $1::uuid is not null order by 1`,
++    );
++    everyRow = tables
++      .map(
++        ({ name }) =>
++          `select '${name}' as name, to_jsonb(x) as row from tenant."${name}" x
++            where x.tenant_id = $1::uuid`,
++      )
++      .join(' union all ');
++  }
++  const out = { cell: new Set<string>(), name: new Set<string>() };
++  const look = (place: string, text: string) => {
++    for (const mark of ['cell', 'name'] as const)
++      if (foundIn(text, NEEDLES[mark]).length > 0) out[mark].add(place);
++  };
++  for (const { name, row } of await sql<{ name: string; row: Record<string, unknown> }>(
++    ws,
++    everyRow,
++  )) {
++    for (const [column, value] of Object.entries(row))
++      if (value !== null) look(`${name}.${column}`, JSON.stringify(value));
++  }
++  for (const [place, text] of Object.entries(await besides())) look(place, text);
++  return { cell: [...out.cell].sort(), name: [...out.name].sort() };
++}
++
++/** Fails for every place that holds a mark and may not; answers all of them. */
++async function expectNoLeak(stage: string): Promise<Record<Mark, string[]>> {
++  const places = await found();
++  const isStaging = (place: string) => STAGING.includes(place.split('.')[0] as string);
++  const beside = (mark: Mark, allowed: string[]) =>
++    places[mark].filter((place) => !isStaging(place) && !allowed.includes(place));
++  expect(
++    { cell: beside('cell', PLAN), name: beside('name', [...PLAN, ...NAMES]) },
++    `${stage}: where a mark stands and may not`,
++  ).toEqual({ cell: [], name: [] });
++  expect(foundIn(between.splice(0).join('\n'), NEEDLES.cell), `${stage}: between slices`).toEqual(
++    [],
++  );
++  return places;
++}
++
++// ---------- the failures ----------
++
++/** A real error of the database that quotes a cell and a name, in an error that quotes them again. */
++const failing = new Map<string, number>();
++const failed: string[] = [];
++const quoting = `${cell('quoted')} of ${NAME}`;
++
++/** The next `times` commits of `action` fail with an error that quotes the file. */
++const fail = (action: string, times = Number.POSITIVE_INFINITY) => failing.set(action, times);
++
++/** Runs the jobs until none is ready, on a queue whose rows can be read; `<job> <outcome>` of each. */
++async function jobs(): Promise<string[]> {
++  const { queue } = scratch;
++  const tenantIds = [ws.tenantId];
++  const ran: string[] = [];
++  for (;;) {
++    await dispatchOnce(queue, { tenantIds, workerIds: [] });
++    const all = (
++      await Promise.all(WORK_QUEUES.map((name) => queue.fetch(name, { batchSize: 50, tenantIds })))
++    ).flat();
++    if (all.length === 0) break;
++    for (const job of all) {
++      const outcome = await runJob(job, { queue });
++      ran.push(`${(job.data as { job: string }).job} ${outcome}`);
++      const runs = 'select to_jsonb(r)::text as run from tenant.intake_runs r where tenant_id = $1';
++      between.push(...(await sql<{ run: string }>(ws, runs)).map(({ run }) => run));
++    }
++  }
++  await consumeDead(queue, { tenantIds });
++  return ran.filter((one) => one.startsWith('intake.'));
++}
++
++const defaults = { ...intakeAiHooks };
++let undo = () => {};
++beforeAll(async () => {
++  useLocalStore();
++  for (const method of ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const) {
++    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
++      printed.push(args.map((arg) => (typeof arg === 'string' ? arg : whole(arg))).join(' '));
++    });
++  }
++  ws = await intakeWorkspace(['intake.ai']);
++  scratch = await scratchQueue({ retryDelay: 0 });
++  resetJobs();
++  registerServerJobs();
++  undo = registerPreCommitCheck(async (change, tx) => {
++    const left = failing.get(change.action) ?? 0;
++    if (left === 0 || tx.tenantId !== ws.tenantId) return;
++    failing.set(change.action, left - 1);
++    failed.push(change.action);
++    try {
++      await tx.query('select $1::text::int', [quoting]);
++    } catch (cause) {
++      throw new Error(`could not write ${quoting}`, { cause });
++    }
++  });
++}, 120_000);
++afterAll(async () => {
++  undo();
++  Object.assign(intakeAiHooks, defaults);
++  setMockFixtures([]);
++  await scratch?.drop();
++  await withConn('dispatch', 'tenant', async (c) => {
++    for (const table of ['failures', 'due'])
++      await c.query(`delete from jobs.${table} where tenant_id = $1::uuid`, [ws.tenantId]);
++  });
++  resetJobs();
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++}, 30_000);
++
++const me = () => ws.members.admin.session;
++const as = (path: string, input: object = {}) =>
++  call(ws, me(), `intake.${path}`, { projectId, ...input });
++const ok = async (path: string, input: object = {}) => okOf(await as(path, input));
++const send = async (name: string, bytes: Uint8Array, sent = bytes) =>
++  (await upload(ws, me(), projectId, name, bytes, sent)).completed;
++/** Runs what `path` started; the run then. */
++async function ran(path: string, input: object = {}) {
++  const { runId } = await ok(path, input);
++  const outcomes = await jobs();
++  return { ...(await ok('runs.get', { runId })), outcomes };
++}
++/** Ends the failures; every action named did fail. */
++const failures = (): string[] => {
++  failing.clear();
++  return [...new Set(failed.splice(0))].sort();
++};
++
++it('the search finds a mark wherever it stands, also hidden in an error', () => {
++  const error = new Error('no', { cause: Object.assign(new Error('x'), { detail: cell('a') }) });
++  Object.defineProperty(error, 'parameters', { value: [NAME], enumerable: false });
++  expect(foundIn(whole(error), NEEDLES.cell)).not.toEqual([]);
++  expect(foundIn(whole(error), NEEDLES.name)).not.toEqual([]);
++  expect(foundIn(`Bearer ${Buffer.from(cell('a')).toString('base64')}`, NEEDLES.cell)).not.toEqual(
++    [],
++  );
++});
++
++it('an error with an answer of its own keeps it, any other leaves without what it holds', async () => {
++  const raised = (error: unknown) =>
++    answered({}, () => Promise.reject(error)).then(
++      () => null,
++      (thrown: unknown) => thrown,
++    );
++  const lost = Object.assign(new Error('lost'), { code: 'ECONNREFUSED', syscall: 'connect' });
++  for (const error of [
++    new TenantBusyError(3),
++    new DatabaseMismatchError('main', 'b'),
++    new TenantMovingError(ws.tenantId, 'b'),
++    new ORPCError('CONFLICT'),
++    lost,
++  ]) {
++    expect(await raised(error)).toBe(error);
++  }
++  const error = Object.assign(new TypeError(quoting), { code: '22P02', detail: quoting });
++  const thrown = await raised(error);
++  expect(thrown).toMatchObject({ name: 'TypeError', message: 'intake: the call failed (22P02)' });
++  expect(foundIn(whole(thrown), [...NEEDLES.cell, ...NEEDLES.name])).toEqual([]);
++  expect((thrown as Error).stack, 'where it was thrown').toContain('no-values.test.ts');
++});
++
++it('an upload: a file that is not the announced one, a corrupt one, one with unread entries', async () => {
++  ({ projectId } = okOf(await call(ws, me(), 'intake.projects.create', { name: 'Old system' })));
++  expect((await send(`crm ${NAME}.xlsx`, workbook)).status).toBe(200);
++  expect((await send(`firms ${NAME}.csv`, firmsOf('Acme', 'Bolt'))).status).toBe(200);
++  const other = await send(`other ${NAME}.csv`, firmsOf('Acme'), firmsOf('Bolt'));
++  expect(refusalOf(other)).toBe('VALIDATION sourceId:file_content');
++  const broken = book([PEOPLE, [col.first], [cell('Ada')]]);
++  expect((await send(`broken ${NAME}.xlsx`, broken.slice(0, broken.length / 2))).status).toBe(200);
++  const odd = zipped([
++    [`more ${NAME}.csv`, `Note ${NAME},Note ${NAME}\n${cell('note')}\n`],
++    [`photo ${NAME}.bin`, new Uint8Array([0, 1, 2, 3])],
++  ]);
++  expect((await send(`odd ${NAME}.zip`, odd)).status).toBe(200);
++  fail('intake.file.start');
++  const refused = await as('files.start', {
++    name: `late ${NAME}.csv`,
++    size: 5,
++    sha256: 'a'.repeat(64),
++  });
++  expect(refused.status).toBe(500);
++  expect(whole(refused)).not.toContain(NAME);
++  expect(failures()).toEqual(['intake.file.start']);
++  const places = await expectNoLeak('upload');
++  expect(places).toMatchObject({ cell: [], name: ['intake_sources.name'] });
++}, 60_000);
++
++it('a collect whose pages cannot be written fails; the next one reads what can be read', async () => {
++  fail('intake.table.page');
++  const run = await ran('collect.start');
++  expect(run).toMatchObject({ state: 'failed', errorCode: 'internal' });
++  expect(run.outcomes.length).toBeGreaterThan(1);
++  expect(new Set(run.outcomes)).toEqual(new Set(['intake.collect failed']));
++  expect(failures()).toEqual(['intake.table.page']);
++  await expectNoLeak('a collect that failed');
++  // The sinks are live: the failure stands in each of them, without the text of its error.
++  const { failures: rows, queue, printed: lines, reported: reports } = await besides();
++  for (const text of [rows, queue, lines, reports]) expect(text).toContain('intake.collect');
++
++  // Broken off with a table half read, so that the cursor names it between two attempts.
++  const { runId } = await ok('collect.start');
++  fail('intake.table.end', 2);
++  await jobs();
++  expect(failures()).toEqual(['intake.table.end']);
++  expect(between.some((run) => JSON.parse(run).cursor.objectKey?.includes(NAME))).toBe(true);
++  expect(await ok('runs.get', { runId })).toMatchObject({ state: 'done' });
++  const { sources } = await ok('projects.get');
++  expect(sources.map((s: Record<string, unknown>) => s.errorCode ?? s.state)).toEqual([
++    'staged',
++    'staged',
++    'file_content',
++    'corrupt',
++    'staged',
++  ]);
++  const places = await expectNoLeak('a collect');
++  expect(places.cell).toEqual(['intake_objects.profiles', 'intake_rows.cells']);
++  expect(places.name).toEqual(
++    expect.arrayContaining(['intake_objects.columns', ...NAMES.slice(0, 2)]),
++  );
++}, 60_000);
++
++let plan: IntakePlan;
++it('a proposal that cannot be saved fails; the next one is there', async () => {
++  fail('intake.plan.save');
++  const run = await ran('plan.propose', { expectedVersion: 0 });
++  expect(run).toMatchObject({ state: 'failed', errorCode: 'internal' });
++  expect(failures()).toEqual(['intake.plan.save']);
++  await expectNoLeak('a proposal that failed');
++  expect(await ran('plan.propose', { expectedVersion: 0 })).toMatchObject({ state: 'done' });
++  ({ plan } = await ok('plan.get'));
++  expect(plan.objects.length).toBeGreaterThan(1);
++  await expectNoLeak('a proposal');
++}, 60_000);
++
++it('a plan that is refused, one that is no plan, and one whose save breaks', async () => {
++  const wrong = structuredClone(plan);
++  const object = wrong.objects.find(({ source }) => source === DEALS);
++  object?.fields.push({
++    to: { fieldKey: 'x_nothing' },
++    from: { column: col.stage },
++    transform: { kind: 'choice', map: { [cell('Early')]: { optionId: 'none' } }, other: 'empty' },
++    onError: 'skip_value',
++  });
++  const refused = await as('plan.save', { expectedVersion: 1, plan: wrong });
++  expect(refusalOf(refused)).toMatch(/unknown_field/);
++  expect(foundIn(whole(refused), [...NEEDLES.cell, ...NEEDLES.name])).toEqual([]);
++  for (const none of [quoting, { version: 1, objects: [{ source: quoting, [quoting]: 1 }] }]) {
++    const said = await as('plan.save', { expectedVersion: 1, plan: none });
++    expect(said.status).toBeGreaterThanOrEqual(400);
++  }
++  fail('intake.plan.save');
++  const broken = await as('plan.save', { expectedVersion: 1, plan });
++  expect(broken.status).toBe(500);
++  expect(foundIn(whole(broken), [...NEEDLES.cell, ...NEEDLES.name])).toEqual([]);
++  expect(failures()).toEqual(['intake.plan.save']);
++  await expectNoLeak('a refused plan');
++}, 60_000);
++
++it('a model that throws, one whose answer cannot be saved, and one that answers', async () => {
++  let turn: () => ReturnType<typeof askModel> = () => {
++    throw new Error(`the model said ${quoting}`, { cause: { body: quoting } });
++  };
++  Object.assign(intakeAiHooks, {
++    ready: () => true,
++    ask: async (input: Parameters<typeof askModel>[0]) => {
++      expect(JSON.stringify(input), 'the examples go to the model').toContain(CELL);
++      return turn();
++    },
++  });
++  const goOn = (expectedVersion: number) =>
++    as('plan.propose', { expectedVersion, goOn: true, useAi: true });
++  expect(okOf(await goOn(1))).toMatchObject({ source: 'rules', planVersion: 1 });
++  await expectNoLeak('a model that throws');
++  // Asked again after a new proposal, since a turn that failed counts as asked.
++  expect(await ran('plan.propose', { expectedVersion: 1 })).toMatchObject({ state: 'done' });
++  const said = answer(about(PEOPLE, [item(col.odd, 'job_title')], 'contact'));
++  let asked: Parameters<typeof askModel>[0];
++  Object.assign(intakeAiHooks, {
++    ask: (input: Parameters<typeof askModel>[0]) => {
++      asked = input;
++      return turn();
++    },
++  });
++  turn = () => {
++    setMockFixtures([{ match: '', steps: [said] }]);
++    return askModel(asked);
++  };
++  fail('intake.plan.save');
++  fail('intake.plan.asked');
++  expect((await goOn(2)).status).toBe(500);
++  expect(failures()).not.toEqual([]);
++  await expectNoLeak('an answer that cannot be saved');
++  const answered = okOf(await goOn(2));
++  expect(answered.taken).toContainEqual({ table: PEOPLE, column: col.odd });
++  await expectNoLeak('an answer of the model');
++}, 60_000);
++
++it('a corrected file, a save of what a person maps, and a cancel', async () => {
++  expect((await send(`firms new ${NAME}.csv`, firmsOf('Acme', 'Bolt', 'Cog'))).status).toBe(200);
++  const { runId } = await ok('collect.start');
++  await ok('runs.cancel', { runId });
++  await jobs();
++  expect(await ok('runs.get', { runId })).toMatchObject({ state: 'cancelled' });
++  const run = await ran('collect.start');
++  expect(run).toMatchObject({ state: 'done', replaced: { count: 1 } });
++  const { plan: now, planVersion } = await ok('plan.get');
++  // The cells a person maps to options are the plan's own.
++  const mapped = structuredClone(now) as IntakePlan;
++  const object = mapped.objects.find(({ source }) => source === DEALS);
++  if (!object) throw new Error('the rules know no deals');
++  object.fields = object.fields.filter(
++    ({ from }) => !('column' in from) || from.column !== col.stage,
++  );
++  object.fields.push({
++    to: { fieldKey: 'stage' },
++    from: { column: col.stage },
++    transform: { kind: 'choice', map: { [cell('Early')]: { optionId: 'won' } }, other: 'empty' },
++    onError: 'skip_value',
++  });
++  const saved = await as('plan.save', {
++    expectedVersion: planVersion,
++    plan: mapped,
++    checked: [{ table: PEOPLE, column: col.odd }],
++  });
++  expect(refusalOf(saved)).toBe('answered');
++  const places = await expectNoLeak('the whole path');
++  expect(places).toEqual({
++    cell: ['intake_objects.profiles', 'intake_projects.plan', 'intake_rows.cells'],
++    name: [
++      'intake_objects.columns',
++      'intake_objects.name',
++      'intake_objects.object_key',
++      'intake_objects.profiles',
++      'intake_projects.plan',
++      'intake_projects.plan_open',
++      'intake_projects.plan_settled',
++      'intake_runs.counts',
++      'intake_runs.progress',
++      'intake_sources.name',
++      'intake_sources.notices',
++    ],
++  });
++}, 60_000);
++
++it('a clean-up that breaks off, and then nothing is left at all', async () => {
++  await ok('projects.remove');
++  fail('intake.project.clear_staging', 2);
++  await jobs();
++  expect(failures()).toEqual(['intake.project.clear_staging']);
++  expect(await expectNoLeak('the clean-up')).toEqual({ cell: [], name: [] });
++}, 60_000);
+diff --git a/packages/server/test/intake/support.ts b/packages/server/test/intake/support.ts
+index 01529d870..e16e07409 100644
+--- a/packages/server/test/intake/support.ts
++++ b/packages/server/test/intake/support.ts
+@@ -12,6 +12,8 @@ import {
+ import { newId } from '@erp/db/id';
+ import { grantTenantFeature } from '@erp/db/testing';
+ import { type ColumnProfile, detectColumns, type SourceTable } from '@erp/intake';
++import { zipped } from '../../../intake-files/test/make/archive.ts';
++import { parts, rows as rowsOf, texts } from '../../../intake-files/test/make/workbook.ts';
+ import type { MockStep } from '../../src/adapters/model.ts';
+ import type { MapAnswer } from '../../src/intake/ai-map-answer.ts';
+ import {
+@@ -25,6 +27,7 @@ import type { NewRun, RunState } from '../../src/intake/store.ts';
+ import { change, runChanged, saveProgress, startIntakeRun } from '../../src/intake/store.ts';
+ import type { TestSession } from '../../src/testing.ts';
+ import { testApp } from '../../src/testing.ts';
++import { sha256Hex } from '../files/support.ts';
+ import { callAs } from '../isolation/api.ts';
+ import { crmWorkspace, type Workspace } from '../procedures/support.ts';
+ import { asMigrator } from '../settings-module/fixtures.ts';
+@@ -62,6 +65,12 @@ export function refusalOf({ status, data }: Reply): string {
+   return why ? `${data.code} ${why}` : String(data.code);
+ }
+ 
++/** The answer must be 200; its data. */
++export const okOf = (reply: Reply): Reply['data'] => {
++  if (reply.status !== 200) throw new Error(`${reply.status}: ${JSON.stringify(reply.data)}`);
++  return reply.data;
++};
++
+ /** One statement on the workspace's rows; `$1` is the tenant's id. */
+ export const sql = <T = Record<string, unknown>>(
+   ws: { tenantId: string },
+@@ -172,6 +181,47 @@ export const pagesCollector =
+     return { state: 'done' };
+   };
+ 
++// ---------- files ----------
++
++/** A workbook of texts: each sheet its name and its rows, the header first. */
++export const book = (...sheets: [name: string, ...rows: string[][]][]): Uint8Array =>
++  zipped(
++    parts({
++      sheets: sheets.map(([name, ...cells]) => ({
++        name,
++        rows: rowsOf(...cells.map((row) => texts(...row))),
++      })),
++    }),
++  );
++
++/**
++ * Sends a file to a project as a browser does: announced, the bytes put to the link, completed.
++ * `sent`: other bytes than the announced ones. Answers the source, and what `complete` said.
++ */
++export async function upload(
++  ws: { host: string },
++  who: TestSession,
++  projectId: string,
++  name: string,
++  bytes: Uint8Array,
++  sent: Uint8Array = bytes,
++): Promise<{ sourceId: string; completed: Reply }> {
++  const announced = { projectId, name, size: bytes.byteLength, sha256: sha256Hex(bytes) };
++  const { sourceId, upload: link } = okOf(await call(ws, who, 'intake.files.start', announced));
++  const put = await app.fetch(
++    new Request(new URL(link.url, `https://${ws.host}`), {
++      method: link.method,
++      headers: link.headers,
++      body: sent as BodyInit,
++    }),
++  );
++  await put.arrayBuffer();
++  return {
++    sourceId,
++    completed: await call(ws, who, 'intake.files.complete', { projectId, sourceId }),
++  };
++}
++
+ // ---------- an answer of the model ----------
+ 
+ type AnswerTable = MapAnswer['tables'][number];
+diff --git a/packages/server/test/intake/whole-path.test.ts b/packages/server/test/intake/whole-path.test.ts
+new file mode 100644
+index 000000000..9327203df
+--- /dev/null
++++ b/packages/server/test/intake/whole-path.test.ts
+@@ -0,0 +1,276 @@
++// The whole path of an import before its load (TIMPS1S10c; docs/design/part-40-core.md sections 4.3
++// and 5; autobuild/SPEC.md Q40.103 to Q40.111): from three files on a person's desk to a checked plan,
++// a corrected file, a cancelled and a repeated collect, and the removal, after which nothing of the
++// project is left. Only through the API and the real jobs, as a salesperson of a workspace on the CRM
++// template; the model alone is a stand-in. Each test goes on where the one before ended.
++import type { IntakePlan, PlanField } from '@erp/intake';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import { askModel, setMockFixtures } from '../../src/adapters/model.ts';
++import { objectStore } from '../../src/adapters/object-store.ts';
++import { intakeAiHooks } from '../../src/intake/ai-map.ts';
++import { registerServerJobs } from '../../src/jobs/index.ts';
++import { bytesOf, useLocalStore } from '../files/support.ts';
++import type { Workspace } from '../procedures/support.ts';
++import {
++  about,
++  answer,
++  book,
++  call,
++  intakeWorkspace,
++  item,
++  okOf,
++  refusalOf,
++  sql,
++  upload,
++} from './support.ts';
++
++const PEOPLE = ['First name', 'Last name', 'Email', 'Joined', 'Company', 'Weight'];
++const people = [
++  ['Ada', 'Ek', 'ada@example.com', '01/02/2024', 'Acme', '1,234'],
++  ['Bo', 'Lund', 'bo@example.com', '03/04/2024', 'Acme', '2,345'],
++  ['Cy', 'Berg', 'cy@example.com', '05/06/2024', 'Bolt', '3,456'],
++];
++const DEALS = ['Name', 'Stage', 'Amount', 'Currency'];
++const deals = [
++  ['Roof', 'New', '1.50', 'SEK'],
++  ['Wall', 'Won', '2.75', 'EUR'],
++];
++const FIRMS = ['Name', 'Website'];
++const firms = [
++  ['Acme', 'https://acme.example'],
++  ['Bolt', 'https://bolt.example'],
++];
++/** The same table with a name put right and a firm more. */
++const corrected = [
++  ['Acme Ltd', 'https://acme.example'],
++  ['Bolt', 'https://bolt.example'],
++  ['Cog', 'https://cog.example'],
++];
++const csv = (rows: string[][]) => bytesOf(rows.map((row) => `${row.join(',')}\n`).join(''));
++
++const defaults = { ...intakeAiHooks };
++let ws: Workspace;
++let projectId: string;
++/** The plan as the last step left it. */
++let plan: IntakePlan;
++
++beforeAll(async () => {
++  useLocalStore();
++  ws = await intakeWorkspace(['intake.ai']);
++  resetJobs();
++  registerServerJobs();
++}, 120_000);
++afterAll(async () => {
++  Object.assign(intakeAiHooks, defaults);
++  setMockFixtures([]);
++  await closeJobsHarness();
++  resetJobs();
++  vi.unstubAllEnvs();
++}, 30_000);
++
++const me = () => ws.members.sales.session;
++const as = (path: string, input: object = {}) =>
++  call(ws, me(), `intake.${path}`, { projectId, ...input });
++const ok = async (path: string, input: object = {}) => okOf(await as(path, input));
++const jobs = () => runJobsUntilIdle({ tenantIds: [ws.tenantId] });
++/** Starts a run by `path`, runs the jobs, and answers the run as its owner sees it. */
++async function ran(path: 'collect.start' | 'plan.propose', input: object = {}) {
++  const { runId } = await ok(path, input);
++  expect(await ok('runs.get', { runId })).toMatchObject({ state: 'queued', done: 0 });
++  await jobs();
++  return ok('runs.get', { runId });
++}
++async function send(name: string, bytes: Uint8Array): Promise<void> {
++  const { completed } = await upload(ws, me(), projectId, name, bytes);
++  expect(completed).toEqual({ status: 200, data: { state: 'uploaded' } });
++}
++const tableRows = async (object: string) => (await ok('tables.get', { object, rows: 20 })).rows;
++/** The sources and tables of the project, as `name state` and `key state rows`. */
++async function held() {
++  const { sources, objects } = await ok('projects.get');
++  return {
++    sources: sources.map((s: Record<string, unknown>) => `${s.name} ${s.errorCode ?? s.state}`),
++    tables: objects.map((o: Record<string, unknown>) => `${o.key} ${o.state} ${o.rows}`),
++  };
++}
++const errorsOf = (issues: { level: string }[]) => issues.filter(({ level }) => level === 'error');
++const fieldOf = (of: IntakePlan, table: string, column: string): PlanField | undefined =>
++  of.objects
++    .find(({ source }) => source === table)
++    ?.fields.find(({ from }) => 'column' in from && from.column === column);
++
++describe('from three files to a clean workspace', () => {
++  it('a person makes a project and sends a workbook, a text file and a broken one', async () => {
++    ({ projectId } = okOf(await call(ws, me(), 'intake.projects.create', { name: 'Old system' })));
++    const workbook = book(['People', PEOPLE, ...people], ['Deals', DEALS, ...deals]);
++    await send('crm.xlsx', workbook);
++    await send('firms.csv', csv([FIRMS, ...firms]));
++    await send('broken.xlsx', workbook.slice(0, workbook.length / 2));
++    expect(refusalOf(await as('plan.propose', { expectedVersion: 0 }))).toBe(
++      'CONFLICT nothing_staged',
++    );
++  });
++
++  it('the collect reads the two that can be read, and says why not the third', async () => {
++    const run = await ran('collect.start');
++    expect(run).toMatchObject({ kind: 'collect', state: 'done', errorCode: null, done: 7 });
++    expect(await held()).toEqual({
++      sources: ['crm.xlsx staged', 'firms.csv staged', 'broken.xlsx corrupt'],
++      tables: ['People ready 3', 'Deals ready 2', 'firms ready 2'],
++    });
++    expect(await tableRows('People')).toEqual(people);
++    expect(await tableRows('Deals')).toEqual(deals);
++    const seen = await ok('tables.get', { object: 'firms', rows: 1 });
++    expect(seen).toMatchObject({ columns: FIRMS, rows: [firms[0]] });
++    expect(seen.profiles).toHaveLength(FIRMS.length);
++  });
++
++  it('the rules propose a plan for the three tables, which has no error', async () => {
++    expect((await ok('plan.get')).plan).toBeNull();
++    expect(await ran('plan.propose', { expectedVersion: 0 })).toMatchObject({
++      kind: 'propose',
++      state: 'done',
++    });
++    const proposed = await ok('plan.get');
++    expect(proposed.planVersion).toBe(1);
++    expect(proposed.tables).toEqual([
++      { table: 'People', target: { typeKey: 'contact' } },
++      { table: 'Deals', target: { typeKey: 'deal' } },
++      { table: 'firms', target: { typeKey: 'company' } },
++    ]);
++    expect(errorsOf(proposed.issues)).toEqual([]);
++    expect(proposed.open).toContainEqual(
++      expect.objectContaining({ kind: 'date_order', table: 'People', column: 'Joined' }),
++    );
++    ({ plan } = proposed);
++  });
++
++  it('a correction is saved; one that does not fit is refused and changes nothing', async () => {
++    const wrong = structuredClone(plan);
++    Object.assign(fieldOf(wrong, 'firms', 'Website') ?? {}, { to: { fieldKey: 'x_nothing' } });
++    expect(refusalOf(await as('plan.save', { expectedVersion: 1, plan: wrong }))).toMatch(
++      /^VALIDATION objects\.2\.fields\.1\S*:unknown_field$/,
++    );
++    expect(await ok('plan.get')).toMatchObject({ plan, planVersion: 1 });
++
++    const mine = structuredClone(plan);
++    Object.assign(fieldOf(mine, 'People', 'Joined')?.transform ?? {}, { format: 'MM/dd/yyyy' });
++    expect(mine, 'the correction').not.toEqual(plan);
++    const saved = await ok('plan.save', { expectedVersion: 1, plan: mine });
++    expect(saved).toMatchObject({ plan: mine, planVersion: 2 });
++    expect(await ok('plan.get')).toMatchObject({ plan: mine, planVersion: 2 });
++    plan = mine;
++  });
++
++  it('a turn of the model fills what is open, and says that a person settled the date', async () => {
++    const joined = item('Joined', 'last_contacted', { transform: 'dateTime' });
++    const said = answer(about('People', [joined, item('Weight', 'job_title')]));
++    Object.assign(intakeAiHooks, {
++      ready: () => true,
++      ask: (input: Parameters<typeof askModel>[0]) => {
++        setMockFixtures([{ match: '', steps: [said] }]);
++        return askModel(input);
++      },
++    });
++    const turn = await ok('plan.propose', { expectedVersion: 2, goOn: true, useAi: true });
++    expect(turn).toMatchObject({
++      source: 'rules+ai',
++      planVersion: 3,
++      taken: [{ table: 'People', column: 'Weight' }],
++      dropped: [{ table: 'People', column: 'Joined', code: 'settled_by_person' }],
++    });
++    expect(fieldOf(turn.plan, 'People', 'Joined')).toEqual(fieldOf(plan, 'People', 'Joined'));
++    expect(fieldOf(turn.plan, 'People', 'Weight')?.to).toEqual({ fieldKey: 'job_title' });
++    const kept = await ok('plan.get');
++    expect(kept).toMatchObject({ plan: turn.plan, planVersion: 3 });
++    expect(errorsOf(kept.issues)).toEqual([]);
++    ({ plan } = kept);
++  });
++
++  it('a corrected file under a new name: cancelled it changes nothing, collected again it takes the place of the old table', async () => {
++    await send('companies december.csv', csv([FIRMS, ...corrected]));
++    const before = await held();
++    const { runId } = await ok('collect.start');
++    expect(refusalOf(await as('plan.save', { expectedVersion: 3, plan }))).toBe(
++      'CONFLICT run_active',
++    );
++    expect(await ok('runs.cancel', { runId })).toMatchObject({ state: 'queued' });
++    await jobs();
++    expect(await ok('runs.get', { runId })).toMatchObject({ state: 'cancelled', errorCode: null });
++    expect(await held()).toEqual(before);
++    expect(await tableRows('firms')).toEqual(firms);
++
++    const run = await ran('collect.start');
++    expect(run).toMatchObject({
++      state: 'done',
++      replaced: {
++        count: 1,
++        tables: [{ table: 'firms', by: 'signature', rowsBefore: 2, rowsAfter: 3 }],
++      },
++    });
++    expect((await held()).tables).toEqual(['People ready 3', 'Deals ready 2', 'firms ready 3']);
++    expect(await tableRows('firms')).toEqual(corrected);
++    expect(await tableRows('People')).toEqual(people);
++    // The plan names the table by its key, which stayed.
++    const now = await ok('plan.get');
++    expect(now).toMatchObject({ plan, planVersion: 3 });
++    expect(errorsOf(now.issues)).toEqual([]);
++    expect(await ok('plan.save', { expectedVersion: 3, plan })).toMatchObject({ planVersion: 4 });
++  });
++
++  it('removed and swept, nothing of the project is left but ids in the logs', async () => {
++    const mine = 'tenant_id = $1::uuid and project_id = $2::uuid';
++    const files = await sql<{ id: string }>(
++      ws,
++      `select file_id::text as id from tenant.intake_sources where ${mine}`,
++      [projectId],
++    );
++    const runs = await sql<{ id: string }>(
++      ws,
++      `select id::text as id from tenant.intake_runs where ${mine}`,
++      [projectId],
++    );
++    expect([files.length, runs.length]).toEqual([4, 4]);
++    const store = objectStore();
++    const stored = () =>
++      Promise.all(files.map(({ id }) => store?.stat({ tenantId: ws.tenantId, fileId: id })));
++    expect((await stored()).filter(Boolean)).toHaveLength(3);
++
++    expect(await ok('projects.remove')).toEqual({ state: 'removing' });
++    await jobs();
++    expect(refusalOf(await as('projects.get'))).toBe('NOT_FOUND');
++    expect(okOf(await call(ws, me(), 'intake.projects.list'))).toEqual({
++      projects: [],
++      nextCursor: null,
++    });
++    expect(await stored()).toEqual(files.map(() => null));
++    const ids = [projectId, ...files.map(({ id }) => id), ...runs.map(({ id }) => id)];
++    const tables = await sql<{ name: string }>(
++      ws,
++      `select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
++        where n.nspname = 'tenant' and c.relkind in ('r', 'p') and $1::uuid is not null
++        order by 1`,
++    );
++    const holding: string[] = [];
++    for (const { name } of tables) {
++      const found = await sql(
++        ws,
++        `select 1 from tenant."${name}" x
++          where x.tenant_id = $1::uuid and to_jsonb(x)::text like any($2::text[]) limit 1`,
++        [ids.map((id) => `%${id}%`)],
++      );
++      if (found.length > 0) holding.push(name);
++    }
++    // Of a file its row stays, out of use; it names neither the file nor the project.
++    expect(holding.filter((name) => !/^(audit_log|outbox)(_v2)?$/.test(name))).toEqual([
++      'file_objects',
++    ]);
++    const left = await sql(
++      ws,
++      `select distinct name, status from tenant.file_objects
++        where tenant_id = $1::uuid and kind = 'intake_source'`,
++    );
++    expect(left).toEqual([{ name: 'intake_source', status: 'failed' }]);
++  });
++});
+diff --git a/packages/server/test/isolation/intake-cases/answers.ts b/packages/server/test/isolation/intake-cases/answers.ts
+new file mode 100644
+index 000000000..7753ce998
+--- /dev/null
++++ b/packages/server/test/isolation/intake-cases/answers.ts
+@@ -0,0 +1,265 @@
++// Case 15 of docs/design/part-40-core.md section 6: an import does not tell its maker who has an
++// account here. Two projects of one person are equal but for one e-mail address: a colleague's in the
++// one, that of nobody in the other. Every answer up to the plan is the same but for the address itself,
++// and none holds a colleague's name, id or any address the file does not hold. The column with the
++// address fills a field that holds a user, the one place where a person would be looked up.
++//
++// Nothing resolves a person yet: `unknown_person` comes with the preview (track TIMPS), which adds
++// what that code may tell.
++import type { ConfigDoc } from '@erp/config';
++import { commitVersion } from '@erp/config/server';
++import { getTenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import { setUserRoles } from '@erp/permissions/server';
++import { afterAll, beforeAll, expect, it } from 'vitest';
++import { registerServerJobs } from '../../../src/index.ts';
++import { seedTenant, signInAs, type TestSession } from '../../../src/testing.ts';
++import { bytesOf, sha256Hex } from '../../files/support.ts';
++import { type Answer, callAs } from '../api.ts';
++import { PLAN } from '../world.ts';
++import { type At, okOf, sqlOf, storeOf, TEST_MS } from './support.ts';
++
++const actor = { userId: null, staffId: null, requestId: 'k1-intake-answers' };
++const TABLE = 'Clients';
++
++interface Workspace {
++  tenantId: string;
++  host: string;
++  importer: TestSession;
++  /** The address of a colleague, and one as long that is nobody's. */
++  known: string;
++  nobody: string;
++  /** What no answer may hold: names, ids and addresses of the colleagues. */
++  people: { names: string[]; ids: string[]; others: string[] };
++}
++
++function document(roleId: string): ConfigDoc {
++  const typeId = newId();
++  const en = (text: string) => ({ en: text });
++  const field = (key: string, name: string, type: string) => ({
++    id: newId(),
++    kind: 'field',
++    key,
++    rev: 1,
++    body: { typeId, type, name: en(name), order: 10 },
++  });
++  const yes = { allow: true };
++  const objects = [
++    {
++      id: typeId,
++      kind: 'record_type',
++      key: 'x_client',
++      rev: 1,
++      body: { name: en('Client'), pluralName: en('Clients'), storage: 'json' },
++    },
++    field('x_name', 'Name', 'text'),
++    field('x_mail', 'Email', 'email'),
++    field('x_owner', 'Owner', 'user'),
++    {
++      id: roleId,
++      kind: 'role',
++      key: 'x_importer',
++      rev: 1,
++      body: {
++        name: en('Importer'),
++        grants: {},
++        rules: { [typeId]: { read: yes, create: yes, update: yes, delete: yes } },
++      },
++    },
++  ];
++  return { schemaVersion: 1, objects } as unknown as ConfigDoc;
++}
++
++async function makeWorkspace(): Promise<Workspace> {
++  const tag = newId().replaceAll('-', '').slice(-10);
++  const subdomain = `k1q${tag}`;
++  const mail = (who: string) => `${who}.${tag}@example.test`;
++  const [importer, known, third] = [mail('import'), mail('mona'), mail('third')];
++  const { tenantId, host, users } = await seedTenant({
++    subdomain,
++    plan: PLAN,
++    users: [importer, known, third],
++  });
++  const roleId = newId();
++  const db = getTenantDb(tenantId);
++  await commitVersion(db, actor, {
++    source: 'provision',
++    expectedVersion: null,
++    pins: [],
++    doc: document(roleId),
++  });
++  await setUserRoles(db, actor, users[importer] as string, [roleId]);
++  const names: string[] = [];
++  await withConn('migrator', 'platform', async (c) => {
++    for (const email of [known, third]) {
++      names.push(`Person ${newId().slice(-12)}`);
++      await c.query('update auth."user" set name = $2 where id = $1::uuid', [
++        users[email],
++        names.at(-1),
++      ]);
++    }
++  });
++  return {
++    tenantId,
++    host,
++    importer: await signInAs(importer, host),
++    known,
++    nobody: mail('nemo'),
++    people: { names, ids: [known, third].map((email) => users[email] as string), others: [third] },
++  };
++}
++
++/** The import of one file whose second row has `address`; every answer on its way, by its call. */
++async function answersFor(at: At, ws: Workspace, address: string): Promise<[string, Answer][]> {
++  const said: [string, Answer][] = [];
++  const ask = async <T>(path: string, input: object, what = path): Promise<T> => {
++    const answer = await callAs(
++      at().app,
++      { host: ws.host, cookie: ws.importer.cookie },
++      `intake.${path}`,
++      input,
++    );
++    said.push([what, answer]);
++    return okOf<T>(answer, what);
++  };
++  const { projectId } = await ask<{ projectId: string }>('projects.create', { name: 'Clients' });
++  const bytes = bytesOf(
++    `Name,Email,Owner\nAda,ada@example.org,free@example.org\nBo,${address},${address}\n`,
++  );
++  const { sourceId } = await ask<{ sourceId: string }>('files.start', {
++    projectId,
++    name: `${TABLE}.csv`,
++    size: bytes.byteLength,
++    sha256: sha256Hex(bytes),
++  });
++  const [file] = await sqlOf(
++    ws.tenantId,
++    'select file_id::text as id from tenant.intake_sources where id = $1::uuid',
++    [sourceId],
++  );
++  await storeOf().write({
++    tenantId: ws.tenantId,
++    fileId: String(file?.id),
++    contentType: 'text/csv',
++    bytes,
++  });
++  await ask('files.complete', { projectId, sourceId });
++  // The answers of the upload hold a link and a checksum of their own; the case is about the others.
++  said.length = 0;
++
++  const ran = async (path: string, input: object) => {
++    const { runId } = await ask<{ runId: string }>(path, { projectId, ...input });
++    await ask('runs.get', { projectId, runId }, `runs.get, waiting (${path})`);
++    await runJobsUntilIdle({ tenantIds: [ws.tenantId], maxPasses: 500 });
++    const run = await ask<{ state: string }>(
++      'runs.get',
++      { projectId, runId },
++      `runs.get, at its end (${path})`,
++    );
++    expect(run.state, path).toBe('done');
++  };
++  await ran('collect.start', {});
++  const table = { projectId, object: TABLE, rows: 20 };
++  const { rows } = await ask<{ rows: string[][] }>('tables.get', table);
++  expect(rows[1], 'the control: the address is in the table').toEqual(['Bo', address, address]);
++  await ran('plan.propose', { expectedVersion: 0 });
++  type Plan = { objects: { source: string; fields: { to: object; transform: object }[] }[] };
++  const { plan } = await ask<{ plan: Plan }>('plan.get', { projectId });
++  // The control: the owner of a client is a user, found by the address.
++  expect(plan.objects[0]?.fields).toContainEqual(
++    expect.objectContaining({
++      to: { fieldKey: 'x_owner' },
++      transform: { kind: 'user', by: 'email' },
++    }),
++  );
++  await ask('plan.save', { projectId, expectedVersion: 1, plan });
++  await ask(
++    'plan.propose',
++    { projectId, expectedVersion: 2, goOn: true, useAi: true },
++    'plan.propose, one turn',
++  );
++  // One that is refused, and the plan as it stands then.
++  const wrong = structuredClone(plan);
++  Object.assign(wrong.objects[0]?.fields[0] ?? {}, { to: { fieldKey: 'x_nothing' } });
++  const refused = await callAs(
++    at().app,
++    { host: ws.host, cookie: ws.importer.cookie },
++    'intake.plan.save',
++    { projectId, expectedVersion: 2, plan: wrong },
++  );
++  expect(refused.status).toBe(422);
++  said.push(['plan.save, refused', refused]);
++  await ask('plan.get', { projectId }, 'plan.get, saved');
++  return said;
++}
++
++/**
++ * An answer with `address` named alike, and with the ids and times that differ between any two
++ * projects named by the order they come in.
++ */
++function comparable(answers: [string, Answer][], address: string): [string, unknown][] {
++  const ids = new Map<string, string>();
++  const named = (text: string): string =>
++    text
++      .replaceAll(address, '<the address>')
++      .replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, (id) => {
++        if (!ids.has(id)) ids.set(id, `<id ${ids.size}>`);
++        return ids.get(id) as string;
++      })
++      .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<a time>');
++  return answers.map(([what, answer]) => [
++    what,
++    JSON.parse(
++      named(JSON.stringify(answer, (key, value) => (key === 'requestId' ? undefined : value))),
++    ),
++  ]);
++}
++
++export function cases(at: At): void {
++  beforeAll(() => {
++    resetJobs();
++    registerServerJobs();
++  });
++  afterAll(async () => {
++    await closeJobsHarness();
++    resetJobs();
++  }, 30_000);
++
++  it(
++    'TIMPS1 case 15: a file with the address of a colleague is answered as one with that of nobody',
++    async () => {
++      const ws = await makeWorkspace();
++      const known = await answersFor(at, ws, ws.known);
++      const nobody = await answersFor(at, ws, ws.nobody);
++      expect(known.map(([what]) => what)).toEqual([
++        'collect.start',
++        'runs.get, waiting (collect.start)',
++        'runs.get, at its end (collect.start)',
++        'tables.get',
++        'plan.propose',
++        'runs.get, waiting (plan.propose)',
++        'runs.get, at its end (plan.propose)',
++        'plan.get',
++        'plan.save',
++        'plan.propose, one turn',
++        'plan.save, refused',
++        'plan.get, saved',
++      ]);
++      expect(comparable(known, ws.known)).toEqual(comparable(nobody, ws.nobody));
++      const { names, ids, others } = ws.people;
++      for (const [answers, foreign] of [
++        [known, ws.nobody],
++        [nobody, ws.known],
++      ] as const) {
++        for (const [what, answer] of answers) {
++          const text = JSON.stringify(answer);
++          for (const person of [...names, ...ids, ...others, foreign])
++            expect(text, what).not.toContain(person);
++        }
++      }
++    },
++    TEST_MS,
++  );
++}
+diff --git a/packages/server/test/isolation/intake.test.ts b/packages/server/test/isolation/intake.test.ts
+index b4da0cc13..029bd9aa3 100644
+--- a/packages/server/test/isolation/intake.test.ts
++++ b/packages/server/test/isolation/intake.test.ts
+@@ -11,12 +11,10 @@
+ //   settle.ts            8 at the end of a run: which rows of the ledger count as written
+ //   staging.ts           11, what is never read into staging; 1 at a staged table
+ //   plan.ts              3, a plan that names something hidden
++//   answers.ts           15, who has an account here
+ //
+-// `BUILT` mounts the files whose part of the import is built: the step that builds a part adds its
+-// import and its entry. With INTAKE_CASES=all every file is mounted, and the cases of what is not
+-// built yet fail, each by an assertion of its own: every test makes the owner's own valid call (or
+-// the import's own quiet write) first, since a procedure that does not exist refuses a colleague
+-// just as well.
++// Every test makes the owner's own valid call (or the import's own quiet write) first, since a
++// procedure that does not work refuses a colleague just as well.
+ import './faults.ts';
+ import { createHash } from 'node:crypto';
+ import { newId } from '@erp/db/id';
+@@ -26,6 +24,7 @@ import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
+ import type * as ScanModule from '../../src/adapters/scan.ts';
+ import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
+ import { useLocalStore } from '../files/support.ts';
++import { cases as answers } from './intake-cases/answers.ts';
+ import { cases as collect } from './intake-cases/collect.ts';
+ import { cases as everyProcedure } from './intake-cases/every-procedure.ts';
+ import { cases as mark } from './intake-cases/mark.ts';
+@@ -82,8 +81,8 @@ vi.mock('../../src/adapters/scan.ts', async (importOriginal) => {
+   return { ...real, scanFile: vi.fn(real.scanFile) };
+ });
+ 
+-/** The files of cases whose part of the import is built, by name. */
+-const BUILT: Record<string, Cases> = {
++/** Every file of cases, by name. */
++const CASES: Record<string, Cases> = {
+   'every-procedure': everyProcedure,
+   projects,
+   uploads,
+@@ -92,24 +91,9 @@ const BUILT: Record<string, Cases> = {
+   settle,
+   staging,
+   plan,
++  answers,
+ };
+ 
+-/** The files mounted: the built ones, or with INTAKE_CASES=all every file of the folder. */
+-async function mounted(): Promise<[string, Cases][]> {
+-  if (process.env.INTAKE_CASES !== 'all') return Object.entries(BUILT);
+-  const files = import.meta.glob<{ cases?: Cases }>([
+-    './intake-cases/*.ts',
+-    '!./intake-cases/support.ts',
+-  ]);
+-  const all: [string, Cases][] = [];
+-  for (const [file, load] of Object.entries(files)) {
+-    const { cases } = await load();
+-    if (!cases) throw new Error(`${file} exports no cases`);
+-    all.push([file.replace(/^.*\/|\.ts$/g, ''), cases]);
+-  }
+-  return all;
+-}
+-
+ let world: IntakeWorld;
+ const at = () => world;
+ 
+@@ -281,6 +265,6 @@ describe("the world's intake rows", () => {
+   });
+ });
+ 
+-for (const [name, cases] of await mounted()) {
++for (const [name, cases] of Object.entries(CASES)) {
+   describe(`attack cases: ${name}`, () => cases(at));
+ }
+diff --git a/packages/server/test/procedures/support.ts b/packages/server/test/procedures/support.ts
+index 01fdc6f42..e8c9a379e 100644
+--- a/packages/server/test/procedures/support.ts
++++ b/packages/server/test/procedures/support.ts
+@@ -95,9 +95,9 @@ export async function crmWorkspace(
+   extra: ConfigObject[] = [],
+ ): Promise<Workspace> {
+   // Another test file may be seeding the same template at this moment: seedTemplate waits for it.
+-  const seeded = await withConn('admin', 'platform', (conn) =>
++  const seeded = (await withConn('admin', 'platform', (conn) =>
+     seedTemplate(conn, seedActor, join(templatesDir, 'crm')),
+-  );
++  )) as { version: number };
+   const pin: Pin = { templateId: crm.id, version: seeded.version };
+   const emails = Object.fromEntries(
+     [...ROLE_NAMES, 'mover'].map((r) => [r, `${unique(r)}@example.test`]),

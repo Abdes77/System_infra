@@ -30,3 +30,7 @@ before the read; a read adds 160 to 260 MB), else 500,000 cells and 100,000 rows
 - S08b, left: a table taken out and put in again with another type in a later save, and a reference that has to go because the type it leads to was corrected, still count as "left out by the person"; the person can map
   such columns, the model does not. A freed column is only asked about while its table is in `stillToAsk`; `issues` names it (`column_not_used`), `open` does not. Both are for the mapping screen to handle.
 - K1 of PR 184: all tables of this track are in schema `tenant`, which `readFingerprint` reads from the catalog as whole rows, so `plan_settled` is in it without a change of ours.
+- **Condition of the chain session (24 December, 23:50 UTC), to go into S12's brief at the next pause:** the two cases S08b leaves (table taken out and put in again with another type; reference gone because its type was corrected) may stay if
+  (1) the mapping screen shows such columns as waiting for the person, one plain sentence each on why, catalog text in both locales (owed screen; this track builds none; the source is `issues`, code `column_not_used`);
+  (2) a test shows that the start of an import with such a column asks or names it in what the person confirms (owed by TIMPS, whose are preview and load; here a test that `plan.get` and `plan.save` name it in `issues` in both cases).
+  Both go into the open list of the pull request.
