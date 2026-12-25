@@ -61,6 +61,9 @@ const OBJECTS = ['clients', 'properties', 'quotes', 'jobs', 'invoices', 'team'];
 const KINDS = ['TEXT', 'NUMERIC', 'TRUE_FALSE', 'AREA', 'DROPDOWN', 'LINK'];
 const NOTE_COUNT = 'notes(first: 1) { totalCount }';
 const LINE_COUNT = 'lineItems(first: 1) { totalCount }';
+/** The form of a time the connector takes; another one would end the check with an error. */
+const UTC_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?(Z|\+00:00)$/;
+const CUSTOM_VALUES = 'custom values';
 const GRAPHQL_NAME = /^[_A-Za-z][_0-9A-Za-z]{0,99}$/;
 
 const isObject = (value: unknown): value is JsonObject =>
@@ -290,8 +293,9 @@ async function readJobber(send: Send, accessToken: string): Promise<void> {
     const got = await document(label, 'import_page', input, text);
     if (got.code === null) return got;
     failures.push(`${label}: ${got.code}`);
-    const has = text.query.includes(NOTE_COUNT) || text.query.includes(LINE_COUNT);
-    if (got.code !== 'not_allowed' || !has) return got;
+    const notes = text.query.includes(NOTE_COUNT);
+    const lines = text.query.includes(LINE_COUNT);
+    if (got.code !== 'not_allowed' || !(notes || lines)) return got;
     // The errors are looked at for two type names and go nowhere.
     const errors = JSON.stringify(at(got.body, 'errors') ?? null);
     const hidden = [
@@ -303,7 +307,9 @@ async function readJobber(send: Send, accessToken: string): Promise<void> {
       query,
       variables: text.variables,
     });
-    const which = hidden.length > 0 ? hidden.join(' and ') : 'not told which of the two';
+    // A document that asks one count only leaves no doubt.
+    const only = notes && lines ? 'not told which of the two' : notes ? 'notes' : 'line items';
+    const which = hidden.length > 0 ? hidden.join(' and ') : only;
     say(`${label}: hidden: ${again.code === null ? which : `not the counts (${which})`}`);
     return again;
   }
@@ -357,11 +363,16 @@ async function readJobber(send: Send, accessToken: string): Promise<void> {
       say(`rest of ${list}: not asked, no parent`);
       continue;
     }
-    const rest = await document(`rest of ${list}`, 'import_rest', {
-      list,
-      id: parent,
-      first: PAGE,
-    });
+    const input = { list, id: parent, first: PAGE };
+    try {
+      textOf('import_rest', input);
+    } catch {
+      // The connector takes no id of this form (F29); the rest of the check goes on.
+      failures.push(`rest of ${list}: the id has a form the connector refuses`);
+      say(`rest of ${list}: not asked, the id has a form the connector refuses`);
+      continue;
+    }
+    const rest = await document(`rest of ${list}`, 'import_rest', input);
     if (rest.code !== null) failures.push(`rest of ${list}: ${rest.code}`);
   }
   for (const object of OBJECTS) {
@@ -417,7 +428,7 @@ async function readJobber(send: Send, accessToken: string): Promise<void> {
       };
     } else if (name === 'Query') {
       refusedIntrospection = true;
-      say(`introspection: status ${got.status ?? 'none'}, refused`);
+      say(`introspection: status ${got.status ?? 'none'}, ${got.code ?? 'refused'}`);
     }
     known.set(name, facts);
     return facts;
@@ -434,7 +445,16 @@ async function readJobber(send: Send, accessToken: string): Promise<void> {
       .map((m) => `${m.name}: ${m.type ?? 'unnamed'}`)
       .join(', ') || 'none';
 
-  /** Says the members of a type that match; for a union or a list, of what stands behind it too. */
+  /** Says what stands behind members that hold more than a plain value. */
+  async function behindMembers(what: string, members: Iterable<Member>): Promise<void> {
+    for (const member of members) {
+      const facts = await typeOf(member.type);
+      if (facts === null || facts.members.size + facts.possible.length === 0) continue;
+      await behind(`${what} ${member.name}`, member.type);
+    }
+  }
+
+  /** Says the members of a type; for a union or a list, of what stands behind it too. */
   async function behind(what: string, typeName: string | null | undefined): Promise<void> {
     const facts = await typeOf(typeName);
     if (facts === null) {
@@ -446,6 +466,16 @@ async function readJobber(send: Send, accessToken: string): Promise<void> {
     for (const one of facts.possible) {
       const inner = await typeOf(one);
       say(`${what}: ${one}: ${inner === null ? 'not told' : words(inner, /./)}`);
+    }
+    if (what === CUSTOM_VALUES) {
+      // The value of a link may be a type of its own (F30).
+      for (const one of facts.possible) {
+        const values = [...((await typeOf(one))?.members.values() ?? [])];
+        await behindMembers(
+          `${what} ${one}`,
+          values.filter((m) => /^value/i.test(m.name)),
+        );
+      }
     }
     const nodes = facts.members.get('nodes')?.type;
     if (nodes) await behind(`${what} rows`, nodes);
@@ -466,7 +496,7 @@ async function readJobber(send: Send, accessToken: string): Promise<void> {
       rowsType.set(root, await rowType(query.members.get(root)?.type));
     }
     const custom = (await typeOf(rowsType.get('clients')))?.members.get('customFields')?.type;
-    await behind('custom values', custom);
+    await behind(CUSTOM_VALUES, custom);
     for (const [root, test, what] of [
       ['users', /custom/i, 'custom values of a user'],
       ['quotes', /salesperson/i, 'salesperson of a quote'],
@@ -480,9 +510,12 @@ async function readJobber(send: Send, accessToken: string): Promise<void> {
       const typeName = rowsType.get(root);
       const facts = await typeOf(typeName);
       say(`${what}: ${facts === null ? 'not told' : words(facts, test)}`);
-      if (root === 'clients') {
-        await behind(what, facts?.members.get('notes')?.type);
-      }
+      const found = [...(facts?.members.values() ?? [])].filter((m) => test.test(m.name));
+      // What stands behind the custom values is told above.
+      await behindMembers(
+        what,
+        found.filter((m) => m.type !== custom),
+      );
     }
     const quote = await typeOf(rowsType.get('quotes'));
     const line = await typeOf(await rowType(quote?.members.get('lineItems')?.type));
@@ -549,9 +582,9 @@ async function readJobber(send: Send, accessToken: string): Promise<void> {
   }
 
   const timed = (rowsOfList.get('clients') ?? []).find(
-    (r) => typeof r.updatedAt === 'string' && /(Z|\+00:00)$/.test(r.updatedAt),
+    (r) => typeof r.updatedAt === 'string' && UTC_TIME.test(r.updatedAt),
   );
-  if (timed === undefined) say('filter at the time of a row: not asked, no row with a time');
+  if (timed === undefined) say('filter at the time of a row: not asked, no row with a time in UTC');
   else {
     let next: string | undefined;
     let found = false;
