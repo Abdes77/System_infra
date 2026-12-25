@@ -26,6 +26,7 @@ The paths under `protect` of this step. A fault of the pretended networks goes u
 ## What is built
 
 - `test/pretended/google.ts`: a small Google in front of `createPretendedNetwork(rulesOf('google_business'), …)`. It reads a request in Google's form, hands the pretended network the same act in *its* form (`pretendedWire('google_business')` writes those requests) by **one** `handle`, so that a fault meets it once, and answers in Google's form. Written from the research page and the recorded files, importing nothing of `src/`: else both sides share one mistake.
+- **Our own rule about headers is no answer of Google's:** a request without `x-goog-api-format-version: 2`, or with a body and no `content-type: application/json`, makes the small Google throw an `Error` with a sentence, so that the test fails; it is never turned into a 400.
 - **It is strict:** an unknown host, path, method, query name, `updateMask`, member of a body, `CALL` with an address, an offer with `callToAction`, an offer or event without `event` or with fewer than the four fields of `schedule`, `STANDARD` with `event` or `offer`: 400 `INVALID_ARGUMENT`. A parent that is not the place's: 404. What the pretended network refuses with 403 becomes 403 `PERMISSION_DENIED`, 401, 404, 429 and 500 Google's tidy `error` object, half a body half of Google's.
 - What has to be translated: ids `post-<n>` to `accounts/…/locations/…/localPosts/<n>` and back, also in `standing`; two levels of accounts from the flat list with parents; the numbers of a picture, which Google's request does not carry, from a table by address; `working` to `PROCESSING`; pages by token; a removal to `{}`; an empty list to `localPosts: []` (the form is not documented).
 - `test/pretended.test.ts`:
@@ -34,11 +35,18 @@ The paths under `protect` of this step. A fault of the pretended networks goes u
   - A caller in short: `publish` once; on `unclear` a look at 1, 5, 15 and 60 minutes; an error in answer to a look is no move; nothing is sent again by itself. A candidate `working` or `refused` whose link holds our `linkCode` is ours: its id is kept and asked by from then on, and `refused` ends the target. Words, words with a picture, and a picture without words, through every kind of fault at every call, with what is kept passed through JSON after every call. **Doubled posts: 0**, and every end agrees with `standing`: published and there, refused and not there, or unsure. Besides: a stage with `worksForMs` of 90 minutes (the id is kept, the post is never offered again), and one in which Google refuses (`REJECTED`): the pretended network has no such state, so the small Google holds it itself, by an option that names the text it refuses, and `standing` leaves that post out.
   - Two companies with two places and two tokens: everything one does, with every id of the other put in, leaves the other's place as it was.
 
+## Two facts for the research page
+
+You are the first step after TPO12S01 that owns `docs/research/posting-google.md`. Open the pages with the mode `page`, then add, with quote, page and day:
+
+- under `### places`, from `https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations/list`: "If the account is of type AccountType.PERSONAL, the response returns only locations directly owned by that account." Not said by any page: whether a place shared with a person as a manager appears; under `## For the live check` the question `- managed_places: is a place shared with a person as a manager in the list of that person's own account? (by hand)`.
+- under `## Rules of use`, from `https://developers.google.com/my-business/content/basic-setup` and `…/content/faq`: the APIs must be enabled in our Cloud project; we call three of the seven (Google My Business API, My Business Account Management API, My Business Business Information API); a made-up profile cannot be used for a test.
+
 ## Done when
 
 - The gate's commands exit 0; `kpi` prints `10 of 10 (100 %)`; the package's tests stay under 30 s.
 - A planted fault in `src` for each of: a 500 read as `later`; `REJECTED` read as `published`; the link dropped; the second page of the list dropped; the second page of accounts dropped; a missing `summary` read as null: each is found by a test of this step (tried and restored; the report says which case fell).
-- The report counts cases, histories and doubled posts.
+- `facts` passes with the two additions. The report counts cases, histories and doubled posts.
 
 ## Out of scope
 

@@ -2,7 +2,7 @@
 
 ## Gate
 
-As `TPO12-COMMON.md` section 4, with step `TPO12S02b`. No full verify.
+As `TPO12-COMMON.md` section 4, with step `TPO12S02b`.
 
 ## Outcome
 
@@ -24,7 +24,7 @@ The paths under `protect` of this step.
 
 ## Interfaces
 
-- `src/errors.ts`: `errorOf(r: WireResponse): WireError | null` (never throws; TPO12S05 adds `sent`), `failed(class, code, retryAfterMs?)`, `readAnswer<T>(r, read: (json: unknown) => T | null): WireAnswer<T>` (null is `unclear`, `unreadable`), and `CODES`, the closed list of every code of the package: `unknown`, `unreadable`, `not_approved`, `signed_out`, `no_right`, `gone`, `rate`, `invalid`, and those later steps use: `place_gone` (404 at create, TPO12S04), `rejected` (a post Google refused, TPO12S05), `not_verified` (`FoundAccount.blocked`, TPO12S03).
+- `src/errors.ts`: `errorOf(r: WireResponse): WireError | null` (never throws; TPO12S05 adds `sent`), `failed(class, code, retryAfterMs?)`, `readAnswer<T>(r, read: (json: unknown) => T | null): WireAnswer<T>` (null is `unclear`, `unreadable`), and `CODES`, the closed list of every code of the package: `unknown`, `unreadable`, `not_approved`, `signed_out`, `no_right`, `gone`, `rate`, `invalid`, and those later steps use: `place_gone` (404 at create, TPO12S03), `rejected` (a post Google refused, TPO12S05), `not_verified` (`FoundAccount.blocked`, TPO12S03).
 
 ## The classes, in this order (where the research page differs, it wins; say so)
 
@@ -51,7 +51,7 @@ The spec names 403 alone; Google documents 429 and, for "some services", 403: bo
 
 ## Out of scope
 
-The member `sent` of `errorOf` (TPO12S05); 404 at a create (TPO12S04).
+The member `sent` of `errorOf` (TPO12S05); 404 at a create (TPO12S03).
 
 ## Review
 

@@ -19,13 +19,13 @@ Track TPO12 builds `packages/posts-wire-google` (`@erp/posts-wire-google`): pure
 - `docs/DECISIONS.md` (2 MB: `tail -n 20`, never open it whole): lines only at its very end, each beginning `- TPO12S<nn>: `, at least one per step.
 - No screen, migration, feature key or procedure in this track. Where your brief asks for no search, the report says `Rule 14: nothing generic in this step`.
 
-**Network.** Google's documentation opens from this container since 24 December 2026: `developers.google.com`, `support.google.com`, `docs.cloud.google.com`, `google.aip.dev`. Only documentation is read, and only by TPO12S01 and by a reviewer who checks a fact (`node autobuild/steps/tpo12-checks.mjs page <address>`). Never call an interface of Google (`*.googleapis.com`), make an account or use a credential.
+**Network.** Google's documentation opens from this container since 24 December 2026: `developers.google.com`, `support.google.com`, `docs.cloud.google.com`, `google.aip.dev`. Only documentation is read, and only by TPO12S01, by TPO12S06a for the facts its brief names, and by a reviewer who checks a fact (`node autobuild/steps/tpo12-checks.mjs page <address>`). Never call an interface of Google (`*.googleapis.com`), make an account or use a credential.
 
 ## 2. Files
 
     src/index.ts        exports exactly `google`, a `PostWire` (from TPO12S05 on; `export {}` before)
     src/constants.ts    the three hosts            src/json.ts time.ts read.ts request.ts    TPO12S02        src/errors.ts    TPO12S02b
-    src/accounts.ts account-of.ts   TPO12S03       src/post.ts   TPO12S04      src/look.ts change.ts   TPO12S05
+    src/accounts.ts account-of.ts post.ts   TPO12S03       src/look.ts change.ts   TPO12S05
     test/recorded/<key>/{request,answer*,error*}.json      one folder for each of the 10 keys
 
 The keys: `accounts`, `places`, `post.standard`, `post.call`, `post.offer`, `post.event`, `look.one`, `look.list`, `edit`, `remove`.
@@ -34,7 +34,7 @@ The keys: `accounts`, `places`, `post.standard`, `post.call`, `post.offer`, `pos
 
 A step that builds a request adds, in `test/recorded/requests.ts`, `{ build, read, needs, emptyIs?, emptyOnly? }`, takes the key out of `test/recorded/open.json`, and writes the files of `test/recorded/<key>/`:
 
-- `request.json`: `{ "page", "read", "confirmed", "note", "request": { "method", "host", "path", "query", "headers", "body" } }`; the token is left out (the run looks for it itself).
+- `request.json`: `{ "page", "read", "confirmed", "note", "request": { "method", "host", "path", "query", "headers", "body" } }`; `headers` holds every header but `authorization`, for the run compares them exactly and looks for the token itself: `x-goog-api-format-version` always, `content-type` with a body.
 - `answer.json` (the ordinary good answer), `answer-<case>.json`: `{ "page", "read", "confirmed", "note", "answer": { "status", "headers", "body" or "text" }, "value" }`; `value` is what the reader returns as `value`.
 - `error-<case>.json`: the same with `"error"`, the `WireError` expected. At least one a key.
 
@@ -48,21 +48,31 @@ Ids and texts are invented. **Write the file from the research page first, see t
 
 ## 4. The gate, and the full verify
 
-The gate runs `node autobuild/steps/tpo12-checks.mjs step <your step>` (your test files with their least number of tests, all of the package's in 30 s, `open.json`, the marks of the recorded files, your line in `docs/DECISIONS.md`), then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. Run them all before you report. While working: `pnpm test packages/posts-wire-google`; `pnpm exec biome check --write packages/posts-wire-google`.
+The gate runs, in this order: `node autobuild/steps/tpo12-checks.mjs verified <the step before yours in plan.json>`; `node autobuild/steps/tpo12-checks.mjs step <your step>` (your test files with their least number of tests, all of the package's in 30 s, `open.json`, the marks of the recorded files, your line in `docs/DECISIONS.md`); `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. Run all but the first before you report. While working: `pnpm test packages/posts-wire-google`; `pnpm exec biome check --write packages/posts-wire-google`.
 
-**Only TPO12S02 and TPO12S08 run the full `pnpm verify`**, once, when the work is complete (about 42 minutes measured; five waits of 580 s are normal; a hang is a log that has not grown for 10 minutes; run nothing beside it, and change no file but the report afterwards):
+**Every step gets a full `pnpm verify` with exit 0, and the session runs it, not you**: on the step's build commit, in a clean worktree, while the review runs. It writes `autobuild/reports/<step>.verify.md`, which no builder and no reviewer writes or changes. One block a run, the newest last:
+
+    Commit: <the commit it ran on>
+    Start: <UTC>
+    End: <UTC>
+    Verify: exit <n>
+    Red: <file>, "<test>"          one line for each red test, if any
+
+`verified <step>` believes the last block alone: `Verify: exit 0`, on the build commit of the step (`<step>: <title>`) or, after a repair, on a later commit of this branch that holds it; then the red run of the build commit stands above it. A red run stops the line until its cause is repaired, or, for a test that is not ours, until a new run is clean. A mistake of yours in it comes back to you: repair the code; never loosen a test, raise a limit, skip or retry. A review's changes are covered by the run of the next step.
+
+**TPO12S08 alone also runs it itself**, last, when its work is complete (about 42 minutes measured; five waits of 580 s are normal; a hang is a log that has not grown for 10 minutes; run nothing beside it, and change no file but the report afterwards):
 
     pg_ctlcluster 16 main start; mkdir -p .tmp; rm -f .tmp/tpo12-verify.log
     nohup sh -c 'pnpm verify > .tmp/tpo12-verify.log 2>&1; echo "TPO12-EXIT $?" >> .tmp/tpo12-verify.log' >/dev/null 2>&1 &
     timeout 580 sh -c 'until grep -q "^TPO12-EXIT" .tmp/tpo12-verify.log; do sleep 5; done'; tail -n 5 .tmp/tpo12-verify.log    # repeat until it prints TPO12-EXIT
 
-Exit 0 gives the report the line `Verify: exit 0`, at the start of a line; it is written only after such a run. This track's own failure: repair the code, run again; never loosen a test, raise a limit, skip or retry. Only tests **outside** the track fail: run each alone, then the full verify **once** more, never a third time. Still red, only on tests this track did not break: in TPO12S02 the report has instead the line `Verify: red only on <file>, "<test>", passes alone` (or `fails alone too, not ours`), both runs stand under `Finding for the keeper:`, and the step is `STATUS: DONE`. In TPO12S08 this second form does not count: `STATUS: BLOCKED`, with both runs.
+Exit 0 gives its report the line `Verify: exit 0`, at the start of a line, and only such a run does. Red by this track: repair the code, run again. Only tests **outside** the track red: run each alone, then the full verify once more; still red: `STATUS: BLOCKED`, with both runs under `Finding for the keeper:`.
 
 ## 5. Reviewers
 
 You did not see the work: judge the diff, not the builder's reasons.
 
-1. Run the step's gate commands. **No full `pnpm verify`**, unless you changed code outside `packages/posts-wire-google` and `tools/posts`.
+1. Run the step's gate commands. **No full `pnpm verify`**: the session runs one on the build commit while you review, so the machine is busy; a test that fails on time alone is run again by itself before you call it a finding.
 2. **Try to break the tests.** Change the code in at least five places where a mistake would hurt (a class of an error, a member that must be there, a state, a comparison of ids), one after the other, see a test fail each time, restore the file (`git diff` proves it). A change no test notices is a finding: add the test.
 3. Follow each new operation to its callers: the member of `PostWire`, `test/recorded/requests.ts`, `accountOf`, the live tool once it exists.
 4. Compare each recorded file with its section or its row in `## Errors`: shape, page, day, `confirmed`. A `confirmed: true` for something no page showed is a MUST.

@@ -2,7 +2,7 @@
 
 ## Gate
 
-`pnpm test packages/posts`, then `node autobuild/steps/tpo12-checks.mjs contract`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. No full verify: only tests import the files you change.
+`node autobuild/steps/tpo12-checks.mjs verified TPO12S01` (the session's run, common file section 4), `pnpm test packages/posts`, then `node autobuild/steps/tpo12-checks.mjs contract`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. You run no full verify; the session runs it on your commit.
 
 **The only step of this track that changes `packages/posts`.** The package belongs to track TPO9, whose last steps chain E still builds, and other tracks run the same cases. So: two optional members, both off, nothing else. It needs no other step.
 

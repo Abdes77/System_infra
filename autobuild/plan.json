@@ -11,7 +11,7 @@
     "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYiPTR5jn1bhv3vzDAE",
-  "notes": "Steps run one after the other, in this order: ab.mjs has one current step and one guard. TPO12S04 needs only TPO12S02b for its code and stands behind TPO12S03 because both write test/recorded/{requests.ts,open.json}. The full pnpm verify runs in TPO12S02 and TPO12S08 alone. TPO12S01b is the only step that changes packages/posts (TPO9, chain E): two optional members of Stage in src/stand-in/sending.ts, used in contract-beside.ts; the coordinator tells chain E when it is committed.",
+  "notes": "Steps run one after the other, in this order: ab.mjs has one current step and one guard. Every step gets a full pnpm verify with exit 0: the session runs it on the build commit in a clean worktree while the review runs and writes autobuild/reports/<step>.verify.md; the gate of the next step asks for it (tpo12-checks.mjs verified). Run that mode by hand before the gate of a step: a gate that fails on a run not yet ended costs the builder an attempt. TPO12S08 also runs the full verify itself. TPO12S01b is the only step that changes packages/posts (TPO9, chain E): two optional members of Stage in src/stand-in/sending.ts, used in contract-beside.ts; the coordinator tells chain E when it is committed.",
   "requirements": {
     "Q58.1201": "Facts first: docs/research/posting-google.md, every request with quote, page, date and confirmed; what no page settles is on the list of the live check",
     "Q58.1202": "Accounts, then the places of each with name and address; only verified places can be used (hasVoiceOfMerchant; others are listed as not_verified)",
@@ -113,6 +113,10 @@
       ],
       "checks": [
         {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S01",
+          "timeout_s": 60
+        },
+        {
           "cmd": "pnpm test packages/posts",
           "timeout_s": 180
         },
@@ -177,7 +181,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Taken over from TPO10's reviewed files; no choice is left open. It adds a package to the shared lists, so it runs the full verify.",
+      "why": "Taken over from TPO10's reviewed files; no choice is left open.",
       "depends_on": [
         "TPO12S01"
       ],
@@ -186,8 +190,8 @@
       ],
       "checks": [
         {
-          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO12S02.md",
-          "timeout_s": 30
+          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S01b",
+          "timeout_s": 60
         },
         {
           "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S02",
@@ -256,6 +260,10 @@
       ],
       "checks": [
         {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S02",
+          "timeout_s": 60
+        },
+        {
           "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S02b",
           "timeout_s": 180
         },
@@ -304,85 +312,28 @@
     },
     {
       "id": "TPO12S03",
-      "title": "Accounts, places, and whose place a request names",
+      "title": "Accounts, places, whose place a request names, and posts",
       "milestone": "M3",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "A written spec in one package: two requests, one walk, one table of addresses.",
+      "why": "A written spec in one package: every member of a body, every refusal and every address is named. One step, because both parts write the same recorded files.",
       "depends_on": [
         "TPO12S02b"
       ],
       "covers": [
         "Q58.1202",
+        "Q58.1203",
+        "Q58.1206",
         "Q58.1207"
       ],
       "checks": [
         {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S02b",
+          "timeout_s": 60
+        },
+        {
           "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S03",
-          "timeout_s": 180
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 300
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo12-checks.mjs",
-        "autobuild/steps/TPO12-COMMON.md",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta",
-        "packages/server/src/connectors",
-        "packages/posts",
-        "packages/posts-wire-google/test/recorded.test.ts",
-        "packages/posts-wire-google/test/recorded/run.ts",
-        "packages/posts-wire-google/test/recorded/run.test.ts",
-        "packages/posts-wire-google/test/recorded/keys.ts"
-      ]
-    },
-    {
-      "id": "TPO12S04",
-      "title": "Posts: plain, offer, event, button, picture",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "A written spec in one package: every member of the body and every refusal is named.",
-      "depends_on": [
-        "TPO12S02b"
-      ],
-      "covers": [
-        "Q58.1203",
-        "Q58.1206"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S04",
           "timeout_s": 180
         },
         {
@@ -437,8 +388,7 @@
       "effort": "high",
       "why": "Above the table of section 13 on purpose: Google knows no key against doubling, so what a look says decides whether a person is offered to send again, and a mistake hidden here doubles a post on a customer's profile.",
       "depends_on": [
-        "TPO12S03",
-        "TPO12S04"
+        "TPO12S03"
       ],
       "covers": [
         "Q58.1204",
@@ -447,6 +397,10 @@
         "Q58.1207"
       ],
       "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S03",
+          "timeout_s": 60
+        },
         {
           "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S05",
           "timeout_s": 180
@@ -518,6 +472,10 @@
       ],
       "checks": [
         {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S05",
+          "timeout_s": 60
+        },
+        {
           "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S06a",
           "timeout_s": 180
         },
@@ -586,6 +544,10 @@
       ],
       "checks": [
         {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S06a",
+          "timeout_s": 60
+        },
+        {
           "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S06b",
           "timeout_s": 180
         },
@@ -652,6 +614,10 @@
         "Q58.1201"
       ],
       "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S06b",
+          "timeout_s": 60
+        },
         {
           "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo12-checks.mjs live",
           "timeout_s": 180
@@ -723,6 +689,10 @@
         {
           "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO12S08.md",
           "timeout_s": 30
+        },
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S07",
+          "timeout_s": 60
         },
         {
           "cmd": "node autobuild/steps/tpo12-checks.mjs docs",

@@ -7,6 +7,8 @@
 //                  with its source for every error, limit and state the plan names, and the list for the live
 //                  check; TPO12S01 has its lines in docs/DECISIONS.md and in its report
 //   contract       TPO12S01b changed only its files of packages/posts, and its tests hold
+//   verified <id>  autobuild/reports/<id>.verify.md, written by the session, says `Verify: exit 0` in its last block,
+//                  on the build commit of the step or on a later one of this branch, after the red run of the first
 //   step <id>      the test files of the step and of all before it hold enough passing tests, nothing is
 //                  skipped, all of the package's in 30 s; `test/recorded/open.json` names exactly what later
 //                  steps build; no recorded file claims more than the research page; and
@@ -29,8 +31,7 @@ const run = (cmd, args) => spawnSync(cmd, args, { cwd: root, encoding: 'utf8', m
 
 /** The requests of the package, by the step that builds them. */
 const KEYS = {
-  TPO12S03: ['accounts', 'places'],
-  TPO12S04: ['post.standard', 'post.call', 'post.offer', 'post.event'],
+  TPO12S03: ['accounts', 'places', 'post.standard', 'post.call', 'post.offer', 'post.event'],
   TPO12S05: ['look.one', 'look.list', 'edit', 'remove'],
 };
 const ALL = Object.values(KEYS).flat();
@@ -39,8 +40,7 @@ const ALL = Object.values(KEYS).flat();
 const TESTS = {
   TPO12S02: { 'pure.test.ts': 15, 'request.test.ts': 20, 'read.test.ts': 20, 'recorded.test.ts': 1, 'recorded/run.test.ts': 15 },
   TPO12S02b: { 'errors.test.ts': 40 },
-  TPO12S03: { 'accounts.test.ts': 20, 'account-of.test.ts': 25 },
-  TPO12S04: { 'post.test.ts': 35 },
+  TPO12S03: { 'accounts.test.ts': 20, 'account-of.test.ts': 25, 'post.test.ts': 35 },
   TPO12S05: { 'look.test.ts': 30, 'change.test.ts': 20, 'wire.test.ts': 4 },
   TPO12S06a: { 'pretended.test.ts': 40 },
   TPO12S06b: { 'whole.test.ts': 20, 'broken.test.ts': 10 },
@@ -229,6 +229,36 @@ const modes = {
     if (JSON.stringify(QUESTIONS) !== JSON.stringify(wanted)) errors.push(`QUESTIONS is [${QUESTIONS}], the research page asks [${wanted}]`);
     const own = (tests('tools/posts/test/live-google.test.ts', 'tools/posts').get('live-google.test.ts') ?? []).filter((t) => t.status === 'passed').length;
     if (own < 12) errors.push(`tools/posts/test/live-google.test.ts: ${own} passing tests, at least 12 expected`);
+  },
+  verified(id) {
+    const step = JSON.parse(read('autobuild/plan.json')).steps.find((s) => s.id === id);
+    if (!step) return errors.push(`no such step: ${id}`);
+    const file = `autobuild/reports/${id}.verify.md`;
+    if (!read(file)) return errors.push(`${file} is missing: no full verify of ${id} yet`);
+    const subject = `${id}: ${step.title}`;
+    const log = run('git', ['log', '--format=%H%x09%s']).stdout.split('\n').map((l) => l.split('\t'));
+    const build = log.find(([, title]) => title === subject)?.[0];
+    if (!build) return errors.push(`git log has no commit "${subject}"`);
+    const lines = read(file).split('\n').map((l) => l.trimEnd());
+    const starts = lines.flatMap((l, i) => (l.startsWith('Commit:') ? [i] : []));
+    const blocks = starts.map((from, i) => {
+      const own = lines.slice(from, starts[i + 1]);
+      const name = /^Commit: ([0-9a-f]{7,40})$/.exec(own[0])?.[1];
+      const commit = name && run('git', ['rev-parse', '--verify', '--quiet', `${name}^{commit}`]).stdout.trim();
+      return { own, commit };
+    });
+    const last = blocks.at(-1);
+    if (!last) return errors.push(`${file} has no line "Commit: <hash>"`);
+    const isIn = (a, b) => run('git', ['merge-base', '--is-ancestor', a, b]).status === 0;
+    if (!last.commit) errors.push(`${file}: the last block names no commit of this repository`);
+    else if (last.commit !== build) {
+      if (!isIn(build, last.commit) || !isIn(last.commit, 'HEAD')) errors.push(`${file}: ${last.commit.slice(0, 9)} is neither the build commit ${build.slice(0, 9)} nor a later one of this branch`);
+      if (!blocks.some((b) => b.commit === build)) errors.push(`${file}: no block for the build commit ${build.slice(0, 9)} stands before the later run`);
+    }
+    for (const word of ['Start:', 'End:']) if (!last.own.some((l) => l.startsWith(word))) errors.push(`${file}: the last block has no line "${word}"`);
+    const said = last.own.filter((l) => l.startsWith('Verify:'));
+    if (said.length !== 1 || said[0] !== 'Verify: exit 0') errors.push(`${file}: the last block says "${said.join(' / ') || 'nothing of Verify'}", not "Verify: exit 0"`);
+    for (const l of last.own.filter((x) => x.startsWith('Red:'))) errors.push(`${file}: ${l}`);
   },
   step(id) {
     if (!ORDER.includes(id)) return errors.push(`no such step: ${id}`);
