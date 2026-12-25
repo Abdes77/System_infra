@@ -12,9 +12,12 @@ import { NO_ACCOUNT_FACTS } from '@erp/posts';
 import { mediaOf, planOf } from '../../../posts/test/walk/run.ts';
 import { accounts, facts, readAccounts, readFacts } from '../../src/accounts.ts';
 import { edit, remove } from '../../src/change.ts';
-import { errorOf } from '../../src/errors.ts';
+import { comments } from '../../src/comments.ts';
+import { errorOf, failed } from '../../src/errors.ts';
 import { figures } from '../../src/figures.ts';
 import { look, readLook } from '../../src/look.ts';
+import { names } from '../../src/names.ts';
+import { notices, readNotice } from '../../src/notice.ts';
 import { prepare, publish, readPrepare, readPublish } from '../../src/post.ts';
 import type { RequestKey } from './keys.ts';
 
@@ -131,6 +134,26 @@ const changed = (sent: WireRequest): Recorded => ({
 });
 const STANDING = 'urn:li:share:7000000000000000001';
 
+const COMMENT = 'urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000003)';
+const PARENT = 'urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000005)';
+const SINCE = '2027-01-15T08:00:00.000Z';
+const { list, one, answer } = comments as Required<typeof comments>;
+const listOf = (under: string | null): Recorded => ({
+  build: () => list.request(ACCOUNT, STANDING, under, null),
+  read: (r) => list.read(r, ACCOUNT, STANDING, under, null),
+  needs: [
+    'body.elements',
+    'body.elements.0.id',
+    'body.elements.0.actor',
+    'body.elements.0.created.time',
+  ],
+});
+const named = (refs: readonly string[]): Recorded => ({
+  build: () => names.request(ACCOUNT, refs, null),
+  read: (r) => names.read(r, refs, null),
+  needs: ['body.results'],
+});
+
 export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
   'accounts.list': listed(null, [
     'body.elements',
@@ -205,4 +228,42 @@ export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
   'look.list': lookedFor(null, ['body.elements', 'body.elements.0.id']),
   edit: changed(edit(ACCOUNT, STANDING, 'Example new text')),
   remove: changed(remove(ACCOUNT, STANDING)),
+  'comments.notice': {
+    build: () => null,
+    // What says nothing about a comment is `unclear`, so that the run can judge it.
+    read: (r) => {
+      const told = readNotice(r.body);
+      return told?.length ? { ok: true, value: told } : failed('unclear', 'unclear');
+    },
+    needs: [
+      'body.type',
+      'body.notifications.0.action',
+      'body.notifications.0.organizationalEntity',
+      'body.notifications.0.generatedActivity',
+    ],
+  },
+  'notices.list': {
+    build: () => notices.request(ACCOUNT, SINCE, null),
+    read: (r) => notices.read(r, ACCOUNT, SINCE, null),
+    needs: [
+      'body.elements',
+      'body.elements.0.action',
+      'body.elements.0.organizationalEntity',
+      'body.elements.0.generatedActivity',
+    ],
+  },
+  'comments.list': listOf(null),
+  'comments.under': listOf(PARENT),
+  'comments.one': {
+    build: () => one.request(ACCOUNT, COMMENT),
+    read: (r) => one.read(r, ACCOUNT, COMMENT),
+    needs: ['body.id', 'body.actor', 'body.created.time', 'body.object'],
+  },
+  'comments.answer': {
+    build: () => answer.request(ACCOUNT, { post: STANDING, comment: COMMENT }, 'Example answer'),
+    read: (r) => answer.read(r),
+    needs: ['body.commentUrn', 'body.actor'],
+  },
+  'names.people': named(['urn:li:person:zZ9yXw', 'urn:li:person:aB3dEf']),
+  'names.organizations': named(['urn:li:organization:1000001', 'urn:li:organization:1000002']),
 };

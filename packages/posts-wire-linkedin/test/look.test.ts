@@ -80,7 +80,7 @@ describe('the wire', () => {
       [
         ...['network', 'hosts', 'uploadHosts', 'accounts', 'readAccounts', 'facts', 'readFacts'],
         ...['prepare', 'readPrepare', 'publish', 'readPublish', 'look', 'readLook'],
-        ...['edit', 'remove', 'figures', 'accountOf', 'errorOf'],
+        ...['edit', 'remove', 'comments', 'figures', 'accountOf', 'errorOf'],
       ].sort(),
     );
     expect(linkedin).toMatchObject({

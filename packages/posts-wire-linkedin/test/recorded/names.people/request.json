@@ -1,0 +1,14 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/shared/integrations/people/profile-api",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "request": {
+    "method": "GET",
+    "url": "https://api.linkedin.com/v2/people?ids=List((id:zZ9yXw),(id:aB3dEf))",
+    "headers": {
+      "x-restli-protocol-version": "2.0.0"
+    },
+    "account": "1000001"
+  }
+}

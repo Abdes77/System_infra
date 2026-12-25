@@ -1,0 +1,17 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-social-action-notifications?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "A notice of another kind (leads) comes to the same address.",
+  "answer": {
+    "headers": {},
+    "body": {
+      "type": "LEAD_ACTION"
+    }
+  },
+  "error": {
+    "class": "unclear",
+    "code": "unclear",
+    "retryAfterMs": null
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 403,
+    "headers": {},
+    "body": {
+      "status": 403,
+      "message": "Unpermitted fields present in REQUEST_BODY"
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "no_right",
+    "retryAfterMs": null
+  }
+}

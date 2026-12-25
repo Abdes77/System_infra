@@ -97,7 +97,7 @@ const OLDER_AUTHOR = /^urn:li:(?!person:|member:)[a-z]+:(\d{1,25})$/;
  * Whether the author read back may be the account. The address of a look by id names no organisation, and one
  * person's sign-in can serve several pages. A missing author says nothing against it.
  */
-function mayBeBy(author: unknown, account: string): boolean {
+export function mayBeBy(author: unknown, account: string): boolean {
   if (author === undefined || author === null) return true;
   if (typeof author !== 'string') return false;
   return author === organizationUrn(account) || OLDER_AUTHOR.exec(author)?.[1] === account;

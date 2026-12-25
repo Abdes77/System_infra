@@ -1,0 +1,19 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/shared/integrations/people/profile-api",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows the answer for several persons.",
+  "answer": {
+    "status": 403,
+    "headers": {},
+    "body": {
+      "status": 403,
+      "message": "Example message"
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "no_right",
+    "retryAfterMs": null
+  }
+}

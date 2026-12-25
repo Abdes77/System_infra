@@ -4,6 +4,7 @@ import type { PostWire } from '@erp/posts';
 import { accountOf } from './account-of.ts';
 import { accounts, facts, readAccounts, readFacts } from './accounts.ts';
 import { edit, remove } from './change.ts';
+import { comments } from './comments.ts';
 import { HOST, UPLOAD_HOST } from './constants.ts';
 import { errorOf } from './errors.ts';
 import { figures } from './figures.ts';
@@ -27,6 +28,7 @@ export const linkedin: PostWire = {
   readLook,
   edit,
   remove,
+  comments,
   figures,
   accountOf,
   errorOf,

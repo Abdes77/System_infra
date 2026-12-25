@@ -1,0 +1,19 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page says what a comment without answers gives.",
+  "answer": {
+    "status": 404,
+    "headers": {},
+    "body": {
+      "status": 404,
+      "message": "Example message"
+    }
+  },
+  "error": {
+    "class": "unclear",
+    "code": "unclear",
+    "retryAfterMs": null
+  }
+}
