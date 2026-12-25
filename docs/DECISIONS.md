@@ -11219,3 +11219,11 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIP9S01: `BringIn` is spelled out from D26, which describes it in words only.
 - TIP9S01: the rule files begin with their final signatures and bodies that throw, so that the steps behind do not share a file; TIP9S07a proves that none is left.
 - TIP9S01: types the design left open: `from` of `unitReadings` is a `Date`, as the `at` it answers; the third argument itself is required, as section 18 writes it; `orgUnitId` of `moveUnitToBranch` is a text and not `null`; the registrations answer nothing.
+- TIP9S02: D20 lets a person move to `in_preparation` or `ready` "on purpose" also from `reserved` and `sold`, the table of 3.2 only from `for_sale`; the table holds, as the measure the spec names, and from the others a person uses `back` first.
+- TIP9S02: `back` from `sold` passes over a reservation before it: a sale that fell through leaves no buyer.
+- TIP9S02: neither an open hold nor a pack stops `back`, which undoes (part 49 calls it while a credit note is posted); but no unit goes to `for_sale` under an open hold (D23, KIP12), so `back` then lands on the last state before the unit was for sale.
+- TIP9S02: a person takes a unit off sale to `ready`, `in_preparation` or `received` only when it is here, to `expected` only when it is not; the table alone would let a unit that never came be `received`.
+- TIP9S02: `received` from `delivered` or `archived`, and `expected` from `archived`, need a holding that is open; without one `receiveUnit` or `orderUnit` names the holder.
+- TIP9S02: a person who moves a unit from `for_sale` to `in_preparation` does not end its sale period (design, line 266); it ends when the unit goes on to `ready`, `received`, `expected` or `archived`, and goes on when it comes back to `for_sale`.
+- TIP9S02: a unit sold without ever being for sale gets a period of one day, or its sale would have no price and could not be undone.
+- TIP9S02: the design leaves the order of the reasons open: it is the order of the rules of the step, with `onlyFrom` and `missing` judged in `canMove`, so that there is one order.
