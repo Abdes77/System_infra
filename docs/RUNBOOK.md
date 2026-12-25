@@ -340,12 +340,55 @@ It is safe to run again: a job that already did an event does not do it twice.
 1. From a computer with this repository, set the variables of the client project
    (`PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL`, the `erp_client` address) and run `pnpm jobs:rebuild`. It prints one line per tenant and ends with
    `jobs:rebuild ok (client): <n> tenant(s), <n> pointer(s)`.
-2. Then the same with the variables of the admin project and `pnpm jobs:rebuild --staff`: it
-   writes the pointers of the staff jobs.
+2. Once per database, after migration `1124` and before the first `--staff` rebuild, switch-over
+   (`pnpm standby:switch` runs that rebuild) or workspace restore: look at the open rows of staff
+   jobs ("Open rows of staff jobs" below). Since `1124` only the admin role can write one; a row
+   from before it does not say who did.
+   Then the same as step 1 with the variables of the admin project and `pnpm jobs:rebuild --staff`:
+   it writes the pointers of the staff jobs.
 3. For one workspace only, add `--tenant <id>`. The command turns the transaction limit off for
    itself, because a long backlog is written in one change per workspace.
 4. The pointers are picked up by a worker, or by the scheduled call within a minute. Confirm:
    Operations shows the waiting pointers go down to 0.
+
+### Open rows of staff jobs
+
+1. List them for every workspace, on each tenant database, with the address of `erp_backup` (it
+   reads past row security and writes nothing):
+
+   ```sql
+   select tenant_id, id, topic, payload, available_at from tenant.outbox
+    where topic like 'job.staff.%' and processed_at is null and attempts < 10
+   union all
+   select tenant_id, id, topic, payload, available_at from tenant.outbox_v2
+    where topic like 'job.staff.%' and processed_at is null and attempts < 10
+    order by 1, 2;
+   ```
+
+   No row: done.
+2. Today one job writes such rows: `job.staff.tenant_restore.run`, with `{ "runId": … }`. For each
+   row look the run up on the platform database:
+
+   ```sql
+   select id, tenant_id, state, dry_run, requested_by, reason, created_at
+     from platform.tenant_restore_runs where id = '<runId>';
+   ```
+
+   The row is right when the run exists, has the same `tenant_id`, is not `done`, `failed` or
+   `cancelled`, and the staff member in `requested_by` knows of it. Two open rows for one run, a
+   payload with anything else in it, or another topic are not right.
+3. A row that is not right: do not run the rebuild. Keep a copy of the row, then end it with the
+   address of `erp_admin`, in the table it is in:
+
+   ```sql
+   begin;
+   select set_config('app.tenant_id', '<tenant_id>', true);
+   update tenant.outbox_v2 set attempts = 10
+    where tenant_id = '<tenant_id>' and id = '<id>' and processed_at is null;
+   commit;
+   ```
+
+   Run the list again, and find out who wrote the row as for any incident.
 
 ## Failed jobs
 
