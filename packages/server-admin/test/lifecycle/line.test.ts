@@ -11,6 +11,7 @@ import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closedInvoice, newEntity } from '../../../db/test/documents/support.ts';
 import { rowCounts } from '../../../db/test/lifecycle/support.ts';
 import '../../src/index.ts';
 import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
@@ -23,15 +24,18 @@ import {
   removalBegun,
 } from '../../src/lifecycle/delete.ts';
 import { createOperation, getOperation, type Operation } from '../../src/lifecycle/operations.ts';
+import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runLifecycleTick } from '../../src/lifecycle/tick.ts';
 import { lockTenant } from '../../src/tenant-lock.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import {
   closedAtOf,
   giveBillingUser,
+  inTenant,
   newTenant,
   operationRow,
   plantAudit,
+  plantInvoice,
   platformCount,
   quietly,
   type RunToEndOptions,
@@ -48,10 +52,44 @@ import {
 
 // The answer of a commit that is lost on its way: the next transaction commits, then throws.
 const answer = vi.hoisted(() => ({ lost: false }));
+// The tenants whose own database gives no answer, or an answer that is no count, to a read.
+const deaf = vi.hoisted(() => new Map<string, 'down' | 'no count'>());
+// What goes wrong for a tenant in the transaction that ends its writes: its count, or the answer of its
+// commit (a real one, so the tenant is closed then).
+const closing = vi.hoisted(() => new Map<string, 'count fails' | 'answer lost'>());
+// The tenant databases opened, and how many of them inside a transaction of the platform database.
+const opened = vi.hoisted(() => ({ transactions: 0, all: 0, inside: 0 }));
 vi.mock('@erp/db', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db')>();
   return {
     ...real,
+    getTenantDb: (...args: Parameters<typeof real.getTenantDb>) => {
+      opened.all += 1;
+      if (opened.transactions > 0) opened.inside += 1;
+      const db = real.getTenantDb(...args);
+      const how = deaf.get(args[0]);
+      if (!how) return db;
+      const read = async () => {
+        if (how === 'down') throw new Error('the database of the tenant is away');
+        return Number.NaN;
+      };
+      return { ...db, read } as typeof db;
+    },
+    closeTenantUnless: async (
+      ...[tenantId, keep, env]: Parameters<typeof real.closeTenantUnless>
+    ): Promise<boolean> => {
+      const how = closing.get(tenantId);
+      const fails = async (): Promise<boolean> => {
+        throw new Error('the count gave no answer');
+      };
+      const closed = await real.closeTenantUnless(
+        tenantId,
+        how === 'count fails' ? fails : keep,
+        env,
+      );
+      if (how === 'answer lost') throw new Error('the connection ended before the answer');
+      return closed;
+    },
     authDb: (...args: Parameters<typeof real.authDb>) => {
       const db = real.authDb(...args);
       return {
@@ -59,7 +97,10 @@ vi.mock('@erp/db', async (importOriginal) => {
         transaction: async <T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> => {
           const lost = answer.lost;
           answer.lost = false;
-          const out = await db.transaction(fn);
+          opened.transactions += 1;
+          const out = await db.transaction(fn).finally(() => {
+            opened.transactions -= 1;
+          });
           if (lost) throw new Error('the connection ended before the answer of the commit');
           return out;
         },
@@ -773,8 +814,10 @@ describe('mayDelete', () => {
     const w = await byItself();
     await plant(w);
     const op = (await getOperation(w.op.id)) as Operation;
-    const ask = (o: Operation) => mayDelete(authDb('admin'), o, closing ?? null, now);
-    expect(shown(await ask(op))).toEqual(expected(automatic));
+    // Without documents; one of staff has no answer about them and needs none.
+    const ask = (o: Operation, posted: boolean | null = null) =>
+      mayDelete(authDb('admin'), o, closing ?? null, now, posted);
+    expect(shown(await ask(op, false))).toEqual(expected(automatic));
     // The same one taken over by staff, and one staff asked for.
     expect(shown(await ask({ ...op, requestedBy: owner.staffId }))).toEqual(expected(staff));
     expect(shown(await ask({ ...op, reason: null }))).toEqual(expected(staff));
@@ -782,12 +825,463 @@ describe('mayDelete', () => {
 
   it('a tenant that is gone', async () => {
     const op = { ...(await byStaff()).op, tenantId: newId() };
-    expect(await mayDelete(authDb('admin'), op, null, new Date())).toEqual({
+    expect(await mayDelete(authDb('admin'), op, null, new Date(), null)).toEqual({
       ok: false,
       code: 'tenant_gone',
       tenant: null,
       until: null,
     });
+  });
+
+  it('an automatic one with posted documents is refused for good; without an answer it throws, unless refused first', async () => {
+    const w = await byItself();
+    const op = (await getOperation(w.op.id)) as Operation;
+    const ask = (posted: boolean | null) => mayDelete(authDb('admin'), op, null, T0, posted);
+    expect(shown(await ask(true))).toEqual(['posted_documents', null]);
+    // Nothing but a clear no lets it go on.
+    expect(shown(await ask(0 as unknown as boolean))).toEqual(['posted_documents', null]);
+    await expect(ask(null)).rejects.toMatchObject({ code: 'posted_unreadable' });
+    await keepDays(w.id, 60);
+    expect(shown(await ask(null))).toEqual(['extended', null]);
+    expect(shown(await ask(true))).toEqual(['extended', null]);
+  });
+});
+
+describe('posted financial documents', () => {
+  const hourly = (w: World, now = T0) =>
+    createAutoDeletions()({
+      now,
+      left: () => 60_000,
+      cursorPrefix: PREFIX,
+      tenantIds: [w.id],
+      databaseNow: async () => now,
+    });
+  const invoices = async (id: string) => (await rowCounts('tenant', id, ['rt_invoice'])).rt_invoice;
+
+  it.each(['posted', 'reversed'] as const)(
+    'a %s invoice: cancelled at the first look, before Stripe is asked, and not made again until closed anew',
+    async (state) => {
+      const w = await byItself();
+      await plantInvoice(w.id, state);
+      // A subscription and no key for Stripe: asking it would end or throw.
+      await sql(
+        `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status)
+         values ($1, 'standard', $2::uuid, $3, 'active')`,
+        [newId(), w.id, unique('sub_')],
+      );
+      await go(w, { cancelSubscriptions: true });
+      await sql('delete from auth.subscription where reference_id = $1::uuid', [w.id]);
+      await expectEnd(w, 'cancelled', 'posted_documents');
+      expect((await operationRow(w.op.id))?.progress).toEqual({});
+      expect(await invoices(w.id)).toBe(1);
+      for (const now of [T0, at(60 * DAY)]) {
+        const { detail } = await hourly(w, now);
+        expect(detail).toMatchObject({ created: 0, noticesSent: 0 });
+        expect(detail).not.toHaveProperty('withheld');
+      }
+      // Closed anew: asked again, with the same answer.
+      await closeAt(w.id, at(DAY));
+      expect((await hourly(w, at(60 * DAY))).detail).toMatchObject({ created: 0, withheld: 1 });
+    },
+  );
+
+  it('only a draft, and a posted invoice of another tenant, hold nothing off', async () => {
+    const [w, other] = [await byItself(), await byStaff()];
+    await plantInvoice(w.id, 'draft');
+    await plantInvoice(other.id, 'posted');
+    await go(w);
+    await expectEnd(w, 'done', null);
+    expect(await invoices(other.id)).toBe(1);
+  });
+
+  it('staff delete a tenant with a posted invoice, asked for or taken over, and nobody is asked', async () => {
+    const [asked, waiting] = [await byStaff(), await byItself()];
+    for (const w of [asked, waiting]) await plantInvoice(w.id, 'posted');
+    await sql('update platform.tenant_operations set requested_by = $2::uuid where id = $1::uuid', [
+      waiting.op.id,
+      owner.staffId,
+    ]);
+    for (const w of [asked, waiting]) {
+      await go(w);
+      await expectEnd(w, 'done', null);
+      expect(await invoices(w.id)).toBe(0);
+    }
+  });
+
+  it("a deletion of staff does not open the tenant's database for the question, so it may be away", async () => {
+    const w = await byStaff();
+    opened.all = 0;
+    deaf.set(w.id, 'down');
+    try {
+      await go(w, stopAt('retain'), { maxRuns: 1 });
+    } finally {
+      deaf.delete(w.id);
+    }
+    expect((await operationRow(w.op.id))?.cursor.phase).toBe('retain');
+    expect(opened.all).toBe(0);
+  });
+
+  describe('posted between the last look and the end of the writes', () => {
+    /** The tenant's state in its database; null before the first write. */
+    const hosted = (id: string) =>
+      inTenant(id, async (q) => {
+        const [row] = await q('select state from hosting.tenants where tenant_id = $1', [id]);
+        return row ? String(row.state) : null;
+      });
+    /** A write of the app role, as `hosting.enter` lets it in; the invoice posted before `commit`. */
+    const postAsApp = (id: string, commit: () => Promise<void>) =>
+      withConn('client', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select hosting.enter($1::uuid, 'main', true)`, [id]);
+        await closedInvoice(c, id, await newEntity(c, id));
+        await commit();
+        await c.query('commit');
+      });
+
+    it.each(['committed', 'under way'] as const)(
+      '%s: it ends posted_documents and leaves the tenant as it was',
+      async (how) => {
+        const w = await byItself();
+        let writer: Promise<unknown> = Promise.resolve();
+        const { state } = await go(w, {
+          afterLine: async () => {
+            expect(await mark(w)).not.toBeNull();
+            await new Promise<void>((posted, failed) => {
+              writer = postAsApp(w.id, async () => {
+                if (how === 'under way') {
+                  posted();
+                  await new Promise((r) => setTimeout(r, 400));
+                }
+              });
+              writer.then(() => posted(), failed);
+            });
+          },
+        });
+        await writer;
+        expect(state).toBe('cancelled');
+        await expectEnd(w, 'cancelled', 'posted_documents');
+        expect((await operationRow(w.op.id))?.progress).not.toHaveProperty('removalStartedAt');
+        expect(await invoices(w.id)).toBe(1);
+        // Open for writes, in the database's own state and by a write; free to be reopened.
+        expect(await hosted(w.id)).not.toBe('read_only');
+        await postAsApp(w.id, async () => {});
+        expect(await invoices(w.id)).toBe(2);
+        expect(await removalBegun(w.id, authDb('admin'))).toBe(false);
+        // No entry on the list of deletions, and no certificate.
+        const listed = (await opsStore()?.listDeletions()) ?? [];
+        expect(listed.filter((d) => d.tenantId === w.id)).toEqual([]);
+        expect(
+          await platformCount('platform.deletion_certificates where tenant_id = $1::uuid', w.id),
+        ).toBe(0);
+        expect((await hourly(w)).detail).toMatchObject({ created: 0, noticesSent: 0 });
+      },
+    );
+
+    it('a process that died after its line asks too when it goes on', async () => {
+      const w = await byItself();
+      await go(
+        w,
+        stopAfterLine(() => plantInvoice(w.id, 'posted')),
+        { maxRuns: 1 },
+      );
+      expect(await mark(w)).not.toBeNull();
+      await go(w);
+      await expectEnd(w, 'cancelled', 'posted_documents');
+      expect(await hosted(w.id)).not.toBe('read_only');
+    });
+
+    /** A write of the app role that stays under way, its invoice posted or not, until `end`. */
+    const underWay = async (id: string, post: boolean) => {
+      let release: () => void = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let writer: Promise<void> = Promise.resolve();
+      await new Promise<void>((entered, failed) => {
+        writer = withConn('client', 'tenant', async (c) => {
+          await c.query('begin');
+          await c.query(`select hosting.enter($1::uuid, 'main', true)`, [id]);
+          if (post) await closedInvoice(c, id, await newEntity(c, id));
+          entered();
+          await released;
+          await c.query('commit');
+        });
+        writer.catch(failed);
+      });
+      return async () => {
+        release();
+        await writer;
+      };
+    };
+    /** A write of the tenant that is over: its database holds the tenant's row from then on. */
+    const wroteBefore = (id: string) =>
+      withConn('client', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select hosting.enter($1::uuid, 'main', true)`, [id]);
+        await c.query('commit');
+      });
+
+    it.each([
+      ['posts an invoice', true],
+      ['posts nothing', false],
+    ])(
+      'a write that holds on for more than 2 seconds and %s: nothing is closed, the mark goes, and the next try asks anew',
+      async (_what, post) => {
+        const w = await byItself();
+        await wroteBefore(w.id);
+        let end = async () => {};
+        try {
+          const { state } = await go(
+            w,
+            {
+              afterLine: async () => {
+                expect(await mark(w)).not.toBeNull();
+                end = await underWay(w.id, post);
+              },
+            },
+            { maxRuns: 1 },
+          );
+          expect(state).toBe('running');
+          expect((await operationRow(w.op.id))?.error_code).toBe('PostgresError');
+          await expectUntouched(w);
+          expect(await hosted(w.id)).toBe('active');
+          expect(await removalBegun(w.id, authDb('admin'))).toBe(false);
+        } finally {
+          await end();
+        }
+        await go(w);
+        if (post) {
+          await expectEnd(w, 'cancelled', 'posted_documents');
+          expect(await hosted(w.id)).toBe('active');
+          expect(await invoices(w.id)).toBe(1);
+        } else await expectEnd(w, 'done', null);
+      },
+      30_000,
+    );
+
+    it('such a write at every one of the five tries: failed, open, without a mark, so free to be reopened', async () => {
+      const w = await byItself();
+      await wroteBefore(w.id);
+      let end = async () => {};
+      let tries = 0;
+      try {
+        await go(w, {
+          afterLine: async () => {
+            tries += 1;
+            if (tries === 1) end = await underWay(w.id, false);
+          },
+        });
+      } finally {
+        await end();
+      }
+      expect(tries).toBe(5);
+      await expectEnd(w, 'failed', 'PostgresError');
+      expect((await operationRow(w.op.id))?.progress).not.toHaveProperty('removalStartedAt');
+      expect(await hosted(w.id)).toBe('active');
+      expect(await removalBegun(w.id, authDb('admin'))).toBe(false);
+    }, 60_000);
+
+    it('a count that fails there: nothing goes, the mark is taken back, and it goes on once there is an answer', async () => {
+      const w = await byItself();
+      await wroteBefore(w.id);
+      closing.set(w.id, 'count fails');
+      try {
+        expect((await go(w, {}, { maxRuns: 2 })).state).toBe('running');
+      } finally {
+        closing.delete(w.id);
+      }
+      expect((await operationRow(w.op.id))?.error_code).toBe('Error');
+      await expectUntouched(w);
+      expect(await hosted(w.id)).toBe('active');
+      await go(w);
+      await expectEnd(w, 'done', null);
+    });
+
+    it('the answer of its commit lost: the mark stays, nothing goes, and the next try goes on', async () => {
+      const w = await byItself();
+      closing.set(w.id, 'answer lost');
+      try {
+        expect((await go(w, {}, { maxRuns: 1 })).state).toBe('running');
+      } finally {
+        closing.delete(w.id);
+      }
+      expect(await mark(w)).not.toBeNull();
+      expect(await hosted(w.id)).toBe('read_only');
+      expect(await removalBegun(w.id, authDb('admin'))).toBe(true);
+      expect((await rowCounts('tenant', w.id, ['file_objects'])).file_objects).toBe(1);
+      expect(existsSync(join(stores.objectsDir, 't', w.id))).toBe(true);
+      await go(w);
+      await expectEnd(w, 'done', null);
+    });
+
+    it('lost at every try: failed with its mark and nothing removed', async () => {
+      const w = await byItself();
+      closing.set(w.id, 'answer lost');
+      try {
+        expect((await go(w)).state).toBe('failed');
+      } finally {
+        closing.delete(w.id);
+      }
+      expect(await mark(w)).not.toBeNull();
+      expect(await removalBegun(w.id, authDb('admin'))).toBe(true);
+      expect((await rowCounts('tenant', w.id, ['file_objects'])).file_objects).toBe(1);
+      expect(existsSync(join(stores.objectsDir, 't', w.id))).toBe(true);
+    });
+
+    it('one that had counted its files, so began to remove them, asks no more and runs to its end', async () => {
+      const w = await byItself();
+      await go(w, stopAfterLine(), { maxRuns: 1 });
+      await sql(
+        `update platform.tenant_operations
+            set cursor = cursor || '{"filesRemoved": 1}'::jsonb where id = $1::uuid`,
+        [w.op.id],
+      );
+      // By the database's owner: an app role could not any more.
+      await plantInvoice(w.id, 'posted');
+      await go(w);
+      await expectEnd(w, 'done', null);
+    });
+
+    it('a runner that slept past its lease does not close a tenant whose deletion failed since', async () => {
+      const w = await byItself();
+      await wroteBefore(w.id);
+      let wake: () => void = () => {};
+      const woken = new Promise<void>((resolve) => {
+        wake = resolve;
+      });
+      let asleep: () => void = () => {};
+      const sleeping = new Promise<void>((resolve) => {
+        asleep = resolve;
+      });
+      const first = go(
+        w,
+        {
+          afterLine: async () => {
+            asleep();
+            await woken;
+          },
+        },
+        { maxRuns: 1 },
+      );
+      first.catch(() => {});
+      try {
+        await Promise.race([sleeping, first]);
+        expect(await mark(w)).not.toBeNull();
+        // Another runner after the lease: its closing fails until the deletion ends, without a mark.
+        closing.set(w.id, 'count fails');
+        expect((await go(w)).state).toBe('failed');
+        await expectEnd(w, 'failed', 'Error');
+      } finally {
+        closing.delete(w.id);
+        wake();
+        await first;
+      }
+      await expectEnd(w, 'failed', 'Error');
+      expect(await hosted(w.id)).toBe('active');
+      expect(await removalBegun(w.id, authDb('admin'))).toBe(false);
+      await postAsApp(w.id, async () => {});
+      expect(await invoices(w.id)).toBe(1);
+    }, 30_000);
+
+    it("the deletion's own row held by somebody else: the closing lets the tenant go after its limit", async () => {
+      const w = await byItself();
+      await wroteBefore(w.id);
+      await inTransaction(async (c, pid) => {
+        let atLine: () => void = () => {};
+        const reached = new Promise<void>((resolve) => {
+          atLine = resolve;
+        });
+        const deletion = go(
+          w,
+          {
+            afterLine: async () => {
+              await c.query(
+                'select 1 from platform.tenant_operations where id = $1::uuid for update',
+                [w.op.id],
+              );
+              atLine();
+            },
+          },
+          { maxRuns: 1 },
+        );
+        deletion.catch(() => {});
+        await Promise.race([reached, deletion]);
+        // The save inside the closing waits for the row; the tenant's lock is let go all the same.
+        await waiterFor(pid);
+        const began = performance.now();
+        await wroteBefore(w.id);
+        expect(performance.now() - began).toBeLessThan(6_000);
+        await c.query('commit');
+        expect((await deletion).state).toBe('running');
+      });
+      await expectUntouched(w);
+      expect(await hosted(w.id)).toBe('active');
+      await go(w);
+      await expectEnd(w, 'done', null);
+    }, 40_000);
+
+    it('a deletion of staff goes on, and closes the tenant', async () => {
+      const w = await byStaff();
+      await go(w, { afterLine: async () => void (await plantInvoice(w.id, 'posted')) });
+      await expectEnd(w, 'done', null);
+      expect(await hosted(w.id)).toBe('read_only');
+    });
+  });
+
+  it("the tenant's database is asked at every look, never inside a transaction of the platform", async () => {
+    const w = await byItself();
+    await toLine(w);
+    opened.all = 0;
+    opened.inside = 0;
+    await go(w, stopAfterLine(), { maxRuns: 1 });
+    expect(await mark(w)).not.toBeNull();
+    expect(opened).toEqual({ transactions: 0, all: 1, inside: 0 });
+    await go(w);
+    await expectEnd(w, 'done', null);
+  });
+
+  it.each([
+    ['check', 'down'],
+    ['check', 'no count'],
+    ['objects', 'down'],
+    ['objects', 'no count'],
+  ] as const)(
+    'no answer in phase %s (%s): nothing goes, it is tried again, and goes on once there is one',
+    async (phase, how) => {
+      const w = await byItself();
+      if (phase === 'objects') await toLine(w);
+      deaf.set(w.id, how);
+      try {
+        expect((await go(w, {}, { maxRuns: 2 })).state).toBe('running');
+      } finally {
+        deaf.delete(w.id);
+      }
+      expect(await operationRow(w.op.id)).toMatchObject({
+        state: 'running',
+        error_code: 'posted_unreadable',
+      });
+      await expectUntouched(w);
+      await go(w);
+      await expectEnd(w, 'done', null);
+    },
+  );
+
+  it('never an answer: it ends failed, with its code and nothing removed, and is made anew a day later', async () => {
+    const w = await byItself();
+    deaf.set(w.id, 'down');
+    try {
+      await go(w);
+      await expectEnd(w, 'failed', 'posted_unreadable');
+    } finally {
+      deaf.delete(w.id);
+    }
+    const [ended] = await sql<{ finished_at: Date }>(
+      'select finished_at from platform.tenant_operations where id = $1::uuid',
+      [w.op.id],
+    );
+    const later = new Date((ended?.finished_at.getTime() ?? 0) + DAY + 1);
+    expect((await hourly(w, T0)).detail).toMatchObject({ created: 0 });
+    expect((await hourly(w, later)).detail).toMatchObject({ created: 1, noticesSent: 1 });
   });
 });
 
@@ -967,6 +1461,7 @@ describe('between the two looks', () => {
     ['the key off and on', (w) => switchedOffAt(w.id, at(-HOUR)), 'cancelled', 'switched_off'],
     ['kept 60 days', (w) => keepDays(w.id, 60), 'cancelled', 'extended'],
     ['kept 45 days', (w) => keepDays(w.id, 45), 'cancelled', 'extended'],
+    ['an invoice posted', (w) => plantInvoice(w.id, 'posted'), 'cancelled', 'posted_documents'],
     ['a restore open', (w) => openRestore(w.id), 'failed', 'restore_open'],
   ];
   it.each(

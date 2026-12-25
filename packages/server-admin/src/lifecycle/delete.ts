@@ -10,15 +10,17 @@
 //            restore run: `failed` `restore_open`; an automatic deletion (T11FS06) whose key is or was
 //            off: marked `progress.paused` and put back to wait (the hourly part replaces it); one
 //            whose day staff moved by more than 7 days: `cancelled` `extended`; one whose day, or the
-//            7 days since its notice, are not over: wait. Then: no ops store: `failed` `no_store`; an
+//            7 days since its notice, are not over: wait; one whose tenant has a posted financial
+//            document: `cancelled` `posted_documents` (below). Then: no ops store: `failed` `no_store`; an
 //            export of the tenant `running`: wait a minute (`queued` again); its Stripe subscriptions
 //            are cancelled (a failure: `failed` `stripe_cancel_failed`, nothing removed yet). It fixes
 //            the retain bound (now minus RETAIN_LAG_MS) and the years the audit log is kept.
 //   Each slice in `retain` asks `mayDelete` again and ends early. The look that decides is
 //   `beginRemoval`, in `objects` right before the first removal: `mayDelete` and the mark
 //   `cursor.removalStartedAt` in one transaction with the lock on the tenant's row. A no there ends the
-//   deletion (`not_closed`, `extended`, `switched_off`, `not_due`, `restore_open`). After the mark it
-//   runs to its end, whatever the status, the key or the retention say (`pastLine`).
+//   deletion (`not_closed`, `extended`, `switched_off`, `not_due`, `posted_documents`, `restore_open`). After the mark it
+//   runs to its end, whatever the status, the key or the retention say (`pastLine`); only an automatic one
+//   may still end right there, before its first removal: a posted document, or a closing that failed (below).
 //   retain   every audit row of the tenant (both tables, a twin once: `AUDIT_LOG_SOURCE`) older
 //            than the bound, in (at, id) pages of at most `pageSize`, each its own read
 //            transaction, to one retained file per UTC month
@@ -60,6 +62,25 @@
 //            operation `done`, all in its platform transaction.
 //            A held shelf of import profiles (`SHELF_BUSY`, `leaveShelf`) undoes it whole: the tick
 //            tries again after the lease, like after any other throw.
+// Posted documents: an automatic deletion of a tenant with a posted or reversed document in a document
+// table of the registry (`anyPostedDocuments` of `@erp/records`; a draft does not count) ends
+// `posted_documents` at every look. The tenant's database is asked before each look, for
+// `beginRemoval` before its transaction opens, never over the platform's connection. When it gives no
+// answer the look throws `posted_unreadable`: nothing is removed, the tick tries again after the lease
+// and at last ends the deletion `failed`, which staff see (`lifecycle_failed`) and the hourly part
+// makes anew a day later. The question is asked a last time right after the line, in the transaction that
+// ends the tenant's writes (`endWritesUnlessPosted`): it sees a document posted meanwhile, also by a write
+// that was under way. That refusal undoes the closing with its transaction and takes the mark back, so the
+// tenant is as it was: closed for its people, open for writes, nothing removed, no entry in the list of
+// deletions (what `check` and `retain` did stays: its Stripe subscriptions are cancelled, its audit files kept).
+// When that transaction fails, the mark is taken back only if the tenant's database then proves that the
+// tenant is still open (`TenantNotClosedError`): the next try comes to the line anew, and one that ends
+// `failed` can be reopened. Without that proof the closing may have been committed, and the mark stays.
+// The last step inside that transaction is a checkpoint under the lease: a runner that slept past its
+// lease meanwhile stops there, and its closing goes with the transaction, so it never closes a tenant whose
+// deletion another runner has ended since. That save has limits of its own, as the tenant's lock is held.
+// A deletion staff asked for or took over does not ask. What it cannot see: an
+// invoice kept as an ordinary record of a type the customer made.
 // Its `cleanup` aborts an unfinished retained file (a finished one is registered, never removed).
 //
 // The bound: a transaction stamps its audit rows with its start time and commits up to 30 s later
@@ -70,6 +91,7 @@ import {
   AUTOMATIC_DELETION_REASON,
   authDb,
   closeTenantToChanges,
+  closeTenantUnless,
   getTenantDb,
   PlatformApiError,
   platformApi,
@@ -77,11 +99,13 @@ import {
   purgeTenantBatch,
   purgeTenantData,
   type SqlRunner,
+  TenantNotClosedError,
   tenantRowsLeft,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { anyPostedDocuments } from '@erp/records';
 import { cancelSubscription, createStripeClient, type StripeClient } from '@erp/server';
-import { objectStore } from '@erp/server/adapters';
+import { objectStore, scrubError } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
 import { deleteAuthRows, openStripeSubscriptionIds } from '../auth/tenant-data.ts';
 import {
@@ -105,6 +129,7 @@ import {
   NOT_CLOSED,
   NOT_DUE,
   type Operation,
+  POSTED_DOCUMENTS,
   readOperationRow,
   removalBegunSql,
   type SliceAnswer,
@@ -470,6 +495,8 @@ export const DELETE_SLICE_RESERVE_MS = 1_500;
 export const RETAIN_LAG_MS = 60_000;
 /** How long a deletion waits for a running export of its tenant before it looks again. */
 export const DELETE_EXPORT_WAIT_MS = 60_000;
+/** The most each statement of the save waits that is made while the tenant's hosting lock is held. */
+export const CLOSE_SAVE_WAIT_MS = 2_000;
 /** The years the audit log is kept when the tenant has no retention row (owner B4). */
 export const DEFAULT_AUDIT_KEEP_YEARS = 7;
 /** The least time between the notice of an automatic deletion and the deletion (T11FS06). */
@@ -658,6 +685,33 @@ async function exportRunning(tenantId: string): Promise<boolean> {
 const isAutomatic = (operation: Operation): boolean =>
   operation.requestedBy === null && operation.reason === AUTOMATIC_REASON;
 
+/**
+ * Whether the tenant has a posted or reversed financial document, read from its own database. Throws
+ * when that gives no clear answer. Never call it inside a transaction of the platform database:
+ * it may need a second connection there.
+ */
+export async function postedDocuments(tenantId: string): Promise<boolean> {
+  const posted: unknown = await getTenantDb(tenantId, 'admin').read(anyPostedDocuments);
+  if (typeof posted !== 'boolean') throw new Error('posted documents: no answer');
+  return posted;
+}
+
+/**
+ * The answer `mayDelete` wants for `operation`: `postedDocuments`, null when it could not be read
+ * (logged here) and for a deletion of staff, which does not ask.
+ */
+async function askPosted(operation: Operation): Promise<boolean | null> {
+  if (!isAutomatic(operation)) return null;
+  try {
+    return await postedDocuments(operation.tenantId);
+  } catch (error) {
+    console.error(
+      `lifecycle: posted_documents.unreadable tenant ${operation.tenantId} ${scrubError(error)}`,
+    );
+    return null;
+  }
+}
+
 /** The tenant's platform row as the deletion reads it. */
 export interface DeletionTenant {
   name: string;
@@ -677,6 +731,7 @@ export type DeletionLook =
         | typeof SWITCHED_OFF
         | typeof EXTENDED
         | typeof NOT_DUE
+        | typeof POSTED_DOCUMENTS
         | 'restore_open';
       tenant: DeletionTenant | null;
       until: Date | null;
@@ -688,7 +743,10 @@ export type DeletionLook =
  * for; one without a date that was dated since is the same), and has no open restore run. An
  * automatic one also asks: closed when it was made, not marked paused, its key on and not switched off
  * since it was made, its day reached, its `not_before` reached and its notice sent NOTICE_LEAD_DAYS ago
- * (only a notice that went out counts). A deletion staff asked for or took over never looks at these.
+ * (only a notice that went out counts), and no posted financial document: `posted` says whether there is one, read
+ * by the caller before `tx` (`askPosted`). For an automatic one null (nobody could or did read it) is
+ * never a yes: it throws `posted_unreadable`, unless something else refuses it first. A deletion staff
+ * asked for or took over never looks at these.
  * It asks in full whatever an earlier deletion of the tenant did: staff may have restored it since.
  */
 export async function mayDelete(
@@ -696,6 +754,7 @@ export async function mayDelete(
   operation: Operation,
   closing: { at: string | null } | null,
   now: Date,
+  posted: boolean | null,
 ): Promise<DeletionLook> {
   const automatic = isAutomatic(operation);
   // Rounded up to the millisecond: a part of one refuses.
@@ -758,7 +817,8 @@ export async function mayDelete(
     const until = Math.max(day, row.not_before, told ?? t + NOTICE_WAIT_MS);
     if (!(day <= t)) return no(EXTENDED, until);
     if (told === null || !(told <= t) || !(row.not_before <= t)) return no(NOT_DUE, until);
-    // POSTED DOCUMENTS (step S4) are asked about here, with an answer read before the platform transaction.
+    if (posted === null) throw new LifecycleError('posted_unreadable');
+    if (posted !== false) return no(POSTED_DOCUMENTS);
   }
   if (await hasOpenRestoreRun(operation.tenantId, tx)) return no('restore_open');
   return { ok: true, tenant };
@@ -798,11 +858,13 @@ async function beginRemoval(
 ): Promise<SliceAnswer | null> {
   // Before the lock: time spent waiting for it can only refuse more.
   const now = await ctx.databaseNow();
+  // From the tenant's database, as late as it can be without a second connection under the lock.
+  const posted = await askPosted(operation);
   const line = await authDb('admin').transaction(
     async (tx): Promise<{ refused: SliceAnswer } | { mark: string; kept: () => void }> => {
       // `update`, which also holds off a new restore run (its foreign key asks for this row).
       await lockTenant(tx, operation.tenantId);
-      const look = await mayDelete(tx, operation, closingOf(c), now);
+      const look = await mayDelete(tx, operation, closingOf(c), now, posted);
       if (!look.ok) return { refused: refusedAs(look) };
       const mark = now.toISOString();
       const marked: DeleteCursor = { ...c, removalStartedAt: mark };
@@ -886,6 +948,24 @@ async function endWrites(tenantId: string): Promise<boolean> {
   return closeTenantToChanges(tenantId);
 }
 
+/**
+ * `endWrites` of an automatic deletion before its first removal, with the question about posted
+ * documents asked once more in the same transaction, where nobody can post any more. False: there is
+ * one, and the closing is undone with that transaction, so the tenant takes writes as before.
+ * `TenantNotClosedError`: it failed, and the tenant is proven to be open. `stillHeld` runs last before the
+ * commit and throws when this runner no longer holds the operation: then nothing is closed.
+ */
+async function endWritesUnlessPosted(
+  tenantId: string,
+  stillHeld: () => Promise<void>,
+): Promise<boolean> {
+  return closeTenantUnless(tenantId, async (tx) => {
+    if (await anyPostedDocuments(tx)) return true;
+    await stillHeld();
+    return false;
+  });
+}
+
 /** One batch of the purge: the rows that went, or null when a foreign key refused it. */
 async function purgeOne(
   tenantId: string,
@@ -913,6 +993,17 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
     const c = cursorOf(operation.cursor, operation.progress);
     const room = () => ctx.left() >= DELETE_SLICE_RESERVE_MS;
     const save = () => ctx.checkpoint(c as unknown as Record<string, unknown>, progressOf(c));
+    /** `save` while the tenant's hosting lock is held: it waits for nothing longer than its limit. */
+    const saveInTime = async () => {
+      const kept = await authDb('admin').transaction(async (tx) => {
+        await tx.query(
+          `select set_config('lock_timeout', $1, true), set_config('statement_timeout', $1, true)`,
+          [`${CLOSE_SAVE_WAIT_MS}ms`],
+        );
+        return ctx.checkpointOn(tx, c as unknown as Record<string, unknown>, progressOf(c));
+      });
+      kept();
+    };
     const enter = async (phase: DeletePhase) => {
       c.phase = phase;
       await save();
@@ -1023,6 +1114,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             operation,
             c.closing,
             await ctx.databaseNow(),
+            await askPosted(operation),
           );
           const tenant = look.tenant;
           if (!tenant) {
@@ -1090,6 +1182,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             operation,
             closingOf(c),
             await ctx.databaseNow(),
+            await askPosted(operation),
           );
           if (!look.ok) return refusedAs(look);
           const store = opsStore();
@@ -1112,7 +1205,26 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             if (stop) return stop;
             await options.afterLine?.(operation.id);
           }
-          await endWrites(tenantId);
+          if (isAutomatic(operation) && c.filesRemoved === null) {
+            let ended: boolean;
+            try {
+              ended = await endWritesUnlessPosted(tenantId, saveInTime);
+            } catch (error) {
+              // Any other error may hide a closing that was committed: the mark stays.
+              if (!(error instanceof TenantNotClosedError)) throw error;
+              // Proven open, nothing removed: the next try asks everything anew at the line.
+              c.removalStartedAt = null;
+              await save();
+              throw error.cause;
+            }
+            if (!ended) {
+              // A document posted since the look at the line. Nothing was removed and nothing is
+              // closed: without its mark the deletion never came to the line, and it ends.
+              c.removalStartedAt = null;
+              await save();
+              return { cancelled: POSTED_DOCUMENTS };
+            }
+          } else await endWrites(tenantId);
           if (c.filesRemoved === null) {
             const [row] = await getTenantDb(tenantId, 'admin').read((tx) =>
               tx.query<{ n: number }>(
