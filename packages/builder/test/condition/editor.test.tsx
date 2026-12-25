@@ -603,6 +603,13 @@ describe('keyboard, names and layout', () => {
       for (const l of all<HTMLLabelElement>(shown.view.host, 'label')) {
         expect(l.control, `${field} ${op}: ${l.textContent}`).not.toBeNull();
       }
+      // The label makes no box of its own: its control stays a part of the line, so the line looks
+      // as it did and its controls still stand under each other at phone width.
+      for (const hidden of all(shown.view.host, 'label > .sr-only')) {
+        expect(hidden.parentElement?.className, `${field} ${op}: ${hidden.textContent}`).toBe(
+          'contents',
+        );
+      }
     }
     await choose(shown.view.host, '.rule-operators', 'eq');
     await choose(shown.view.host, '.rule-fields', LEAD);

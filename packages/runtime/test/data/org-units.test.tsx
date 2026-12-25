@@ -86,9 +86,9 @@ const names = (n = 0) => states[n]?.units.map((u) => u.path.join(' / '));
 
 function withUnits(unitsList = vi.fn(async () => ({ units: UNITS })), features = ['org.units']) {
   const fake = fakeApi();
-  let current = { tenant: 't1', features };
+  let current: { tenant: string; user?: string; features: string[] } = { tenant: 't1', features };
   fake.me.mockImplementation(async () => ({
-    ...meOf({ tenant: current.tenant }),
+    ...meOf({ tenant: current.tenant, ...(current.user ? { user: current.user } : {}) }),
     features: ['core', ...current.features],
   }));
   return {
@@ -263,6 +263,27 @@ describe('useUnits', () => {
       .findAll({ queryKey: ['orgUnits'] })
       .map((q) => q.queryKey);
     expect(keys).toEqual([['orgUnits', 't2']]);
+  });
+
+  it('never shows the units the person before saw once somebody else is signed in, and asks anew', async () => {
+    // Another user of the same workspace in the same browser (`owner.test.tsx`): the key of the
+    // units names the tenant alone, so only the emptied cache keeps the two apart.
+    let answer = Promise.resolve({ units: UNITS });
+    const { api, unitsList, now } = withUnits(vi.fn(() => answer));
+    mounted = await show(api, <Field />);
+    await flush();
+    expect(names()).toEqual(['Oslo', 'Oslo / Sales', 'Oslo / Service']);
+    const asked = unitsList.mock.calls.length;
+    const second = deferred<{ units: Unit[] }>();
+    answer = second.promise;
+    now({ user: 'u2' });
+    await tick(31_000);
+    expect(unitsList.mock.calls.length).toBe(asked + 1);
+    expect(states[0]).toMatchObject({ status: 'pending', units: [] });
+    expect(mounted.client.getQueryData(['orgUnits', 't1'])).toBeUndefined();
+    second.resolve({ units: [unit('x', { en: 'Of the second' })] });
+    await flush();
+    expect(names()).toEqual(['Of the second']);
   });
 
   it('goes when the feature is switched off while a field is on screen, and comes back', async () => {
