@@ -120,8 +120,9 @@ export function clock(start = 1_000_000) {
 
 /**
  * A rate store whose every hit finds a full bucket and a standing clock, and the keys it was asked
- * for: the `RateLimit-*` headers of two requests then differ only when they were charged to
- * different buckets, not because one came after the other.
+ * for: the `RateLimit-*` headers of two requests then do not differ because one came after the
+ * other. They differ by the limit asked for, not by the bucket: two buckets with the same limit give
+ * the same headers, so a case that means one bucket compares `hits` with its key (`rateKey`).
  */
 export function fullBuckets(): { store: RateStore; hits: string[] } {
   const hits: string[] = [];

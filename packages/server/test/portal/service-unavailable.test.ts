@@ -10,6 +10,7 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, dbUrlEnv, purgeTenant } from '@erp/db/testing';
 import type { Router } from '@orpc/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { rateKey } from '../../src/limits/rate.ts';
 import type { PortalContext } from '../../src/portal/context.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import { portalImpl } from '../../src/portal/rpc.ts';
@@ -144,7 +145,7 @@ describe('SERVICE_UNAVAILABLE on the portal API', () => {
       answers.push({ status: res.status, headers, body: await res.clone().text() });
       await expectUnavailable(res, reported);
       expect(waits).toHaveLength(1);
-      expect(hits).toHaveLength(1);
+      expect(hits).toEqual([rateKey(tenant.tenantId)]);
       expect(waits[0]).toBeLessThanOrEqual(PORTAL_START_MIN_MS);
       expect(waits[0]).toBeGreaterThanOrEqual(PORTAL_START_MIN_MS - elapsed);
     }

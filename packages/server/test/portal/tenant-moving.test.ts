@@ -20,6 +20,7 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import type { Router } from '@orpc/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { rateKey } from '../../src/limits/rate.ts';
 import type { PortalContext } from '../../src/portal/context.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import { portalProcedures } from '../../src/portal/procedures.ts';
@@ -342,7 +343,7 @@ describe('the sign-in of a tenant that is moving tells nothing about an address'
         const elapsed = performance.now() - began;
         await expectMoving(res.clone());
         answers.push([what, await seenOf(res)]);
-        expect([what, waits.length, hits.length]).toEqual([what, 1, 1]);
+        expect([what, waits.length, hits]).toEqual([what, 1, [rateKey(tenantId)]]);
         const [wait] = waits as [number];
         expect(wait).toBeLessThanOrEqual(PORTAL_START_MIN_MS);
         expect(wait).toBeGreaterThanOrEqual(PORTAL_START_MIN_MS - elapsed);
@@ -371,7 +372,7 @@ describe('the sign-in of a tenant that is moving tells nothing about an address'
       const res = await flipWhileWaiting('read_only', () => post(app, path, body(), null));
       await expectMoving(res.clone());
       answers.push([what, await seenOf(res)]);
-      expect([what, waits.length, hits.length]).toEqual([what, 1, 1]);
+      expect([what, waits.length, hits]).toEqual([what, 1, [rateKey(tenantId)]]);
     }
     const [, first] = answers[0] as [string, unknown];
     expect(answers).toEqual(answers.map(([what]) => [what, first]));

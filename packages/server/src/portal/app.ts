@@ -152,8 +152,8 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
     // The cap on database work (design part 6, 2.9) refused a transaction outside a handler (the
-    // settings read of the gate, a sign-in route, the session read): an answer, not a failure,
-    // as in the member API.
+    // settings read of the gate, the sign-out, the session read): an answer, not a failure, as in
+    // the member API. The sign-in start and verify answer that refusal themselves (`signin.ts`).
     if (error instanceof TenantBusyError) {
       const response = tenantBusyResponse(error.retryAfterSeconds, requestId);
       // The gate's refusal passes no rate stage; nothing is set when nothing was charged.

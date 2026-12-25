@@ -1,7 +1,8 @@
 // T20BS06a: portal roles in `portalUsers.invite` and `.update` (design part 20, 2.10, 2.17). Each
 // refusal with its code and path, the stored form, the limit `portal.rolesPerUser`, the delegation
 // rule on every role added, taken away or handed over with the user (a new address, another linked
-// record or none), and that all of it is judged as it is under the lock of role assignments. A
+// record or none), and that all of it is judged as it is under the lock of role assignments; and an
+// invitation with roles at the ceiling `portal.users` (track T20C): the roles are judged first. A
 // refusal writes nothing and sends nothing. One tenant; every test makes its own portal users.
 import type { ConfigObject, DraftOp } from '@erp/config';
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
@@ -147,9 +148,10 @@ async function refused(
   path: 'portalUsers.invite' | 'portalUsers.update',
   input: Record<string, unknown>,
   issues: Issue[],
+  by = app,
 ): Promise<void> {
   const [before, since] = [await written(), Date.now()];
-  const res = await call(who, path, input);
+  const res = await call(who, path, input, by);
   expect([res.status, issuesOf(res.data)], JSON.stringify(res.data)).toEqual([422, issues]);
   expect(await written()).toEqual(before);
   if (input.email) expect(await readFakeInboxSince(input.email as string, since)).toEqual([]);
@@ -170,25 +172,26 @@ async function publishOps(ops: unknown[]): Promise<void> {
   await publish(ws.db, seedActor, { baseVersion: view.baseVersion, expectedRev: view.rev });
 }
 
-/** How many transactions wait for the role-assignment lock of this tenant that `c` holds. */
+/** How many transactions wait for the advisory lock of this tenant that `c` holds. */
 const WAITING = `select count(*)::int as n from pg_locks w join pg_locks h
   on h.locktype = 'advisory' and h.granted and h.pid = pg_backend_pid()
   and (w.database, w.classid, w.objid, w.objsubid) = (h.database, h.classid, h.objid, h.objsubid)
   where w.locktype = 'advisory' and not w.granted`;
 
 /**
- * Holds the lock of role assignments until every call waits for it, then runs `meanwhile` and lets
- * go: what the calls read before the lock is then older than what they judge by.
+ * Holds the lock of role assignments (or `lock`) until every call waits for it, then runs
+ * `meanwhile` and lets go: what the calls read before the lock is then older than what they judge by.
  */
 async function underLock<T>(
   calls: (() => Promise<T>)[],
   meanwhile: (c: SqlRunner) => Promise<unknown> = async () => {},
+  lock: 'tenant.user_roles' | 'tenant.portal_users' = 'tenant.user_roles',
 ): Promise<T[]> {
   return withConn('admin', 'tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
-    await c.query(`select pg_advisory_xact_lock(hashtextextended('tenant.user_roles:' || $1, 0))`, [
-      ws.tenantId,
+    await c.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+      `${lock}:${ws.tenantId}`,
     ]);
     const running = calls.map((run) => run());
     await vi.waitFor(
@@ -573,6 +576,101 @@ describe('what a write judges is read under the lock', () => {
         name: 'Not waiting either',
       });
       await c.query('rollback');
+    });
+  });
+});
+
+describe('an invitation with roles at the ceiling of portal users', () => {
+  /** Runs `fn` with an app that reads a ceiling with `free` places left, enforced. */
+  async function withPlaces(
+    free: number,
+    fn: (limited: typeof app, ceiling: number) => Promise<void>,
+  ): Promise<void> {
+    const ceiling = (await count()) + free;
+    try {
+      await setLimits({ 'portal.users': ceiling, 'limits.enforce': 1 });
+      await fn(testApp({ roles: createRoleCache({ ttlMs: 0 }) }), ceiling);
+    } finally {
+      await setLimits({});
+    }
+  }
+  const count = async () =>
+    (await owned<{ n: number }>('select count(*)::int as n from tenant.portal_users'))[0]
+      ?.n as number;
+  const input = (...roles: ConfigObject[]) => ({
+    email: address(),
+    name: 'At the ceiling',
+    ...(roles.length ? { roleIds: idsOf(roles) } : {}),
+  });
+  const full = (ceiling: number) => ({
+    code: 'QUOTA_EXCEEDED',
+    status: 402,
+    data: { key: 'portal.users', used: ceiling, limit: ceiling },
+  });
+  /**
+   * The tenant's portal users, and the audit rows and events of invitations. A made invitation also
+   * writes the row of its email, which is not counted here.
+   */
+  const totals = async () => {
+    const [row] = await owned<{ users: number; invites: number; invited: number }>(
+      `select (select count(*)::int from tenant.portal_users) as users,
+              (select count(*)::int from ${AUDIT_LOG_SOURCE} a
+                where a.action = 'portal.user.invite') as invites,
+              (select count(*)::int from ${OUTBOX_SOURCE} o
+                where o.topic = 'portal.user.invited') as invited`,
+    );
+    return [row?.users ?? 0, row?.invites ?? 0, row?.invited ?? 0];
+  };
+  const plusOne = (before: number[]) => before.map((n) => n + 1);
+
+  it('a role the caller does not cover is named, not the ceiling', async () => {
+    await withPlaces(0, async (limited) => {
+      await refused('nothing', 'portalUsers.invite', input(DEALS), exceeds(DEALS), limited);
+    });
+  });
+
+  it('a role the caller covers meets the ceiling: 402, nothing written, nothing sent', async () => {
+    await withPlaces(0, async (limited, ceiling) => {
+      const wanted = input(COMPANIES);
+      const [before, since] = [await written(), Date.now()];
+      const res = await call('company', 'portalUsers.invite', wanted, limited);
+      expect(res.status, JSON.stringify(res.data)).toBe(402);
+      expect(res.data).toMatchObject(full(ceiling));
+      expect(await written()).toEqual(before);
+      expect(await readFakeInboxSince(wanted.email, since)).toEqual([]);
+    });
+  });
+
+  it('two at once with one place left, one with a role and one without: one is made, one refused', async () => {
+    await withPlaces(1, async (limited, ceiling) => {
+      const before = await totals();
+      // Both are let go together, each at the lock the count is taken under.
+      const results = await underLock(
+        [input(COMPANIES), input()].map(
+          (wanted) => () => call('company', 'portalUsers.invite', wanted, limited),
+        ),
+        undefined,
+        'tenant.portal_users',
+      );
+      expect(results.map((r) => r.status).sort()).toEqual([200, 402]);
+      expect(results.find((r) => r.status === 402)?.data).toMatchObject(full(ceiling));
+      expect(await totals()).toEqual(plusOne(before));
+    });
+  });
+
+  it('one that waits for the lock of role assignments does not hold the ceiling: another takes the last place', async () => {
+    await withPlaces(1, async (limited, ceiling) => {
+      const before = await totals();
+      const [waited] = await underLock(
+        [() => call('company', 'portalUsers.invite', input(COMPANIES), limited)],
+        async () => {
+          const other = await call('company', 'portalUsers.invite', input(), limited);
+          expect(other.status, JSON.stringify(other.data)).toBe(200);
+        },
+      );
+      expect(waited?.status).toBe(402);
+      expect(waited?.data).toMatchObject(full(ceiling));
+      expect(await totals()).toEqual(plusOne(before));
     });
   });
 });
