@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "01LiNex3EsVvLAZkACQMyLDh",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS10BS14",
+    "phase": "build",
+    "attempt": 1,
+    "base": "1caa4c4be5a1d4f8bf7e9d46be04870d4a9c0450",
+    "issued": true,
+    "issued_at": "2026-12-25T03:49:38Z"
+  },
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -106,7 +113,7 @@
     },
     "TS10BS14": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS10BS15": {
       "status": "todo",
@@ -301,5 +308,6 @@
   ],
   "watchdog": "trig_0176G4DtWtw3JosfwGZQKS9y",
   "runner_started_at": "2026-12-23T00:09:32Z",
-  "taken_over_at": "2026-12-24T21:52:56Z"
+  "taken_over_at": "2026-12-24T21:52:56Z",
+  "reason": "merge of main f4948a84c or newer (keeper's repairs 5) and its review, before TS10BS14"
 }
