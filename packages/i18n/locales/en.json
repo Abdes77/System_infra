@@ -676,6 +676,22 @@
         "variable": "Variable"
       }
     },
+    "module_panels": {
+      "label": "Parts of this record",
+      "loading": "Loading…",
+      "failed": "This part could not be shown.",
+      "retry": "Try again",
+      "settings": {
+        "on": "Place",
+        "typeId": "Record type",
+        "recordId": "Record id",
+        "recordValue": "Record id",
+        "recordVar": "Page variable",
+        "order": "Order of the panels",
+        "hidden": "Hidden panels",
+        "panel": "Panel"
+      }
+    },
     "screen": {
       "part": "Part {{number}}"
     },
@@ -1065,6 +1081,7 @@
       "none": "None",
       "choose": "Choose…",
       "unknownOption": "{{id}} (not found)",
+      "noRecordPanels": "No panels exist for this place yet.",
       "unsupported": "This setting has no editor yet. Edit it as JSON.",
       "languageText": "Text in {{lang}}",
       "addLanguage": "Add a language",
@@ -1129,7 +1146,18 @@
         "create": "Create",
         "edit": "Edit",
         "asc": "Ascending",
-        "desc": "Descending"
+        "desc": "Descending",
+        "unit": "Unit",
+        "customer": "Customer",
+        "person": "Person",
+        "sale": "Sale",
+        "offer": "Offer",
+        "invoice": "Invoice",
+        "supplier_bill": "Supplier bill",
+        "purchase": "Purchase",
+        "work_order": "Work order",
+        "rental": "Rental",
+        "storage_set": "Storage set"
       },
       "dataSource": {
         "none": "There are no data sources yet.",
@@ -1238,6 +1266,7 @@
         "inboxLeads": "Inbox: leads",
         "inboxConversation": "Inbox: conversation",
         "meetings": "Meetings",
+        "module_panels": "Record panels",
         "datasource.table": "Table of outside data"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
@@ -1246,6 +1275,7 @@
         "tree": "Tree",
         "visual": "Visual",
         "loading": "Loading the visual editor…",
+        "shownWhenPresent": "Shown to people on the published page when there is something to show.",
         "save": "Save now"
       },
       "blockRoles": {

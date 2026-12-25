@@ -25,7 +25,7 @@ Needs: nothing; it can start now. TIP12, TIP3, TIP7 and the modules of parts 49 
 
 ## Requirements
 
-- **Q48.1401 Panels.** `registerRecordPanel` and the block `module_panels` in `@erp/blocks`: panels by place (`on`, the list `PANEL_PLACES` of design 10.5, `deal` among them: part 52, A48-52-2), feature (one or a list, one on is enough), order and `needs` (also a field of another type, and the class of the unit, through `setPanelClassReader`, absent until somebody connects it); **not met is absent**: no tab, no heading, nothing loaded, and no block at all when none is left; empty is only for who has the right; hide and order in the block's settings; a panel that fails is caught by its own boundary; nothing of a panel is loaded before its tab is opened.
+- **Q48.1401 Panels.** `registerRecordPanel` and the block `module_panels` in `@erp/blocks`: panels by place (`on`, the list `PANEL_PLACES` of design 10.5), feature (one or a list, one on is enough), order and `needs` (also a field of another type, and the class of the unit, through `setPanelClassReader`, absent until somebody connects it); **not met is absent**: no tab, no heading, nothing loaded, and no block at all when none is left; empty is only for who has the right; hide and order in the block's settings; a panel that fails is caught by its own boundary; nothing of a panel is loaded before its tab is opened.
 - **Q48.1403 On the pages that are there.** The block once on the pages company, contact, deal and quote of `templates/crm`, with its place and nothing else (it is a neutral block; no module's content goes into `crm`). Without a registered panel these pages are as before: no space, no request, no byte. A company that changed such a page keeps its changes at the upgrade.
 - **Q48.1402 Locked modules.** `lockedModules(modules: { key, name, features }[], features)`, pure, in `@erp/config`, for TUI01's menu: name and features only, never a record or a count.
 
@@ -33,8 +33,8 @@ Needs: nothing; it can start now. TIP12, TIP3, TIP7 and the modules of parts 49 
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| Bytes of a panel loaded before its tab is opened | 0 | `pnpm kpi:k6 --gate` and the component test |
-| Serious findings of the accessibility scan | 0 | `pnpm test:a11y` |
+| Code or data of a panel the page asks for before its tab is opened (`KTIP14A`) | 0 | the component test (calls of the loaders) and the browser test (requests); the service worker's own fetching of the whole build after installing is not the page's |
+| Serious findings of the accessibility scan (`KTIP14B`) | 0 | `pnpm test:a11y` |
 
 ## What changes for people using the app
 
@@ -63,8 +63,15 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 
 | Step | Title | Kind | Produces, proven by | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TIP14S01 | Registry of panels | build | `registerRecordPanel`, types, one key once | Opus, high | Opus, high | 1401 |
-| TIP14S02 | The block and its settings | ui | loading, empty, error, one tab only, phone, keyboard, right to left | Opus, high | Opus, high | 1401 |
-| TIP14S03 | Locked modules | build | pure function, every case of keys on and off | Sonnet, medium | Opus, high | 1402 |
-| TIP14S04 | On the pages of `crm`, tests and scan | test | two sample panels: one fails, one is not allowed and is absent; the pages without panels as before | Sonnet, medium | Opus, high | 1401 1403 |
-| TIP14S05 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md` "Add a panel to a record's page", decisions | Sonnet, medium | Opus, high | 1401 1402 |
+| TIP14S01 | Registry of panels, needs, blocks that are absent | build | `registerRecordPanel`, `panelsFor`, `shown` in the block definition; one key once | Opus, high | Opus, high | 1401 |
+| TIP14S02 | The block and its settings | build | loading, error, absent, one tab only, phone, keyboard, right to left | Opus, high | Opus, high | 1401 |
+| TIP14S03 | Locked modules, and the block in the builder | build | `lockedModules`, every case of keys on and off; panels picked by name; a stand-in on the canvas | Opus, high | Opus, high | 1401 1402 |
+| TIP14S04 | On the pages of `crm`, tests and scan | test | sample panels: one fails, one is not allowed and is absent; the pages without panels as before; the upgrade in both storages | Opus, high | Opus, high | 1401 1403 |
+| TIP14S05 | Acceptance and documents (the session merges `main` before it) | accept | `pnpm verify`, `pnpm test:e2e`, `pnpm test:a11y`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md` "Add a panel to a record's page", decisions | Sonnet, medium | Opus, high | 1401 1402 1403 |
+
+## Corrected while planning (24 December 2026)
+
+- The outline above replaces the first one; the reasons are in `autobuild/PLAN_REVIEW.md`. The steps run one after another.
+- Q48.1403: a quote has no page in `main`, so three pages carry the block; `offer` waits for whoever builds that page. In the settings `typeId` and `recordId` stand beside `on`, because a panel needs both.
+- Q48.1403, "keeps its changes at the upgrade": a page stored as a patch keeps them and gets the block; one stored as a whole body keeps them and does not get it (`docs/contracts/configuration.md` 10.2, row 4).
+- Q48.1401: `needs.actions` can name create, read, update, delete and export only; the browser is told of no other.

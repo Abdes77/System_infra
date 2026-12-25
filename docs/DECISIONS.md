@@ -14089,3 +14089,45 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 - Bundle E1: the seed of 5,000 workspaces in `packages/db/test/ads-pace.test.ts` may use only indexes. The meter's trigger (0670) looks a new workspace up by its id; inside one transaction the table has no statistics of its growth, so the seed read all of it for every row (8.9 s, now under 2 s). The product is not affected: one new workspace takes 1 to 2 ms on 5,000 and on 50,000 rows and reads one or two rows of the table by index. 0670 is unchanged.
 - Bundle E1: a test of T06D (`packages/db/test/platform/billing-meter.test.ts`, tenants deleted while `meter_due` waits) held all of `platform.tenant_overrides` and then asked for the lock of `meter_note`; `meter_open` of another test file takes them the other way round, and one of the two was ended (seen once here, in 3 of 10 runs under load). The test now takes both without waiting for one while it holds the other: 0 in 9 runs under the same load. No code of the product locks that whole table; 0670 is unchanged.
 - Half of the CPUs (order 928 of 25 December 2026): `workersFor` of vitest.config.ts gives one test worker per two CPUs (4 CPUs: 2, before 3), and the job `tests` runs in eight shards instead of five. Pull requests 250 (two runs) and 256 were red on GitHub mostly in cases that ran out of time, among them the export of one tenant in K1, while three workers and PostgreSQL shared 4 CPUs; that export takes 1.5 s in a green run on the same kind of machine. Not only time: `trials/lock-order.test.ts` counted a stranger that waited for the same row (repaired with this change, like the slow mailbox case), and `voice/harden-sound.test.ts` once went over its own 1,000 ms. No time limit was raised and no test removed; the two cases that hold `workersFor` hold the new numbers. The price: `pnpm verify` on a 4-CPU machine, 1,245 to 2,960 s in the last recorded runs, most likely gets slower. Every file still runs in exactly one shard (`tools/test/shards.test.ts`). It supersedes "one CPU left to PostgreSQL" of "TVSP close". K1 and K2 keep their own rule from four CPUs on (`kpiWorkersFor`).
+
+## TIP14S01: the registry of record panels, and blocks that are absent (24 December 2026)
+
+- TIP14S01: `blockShown` is in `packages/blocks/src/Boundary.tsx`: `contract.ts` cannot import `migrateNode` (`registry.ts` imports `contract.ts`), and the boundary is where a block is judged today.
+- TIP14S01: a `shown` that throws leaves one console warning with the block's type only. The error itself is left out: it may quote settings, which on a made screen are its writer's text.
+- TIP14S01, corrected at the merge of main 8a8fd3a7b (25 December 2026): the page prefetch skips a block that is not shown together with the blocks inside it, their code and their data, as track TUI17 made it do for a block whose feature is off or whose condition hides it. The start from the device (`preloadStartScreen` in `apps/client/src/device.ts`, code only, no data) skips only the block itself, not the blocks inside it, exactly as it does for a block whose feature is off. No block with `shown` has blocks inside it; the first one that does needs a change of the start from the device.
+
+## TIP14S02: the block `module_panels` (25 December 2026)
+
+- TIP14S02: "Try again" after an error while drawing mounts the panel's component anew and does not call its loader again: the component is kept per panel, and a second load would give the same module.
+- TIP14S02: our own log line of an error while drawing holds place, key, the kind of error and the component stack, not its message, which may quote values of the record; React still prints the error with its message in the console of the person who has the page open, and nothing is sent to a server.
+- TIP14S02: each panel stands in a `Suspense` of its own, so a panel that waits for something of its own shows the loading state in its tab and does not take the strip away.
+
+## TIP14S03: `lockedModules`, and the block in the builder (25 December 2026)
+
+- TIP14S03: "Add" of a list of panels is off as soon as no panel of the place is left to add, not only when none is registered: an empty row would make the settings invalid.
+- TIP14S03: the stand-in of a block without anything to show stands beside `BlockBoundary` in `BlockView`, which draws nothing in just that case: the same picture, and the `return` that tracks TUI01 and TUI05 also change keeps its lines.
+- TIP14S03: with the focus outside the strip, the tab strip of `module_panels` is mounted anew when its first tab opens: Radix has no other way to forget a tab stop, and the next Tab then goes to the open tab.
+
+## TIP14S04: the block on the pages of `crm` (25 December 2026)
+
+- TIP14S04: `module_panels` keeps 16 px from the block before it (`not-first:mt-4`): a slot leaves no space between its blocks, and in the browser the tabs touched the "Edit" button of the detail block. The space belongs to the block, so a page without panels has none.
+- TIP14S04: in e2e/a11y/client.spec.ts `device.copy` of acme is switched off in `afterAll` and no longer in the test of "Data on devices": the last test asks nothing of acme for longer than the server keeps a tenant's features, so the switch is seen at once. A new test of acme goes before the device test.
+- TIP14S05a: the company that the panel test of e2e/a11y/client.spec.ts makes is removed in `afterEach`, not in a `finally`: the hook also runs when the test runs out of time, and Playwright reports a failed clean-up beside the failure of the test.
+
+## Final build, track TIP14
+
+- TIP14: three pages of `crm` carry `module_panels` (company, contact, deal), because a quote has no page of its own.
+- TIP14: the block takes `typeId` and `recordId` in its settings beside `on`: a place is not a record type, and the page says which record it shows.
+- TIP14: `RecordPanel.Component` is a loader, not a component, so that a panel's code is asked for only when its tab is opened.
+- TIP14: whether a block has anything to show is `shown` in the block definition, asked before its code is loaded.
+- TIP14: `module_panels` has the feature `core`; each panel names its own.
+- TIP14: a need on an action the browser is not told of is refused when the panel is registered, since the panel could never be shown.
+- TIP14: a module of which one feature is on is not locked (`lockedModules`).
+- TIP14: the first tab of `module_panels` counts as opened, and an opened tab is pinned, so a panel that arrives later does not move the person.
+- TIP14: the chosen tab is `panel.<on>` in the address, one name per place, so a drawer over a page does not share the page's tab.
+- TIP14: the panel the address names is waited for up to 3 s for the class of its unit, then another one opens.
+- TIP14: the strip of `module_panels` and the one of the `tabs` block are to be unified after TUI09.
+- TIP14: a company whose page of `crm` is stored as a whole body (storage 1) keeps it without the block at the upgrade and adds the block by hand; one stored as a patch gets it.
+- TIP14: printing does not ask `shown`; a block with both `print` and `shown` needs that change first.
+- TIP14S05b: the brief asks for a line in `autobuild/FINDINGS.md`; it is not written, because a step may write no file under `autobuild/` but its report and `kpi.json`. The finding is in docs/BUILD_REPORT.md and the step's report.
+- TIP14 merge of main 1a94b9df1 (track TUI06, 25 December 2026): main's new test `tools/bundle/test/blocks-side-effects.test.ts` names every module-level `let` of `@erp/blocks`, one exact line in one file each; `classReader` of `packages/blocks/src/panels.ts` is added to that list. Its import only gives it `null`; it is set and read by functions of the same module, as the list asks. The test's rule is unchanged.

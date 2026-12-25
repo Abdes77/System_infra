@@ -8089,3 +8089,66 @@ Not verified: a real iPhone's safe area, a real screen reader, Safari, a real St
 
 Deploy: nothing to set. `pnpm seed:templates`, then the template upgrade of existing workspaces.
 
+## Final build, track TIP14
+
+A module can add a tab to the page of a record with one registration: the registry of record panels, the
+block `module_panels` on the pages company, contact and deal of the `crm` template, blocks that are absent
+when a person has nothing to see (`BlockDefinition.shown`), and `lockedModules` for the locks of the menu.
+`docs/ARCHITECTURE.md`, "Panels of modules on a record's page (track TIP14)", describes the code and
+`docs/HOWTO.md`, "Add a panel to a record's page", how to add one. No module has a panel yet.
+
+Without a panel a page makes the same requests and loads no code of the block's component or of a panel.
+The block's definition and its texts are in the standard registry and the catalog, and the K6 reading
+before and after is the measure of that.
+
+Readings of TIP14S05b (25 December 2026, the branch with main f91b68c12 merged in). "Before" is the last
+reading main recorded at that commit.
+
+| Measure | Target | Before | After | Verdict |
+| --- | --- | --- | --- | --- |
+| Full `pnpm verify` | exit 0 | - | exit 0 in 2,791 s, 114,955 tests passed, 63 skipped | pass; over 1,000 s |
+| Browser suite (`test:e2e`, limit 2,400 s) | all pass | 199 passed in 1,960.8 s | 213 passed in 2,080.2 s | pass |
+| Accessibility suite (`test:a11y`, limit 566 s) | all pass | 30 passed in 402.2 s | 31 passed in 336.1 s | pass |
+| K2 permission matrix | 100 %, 100 s | 100 % (23,830), 83.1 s | 100 % (23,864 of 23,864), 62.5 s | pass |
+| K5 signup / provisioning | 60 s / 5 s | 7.27 s / 1.43 s | 4.9 s / 1.03 s | pass |
+| K6 navigation p95 / shell | 150 ms / 350 kB | 65.5 ms / 323.35 kB | 44.1 ms / 325.96 kB (+2.61 kB) | pass |
+| K7 fixtures | 100 % | 70 of 70 | 70 of 70 | pass |
+| KTIP14A code or data of a panel asked for before its tab is opened | 0 | - | 0 | pass |
+| KTIP14B serious findings of the accessibility scan | 0 | - | 0 | pass |
+
+The closing run (25 December 2026, the branch with main 1d977f9e2 merged in, which brought TUI06): full
+`pnpm verify` exit 0 in 2,486 s, 115,838 tests passed, 63 skipped; browser suite 217 passed in 2,136.9 s;
+accessibility suite 32 passed in 341.8 s; K2 100 % (23,864 of 23,864) in 71.9 s; K5 5.96 s and 1.09 s; K6
+57.7 ms and 328.18 kB; K7 70 of 70. All at target; the recorded readings and the floors are those of this run.
+
+An earlier run of these measures had the browser suite red (211 passed, 2 failed, twice), because the
+track's own browser test left a company behind that two tests of `main` did not expect; the test now
+removes it (TIP14S05a).
+
+Not run: K1, because the track adds no table, procedure or job; K4, because it has no migration and no
+online step; K3 is `not measured: no record path changed` (main's last reading: list p95 50.6 ms, grouped
+total 821.5 ms).
+
+Deploy: nothing (no migration, variable or online step). `crm` gets a new template version, which companies
+receive by the usual upgrade.
+
+Not solved:
+
+- Q48.1403 is **not fully met**: `main` has no page of a quote, so three pages carry the block. Whoever
+  builds the quote's page (T15Q, T10D, part 52) puts this node on it: block `module_panels` with `on: 'offer'`,
+  `typeId` the quote's type `0190f200-0000-7000-8000-000000000106`, `recordId: { "var": "page.item" }`.
+- The page of a deal has no place of its own. Design part 52 (A48-52-2) asks for `deal` in `PANEL_PLACES`,
+  but the check `no-crm-code` refuses that word in `packages/*/src`. TSAL2 needs a neutral word for the
+  place, and then changes the node of `deal_detail`, which stands on the place `sale` today.
+- A panel cannot need a named action: the browser is told only of create, read, update, delete and export,
+  and a panel that asks for another is refused when registered. Design part 53's `payment_links` (TFIN10S10)
+  asks for `pay`, so it must ask for a field or a type instead.
+- A company whose page is stored as a whole body (storage 1) keeps it without the block at the upgrade and
+  adds the block by hand.
+- The strip of `module_panels` and the one of the `tabs` block are two; to be unified after TUI09.
+- After a window is narrowed, the open panel tab stays cut at the edge until a tab is chosen.
+- The detail block (older than this track) scrolls a phone page sideways when a long value cannot break.
+
+Not verified: that a panel's code stays off a device until its tab is opened. The service worker
+(`apps/client/src/pwa/sw.ts`) fetches every file of the build after installing, lazy chunks too, so a
+panel's code reaches the device in the background; the page did not ask for it.
