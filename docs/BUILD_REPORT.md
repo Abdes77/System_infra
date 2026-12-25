@@ -7753,6 +7753,11 @@ reading main recorded at that commit.
 | KTIP14A code or data of a panel asked for before its tab is opened | 0 | - | 0 | pass |
 | KTIP14B serious findings of the accessibility scan | 0 | - | 0 | pass |
 
+The closing run (25 December 2026, the branch with main 1d977f9e2 merged in, which brought TUI06): full
+`pnpm verify` exit 0 in 2,486 s, 115,838 tests passed, 63 skipped; browser suite 217 passed in 2,136.9 s;
+accessibility suite 32 passed in 341.8 s; K2 100 % (23,864 of 23,864) in 71.9 s; K5 5.96 s and 1.09 s; K6
+57.7 ms and 328.18 kB; K7 70 of 70. All at target; the recorded readings and the floors are those of this run.
+
 An earlier run of these measures had the browser suite red (211 passed, 2 failed, twice), because the
 track's own browser test left a company behind that two tests of `main` did not expect; the test now
 removes it (TIP14S05a).

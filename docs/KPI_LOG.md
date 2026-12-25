@@ -2775,3 +2775,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TIP14S05b | K6 | navigation p95 44.1 ms; shell 325.96 kB gzip | target met; visited p95 44.1 ms, hovered p95 34 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TIP14S05b | KTIP14A | 0 | target 0 met: no code or data of a panel before its tab is opened; loader calls and requests counted by module-panels.test.tsx (in pnpm verify, exit 0) and the browser test of e2e/a11y/client.spec.ts (passed). Exception: the service worker (sw.ts) fetches every file of the build after installing, lazy chunks too, so a panel's code reaches the device in the background; the page did not ask for it |
 | 2026-12-25 | TIP14S05b | KTIP14B | 0 serious findings | target 0 met; pnpm test:a11y, 31 passed |
+| 2026-12-25 | TIP14close | K5 | signup 5.96 s; provisioning 1.09 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | TIP14close | K6 | navigation p95 57.7 ms; shell 328.18 kB gzip | target met; visited p95 57.7 ms, hovered p95 37.1 ms; browser test e2e/perf/navigation.spec.ts |
