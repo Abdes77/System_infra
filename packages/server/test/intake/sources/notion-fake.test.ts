@@ -1452,3 +1452,106 @@ describe('rate limits', () => {
     });
   });
 });
+
+describe('tables that change', () => {
+  const made = (n: number, database = 'one'): FakeTable => ({
+    id: notionId(`made/${n}`),
+    databaseId: notionId(`made/${database}`),
+    name: `Made ${n}`,
+    columns: [{ name: 'Name', id: 'title', type: 'title' }],
+    rows: [{ id: notionId(`made/row/${n}`), created: '2026-03-02T08:00:00.000Z' }],
+    since: { at: '2026-04-01T10:05:30.000Z', ids: [] },
+  });
+  const ONE = { id: notionId('made/one'), title: 'One' };
+  const TWO = { id: notionId('made/two'), title: 'Two' };
+  const start = (options: NotionOptions = {}) =>
+    open({ tables: [made(1), made(2), made(3)], databases: [ONE, TWO], ...options }).world;
+  const find = (world: NotionWorld, more: JsonObject = {}, value = 'data_source') =>
+    ask(world, {
+      url: '/v1/search',
+      body: {
+        filter: { property: 'object', value },
+        sort: { timestamp: 'last_edited_time', direction: 'ascending' },
+        ...more,
+      },
+    });
+  const listed = async (world: NotionWorld, database: { id: string }) => {
+    const { status, body } = await ask(world, { url: `/v1/databases/${database.id}` });
+    return status === 200 ? (body.data_sources as JsonObject[]).map((one) => one.name) : status;
+  };
+  const parentOf = async (world: NotionWorld, n: number) =>
+    (await ask(world, { url: `/v1/data_sources/${notionId(`made/${n}`)}` })).body.parent;
+
+  it('makes one, in a database that is there or in a new one', async () => {
+    const world = start();
+    world.createTable(made(4));
+    world.createTable(made(5, 'new'), { id: notionId('made/new'), title: 'New' });
+    expect(await listed(world, ONE)).toEqual(['Made 1', 'Made 2', 'Made 3', 'Made 4']);
+    expect(await listed(world, { id: notionId('made/new') })).toEqual(['Made 5']);
+    expect(ids(await find(world))).toHaveLength(5);
+    expect(ids(await find(world, {}, 'page'))).toContain(notionId('made/row/5'));
+  });
+
+  it('moves one with its pages, and a database without tables is a 404', async () => {
+    const world = start({ tables: [{ ...made(1), parent: { type: 'page_id', page_id: 'x' } }] });
+    expect(await listed(world, TWO)).toBe(404);
+    world.moveTable(notionId('made/1'), TWO.id);
+    expect(await listed(world, ONE)).toBe(404);
+    expect(await listed(world, TWO)).toEqual(['Made 1']);
+    expect(await parentOf(world, 1)).toEqual({ type: 'database_id', database_id: TWO.id });
+    const [row] = results(await find(world, {}, 'page'));
+    expect(row?.parent).toMatchObject({ database_id: TWO.id });
+  });
+
+  it('renames one, and sorts by the time of its edit', async () => {
+    const world = start();
+    const [first = ''] = ids(await find(world));
+    world.editTable(first, '2026-04-01T00:00:00.000Z');
+    world.renameTable(first, 'Other');
+    expect(ids(await find(world)).at(-1)).toBe(first);
+    const { body } = await ask(world, { url: `/v1/data_sources/${first}` });
+    expect(body).toMatchObject({ last_edited_time: '2026-04-01T00:00:00.000Z' });
+    expect(body.title).toEqual(richText('Other'));
+    expect(await listed(world, ONE)).toContain('Other');
+  });
+
+  it('throws one away: only its own address still answers', async () => {
+    const world = start();
+    const id = notionId('made/2');
+    world.trashTable(id);
+    expect(ids(await find(world))).not.toContain(id);
+    expect(ids(await find(world, {}, 'page'))).not.toContain(notionId('made/row/2'));
+    expect(await listed(world, ONE)).toEqual(['Made 1', 'Made 3']);
+    const { status, body } = await ask(world, { url: `/v1/data_sources/${id}` });
+    expect([status, body.in_trash]).toEqual([200, true]);
+    expect((await ask(world, { url: queryUrl(id), body: PLAIN })).status).toBe(404);
+  });
+
+  it('does not change the tables another world starts with', async () => {
+    const fake = makeNotionFake({ tables: [made(1)], databases: [ONE, TWO] });
+    const world = fake.world();
+    world.renameTable(notionId('made/1'), 'Other');
+    world.moveTable(notionId('made/1'), TWO.id);
+    world.createTable(made(2, 'new'), { id: notionId('made/new'), title: 'New' });
+    expect(await listed(fake.world(), ONE)).toEqual(['Made 1']);
+    expect(await listed(fake.world(), { id: notionId('made/new') })).toBe(404);
+  });
+
+  it('passes one over by position, and never by the last one given', async () => {
+    for (const byPosition of [false, true]) {
+      const world = start({ byPosition });
+      const all = ids(await find(world));
+      const first = await find(world, { page_size: 1 });
+      expect(ids(first)).toEqual([all[0]]);
+      world.editTable(all[0] as string, '2026-04-01T00:00:00.000Z');
+      const rest: string[] = [];
+      let cursor: string | null = cursorOf(first);
+      while (cursor !== null) {
+        const page: Answer = await find(world, { page_size: 1, start_cursor: cursor });
+        rest.push(...ids(page));
+        cursor = page.body.next_cursor as string | null;
+      }
+      expect(rest).toEqual(byPosition ? [all[2], all[0]] : [all[1], all[2], all[0]]);
+    }
+  });
+});

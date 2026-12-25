@@ -144,6 +144,12 @@ export interface NotionSettings {
   sourceAmongRows: boolean;
   /** Every schema holds one more column, whose id no rule takes. */
   refusedId: boolean;
+  /**
+   * A cursor of a list keeps how many came before it, not the last one: whoever leaves or joins the
+   * places before it moves the rest, so that one is passed over or comes twice. The vendor says of
+   * search that its results "can change as you paginate".
+   */
+  byPosition: boolean;
 }
 
 export interface Limited {
@@ -184,6 +190,18 @@ export interface NotionWorld extends FakeWorld {
   createRow(table: string, row: FakeNotionRow): void;
   editRow(table: string, row: string, values: Record<string, Json>, at: string): void;
   unshare(table: string): void;
+  /** Someone makes a table, in a database that is there or in the new one given. */
+  createTable(table: FakeTable, database?: FakeDatabase): void;
+  /** Its database and its parent are now this one. */
+  moveTable(table: string, database: string): void;
+  renameTable(table: string, to: string): void;
+  /** Its `last_edited_time`, by which search sorts; before the first edit all have the same. */
+  editTable(table: string, at: string): void;
+  /**
+   * Into the trash: no search and no database names it, a query is a 404, and its own address still
+   * answers, with `in_trash: true`.
+   */
+  trashTable(table: string): void;
   addOption(table: string, column: string, option: string): void;
   renameOption(table: string, column: string, from: string, to: string): void;
 }
@@ -1684,6 +1702,8 @@ interface Row {
 interface Table {
   def: FakeTable;
   shared: boolean;
+  trashed: boolean;
+  edited: string;
   columns: FakeColumn[];
   deleted: FakeColumn[];
   rows: Row[];
@@ -1704,14 +1724,18 @@ function notionWorld(
 ): NotionWorld {
   const settings = { ...initial };
   const users = data.users.map((user, at) => ({ ...user, at }));
-  const tables: Table[] = data.tables.map((def) => ({
-    def,
+  const databases = [...data.databases];
+  const tableFrom = (def: FakeTable): Table => ({
+    def: { ...def },
     shared: def.shared !== false,
+    trashed: false,
+    edited: minute(0),
     columns: structuredClone([...def.columns]),
     deleted: [],
     rows: [],
-  }));
-  const cursors = new Map<string, { scope: string; key: Key; nth: number }>();
+  });
+  const tables: Table[] = data.tables.map(tableFrom);
+  const cursors = new Map<string, { scope: string; key: Key; nth: number; from: number }>();
   /** By cursor of a query: whether its ties go by the property list, whatever is set later. */
   const tied = new Map<string, boolean>();
   let generation = 0;
@@ -1764,6 +1788,7 @@ function notionWorld(
       }
       const behind = order.findIndex((entry) => compareKeys(entry.key, place.key) > 0);
       from = behind < 0 ? order.length : behind;
+      if (settings.byPosition) from = Math.min(place.from, order.length);
       nth = place.nth;
       reached = place.key;
     }
@@ -1779,11 +1804,11 @@ function notionWorld(
     const last = page.at(-1)?.key ?? reached;
     if (last !== undefined && from + take < order.length) {
       // A page without items moves on in the chain only, and its cursor is a new one all the same.
-      const step = settings.shortPages ? `/${nth}` : '';
+      const step = `${settings.shortPages ? `/${nth}` : ''}${settings.byPosition ? `@${from + take}` : ''}`;
       const seed = `${generation}/${scope}/${JSON.stringify(last)}${step}`;
       const short = `cur-${hash(seed).slice(0, 32)}`;
       next = settings.longCursors ? short.padEnd(2_048, 'x') : short;
-      cursors.set(next, { scope, key: last, nth: nth + 1 });
+      cursors.set(next, { scope, key: last, nth: nth + 1, from: from + take });
     }
     return { results: page.map((entry) => entry.value), next };
   }
@@ -1800,7 +1825,8 @@ function notionWorld(
 
   // ----- shapes -----
 
-  const readable = (table: Table): boolean => table.shared && table.def.readable !== false;
+  const readable = (table: Table): boolean =>
+    table.shared && !table.trashed && table.def.readable !== false;
 
   /** A relation to a table that cannot be read. */
   const hiddenRelation = (column: FakeColumn): boolean => {
@@ -1892,7 +1918,7 @@ function notionWorld(
   }
 
   const databaseOf = (id: string): FakeDatabase | undefined =>
-    data.databases.find((database) => database.id === id);
+    databases.find((database) => database.id === id);
 
   /** A column's member of the schema, each option with the description the vendor gives it. */
   function configOf({ config = {} }: FakeColumn): JsonObject {
@@ -1921,7 +1947,7 @@ function notionWorld(
       object: 'data_source',
       id: def.id,
       created_time: minute(0),
-      last_edited_time: minute(0),
+      last_edited_time: table.edited,
       title: richText(def.name),
       description: [],
       is_inline: false,
@@ -1940,7 +1966,7 @@ function notionWorld(
       ),
       parent: def.parent ?? { type: 'database_id', database_id: def.databaseId },
       database_parent: databaseOf(def.databaseId)?.parent ?? { type: 'workspace', workspace: true },
-      in_trash: false,
+      in_trash: table.trashed,
       url: urlOf(def.id),
       public_url: null,
       icon: null,
@@ -1970,7 +1996,7 @@ function notionWorld(
     };
     for (const table of tables.filter(readable)) {
       if (q.object !== 'page' && !q.trashed && !table.def.unsearched) {
-        add(table.def.id, table.def.name, minute(0), () => dataSourceAnswer(table));
+        add(table.def.id, table.def.name, table.edited, () => dataSourceAnswer(table));
       }
       if (q.object === 'data_source') continue;
       const title = table.columns.filter((c) => c.type === 'title');
@@ -2234,7 +2260,7 @@ function notionWorld(
       const id = uuid(found[1] as string);
       const database = databaseOf(id);
       // A source that cannot be read is listed all the same.
-      const sources = tables.filter((t) => t.def.databaseId === id && t.shared);
+      const sources = tables.filter((t) => t.def.databaseId === id && t.shared && !t.trashed);
       if (database === undefined || database.shared === false || sources.length === 0) {
         return notFound('Could not find database');
       }
@@ -2262,7 +2288,9 @@ function notionWorld(
     if (found) {
       get();
       names([]);
-      return json(200, dataSourceAnswer(shared(uuid(found[1] as string))));
+      const id = uuid(found[1] as string);
+      const trashed = tables.find((t) => t.def.id === id && t.shared && t.trashed);
+      return json(200, trashed ? dataSource(trashed) : dataSourceAnswer(shared(id)));
     }
     found = /^\/v1\/pages\/([^/]+)\/properties\/([^/]+)$/.exec(path);
     if (found) {
@@ -2429,6 +2457,26 @@ function notionWorld(
     unshare(table) {
       tableOf(table).shared = false;
     },
+    createTable(def, database) {
+      if (database !== undefined) databases.push(database);
+      for (const row of def.rows) checkRow(def.columns, row);
+      const table = tableFrom(def);
+      tables.push(table);
+      table.rows = def.rows.map((row) => rowFrom(table, row));
+    },
+    moveTable(table, database) {
+      const { parent: _left, ...def } = tableOf(table).def;
+      tableOf(table).def = { ...def, databaseId: database };
+    },
+    renameTable(table, to) {
+      tableOf(table).def.name = to;
+    },
+    editTable(table, at) {
+      tableOf(table).edited = at;
+    },
+    trashTable(table) {
+      tableOf(table).trashed = true;
+    },
     addOption(table, column, option) {
       eachOption(table, column, (options) => {
         made += 1;
@@ -2538,6 +2586,7 @@ export function makeNotionFake(options: NotionOptions = {}): NotionFake {
     bareRow: null,
     sourceAmongRows: false,
     refusedId: false,
+    byPosition: false,
     ...given,
   };
   for (const table of tables) for (const row of table.rows) checkRow(table.columns, row);
