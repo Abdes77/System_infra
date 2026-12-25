@@ -1,6 +1,6 @@
 # TUI19 (part 59, looking after customers as staff): hand-over
 
-Written at 25 December 2026, 03:50 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
+Written at 25 December 2026, 04:42 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
 
 ## Where it stands
 
