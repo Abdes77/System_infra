@@ -1,5 +1,5 @@
 // The settings pages that are chunks of their own (members, groups, domain, email, connections,
-// legal entities, scheduling)
+// legal entities, scheduling, personal changes)
 // open ready (QNAV2.1 to QNAV2.4, TNAV2S04): the real client router of `src/router.tsx` (set up as
 // in page-data-builder.test.tsx: the API client is a fake, the host is a flag) is rendered with
 // the real shell. Each page module's import waits for a gate the test opens, then gives the actual
@@ -122,6 +122,15 @@ const ANSWERS: Record<string, unknown> = {
     ],
     limit: 5,
   },
+  'settings.module.get': {
+    module: 'personal',
+    hash: 'h',
+    settings: [
+      { key: 'layout', field: {}, value: true, tenantVersion: null },
+      { key: 'off_for', field: { maxItems: 400 }, value: ['u2'], tenantVersion: 1 },
+    ],
+    issues: [],
+  },
   'connections.types': {
     types: [{ key: 'http', nameKey: 'connectors:http.name', enabled: true, settings: [] }],
   },
@@ -233,6 +242,8 @@ const FEATURES = [
   'connectors.core',
   'money.entities',
   'schedule.core',
+  'settings.module',
+  'personal.layout',
 ];
 const meOf = (over: Record<string, unknown> = {}) => ({
   user: { id: 'u1', email: 'a@b.c', name: 'A' },
@@ -253,7 +264,13 @@ const withoutGrant = (grant: string) => meOf({ grants: { ...GRANTS, [grant]: fal
 
 type Texts = { loading: string; loadFailed: string };
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as {
-  shell: { error: string; members: Texts; userGroups: Texts; domain: Texts };
+  shell: {
+    error: string;
+    members: Texts;
+    userGroups: Texts;
+    domain: Texts;
+    personal: Texts & { membersFailed: string };
+  };
   email: Texts & { tabs: Record<string, string> };
   connectors: Texts & { add: string };
   money: { entities: Texts };
@@ -273,6 +290,8 @@ type PageSpec = {
   /** The loading text and the error text of the page. */
   loading: string;
   failed: string;
+  /** The error text of a call whose failure leaves the rest of the page standing. */
+  failedPart?: Record<string, string>;
   /** Each part of the page's check turned off. */
   refused: { name: string; me: unknown }[];
 };
@@ -379,6 +398,27 @@ const PAGES: PageSpec[] = [
     failed: en.meetings.loadFailed,
     refused: [
       { name: 'schedule.core off', me: withoutFeature('schedule.core') },
+      { name: 'no customize', me: withoutGrant('customize') },
+    ],
+  },
+  {
+    name: 'personal changes',
+    path: '/settings/personal',
+    module: '../src/views/settings/personal.tsx',
+    calls: ['settings.module.get', 'members.list'],
+    page: section('personal-title'),
+    // The values of the settings, and the name of the member on the list.
+    hasData: (host) =>
+      host.querySelector('#personal-layout')?.getAttribute('aria-checked') === 'true' &&
+      host
+        .querySelector('ul[aria-labelledby="personal-off-for"]')
+        ?.textContent?.includes(MEMBER) === true,
+    loading: en.shell.personal.loading,
+    failed: en.shell.personal.loadFailed,
+    failedPart: { 'members.list': en.shell.personal.membersFailed },
+    refused: [
+      { name: 'settings.module off', me: withoutFeature('settings.module') },
+      { name: 'no personal feature', me: withoutFeature('personal.layout') },
       { name: 'no customize', me: withoutGrant('customize') },
     ],
   },
@@ -540,7 +580,7 @@ async function restart(setup: () => void = () => {}): Promise<void> {
   setup();
 }
 
-/** The data calls of the seven pages made so far: `[call, count]` of those made. */
+/** The data calls of the pages made so far: `[call, count]` of those made. */
 const dataCalls = () => Object.entries(fake.counts).filter(([call]) => CALLS.includes(call));
 
 /** Switches the email page to a tab: Radix switches on `mousedown` (button 0), not on `click`. */
@@ -699,6 +739,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
     for (const spec of PAGES) {
       for (const call of spec.calls) {
         const label = `${spec.name}: ${call}`;
+        const failed = spec.failedPart?.[call] ?? spec.failed;
         await restart(() => {
           fake.failures[call] = 'INTERNAL_SERVER_ERROR';
         });
@@ -708,7 +749,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
         await app.go(spec.path);
         expect(visible(app.welcome()), label).toBe(true);
         await releaseAll();
-        await vi.waitFor(() => expect(app.host.textContent, label).toContain(spec.failed));
+        await vi.waitFor(() => expect(app.host.textContent, label).toContain(failed));
         await settle();
         expect(visible(spec.page(app.host)), label).toBe(true);
         expect(visible(app.shell()), label).toBe(true);
@@ -725,7 +766,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
         }
         // From the first state without the welcome page, the error is there.
         for (const state of after(app.seen, from)) {
-          expect(state.text, label).toContain(spec.failed);
+          expect(state.text, label).toContain(failed);
         }
         // The page draws the error the loader met, and does not ask again.
         expect(fake.counts[call], label).toBe(1);

@@ -25,6 +25,7 @@ import { ReadOnlyBanner } from './billing/read-only-banner';
 import { canOpenBuilder } from './builder-access';
 import { showSwitch } from './login';
 import { SearchBox } from './search';
+import { personalSettingsParts } from './settings/personal-access';
 import { SupportBanner } from './support-banner';
 
 /** The client's block registry: the standard blocks. */
@@ -305,6 +306,15 @@ export function TenantShell() {
                   key: 'navigation',
                   label: t('shell:navigation.menu'),
                   onSelect: () => router.navigate({ to: '/settings/navigation' }),
+                },
+              ]
+            : []),
+          ...(personalSettingsParts(me.data).length > 0
+            ? [
+                {
+                  key: 'personal',
+                  label: t('shell:personal.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/personal' }),
                 },
               ]
             : []),

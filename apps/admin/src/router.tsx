@@ -1,6 +1,6 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/operations`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
+// `/personal-switch`, `/operations`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import {
@@ -18,6 +18,7 @@ import { CreditsPage } from './routes/credits/page';
 import { DesignPage, platformGetQuery } from './routes/design/page';
 import { EmailPage } from './routes/email/page';
 import { OperationsPage } from './routes/operations/page';
+import { PersonalSwitchPage } from './routes/personal-switch/page';
 import { PlanPage, PlansPage } from './routes/plans/page';
 import { planQuery, plansListQuery } from './routes/plans/queries';
 import { TemplatePage } from './routes/templates/detail';
@@ -213,6 +214,12 @@ const planRoute = createRoute({
   },
 });
 
+const personalSwitchRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/personal-switch',
+  component: PersonalSwitchPage,
+});
+
 const operationsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/operations',
@@ -281,6 +288,7 @@ export const router = createRouter({
       plansRoute,
       designRoute,
       planRoute,
+      personalSwitchRoute,
       operationsRoute,
       creditsRoute,
       creditsMonthRoute,
