@@ -20,8 +20,8 @@
 //   4. One `askForFacts` turn (`knowledge/model.ts`) on the tenant's route (`routeOf` of the
 //      runtime's features: `eu` with `ai.route_eu`), bounded by the run's signal and by
 //      `CALL_LIMIT_MS`. One `ai_requests` and the turn's tokens as `ai_tokens` are written in a
-//      `finally`, whether the model answered, threw or timed out. A thrown error is thrown again:
-//      the queue retries.
+//      `finally`, whether the model answered, threw or timed out (then the tokens are not known: one
+//      `ai_turns_unmetered`). A thrown error is thrown again: the queue retries.
 //   5. `storeWebsiteFacts` in one change through `ctx.commit` (refused once the run is cut off):
 //      the facts, the page's hash back and its `error_code` cleared.
 // Every write holds the page row first and is refused (`ExtractionSuperseded`) when a newer crawl
@@ -50,9 +50,10 @@ import {
   verifyFacts,
 } from '@erp/knowledge';
 import type { AskModelInput, ModelTurn } from '../adapters/model.ts';
-import { askModel } from '../adapters/model.ts';
+import { askModel, usageBefore } from '../adapters/model.ts';
 import { refuseAiCall, writeAiUsage } from '../ai/allowance.ts';
 import { routeOf } from '../ai/route.ts';
+import { AI_TURNS_UNMETERED, cutOff } from '../ai/usage.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { defaultUsageWriter, UsageCounters, type UsageWriter } from '../usage.ts';
 import { KnowledgeNotFoundError } from './errors.ts';
@@ -458,13 +459,19 @@ function commitOf(ctx: JobContext) {
   };
 }
 
+/** The run stopped waiting for the model call. */
+class CallCutOff extends Error {
+  /** The name `cutOff` of ../ai/usage.ts reads, as of the adapter's own aborts. */
+  override readonly name = 'AbortError';
+}
+
 /** `work`, given up when the run's signal aborts or after `ms`; the call may go on unread. */
 function bounded<T>(work: Promise<T>, signal: AbortSignal, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onAbort = () => {
       cleanup();
-      reject(new Error('knowledge.extract: run cut off during the model call'));
+      reject(new CallCutOff('knowledge.extract: run cut off during the model call'));
     };
     function cleanup() {
       clearTimeout(timer);
@@ -477,7 +484,7 @@ function bounded<T>(work: Promise<T>, signal: AbortSignal, ms: number): Promise<
     }
     timer = setTimeout(() => {
       cleanup();
-      reject(new Error('knowledge.extract: the model call took too long'));
+      reject(new CallCutOff('knowledge.extract: the model call took too long'));
     }, ms);
     signal.addEventListener('abort', onAbort, { once: true });
     work.then(
@@ -546,6 +553,12 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
         CALL_LIMIT_MS,
       );
       if (answer.tokens > 0) counters.add('ai_tokens', answer.tokens);
+    } catch (error) {
+      // A declined first ask whose fallback failed was still paid.
+      const known = usageBefore(error);
+      if (known) counters.add('ai_tokens', known.input + known.output);
+      if (cutOff(error)) counters.add(AI_TURNS_UNMETERED, 1);
+      throw error;
     } finally {
       await writeAiUsage(extractHooks.usage ?? defaultUsageWriter, tenantId, counters, at);
     }

@@ -23,7 +23,7 @@ import { AI_STEP_LIMITS, type Step } from '@erp/workflow';
 import { ModelUnavailableError } from '../../adapters/model.ts';
 import { refuseAiCall, writeAiUsage } from '../../ai/allowance.ts';
 import { routeOf } from '../../ai/route.ts';
-import { countModelUsage } from '../../ai/usage.ts';
+import { countFailedAsk, countModelUsage } from '../../ai/usage.ts';
 import { UsageCounters } from '../../usage.ts';
 import { type AiStepResult, aiStepHooks, askAiStep } from '../ai-step.ts';
 import { renderTemplate } from '../render.ts';
@@ -69,19 +69,20 @@ defineStepRunner('ai', async (ctx) => {
   }
 
   counters.add('ai_requests', 1);
+  const signal = signalOf(ctx);
   let result: AiStepResult;
   try {
     result = await askAiStep({
       instruction,
       output: step.output,
       route,
-      abortSignal: signalOf(ctx),
+      abortSignal: signal,
     });
     countModelUsage(counters, TASK, result);
   } catch (error) {
-    if (error instanceof ModelUnavailableError) {
-      countModelUsage(counters, TASK, error);
-      if (error.reason === 'route') return { kind: 'fail', code: 'ai_unavailable_route' };
+    countFailedAsk(counters, TASK, error, signal);
+    if (error instanceof ModelUnavailableError && error.reason === 'route') {
+      return { kind: 'fail', code: 'ai_unavailable_route' };
     }
     throw error;
   } finally {
