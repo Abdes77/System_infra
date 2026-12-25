@@ -33,7 +33,9 @@ type ThreatRow =
   | 'CF-8'
   | 'CF-10'
   | 'CF-TS6A-1'
-  | 'CF-TS6C-1';
+  | 'CF-TS6C-1'
+  | 'CF-TS6C-2'
+  | 'CF-TS6C-3';
 /**
  * `admitted`: reachable as the row says and accepted; `recommended`: reachable and accepted for
  * now, the row recommends narrowing it later; `narrowed`: a repair of T01AS23 limits it.
