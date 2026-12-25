@@ -31,6 +31,8 @@ const fake = vi.hoisted(() => ({
   /** The gate of the builder's chunk and of the draft call (null: not held). */
   chunkGate: null as Gate | null,
   draftGate: null as Gate | null,
+  /** The gate of the answer to a save of the draft (null: not held). */
+  applyGate: null as Gate | null,
   /** How often the builder's chunk was asked for. */
   chunkRequests: 0,
   /** How often each call was made, by `group.procedure`. */
@@ -66,6 +68,9 @@ function fakeApi(): unknown {
         await fake.draftGate?.promise;
         if (fake.draftFailure) fail(fake.draftFailure);
         return structuredClone(fake.draft);
+      case 'builder.draftApply':
+        await fake.applyGate?.promise;
+        return { ...structuredClone(draftOf(FIRST, 1)).draft };
       default:
         // A call this test does not stand in for (a page it never draws).
         throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
@@ -284,7 +289,12 @@ async function mountApp(path: string, options: { strict?: boolean } = {}) {
     });
     await settle();
   };
-  return { host, router, refreshes, shell, welcome, builder, notFound, seen, go };
+  /** The app learns that another person is signed in, as from a poll of `me.get`. */
+  const signsIn = async (me: unknown) => {
+    fake.me = me;
+    await act(async () => void queryClient.setQueryData(['me'], structuredClone(me)));
+  };
+  return { signsIn, host, router, refreshes, shell, welcome, builder, notFound, seen, go };
 }
 
 /** The states from the first one without the previous page on. */
@@ -304,6 +314,7 @@ beforeEach(() => {
   fake.signedOut = false;
   fake.chunkGate = gate();
   fake.draftGate = gate();
+  fake.applyGate = null;
   fake.chunkRequests = 0;
   fake.counts = {};
   fake.emit = null;
@@ -593,5 +604,108 @@ describe('the builder route loads its code and draft first', () => {
     expect(app.shell()).toBeNull();
     expect(app.builder()).toBeNull();
     expect(app.host.textContent).not.toContain(en.shell.error);
+  });
+});
+
+describe('somebody else signs in while the builder is open or on its way', () => {
+  type Store = import('@erp/builder').DraftStore;
+  type Source = import('@erp/builder').DraftSource;
+  /** Each builder that was mounted: what it was handed, and its store. */
+  let builders: { source: Source | undefined; store?: Store }[];
+  const SECOND_USER = meOf({ user: { id: 'u2', email: 'b@b.c', name: 'B' } });
+
+  beforeEach(() => {
+    builders = [];
+    // The real store and source under a builder without a screen, so the test makes the edits.
+    vi.doMock('@erp/builder', async () => {
+      const actual = await vi.importActual<typeof import('@erp/builder')>('@erp/builder');
+      const { useMemo, useState } = await import('react');
+      return {
+        ...actual,
+        Builder: ({ api, source }: { api: never; source?: Source }) => {
+          const [mine] = useState(() => {
+            const made: (typeof builders)[number] = { source };
+            builders.push(made);
+            return made;
+          });
+          mine.store = actual.useDraftStore(
+            useMemo(() => source ?? actual.tenantSource(api), [source, api]),
+          );
+          return null;
+        },
+      };
+    });
+  });
+
+  const retitle = (title: string) => (body: import('@erp/config').PageBody) => ({
+    ...body,
+    title: { en: title },
+  });
+
+  it.each(['handed over', 'loaded by the page'])(
+    'sends no edit that still waited, and reads nothing for the first (draft %s)',
+    async (how) => {
+      const app = await mountApp('/');
+      fake.draftGate?.release();
+      await app.go('/builder');
+      if (how === 'loaded by the page') {
+        // A second mount without a loader run finds nothing handed over.
+        await app.signsIn(meOf({ user: { id: 'u0', email: 'z@b.c', name: 'Z' } }));
+        await settle();
+      }
+      const first = builders.at(-1);
+      expect(first?.source === undefined).toBe(how === 'loaded by the page');
+      expect(first?.store?.status).toBe('ready');
+
+      fake.applyGate = gate();
+      await act(async () => first?.store?.editPage(PAGE_ID, retitle('One')));
+      await settle();
+      expect(fake.counts['builder.draftApply']).toBe(1);
+      // Typed while the first save is on its way: it goes with the next one.
+      await act(async () => {
+        first?.store?.editPage(PAGE_ID, retitle('Two'));
+        void first?.store?.applyOps([{ op: 'remove', id: PAGE_ID } as never]);
+      });
+      await app.signsIn(SECOND_USER);
+      await settle();
+      const reads = fake.counts['builder.draftGet'];
+      fake.applyGate.release();
+      await settle();
+      expect(fake.counts['builder.draftApply']).toBe(1);
+      expect(fake.counts['builder.draftGet']).toBe(reads);
+    },
+  );
+
+  it('hands no draft that was being loaded to the next person', async () => {
+    const app = await mountApp('/');
+    await app.go('/builder');
+    expect(fake.counts['builder.draftGet']).toBe(1);
+    await app.signsIn(SECOND_USER);
+    await settle();
+    await releaseAll();
+    await vi.waitFor(() => expect(builders.length).toBeGreaterThan(0));
+    expect(builders.map((b) => b.source)).toEqual(builders.map(() => undefined));
+  });
+
+  it.each([
+    ['is taken by the person it was loaded for', false],
+    ['is not taken by the next person', true],
+  ])('a draft that was ready before the page opened %s', async (_, other) => {
+    const app = await mountApp('/');
+    fake.draftGate?.release();
+    const { BuilderPage, loadBuilderPage } = await import('../src/views/builder.tsx');
+    const { queryClient } = await import('../src/api.ts');
+    const { QueryClientProvider } = await import('@tanstack/react-query');
+    const { createRoot } = await import('react-dom/client');
+    await act(async () => loadBuilderPage());
+    if (other) await app.signsIn(SECOND_USER);
+    const root = createRoot(document.createElement('div'));
+    const page = createElement(BuilderPage);
+    await act(async () =>
+      root.render(createElement(QueryClientProvider, { client: queryClient }, page)),
+    );
+    await settle();
+    await act(async () => root.unmount());
+    expect(builders.map((b) => b.source === undefined)).toEqual([other]);
   });
 });
