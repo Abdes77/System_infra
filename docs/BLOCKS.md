@@ -49,7 +49,8 @@ no literal text), so a new block passes it before anything else.
 Every property gets `.meta()` for the generated settings form: `title` (English), `x-label`
 (the catalog key the form shows, `records:list.settings.<key>`), and `x-widget` where the type
 alone is not enough: `recordType`, `field`, `expression`, `operand` (a value or a page
-variable, as the record id of `form` and `detail`), `markdown`. Label the inner properties of
+variable, as the record id of `form` and `detail`), `markdown`, and on the items of a list
+`recordPanel` (a panel of the place that the setting `on` names). Label the inner properties of
 an object or a union too (the operand's `value` and `var`): the form shows every one. Add the texts to
 `packages/i18n/locales/en.json` and run `pnpm i18n:test-language`. Record types and fields
 are named by id, never by key. Filters are expressions of `@erp/records/expr`, checked with
