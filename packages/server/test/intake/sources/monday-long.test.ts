@@ -355,8 +355,10 @@ describe('rows that move', () => {
     const d = await drive(board.id, 25);
     expect(d.pages).toBe(2);
     expect(d.notices).toEqual([notice('rows_not_compared', board.id, 30)]);
-    // One answer is one look at the board.
-    expect((await drive(board.id, 500)).notices).toEqual([]);
+    // Nor where one answer gives all there is: it may have been cut (TIMPVDS04).
+    expect((await drive(board.id, 500)).notices).toEqual([
+      notice('rows_not_compared', board.id, 30),
+    ]);
   });
 
   it('nor where a classic board has more rows than its number', async () => {

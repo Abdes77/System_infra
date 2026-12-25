@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:50:12Z",
   "runner": "016RdqYhFBKGiX7RGvJWHoBL",
   "lean": true,
-  "current": {
-    "id": "TIMPVDS04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "350f94e7b2ef79b8cea14ef85b66232431f4b5f1",
-    "issued": false,
-    "issued_at": "2026-12-25T08:13:57Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVDS01a": {
       "status": "done",
@@ -64,8 +55,12 @@
       "review": "applied"
     },
     "TIMPVDS04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T11:00:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVDS05a": {
       "status": "todo",
@@ -97,5 +92,6 @@
     "TIMPVDS05b"
   ],
   "watchdog": "trig_01JcC1wA4X3VL8hvNGxs1o2y",
-  "runner_started_at": "2026-12-24T23:50:16Z"
+  "runner_started_at": "2026-12-24T23:50:16Z",
+  "reason": "merge of origin/main before TIMPVDS05a"
 }

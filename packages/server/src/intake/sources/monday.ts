@@ -239,18 +239,18 @@ async function listPage(
   const onwards = (place: Omit<ListPlace, 'list'>) => JSON.stringify({ list, ...place });
 
   const answer = await ctx.call(OPERATION[list], { limit, page });
-  const given = answered(answer, limit, page === 1);
+  // An empty body is no list, on the first page either: no boards, or no users, without a word.
+  const given = answered(answer, limit, false);
   if (!given.ok) {
     const smaller = LIMITS.find((one) => one < limit);
     if (given.code !== 'too_large' || smaller === undefined) return given;
     const place = { page: ((page - 1) * limit) / smaller + 1, limit: smaller, last };
     return good({ rows: [], cursor: onwards(place) });
   }
-  if (given.value === null) return good({ rows: [], cursor: null });
-  const rows = listIn(given.value.rows, limit);
+  const rows = listIn(given.value?.rows, limit);
   if (rows === null) return failed('bad_answer');
   if (last !== undefined) {
-    const { before } = given.value;
+    const before = given.value?.before;
     // The connector cannot see that it was asked for.
     if (!Array.isArray(before)) return failed('bad_answer');
     if (before.at(-1) !== last) return failed('cursor_expired');

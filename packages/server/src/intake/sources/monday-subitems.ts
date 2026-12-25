@@ -52,7 +52,6 @@ import {
   childBoardsIn,
   idText,
   isObject,
-  isSameId,
   type MondayNotice,
   type NoticeCode,
   savedTypes,
@@ -225,6 +224,8 @@ interface Parent {
   seen: Seen;
   /** All its subitems; `null`: the vendor does not say. */
   ids: readonly string[] | null;
+  /** The same as the vendor wrote them. */
+  given: readonly Json[];
   rows: JsonObject[];
 }
 
@@ -239,8 +240,6 @@ function parentIn(one: JsonObject, { board, child }: Ids): Parent | null {
   const all = ids === null ? null : ids.map((each) => idText(each));
   if (all?.includes(null)) return null;
   const listed = all === null ? null : new Set(all as string[]);
-  // Two that read as one would be one subitem.
-  if (listed !== null && listed.size !== new Set((ids as Json[]).map(String)).size) return null;
   for (const row of rows) {
     const own = idText(row.id);
     if (own === null || (listed !== null && !listed.has(own))) return null;
@@ -251,6 +250,7 @@ function parentIn(one: JsonObject, { board, child }: Ids): Parent | null {
   return {
     seen: { id, created: isoTime(createdAt), updated: isoTime(updatedAt), top: true },
     ids: listed === null ? null : [...listed],
+    given: ids ?? [],
     rows,
   };
 }
@@ -262,16 +262,16 @@ function handedOn(
 ): Outcome<{ rows: JsonObject[]; waiting: string[]; notices: MondayNotice[] }> {
   const rows = new Map<string, JsonObject>();
   const listed = new Set<string>();
+  /** As the vendor wrote them: two that read as one, of two parents too, would be one subitem. */
+  const written = new Set<string>();
   for (const parent of parents) {
-    for (const id of parent.ids ?? []) listed.add(id);
-    for (const row of parent.rows) {
-      const id = idText(row.id) as string;
-      const before = rows.get(id);
-      if (before !== undefined && !isSameId(before.id, row.id)) return failed('bad_answer');
-      rows.set(id, row);
-      listed.add(id);
+    for (const given of [...parent.given, ...parent.rows.map((row) => row.id)]) {
+      written.add(String(given));
+      listed.add(idText(given) as string);
     }
+    for (const row of parent.rows) rows.set(idText(row.id) as string, row);
   }
+  if (written.size !== listed.size) return failed('bad_answer');
   // Fewer parents give fewer; of one alone the rest waits.
   if (listed.size > SOURCE_LIMITS.pageRows && parents.length > 1) return failed('too_large');
   const here = [...rows].slice(0, SOURCE_LIMITS.pageRows);

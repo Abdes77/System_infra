@@ -7,7 +7,8 @@
 // first answer says how many rows there are (`expected`). A row handed on is counted against that when
 // it is older than the read and was not on the page before; what is short at the end is how many rows
 // at most may be missing. A row that was edited or deleted during the read is short too: meant so. A
-// read that ends with its first answer is held against the number as well: all its rows count.
+// read that ends with its first answer is held against the number as well: all its rows count, and
+// where the vendor gives no number that is said.
 //
 // Long boards. A cursor dies after 60 minutes, and the same board begun anew dies again. A board that
 // takes over 100 calls, or fewer where the budget of a minute pays only a page or two, is read group by
@@ -242,8 +243,12 @@ export function stepAfter(
   // The first answer of the whole read is one look at the list: nothing could move under it. Fewer
   // rows than the vendor counts beside them are missing all the same.
   if (!more && first && course.group === null && course.died === 0) {
-    const moved = Math.max(0, (course.expected ?? 0) - rows.length);
-    return { to: 'end', moved, notCompared: 0 };
+    const { expected } = course;
+    if (expected === null) return { to: 'end', moved: 0, notCompared: Math.max(1, rows.length) };
+    // With more rows than that on a board of levels the number can only be one of the top rows.
+    const topsOnly = levels && rows.length > expected;
+    const came = topsOnly ? rows.filter(({ top }) => top).length : rows.length;
+    return { to: 'end', moved: Math.max(0, expected - came), notCompared: 0 };
   }
   const tally = tallyOf(rows, course);
   // A page without rows is no call: it must not make a board long.

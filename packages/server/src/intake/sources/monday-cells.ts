@@ -789,7 +789,8 @@ export function rowReader(
     for (const value of values) {
       if (!isObject(value)) return BAD;
       const { id } = value;
-      if (typeof id !== 'string') return BAD;
+      // Of two values for one cell one would be gone.
+      if (typeof id !== 'string' || byId.has(id)) return BAD;
       byId.set(id, value);
     }
     const cells: Cell[] = [];

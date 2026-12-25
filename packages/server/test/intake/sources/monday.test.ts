@@ -280,9 +280,10 @@ describe('objects', () => {
     expect(pages).toEqual(refusedAs('cursor_expired'));
   });
 
-  it('refuse more boards than asked for, an empty body later on and a wrong id', async () => {
+  it('refuse more boards than asked for, an empty body and a wrong id', async () => {
+    // On the first page too: "no boards" is an empty list, and an empty body is no list (TIMPVDS04).
     s.fault = faults.empty(204);
-    expect(await s.all('objects')).toEqual([{ items: [], cursor: null }]);
+    expect(await s.tryAll('objects')).toEqual(refusedAs('bad_answer'));
     s.fault = null;
     const emptyLater = await s.tryAll('objects', undefined, () => {
       s.fault = faults.empty(204);

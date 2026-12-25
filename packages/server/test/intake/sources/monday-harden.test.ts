@@ -291,6 +291,33 @@ describe('H6 a cursor that dies', () => {
     expect(askedOf(['page_group']).length).toBeGreaterThan(0);
   }, 60_000);
 
+  it('nor does one of 62 pages, just over the hour, begin anew without end', async () => {
+    Object.assign(world.switches, { rowCost: 9_000, budget: 1_000_000 });
+    const { id, rows } = grouped({ a: 2_700, b: 2_700 });
+    const d = await drive(id);
+    expect(endOf(d)).toBe('done');
+    expect(idsOf(d)).toEqual(sorted(rows));
+    expect(d.notices).toEqual([]);
+  }, 60_000);
+
+  it('pages of ids are counted as calls in the hour of the cursor they come under', async () => {
+    world.switches.cutSubitems = 0;
+    const [parent] = world.addRows(jobs, 240, { old: true });
+    world.addRows(JOB_CHILDREN, 450, { parent: parent as string, old: true });
+    const made: number[] = [];
+    const d = await drive(JOB_CHILDREN, {
+      afterPage: ({ raw }) => {
+        const { cursor } = raw.at(-1) ?? {};
+        if (cursor) made.push((JSON.parse(cursor) as { beside: number }).beside);
+      },
+    });
+    expect(endOf(d)).toBe('done');
+    // Uncounted, a board whose cursor dies under its pages of ids would begin anew without end.
+    expect(Math.max(...made)).toBeGreaterThanOrEqual(5);
+    expect(made).toEqual([...made].sort((x, y) => x - y));
+    expect(Math.max(...made)).toBe(askedOf(['items']).length);
+  }, 60_000);
+
   it('and in one group it is refused with a word, not begun anew without end', async () => {
     Object.assign(world.switches, { rowCost: 9_000, budget: 1_000_000 });
     const { id } = grouped({ a: 6_200 });
@@ -443,6 +470,25 @@ describe('H9 subitems', () => {
     });
     const unsent = await drive(JOB_CHILDREN);
     expect([endOf(unsent), unsent.log]).toEqual(['bad_answer', []]);
+    // Nor where they stand under two parents, as a row beside an id, two ids or two rows.
+    for (const [mine, theirs] of [
+      [true, false],
+      [false, false],
+      [true, true],
+    ]) {
+      rewrite(PARENTS, (data) => {
+        const [one, other] = pageIn(data).items as [JsonObject, JsonObject];
+        const [row] = one.subitems as [JsonObject];
+        const id = `${row.id}\u0000`;
+        const under = { ...row, id, parent_item: { id: other.id as string } };
+        Object.assign((one.links as JsonObject[])[0] as JsonObject, { subitems_ids: [row.id] });
+        Object.assign((other.links as JsonObject[])[0] as JsonObject, { subitems_ids: [id] });
+        one.subitems = mine ? [row] : [];
+        other.subitems = theirs ? [under] : [];
+      });
+      const apart = await drive(JOB_CHILDREN);
+      expect([mine, theirs, endOf(apart), apart.log]).toEqual([mine, theirs, 'bad_answer', []]);
+    }
   });
 });
 
@@ -509,10 +555,48 @@ describe('H14 rows that move', () => {
     expect(counts(await drive(BOARDS.projects)).rows_moved).toBe(1);
     world.changeBoard(jobs, { count: 13 });
     expect(counts(await drive(JOB_CHILDREN))).toEqual({ rows_moved: 1 });
-    // Nothing to say where the count holds, is lower or is not given.
-    for (const count of [3, 2, null]) {
+    // Nothing to say where the count holds or is lower.
+    for (const count of [3, 2]) {
       world.changeBoard(customers, { count });
       expect((await drive(customers)).notices).toEqual([]);
+    }
+  });
+
+  it('a first page that ends without a count to hold it against says so', async () => {
+    world.changeBoard(customers, { count: null });
+    expect((await drive(customers)).notices).toEqual([
+      { code: 'rows_not_compared', object: customers, count: 3 },
+    ]);
+    // Of subitems the parents are counted.
+    world.changeBoard(jobs, { count: null });
+    expect((await drive(JOB_CHILDREN)).notices).toEqual([
+      { code: 'rows_not_compared', object: JOB_CHILDREN, count: 12 },
+    ]);
+    const empty = world.addBoard({ count: null });
+    expect((await drive(empty)).notices).toEqual([
+      { code: 'rows_not_compared', object: empty, count: 1 },
+    ]);
+  });
+
+  it('lower rows do not stand for top ones that a single answer leaves out', async () => {
+    world.switches.countsEveryLevel = false;
+    const object = world.addBoard({ hierarchy: 'multi_level' });
+    for (const parent of world.addRows(object, 10, { old: true })) {
+      world.addRows(object, 5, { parent, old: true });
+    }
+    expect((await drive(object)).notices).toEqual([]);
+    // 40 top rows, of which 10 came with 50 below them.
+    world.changeBoard(object, { count: 40 });
+    const d = await drive(object);
+    expect([endOf(d), d.rows.size]).toEqual(['done', 60]);
+    expect(d.notices).toEqual([{ code: 'rows_moved', object, count: 30 }]);
+  });
+
+  it('an empty body in place of a list of boards or users is not "none"', async () => {
+    for (const status of [204, 304]) {
+      s.fault = faults.empty(status);
+      expect(await s.tryAll('objects')).toEqual(refusedAs('bad_answer'));
+      expect(await s.tryAll('users')).toEqual(refusedAs('bad_answer'));
     }
   });
 
@@ -596,6 +680,23 @@ describe('H16 a query that costs too much', () => {
     },
     60_000,
   );
+
+  it('a later group whose first page names no cost does not lift what is known', async () => {
+    Object.assign(world.switches, { rowCost: 9_000, budget: 1_000_000 });
+    const { id, rows } = grouped({ a: 2_700, b: 2_700 });
+    let groups = 0;
+    rewrite(['page_group'], (data) => {
+      if (askedOf(['page_group']).at(-1)?.cursor !== undefined) return;
+      groups += 1;
+      data.complexity = null;
+    });
+    const all = statuses();
+    const d = await drive(id);
+    expect([endOf(d), groups]).toEqual(['done', 2]);
+    expect(idsOf(d)).toEqual(sorted(rows));
+    expect(refusedLater(all)).toEqual([]);
+    expect(Math.max(...(limits(['page_group']) as number[]))).toBeLessThanOrEqual(100);
+  }, 60_000);
 
   it('few parents and then many ids: the wait is for the ids', async () => {
     // 30 parents cost 270,000 points of 900,000; 79 ids cost more than what is left.
@@ -1412,6 +1513,15 @@ describe('H30 the vendor’s error texts', () => {
     expect(logged).toEqual([]);
   });
 
+  it('a code of the older form counts beside a list that names none we know', async () => {
+    world.switches.rewrite = (body, { document }) =>
+      PAGES.includes(document)
+        ? { ...body, errors: [{ message: MARK }], error_code: 'DAILY_LIMIT_EXCEEDED' }
+        : body;
+    const d = await drive(orders);
+    expect([endOf(d), d.log]).toEqual(['quota_spent', []]);
+  });
+
   it('beside an HTTP status the connector’s own `readError` gives a code or nothing', () => {
     for (const { key, readError } of connector.operations) {
       for (const [, form] of FORMS) {
@@ -1773,6 +1883,16 @@ describe('beyond the list', () => {
       expect([column, d.rows.get(id)?.cells.get(column)]).toEqual([column, null]);
       expect(d.notices).toContainEqual({ code: 'cell_unreadable', object, column, count: 1 });
     }
+  });
+
+  it('two values for one cell are bad_answer: one of them would be gone', async () => {
+    rewrite(PAGES, (data) => {
+      const [first] = pageIn(data).items as [JsonObject];
+      const [value] = first.column_values as [JsonObject];
+      first.column_values = [value, { ...value, text: 'other', email: 'other@example.test' }];
+    });
+    const d = await drive(customers);
+    expect([endOf(d), d.log]).toEqual(['bad_answer', []]);
   });
 
   it('10,000 good answers with one member removed or replaced: a code, or nothing lost unsaid', async () => {

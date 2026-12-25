@@ -24,7 +24,7 @@ A notice is `{ code, object?, column?, count }`, never a cell's text. Its senten
 | `teams_left_out` | read, column | add a person in place of the team if needed |
 | `ids_cut` | read, column | add the missing links, people or tags after the import |
 | `rows_moved` | read, object (for subitems: counts parents) | "at most" so many are missing (edited or deleted rows count too, and those monday.com counts but did not give); import again when quiet |
-| `rows_not_compared` | read, object (for subitems: counts parents) | compare with the board in monday.com; 1 and no rows: the answer was empty |
+| `rows_not_compared` | read, object (for subitems: counts parents) | compare with the board in monday.com; 1 and no rows: the answer was empty, or the board was and monday.com gave no count |
 | `board_too_long` | read, object; then `too_large` | divide the board into smaller groups or boards, import again |
 | `subitems_not_given` | read, object | import again if those subitems should be there |
 | `subitems_not_compared` | read, object (counts parents) | compare their subitems with monday.com |
