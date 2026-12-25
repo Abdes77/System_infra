@@ -123,6 +123,22 @@ export function oauthClient(def: ConnectorDef): OAuthClient | null {
   return { id, secret };
 }
 
+/** The proof of a client in a `basic` header: RFC 6749 2.3.1, form-encoded, a colon, base64. */
+const basicProof = (id: string, secret: string): string =>
+  Buffer.from(`${formEncode(id)}:${formEncode(secret)}`, 'utf8').toString('base64');
+
+/**
+ * Every value that stands for the client's secret in a request: the secret, as a form sends it, and
+ * in the header of a `basic` client. Only to be cleaned from what comes back, so the secret counts
+ * also while the rest of the client is not configured; none when it is empty.
+ */
+export function clientSecretValues(def: ConnectorDef): string[] {
+  if (def.oauth === undefined) return [];
+  const id = process.env[def.oauth.clientIdEnv] ?? '';
+  const secret = process.env[def.oauth.clientSecretEnv] ?? '';
+  return secret.trim() === '' ? [] : [secret, formEncode(secret), basicProof(id, secret)];
+}
+
 /**
  * The URL the browser opens: code flow, PKCE S256 (unless the dialect has none), scopes joined by
  * one space, then the extras, then the dialect's members from the environment.
@@ -187,9 +203,7 @@ function formPost(
   const headers: Record<string, string> = { 'content-type': FORM, accept: 'application/json' };
   const secrets: Record<string, string> = {};
   if ((o.clientAuth ?? 'basic') === 'basic') {
-    // RFC 6749 2.3.1: id and secret form-encoded, joined by a colon, then base64.
-    const pair = `${formEncode(client.id)}:${formEncode(client.secret)}`;
-    secrets.oauthClientBasic = Buffer.from(pair, 'utf8').toString('base64');
+    secrets.oauthClientBasic = basicProof(client.id, client.secret);
     headers.authorization = 'Basic {{secret:oauthClientBasic}}';
   } else {
     form.set('client_id', client.id);
@@ -417,7 +431,10 @@ function scopesOf(texts: readonly string[], secrets: readonly string[]): string[
 
 /** What the caller of `readTokenAnswer` knows beside the answer. */
 export interface TokenAnswerContext {
-  /** What was sent to the vendor and must not come back in a scope: refresh token, client secret. */
+  /**
+   * What was sent to the vendor and must not come back in a scope or as an error: the code or the
+   * refresh token, and what stands for the client's secret (`clientSecretValues`).
+   */
   sent?: readonly string[];
   /**
    * The answer to a refresh: the vendor may have ended the old refresh token, so a `scope` nobody
@@ -464,7 +481,10 @@ export function readTokenAnswer(
   const answer = body as Record<string, unknown>;
   if (dialect?.token === 'tiktok') return readTiktokAnswer(res.status, answer);
   if (answer.error !== undefined && answer.error !== null) {
-    return { ok: false, code: vendorErrorCode(answer.error) };
+    const code = vendorErrorCode(answer.error);
+    // A code is stored and shown: one that repeats what was sent is no code.
+    const repeats = sent.some((value) => value.length >= MIN_SECRET && code.includes(value));
+    return { ok: false, code: repeats ? vendorErrorCode(null) : code };
   }
   if (res.status < 200 || res.status > 299) return BAD;
   const type = answer.token_type;

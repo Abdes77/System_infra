@@ -148,9 +148,9 @@ export const callOf = ({ platform, ...call }: Call): sender.Call => ({
 export const sendThrough = async (call: Call, source: sender.TokenSource): Promise<SendAnswer> =>
   closedAnswer(await sender.sendThrough(callOf(call), source));
 
-/** The secret of our app at the platform; empty when it is not configured. */
-export const appSecretOf = (platform: BuiltAdsPlatform): string =>
-  secrets.appSecretOf(ADS_PLATFORMS[platform].connector);
+/** What stands for the secret of our app at the platform; none when it is not configured. */
+export const appSecretsOf = (platform: BuiltAdsPlatform): string[] =>
+  secrets.appSecretsOf(ADS_PLATFORMS[platform].connector);
 
 export interface Connection {
   db: TenantDb;

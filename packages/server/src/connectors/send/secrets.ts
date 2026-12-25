@@ -9,7 +9,7 @@
 // can send. Every error is a fixed text: it names no value and no request.
 import { createHmac } from 'node:crypto';
 import { redactSecrets } from '@erp/egress';
-import { oauthClient } from '../oauth/flow.ts';
+import { clientSecretValues, oauthClient } from '../oauth/flow.ts';
 import { getConnector } from '../types/index.ts';
 import type { SenderName, SendResponse } from './outcome.ts';
 
@@ -35,8 +35,11 @@ function clientOf(connector: string): { id: string; secret: string } | null {
   return def === undefined ? null : oauthClient(def);
 }
 
-/** Its secret; empty when it is not configured. */
-export const appSecretOf = (connector: string): string => clientOf(connector)?.secret ?? '';
+/** What stands for its secret, in every form of a token request; none when it is not configured. */
+export function appSecretsOf(connector: string): string[] {
+  const def = getConnector(connector);
+  return def === undefined ? [] : clientSecretValues(def);
+}
 
 export interface GateSecrets {
   /** For the gate: exactly the values the request names. Never an app secret or refresh token. */

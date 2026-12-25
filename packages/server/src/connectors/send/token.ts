@@ -20,14 +20,14 @@ import {
   type SenderName,
   type SendResponse,
 } from './outcome.ts';
-import { appSecretOf } from './secrets.ts';
+import { appSecretsOf } from './secrets.ts';
 
 /** A token that ends within this many seconds is refreshed before it is used. */
 const REFRESH_WITHIN_SECONDS = 5 * 60;
 
 export interface Token {
   value: string;
-  /** What it was made with: the refresh token and the app's secret. Never for the gate. */
+  /** What it was made with: the refresh token and what stands for the app's secret. Never for the gate. */
   madeFrom: readonly string[];
   /** When the connection's row was last changed before it was read; left out: no row of a tenant. */
   since?: Date | null;
@@ -79,7 +79,7 @@ async function readToken(call: Connection): Promise<HeldToken | NotSent> {
   }
   const { oauthAccessToken: value = '', oauthRefreshToken = '' } = box;
   if (value === '') return notSent('sign_in_again');
-  const madeFrom = [oauthRefreshToken, appSecretOf(call.connector)].filter((v) => v !== '');
+  const madeFrom = [oauthRefreshToken, ...appSecretsOf(call.connector)].filter((v) => v !== '');
   return { value, madeFrom, since: row.updatedAt };
 }
 
