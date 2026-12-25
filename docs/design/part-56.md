@@ -463,7 +463,7 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-53-1 | TFIN6 | `requestAdvanceInChange` beside `requestAdvance`, and the choice of the kind as a function | TSHO5 takes the inside out, tests of TFIN6 unchanged |
 | A56-48-1 | TIP1, TIP8 | `market` in the list of modules, marked "by consent only"; refused in packs, signup links and staff installs | TSHO7 adds the mark |
 | A56-54-1 | part 54 | additive types in the layer `work`; `work/outside.ts` inside its folder; four functions in `work/system.ts`; the event `work.slot.changed`; the plan and `work.planning.suggest` leave out holds that have lapsed and show the others as "Not confirmed, until …" | TSHO11 adds them |
-| A56-52-11 | TSAL12 | `askVisitInChange(c, { unitId, kind: 'viewing' \| 'trial', wishes, buyer \| customer })`: a visit that is asked for and holds nothing | agreed by message on 25 December 2026, in part 52's branch with its next push (TSHO1S01 compares the names); part 52 sends the answer; the form is TSHO1's (Q56.125); without it a wish is a line in the enquiry |
+| A56-52-11 | TSAL12 | `askVisitInChange(c, { unitId, kind: 'viewing' \| 'trial', wishes, buyer \| customer })`: a visit that is asked for and holds nothing | agreed by message on 25 December 2026, in part 52's branch with its next push (TSHO1S13 compares the names); part 52 sends the answer; the form is TSHO1's (Q56.125); without it a wish is a line in the enquiry |
 | A56-52-12 | TSAL15 | `refusedAll(tx, channel, address)`, asked before the mail of an alert | offered by part 52 in the same message; TSHO2 asks it (Q56.219) |
 | A56-52-9 | TSAL17 | its message of a customer on a sale is a function that the portal may call | TSHO4 adds it |
 | A56-54-2 | part 54 | its lines 732, 792 and 798 still say that TSHO4 does online booking: it is TSHO11, and requests of partners TSHO12 | words only |
@@ -584,7 +584,7 @@ The secret `MARKET_MARK_KEY` is made by the build when it goes online, like the 
 
 ## 16. Decided by default
 
-Ratings between companies: none. Automatic bidding up to a secret limit: none (C56-10 and D35 are enough for the first version). Following a seller: a wanted list does it. Messages between two companies before a deal: only the one text that goes with an offer; after it, the contact details of both. Offers in another currency than the listing's: refused. Sorting by paid places: none, on no list. One language per listing text, with the words of the pack translated: other companies' free text is not translated by a model. Several units in one order: no; one unit, one order. A test drive: a bookable service, or part 45's appointment. Reviews of the company on its site: part 45's texts.
+Ratings between companies: none. Automatic bidding up to a secret limit: none (C56-10 and D35 are enough for the first version). Following a seller: a wanted list does it. Messages between two companies before a deal: only the one text that goes with an offer; after it, the contact details of both. Offers in another currency than the listing's: refused. Sorting by paid places: none, on no list. One language per listing text, with the words of the pack translated: other companies' free text is not translated by a model. Several units in one order: no; one unit, one order. A trial with a fixed time from the website: a wish on the unit's page (Q56.125), which part 52 confirms. Reviews of the company on its site: part 45's texts.
 
 ## 17. Inventory rows, where they are built
 
