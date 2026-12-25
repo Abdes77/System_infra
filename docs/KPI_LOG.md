@@ -2588,3 +2588,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | T15KMAIN | K6 | navigation p95 65.8 ms; shell 318.81 kB gzip | target met; visited p95 65.8 ms, hovered p95 36 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-24 | T15KS09b | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 302 ms, p95 4938 ms; queue empty after 14 s | target met; pnpm rehearse:upgrade |
 | 2026-12-24 | T15KS09b | K6 | navigation p95 75.5 ms; shell 318.83 kB gzip | target met; visited p95 75.5 ms, hovered p95 57.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | T15K-merge5 | K1 | 0 leaks (3882 cases, 0 failed; tenant tables 133 of 133, procedures 315 of 315, jobs 69 of 69) | target met; pnpm kpi:k1 --gate, 368 s: not met on time (240 s); main b069e2035 alone 357 s |
+| 2026-12-24 | T15K-merge5 | K2 | 100 % (23854 of 23854 matrix cases) | target met; pnpm kpi:k2 --gate, 129 s: not met on time (100 s); main b069e2035 alone 128 s |
