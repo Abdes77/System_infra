@@ -834,6 +834,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 12. Pull request 212, T06D, chain e. Deploy: platform migration 0670 only, additive (one table, functions, triggers on platform.tenants, plans, tenant_overrides, tenant_billing, auth.subscription); no variable; nothing billed until staff set ai.overage = 1
 13. Pull request 236, TAS3, chain e. Deploy: Tenant migration 4620_voice_recordings (one new table). Client app headers change (microphone=(self), media-src 'self' blob:). No new variable needed to start; without AZURE_SPEECH_KEY and AZURE_SPEECH_REGION speech answers not available. Feature assistant.voice starts off, in no plan.
 14. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
+15. Pull request 239, TAB2, chain e. Deploy: Platform migrations 4310, 4312, 4313 (index built concurrently, outside a transaction), 4314; tenant migration 4311; no variable; no start-up check. Staff worker reads Stripe events daily when STRIPE_SECRET_KEY is set.
 
 ## Who builds what
 
@@ -929,7 +930,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 800; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T05:38Z, orders read 800 of 800; 12 places
 - d: last heard from 2026-12-25T05:27Z, orders read 793 of 800; 12 places
-- e: last heard from 2026-12-25T05:35Z, orders read 796 of 800; 26 places
+- e: last heard from 2026-12-25T05:38Z, orders read 796 of 800; 26 places
 - f: last heard from 2026-12-25T05:29Z, orders read 794 of 800; 27 places
 
 ## Held by the owner

@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T05:35:14.639Z",
+   "beat": "2026-12-25T05:38:56.964Z",
    "slots": 26,
    "read": 796
   },
@@ -765,6 +765,14 @@
    "chain": "d",
    "deploy": "nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET",
    "at": "2026-12-25T05:27:02.656Z"
+  },
+  {
+   "pr": 239,
+   "track": "TAB2",
+   "branch": "claude/final-build-tab2-e",
+   "chain": "e",
+   "deploy": "Platform migrations 4310, 4312, 4313 (index built concurrently, outside a transaction), 4314; tenant migration 4311; no variable; no start-up check. Staff worker reads Stripe events daily when STRIPE_SECRET_KEY is set.",
+   "at": "2026-12-25T05:38:56.964Z"
   }
  ],
  "laneHeadSince": "2026-12-25T05:03:06.737Z",
