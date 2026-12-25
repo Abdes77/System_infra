@@ -1400,15 +1400,16 @@ about 24 hours, and one read waits a week in all. No page starts that could end 
 9. About 200 pipelines or more with long names would not fit into the cursor and give `bad_answer` (an estimate,
    not a test).
 
-**Jobber (track TIMPVJ).** A customer signs in at Jobber (OAuth), and the refresh tokens rotate. The scopes are
-ticked on the app at Jobber and may include writing, so reading only is held by our code: constant queries and one
+**Jobber (track TIMPVJ).** A customer signs in at Jobber (OAuth), and the refresh tokens reportedly rotate. The
+scopes are ticked on the app at Jobber and may include writing, so reading only is held by our code: constant queries and one
 POST path. No revoke address is known (the vendor notes name an `appDisconnect`, from memory a mutation; that would
 be a request that writes, so it is not sent), so removing a connection leaves the grant at Jobber until the customer
 disconnects the app there. The JSON `\u` form of known limit 2 holds here too, medium, until TIMPVGS10a. Cells,
 labels and columns are untrusted text (formulas, markup, direction marks, a `javascript:` address in
 `jobberWebUri`). TIMPVW has to bound the restarts of a read. `intake.jobber` is granted to nobody before TIMPVH and
 TIMPVGS10a are in main, and before every row that TIMPVJS08 names under `Open at high in shared code:` is repaired
-in main: TIMPVJ-P1 (one odd answer of the token address marks a connection as signed out for good).
+in main: TIMPVJ-P1 (one odd answer of the token address marks a connection as signed out until somebody
+signs in again).
 
 **The workflow gap, until TIMPVH.** A person with the right to build workflows can, where the feature is on, make a
 step call an `import_*` operation and keep a page in the run. The `http` connector gives that person the same

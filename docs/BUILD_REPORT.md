@@ -6952,7 +6952,7 @@ copied; one development dependency, `graphql` (MIT), for the made-up Jobber and 
 | KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: 915 rows, 0 missing, 0 repeated; 34 pages, 34 stops | target met |
 | KIMP21: only reading | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another | 0 and 0 (1,633 requests) | target met |
 | KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 2 planted; the JSON `\u` form not covered | target met, see "Open" |
-| K6 bundle | not worse than at the start | start: shell 321.44 kB; merge base b069e2035: 319.8 kB; end: 319.83 kB, navigation p95 94.4, 86.6 and 82 ms in three runs | target met |
+| K6 bundle | not worse than at the start | start: shell 321.44 kB, navigation p95 60.8 ms (the last row before the track); merge base b069e2035: shell 319.8 kB; end: shell 319.83 kB, navigation p95 94.4, 86.6 and 82 ms in three runs | target met for the bundle. The navigation is under its limit of 150 ms but slower than the row at the start; the cause was not looked into (the track changes no screen) |
 
 Commands that prove it: `pnpm verify`; `pnpm test packages/server/test/intake/sources`;
 `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`; `pnpm kpi:k6 --gate`;
@@ -6978,7 +6978,8 @@ passed alone and in the next full run. Neither was tried on `origin/main`.
 **Open:**
 
 - TIMPVJ-P1, high, shared code: one odd answer of a token address, or a wrong client secret of ours, marks
-  connections as signed out for good (`autobuild/FINDINGS.md`, with TIMPVJ-P3 to P15 at medium and low).
+  connections as signed out until each customer signs in again (`autobuild/FINDINGS.md`, with TIMPVJ-P3 to
+  P15 at medium and low).
 - The JSON `\u` form of a token, medium (TIMPVGS10a). The workflow gap (TIMPVH).
 - The terms of Jobber, the developer app, the test account and the live check: `docs/HUMAN_TODO.md`, 12.TIMPVJ-1
   to 12.TIMPVJ-7.

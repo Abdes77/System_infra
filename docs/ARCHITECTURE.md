@@ -11273,8 +11273,9 @@ until its list ends, before the next page of parents. Tags of a client (20), ass
 jobs of an invoice (10) are not followed; a cut list is counted (`list_cut`).
 
 **What changed.** `clients`, `requests`, `quotes` and `invoices`: Jobber filters by `updatedAt`, asked from one
-second before the time of the last read. `jobs` have no such filter: they are asked newest first and the read
-stops after the first page that holds an older row. The other five objects are read whole each time.
+second before the time the caller gives (`since`). `jobs` have no such filter: they are asked by `updatedAt`,
+newest first, and the read stops after the first page that holds an older row. The other five objects are read whole
+each time.
 
 **Waits.** Each page of rows reckons from `extensions.cost` how long Jobber's pool needs until it holds what the
 query asked for again, and hands it to the runner as `waitMs`. `THROTTLED` inside a good answer is `rate_limited`,
@@ -11286,21 +11287,25 @@ objects of the account and the job's own pauses come on top.
 **Errors inside a good answer.** An answer that holds errors never gives rows: `UNAUTHENTICATED` is `signed_out`,
 `INTERNAL_SERVER_ERROR` `unavailable`, the words "hidden due to permissions" `not_allowed`, anything else
 `refused`; `errors` that is no list is `bad_answer`. A refusal by Jobber of a request that carried a cursor is
-`cursor_expired`, and the object is read anew. A readable body with a status other than 200 is no answer.
+`cursor_expired`, and the caller has to read the object anew. A status from 400 on is judged by the runner before the
+body is read; a body with any other status than 200 is `bad_answer`.
 
 **Left out.** Notes are read on clients only; those of requests, quotes, jobs, invoices and visits are counted.
 Lines are read of quotes only; those of jobs, invoices and visits are counted. The value of a custom field of kind
-LINK is not asked. Custom fields of team members are counted. The full list is in `autobuild/reports/TIMPVJS10.md`.
+LINK is not asked. Custom fields of team members are counted. The full list is in `autobuild/reports/TIMPVJS10.md`,
+with what its review adds: the visit and invoice schedules of a job (how it repeats), the tax details of a quote and
+the product behind a quote line are not read and not counted.
 
 **Known limits** (`autobuild/reports/TIMPVJS08.md` and its review):
 
 - Whether an unfiltered list holds archived rows and leads is not known. If not, they are missing without a number.
-- A row that joins and one that goes between the same two pages hide each other, and a row already read that moves
-  behind our place hides an unchanged one. Only a full read brings it.
+- Should Jobber's cursor be a place in the list (not known), a row can be passed over without a notice: when one joins
+  and one goes between the same two pages, when a row already read moves behind our place, or when more rows join
+  before our place than the next page holds. An unchanged row passed over so comes only with a full read.
 - The same holds for `fields`: a definition that goes and one that joins in one gap keep the sum, so an untouched
   one can be left out without a notice.
 - `order_unsure` compares the rows within one page only. Should Jobber ignore the sort, a read of changes of jobs
-  can lose changed jobs without a word.
+  can lose changed jobs without a word. A job without a time that Jobber sorts last is not reached by such a read.
 - A custom value names its field by the label only. **TIMPVW must ask `fields` anew at the start of every run, one
   of changes too**; a list saved by an earlier run can put a value into another field's column.
 - One row or nested object the app may not read ends that object with `not_allowed`; nothing says which row.
@@ -11310,3 +11315,8 @@ LINK is not asked. Custom fields of team members are counted. The full list is i
   1,000 pages of their own). More than 6,000 parents in a row without a line or note, at size 1, are `bad_answer`.
 - A refresh whose answer is lost after a rotation needs a new sign-in. A removed connection leaves the grant at
   Jobber. A workflow step can call the operations until TIMPVH.
+- `fields` answered at once with an empty 204 or 304 gives the standard fields only, without a notice of its own. A
+  number field whose id ends in `_length` or `_width` gets no column, and its value can fall into that of another
+  number field of the same name and unit.
+- When Jobber's pool holds a client but not one note, every client is counted as `parent_cut`, those without a note
+  too, with no other sign of the cause.
