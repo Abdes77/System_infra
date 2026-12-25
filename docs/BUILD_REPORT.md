@@ -5611,7 +5611,7 @@ Deploy: nothing (no migration, variable, procedure or page; nothing imports the 
 | TPO9S09b | The slots test in smaller sets | done, reviewed | not run (the plan) |
 | TPO9S09c | Findings of the first wire track | done, reviewed | review: exit 0, 2226 s |
 | TPO9S09d | LinkedIn's lengths read at the source | done, reviewed | exit 0, 2099 s |
-| TPO9S10 | Acceptance and documents | this section | in `autobuild/reports/TPO9S10.md` |
+| TPO9S10 | Acceptance and documents | this section | in `autobuild/archive/TPO9/reports/TPO9S10.md` |
 
 | Requirement | Status | Proof (`packages/posts/test/`) |
 | --- | --- | --- |

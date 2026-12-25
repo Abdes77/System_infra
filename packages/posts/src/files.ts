@@ -1,5 +1,5 @@
 // What has to be made of the pictures and videos of a post for one network, and how a file is cut for an
-// upload in parts (autobuild/steps/TPO9-DEFINITIONS.md, rules 10 to 14). Nothing here touches a file: the
+// upload in parts (autobuild/archive/TPO9/steps/TPO9-DEFINITIONS.md, rules 10 to 14). Nothing here touches a file: the
 // answers are numbers that the maker of the picture and the sender follow.
 import type { MediaFacts, Shape, ShapeProblem, ShapeWishes } from './doc.ts';
 import { OUR_LIMITS } from './limits.ts';

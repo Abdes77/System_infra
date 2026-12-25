@@ -54,7 +54,7 @@ const TIME_FILE = 'src/time.ts';
 
 /**
  * The check and the pretended networks judge the same post with code of their own
- * (autobuild/steps/TPO9-DEFINITIONS.md); neither may read the other's, or their agreement proves nothing.
+ * (autobuild/archive/TPO9/steps/TPO9-DEFINITIONS.md); neither may read the other's, or their agreement proves nothing.
  * The entry hands on the check, so the pretended networks may not import it either.
  */
 const CHECK_SIDE = /^src\/(?:check|(?:finders|text|files)\.ts$)/;

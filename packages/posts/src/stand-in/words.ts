@@ -1,4 +1,4 @@
-// What the pretended networks find and count in a text, written from autobuild/steps/TPO9-DEFINITIONS.md
+// What the pretended networks find and count in a text, written from autobuild/archive/TPO9/steps/TPO9-DEFINITIONS.md
 // (the numbers in brackets) and apart from the check: neither side reads the other's code, and
 // `test/pure.test.ts` holds that. Where a definition leaves room, the stricter reading stands here.
 import emojiRegex from 'emoji-regex';
