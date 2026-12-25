@@ -1119,7 +1119,9 @@ describe('K1, the lifecycle procedures (T11F)', () => {
     const t = halted;
     const { call, done } = askingAbout(t);
     // An export that stopped inside a table whose key is an address of the tenant.
-    const stopped = await createOperation(t.id, 'export');
+    // Due from a time in whole milliseconds, as the runner's clock reads it: by the database's own
+    // microseconds it would not be due yet when it is claimed within the same millisecond.
+    const stopped = await createOperation(t.id, 'export', { notBefore: new Date() });
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
     await runOperationInline(stopped.id, 60_000, {
       seams: {
