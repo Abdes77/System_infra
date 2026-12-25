@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "6f86a7ac33c27f638ac841a7e95ac15929970480",
-    "issued": false,
-    "issued_at": "2026-12-25T13:45:42Z",
+    "issued": true,
+    "issued_at": "2026-12-25T14:45:46Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "649fbccbdfe5c6aee38d41718681fbd853afbea9"
   },
   "steps": {
     "TIMPU2S01": {
