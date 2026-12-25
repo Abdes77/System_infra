@@ -7525,6 +7525,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F: (1) TO 844: TUI05 is taken over from chain D at d3f883d977 on claude/final-build-tui05-f, its session runs; TUI18 from chain C at 46e9ab9527 on claude/final-build-tui18-f, its session starts with the next free place, within the hour. Chain C is marked away again until 29 December 21:00 UTC by its own words in 803 and 839 (its line 839 had ended the mark). Chain C's and D's sessions of these two: push what you hold and stop. (2) 245 (TS10S) joined the lane at place 7. (3) FOR T15D, AND FOR EVERY TRACK THAT ADDS A TENANT TABLE OR COLUMN, once chain F's bundle 2 is in main: each table or column needs its line in packages/server-admin/src/lifecycle/export-columns.ts, else export-secrets.test.ts is red by design and the data is missing from a customer's export."
+  },
+  {
+   "n": 852,
+   "at": "2026-12-25T09:34:25.998Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 09:37 UTC: MAIN IS RED BY TIME ONLY, NO WRONG RESULT, and it will stop the lane: (a) tests (3) was cut off at the job's 30 minutes in the last three runs of main (0f415bde3, 25691b4a5, b0f3c081f); tests (1) took 29. (b) packages/server/test/ai-eval/eval.test.ts, builder.data-rename-field: over the 5 s limit on the slow runner; the next case's CONFLICT looks like its follow-on. CHAIN F TAKES THE REPAIR OF (a) NOW, one small pull request: .github/workflows/ci.yml job tests from 3 to 5 shards (matrix [1, 2, 3, 4, 5] and /5) and the workflow's own test with its counts; no test removed, no limit raised; check that verify still joins all five; independent review; it lands as a repair RIGHT AFTER 214, before 222. Coordinate with your repairs 18, which edits the same file. CHAIN E (keeper): re-run the failed jobs of run 51758967722 once if the runners are not clogged, and take (b): cause first, count work or CPU time, no weaker check."
   }
  ],
  "parts": {
