@@ -1,6 +1,6 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 21:23 UTC. Nineteenth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
+Written 25 December 2026, 21:26 UTC. Twentieth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
 is empty after the last plant). `autobuild/handoff/TUP5/S09-wip.patch` holds:
 (a) the repair of findings 3 and 4 (the check, two fixtures, its test), green: `pnpm exec vitest run
 tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/personal-tables.mjs` (7334 files);
@@ -219,6 +219,13 @@ differ, the patch is right: `git checkout HEAD -- apps packages tools docs && gi
 
 14. **On the tree as this patch has it (21:21 to 21:23):** `node tools/verify.mjs --only typecheck` ok in 34 s, `--only lint` ok in
    17 s, `--only check` ok in 95 s. Still to run: the "Done when" commands once more, then the full verify alone, then the report.
+
+15. **All "Done when" commands pass on the tree of this patch (21:23 to 21:25):** `cases …` ("9 cases … passed; attack 14=1, attack
+   16=2, attack two companies=1, attack leaver=2"); the step's test command (25 files, 300 tests); `reviewed --control …` ("12
+   step(s) reviewed"); `surface` ("224 path(s) … none it must not touch"); the screens' command (13 files, 207 tests). **The full
+   verify is started at 21:26 and takes about 83 minutes** (`.tmp/TUP5S09-verify.log`); the report autobuild/reports/TUP5S09.md is
+   written after it. If this run is cut before: nothing of the source needs to change, start the verify again and write the report
+   from this file.
 
 ## Drafts of report lines (found by `grep -rlE` over apps, packages, tools without tests; 21:07)
 
