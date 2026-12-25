@@ -12,37 +12,37 @@
     "detail": "23870 of 23870 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 15569)"
   },
   "K3": {
-    "value": 86.5,
+    "value": 43.1,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 86.5 ms, grouped total 912.9 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 79 ms; page 21 p95 86.5 ms; count and money sum by status 912.9 ms; count by month 714 ms; pages found by walk1 231)"
+    "detail": "list p95 43.1 ms, grouped total 668.7 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 43.1 ms; page 21 p95 39.3 ms; count and money sum by status 668.7 ms; count by month 467.9 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5112 requests (60/s over 85 s; A 1710, B 3402; latency p50 2876 ms, p95 6779 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1083 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 390 rows, 0301_record_links 568 rows; migrations held to step 4 and applied under load: platform/3900_finder_catalogues.sql, platform/3901_finder_changes.sql, platform/3902_finder_import_role.sql (release before: main at fe0b917db6ea)"
+    "detail": "0 failed of 5116 requests (60/s over 85 s; A 1091, B 4025; latency p50 154 ms, p95 4418 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1028 ms; jobs: 1535 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 390 rows, 0301_record_links 568 rows; migrations held to step 4 and applied under load: platform/3310_record_type_moves_staff_permissions.sql (release before: main at b069e2035d6d)"
   },
   "K5": {
-    "value": 7.86,
+    "value": 6.36,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 7.86 s end to end, provisioning 1.38 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 6.36 s end to end, provisioning 1.32 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 139.4,
-      "shellKb": 319.4
+      "navP95Ms": 68.8,
+      "shellKb": 319.8
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 139.4 ms (visited 139.4 ms over 60, hovered 96.9 ms over 20, 7 pages); shell 319.4 kB gzip (production build)"
+    "detail": "navigation p95 68.8 ms (visited 68.8 ms over 60, hovered 43.5 ms over 20, 7 pages); shell 319.8 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
     "target": "100% of fixtures",
     "pass": true,
-    "detail": "69 of 69 fixture cases open, 0 fail"
+    "detail": "70 of 70 fixture cases open, 0 fail"
   },
   "K8": {
     "value": null,

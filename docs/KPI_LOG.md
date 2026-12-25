@@ -2572,3 +2572,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | S081 | K6 | navigation p95 65.8 ms; shell 319.89 kB gzip | target met; visited p95 65.8 ms, hovered p95 36.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | S083 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 40 ms, p95 2052 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-23 | S081 | K6 | navigation p95 60.8 ms; shell 321.44 kB gzip | target met; visited p95 60.8 ms, hovered p95 41.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TS10SS07 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 154 ms, p95 4418 ms; queue empty after 12 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | TS10SS07 | KS2 | split of 2000000 records in 5.0 min; longest lock 12 ms | target met; 1001 tenants moved |
+| 2026-12-25 | TS10SS07 | K3 | list p95 57.4 ms; total 779.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | TS10SS07 | K3 | list p95 43.1 ms; total 668.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | TS10SS07 | K5 | signup 6.36 s; provisioning 1.32 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | TS10SS07 | K6 | navigation p95 66.2 ms; shell 319.81 kB gzip | target met; visited p95 66.2 ms, hovered p95 52.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TS10SS07 | K6 | navigation p95 68.8 ms; shell 319.8 kB gzip | target met; visited p95 68.8 ms, hovered p95 43.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TS10SS07 | KTS10S1 | recordTypeMoves.list, 200 of 10,000 rows: 20.6 ms | target met (at most 200 ms) |
