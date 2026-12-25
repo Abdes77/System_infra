@@ -332,7 +332,8 @@ for good. Run it:
 
 - once after the first deployment that holds the job workers, for the events written before it
   (they have no pointer);
-- after the queue's tables were lost or emptied, or restored to an earlier time than the data.
+- after the queue's tables were lost or emptied, or restored to an earlier time than the data
+  (`pnpm standby:switch` does both steps below itself).
 
 It is safe to run again: a job that already did an event does not do it twice.
 
@@ -1726,7 +1727,7 @@ the migrator through `commitChange`, so every cursor in a browser is refused wit
 its next poll and the page re-reads what is on screen. It is safe to run again. `pnpm
 rehearse:restore` runs it on the copy and checks that every epoch is above the source's.
 
-After `pnpm standby:switch` nothing is left to run by hand: the switch runs `jobs:rebuild` and `feed:reset -- --all` itself. A `STANDBY_AFTER_SWITCH` of your own must name both.
+After `pnpm standby:switch` nothing is left to run by hand: the switch runs `jobs:rebuild`, `jobs:rebuild --staff` (the staff jobs, with the admin project's variables) and `feed:reset -- --all` itself. A `STANDBY_AFTER_SWITCH` of your own must name all three.
 
 `FEED_POLL_SECONDS` (environment of the API, default 15, never below 15) lengthens the poll period
 of the browsers that are active, for everyone, without a release. Set it when the polling load

@@ -240,7 +240,7 @@ the last finished stage. Stages:
 7. **Hosting.** Every target of `tools/standby/targets.json` through its driver (2.8): new
    database settings, then a redeploy in the hosting region next to the standby.
 8. **After.** The commands of `STANDBY_AFTER_SWITCH` (`tools/standby/after-switch.mjs`), each
-   run only when `package.json` has the script: `jobs:rebuild` (part 2), `feed:reset -- --all`
+   run only when `package.json` has the script: `jobs:rebuild` and `jobs:rebuild --staff` (part 2), `feed:reset -- --all`
    (part 6). So the list works before and after those tracks merge.
 9. **Health.** Each target's `healthUrl` answers 200 within 10 minutes.
 10. **Report.** Per pair: the mode, `dataUpTo`, fence result, stage times, total. `--log`
