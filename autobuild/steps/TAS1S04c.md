@@ -15,6 +15,8 @@ Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts permit-fo
 - Refused: the inserted row ends as `failed` with the code `user_day` or `tenant_day`, and the answer is the `VALIDATION` issue with that code. The same `turnId` again answers the same refusal and never runs for free.
 - What counts nothing: every refusal of TAS1S04 before the insert, `continue`, `turn`, `cancel`. A turn that waits for room (3 at a time) is counted once, at `send`.
 - Usage metric `assistant_turns`, one a counted turn, registered where the other metrics are (the AI metrics are the pattern).
+- From the merge of main c235e15c79: `ai/usage.ts` counts an ask that was cut off as one `ai_turns_unmetered` (`AI_TURNS_UNMETERED`), because its tokens are not known. A step of a turn that our own end cut is written with an **estimate** (TAS1S02e), which the limits need. Keep the estimate and count `ai_turns_unmetered` beside it, so that the staff's figures say how many turns are estimates; a test and a DECISIONS line.
+- From TAS1S04: `counted` is the third argument of `startTurn` in `send` (`procedures/assistant.ts`); a refused count ends the row as `failed` and `send` answers that turn, so the `VALIDATION` issue is made there.
 
 ## Read
 

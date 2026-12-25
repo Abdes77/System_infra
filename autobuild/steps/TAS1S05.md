@@ -24,6 +24,8 @@ The tools `find_actions({ query })` and `use_action({ action, input })`, and pro
 - **Two cleaners for what the model reads**: TAS8's `forModel` writes invisible and direction characters as escapes (`visibleText`), `neutralOutput` of `turns/tools.ts` does not, though it calls itself the one such function. Give `neutralOutput` that too, with a test (a text of a record read by `list_records` and by `use_action` looks the same).
 - A refused action may have `issues` with values: **only the `code`** goes into `calls`, `result`, audit rows and logs (S27).
 - From TAS1S03b: `callOf` in `turns/resume.ts` makes the entry of a proposal that is missing from `calls`; the kind `action` needs its case there.
+- From the merge of main: the chat's reads are now cut to fit and say so in a `note` at the **top level** of the result, and the system text of the turn tells the model to follow such a note (`CUT_RULE`). So the output of `use_action` (and of a registered tool) stands one level deeper, under a name of ours (`output`): a `note` in somebody's data must never stand at the top level. Test it.
+- **Before `use_action` calls `runAction`: T15D's repairs of two cards must be in** (`T15Dmerge9-S1`, `-S2` in `autobuild/FINDINGS.md`: `recordCard` shows a system column of a posted document that the store drops; the cards of `finance.periods.lock` and `reopen`). Look whether FINDINGS says they are closed; if not, `STATUS: BLOCKED` at once with that line.
 
 ## Read
 

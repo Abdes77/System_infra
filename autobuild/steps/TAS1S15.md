@@ -19,6 +19,7 @@ Somebody who has read none of the plan can use, extend, run and judge the assist
 - One DECISIONS line: this step's review ran on Opus at high (COORDINATION section 13), where the spec's table says Sonnet.
 - **`docs/plan/COSTS.md`** may not be edited by a step (`docs/plan/**` belongs to the owner's plan). Put the figures into the RUNBOOK section, and the finished text into the report under the line `For the track session: docs/plan/COSTS.md`; the session adds it. The figures of the design, calculated from `ai/prices.ts` and not measured: a question of 3 steps about US$ 0.07, the first of a conversation 0.045 more, a conversation of five about 0.40, a permit about 0.005; the model's own thinking may add half; 10 questions on 21 days about US$ 15 a user and month. Work them out again with the prices in the code and say so where they differ.
 - `docs/BUILD_REPORT.md` and the map `docs/README.md`: as the last tracks did.
+- **The key `assistant.autosave`** (order of chain F's chain session): in `docs/DECISIONS.md` and in the release notes of the key (where the repository keeps them; look how other keys do it): it goes to no account before TAS1 is in `main`, and stays off outside the test tenant while KAS11 is missed.
 
 ## Read
 
