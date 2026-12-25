@@ -24,6 +24,10 @@ Put into the check-in's prompt: "Before you start any agent, read the first sect
    the case files and `docs/DECISIONS.md` and changes only the named ids, one line each; its checks: `free` or `needs files`, `frozen`, `tests` of the case tests, `verified`, the three
    phases. The blocked step depends on it, and its brief gets `Earlier work: git apply autobuild/failed/<id>.patch`. If the case was right, the brief says why instead.
 
+7. **No Fable agent before Thursday 31 December 2026, 21:00 UTC** (board orders 871 and 872, 25 December: the account's week stood at 79 %). Until then the reviews of
+   point 2 run on opus, high, as printed, with the owed line in `FABLE_OWED.md` (step, kind, commit, "79 %, reset 31 December 21:00 UTC"); the lines of point 5 wait.
+   After the reset only while the week is under 70 %, one Fable review for each change.
+
 ## Free or waiting
 
 33 steps, 13 free (02d added on 24 December 2026: campaigns for visits), no free one depends on a waiting one. `validate`: no errors, no warnings. No free step needs a platform name, so none is guessed.
