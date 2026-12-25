@@ -624,3 +624,4 @@ The reports are `autobuild/archive/TADG/reports/<step>.review.md` after closing.
 | T15K | T15KS06 | independent review of the nine `finance.*` procedures, their isolation inputs and K1 cases (isolation and permissions; done on Opus at high) | 3f714a17b, 95cbc4aae |
 | T15K | merge 5 | independent review of the merge of main b069e2035 with the frozen clause tenancy.md §1.4 (tenant isolation; done on Opus) | d2001516e, 25e9849a2; `autobuild/archive/T15K/reports/T15Kmerge5.review.md` |
 | T15K | merge 6 | independent review of the merge of main 3ba862cac (done on Opus) | 1519ac313; `autobuild/archive/T15K/reports/T15Kmerge6.review.md` |
+| T15K | merge 7 | independent review of the merge of main fccd63fb6 (done on Opus) | b4bc49393; `autobuild/archive/T15K/reports/T15Kmerge7.review.md` |

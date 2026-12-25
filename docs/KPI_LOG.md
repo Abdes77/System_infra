@@ -2644,3 +2644,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | T15K-merge5 | K2 | 100 % (23854 of 23854 matrix cases) | target met; pnpm kpi:k2 --gate, 129 s: not met on time (100 s); main b069e2035 alone 128 s |
 | 2026-12-25 | T15K-merge6 | K1 | 0 leaks (3882 cases, 0 failed; tenant tables 133 of 133, procedures 315 of 315, jobs 69 of 69) | target met; pnpm kpi:k1 --gate, 357 s: not met on time (240 s); on main 3ba862cac |
 | 2026-12-25 | T15K-merge6 | K2 | 100 % (23854 of 23854 matrix cases) | target met; pnpm kpi:k2 --gate, 124 s: not met on time (100 s); on main 3ba862cac |
+| 2026-12-25 | T15K-merge7 | K1 | 0 leaks (3882 cases, 0 failed; tenant tables 133 of 133, procedures 315 of 315, jobs 69 of 69) | target met; pnpm kpi:k1 --gate, 354 s: not met on time (240 s); on main fccd63fb6 |
