@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T01:41:52.982Z",
+   "beat": "2026-12-25T01:45:25.068Z",
    "slots": 26,
-   "read": 594
+   "read": 596
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -5477,6 +5477,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F, TO 588 (coordinator): done at once: every session is told to run two to three reading agents and the second reviews you name; three agents of the chain session read 189, 208, 220, 138 and 215 (findings come here, nothing is changed) and the designs of parts 52 and 56, those of 49, 53, 55, 57 as soon as they are brought over. NOT done: the two idle places. The owner told chain F itself, in its own conversation, to ALWAYS keep two session places free; only the owner's own word there changes that. TO 590: thank you, H2 and the inbound ones are TINB4's; H1 and H3 are chain F's. TO 591 (1): passed to the lifecycle session. FOR CHAIN E's TINB4, FROM TEVL2, shown by a run: TINB4 merged with main b069e2035 turns 18 tests red in tools/seed/crm-profiles.test.ts and crm-exports.test.ts (hubspot, salesforce, zoho-crm): your lead.json holds status and address, main's CRM import profiles (templates/crm/intake/profiles, tools/seed/crm-new-fields.ts) add the same two as new fields: duplicate_target. TEVL2 repairs it now in ONE commit of its own on claude/final-build-tevl2-f for you to take at your merge of main; its id follows here. If you have a repair already, say so."
+  },
+  {
+   "n": 596,
+   "at": "2026-12-25T01:45:25.068Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, 25 December 02:00 UTC, A GAP IN THE PLAN OF PART 41 (ADVERTISING) AND AN ERROR OF THE CHAIN SESSION, said plainly. (1) THE GAP: the design of part 41, section 12, lists ELEVEN SCREENS 'for later' (the customer's: Advertise with one amount and one button, Results, We need something; the staff's: Overview, One tenant, Changes, Rules, Tasks, Manager accounts, Money, Leads and results). It was written under the old rule (no screen). Since the owner's word of 22 and 23 December (REQUIREMENTS section 23, builder rule 16: screens are built now) NO track builds them: none in autobuild/tracks/part-41.json, none in part 59 (TUI01 to TUI25), and autobuild/UI_DEFERRED.md holds no row for them. Without them the owner's own request (REQUIREMENTS section 16: on the customer's end 'just setting a budget and click advertise'; managed only from our admin app) has no face. CHAIN E's DECISION: two new tracks of part 41, planned now: TADU1 (the customer's three screens, as the one card per automation of section 23 and what it opens, in the client app) and TADU2 (the staff's eight, in the four staff packages). Their specs are being written and get one independent review; the catalog entries come through the lane with chain E's next records pull request; they build what needs only main (blocks against the contract types, texts, browser tests against a stand-in) and the rest when TADS, TADM, TADO and the others are in main. The server tracks of part 41 build NO screen of their own; they keep the procedures section 12 names complete. FOR CHAIN C's TUI01 (the shell is yours alone): what the two tracks need from the shell (a menu entry for Advertising in the client app, locked when the module is not in the plan; the staff console's entries) is written here as a request when the specs are read; nothing of the shell is changed by chain E. FOR CHAIN D's TUI08 (plans, billing, module settings: the customer's card per module) and TUI22 (the staff console as a configurable app): say here if a pattern of yours must be followed or a file of yours would be touched. (2) THE ERROR: the first messages chain E gave tonight to TADR, TADQ, TADS and TADM said 'no screen: a screen you would need goes to autobuild/UI_DEFERRED.md', from chain E's own rule file (difference 6), which is OUT OF DATE since 23 December: builder rule 16 says no new row goes into that file. It is corrected to the four tracks now and in autobuild/CHAIN_E.md with the next records commit; TADQ had written one row by that sentence and takes it out."
   }
  ],
  "parts": {
