@@ -12,7 +12,7 @@ Everything TAB6 built before the merge of the needs works together on `main`, wa
 
 ## Owns
 
-- packages/server/test/experiments/text-seams.test.ts (new); repairs in every file that TAB6S01a to S09a made or changed, with a case beside each; autobuild/reports/{TAB6S02,TAB6S05a}.fable.md; docs/DECISIONS.md
+- packages/server/test/experiments/text-seams.test.ts (new); docs/THREAT_MODEL.md (its one row); repairs in every file that TAB6S01a to S09a made or changed, with a case beside each; autobuild/reports/{TAB6S02,TAB6S05a}.fable.md; docs/DECISIONS.md
 
 ## Do not change
 
@@ -25,6 +25,7 @@ Everything TAB6 built before the merge of the needs works together on `main`, wa
 3. **The later briefs**: compare every name, signature and file of TAB6's own code that they quote with the code. Differences go under `Plan changes needed:`, one line each: brief, what it says, what is true. Nothing to change: `Plan changes needed: none`.
 4. Look at the diff of the milestone as a whole (`git diff <commit before TAB6S01a> -- packages apps e2e tools`): two ways of doing one thing, code nobody calls and nobody will, a text without a catalog key.
 5. **Amounts of money that still get through** (review of TAB6S03a): `49 usd` and `usd 49` (lower-case codes beside a number), and currency words in Arabic (`49 دولار`, `يورو`, `ريال`, `درهم`, `جنيه`), which matter once Arabic texts are proposed. Refuse them, in text-rules.test.ts one case each; the codes that are also common words (`all`, `try`, `top` and their like) stay allowed in lower case, as TAB6S01a's cases say. Names of currencies come from `Intl.DisplayNames` where that is shorter than a list. Nothing else of the check grows.
+6. **docs/THREAT_MODEL.md**: a CF-8 row for `platform_api.texts_in_use` (review of TAB6S02). The missing rows of TAB1's four `experiment…` functions are not TAB6's: write them under `Settled details:` as a finding for the chain session.
 
 ## Done when
 
