@@ -2,7 +2,16 @@
 // plugin of tools/build/chat-plugin.mjs in Vite's two servers and its build, on a small folder of
 // its own, and what apps/client/vercel.json makes of the same address on the hosting. The file of
 // the real build and the service worker's list are in e2e/pwa/widget-script.spec.ts.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import {
   createServer as createHttpServer,
   type IncomingHttpHeaders,
@@ -136,7 +145,9 @@ async function provesTheRest(port: number): Promise<void> {
     const answer = await get(port, path, { accept: 'text/html' });
     expect(answer.status, path).toBe(404);
     expect(answer.body, path).not.toContain(APP_PAGE);
+    expect(answer.headers['content-type'], path).toBe('text/plain; charset=utf-8');
     expect(answer.headers['cache-control'], path).toBeUndefined();
+    expect(answer.headers['cross-origin-resource-policy'], path).toBeUndefined();
   }
   for (const path of ['/', '/widgets', '/widget', '/settings/channels']) {
     const answer = await get(port, path, { accept: 'text/html' });
@@ -178,6 +189,11 @@ describe('the development server', () => {
       expect((await get(port, CHAT_PATH)).status).toBe(500);
       broken = false;
       expect((await get(port, CHAT_PATH)).body).toBe('/* 5 */');
+      // Another text of the same length: only the file's time tells.
+      const same = join(nested, 'a.ts');
+      writeFileSync(same, 'seven');
+      utimesSync(same, new Date(), new Date(statSync(same).mtimeMs + 5000));
+      expect((await get(port, CHAT_PATH)).body).toBe('/* 6 */');
     });
   });
 });
@@ -196,6 +212,25 @@ describe('the build and its preview', () => {
       rmSync(file());
       expect((await get(port, CHAT_PATH, { accept: 'text/html' })).status).toBe(404);
     });
+  });
+
+  it('are found in the folder the app builds into, whatever its name', async () => {
+    const { build: buildApp, preview } = await viteOf('client');
+    const port = await freePort();
+    const other = { ...config(chatScript()), build: { outDir: 'elsewhere' } };
+    await buildApp(other);
+    rmSync(join(dir, 'dist'), { recursive: true, force: true });
+    const server = await preview({
+      ...other,
+      preview: { host: '127.0.0.1', port, strictPort: true, allowedHosts: true, cors: false },
+    });
+    try {
+      const answer = await get(port, CHAT_PATH);
+      expect(answer.status).toBe(200);
+      expect(answer.body === bytes).toBe(true);
+    } finally {
+      await server.close();
+    }
   });
 
   it('fails when the script is over KW3, and passes at the limit', async () => {
@@ -237,9 +272,13 @@ type Route = {
   src?: string;
   dest?: string;
   handle?: string;
+  status?: number;
   headers?: Record<string, string>;
 };
 type VercelJson = {
+  redirects?: unknown[];
+  cleanUrls?: boolean;
+  trailingSlash?: boolean;
   headers: { source: string; headers: { key: string; value: string }[] }[];
   rewrites: { source: string; destination: string }[];
 };
@@ -306,6 +345,27 @@ describe('the hosting (apps/client/vercel.json)', () => {
     }
     for (const path of ['/', '/settings/channels', '/widgets', '/widget', '/apis', '/x/widget/y']) {
       expect(served(path), path).toBe(true);
+    }
+  });
+
+  it('sends nothing under /widget/ anywhere else: to no function, no page, no other address', () => {
+    // Every kind of rule the file can hold, not only the ones it has today.
+    const { rewrites, headers, redirects, cleanUrls, trailingSlash } = vercel;
+    const rules = rulesOf({
+      rewrites,
+      headers,
+      ...(redirects && { redirects }),
+      ...(cleanUrls !== undefined && { cleanUrls }),
+      ...(trailingSlash !== undefined && { trailingSlash }),
+    });
+    for (const path of [CHAT_PATH, '/widget/v1/other.js', '/widget/v2/chat.js', '/widget/v1/x']) {
+      const found = rules.filter((rule) => matches(rule, path));
+      expect(found.length, path).toBeGreaterThan(0);
+      // Only entries that add headers and pass the request on.
+      expect(
+        found.filter((rule) => rule.dest !== undefined || rule.status !== undefined),
+        path,
+      ).toEqual([]);
     }
   });
 
