@@ -262,10 +262,15 @@ async function inDatabase(tenantId: string): Promise<Map<string, Omit<Line, 'fil
   });
 }
 
+/** The entries of a bundle, which has nothing else: every byte is theirs or of the one end of the archive. */
 const entriesOf = async (key: string): Promise<[string, Buffer][]> => {
   const bytes = await store().read(key);
   if (!bytes) throw new Error(`no file ${key}`);
-  return untar(gunzipSync(bytes));
+  const tar = gunzipSync(bytes);
+  const entries = untar(tar);
+  const size = entries.reduce((sum, [, b]) => sum + 512 + Math.ceil(b.length / 512) * 512, 0);
+  expect(tar.subarray(size)).toEqual(Buffer.alloc(1024));
+  return entries;
 };
 
 /** What the registered files of `operationId` (of its last pass) hold: each document and file once. */
@@ -540,6 +545,8 @@ describe('a deletion by staff of a tenant with posted documents', () => {
     expect(plain.stored.size).toBe(5);
     expect(plain.names).toHaveLength(4);
     for (const options of [{ page: 2 }, { page: 1, fileBytes: 1 }, { pageBytes: 1 }]) {
+      // Without a stop it is the same: what a page adds is counted once.
+      expect((await written(options, false)).counts).toEqual(plain.counts);
       const cut = await written(options, true);
       expect(cut.tries).toBeGreaterThan(cut.done / 2);
       expect(cut.documents).toEqual(plain.documents);
@@ -1001,44 +1008,59 @@ describe('a runner that slept past its lease', () => {
     }
   }, 60_000);
 
-  it('right before it puts the finished file: what it puts late is what is there', async () => {
-    const { tenantId } = await newTenant('dcw');
-    await plantDocument(tenantId, '2026-03-02T00:00:00Z');
-    const id = await askedByStaff(tenantId);
-    const client = onS3();
-    const [frozen, wake] = [gate(), gate()];
-    const send = client.send;
-    let held = false;
-    client.send = async (command) => {
-      const { Key } = (command as { input: { Key?: string } }).input;
-      const put = (command as object).constructor.name === 'PutObjectCommand';
-      if (put && !held && /\/documents\/.*\.jsonl\.gz$/.test(Key ?? '')) {
-        held = true;
-        frozen.open();
-        await wake.opened;
+  it.each([
+    ['documents', [], [1, 1]],
+    ['documentfiles', [1, 1], [2]],
+  ] as const)(
+    'right before it puts the finished %s file: what it puts late is what is there',
+    async (kind, bundles, lines) => {
+      const { tenantId } = await newTenant('dcw');
+      const withFile = async (day: string) => {
+        const one = await plantDocument(tenantId, `2026-03-${day}T00:00:00Z`);
+        if (kind === 'documentfiles') await plantFile(tenantId, one, 'pdf', `%PDF ${day}`);
+        return one;
+      };
+      await withFile('02');
+      const id = await askedByStaff(tenantId);
+      const client = onS3();
+      const [frozen, wake] = [gate(), gate()];
+      const send = client.send;
+      let held = false;
+      client.send = async (command) => {
+        const { Key = '' } = (command as { input: { Key?: string } }).input;
+        const put = (command as object).constructor.name === 'PutObjectCommand';
+        if (put && !held && Key.includes(`/${kind}/`) && Key.endsWith('.gz')) {
+          held = true;
+          frozen.open();
+          await wake.opened;
+        }
+        return send(command);
+      };
+      try {
+        const first = go(id, {}, { maxRuns: 1 });
+        first.catch(() => {});
+        await Promise.race([frozen.opened, first]);
+        expect(held).toBe(true);
+        const late = await withFile('20');
+        expect((await go(id)).state).toBe('done');
+        wake.open();
+        await first;
+        // The file was closed for more: the late one stands in a part of its own.
+        const { documents, stored, rows } = await kept(tenantId, id);
+        expect(documents.has(late)).toBe(true);
+        expect(documents.size).toBe(2);
+        const rowsOf = (of: string) => rows.filter((f) => f.kind === of).map((f) => Number(f.rows));
+        expect(rowsOf('documents')).toEqual(lines);
+        expect(rowsOf('documentfiles')).toEqual(bundles);
+        if (kind === 'documentfiles') expect(stored.get(`${late}/pdf.pdf`)).toBe('%PDF 20');
+        await expectAsRegistered(tenantId);
+      } finally {
+        wake.open();
+        ops.store = null;
       }
-      return send(command);
-    };
-    try {
-      const first = go(id, {}, { maxRuns: 1 });
-      first.catch(() => {});
-      await Promise.race([frozen.opened, first]);
-      expect(held).toBe(true);
-      const late = await plantDocument(tenantId, '2026-03-20T00:00:00Z');
-      expect((await go(id)).state).toBe('done');
-      wake.open();
-      await first;
-      // The file was closed for more: the late one stands in a part of its own.
-      const { documents, rows } = await kept(tenantId, id);
-      expect(documents.has(late)).toBe(true);
-      expect(documents.size).toBe(2);
-      expect(rows.map((f) => Number(f.rows))).toEqual([1, 1]);
-      await expectAsRegistered(tenantId);
-    } finally {
-      wake.open();
-      ops.store = null;
-    }
-  }, 60_000);
+    },
+    60_000,
+  );
 
   it.each(['documents', 'documentfiles'])(
     'a finished %s file that is not what was written: documents_incomplete before the line',
@@ -1202,6 +1224,7 @@ describe('a deletion of an earlier release', () => {
   const old = async (phase: DeletePhase, more: Record<string, unknown> = {}) => {
     const { tenantId } = await newTenant('dcz');
     const one = await plantDocument(tenantId, '2026-03-02T00:00:00Z');
+    await plantFile(tenantId, one, 'pdf', '%PDF');
     const id = await askedByStaff(tenantId);
     let stopped = false;
     await go(
@@ -1240,6 +1263,8 @@ describe('a deletion of an earlier release', () => {
       expect((await go(id)).state).toBe('failed');
       expect((await operationRow(id))?.error_code).toBe('documents_incomplete');
       expect((await rowCounts('tenant', tenantId, ['rt_invoice'])).rt_invoice).toBe(1);
+      // In `objects` the look comes before the stored files go.
+      expect(existsSync(join(stores.objectsDir, 't', tenantId))).toBe(phase === 'objects');
     },
     30_000,
   );
