@@ -14,7 +14,12 @@ import { createDeleteRunner, type DeletePhase } from '../../src/lifecycle/delete
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import { runLifecycleTick, runOperationInline } from '../../src/lifecycle/tick.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
-import { operationRow, stubStores } from '../lifecycle/delete-support.ts';
+import {
+  operationRow,
+  setAutoDelete,
+  stubStores,
+  useFakeInbox,
+} from '../lifecycle/delete-support.ts';
 import {
   addSubscription,
   DAY,
@@ -24,6 +29,9 @@ import {
   staffAuditRows,
   unique,
 } from '../trials/support.ts';
+
+// The hourly part deletes nothing without a way to send mail.
+useFakeInbox();
 
 const staff = staffApp();
 let owner: StaffTestSession;
@@ -472,18 +480,22 @@ describe('tenants.reopen and the deletion', () => {
     return runOperationInline(id, 60_000, { seams: { runners: { delete: runner } } });
   }
   /** The hourly part of the automatic deletions for this one tenant, `days` from now. */
-  const hourly = (tenantId: string, days: number, sent: string[] = []) =>
-    createAutoDeletions({
+  const hourly = (tenantId: string, days: number, sent: string[] = []) => {
+    const now = new Date(Date.now() + days * DAY);
+    return createAutoDeletions({
       send: async (message) => {
         sent.push(JSON.stringify(message));
         return { id: 'test' } as never;
       },
     })({
-      now: new Date(Date.now() + days * DAY),
+      now,
+      // The same time for both clocks: the part does nothing when they are apart.
+      databaseNow: async () => now,
       left: () => 60_000,
       cursorPrefix: 'reopen-test',
       tenantIds: [tenantId],
     });
+  };
   const deletions = (tenantId: string) =>
     sql<{ id: string; state: string; error_code: string | null; noticed: boolean }>(
       `select id::text as id, state, error_code, notice_sent_at is not null as noticed
@@ -500,6 +512,8 @@ describe('tenants.reopen and the deletion', () => {
        on conflict (tenant_id) do update set billing_user_id = excluded.billing_user_id`,
       [t.tenantId, t.users[t.email]],
     );
+    // Off for everybody else: staff switch it on for one account.
+    await setAutoDelete(t.tenantId);
     await close(t.tenantId);
     const retention = { tenantId: t.tenantId, closedKeepDays: 40, reason: 'x' };
     expect((await call('lifecycle.setRetention', retention)).status).toBe(200);
@@ -679,7 +693,10 @@ describe('tenants.reopen and the deletion', () => {
       }
     });
     expect(opening.status, JSON.stringify(opening.data)).toBe(200);
-    expect(reasonOf(deleting)).toBe('not_closed');
+    // It waited for the tenant's row and found the workspace open: refused before a deletion was made.
+    expect(deleting.status, JSON.stringify(deleting.data)).toBe(422);
+    expect(issuesOf(deleting)).toEqual([{ path: 'tenantId', code: 'not_closed' }]);
+    expect(await deletions(t.tenantId)).toEqual([]);
     expect(existsSync(file)).toBe(true);
     expect(await rowOf(t.tenantId)).toMatchObject({ status: 'active', closed_at: null });
   });
@@ -774,6 +791,22 @@ describe('tenants.reopen and the deletion', () => {
       expect(await started(t.tenantId)).toBe(false);
       expect((await reopen(t.tenantId)).status).toBe(200);
       expect((await operationRow(op.id))?.state).toBe('failed');
+    }
+  });
+
+  it('refuses once the deletion marked its line, whatever became of it before its first count', async () => {
+    for (const state of ['queued', 'failed']) {
+      const t = await closed();
+      const op = await createOperation(t.tenantId, 'delete', {});
+      const cursor = { phase: 'objects', removalStartedAt: new Date().toISOString() };
+      await sql(
+        `update platform.tenant_operations set state = $3, cursor = $2::text::jsonb where id = $1::uuid`,
+        [op.id, JSON.stringify(cursor), state],
+      );
+      expect(await started(t.tenantId)).toBe(true);
+      expect(reasonOf(await reopen(t.tenantId))).toBe('deletion_started');
+      expect(await rowOf(t.tenantId)).toMatchObject({ status: 'closed' });
+      expect((await operationRow(op.id))?.state).toBe(state);
     }
   });
 

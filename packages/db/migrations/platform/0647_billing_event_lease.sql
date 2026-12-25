@@ -80,7 +80,7 @@ begin
         continue;
       end if;
       if v_claimed is not null
-         and v_claimed > pg_catalog.clock_timestamp() - interval '300 seconds' then
+         and v_claimed > pg_catalog.clock_timestamp() - '300 seconds'::pg_catalog.interval then
         return 'busy';
       end if;
       update platform.billing_event_claims c

@@ -20,6 +20,7 @@ import { authDb, type SqlRunner } from '@erp/db';
 import { rebuildPointers } from '@erp/jobs';
 import { neverPaid } from '../auth/tenant-data.ts';
 import { NOT_CLOSED } from '../lifecycle/auto.ts';
+import { removalBegunSql } from '../lifecycle/operations.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import { impl } from './base.ts';
 import { hasOpenRestoreRun } from './delete.ts';
@@ -30,18 +31,19 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * True of an operation `o` of kind `delete` that has begun to remove (`lifecycle/delete.ts`): the
- * uploaded files go first, in phase `objects`, once their count (`filesRemoved`) is in the cursor. A
- * `running` one counts from the start of that phase: it may just have looked at the tenant for the last
- * time. What `check` and `retain` do (Stripe, copies of the audit log) removes nothing of the tenant.
+ * uploaded files go first, in phase `objects`, after the mark of its line (`beginRemoval`,
+ * `cursor.removalStartedAt`; `removalBegunSql`). After the mark it goes to its end whatever the tenant's
+ * status says, so nothing opens then. A `running` one counts from the start of that phase already: it
+ * may just stand at the line. What `check` and `retain` do (Stripe, copies of the audit log) removes nothing of the tenant.
  */
-const BEGUN = `(o.state = 'done' or o.cursor->>'phase' in ('purge', 'platform')
+const BEGUN = `(${removalBegunSql('o')} or o.state = 'done' or o.cursor->>'phase' in ('purge', 'platform')
   or (o.cursor->>'phase' = 'objects'
       and (o.state = 'running' or o.cursor->>'filesRemoved' is not null)))`;
 
 /**
  * Whether a deletion has begun to remove what belongs to the tenant: any of its deletions, also one that
  * failed after that and has a newer one behind it, or a certificate (operations keep no foreign key and
- * may be gone). To be replaced by the one of lifecycle/delete.ts (chain F). A deletion of before
+ * may be gone). Asks more than `removalBegun` of lifecycle/delete.ts, which knows no certificate. A deletion of before
  * migration 1130 left no operation, so one that failed then is not known here (docs/RUNBOOK.md).
  */
 export async function removalBegun(tx: SqlRunner, tenantId: string): Promise<boolean> {
@@ -64,9 +66,11 @@ export async function removalBegun(tx: SqlRunner, tenantId: string): Promise<boo
  * next checkpoint. The lock of the row makes that sure: the phase `objects` begins with a checkpoint,
  * which waits for this transaction and then finds the operation ended.
  *
- * A deletion that has no row yet cannot be locked, and `tenants.delete` makes one without a lock on the
- * tenant: until the commit it would read the tenant as closed and remove everything beside the opening.
- * So the table takes no new row, and no other change, from here to the commit (some milliseconds). Who
+ * A deletion that has no row yet cannot be locked. `tenants.delete` and the hourly part make one under the
+ * lock on the tenant (`closingToDelete`), so they wait for this transaction and find the tenant open. A
+ * server of before that lock does not: until the commit it would read the tenant as closed and remove
+ * everything beside the opening. So the table takes no new row, and no other change, from here to the
+ * commit (some milliseconds). Who
  * holds a row of it waits for no tenant (each takes the tenant first), so this is no ring.
  */
 async function endDeletions(tx: SqlRunner, tenantId: string): Promise<string | null> {
