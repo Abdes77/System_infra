@@ -142,6 +142,17 @@ finding is recorded, E1-F5.
 
 Pull request 251 (test tools and records) went to main first and is joined too, without a conflict.
 
+## After the first run on GitHub
+
+Run 51790037962 on 55b4bd86f was red in two cases, both from the bundle; both are repaired by their cause:
+
+| Case | Cause | Repair | Before, after (here) |
+|---|---|---|---|
+| `packages/db/test/ads-pace.test.ts`, the seed of 5,000 workspaces | the meter's trigger looked each row up in a table without statistics, in one transaction | the seed alone uses the index; every assertion and the 5,000 rows stay | seed 8.9 s; whole case 2.1 s |
+| `packages/server/test/voice/harden-sound.test.ts`, the MP3 that looks like frames everywhere | the library tries each place where nothing can stop it | such a file is refused before the library reads it; tests first | 700 ms of processor time; the whole case 6 ms |
+
+One new workspace costs the same on a large table: median 1.0 to 1.8 ms on 5,000 rows, 1.3 to 1.5 ms on 50,000.
+
 ## Not verified here
 
 - K2 to K7, `kpi:meter`, `rehearse:tenant-restore` and everything against a live vendor were not run on the joined tree.

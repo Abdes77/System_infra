@@ -274,6 +274,31 @@ describe('files made to cost', () => {
     30_000,
   );
 
+  it.each([
+    ['bytes that all look like the start of a frame', [0xff]],
+    ['starts of a reserved version', [0xff, 0xe8, 0x90, 0x00]],
+    ['starts without a bitrate', [0xff, 0xfb, 0x00, 0x00]],
+    ['starts with a reserved sampling rate', [0xff, 0xfb, 0x9c, 0x00]],
+  ])('an MP3 of %s is refused before the parser tries them one by one', async (_name, unit) => {
+    const bytes = pad(fixture('beep.mp3').slice(0, 400), MAX_SOUND_BYTES, unit);
+    // Counted in bytes, not in time: the same on every machine.
+    let read = 0;
+    bytes.subarray = (start = 0, end = bytes.length) => {
+      read += end - start;
+      return Uint8Array.prototype.subarray.call(bytes, start, end) as Uint8Array<ArrayBuffer>;
+    };
+    expect(await outcome(bytes)).toBe('sound_kind');
+    expect(read).toBeLessThan(16_384);
+  });
+
+  it('an MP3 with some of them is read as before: at its end, between its frames and in its tag', async () => {
+    const mp3 = fixture('beep.mp3');
+    const some = new Uint8Array(20_000).fill(0xff);
+    expect(await outcome(cat(mp3, some))).toBe('audio/mpeg 2');
+    expect(await outcome(cat(id3(frame('PRIV', some)), mp3))).toBe('audio/mpeg 2');
+    expect(await outcome(cat(mp3, some, mp3))).toMatch(/^audio\/mpeg [2-4]$/);
+  });
+
   it('a WAV with 800 small packed tags unpacks none of them (F-TAS3-3)', async () => {
     const bytes = riff(FMT, times(800, chunk('id3 ', packedTag(500_000))), DATA);
     expect(bytes.length).toBeLessThan(600_000);

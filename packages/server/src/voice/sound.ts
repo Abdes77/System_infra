@@ -16,7 +16,9 @@
 // on a machine with ten busy processes a processor the clock ran 700 ms while two minutes of a
 // browser's recording were read in 65 ms of work, and the recording was refused. It also ends a
 // file that starts with more than `MAX_TAGS` ID3 tags: the parser unpacks each with an allowance of
-// its own, whatever kind of sound follows them.
+// its own, whatever kind of sound follows them. An MP3 is looked at before it: the parser tries every
+// place that looks like the start of a frame, thousands of them between two pieces, where nothing
+// here can stop it (`tooManyFalseStarts`).
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { fileTypeFromBuffer } from 'file-type';
 import { type IFormat, parseBlob, TrackType } from 'music-metadata';
@@ -49,6 +51,12 @@ const TURN_MS = 5;
  * unpack to `MAX_SOUND_BYTES`, and a file of 90 KB with 60 of them held 150 MB.
  */
 const MAX_TAGS = 2;
+/**
+ * The places of an MP3 that look like the start of a frame and are none. Compressed sound has about
+ * one in 2,000 bytes by chance, some hundreds in a file of the allowed size; the parser takes about
+ * 3 microseconds for each.
+ */
+const MAX_FALSE_STARTS = 50_000;
 /** The bytes of the head of an ID3 tag and of a chunk of a WAV, each read as a piece of its own. */
 const TAG_HEAD_BYTES = 10;
 const CHUNK_HEAD_BYTES = 8;
@@ -87,6 +95,7 @@ export async function readSound(
 
   const contentType = await kindOf(bytes);
   if (!contentType) throw new SoundError('sound_kind');
+  if (contentType === 'audio/mpeg' && tooManyFalseStarts(bytes)) throw new SoundError('sound_kind');
   const format = await formatOf(bytes, contentType);
   const { hasAudio, hasVideo, duration, trackInfo } = format;
   const sounds = trackInfo.filter((track) => track.type === TrackType.audio).length;
@@ -134,6 +143,30 @@ async function kindOf(bytes: Uint8Array): Promise<SoundType | undefined> {
   // An OGG's name carries its codec: `audio/ogg; codecs=opus`.
   const name = found?.mime.split(';', 1)[0] ?? '';
   return Object.hasOwn(KINDS, name) ? KINDS[name] : undefined;
+}
+
+/**
+ * Whether an MP3 has more than `MAX_FALSE_STARTS` places with the eleven bits every frame starts with
+ * and a reserved version, layer, bitrate or sampling rate behind them. The parser gives up at each
+ * and searches on from the next byte. One pass over the bytes, ended at the first one too many.
+ */
+function tooManyFalseStarts(bytes: Uint8Array): boolean {
+  let found = 0;
+  for (let at = bytes.indexOf(0xff); at >= 0; at = bytes.indexOf(0xff, at + 1)) {
+    const second = bytes[at + 1] ?? 0;
+    if ((second & 0xe0) !== 0xe0) continue;
+    const third = bytes[at + 2] ?? 0;
+    const version = (second >> 3) & 3;
+    const layer = (second >> 1) & 3;
+    const bitrate = third >> 4;
+    const rate = (third >> 2) & 3;
+    // Layer 0 with a version of its own is another kind of frame (ADTS), which the parser reads.
+    const other = layer === 0 && version >= 2;
+    if (other || (version !== 1 && layer !== 0 && bitrate % 15 !== 0 && rate !== 3)) continue;
+    found += 1;
+    if (found > MAX_FALSE_STARTS) return true;
+  }
+  return false;
 }
 
 async function formatOf(bytes: Uint8Array, contentType: SoundType): Promise<IFormat> {
