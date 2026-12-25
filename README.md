@@ -849,8 +849,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 11. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
 12. Pull request 239, TAB2, chain e. Deploy: Platform migrations 4310, 4312, 4313 (index built concurrently, outside a transaction), 4314; tenant migration 4311; no variable; no start-up check. Staff worker reads Stripe events daily when STRIPE_SECRET_KEY is set.
 13. Pull request 240, TWS5, chain e. Deploy: Tenant migrations 4540 to 4543, additive; no variable; no start-up check; workers before the web apps. Features knowledge.core and knowledge.crawl start off.
-14. Pull request 241, TADL follow-up, part 1: LinkedIn first half of the binding (switched off) and seven repairs of main, chain e. Deploy: nothing
-15. Pull request 242, TLFK, chain e. Deploy: nothing (no variable, start-up check, migration or feature key; package @erp/finder is imported by nothing)
+14. Pull request 242, TLFK, chain e. Deploy: nothing (no variable, start-up check, migration or feature key; package @erp/finder is imported by nothing)
 
 ## Who builds what
 
