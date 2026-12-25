@@ -7320,7 +7320,8 @@ Platform migrations 5980 to 5989, additive. The release order is in `docs/RUNBOO
 
 ### Not verified
 
-- The whole browser suite and the slow tests (`stack.slow.test.ts`, "drops the old month", is red on plain main too).
+- The whole browser suite passes on this code, in three parts one after the other: 74, 69 and 70 of 213 (12.7, 20.5 and 10.6 minutes), none failed, skipped or repeated. `test:e2e: not run whole locally`: it does not fit one local run of 2,400 s, so its row in `docs/acceptance/suites.json` stays main's.
+- The slow tests did not run (`stack.slow.test.ts`, "drops the old month", is red on plain main too).
 - `pnpm verify` ended with exit 1 on 33c48b7f0: 112,741 passed, 2 failed, both the 200 ms limit of `packages/ads-text/test/hardening.test.ts`, which is red now and then on plain main too.
 - Run on 33c48b7f0's code on 25 December: `test:a11y` passes (30 of 30, 473 s). The browser journeys of this track's pages and of signup pass (7 of 7, the longest 18.1 s). K6 passes twice: p95 135.9 and 99.9 ms against 150 (main's last readings were 56 to 69 ms, perhaps on another machine: compare the two on one machine). First load 322.24 kB, main f4948a84c 320.82: 1.42 more, 2 allowed. `kpi:billing` meets every target (586 of 586 cases; 176 notices, none twice, none lost).
 - K2: 23,830 of 23,830 cases pass, 100 %, with `pnpm kpi:k2 --gate`. **Not met on time: kpi:k2, 166 s against 100 s**; `accept:run` stopped it, so it stays recorded as failed.
