@@ -66,6 +66,19 @@ function jsonRequest(
   };
 }
 
+/**
+ * For a `parse` that looks at the context: every member read once, and none when there is no context
+ * or one that cannot be read. `parse` never throws, so what is missing is found by what needs it.
+ */
+export function heldContext(ctx: WireContext): WireContext {
+  try {
+    const { accountId, managerId, currency, currencyDigits, timeZone, identityId, now } = ctx;
+    return { accountId, managerId, currency, currencyDigits, timeZone, identityId, now };
+  } catch {
+    return {} as WireContext;
+  }
+}
+
 function accountHeaders(ctx: WireContext): Record<string, string> {
   if (ctx.managerId === null) {
     refuse('missing_field', 'managerId', "The manager account's id is missing.");

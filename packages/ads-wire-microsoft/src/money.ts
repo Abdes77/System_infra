@@ -1,6 +1,6 @@
 // Amounts: our whole number of minor units, and Microsoft's decimal number in the main unit. All
 // arithmetic is on the digits; a float is never multiplied (0.29 * 100 is 28.999999999999996).
-import { refusal, refuse } from './request.ts';
+import { heldContext, refusal, refuse } from './request.ts';
 import currencies from './vendor/currencies.json' with { type: 'json' };
 import type { WireContext, WireError, WireOperation } from './wire.ts';
 
@@ -9,6 +9,9 @@ import type { WireContext, WireError, WireOperation } from './wire.ts';
  * not ISO 4217: HUF, IDR, COP and IQD have none. A server test compares the two tables.
  */
 const DIGITS_OF: ReadonlyMap<unknown, number> = new Map(Object.entries(currencies));
+
+/** Can our wire work in this currency? Its digits must be known. */
+export const isKnownCurrency = (currency: string): boolean => DIGITS_OF.has(currency);
 
 /** Why no amount of this context can be trusted; null when its currency has these digits. */
 function currencyFault(ctx: WireContext): WireError | null {
@@ -35,16 +38,23 @@ export function currencyDoubt(ctx: WireContext, effect: 'read' | 'change'): Wire
   return fault === null || effect === 'read' ? fault : { ...fault, outcome: 'unknown' };
 }
 
-/** An operation with amounts: without a currency that fits it builds nothing and reads nothing. */
-export const withCurrency = <I, O>(operation: WireOperation<I, O>): WireOperation<I, O> => ({
+/**
+ * An operation with amounts: without a currency that fits it builds nothing and reads nothing.
+ * `holdsAmount` says for which inputs; every other one goes through with any currency.
+ */
+export const withCurrency = <I, O>(
+  operation: WireOperation<I, O>,
+  holdsAmount: (input: NoInfer<I>) => boolean = () => true,
+): WireOperation<I, O> => ({
   effect: operation.effect,
   build(ctx, input) {
-    checkCurrency(ctx);
+    if (holdsAmount(input)) checkCurrency(ctx);
     return operation.build(ctx, input);
   },
   parse(ctx, input, response) {
-    const error = currencyDoubt(ctx, operation.effect);
-    return error === null ? operation.parse(ctx, input, response) : { ok: false, error };
+    const held = heldContext(ctx);
+    const error = holdsAmount(input) ? currencyDoubt(held, operation.effect) : null;
+    return error === null ? operation.parse(held, input, response) : { ok: false, error };
   },
 });
 

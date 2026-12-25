@@ -83,3 +83,17 @@ Not in the wire. It becomes a side operation that TADB2 builds, with its own ent
 - Point 13: `parentId` is always filled in the live state.
 - Point 24: a change is sent at once and reaches Microsoft within 60 minutes of its verdict, else it is
   judged anew.
+
+## 7. Two things about a person's own campaigns that only Microsoft can answer
+
+Our wire makes neither kind, but a connected account can hold both. The reviews of 25 December 2026 named
+them; nobody has tried them.
+
+- **A campaign with a budget for its whole life** (`lifetimeMinor` is set and `dailyMinor` is null; audience
+  campaigns only). Do not send `setBudget` for it. The request always says `BudgetType: 'DailyBudgetStandard'`, so
+  Microsoft could turn the bounded total into an amount per day without a total: a "lower" budget that
+  costs more. To stop it, pause it. Live check: `docs/HUMAN_TODO.md`, TADB-3.
+- **A campaign that keeps its dates itself** (`UseCampaignLevelDates: true`). Do not count an end day from
+  `setEndDay` as in force there, also when the answer says done: the ad group's `EndDate` then reads as null.
+  `WireObject` does not show this member, so go by the ad groups read back: without the new `endDay` on
+  every one of them there is no end, and the campaign is paused on the day itself. Live check: TADB-4.

@@ -174,7 +174,8 @@ export const addNegativeKeywords: NonNullable<WireOperations['addNegativeKeyword
 
 const PAGES = 'https://learn.microsoft.com/en-us/advertising/campaign-management-service';
 const PER_ITEM =
-  'One entry per input, in order. An error of class unknown or with the outcome unknown leaves open ' +
+  'One entry per input, in order. An error without a usable Index names no item: it stands at every one ' +
+  'that has no error of its own, with the outcome unknown when several were sent. An error of class unknown or with the outcome unknown leaves open ' +
   'whether it was made: ';
 const LENGTH =
   'The length of a text is not checked (Microsoft takes 100 characters and refuses the item). ';
@@ -194,12 +195,14 @@ export const KEYWORD_NOTES: Record<string, WireNote> = {
   addNegativeKeywords: {
     page: `${PAGES}/addnegativekeywordstoentities?view=bingads-13`,
     read: '2026-12-22',
-    confirmed: true,
+    confirmed: false,
     note:
       'Excludes words for the whole campaign, always as phrase match, added to those that are there. ' +
       `Refused: no word or more than 100. ${LENGTH}` +
       'An error of the campaign is the error of every word that has none of its own. A word that is ' +
-      'excluded already is reported as conflict (4335): it is then excluded, and the caller may take ' +
-      `it as done. ${PER_ITEM}adding it again does no harm.`,
+      'excluded already is reported as conflict (4335) with the outcome not_applied: it is then excluded, ' +
+      `and the caller may take it as done. ${PER_ITEM}adding it again does no harm. ` +
+      'Open, not confirmed: what the list of ids holds when the campaign itself is refused. When that ' +
+      'list of ids is empty, the answer is unreadable with the outcome unknown, and the code is lost.',
   },
 };

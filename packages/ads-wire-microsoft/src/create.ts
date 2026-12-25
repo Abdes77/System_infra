@@ -183,8 +183,9 @@ export const createAd: WireOperations['createAd'] = {
   build(ctx, input) {
     const { finalUrl, headlines, descriptions, paths } = input;
     checkKind(input.campaignKind, 'campaignKind');
-    // A host begins with a letter or a digit: `https://?m=…` has none.
-    if (!/^https?:\/\/[\p{L}\p{N}]\S*$/u.test(finalUrl)) {
+    // A host begins with a letter or a digit: `https://?m=…` has none. A URL parser drops some control
+    // characters without a word, so none is let through.
+    if (!/^https?:\/\/[\p{L}\p{N}][^\s\p{Cc}]*$/u.test(finalUrl)) {
       refuse('bad_url', 'finalUrl', 'The address must be a whole http:// or https:// address.');
     }
     checkMarked(finalUrl, input.marker, 'finalUrl');
@@ -281,7 +282,7 @@ export const CREATE_NOTES: Record<string, WireNote> = {
       'Refused: another campaignKind than search, fewer than 3 or more than 15 headlines, fewer than 2 or ' +
       'more than 4 descriptions, more than 2 paths, a brace in one of these texts or in finalUrl ' +
       '(Microsoft would put a text of its own there), a finalUrl without its marker (12 characters, ' +
-      'no white space), over 2,048 characters or no whole http:// or https:// address. The length of a text is not checked, because ' +
+      'no white space), over 2,048 characters or no whole http:// or https:// address, one with white space or a control character too. The length of a text is not checked, because ' +
       'wide characters count double: the text checker does it, and Microsoft refuses. Every status but ' +
       `active is sent as Paused. Equal ads are allowed, so a repeat makes a second one. ${DOUBT}`,
   },

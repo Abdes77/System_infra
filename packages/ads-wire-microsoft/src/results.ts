@@ -6,7 +6,7 @@ import { hashedEmail, hashedPhone, valueCutter } from './hash.ts';
 import { checkCurrency, currencyDoubt, toVendor } from './money.ts';
 import type { WireNote } from './note.ts';
 import { MAX_LIST_BYTES, readRows } from './objects.ts';
-import { campaignRequest, isDay, isObject, refusal, refuse } from './request.ts';
+import { campaignRequest, heldContext, isDay, isObject, refusal, refuse } from './request.ts';
 import type {
   SendResultsInput,
   WireContext,
@@ -223,7 +223,8 @@ export const sendResults: NonNullable<WireOperations['sendResults']> = {
       OfflineConversions: plan(ctx, input).flatMap((d) => ('entry' in d ? [d.entry] : [])),
     });
   },
-  parse(ctx, input, response) {
+  parse(given, input, response) {
+    const ctx = heldContext(given);
     // `plan` looks at the currency: with a wrong one nobody knows which entries were sent.
     const doubt = currencyDoubt(ctx, 'change');
     if (doubt !== null) {
@@ -298,7 +299,7 @@ export const RESULT_NOTES: Record<string, WireNote> = {
       'holds control or broken characters. ' +
       'The answer is always ok, with one entry for each input: the caller must look there also for an ' +
       'error of the whole request, class auth and rate included, which stands on every entry that was ' +
-      'sent. An error that names no entry stands there too, of several with the outcome unknown. Pass the same ctx (its now) to build and parse, else errors land on the wrong entry. ' +
+      'sent. An error that names no entry stands there too, of several with the outcome unknown. Pass the same ctx (its now) to build and parse, else errors land on the wrong entry; its currency too, else a result that was sent can look refused. ' +
       'Refused by the wire, entry by entry, in this order: no_consent (Microsoft has no field for ' +
       'consent), not_supported (lost), bad_time (at is YYYY-MM-DDTHH:MM:SS with up to three decimals ' +
       'and Z), too_old (over 90 days), in_future, bad_value, currency_mismatch (a value in another ' +

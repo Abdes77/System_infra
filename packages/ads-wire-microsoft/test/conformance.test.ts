@@ -434,6 +434,8 @@ const OPEN_PART: Record<string, string> = {
   sendResults: 'No page shows the answer when all went well',
   createAccount: 'one page calls the Aggregator role required',
   findAccounts: 'customers under us is not confirmed',
+  addNegativeKeywords:
+    'not confirmed: what the list of ids holds when the campaign itself is refused',
   setTargets: 'Which code says that a place is there already is not confirmed',
   readTargets: 'What comes for a campaign without a row is not confirmed',
   setIntent: 'its form is not confirmed',
@@ -501,6 +503,32 @@ describe('WIRE_NOTES', () => {
         asksService,
       );
     }
+  });
+
+  it('says where the account stands in the header alone', () => {
+    const HEADER_ONLY = [
+      ...['createAdGroup', 'createAd', 'createKeywords', 'addNegativeKeywords'],
+      ...['setStatus', 'setEndDay', 'setTargets', 'readTargets', 'setIntent'],
+    ];
+    for (const name of HEADER_ONLY) {
+      expect(WIRE_NOTES[name]?.note, name).toMatch(
+        /the account in the header only, so the caller checks that .* in this account/,
+      );
+      // It is so: with the header taken away, the request names no account.
+      const named = requestsOf(name).map(({ request }) =>
+        wire.accountOf({ ...request, headers: {} }),
+      );
+      expect(named, name).toContain(null);
+    }
+  });
+
+  it('says what a caller must keep to: places in the United States, no change to a total or to own dates', () => {
+    const noteOf = (name: string) => WIRE_NOTES[name]?.note ?? '';
+    expect(noteOf('setTargets')).toContain('only places in the United States');
+    expect(noteOf('setBudget')).toMatch(
+      /budget for its whole life is not confirmed.*not sent for one/,
+    );
+    expect(noteOf('setEndDay')).toMatch(/UseCampaignLevelDates true\) is not confirmed/);
   });
 
   it('says for budgets and accounts that tax comes on top, and where that stands', () => {

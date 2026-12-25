@@ -13,7 +13,13 @@ import type {
   WireRequest,
   WireResponse,
 } from '../src/wire.ts';
-import { BASE_CONTEXT, type Fixture, loadFixtures, refusalProblems } from './fixtures.ts';
+import {
+  BASE_CONTEXT,
+  errorShapeProblems,
+  type Fixture,
+  loadFixtures,
+  refusalProblems,
+} from './fixtures.ts';
 
 type Operation = WireOperation<never, unknown>;
 type Answer = ReturnType<Operation['parse']>;
@@ -33,6 +39,9 @@ const SENDING = ['createCampaign', 'setBudget', 'setBid', 'sendResults'];
 const READING = ['listObjects', 'getObject', 'findByMarker', 'submitReport', 'downloadReport'];
 const WITH_AMOUNTS = [...SENDING, ...READING];
 const WITHOUT = NAMES.filter((name) => !WITH_AMOUNTS.includes(name));
+/** Of these only a campaign holds an amount. */
+const BY_KIND = ['listObjects', 'getObject', 'findByMarker'];
+const OTHER_KINDS = ['ad_group', 'ad', 'keyword'];
 
 /** What does not fit: currency, digits, and the member that the refusal names. */
 const WRONG: [unknown, unknown, string][] = [
@@ -63,6 +72,12 @@ const wrongIn = (ctx: WireContext, [currency, currencyDigits]: [unknown, unknown
 const FILES = new Map(NAMES.map((name) => [name, loadFixtures(name)]));
 const filesOf = (name: string) => FILES.get(name) as Fixture[];
 const goodOf = (name: string) => filesOf(name).filter(({ kind }) => kind !== 'throws');
+const kindIn = ({ input }: Fixture) => (input as { kind: string }).kind;
+/** The files whose input holds an amount, and those of the kinds that hold none. */
+const withAmount = (name: string) =>
+  goodOf(name).filter((file) => !BY_KIND.includes(name) || kindIn(file) === 'campaign');
+const withNone = (name: string) =>
+  goodOf(name).filter((file) => BY_KIND.includes(name) && kindIn(file) !== 'campaign');
 
 const respond = (value: unknown, status = 200): WireResponse => ({
   status,
@@ -105,14 +120,14 @@ describe.each(WITH_AMOUNTS)('%s with a currency that does not fit', (name) => {
   const { build, parse, effect } = operationOf(name);
 
   it.each(WRONG)('builds nothing for %j with %j digits', (...wrong) => {
-    for (const { file, ctx, input } of goodOf(name)) {
+    for (const { file, ctx, input } of withAmount(name)) {
       const run = () => build(wrongIn(ctx, wrong), input as never);
       expect(refusalProblems({ code: 'bad_currency', field: wrong[2] }, run), file).toEqual([]);
     }
   });
 
   it.each(WRONG)('reads no amount and no success for %j with %j digits', (...wrong) => {
-    for (const { file, ctx, input } of goodOf(name)) {
+    for (const { file, ctx, input } of withAmount(name)) {
       for (const [what, response] of responsesOf(name)) {
         const answer = parse(wrongIn(ctx, wrong), input as never, response);
         for (const error of errorsOf(name, input, answer)) {
@@ -136,11 +151,8 @@ describe.each(WITH_AMOUNTS)('%s with a currency that does not fit', (name) => {
         bid: { strategy, targetMinor: null, maxClickMinor: null },
       })),
       sendResults: [{ results: [] }],
-      listObjects: ['ad_group', 'ad', 'keyword'].map((kind) => ({ kind, parentId: '9000000301' })),
-      findByMarker: ['ad_group', 'ad'].map((kind) => ({ kind, parentId: '9000000301' })),
-      getObject: ['ad_group', 'ad', 'keyword'].map((kind) => ({ kind, parentId: '9000000301' })),
     };
-    const { input } = goodOf(name)[0] as Fixture;
+    const { input } = withAmount(name)[0] as Fixture;
     const [good, bad] = [BASE_CONTEXT, { ...BASE_CONTEXT, currencyDigits: 0 }];
     for (const change of inputs[name] ?? []) {
       const changed = { ...(input as object), ...change } as never;
@@ -156,6 +168,117 @@ describe.each(WITH_AMOUNTS)('%s with a currency that does not fit', (name) => {
   it('says so in its note', () => {
     expect(WIRE_NOTES[name]?.note).toContain('bad_currency');
     expect(WIRE_NOTES[name]?.note).toContain('currencyDigits');
+  });
+});
+
+describe.each(BY_KIND)('%s of what holds no amount', (name) => {
+  const { build, parse } = operationOf(name);
+
+  it.each(OTHER_KINDS)('%s: every pair builds the same and reads the same', (kind) => {
+    const { input } = goodOf(name)[0] as Fixture;
+    const asked = { ...(input as object), kind, parentId: '9000000301' };
+    const inputs = withNone(name)
+      .filter((file) => kindIn(file) === kind)
+      .map((file) => file.input);
+    const none = respond({ AdGroups: [], Ads: [], Keywords: [], PartialErrors: [] });
+    let read = 0;
+    for (const good of [asked, ...inputs] as never[]) {
+      const request = build(BASE_CONTEXT, good);
+      for (const wrong of WRONG) {
+        const ctx = wrongIn(BASE_CONTEXT, wrong);
+        expect(build(ctx, good)).toEqual(request);
+        for (const [what, response] of [...responsesOf(name), ['none', none] as const]) {
+          const answer = parse(BASE_CONTEXT, good, response);
+          expect(parse(ctx, good, response), what).toEqual(answer);
+          if (answer.ok) read += 1;
+        }
+      }
+    }
+    expect(read).toBeGreaterThan(0);
+  });
+});
+
+describe('a campaign that is stopped with a pair that does not fit', () => {
+  const ctx = { ...BASE_CONTEXT, currencyDigits: 0 };
+  const { setStatus, setEndDay, listObjects, getObject } = wire.operations;
+  const CAMPAIGN = { kind: 'campaign', id: '9000000301', parentId: null } as const;
+  const DONE = respond({ PartialErrors: [] });
+
+  it('is paused, its ad groups are listed and get their end, and only the campaign is not read', () => {
+    const pause = { ...CAMPAIGN, status: 'paused' } as const;
+    expect(jsonOf(setStatus.build(ctx, pause)).Campaigns[0].Status).toBe('Paused');
+    expect(setStatus.parse(ctx, pause, DONE).ok).toBe(true);
+
+    const groups = { kind: 'ad_group', parentId: CAMPAIGN.id, cursor: null } as const;
+    expect(() => listObjects.build(ctx, groups)).not.toThrow();
+    const row = { Id: '9000000401', Name: 'One', EndDate: { Day: 5, Month: 1, Year: 2027 } };
+    const list = listObjects.parse(ctx, groups, respond({ AdGroups: [row], PartialErrors: [] }));
+    expect(list).toMatchObject({ value: { items: [{ id: '9000000401', endDay: '2027-01-05' }] } });
+
+    const end = { campaignId: CAMPAIGN.id, adGroupIds: ['9000000401'], endDay: '2027-01-05' };
+    expect(() => setEndDay.build(ctx, end)).not.toThrow();
+    expect(setEndDay.parse(ctx, end, DONE).ok).toBe(true);
+    expect(() => getObject.build(ctx, CAMPAIGN)).toThrow('bad_currency');
+  });
+
+  it.each(['setStatus', 'setEndDay'])('the note of %s says so', (name) => {
+    expect(WIRE_NOTES[name]?.note).toMatch(
+      /currencyDigits do not fit .* a pause and an end day can be sent .* cannot be read back until/,
+    );
+  });
+});
+
+describe('the notes on the pair', () => {
+  it.each(WITH_AMOUNTS)('%s: a pair that fits another account is not seen here', (name) => {
+    expect(WIRE_NOTES[name]?.note).toMatch(/JPY for an account in dollars.* from getAccount/);
+  });
+
+  it.each(BY_KIND)('%s: only a campaign needs it', (name) => {
+    expect(WIRE_NOTES[name]?.note).toContain('Refused too, for a campaign only');
+  });
+
+  it('tell nobody to look for what no operation reads', () => {
+    const { sendResults, setBid, setBudget } = WIRE_NOTES;
+    for (const note of [sendResults?.note, setBid?.note]) {
+      expect(note).not.toMatch(/look before it is sent again|read the object back/);
+    }
+    expect(setBudget?.note).toContain('look before it is sent again');
+    expect(sendResults?.note).toMatch(/No operation reads which results arrived.*only hashes/);
+    expect(setBid?.note).toMatch(/No operation reads a bid strategy.*send the same setBid again/);
+  });
+});
+
+describe('an answer without a context', () => {
+  const throwing = Object.defineProperty({}, 'currency', {
+    enumerable: true,
+    get() {
+      throw new Error('no currency');
+    },
+  });
+  const NONE = [undefined, null, {}, [], 7, 'USD', throwing] as unknown as WireContext[];
+  /** These alone look at the context; the others read the answer as with any other. */
+  const LOOKS = [...WITH_AMOUNTS, 'getAccount'];
+
+  it.each(NAMES)('%s never throws and answers in the form of the contract', (name) => {
+    const { parse } = operationOf(name);
+    for (const fixture of goodOf(name)) {
+      const { file, ctx, input } = fixture;
+      const isAsked = LOOKS.includes(name) && !withNone(name).includes(fixture);
+      for (const [what, response] of responsesOf(name)) {
+        const usual = parse(ctx, input as never, response);
+        for (const none of NONE) {
+          const answer = parse(none, input as never, response);
+          if (!isAsked) expect(answer, `${file}, ${what}`).toEqual(usual);
+          else if (name === 'getAccount') expect(answer.ok, `${file}, ${what}`).toBe(false);
+          else {
+            for (const error of errorsOf(name, input, answer)) {
+              expect(error, `${file}, ${what}`).toMatchObject({ code: 'bad_currency' });
+            }
+          }
+          expect(errorShapeProblems('answer', answer, undefined)).toEqual([]);
+        }
+      }
+    }
   });
 });
 

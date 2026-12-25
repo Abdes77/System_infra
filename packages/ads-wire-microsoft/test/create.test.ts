@@ -270,6 +270,11 @@ describe('an ad', () => {
     `https://?m=${MARKER}`,
     `https://#${MARKER}`,
     `https://:443/${MARKER}`,
+    `https://a\u0000b.example/${MARKER}`,
+    `https://www.example.com/${MARKER}\u0000`,
+    `https://www.example.com/\u001b/${MARKER}`,
+    `https://www.example.com/?a=\u007f&m=${MARKER}`,
+    `https://www.example.com/\u0085#${MARKER}`,
   ])('refuses the address "%s"', (finalUrl) => {
     refused('bad_url', 'finalUrl', () => adOf({ finalUrl }));
   });

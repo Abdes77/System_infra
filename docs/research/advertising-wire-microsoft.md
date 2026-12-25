@@ -1825,7 +1825,7 @@ Rule 14 and `autobuild/CHAIN_E.md` difference 5. Searched on 2026-12-22: the cat
 | Opening connections | none in this package: it builds requests and reads answers; `@erp/egress` sends them | own | TADH, `packages/server` |
 | A pure package | the pattern of `packages/stock`: `package.json`, `tsconfig.json`, one entry, `test/imports.test.ts` | own | TADBS02 |
 | Hashing | `@noble/hashes` 2.4.0, `sha2.js` and `utils.js` (`bytesToHex`, `utf8ToBytes`), as `packages/settings-registry/src/hash.ts` does | MIT | in the catalog; `src/hash.ts` |
-| Telephone numbers | `libphonenumber-js` 1.13.17, `parsePhoneNumberFromString`, as `packages/server/src/inbox/leads-resolve.ts` does | MIT | in the catalog; `src/hash.ts` |
+| Telephone numbers | `libphonenumber-js` 1.13.17, `parsePhoneNumberFromString`, as `packages/server/src/inbox/leads-resolve.ts` does; the number of a campaign by the full data (`libphonenumber-js/max`) | MIT | in the catalog; `src/hash.ts`, `src/call.ts` |
 | Unpacking (zip, GZip) | `fflate` 0.8.4, in steps, so that the limit of 64 MiB can stop it | MIT | in the catalog; `src/unpack.ts` |
 | CSV | `csv-parse` 7 (7.0.3 on npm, no dependencies), entry `csv-parse/browser/esm/sync`, which needs no `Buffer` | MIT | new in the catalog with TADBS02; `src/report-file.ts`, `src/places-file.ts` |
 | Dates | the language itself: a day is text `YYYY-MM-DD` taken apart; `Date.UTC` with values for sums of days; `Intl.DateTimeFormat` where an instant must become a day. No clock | – | built in |
@@ -1886,6 +1886,8 @@ Added by TADBS15b. Nothing here was tried against Microsoft.
 - `sendResults`: "at most 1,000" is Microsoft's limit; the body limit of the gate allows less. The wire takes 350 (measured, TADBS11).
 - `getAccount`, `listAccounts`: the pages above say nothing of a `PauseReason` other than 1, 2 and 4 beside `ClearFinancialStatus`. The wire gives `payable` true only for no reason, 0 and 1, and null for one it does not know (TADBS05).
 - `createKeywords`, `addNegativeKeywords`: an answer without the list of errors is decided by the ids, as "Values in JSON" and "Open: answer of a change" say; the strict rule is for changes only (TADBS07b).
-- `Confirmed:` above and `confirmed` in `WIRE_NOTES` differ for six operations: `listAccounts`, `listObjects`, `findByMarker`, `submitReport`, `createCampaign` and `createAdGroup` are "yes" here and `false` there, because each note names an open part of its own. `WIRE_NOTES` is the more careful one and counts (TADBS12b).
+- `Confirmed:` above and `confirmed` in `WIRE_NOTES` differ for seven operations: `addNegativeKeywords`, `listAccounts`, `listObjects`, `findByMarker`, `submitReport`, `createCampaign` and `createAdGroup` are "yes" here and `false` there, because each note names an open part of its own. `WIRE_NOTES` is the more careful one and counts (TADBS12b).
 - **Digits of a currency.** The wire no longer takes `ctx.currencyDigits` on trust: `src/vendor/currencies.json` holds the 176 codes of `@erp/money` with their digits (CLDR, not ISO 4217: HUF, IDR, COP and IQD have
   none), and an operation with an amount refuses a pair that does not fit (`bad_currency`). `packages/server/test/advertising/wire-microsoft-currencies.test.ts` compares the two tables (2026-12-24).
+- `addNegativeKeywords`: what the list of ids holds when the campaign itself is refused is on no page. Only one place for each word is read; an empty list is unreadable, so `confirmed` is `false` in
+  `WIRE_NOTES` (TADB follow-up, 2026-12-25).

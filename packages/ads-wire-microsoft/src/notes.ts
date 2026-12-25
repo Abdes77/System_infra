@@ -49,17 +49,52 @@ const NO_CUSTOMER_HEADER =
   'of the address in this service: invalid, not rate. Only 1143 and 2204 are of class billing. No code ' +
   'says that a card was declined or an account is held: payable of getAccount shows that.';
 
-/** The operations that send an amount or whose answer is read as one, whatever the input holds. */
-const SEND_AMOUNTS = ['createCampaign', 'setBudget', 'setBid', 'sendResults'];
-const READ_AMOUNTS = ['listObjects', 'getObject', 'findByMarker', 'submitReport', 'downloadReport'];
+/** The body of these names a campaign or an ad group and no account. `setStatus` says it itself. */
+const HEADER_ONLY = [
+  ...['createAdGroup', 'createAd', 'createKeywords', 'addNegativeKeywords'],
+  ...['setEndDay', 'setTargets', 'readTargets', 'setIntent'],
+];
+const CHECK_ACCOUNT =
+  'The request names the account in the header only, so the caller checks that the campaign or ad ' +
+  'group it names is in this account.';
+
 const CURRENCY =
-  'Refused too, whatever the input holds: a ctx whose currency is not one of ours (three capital ' +
+  'a ctx whose currency is not one of ours (three capital ' +
   'letters) or whose currencyDigits are not the digits of that currency (bad_currency). The digits ' +
   'follow CLDR, as our minor units do, not ISO 4217: HUF, IDR, COP and IQD have none. With such a ctx ' +
-  'the answer is bad_currency as well, whatever Microsoft said, and never an amount';
-const AFTER_CHANGE =
-  `${CURRENCY}; its outcome is unknown, because the change may have been made: put the ctx right and ` +
-  'look before it is sent again.';
+  'the answer is bad_currency as well, whatever Microsoft said, and never an amount.';
+const ALWAYS = `Refused too, whatever the input holds: ${CURRENCY}`;
+const CAMPAIGN_ONLY = `Refused too, for a campaign only, because ad groups, ads and keywords hold no amount: ${CURRENCY}`;
+const CHANGED = `${ALWAYS} Its outcome is unknown, because the change may have been made: put the ctx right and`;
+/** The operations that send an amount or whose answer is read as one, with what the pair means there. */
+const WITH_AMOUNTS: Readonly<Record<string, string>> = {
+  createCampaign: `${CHANGED} look before it is sent again.`,
+  setBudget: `${CHANGED} look before it is sent again.`,
+  setBid: `${CHANGED} send the same setBid again.`,
+  sendResults:
+    `${CHANGED} send again only the results whose msclkid is sent, because Microsoft ignores a repeat ` +
+    'with the same click id and time. No operation reads which results arrived, so one that went with ' +
+    'only hashes stays open and is not sent again.',
+  listObjects: CAMPAIGN_ONLY,
+  getObject: CAMPAIGN_ONLY,
+  findByMarker: CAMPAIGN_ONLY,
+  submitReport: ALWAYS,
+  downloadReport: ALWAYS,
+};
+const OTHER_PAIR =
+  'A pair that fits but is not that of the account (JPY for an account in dollars) cannot be seen here ' +
+  'and makes every amount wrong, so the caller takes the currency from getAccount.';
+const STOPPED =
+  'With a ctx whose currency and currencyDigits do not fit (bad_currency elsewhere) a pause and an end ' +
+  'day can be sent and ad groups, ads and keywords can be read, but a paused campaign cannot be read ' +
+  'back until the pair is right.';
+
+/** What a caller must keep to, although the wire takes more: a point or an id names no country. */
+const US_ONLY =
+  'The wire knows no country, neither of an id nor of a radius, and takes any. Until the server has a ' +
+  'table of surcharges for the country where an ad is shown, it sends only places in the United States ' +
+  'for a campaign that we pay for, and checks that before the request: an id by the places file, a ' +
+  'radius by its centre and its size.';
 
 /** Read 2026-12-24, on pages that are not those of the operations. */
 const WITH_TAX = ['createCampaign', 'setBudget', 'createAccount'];
@@ -90,6 +125,14 @@ const ADDED: Readonly<Record<string, string>> = {
   createCampaign:
     "Microsoft's refusal of a political campaign has no number: its code is the name " +
     'PoliticalCampaignsAreNotSupported, its class policy.',
+  setStatus: STOPPED,
+  setTargets: US_ONLY,
+  setBudget:
+    'What it does to a campaign that a person gave a budget for its whole life is not confirmed: it could ' +
+    'turn that bounded total into an amount per day without a total, so it is not sent for one.',
+  setEndDay:
+    'Whether it has any force on a campaign of a person that keeps its dates itself ' +
+    `(UseCampaignLevelDates true) is not confirmed: do not count that end as in force. ${STOPPED}`,
   createConversion:
     'Refused too: a kind other than won and qualified, and a currency of the account that is not three ' +
     'capital letters.',
@@ -102,8 +145,8 @@ const ADDED: Readonly<Record<string, string>> = {
 function whole(name: string, note: WireNote): WireNote {
   const parts = [note.note];
   if (ADDED[name] !== undefined) parts.push(ADDED[name]);
-  if (SEND_AMOUNTS.includes(name)) parts.push(AFTER_CHANGE);
-  if (READ_AMOUNTS.includes(name)) parts.push(`${CURRENCY}.`);
+  if (HEADER_ONLY.includes(name)) parts.push(CHECK_ACCOUNT);
+  if (WITH_AMOUNTS[name] !== undefined) parts.push(WITH_AMOUNTS[name], OTHER_PAIR);
   if (WITH_TAX.includes(name)) parts.push(TAX);
   if (!WITHOUT_SERVICE.includes(name)) {
     parts.push(CUSTOMER_SERVICE.includes(name) ? NO_CUSTOMER_HEADER : ACCOUNT_IN_HEADER, ERRORS);

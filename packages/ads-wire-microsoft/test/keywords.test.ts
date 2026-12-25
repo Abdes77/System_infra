@@ -66,7 +66,31 @@ describe('createKeywords', () => {
       KeywordIds: ['9000000701', null],
       PartialErrors: [{ Code: 1503, ErrorCode: 'CampaignServiceInvalidKeywordText' }],
     };
-    expect(keywordFates(json, 2)).toEqual(['null invalid unknown', 'null invalid not_applied']);
+    // It may mean one of the two only.
+    expect(keywordFates(json, 2)).toEqual(['null invalid unknown', 'null invalid unknown']);
+  });
+
+  it('says "not applied" only for an error at the Index of the keyword', () => {
+    const refused = batch(1, 1517, 'CampaignServiceDuplicateKeyword');
+    const json = (error: object) => ({
+      KeywordIds: [null, null, '9000000703'],
+      PartialErrors: [error],
+    });
+    for (const Index of [9, -1, null, undefined]) {
+      expect(keywordFates(json({ ...refused, Index }))).toEqual([
+        'null conflict unknown',
+        'null conflict unknown',
+        'null conflict unknown',
+      ]);
+    }
+    const both = { ...json(refused), PartialErrors: [refused, { ...refused, Index: null }] };
+    expect(keywordFates(both).slice(0, 2)).toEqual([
+      'null conflict unknown',
+      'null conflict not_applied',
+    ]);
+    // With one keyword there is no other that the error could mean.
+    const one = { KeywordIds: [null], PartialErrors: [{ ...refused, Index: 9 }] };
+    expect(keywordFates(one, 1)).toEqual(['null conflict not_applied']);
   });
 
   it('never takes 0 or a lost number for an id', () => {
@@ -114,6 +138,33 @@ describe('addNegativeKeywords', () => {
       ],
     };
     expect(wordFates(json)).toEqual(['done', '4335 conflict not_applied', 'done']);
+  });
+
+  it('never says of a word that it is there when the error does not name it', () => {
+    const exists = batch(0, 4335, 'CampaignServiceNegativeKeywordAlreadyExists');
+    const json = (error: object) => ({
+      NegativeKeywordIds: ids(null, null, '9000000803'),
+      NestedPartialErrors: [collection({ BatchErrors: [error] })],
+    });
+    for (const Index of [9, -1, null, undefined]) {
+      expect(wordFates(json({ ...exists, Index }))).toEqual(Array(3).fill('4335 conflict unknown'));
+    }
+    expect(wordFates(json(exists))).toEqual([
+      '4335 conflict not_applied',
+      'unreadable unknown unknown',
+      'done',
+    ]);
+  });
+
+  it('cannot read a refused campaign without one place for each word', () => {
+    const NestedPartialErrors = [
+      collection({ Code: 1100, ErrorCode: 'CampaignServiceInvalidCampaignId', BatchErrors: [] }),
+    ];
+    for (const NegativeKeywordIds of [[], ids(), null]) {
+      expect(wordFates({ NegativeKeywordIds, NestedPartialErrors })).toEqual([
+        'whole unknown NegativeKeywordIds',
+      ]);
+    }
   });
 
   it('takes a name alone as an error of the campaign', () => {
@@ -187,6 +238,15 @@ describe('the notes of the keywords', () => {
     expect(Object.keys(KEYWORD_NOTES)).toEqual(['createKeywords', 'addNegativeKeywords']);
     expect(KEYWORD_NOTES.createKeywords?.note).toContain('campaignId (the ad group decides');
     expect(KEYWORD_NOTES.addNegativeKeywords?.note).toContain('it is then excluded');
+    for (const { note } of Object.values(KEYWORD_NOTES)) {
+      expect(note).toMatch(/without a usable Index .* with the outcome unknown/);
+    }
+  });
+
+  it('say what is open when the campaign of negative words is refused', () => {
+    const { confirmed, note } = KEYWORD_NOTES.addNegativeKeywords ?? {};
+    expect(confirmed).toBe(false);
+    expect(note).toMatch(/campaign itself is refused.*list of ids is empty.*unreadable/);
   });
 });
 
