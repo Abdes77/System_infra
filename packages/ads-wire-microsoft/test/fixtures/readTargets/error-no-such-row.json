@@ -1,0 +1,44 @@
+{
+  "operation": "readTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaigncriterionsbyids?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Whether 4526 can come for a campaign without such a row. It stays an error; it means \"open to the world\" as well.",
+  "input": {
+    "campaignId": "9000000301",
+    "type": "LocationIntent"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "CampaignCriterions": [],
+      "PartialErrors": [
+        {
+          "Index": 0,
+          "Code": 4526,
+          "ErrorCode": "CampaignServiceCampaignCriterionCampaignCriterionDoesNotExist",
+          "Message": "The campaign criterion does not exist.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchError"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "notFound",
+      "code": "4526",
+      "message": "The campaign criterion does not exist.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}
