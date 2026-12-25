@@ -238,3 +238,284 @@ S09 and S12; T08CS08). 66 were not judged.
   the other T15V lines.
 - Of the list in the brief: totals, sort, search and print were not probed with a run for hidden
   fields; they were read only as far as the callers named above.
+
+## 5. Second part (25 December 2026): the family of F2 and the lines not judged
+
+Same rules as the first part. Two more findings were proven (F2c, F2d). The throw-away tests are
+`fam.test.ts` and `uniq.test.ts`, copies in the same scratch folder; they are removed from the
+repository. Existing tests were run one file at a time under the shared lock; section 5.4 lists each
+with its result. Plan reviews were skipped, as ordered; the tables say so. Order 449 (in repair on
+`claude/final-build-tui05`) is not reported again.
+
+### 5.1 Every carrier of a formula or a condition in a configuration
+
+`packages/config/src/contract.ts` has nine kinds of object. The table names every member of a body
+that is a formula, a condition, a sort, a group, a measure, a template or an action, then the
+carriers outside the configuration that the order named. "As whom" is whose rights the result is
+computed with.
+
+| # | Carrier (`contract.ts` line) | Written with | Computed as whom | Checked where, or open |
+|---|---|---|---|---|
+| 1 | `field.computed.formula` (145): own record, `via` paths, rollups; modes `save`, `read`, `job` | `config.edit.data` + `records.formulas` | the system | **Checked while it is computed**: `effectivePolicy` hides the field from everyone who lacks one input, on any type, to a fixpoint (`packages/records/src/formula/classify.ts:218-268`). Run: `fam.test.ts` (the editor does not get the field). **Open when the formula is removed: F2c.** |
+| 2 | `field.defaultValue.formula` (147) | the same | the system, at a create | **Open: F2a** (first part). |
+| 3 | `field.showWhen.formula` (149) | the same | the reader's browser only; the server never evaluates it (no use in `packages/records/src/store`) | Checked: `packages/config/src/resolve.ts:159-171` drops it for a reader who lacks an input; `procedures/formulas.ts:209-234` sends its plan only when every input is visible. Nothing to open on the server. |
+| 4 | `record_type.rules[].check` (97-108) | the same | the system, at every save | **Open: F2b** (first part). It also reads through a reference, so the same holds for a type the editor may not read at all. |
+| 5 | `field.autoNumber.pattern`, `dateFieldId`, `perFieldId` (134-143) | the same | the system | Checked while it is set: `classify.ts:98-110, 245-252`. Same lapse as F2c when the member is taken away (the numbers already given keep the year, month or day of the hidden date); not run. |
+| 6 | `field.unique` (130), with a default | `config.edit.data` | the system | **Open: F2d.** |
+| 7 | `record_type.labelFieldId` (95) | `config.edit.data` | the reader | Checked: `packages/records/src/store/labels.ts:24-33`, the label is `''` when the label field is hidden from the reader. Titles of notifications and approvals take the label from the reader's own store (`procedures/approvals.ts:9-15`). |
+| 8 | `field.tags` (156), which decide what a role's tag rule hides | `config.edit.data` | n/a | Checked: `packages/config/src/delegation-check.ts:139-144, 202-205` (the publisher's roles are expanded with the union of the tags before and after, so taking a tag away opens nothing to them). |
+| 9 | `role.rules` `when`, `via`, `actions` (241-261) | `config.edit.roles` | the holder of the role | **Open: F1** (first part). |
+| 10 | `workflow` body: trigger filter, step conditions, formulas, texts, `runAs` | `config.edit.workflows` | the service role or the triggering person | Checked at publish and rollback: `workflows/publish-check.ts:640-800`. The hole of `workflows.check` is order 449. |
+| 11 | `view`: `filter`, `sort`, `columns`, `groupBy`, `thenBy`, `measures` (315-332) | `config.edit.pages` | the reader: there is no server run of a view, the browser sends `records.list` or `records.totals` | Proven closed: `fam.test.ts` case (d), a sort, a group and a sum on the hidden field each answer 422 `unknown_field`; the filter in `f1.test.ts`. |
+| 12 | `page`: block `settings` (lists, charts, report and dashboard blocks, print layouts), `visibleWhen` (224), `on` actions (198-207) | `config.edit.pages` | the reader's browser and the reader's own store | Checked: a report file and a print are made as the person who asks (`procedures/reports.ts:1-20`, `print/access.ts:39-57`); `resolveConfig` takes out the parts that name a field hidden from the reader. One thing left as suspicion S4. |
+| 13 | `data_source`: `input` with `{{param:…}}` (370-389) | `config.edit.workflows`, the grant `connections.*` needs too | the connection | No record field is read. Same grant on both sides (`config-edit-rules.ts:45-46`, `api-contract/src/contract/connections.ts:14`). |
+| 14 | `nav_item`, `theme` | | | No carrier. |
+| 15 | Import mapping, by hand and scheduled | a member with the import right | the owner, with the rights they have at each firing | Checked: `import-schedules/definition.ts:86-110` (a hidden field is `unknown_field`, a read-only one `field_readonly`), `import-schedules/fire.ts:155-156`. |
+| 16 | The role of an API key or a webhook | `manageMembers` / the webhook grant | the role | Checked: `serviceRoleIssues` (`api-keys/store.ts:188-191`, `procedures/webhooks.ts:158-166`). |
+| 17 | Template workflows at an upgrade | staff | the role before | See T08ES18b in 5.3. |
+| 18 | Search | n/a | the reader | Checked: `procedures/search.ts:1-7` (a hit counts only when its words are found again in the fields the reader sees). |
+
+Tenant configuration reaches the published state through `builder.publish` and `builder.rollback`
+only (`procedures/builder.ts:384-417`), plus provisioning and staff upgrades; so one check in
+`publishCheck` closes 2, 4, 5, 6 and the removal in 1.
+
+### 5.2 Proven findings of the second part
+
+#### F2c (high). Taking the formula off a computed field shows its stored values to the editor who could not see the input
+
+- **Where.** `packages/records/src/formula/classify.ts:218-268`: `effectivePolicy` hides a computed
+  field only while it has a formula. `packages/server/src/jobs/formula-reconcile.ts:1-7`: "a field
+  that lost its formula loses its row, and its stored values stay". `computed` is not a permanent
+  member (`packages/config/src/format/stack.ts:258-278`), and taking a formula away needs no feature
+  (`packages/server/src/config-edit-rules.ts:150-157`). `publishCheck`
+  (`procedures/builder.ts:186-230`) does not compare what the publisher sees before and after.
+- **Scenario.** A data editor from whom `amount` is hidden adds the money field `x_calc` with
+  `computed: { formula: 'amount' }` and publishes; the field is hidden from them, as it should be.
+  The values are stored at every save (and by the recalculation job for the records that exist).
+  The editor then updates the field to the same body without `computed` and publishes again. The
+  field is now a plain field that reads nothing hidden, and the editor reads the amount of every
+  record in it.
+- **Proof.** `fam.test.ts`, case (c), passes. Output: both `draftApply` and `publish` answer 200;
+  while computed, the editor's `records.get` has neither `amount` nor `x_calc`; after the second
+  publish it has `x_calc = { amount: 4242, currency: 'EUR' }` and still no `amount`. Shown for a
+  record saved after the first publish; the recalculation job for older records was not run.
+- **Smallest repair.** In `publishCheck`, for a publisher who is not staff: build
+  `effectivePolicy(holder.policy, schema)` for the schema before and after (as
+  `workflowPublishIssues` already does) and refuse the publish when a field that exists on both sides
+  is hidden before and not after. That also covers the number pattern of row 5. A formula that is
+  changed, not removed, is safe already: the read path computes a field again while its state is
+  `filling` (`packages/records/src/store/computed.ts:309-340`).
+
+#### F2d (medium). An editor makes a field hidden from them unique and defaulted, and a create tells them whether a value exists
+
+- **Where.** `packages/server/src/config-edit-rules.ts` and `procedures/builder.ts:350-373`: an
+  operation on a field is judged by the grant of its kind only, never by whether the editor sees
+  the field. The store applies a default to a field the creator may not write (design part-07, the
+  matrix of 5) and answers `not_unique` with the field id (`packages/records/src/store/unique.ts:174, 204`).
+- **Scenario.** A data editor from whom the text field `x_secret` is hidden updates it to
+  `unique: true, defaultValue: { formula: 'name' }` and publishes. After the build of the keys they
+  create a deal whose name is a guess: 422 `not_unique` at the hidden field means some record holds
+  that value; 200 means none does. The formula names no hidden field, so the repair of F2a as worded
+  in the first part does not cover it.
+- **What is already accepted.** `docs/THREAT_MODEL.md` 583 accepts that a unique field a person may
+  write tells them that a value exists. Here the person may neither see nor write the field and
+  turned the mark on themself.
+- **Proof.** `uniq.test.ts` passes. Output: the editor's `records.get` of the admin's record has no
+  `x_secret`; `draftApply` 200; `publish` 200; the two jobs `records.unique.build` and
+  `records.number.fill` run by hand as the platform runs them; the editor's create named `ALPHA-1`
+  answers 422 `{ path: <the hidden field>, code: 'not_unique' }`, the create named `BETA-2` 200.
+- **Smallest repair.** In `publishCheck`, refuse a change to `unique`, `defaultValue`, `computed`,
+  `autoNumber` or `showWhen` of a field that is hidden from the publisher before the publish. With
+  the repair of F2a (no formula of a changed object names a field hidden from the publisher) and of
+  F2c (nothing hidden becomes visible) that is one rule set for the whole family.
+
+### 5.3 The 66 lines that were not judged
+
+**stands (run)** means: the code named was read and the existing test named ran green now.
+**stands (test)** means: only the existing test ran green; the code behind it was not read by this
+reviewer, or only skimmed. The second look on Fable that the T12E lines name had already read the
+T12E source; what was open there was the test files.
+
+
+**T12E**
+
+| Step | Verdict | Read | Existing tests run now |
+|---|---|---|---|
+| T12ES03 | stands (test) |  | `db:signin-company.test.ts` 48 pass; `db:tenant-tables.test.ts` 8 pass; `server:isolation/client-functions.test.ts` 22 pass |
+| T12ES04 | stands (test) |  | `server:secrets/tenant-secret.test.ts` 9 pass |
+| T12ES05 | stands (test) |  | `server:sso/domains.test.ts` 24 pass; `server:email/union.test.ts` 18 pass; `api-contract:contract.test.ts` 19 pass |
+| T12ES06a | stands (test) |  | `server:sso/connections.test.ts` 56 pass; `server:billing-stage/matrix.test.ts` 19 pass |
+| T12ES06b | stands (test) |  | `server:auth/signin-methods.test.ts` 21 pass; `server:auth/signin-policy-sso.test.ts` 13 pass |
+| T12ES07a | stands (run) | `sso/identity.ts` 1-16 (a new subject with a known address is linked only after the mailed code, so a holder of `manageMembers` cannot sign in as an admin through a connection of their own) | `server:sso/identity.test.ts` 23 pass; `server:sso/session.test.ts` 20 pass; `server:auth/emails.test.ts` 9 pass; `server:email/union.test.ts` 18 pass |
+| T12ES07b | stands (test) |  | `server:auth/signin-options.test.ts` 8 pass; `server:request-path/route-limiter.test.ts` 19 pass; `server:sso/oidc-flow.test.ts` 34 pass |
+| T12ES08 | stands (test) |  | `server:sso/saml-flow.test.ts` 31 pass |
+| T12ES09 | stands (test) |  | `server:auth/signin-policy.test.ts` 47 pass; `server:procedures/signin.test.ts` 23 pass; `server:sso/policy.test.ts` 24 pass |
+| T12ES10 | stands (test) |  | `server:sso/sso-takeover.test.ts` 20 pass; `server:sso/oidc-flow.test.ts` 34 pass; `server:sso/saml-flow.test.ts` 31 pass |
+| T12ES11 | stands (run) | metas of `api-contract/src/contract/signin-sso.ts` 16-32 (`manageMembers`, the feature, a fresh sign-in) | `server:scim/tokens.test.ts` 12 pass; `api-contract:contract.test.ts` 19 pass; `server:billing-stage/matrix.test.ts` 19 pass |
+| T12ES12a | stands (run, in part) | `scim/discovery.ts` 1-149 (what the server says of itself: fixed text, nothing of a tenant) | `server:scim/protocol.test.ts` 27 pass; `server:scim/protocol.slow.test.ts` not run; `server:request-path/route-limiter.test.ts` 19 pass |
+| T12ES12b | stands (test) |  | `server:scim/deprovision.test.ts` 24 pass |
+| T12ES13 | stands (run) | `scim/discovery.ts` 61-149 | `server:scim/directory-managed.test.ts` 10 pass; `server:scim/groups.test.ts` 12 pass; `server:scim/mapping.test.ts` 21 pass; `server:billing-stage/matrix.test.ts` 19 pass |
+| T12ES14 | stands (test) |  | `server:isolation/sso.test.ts` 14 pass |
+| T12ES16 | stands (run) | `scim/discovery.ts` 61-149 | `server:scim/harden.test.ts` 16 pass; `server:scim/protocol.test.ts` 27 pass; `server:sso/harden.test.ts` 22 pass |
+| T12ES17 | stands (test, in part) |  | `server:sso/integration.test.ts` 12 pass; `server:adapters/fake-inbox.test.ts` not run |
+| merge of main, 22 December | not judged | Note: the merge commit `5dfd6c665` is not in this checkout |  |
+| plan review | skipped (a plan) |  |  |
+
+**T19A**
+
+| Step | Verdict | Read | Existing tests run now |
+|---|---|---|---|
+| T19AS02 | stands (run) | `script-sdk/runtime/core.mjs` 1-60, 250-315 (the natives are taken before any script code; the address checked is the address of the request sent; redirects refused; calls counted) | `script-sdk:runtime.test.ts` 34 pass; `script-sdk:entries.test.ts` 13 pass |
+| T19AS06 | stands (run) | `script-sandbox/src/local.ts` 40-46, 150-230 (permission flag, read of the one folder, empty environment, kill on time and on output) | `script-sandbox:local.test.ts` 16 pass |
+| T19AS08 | stands (run) | `tools/script-sandbox/cloudflare/outbound.mjs` (whole), `dispatch.mjs` 1-100 (300 s both ways, `crypto.subtle.verify`) | `tools:dispatch.test.ts` 39 pass; `tools:outbound.test.ts` 33 pass; `tools:signature.test.ts` 13 pass |
+| T19AS10 | stands (run) | `db/migrations/platform/1901_script_api.sql` (definer functions, pinned search path, revoked from public, the tenant id is a parameter as in every `platform_api` function) | `db:platform-api-scripts.test.ts` 9 pass |
+| T19AS07 | stands (test) |  | `script-sandbox:cloudflare.test.ts` 74 pass |
+| T19AS09 | stands (run) | `db/migrations/tenant/1910_script_invocations.sql` (key starts with `tenant_id`, `tenant_fn.protect`) | `db:script-tables.test.ts` 42 pass |
+| T19AS11 | stands (run) | `script-sdk/runtime/worker.mjs` was not read; `core.mjs` as above | `script-sdk:runtime.test.ts` 34 pass |
+
+**T08E**
+
+| Step | Verdict | Read | Existing tests run now |
+|---|---|---|---|
+| T08ES01 | stands | `db/migrations/tenant/0820` to `0824`: 9 tables, each with `tenant_id` first in its key and `tenant_fn.protect` |  |
+| T08ES03 the step job | stands (test) |  | `server:workflows/harden.test.ts` 9 pass |
+| T08ES04 record steps | stands (skimmed) | `workflows/steps/createRecord.ts:96`, `updateRecord.ts:75`: both write through the principal's own store; the rest of the two steps was not read |  |
+| T08ES05 record triggers | stands (run) | `workflows/triggers.ts:260` reads history through the principal's store | `server:workflows/trigger-reads.test.ts` 13 pass |
+| T08ES06 wait, notify, email | stands (skimmed) | `workflows/steps/notify.ts` 1-40, `email.ts` 1-36: a notification is drawn later for each recipient with their own rights; a mail is rendered as the principal, whom the publish check judged; the rest was not read |  |
+| T08ES08 connector steps | not judged |  |  |
+| T08ES09 schedules | not judged |  |  |
+| T08ES10 incoming calls | stands (run) | `workflows/hook-signature.ts` 14-80 (`timingSafeEqual`, 300 s) | `server:workflows/hooks.test.ts` 14 pass |
+| T08ES20 hook procedures | not judged |  |  |
+| T08ES21 integrate | stands (test) |  | `server:workflows/permissions.test.ts` 30 pass; `server:procedures/workflows.test.ts` 14 pass |
+| T08ES13 retention | not judged |  |  |
+| T08ES14 leak, latency, whole flow | stands (test) |  | `server:workflows/leak.test.ts` 1 pass |
+| T08ES15 harden | stands (test) |  | `server:workflows/harden.test.ts` 9 pass |
+| T08ES18b template upgrades | stands (test) |  | `server-admin:upgrades/upgrade-check.test.ts` 16 pass |
+| plan review | skipped (a plan) |  |  |
+| (judged in part 1) S02, S07, S19, S11, S18 | stands (run) | as in section 1 | `server:workflows/principal.test.ts` 5 pass; `server:workflows/approvals.test.ts` 11 pass; `server:procedures/approvals.test.ts` 11 pass; `server:workflows/button-start.test.ts` 14 pass; `server:workflows/trigger-reads.test.ts` 13 pass; `server:workflows/publish-check.test.ts` 43 pass |
+
+**T12F**
+
+| Step | Verdict | Read | Existing tests run now |
+|---|---|---|---|
+| T12FS02 address and ranges | stands (run) | `network.ts` (whole), `middleware/client-ip.ts` (whole): an access decision takes only the entry the configured proxies wrote, never `x-real-ip`, never a cut value; an IPv4-mapped address is its IPv4 address | `server:network/ranges.test.ts` 102 pass |
+| T12FS03 the check on requests | stands (run) | `middleware/network.ts` (whole) | `server:network/check.test.ts` 26 pass |
+| T12FS04 sessions, hand-off | stands (test) |  | `server:network/sessions.test.ts` 12 pass |
+| (judged in part 1) T12FS05 | stands (run) | as in section 1 | `server:network/procedures.test.ts` 8 pass |
+| T12FS06 hardening | not judged |  |  |
+| plan review | skipped (a plan) |  |  |
+
+**T12C**
+
+| Step | Verdict | Read | Existing tests run now |
+|---|---|---|---|
+| T12CS14a | stands | `permissions/package.json` exports, `permissions/src/contract.ts` (143 lines, types only: nothing of the server is reachable through it) |  |
+| merge of main, `condition.ts` | stands (run) | `records/src/store/condition.ts` 82-241: a malformed `via` never allows; a rule with `via` and no `when` admits through its branches only; a branch needs its target readable under the same policy; every id is a parameter | `permissions:policy-via.test.ts` 23 pass |
+| CI repair 575dc639, `in` lists | stands | `records/src/sql/compile.ts` 86-126: `= any(array)` over the same parameters in the same order, null entries dropped first, `is true` kept |  |
+
+**T12D**
+
+| Step | Verdict | Read | Existing tests run now |
+|---|---|---|---|
+| T12DS03a role shape, `access.rules` gate | stands (in part) | `server/src/config-edit-rules.ts` (whole, the feature rule); the shape schema of a role was not read |  |
+| T12DS03c resolved export answer | stands | `config/src/resolve.ts` 86-154: a rule is sent as opaque when its condition reads a hidden field, has `via` or names a role variable |  |
+| T12DS07a delegation matrix | stands (test) |  | `permissions:matrix/delegation.test.ts` 3721 pass |
+| T12DS07b tags and actions matrices | stands (test) |  | `permissions:matrix/tags.test.ts` 898 pass; `permissions:matrix/actions.test.ts` 1956 pass |
+| T12DS10 repairs while integrating | not judged | Note: no code is named |  |
+| role, unit and group clearing | not judged |  | `server:procedures/org-removed-member.test.ts` not run |
+| plan review | skipped (a plan) |  |  |
+| (judged in part 1) S08, S05, S06 | stands | `access-explain.ts` now read for about half of its 763 lines | `server:procedures/access-explain.test.ts` not run; `server:procedures/members-delegation.test.ts` not run; `server:procedures/publish-delegation.test.ts` not run |
+
+**T07D**
+
+| Step | Verdict | Read | Existing tests run now |
+|---|---|---|---|
+| T07DS08 reconcile, recalc | **finding F2c** | `server/src/jobs/formula-reconcile.ts` 1-60 (a field that lost its formula keeps its stored values) |  |
+| T07DS10a job values | not judged |  |  |
+| T07DS10b recompute | not judged |  |  |
+| T07DS15 final pass, `config.resolved` | stands (in part) | `config/src/resolve.ts` 86-171 only Note: the matrix was searched, not run; it has no case for a default over a hidden field or for `unique` (F2a, F2d) | `permissions:matrix/part-07d.test.ts` not run; `server:procedures/number-pattern-access.test.ts` not run |
+
+**TSET**
+
+| Step | Verdict | Read | Existing tests run now |
+|---|---|---|---|
+| TSETS03 tables and functions | stands | `db/migrations/tenant/3790_module_settings.sql`, `platform/3791_module_setting_presets.sql` | `db:module-settings-tables.test.ts` not run |
+| TSETS08 hardening | not judged |  | `server:procedures/settings-module.test.ts` not run |
+| TSETS09 whole track | not judged |  | `server-admin:settings-presets/setting-presets.test.ts` not run |
+| plan review | skipped (a plan) |  |  |
+
+**T08C**
+
+| Step | Verdict | Read | Existing tests run now |
+|---|---|---|---|
+| T08CS09 hardening | stands (test) |  | `server:workflows/publish-check.test.ts` 43 pass |
+
+**T08D**
+
+| Step | Verdict | Read | Existing tests run now |
+|---|---|---|---|
+| plan review | skipped (a plan) |  |  |
+
+### 5.4 The existing tests that were run
+
+62 existing test files were run in this part, one at a time under the lock: 62 green,
+0 failing, 7895 test cases in all. Each is named in the tables above with its count.
+
+Not run, though queued: 11 files. The shared lock was held twice by a full verify of a
+repair branch (40 minutes the first time, still held when this was written) and by other reviewers;
+two of the queues were stopped by the two-hour limit of a background run and started again from
+where they stopped; the last waiters were stopped by the reviewer, so that the findings above reach
+the repair in progress. They are:
+- `packages/server/test/scim/protocol.slow.test.ts`
+- `packages/server/test/adapters/fake-inbox.test.ts`
+- `packages/server/test/procedures/access-explain.test.ts`
+- `packages/server/test/procedures/members-delegation.test.ts`
+- `packages/server/test/procedures/publish-delegation.test.ts`
+- `packages/server/test/procedures/org-removed-member.test.ts`
+- `packages/permissions/test/matrix/part-07d.test.ts`
+- `packages/server/test/procedures/number-pattern-access.test.ts`
+- `packages/server/test/procedures/settings-module.test.ts`
+- `packages/db/test/module-settings-tables.test.ts`
+- `packages/server-admin/test/settings-presets/setting-presets.test.ts`
+
+The matrix `part-07d.test.ts` was searched, not run: its one default case is "a default applies to
+a field the creator may not write" (line 602, a default over a visible field), and it has no case
+with `unique`. So it does not cover F2a or F2d; other test files were not searched for such a case.
+
+### 5.5 Suspicions, not proven (changes to section 3)
+
+- **S2 is now the proven finding F2d.** The first probe answered 200 because the keys of a unique
+  field are built by a job that the probe did not run.
+- **S4 (new).** A page editor from whom a field is hidden can put a button on a page whose action is
+  `updateRecord` with `values: { <a field they see>: { field: <the hidden field> } }`
+  (`contract.ts` 198-207). The action runs in the browser of whoever clicks, with their rights; a
+  person who sees the field and clicks copies it into the visible one. Nothing on the server judges
+  the action against the publisher. It needs a person to click, and it happens in the browser, so no
+  server run shows it. Not proven.
+- **S5 (new).** The number pattern of row 5 has the same lapse as F2c: numbers given while the
+  pattern was dated by a hidden date keep that date's year, month or day after the editor takes
+  `dateFieldId` away. Read, not run; the repair of F2c covers it.
+- S1 and S3 stand as written.
+
+### 5.6 Still not looked at
+
+- The lines marked "not judged" in 5.3 and every test file listed as not run in 5.4.
+- T12E: the source was not read again (the earlier second look on Fable read it); only
+  `sso/identity.ts` 1-16, `scim/discovery.ts` and the metas were read here. The merge commit
+  `5dfd6c665` is not in this checkout.
+- The test files themselves were run, not read: an assertion that was weakened to pass would not
+  have been seen.
+- T19A `worker.mjs` and `node.mjs`, most of `compile.ts` and `cloudflare.ts`.
+- T08E: the wait step, connector steps, schedules, the hook procedures, retention.
+- Every browser suite; the screens of the builder (what the formula editor offers was judged only
+  through `formulas.check`).
+
+### 5.7 Counts after both parts
+
+- Owed lines in these tracks: 106.
+- Part 1: 34 stand, 4 carry a finding, 2 known or done before, 66 not judged.
+- Part 2, of those 66: 47 stand (15 read and test green, 21 by the test alone,
+  2 with only part of their tests run so far, 9 by reading), 1 carries a finding
+  (T07DS08, F2c), 6 are plan reviews and were skipped as ordered, 12 are still not judged.
+- Proven findings in all: 5 (F1 medium, F2a high, F2b medium, F2c high, F2d medium). Suspicions not
+  proven: 4 (S1, S3, S4, S5).
