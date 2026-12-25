@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 85,
+      "navP95Ms": 56,
       "shellKb": 320.77
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 85 ms (visited 85 ms over 60, hovered 35.7 ms over 20, 7 pages); shell 320.77 kB gzip (production build)"
+    "detail": "navigation p95 56 ms (visited 56 ms over 60, hovered 37.2 ms over 20, 7 pages); shell 320.77 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -206,6 +206,12 @@
     "target": "100% of >= 12 builder cases",
     "pass": true,
     "detail": "12 of 12 builder cases pass; at least 12 required"
+  },
+  "KAD9": {
+    "value": 95,
+    "target": "lengths 100 %; first try >= 95 %; texts with an error 0",
+    "pass": true,
+    "detail": "KAD9a 100 % (167 of 167 texts inside the limits); KAD9b 95 % (57 of 60 briefs right at the first try, recorded answers); KAD9c 0 of 167 texts with an error given out (31 of the texts in injection and canary cases); 121 of 121 cases passed; recorded answers; the prompt was tuned against these 60 briefs, so this may flatter it; the live run TADW-1 is the independent figure"
   },
   "KLF13": {
     "value": 412,
@@ -465,5 +471,11 @@
     "target": "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200, the same words stored twice 0; (c) and a program that solves: at most 20 stored from each address; people behind a robot's address reported; (d) the same ticket twice at every endpoint: 0 done or noted twice, 0 that never get through; (e) 200 valid sendings a second for ten minutes from 100,000 addresses to 100 sites: 95th percentile of a code asked for and of a code entered at most 1.05 times that without load, 0 rows in auth.verification, under 1,000 expired rows left after two minutes",
     "pass": true,
     "detail": "200 people (20 without script): refused 0 (target 0), suspect 1 (at most 2; without script 1), same words twice 0 (0); the number of suspect people holds for this rule only, 400 an hour on the site without a check; with the 30 of TWS8's form (Q45.811) 20 of the 20 without script were suspect beside the robots and 15 without any (docs/DECISIONS.md, TWS18S13); (a) 0 of 10000 stored (0); answers: bad_request 1818, confirm 3188, refused 4994; (b) from 50 addresses 95 of 10000 stored and not suspect (at most 100), 775 stored as suspect; answers: confirm 5065, proof_needed 8477, repeated 115, stored 870, too_many 5423; (c) real Chromium from 25 addresses: 500 of 1000 stored (at most 500), held: too_many 500; 475 sums, middle 158 ms, 95th percentile 238 ms; a program that solves from 10 addresses: 200 of 500 stored (at most 200), held: too_many 300; 190 sums, middle 183 ms, 95th percentile 322 ms; office of 10 behind a robot's address: refused 1, suspect 0; met by no robot here, held by the unit tests of the door: the 2 seconds, the limits of a site and over all sites; (d) at sample-door and sample-caller 500 each of the same ticket twice, twice at once, a double press by the page's script, a ticket of another endpoint, a crash behind the door: done or noted twice 0 (0), never got through 0 (0) of 5000, let through without a mark 0 (0), answered with a repeat ticket 2000; (e) 122000 sendings in 600.0 s, 203.3 a second (at least 200), from 100000 addresses to 100 sites, let through 122000, marks 122000, no answer of the table in time 0, latest 109.1 ms, the door's 95th percentile 2.3 ms; 95th percentile of the sign-in under load over without (at most 1.05): code asked for 0.9733886884818703 (14.4 ms over 14.8 ms), code entered 1.0498182825192197 (13.8 ms over 13.1 ms); the second stretch without load over the first 1.021; sign-ins in each state at least 3240; rows of the door in auth.verification 0 (0); 347844 rows expired by moving the clock 25 hours, left after the first run of door-clean 0, after two minutes 0 (under 1000); cores: API 0, the people who sign in 1, load and door 2-3, database free; busy by core before, under and after the load: 8/4/1/1 %, 11/8/14/14 %, 8/3/1/1 %; 1525 s, load of the machine before the start 1.28"
+  },
+  "KAD1": {
+    "value": 0,
+    "target": "0 violations of Q41.129 in 100,000 histories with the shares of Q41.130; guardChanges <= 5 ms at the median; at most 30 minutes",
+    "pass": true,
+    "detail": "100000 histories, seed 19: 0 violations (0 without the watchdog); 941729 months and 55716071 moments checked, 233839 guard calls asked again in another order; a raise allowed in 87345 (87.3 %), refused in 94311 (94.3 %), held back in two months in 18231 (18.2 %); an account month of 95 % of its limit in 8979 (9.0 %); rarest crash point after_recording 21459 (21.5 %), platform linkedin 28879 (28.9 %), reason not_lowering 1831 (1.8 %); 6018 months above the limit in force at their end (no_raise 955, limit_lowered 4986, account_joined 77, not_explained 0); with the watchdog 50306 (50.3 %), paused in 24144 (24.1 %), resumed in 36524 (36.5 %); without the watchdog 49694 (49.7 %); guardChanges 0.58 ms at the median, 0.62 ms at a month end; 746 s on 4 processors"
   }
 }
