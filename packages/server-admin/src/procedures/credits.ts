@@ -130,20 +130,26 @@ export const creditsSetSchedule = impl.credits.setSchedule.handler(async ({ inpu
   return answer(errors, async () => ({ bands: await writeSchedule(input.bands) }));
 });
 
-export const creditsSetUptime = impl.credits.setUptime.handler(async ({ input, errors }) => {
-  const issues = monthIssues(input.month);
-  if (issues.length === 0 && !isMonthOver(input.month, new Date())) {
-    issues.push({ path: 'month', code: 'month_not_over' });
-  }
-  const pct = input.availabilityPct;
-  if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
-    issues.push({ path: 'availabilityPct', code: 'out_of_range' });
-  }
-  const note = input.note?.trim() || null;
-  if (note !== null && note.length > MAX_NOTE) issues.push({ path: 'note', code: 'too_long' });
-  check(errors, issues);
-  return answer(errors, () => setManualUptime(input.month, pct, note));
-});
+export const creditsSetUptime = impl.credits.setUptime.handler(
+  async ({ input, errors, context }) => {
+    const issues = monthIssues(input.month);
+    if (issues.length === 0 && !isMonthOver(input.month, new Date())) {
+      issues.push({ path: 'month', code: 'month_not_over' });
+    }
+    const pct = input.availabilityPct;
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+      issues.push({ path: 'availabilityPct', code: 'out_of_range' });
+    }
+    const note = input.note?.trim() || null;
+    if (note !== null && note.length > MAX_NOTE) issues.push({ path: 'note', code: 'too_long' });
+    check(errors, issues);
+    // Typed by one staff member, sent under the session of another (two people, one browser).
+    if (input.staffId !== undefined && input.staffId !== context.staff.staffId) {
+      throw errors.CONFLICT({ data: { reason: 'other_staff' } });
+    }
+    return answer(errors, () => setManualUptime(input.month, pct, note));
+  },
+);
 
 export const creditsCompute = impl.credits.compute.handler(async ({ input, errors, context }) => {
   check(errors, [...monthIssues(input.month), ...idIssues(input.after, 'after')]);

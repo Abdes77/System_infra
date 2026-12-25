@@ -819,8 +819,9 @@ const emailOps = {
   pause: adminProcedure('tenants.write')
     .input(z.object({ tenantId: z.string(), reason: z.string() }))
     .output(z.object({ ok: z.literal(true) })),
+  /** `staffId`: who typed the reason; another one's session answers `CONFLICT` `other_staff`. */
   resume: adminProcedure('tenants.write')
-    .input(z.object({ tenantId: z.string(), reason: z.string() }))
+    .input(z.object({ tenantId: z.string(), reason: z.string(), staffId: z.string().optional() }))
     .output(z.object({ ok: z.literal(true) })),
 };
 
@@ -1055,13 +1056,17 @@ const credits = {
   setSchedule: adminProcedure('credits.manage')
     .input(z.object({ bands: z.array(creditBandSchema) }))
     .output(z.object({ bands: z.array(creditBandSchema) })),
-  /** Types the availability of a month that is over (0 to 100; note at most 500 characters). */
+  /**
+   * Types the availability of a month that is over (0 to 100; note at most 500 characters).
+   * `staffId`: who typed it; another one's session answers `CONFLICT` `other_staff`.
+   */
   setUptime: adminProcedure('credits.manage')
     .input(
       z.object({
         month: z.string(),
         availabilityPct: z.number(),
         note: z.string().nullable().optional(),
+        staffId: z.string().optional(),
       }),
     )
     .output(creditMonthSchema),
