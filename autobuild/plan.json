@@ -2620,6 +2620,124 @@
       "skip_verify": true
     },
     {
+      "id": "TIMPS1S11b",
+      "title": "What a restore does to the versions an import remembers",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Merge of main 3709b473e: the restore renumbers every column named version. Ruling of the chain session, 25 December 2026: rename ours, as a step of its own with an independent review.",
+      "depends_on": [
+        "TIMPS1S11"
+      ],
+      "covers": [
+        "Q40.111"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server-admin/test/restore",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake packages/db/test packages/server/test/isolation/intake.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs cases 1 3 8 9 10 11 15 16",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "git diff --quiet origin/main -- packages/server-admin/src/restore/versions.ts packages/server-admin/test/restore/swap-support.ts packages/server-admin/test/restore/other-tenants.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S11b \"Red before:\" \"For the chain session:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json",
+        "packages/server-admin/src/restore/versions.ts",
+        "packages/server-admin/src/restore/swap.ts",
+        "packages/server-admin/src/restore/replay.ts",
+        "packages/server-admin/test/restore/swap-support.ts",
+        "packages/server-admin/test/restore/swap.test.ts",
+        "packages/server-admin/test/restore/other-tenants.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TIMPS1S12",
       "title": "Acceptance and documents",
       "milestone": "M7",
@@ -2628,7 +2746,8 @@
       "effort": "medium",
       "why": "NEEDS THE PACKAGES. Reads the evidence of the builder's whole pnpm verify (CHAIN_C differences 5 and 8); measuring and writing down, so sonnet is enough.",
       "depends_on": [
-        "TIMPS1S11"
+        "TIMPS1S11",
+        "TIMPS1S11b"
       ],
       "covers": [
         "Q40.100",
