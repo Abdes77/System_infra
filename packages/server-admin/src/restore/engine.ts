@@ -1068,6 +1068,28 @@ async function finishCancel(run: RestoreRun, source: RestoreSource): Promise<voi
 
 /**
  * Cancels a run before its swap: it ends `cancelled` at once (a worker holding its lease stops at
+// ---- stages left behind ----
+
+/**
+ * Clears the staged copies of record data of runs that have ended (docs/DECISIONS.md F12-12): a
+ * worker that wrote a page just as its run was cancelled, or a clear that failed, leaves them until
+ * the tenant's next real restore. `sweep` calls it; answers how many pages it removed.
+ */
+export async function clearEndedStages(since: Date): Promise<number> {
+  const rows = await platform().query(
+    `select r.id::text as id, r.tenant_id::text as tenant_id
+       from platform.tenant_restore_runs r join platform.tenants t on t.id = r.tenant_id
+      where not r.dry_run and r.state in ('done', 'failed', 'cancelled')
+        and r.finished_at > $1::timestamptz
+        and r.finished_at < now() - make_interval(secs => 2 * ${LEASE_SECONDS})
+      order by r.finished_at`,
+    [since.toISOString()],
+  );
+  let cleared = 0;
+  for (const row of rows) cleared += await restoreStageClear(String(row.tenant_id), String(row.id));
+  return cleared;
+}
+
  * its next save), then its snapshot is closed, its stage cleared and its audit rows written.
  * From `swapping` on, and for an ended run, `not_cancellable`. Cancelling a cancelled run again
  * finishes what a stop may have left undone.

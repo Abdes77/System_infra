@@ -30,6 +30,7 @@ import { registerLifecycleRestoreGuard } from '../../packages/server-admin/src/l
 import {
   advanceRun,
   cancelRun,
+  clearEndedStages,
   loadRestoreRun,
   type RestoreActor,
   type RestoreRun,
@@ -61,6 +62,8 @@ registerLifecycleRestoreGuard();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PERMISSION = 'tenants.restore';
 const SWEEP_AGE_MS = 24 * 3_600_000;
+/** How far back `sweep` looks for ended runs whose staged pages were left. */
+const SWEEP_STAGES_MS = 30 * 24 * 3_600_000;
 /** More steps than any run needs: a guard against a loop that never ends. */
 const MAX_STEPS = 1_000_000;
 
@@ -439,6 +442,8 @@ async function capture(
  * Runs one command line (without `node` and the script) and answers the exit code. The
  * environment is set before any connection opens: the target's URLs and `TENANT_TX_LIMIT_MS=0`
  * unless set (as `rebuildEnv` of tools/jobs/rebuild.ts does).
+  const pages = await clearEndedStages(new Date(Date.now() - SWEEP_STAGES_MS));
+  if (pages > 0) io.out(`tenant:restore: cleared ${pages} staged page(s) of ended runs`);
  */
 export async function main(argv: readonly string[], deps: CommandDeps = {}): Promise<number> {
   const io: Output = deps.io ?? {
