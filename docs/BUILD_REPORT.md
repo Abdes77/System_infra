@@ -7725,6 +7725,8 @@ Deploy: migrations 4578 and 4579 before the release, no variable needed to start
 | K2 | pass | see autobuild/kpi.json, measured by TWS18S16c | - |
 | K4 | pass | see autobuild/kpi.json, measured by TWS18S16c | - |
 
+**Closing run** (25 December 2026, after the merge of main 25691b4a5 and 0f415bde3): `pnpm verify` exit 0 in 3,228 s (114,826 tests passed, 63 skipped, 0 failed); `pnpm test:e2e` exit 0 in 2,189 s (212 passed); `pnpm kpi:k1 --gate` 0 leaks in 4,006 cases (170 s run directly); `pnpm kpi:k2 --gate` 23,864 of 23,864; `pnpm kpi:k4 --gate` 0 failed of 5,111 requests with 4578 and 4579 applied under load; KWS9 met in 4,530 s, (e) asked for 1.014 (0.995 to 1.035), entered 1.026 (1.004 to 1.047), after 1.009 and 1.021 in the acceptance run TWS18S16c before the merge. Red on main 0f415bde3 as well and not repaired here: `node tools/checks/report.mjs --extras` (the row of the suite `kpi:k1`). Found in the review of the merge, for the track that mounts the first endpoint (TWS1): the door and main's tenant touches may each hold two of the four platform connections, so together all four for up to 5 s while the database is slow.
+
 The KWS9 readings are those of TWS18S13c's counted run, taken before TWS18S13b moved the script and TWS18S14b changed
 the counters; a later run replaces them in `autobuild/kpi.json`. Earlier runs of (e) read otherwise: one of the first
 method missed (1.116 for the code entered), and the counted run of S13a gave no reading: 1.060 for the code
