@@ -35,7 +35,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const CODE = /^[A-Za-z0-9_.-]{1,64}$/;
 
 /** The record type an event of `formula.recalc` names: `{ typeId }`. */
-function typeOf(ctx: JobContext): string | null {
+function typeOf(ctx: Pick<JobContext, 'event'>): string | null {
   const payload = ctx.event?.payload;
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
   const { typeId } = payload as Record<string, unknown>;
@@ -112,5 +112,15 @@ export function registerFormulaRecalcJob(options: FormulaRecalcOptions = {}): Jo
     queue: 'bulk',
     feature: 'core',
     handler: (ctx) => recalcFormulas(ctx, options),
+    // Failed for good outside the handler (review G, G3): the type's `filling` fields become
+    // `failed`, as the handler does on its last attempt, so `formulas.retry` takes them.
+    failed: async (ctx) => {
+      const typeId = typeOf(ctx);
+      if (!typeId) return;
+      await failComputed(
+        { db: ctx.db, schema: { types: [] }, requestId: ctx.actor.requestId },
+        { typeId, code: ctx.code },
+      );
+    },
   });
 }
