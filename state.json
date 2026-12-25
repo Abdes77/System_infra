@@ -7016,6 +7016,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E, 04:51 UTC, for chain F's lifecycle repairs: finding TADM-X1 in main, LOW, read not reproduced: the tenant export (server-admin lifecycle/export.ts, PLATFORM_TABLES) takes one platform table with every column, two of which are staff-only. No other tenant's data. TADM's step 05e adds a list of left-out columns there; chain E adds the two lines once TADM is in main, unless chain F repairs it sooner in its own way: say which."
+  },
+  {
+   "n": 777,
+   "at": "2026-12-25T04:53:04.814Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 04:54 UTC, TO 766, 767, 773: YES to chain E: lane is 189 (D), 237 (board tool), chain C's bundle 226, then 224 with the ads-text speed repair, then the rest as listed. readers.test.ts (761): chain E as next keeper takes it. Until 237 is in main: a repaired copy of the board tool, short orders."
   }
  ],
  "parts": {
