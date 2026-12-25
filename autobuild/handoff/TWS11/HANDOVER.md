@@ -1,6 +1,6 @@
 # TWS11 hand-over (ways into the knowledge base, part 45)
 
-Written 25 December 2026, 04:50 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 11); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
+Written 25 December 2026, 04:42 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 12); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
 
 ## Where it stands
 - Done, reviewed, pushed (14 of 28): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b, S05d, S05c, S06, S07b. Last review commit 7730c4efd. **No step is open, no agent runs.**
@@ -11,7 +11,6 @@ Written 25 December 2026, 04:50 UTC. Branch `claude/final-build-tws11`; everythi
 ## What comes next, in order
 1. **S06b** (plan and brief are ready, `autobuild/steps/TWS11S06b.md`): `node autobuild/ab.mjs takeover --lean`, `next`, start the builder it prints (opus, high). One full verify, about 3,500 s, alone on the machine.
 2. S07, S10a, S08; S09, S09b, S09c, S10b; the screens S10c to S10f once TUI18 is in main (merge main first); S11a, S11b; closing (CHAIN.md step 6).
-2. Put S06b into the plan (see Owed) and build it. 3. S07, S10a, S08; S09, S09b, S09c, S10b; the screens S10c to S10f once TUI18 is in main; S11a, S11b; closing (CHAIN.md step 6).
 - Nothing stops the run by itself. To change the plan or a brief: `pause` BEFORE the gate that closes a review, then edit, `replan`, `resume`, `next`.
 - S10a: an agent that built or reviewed none of S01 to S05c. S11a: one that saw none of the work, starting with a holdout.
 - S11b (acceptance) needs TWS5 S12 to S16 and TWS18 S14 to S16 in main. At 06:40 UTC: TWS5 had S15, S16 and the review of S14a open; TWS18 had S07, S11, S13b, S14, S14b, S15, S16 open; chain A pauses until 29 December. S11a may start and name the gap.
@@ -20,7 +19,7 @@ Written 25 December 2026, 04:50 UTC. Branch `claude/final-build-tws11`; everythi
 - Finding TWS11-S05a-2 is a must for part 45: "a file event whose audience is narrower than before narrows EVERY fact that came from that file, in the same transaction, whatever version made it; a missing `audience` … never widens". Our side is built (S05d); the rest is TWS16's, (a) to (e) of the finding, and stays a must.
 - For TWS16 (told to the chain session): in the same change that makes a file internal, narrow its facts (`narrowFileFacts` of `narrow.ts`) and give ALL its page rows another, non-null `content_hash`; always send `audience`; `contentHash` depends on the audience.
 - Every review runs the step's tests, tries to break them, follows each change to all callers, lists what it ran and read. One that ran nothing on who may read which fact is done again.
-- Screens (rulings of 14:54 and 14:56 UTC, they replace the older one): "a screen is built WITH its feature". Four steps of THIS track, on TUI18's knowledge page, after TUI18 is in main and main is merged here, no second page; copy nothing from its branch: S10c (tick box "own website"), S10d (public pages), S10e (questions), S10f (profile, origins, pictures; it also adds `knowledge.images.list`). Briefs in `autobuild/steps/`, in the plan since S06 closed (note 11). Before S10c is issued: read them against the names main has then; TUI18 not in main: `pause`, no builder.
+- Screens (rulings of 14:54 and 14:56 UTC, they replace the older one): "a screen is built WITH its feature". Four steps of THIS track, on TUI18's knowledge page, after TUI18 is in main and main is merged here, no second page; copy nothing from its branch: S10c (tick box "own website"), S10d (public pages), S10e (questions), S10f (profile, origins, pictures). Briefs in `autobuild/steps/`, in the plan since S06 closed (note 11). Before S10c is issued: read them against the names main has then; TUI18 not in main: `pause`, no builder.
 - Do not wait idle for TUI18: go on with every other step. If all but the screens is closed first, tell the chain session: the server part may go into the lane as an early part (as TUI05 part A; keys off, Deploy line with its migrations); the track is "ready" only with the screens. TWS11's last part stands behind TUI18 in the lane.
 - Commit and push after every closed step; this file is written again each time. No new scope.
 
