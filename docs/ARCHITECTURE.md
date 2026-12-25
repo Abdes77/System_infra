@@ -4618,6 +4618,8 @@ The limits are keys of the plan's limits map, raised per tenant with the staff o
 | `workflows.emailsPerDay` | 200 | a step fails `limit_emails` |
 | `workflows.active` | 50 | `builder.publish` refuses with `too_many_active` |
 
+A `createRecord` step also asks the workspace's record limit, `records.count`, as `records.create` does; over it the step fails `limit_records`.
+
 A read-only tenant (billing stage `restricted` or `shut`) starts no run (`read_only`), and a run whose next step writes goes to status `paused`; it goes on when the tenant can write again. The notification kinds are `workflow.notify` (the `notify` step), `workflow.approval` (an approval asked) and `workflow.approval_escalated` (passed on after its due time); the approval's decision is audited as `approval.decide` and `approval.escalate`.
 
 The three open points T08C handed over are closed here. Points 1 and 2 by T08ES18: at publish and at `builder.rollback`, a `runAs: trigger` workflow that writes beyond its author is refused with `run_as_exceeds`, and names hidden from the publisher with `missing_ref`. Point 3 by T08ES18b: template upgrades through `applyUpgrade` / `upgrades.apply`, and `upgrades.rollback`, run `workflowUpgradeIssues`, so a tenant-held workflow they change runs as no more than before (finding F-21 closed). Staff's own `tenantConfig.*` still meet only `too_many_active` (configuration.md §7.14).
@@ -4689,7 +4691,9 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    { runAt? })` inside `Change.apply`, or `jobEvent(job, payload, { runAt? })` in
    `Change.events`. `cancelJob(tx, outboxId)` marks a waiting one processed. Nothing is queued
    outside a tenant write transaction. App roles may only insert pointers, for the tenant set
-   for their transaction; `erp_client` never one of topic `job.staff.*`.
+   for their transaction; `erp_client` never one of topic `job.staff.*`. Nor does it write an outbox
+   row of that topic (triggers of migration `1124`): it may only end one for good (`failEvent`) and
+   delete one that ended (`lifecycle.sweep`).
 2. **Dispatch.** `dispatchOnce(queue, { tenantIds?, workerIds? })` claims up to `MAX_CLAIM`
    (500) due pointers with `queue.claimDue` (their `run_at` moves 60 seconds ahead, `tries`
    + 1) and reads no tenant table. Per pointer: `job.staff.<…>` goes to queue `staff` whether
@@ -9719,7 +9723,7 @@ For any signed-in member who is given the data source; there is no grant. In thi
 
 **Cache.** In the process, at most 200 entries of at most 256 KB, for `cacheSeconds` (default 60, at most 3,600, 0 keeps nothing). The key is tenant, data source, configuration version, the connection's pin (its version and creation time) and the params. Roles are not in the key: they are judged before the cache on every call. Errors are not kept; equal calls at the same moment share one outside call. At most 500 rows are answered.
 
-**Quota.** `datasources.calls_month` (metric `datasource_calls`, default 20,000 a calendar month) counts every call of `dataSources.rows` and `importSchedules.preview` that left the platform. A cached answer and a refusal before the call do not count. A firing of a schedule does not count.
+**Quota.** `datasources.calls_month` (metric `datasource_calls`, default 20,000 a calendar month) counts every call of `dataSources.rows` and `importSchedules.preview` that left the platform. A firing of a schedule asks it before its call (over: the code `quota_exceeded`, no call, the next firing armed) and counts the same way. A cached answer and a refusal before the call do not count.
 
 In the browser, `useDataSourceRows(dataSourceId, params)` of `@erp/blocks` gives the rows, columns, `truncated`, `fetchedAt`, the error and `refetch`; it does not poll or refetch by itself.
 

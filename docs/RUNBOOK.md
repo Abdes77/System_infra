@@ -337,19 +337,63 @@ for good. Run it:
 
 - once after the first deployment that holds the job workers, for the events written before it
   (they have no pointer);
-- after the queue's tables were lost or emptied, or restored to an earlier time than the data.
+- after the queue's tables were lost or emptied, or restored to an earlier time than the data
+  (`pnpm standby:switch` does both steps below itself).
 
 It is safe to run again: a job that already did an event does not do it twice.
 
 1. From a computer with this repository, set the variables of the client project
    (`PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL`, the `erp_client` address) and run `pnpm jobs:rebuild`. It prints one line per tenant and ends with
    `jobs:rebuild ok (client): <n> tenant(s), <n> pointer(s)`.
-2. Then the same with the variables of the admin project and `pnpm jobs:rebuild --staff`: it
-   writes the pointers of the staff jobs.
+2. Once per database, after migration `1124` and before the first `--staff` rebuild, switch-over
+   (`pnpm standby:switch` runs that rebuild) or workspace restore: look at the open rows of staff
+   jobs ("Open rows of staff jobs" below). Since `1124` only the admin role can write one; a row
+   from before it does not say who did.
+   Then the same as step 1 with the variables of the admin project and `pnpm jobs:rebuild --staff`:
+   it writes the pointers of the staff jobs.
 3. For one workspace only, add `--tenant <id>`. The command turns the transaction limit off for
    itself, because a long backlog is written in one change per workspace.
 4. The pointers are picked up by a worker, or by the scheduled call within a minute. Confirm:
    Operations shows the waiting pointers go down to 0.
+
+### Open rows of staff jobs
+
+1. List them for every workspace, on each tenant database, with the address of `erp_backup` (it
+   reads past row security and writes nothing):
+
+   ```sql
+   select tenant_id, id, topic, payload, available_at from tenant.outbox
+    where topic like 'job.staff.%' and processed_at is null and attempts < 10
+   union all
+   select tenant_id, id, topic, payload, available_at from tenant.outbox_v2
+    where topic like 'job.staff.%' and processed_at is null and attempts < 10
+    order by 1, 2;
+   ```
+
+   No row: done.
+2. Today one job writes such rows: `job.staff.tenant_restore.run`, with `{ "runId": … }`. For each
+   row look the run up on the platform database:
+
+   ```sql
+   select id, tenant_id, state, dry_run, requested_by, reason, created_at
+     from platform.tenant_restore_runs where id = '<runId>';
+   ```
+
+   The row is right when the run exists, has the same `tenant_id`, is not `done`, `failed` or
+   `cancelled`, and the staff member in `requested_by` knows of it. Two open rows for one run, a
+   payload with anything else in it, or another topic are not right.
+3. A row that is not right: do not run the rebuild. Keep a copy of the row, then end it with the
+   address of `erp_admin`, in the table it is in:
+
+   ```sql
+   begin;
+   select set_config('app.tenant_id', '<tenant_id>', true);
+   update tenant.outbox_v2 set attempts = 10
+    where tenant_id = '<tenant_id>' and id = '<id>' and processed_at is null;
+   commit;
+   ```
+
+   Run the list again, and find out who wrote the row as for any incident.
 
 ## Failed jobs
 
@@ -1817,7 +1861,7 @@ the migrator through `commitChange`, so every cursor in a browser is refused wit
 its next poll and the page re-reads what is on screen. It is safe to run again. `pnpm
 rehearse:restore` runs it on the copy and checks that every epoch is above the source's.
 
-After `pnpm standby:switch` nothing is left to run by hand: the switch runs `jobs:rebuild` and `feed:reset -- --all` itself. A `STANDBY_AFTER_SWITCH` of your own must name both.
+After `pnpm standby:switch` nothing is left to run by hand: the switch runs `jobs:rebuild`, `jobs:rebuild --staff` (the staff jobs, with the admin project's variables) and `feed:reset -- --all` itself. A `STANDBY_AFTER_SWITCH` of your own must name all three.
 
 `FEED_POLL_SECONDS` (environment of the API, default 15, never below 15) lengthens the poll period
 of the browsers that are active, for everyone, without a release. Set it when the polling load
@@ -2633,7 +2677,7 @@ Every change of a connection (its name, its address, its secrets, off and on aga
 | `feature_off` | switch on `imports.scheduled` and `records.csv`; it goes on by itself |
 | `workspace_read_only` | settle the workspace's status or billing; it goes on by itself |
 
-**Limits.** Staff with `plans.write` raise a tenant's `imports.schedules` (how many schedules; default 10) and `datasources.calls_month` (calls of `dataSources.rows` and `importSchedules.preview`; default 20,000) with `overrides.setLimit` `{ tenantId, key, value }`; `value: null` removes the override. Firings do not count in `datasources.calls_month`.
+**Limits.** Staff with `plans.write` raise a tenant's `imports.schedules` (how many schedules; default 10) and `datasources.calls_month` (calls of `dataSources.rows`, `importSchedules.preview` and the firings of schedules; default 20,000) with `overrides.setLimit` `{ tenantId, key, value }`; `value: null` removes the override. A schedule whose last code is `quota_exceeded` met that limit or the one on records (`records.count`); it fires again at its next time.
 
 **A silent schedule** (active, `nextAt` in the past, nothing fires): check that the job worker runs. `import_schedules.arm` queues a firing for each active schedule without a pending job, after each publish and once a day.
 

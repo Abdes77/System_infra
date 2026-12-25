@@ -4,7 +4,9 @@
 // update right on it (TINB3S08: a member's takeover, release and drafts of an inbox conversation),
 // so they need not write the record to learn the answer, nor decide the policy a second way.
 // `checkWrite` (T13BS02A) answers the same for a whole create or update, its values included.
-import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
+// `holdReadable` is the read half for a write kept beside a record (a comment): asked in the
+// transaction of that write, so the record cannot go between the answer and the commit.
+import { ForbiddenError, type TenantWriteTx, ValidationError, type ValidationIssue } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   NotFoundError,
@@ -76,6 +78,44 @@ export async function mayWrite(
     );
     return rows.length > 0;
   });
+}
+
+/**
+ * True when the caller of `deps` may read the record `id` of `typeId` in the write transaction
+ * `tx`: the condition of `get`, evaluated there. The row is then held `for key share` until `tx`
+ * ends: every write of the store takes it `for update` first, so none removes or changes the
+ * record before `tx` commits, and a caller that waited for one judges the row it committed. False
+ * for an unknown type, one the caller may not read, and a record `get` would not answer.
+ */
+export async function holdReadable(
+  tx: TenantWriteTx,
+  deps: Pick<RecordStoreDeps, 'db' | 'schema' | 'policy' | 'actor' | 'now'>,
+  typeId: string,
+  id: string,
+): Promise<boolean> {
+  const ctx: StoreContext = {
+    db: deps.db,
+    schema: deps.schema,
+    policy: deps.policy,
+    actor: deps.actor,
+    now: deps.now ?? (() => new Date()),
+  };
+  const type = ctx.schema.types.find((t) => t.id === typeId);
+  if (!type || typeof id !== 'string' || !UUID.test(id)) return false;
+  const read = readAccessOrNull(ctx, type);
+  if (!read) return false;
+  const params: unknown[] = [type.id, id];
+  const where = [
+    'r.type_id = $1::uuid',
+    'r.id = $2::uuid',
+    'r.deleted_at is null',
+    ...read.conditions(params),
+  ];
+  const rows = await tx.query(
+    `select 1 from ${tableOf(type)} r where ${where.join(' and ')} for key share of r`,
+    params,
+  );
+  return rows.length > 0;
 }
 
 /** A create or an update as the store would be asked for it. */
