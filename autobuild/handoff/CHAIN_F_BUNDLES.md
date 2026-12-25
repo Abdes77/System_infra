@@ -2,7 +2,7 @@
 
 State of 25 December 2026, 04:43 UTC. Whoever goes on with chain F reads this first.
 
-## Bundle 1: `claude/chain-f-bundle-1` at 1dfff2a54 (98622e46c and the lock that a plan never switches automatic deletion on)
+## Bundle 1: `claude/chain-f-bundle-1` at 96f13ec54 (main 8bd90d915 merged; 98622e46c, a repaired test of chain D, and the lock that a plan never switches automatic deletion on)
 
 Holds: chain D's bundle 9a597e0b9 (208, 189, 233, 215); repairs 2 (pull request 222, with one more SCIM test); repairs 3, sign-in (pull request 223, 4497b69a6); lifecycle S1 and S2 (pull request 227, 70c29a7c1 and f70c17902). Every part has its independent review. Typecheck, lint, check, frozen and e2e-gate `--reviewed` exit 0. K1 `--gate`, one full verify and the sign-in browser specs run since 04:30 UTC in the session "Repairs 3".
 
@@ -27,3 +27,8 @@ Deploy lines so far:
 - Repairs 6: with `FILES_S3_BUCKET` set, `FILES_SCAN=guardduty`; the scanner is switched on before the first customer uploads.
 - Repairs 4: tenant migration 1124.
 - Repairs 1: run `tools/config/hidden-reads.ts` after the release (it only reads).
+
+## For tracks chain F has not started yet
+
+- TIP8 and TIP2: take TIP1's words from 09fc4efdec5 (`claude/final-build-tip1`), not a678d6452. Count a published text with `[...text].length`. `wordsIn` also lists `$t( words:...` with `known: false`: refuse every use that is not known.
+- Repairs 14 (a paid sign-up whose webhook fails) and repairs 15 (two tests red at random) are begun in local worktrees; the plan of 14 is in `autobuild/handoff/chain-f-repairs-10.md` on `claude/chain-f-repairs-10`.
