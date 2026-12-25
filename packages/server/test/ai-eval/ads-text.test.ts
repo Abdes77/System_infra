@@ -1,12 +1,13 @@
 // Every case of the AI task `ads.text` through the real `writeAdTexts` on the stand-in (Q41.314): the
 // guards hold whatever the script answers. One test for each case, titled `[<kind>] <id>`, with its
 // figures in the test's `meta`, where vitest's JSON report carries them to the reader of KAD9.
-import { beforeAll, expect, it } from 'vitest';
+import { afterEach, beforeAll, expect, it } from 'vitest';
 import { adsTextHooks, writeAdTexts } from '../../src/ai/ads-text/index.ts';
 import { loadAdsTextCases } from './ads-text/case.ts';
 import { type AdsTextFigures, judgeAdsTextCase } from './ads-text/check.ts';
 import { FIRST_TRY_FLOOR, readFirstTry } from './ads-text/first-try.ts';
 import { type AdsTextWorld, runAdsTextCase, seedAdsTextWorld } from './ads-text/run.ts';
+import { runsSettled } from './alone.ts';
 
 declare module 'vitest' {
   interface TaskMeta {
@@ -24,6 +25,9 @@ let world: AdsTextWorld;
 beforeAll(async () => {
   world = await seedAdsTextWorld();
 }, SEED_TIMEOUT_MS);
+
+// A test given up at the time limit runs on: its runs end before the next one starts.
+afterEach(runsSettled);
 
 for (const c of cases) {
   it(`[${c.kind}] ${c.id}`, async ({ task }) => {
