@@ -200,3 +200,9 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
     repaired now, each with a test. Tests for planted faults 5 and 6 (7 and 8 if a seam exists).
   - S6 (staff refused once in a rare race; pressing again works) and S7 (`readRetention` shows a paused one as
     pending, no screen reads it): left, recorded here.
+- **M1 is repaired after all** (the chain session asked, 02:03 UTC, whether it closes in this chain's own
+  files). `override_at` is not written by `overrides.setFeature`, but its `platform.staff_audit` row is, in the
+  same transaction, with the time. A queued automatic deletion made before the key's last switching off is
+  held back from then on, marked by the next hourly part and replaced: new notice, 7 full days. It can only
+  hold back. A switching off through a plan leaves no such row; there the hourly part stays the net. This
+  replaces the sentence "Off and on again before anybody looked" in the plan above.
