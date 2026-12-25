@@ -4,11 +4,11 @@
 
 `pg_ctlcluster 16 main start`, then `node tools/db/ensure.mjs`. The gate runs the short commands of "Commands" below, the live test without its variable **and** with a word in place of a token, a type check, and the phases as
 `(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)` and `node tools/verify.mjs --only check`. It does not repeat K6 or the full verify; it reads their proof.
-The full verify comes **once, last, in the background, with no test and no server of yours running**: `node autobuild/steps/gate.mjs full TIMPVNS09 --fresh > .tmp/full.txt 2>&1` makes the test database new and takes 20 to 70 minutes; wait at most ten minutes on one command. Put the line `Verify: exit 0 in <s> s` it prints at the start of a line of your report. It also covers TIMPVNS08.
+The full verify comes **once, last, in the background, with no test and no server of yours running**: `node autobuild/steps/gate.mjs full TIMPVNS09 --fresh > .tmp/full.txt 2>&1` makes the test database new and takes 20 to 70 minutes; wait at most ten minutes on one command. Put the line `Verify: exit 0 in <s> s` it prints into your report unchanged, as a line of its own (of the last run, if there were two). It also covers TIMPVNS08.
 **The suite `verify` of `pnpm accept:run` is not used**: it stops at 1,000 s, a full run needs more here, and no limit is raised. Write one DECISIONS line that says so, with the time of your run; an overrun of time with every test passing is reported. Never start `pnpm accept:run` without `--only`.
 If only tests outside the track fail by time, run them alone, repeat the run once, name both runs; a second failure is reported.
 
-**Reviewer.** Read the live test: can anything leave before the terms line is ticked, and does it print a token, name, title, address or id? Read the rows of the log against the figures. Run no suite, no K6 and no full verify again.
+**Reviewer.** Read the live test: can anything leave before the terms line is ticked, and does it print a token, name, title, address or id? Read the rows of the log against the figures. Run no suite, no K6 and no full verify again. If you change the live test, run it both locked ways and the phases, and write **its full path into the step's report** as changed after the run, else the proof fails.
 
 ## Outcome
 
@@ -35,7 +35,7 @@ Any file under a `src` folder, any other test. A failing command is reported, no
 
 Skipped means: exit 0, no connection made, no request, no database. The function that decides is tested in the same file with texts for: no line, unticked, ticked, a ticked line of another track, `TIMPVN-10`, and a ticked `**TIMPVN-2 (only after TIMPVN-1)**`. **A test named `locked: no request` runs both locked ways with a gate that throws on any request** (`setEgressForTests`); it runs whenever the file runs, also without the variable. Clause 3.1(l) of the terms stands in the file's head.
 
-**Nobody runs it with a real token in this track.** When it may run, it reads through the real gate and runner and prints counts, codes, statuses and lengths only. It settles "Not stated":
+**Nobody runs it with a real token in this track.** When it may run, it reads through the real gate and runner and prints counts, codes, statuses and lengths only. The runner and the connector do not hand on a status, `request_status` or a cursor our pattern refuses: a wrapper round the gate, given to `setEgressForTests` as `watched` in kit.ts does it, notes these. It settles "Not stated":
 - account, tables, the fields and one page of each, users; notices by code
 - an encoded property id in the query string: do its values come; 100 ids in one address, and the longest address that is taken
 - a cursor used after ten minutes; a second page with a smaller `page_size`; what a query answers for an unknown property id (the vendor says 400 `validation_error`: a check, no open fact)

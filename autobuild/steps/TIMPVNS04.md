@@ -75,7 +75,7 @@ Notice codes match `^[a-z][a-z0-9_]{0,39}$`; those of rows name the column by it
 - a table test per row of the table above with an empty, a usual and an odd value
 - a title with another id than `title`; a property outside `fields` without an id, or twice, changes nothing
 - names swapped between two rows leave every value in its column; `id`, `Due (end)` beside `Due`, `__proto__`, `constructor`, empty and equal names each keep their own cells
-- no cell and no notice of a row with hosted files holds `http`; two readings with new file addresses give equal cells
+- no cell of a files column or of a rollup of files, and no notice, holds a file's address (its host, `X-Amz-`, `expiry_time`); `page:url` and url columns keep theirs; two readings with new file addresses give equal cells
 - 100,000 properties, a title of 100,000 pieces, 100,000 options: refused or cut within a second (the test bounds the work by counting, not by the clock)
 - type check, files outside the track and phases pass
 

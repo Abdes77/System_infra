@@ -25,15 +25,23 @@ const SHARED = [
   `${T}/connectors/registry.test.ts`,
   `${T}/intake/sources/registry.test.ts`,
 ];
-/** The track's other files: a change after the run is named in the report. */
-const OWN = ['notion', 'notion-cells', 'notion-ids', 'notion-window'].map((f) => `${S}/intake/sources/${f}.ts`);
+/** The track's other files, its tests too: a change after the run is named in the report. */
+const OWN = [
+  ...['notion', 'notion-cells', 'notion-ids', 'notion-window'].map((f) => `${S}/intake/sources/${f}.ts`),
+  `${T}/intake/sources/fakes/notion.ts`,
+  ...['connector', 'fake', 'cells', 'window', 'fake-tables', 'harden'].map(
+    (f) => `${T}/intake/sources/notion-${f}.test.ts`,
+  ),
+  `${T}/intake/sources/notion.test.ts`,
+  `${T}/live/intake-notion.live.test.ts`,
+];
 const base = `.tmp/notion-verify-${step}`;
 const hash = (f) => (existsSync(f) ? execFileSync('git', ['hash-object', f], { encoding: 'utf8' }).trim() : 'none');
 const hashes = (files) => Object.fromEntries(files.map((f) => [f, hash(f)]));
 
 if (mode === 'full') {
   mkdirSync('.tmp', { recursive: true });
-  rmSync(`${base}.json`, { force: true });
+  for (const end of ['txt', 'json']) rmSync(`${base}.${end}`, { force: true });
   writeFileSync(`${base}.sha.json`, JSON.stringify(hashes([...SHARED, ...OWN]), null, 1));
   const must = (cmd, args) => {
     const r = spawnSync(cmd, args, { stdio: 'inherit' });
@@ -79,7 +87,9 @@ try {
   const at = Number(execFileSync('git', log, { encoding: 'utf8' }));
   if (!(at > 0 && j.startTime > at * 1000)) bad.push(`the run is older than the last commit of ${before}`);
   const report = readFileSync(`autobuild/reports/${step}.md`, 'utf8');
-  if (!/^Verify: exit 0 in [0-9.,]+ s/m.test(report)) bad.push('the report has no line "Verify: exit 0 in <s> s"');
+  const line = /^Verify: exit 0 in \d+ s$/m.exec(readFileSync(`${base}.txt`, 'utf8'))?.[0];
+  if (line === undefined) bad.push(`${base}.txt has no line "Verify: exit 0 in <s> s"`);
+  else if (!report.split(/\r?\n/).includes(line)) bad.push(`the report has no line "${line}"`);
   for (const f of OWN) {
     if (now[f] !== noted[f] && !report.includes(f)) bad.push(`${f} changed after the run and the report does not name it`);
   }

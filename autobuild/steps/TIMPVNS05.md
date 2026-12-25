@@ -35,13 +35,13 @@ export function step<C>(place: Place<C>, answer: Answer<C>): Step<C>
 `w` is the minute a query starts at (`created_time` on or after it; null: from the first row), `t` the minute followed by the vendor's cursor, `c` that cursor (one, or one per group of columns: this file does not look into it), `held` the rows held back. `created` has one time per result **of any kind**, in the answer's order. `hand` is how many of the first
 results are handed on; `next: null` is the end. All minutes are ISO texts with `:00.000Z`. With `L` the minute (cut down) of the last time and `more` = `next` is there or `capped`:
 
-1. No result: with `next` go on with it, all else kept. `capped` without `next`: `refused` if `t` is set, else `bad_answer`. Neither: the end.
+1. No result: with `next` go on with it, all else kept, `held` too, and `gone` is 0. `capped` without `next`: `refused` if `t` is set, else `bad_answer`. Neither: the end, and `gone` is `held` (what was held back never came).
 2. Not `more`: hand on all; the end.
-3. Results of a minute before `L` are there: hand on **only those**; the next question is a **new query** with `w = L`, no cursor, `held` = the results of `L`. They come again there and are handed on then, once.
-4. All results are of the minute `L`, and `t` is not set (first results of this query) or `t = L`: with `next` hand on all and follow it, `t = L`. Without `next` (so `capped`): `refused`, since this minute holds more than one query can give.
-5. All results are of `L`, but `t` is an earlier minute: hand on none, new query with `w = L`.
+3. Results of a minute before `L` are there: hand on **only those**; the next question is a **new query**, `{ w: L, t: null, c: null, held: <number of results of L> }`. They come again there and are handed on then, once.
+4. All results are of the minute `L`, and `t` is not set (first results of this query) or `t = L`: with `next` hand on all and follow it, `{ w, t: L, c: next, held: 0 }`. Without `next` (so `capped`): `refused`, since this minute holds more than one query can give.
+5. All results are of `L`, but `t` is an earlier minute: hand on none, a new query `{ w: L, t: null, c: null, held: <number of results, all of them> }`.
 
-- `bad_answer`: a time that is none, before `w`, before `t`, or before the one above it. `gone` is `held` when the first results of a new query show none of the minute `w`, else 0.
+- `bad_answer`: a time that is none, before `w`, before `t`, or before the one above it. `gone` is `held` when the first results of a new query (`t` is null) show none of the minute `w`, else 0, in rules 2 to 4 alike; the `held` of the answer is always the new one.
 - Nothing is lost or repeated, whatever is trashed or made meanwhile; the number 10,000 stands nowhere; no ids are remembered. It rests on one assumption: one chain of cursors gives each row once.
 - **Known and kept:** exactly 10,000 rows in one minute **with later rows behind them** are refused, since the answer cannot be told from more than 10,000. Exactly 10,000 in the last minute are whole. Write the rule and this into the head of the file.
 - DECISIONS lines: this over-refusal; and that a new query starts at almost every page, where Q40.280 speaks of one when a query ends `incomplete` (same result, and no repeat that KIMP20 would refuse).
@@ -50,7 +50,7 @@ The planner and a critic each ran this rule on their own models (200,000 and 60,
 
 ## Done when
 
-- `rule`: each number above, each `bad_answer`, `gone`
+- `rule`: each number above with the whole `next`, `held` included, each `bad_answer`, `gone` (also after a page without results)
 - `generated`: at least 2,000 made tables with random minutes, limits, sizes that change, and rows trashed or made between pages, in **at least eight `it`s with a fixed seed each**: every row that was there all the time comes exactly once or the read ends `refused`; a refusal only if one minute holds the limit or more; the number of questions is bounded
 - `real size`: the limit 10,000 in memory, **one `it` per size and place**: 9,999 rows of one minute at the start, middle and end and 10,000 at the end are whole; 10,000 at the start and in the middle, and 10,001 anywhere, are `refused`
 - each `it` takes under one second alone, its time in the report: vitest stops a test at 5 s, a slow machine takes twice as long, and docs/HOWTO.md "Keep pnpm verify under its limit" forbids a raised limit or fewer rounds later

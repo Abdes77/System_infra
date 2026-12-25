@@ -59,3 +59,21 @@ New numbers: S01 facts, S02 fake (protocol), S03 connector, S04 cells, S05 windo
 | 12 | SPEC outline | Applied |
 | 13 | S01's report has no size limit | Applied: about 15 KB, and later steps name the headings they need |
 | 14 | The full-run block is copied | Applied: `autobuild/steps/gate.mjs` (`full`, `proof`), protected in every step |
+
+## After TIMPVNS01: a fourth critic on the changed briefs and gate.mjs
+
+Read on 25 December 2026, while TIMPVNS02 was being built. Each finding was checked against kit.ts, run.ts and the fake as it then stood.
+
+| No. | Finding | Result |
+| --- | --- | --- |
+| 1 MUST | The kit's `bad-text` and `row-without-id` change one answer only, so a wide table can never pass them | Applied: the wide table exists by option only (S06), S07 proves wide tables itself and checks each group before comparing. So KIMP20 to KIMP22 do not cover wide tables; `wide tables` in notion.test.ts does |
+| 2 MUST | "No cell holds `http`" contradicts `page:url` | Applied (S04): the file's address in files columns, rollups of files and notices |
+| 3 | `changes` compares cells, and fewer rows leave more calls | Applied (S06): `since.ids` names rows whose cells are the same in both reads |
+| 4 | `__proto__` in a literal makes no member | Applied (S06): computed key, `Object.hasOwn`. The unfinished fake of S02 was tried with such a column in schema, query and `edit`: it reads it rightly, so nothing to repair |
+| 5 | Which codes refuse a page while cut values are filled | Applied (S07): four codes refuse, every other one leaves the gap |
+| 6 | The proof takes any `Verify: exit 0` line | Applied: `proof` compares the report with the run's own line, `full` removes the old one first, and the fake and the tests of the track must be named when changed after the run (S03, S07, S09 tell the reviewer) |
+| 7 | `held` and `gone` are not said for every rule | Applied (S05): the whole `next` for rules 1, 3, 4 and 5 |
+
+## After TIMPVNS03: the briefs against the built connector (25 December 2026)
+
+One reading agent compared steps 4 to 10 with the connector and the fake as built. Applied: TIMPVNS06 (a new export `fullNotionFake` holds all tables, so the tests of TIMPVNS02 stay as they are; `incomplete` needs over 100 items), TIMPVNS07 (an answer with `empty`, `capped` or a single `item` leaves the gap; no usable property id is `refused`, never an empty table; the rollup test edits the answer), TIMPVNS08 (H2, H7 worded as the connector and TIMPVNS07 say), TIMPVNS09 (how the live test sees what the connector does not hand on). No requirement, test or check was removed.
