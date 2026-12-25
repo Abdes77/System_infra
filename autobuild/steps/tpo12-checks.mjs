@@ -46,6 +46,7 @@ const TESTS = {
   TPO12S02b: { 'errors.test.ts': 40 },
   TPO12S02c: { 'errors.test.ts': 108, 'request.test.ts': 70, 'read.test.ts': 145, 'recorded/run.test.ts': 125 },
   TPO12S03: { 'accounts.test.ts': 30, 'account-of.test.ts': 27, 'post.test.ts': 35 },
+  TPO12S03b: { 'request.test.ts': 105, 'accounts.test.ts': 68, 'post.test.ts': 135, 'recorded/run.test.ts': 160 },
   TPO12S05: { 'look.test.ts': 30, 'change.test.ts': 20, 'wire.test.ts': 4 },
   TPO12S06a: { 'pretended.test.ts': 196 },
   TPO12S06a2: { 'caller.test.ts': 20 },
@@ -55,6 +56,7 @@ const ORDER = Object.keys(TESTS);
 /** What stands in square brackets in the names of tests, with the least number of passing ones; 1 where none is given. */
 const NAMES = {
   TPO12S02c: ['recorded/run.test.ts', Object.fromEntries(['status alone', 'other 2xx', '4xx with an empty object', 'scalar as empty', 'throws at null', 'gone under 200', 'gone under 500', 'foreign word as refusal', 'foreign word as code', 'member twice', 'BOM', 'blanks', 'raw query', 'inherited header', 'hidden member'].map((name) => [name, 1]))],
+  TPO12S03b: ['recorded/run.test.ts', { 'throws at a missing member': 1, 'throws at another kind': 1, 'reason as code': 1, 'gone at any 404': 1 }],
   TPO12S06a: ['pretended.test.ts', { 'at once': 86, '7 minutes': 86, strict: 12, headers: 1, 'refused text': 1, 'oldest first': 1, 'button learn_more': 1, 'button book': 1, 'button call': 1, event: 1, language: 1, 'link of a post': 1, 'link of an offer': 1, places: 1, 'two companies': 1 }],
   TPO12S06a2: ['caller.test.ts', { 'caller words': 1, 'caller link': 1, 'caller picture': 1, 'caller no words': 1, 'caller offer': 1, 'caller offer no address': 1, 'caller 429': 1, 'caller signed out': 1, 'late 90 minutes': 1, 'late post': 1, 'late answer': 1, rejected: 1, 'same words last week': 1, 'two that fit': 1, 'broken at null': 1, 'broken at now': 1, 'broken processing': 1, 'broken early': 1, 'broken no words': 1, 'broken link': 1 }],
 };

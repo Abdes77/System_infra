@@ -468,6 +468,71 @@
       ]
     },
     {
+      "id": "TPO12S03b",
+      "title": "No throw after a sending, and the method belongs to the path",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Few repairs, each named with its place, its rule and its test; the opus review writes wrong readers of its own, because the readers of TPO12S05 are judged by this run.",
+      "depends_on": [
+        "TPO12S03"
+      ],
+      "covers": [
+        "Q58.1202",
+        "Q58.1205"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S03",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S03b",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo12-checks.mjs",
+        "autobuild/steps/TPO12-COMMON.md",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/server/src/connectors",
+        "packages/posts",
+        "packages/posts-wire-google/test/recorded.test.ts",
+        "packages/posts-wire-google/test/recorded/keys.ts"
+      ]
+    },
+    {
       "id": "TPO12S05",
       "title": "Look, change, delete; the wire exists",
       "milestone": "M3",
@@ -476,7 +541,7 @@
       "effort": "high",
       "why": "Above the table of section 13 on purpose: Google knows no key against doubling, so what a look says decides whether a person is offered to send again, and a mistake hidden here doubles a post on a customer's profile.",
       "depends_on": [
-        "TPO12S03"
+        "TPO12S03b"
       ],
       "covers": [
         "Q58.1204",
@@ -486,7 +551,7 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S03",
+          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S03b",
           "timeout_s": 60
         },
         {
