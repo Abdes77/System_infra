@@ -69,10 +69,11 @@ import { stubStores } from '../lifecycle/delete-support.ts';
 const HOOK_MS = 60_000;
 const SRC = new URL('../../src/', import.meta.url).pathname;
 /** The tenant openers of `@erp/db`. */
-const DIRECT = /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft)\b/;
+const DIRECT =
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges)\b/;
 /** Those, and the functions of other packages the staff packages import that open one themselves. */
 const OPENER =
-  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|loadConfigInput|openQueue)\b/;
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|loadConfigInput|openQueue)\b/;
 
 // ---------- the source guard ----------
 
@@ -139,6 +140,12 @@ const ENTRIES: readonly Entry[] = [
     expression: 'const left = await tenantRowsLeft(tenantId);',
     kind: 'exempt',
     reason: `the proof that no row is left, names of tables only: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression: 'return closeTenantToChanges(tenantId);',
+    kind: 'exempt',
+    reason: `the mark that ends the tenant's writes, no row read: ${DELETION}`,
   },
   {
     file: 'lifecycle/delete.ts',
@@ -1227,6 +1234,37 @@ describe('while the deletion of the tenant runs', () => {
       }
     } finally {
       setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
+      await withConn('migrator', 'platform', (conn) =>
+        conn.query('delete from platform.tenant_operations where id = $1::uuid', [id]),
+      );
+    }
+    expect(opened.slice(from)).toEqual([]);
+  });
+
+  it('says why when a deletion that failed past its line closed the database, and only then', async () => {
+    const id = newId();
+    const setState = (state: string | null) =>
+      withConn('migrator', 'tenant', (conn) =>
+        conn.query('select hosting.set_state($1::uuid, $2, null)', [a.tenantId, state]),
+      );
+    const from = opened.length;
+    const ask = () => staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie);
+    await setState('read_only');
+    try {
+      // A move of the tenant's database is no deletion.
+      expect((await ask()).data).not.toMatchObject({ code: 'CONFLICT' });
+      await withConn('migrator', 'platform', (conn) =>
+        conn.query(
+          `insert into platform.tenant_operations (id, tenant_id, kind, state, cursor)
+           values ($1::uuid, $2::uuid, 'delete', 'failed', '{"phase": "purge"}')`,
+          [id, a.tenantId],
+        ),
+      );
+      const res = await ask();
+      expect(res.status, JSON.stringify(res.data)).toBe(409);
+      expect(res.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'deletion_begun' } });
+    } finally {
+      await setState('active');
       await withConn('migrator', 'platform', (conn) =>
         conn.query('delete from platform.tenant_operations where id = $1::uuid', [id]),
       );

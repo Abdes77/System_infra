@@ -8,6 +8,7 @@
 // not name is reached with its sealed credential (design part-30 2.3), and a rotated password is
 // read once more (`tenantStatement`). `env` names the connection variables (default the process
 // environment), as `purgeTenantData` takes them.
+// `closeTenantToChanges` comes before all of it: from then on nobody writes for the tenant.
 // `tenantRowsLeft` is the proof at the end: which tables still hold a row of the tenant.
 import type { Env } from './env.ts';
 import { databaseIdOf, openTenantPool, tenantStatement } from './tenant-db.ts';
@@ -61,6 +62,30 @@ export async function purgeTenantBatch(
     [tenantId, table, limit],
   );
   return Number(row?.n);
+}
+
+/** The most `closeTenantToChanges` waits for the tenant's writes under way. */
+export const CLOSE_WRITES_WAIT_MS = 2_000;
+
+/**
+ * Marks the tenant's database so that it takes no write of the tenant any more, from no process
+ * (`TenantMovingError`); reads go on. It first waits for the writes under way,
+ * `CLOSE_WRITES_WAIT_MS` at most (then it throws SQLSTATE 55P03 and nothing is marked: try again
+ * later), so when it answers, every row the tenant will ever have is committed. The answer: whether
+ * writes were still let in until now. Only for a deletion that nothing stops any more: the
+ * mark stays after it, and no app role can take it away.
+ */
+export async function closeTenantToChanges(tenantId: string, env?: Env): Promise<boolean> {
+  if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
+    throw new TypeError('closeTenantToChanges: the tenant id must be a UUID');
+  }
+  const databaseId = await databaseIdOf(tenantId, 'admin', env);
+  const sql = await openTenantPool(databaseId, 'admin', env);
+  const rows = await sql.begin(async (tx) => {
+    await tx.unsafe(`select set_config('lock_timeout', $1, true)`, [`${CLOSE_WRITES_WAIT_MS}ms`]);
+    return tx.unsafe('select tenant_fn.close_tenant_writes($1::uuid) as closed', [tenantId]);
+  });
+  return rows[0]?.closed === true;
 }
 
 /** The most `tenantRowsLeft` waits for the tenant's writes under way (and for any one table). */
