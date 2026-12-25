@@ -2,14 +2,17 @@
 
 **Chain E builds this track since 25 December 2026, 06:42 UTC (board 808, 817), on the copy `claude/final-build-tui19-e`: the only branch pushed to.** Chain D's branch `claude/final-build-tui19` stays at 3fdfcad68. Chain session of chain E: session_01LiNex3EWvEKm6pVDSwp3dq (board 888); it opens the pull request and merges. At a wake after a long stop: `git fetch origin`, `node autobuild/coord.mjs board`; if another chain has claimed the track, change nothing and tell the chain session. The account's week resets on Thursday 31 December, 21:00 UTC.
 
-Written at 25 December 2026, 11:35 UTC, renewed at every closed step. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
+**Parked at 25 December 2026, 15:05 UTC**, on the word of the chain session, which wakes the track after the reset (31 December, 21:10 UTC). The hourly check-in `trig_014D4RCvHoKY9C8uxq77AEyB` is switched off. To go on: `git fetch origin`; look at the board (another chain may have claimed the track); `pg_ctlcluster 16 main start`; the check-in on again; `node autobuild/ab.mjs resume` (in another session first `takeover` and `watchdog <id>`), then `start`.
+
+Written at 25 December 2026, 15:05 UTC, renewed at every closed step. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
 
 ## Where it stands
 
-- `node autobuild/ab.mjs status` and `autobuild/state.json` are the truth. Done, reviewed and pushed: S01 to S10c and S14b (15 of 22). Main 9d38f8b31 is merged (before S14b; conflicts only in FINDINGS, DECISIONS and kpi.json; typecheck, lint, check and two full verifies exit 0 on it). K1 `--gate` was last run on main 8bd90d915 (0 leaks); on 9d38f8b31 it is owed at S15.
+- `node autobuild/ab.mjs status` and `autobuild/state.json` are the truth. Done, reviewed and pushed: S01 to S10c, S14b and S11 (16 of 22). Nothing is half done: S12 was issued but no agent was started and no attempt is spent. Main 9d38f8b31 is merged (before S14b; conflicts only in FINDINGS, DECISIONS and kpi.json; typecheck, lint, check and four full verifies exit 0 on it). K1 `--gate` was last run on main 8bd90d915 (0 leaks); on 9d38f8b31 it is owed at S15.
 - Steps run one after the other in the order of `plan.json`; the review of each is by an agent that did not see the work.
 
-- Next: S11 (the client app as an entry another app can mount), then S12, S13a, S13b, S14, S15, S16. If S11 was begun and parked, its unfinished work is `S11.patch` in this folder; without that file nothing is half done.
+- Next: S12 (first staff block, sonnet/medium), then S13a, S13b, S14, S15, S16. Merge the newest main first, between two steps.
+- From S11 for later steps: the start of the client app is in `apps/client/src/app.tsx` (`mountClientApp`), `main.tsx` only calls it. The step that builds the staff workspace app (S13a, S14) reads its sign-in page in a real browser, desktop and phone, English and `ar-XB`: the new sign-in sentence is proven in component tests only. S16 corrects the boot order of `device.ts` in `docs/ARCHITECTURE.md` (`startDevice` is awaited in `app.tsx`). The e2e command of S11 took 15 of its 20 minutes.
 - Waits for TUI08 (not in main): "Close with a note" (`alerts.resolve`), `resolvable`, `closedBy` (shapes: `alerts-resolve-contract.md` here; finding TUI19-10b-1). Add it as the last step before "ready" if TUI08 is in main by then; else say in the report that it is missing. Compare the words per reason on `/alerts` with TUI08's runbook at that merge.
 - No Fable agent while the account's Fable usage is over 70 percent (board 871, 872): a review of isolation, sign-in, permissions or money (S13a) runs on Opus at high by an agent that did not see the work, with its line in `autobuild/FABLE_OWED.md`.
 - `Deploy:` none so far: no migration, no variable, no server code changed against main. HUMAN_TODO: nothing from this track so far.
@@ -39,7 +42,7 @@ Written at 25 December 2026, 11:35 UTC, renewed at every closed step. Read this,
 
 - `TUI08`'s `page-parts.tsx` is final at e04546adf. At the merge keep both sides: theirs, and our props `children`, `confirmDisabled`, `destructive`, the maximum height of the dialog, `views/touch.ts`. Drop our own guards only where theirs cover them, with our tests green.
 - After a merge of main, before any run: for each file that was in conflict read `git diff origin/main HEAD -- <file>` for lines removed from main's side; `packages/server/test/isolation/world.ts` with `whole.ts` is main's, only our fixtures added; floating promises are repaired, never silenced; `pnpm kpi:k1` only with `--gate`; known red of main: the line `kpi:k1:selftest` of `tools/checks/report.mjs` (order 207), if it is still there.
-- S11 moves `apps/client/src/main.tsx` into `app.tsx`; TUI01 was told; whoever merges second carries the other's change over.
+- S11 moved `apps/client/src/main.tsx` into `app.tsx`; TUI01 was told; whoever merges second carries the other's change over.
 - Then steps 6 a to g of `autobuild/CHAIN.md`; pictures of every screen go with the report.
 
 ## Owed to others, told to the chain session

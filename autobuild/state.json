@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:20:39Z",
   "runner": "01LiNewz6SAXkVcwAirbDaoF",
   "lean": false,
-  "current": null,
+  "current": {
+    "id": "TUI19S12",
+    "phase": "build",
+    "attempt": 1,
+    "base": "0e5bbf4c45d7df0da9846d7e6892f4f3813873a7",
+    "issued": true,
+    "issued_at": "2026-12-25T15:04:18Z"
+  },
   "steps": {
     "TUI19S01": {
       "status": "done",
@@ -120,7 +127,7 @@
     },
     "TUI19S12": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI19S13a": {
       "status": "todo",
@@ -185,5 +192,6 @@
   ],
   "watchdog": "trig_014D4RCvHoKY9C8uxq77AEyB",
   "runner_started_at": "2026-12-23T21:20:42Z",
-  "taken_over_at": "2026-12-25T06:47:00Z"
+  "taken_over_at": "2026-12-25T06:47:00Z",
+  "reason": "parked at 15:05 UTC 25 December by chain E's chain session, account near its weekly limit; resumes after Thursday 31 December 21:10 UTC"
 }
