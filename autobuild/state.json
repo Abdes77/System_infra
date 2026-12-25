@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:43:16Z",
   "runner": "016RdqYmReipPofJEnw5SeBq",
   "lean": true,
-  "current": {
-    "id": "TIP9S07c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "d5699411fc7afa3319888d4c75233f2fdec466e8",
-    "issued": false,
-    "issued_at": "2026-12-25T11:17:38Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIP9S01": {
       "status": "done",
@@ -76,8 +67,12 @@
       "attempts": 0
     },
     "TIP9S07c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T12:21:12Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     }
   },
   "known": [
@@ -92,5 +87,6 @@
     "TIP9S08"
   ],
   "watchdog": "trig_01WWUYRLLoLHGaHu6gUYDNxW",
-  "runner_started_at": "2026-12-24T23:43:19Z"
+  "runner_started_at": "2026-12-24T23:43:19Z",
+  "reason": "main is merged before the acceptance step"
 }
