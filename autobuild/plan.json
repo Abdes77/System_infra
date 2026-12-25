@@ -1206,6 +1206,132 @@
       "skip_verify": true
     },
     {
+      "id": "TUP5S10a",
+      "title": "The company's page in the new shell, and the merge proven",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides on the server which entry of Settings a member is shown and what a page left open may still send, and proves two merges that were resolved by reading alone; an agent that saw neither reviews it, and TUP5S09 reads it again on fable.",
+      "depends_on": [
+        "TUP5S10"
+      ],
+      "covers": [
+        "Q47.7",
+        "Q47.8"
+      ],
+      "checks": [
+        "node autobuild/steps/tup5-checks.mjs lines TUP5S10a 'Rule 14:' 'Merge:' 'Red before:' 'KUP4:' 'For the chain session:'",
+        "! grep -n 'personalSettings' apps/client/src/router.tsx apps/client/src/views/shell.tsx || { echo 'the route or the menu entry of TUP5S10 is still there'; exit 1; }",
+        "node autobuild/steps/tup5-checks.mjs surface",
+        "node autobuild/steps/tup5-checks.mjs merges TUP5S10a 2b04f9a59",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node autobuild/steps/tup5-checks.mjs reviewed TUP5S10a",
+        {
+          "cmd": "node autobuild/steps/tup5-checks.mjs verified TUP5S10a",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/shell packages/server/test/personal packages/server/test/settings-module packages/server/test/billing packages/db/test/tenant-tables.test.ts packages/api-contract/test packages/api-contract-admin/test packages/server-admin/test/gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test apps/client/test apps/admin packages/runtime/test packages/i18n/test",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/tup5-checks.mjs cases packages/server/test/shell/personal.test.ts 'personal entry=8'",
+        "node autobuild/steps/tup5-checks.mjs cases apps/client/test/personal-settings.test.tsx 'personal settings page=30' 'personal settings page: left open by A=4'",
+        "node autobuild/steps/tup5-checks.mjs cases apps/admin/test/personal-switch.test.tsx 'personal switch page=22'"
+      ],
+      "protect": [
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "packages/ui/src",
+        "apps/client/src/views/settings/navigation.tsx",
+        "apps/client/test/shell-feed.test.tsx",
+        "apps/client/test/shell-personal.test.tsx",
+        "apps/client/test/api-personal.test.ts",
+        "apps/admin/src/api.ts",
+        "apps/admin/src/views/care",
+        "docs/SETTINGS.md",
+        "docs/ARCHITECTURE.md",
+        "e2e",
+        "templates",
+        ".github",
+        "packages/blocks/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/HUMAN_TODO.md",
+        "autobuild/steps/tup5-checks.mjs",
+        "autobuild/UI_DEFERRED.md",
+        "packages/server/src/personal",
+        "packages/server/src/shell/locks.ts",
+        "packages/server/test/isolation",
+        "packages/server/test/contract",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows",
+        "packages/server/test/shell/locks.test.ts",
+        "packages/server/test/shell/module.test.ts",
+        "packages/server/test/shell/navigation.test.ts",
+        "packages/server/test/shell/registration.test.ts",
+        "packages/server/test/shell/rights.test.ts",
+        "packages/server-admin/test/contract",
+        "packages/db/src/personal.ts",
+        "packages/db/src/logs.ts",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/db/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/jobs/src",
+        "apps/admin/test/personal-switch.test.tsx",
+        "apps/client/test/another-user.test.ts",
+        "apps/client/test/shell-entries.test.tsx",
+        "tools/kpi/lib.mjs",
+        "tools/kpi/jobs.mjs",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "tools/kpi/personal.mjs",
+        "tools/kpi/test"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TUP5S09",
       "title": "The independent review of the whole track, and hardening",
       "milestone": "M4",
@@ -1216,7 +1342,8 @@
       "depends_on": [
         "TUP5S08",
         "TUP5S08a",
-        "TUP5S10"
+        "TUP5S10",
+        "TUP5S10a"
       ],
       "covers": [
         "Q47.1",

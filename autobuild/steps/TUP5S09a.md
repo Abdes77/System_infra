@@ -39,7 +39,7 @@ The `protect` list: no code, no test, no tool, no other document. A failure is r
 
 1. The full `pnpm verify` of the gate note.
 2. `node autobuild/steps/tup5-checks.mjs surface`, `node tools/checks/frozen.mjs --reviewed`, and `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'` (prints nothing).
-3. `time pnpm check:selftest`; the matrix: `node autobuild/steps/tup5-checks.mjs cases packages/server/test/personal/matrix.test.ts 'matrix'=17`; `time pnpm kpi:k1 --gate`; `pnpm kpi:k2 --gate`.
+3. `time pnpm check:selftest`; the matrix: `node autobuild/steps/tup5-checks.mjs cases packages/server/test/personal/matrix.test.ts 'matrix'=17`; `time pnpm kpi:k1 --gate`; `time pnpm kpi:k2 --gate`.
 4. Rows for KUP3, K1 and K2 at the end of docs/KPI_LOG.md, which no command writes: `| <date> | TUP5S09a | K1 | 0 leaks (<n> cases, 0 failed; …) | target met; pnpm kpi:k1 --gate, <s> s |`, from autobuild/kpi.json. KUP3 is the matrix run of point 3 and nothing else: `100 % (<n> of <n> matrix cases)`.
 
 The gate then runs, in this order: the browser suite through `pnpm accept:run --only test:e2e --strict` (its own limit of 2,400 s and its least count of tests hold), K1, K2 and `node tools/kpi/personal.mjs --gate`, and compares the readings with the sources. You do not run the browser suite or personal.mjs yourself on the first try.
@@ -48,14 +48,14 @@ The gate then runs, in this order: the browser suite through `pnpm accept:run --
 - Green alone: write both runs into the report, under `For the chain session:` too, and finish; the gate runs it again.
 - Red again: first line `STATUS: BLOCKED`, with the paths of both logs, the failing title and the file you take for the cause. The one exception is a test whose name stands in the list of tests known to fail by chance **and** that this track's changes do not touch: name the line of autobuild/FINDINGS.md and go on. No limit is raised and no test skipped.
 
-**Limits of the suites** (tools/accept/suites.json; the gate's own time limits are longer only so that a slow run still gives its number): K1 240 s, self-test of the checks 60 s. The report has `K1 seconds: <n> of 240` and `Selftest: <n> of 60`; a number above its limit also goes under `For the chain session:`.
+**Limits of the suites** (tools/accept/suites.json; the gate's own time limits are longer only so that a slow run still gives its number): K1 240 s, K2 100 s, self-test of the checks 70 s. The report has `K1 seconds: <n> of 240`, `K2 seconds: <n> of 100` and `Selftest: <n> of 70`; a number above its limit also goes under `For the chain session:`.
 
-The report holds, each at the start of a line: `KUP3:`, `K1 seconds:`, `Selftest:`, `Frozen files:` (what frozen.mjs printed), `Deleted files:`, `For the chain session:` (`none` when there is nothing) and `Verify:`.
+The report holds, each at the start of a line: `KUP3:`, `K1 seconds:`, `K2 seconds:`, `Selftest:`, `Frozen files:` (what frozen.mjs printed), `Deleted files:`, `For the chain session:` (`none` when there is nothing) and `Verify:`.
 
 ## Done when
 
 - the full `pnpm verify` ran to exit 0 on this source, the merged `main` in it (gate note)
-- `node autobuild/steps/tup5-checks.mjs lines TUP5S09a 'KUP3:' 'K1 seconds:' 'Selftest:' 'Frozen files:' 'Deleted files:' 'For the chain session:'` passes
+- `node autobuild/steps/tup5-checks.mjs lines TUP5S09a 'KUP3:' 'K1 seconds:' 'K2 seconds:' 'Selftest:' 'Frozen files:' 'Deleted files:' 'For the chain session:'` passes
 - docs/KPI_LOG.md has a row of TUP5S09a for KUP3, K1 and K2
 - `node autobuild/steps/tup5-checks.mjs surface` and `node tools/checks/frozen.mjs --reviewed` pass
 - the gate's suites pass: the browser suite, K1, K2, `node tools/kpi/personal.mjs --gate`
@@ -66,12 +66,29 @@ The report holds, each at the start of a line: `KUP3:`, `K1 seconds:`, `Selftest
 
 ## After the merge of main (24 December 2026, commit aaffa6cca; this wins over the text above)
 
-The limit of the self-test suite is 70 s, not 60. `frozen.mjs --reviewed` needs the whole history: the track session ran `git fetch --unshallow`; if `git rev-parse --is-shallow-repository` says true, run it.
+`frozen.mjs --reviewed` needs the whole history: the track session ran `git fetch --unshallow`; if `git rev-parse --is-shallow-repository` says true, run it.
 
 ## After the second merge of main (25 December 2026, commit cb441ab8a; this wins over the text above)
 
-The self-test has more fixtures (226 of 42 checks), its limit is still 70 s. `pnpm kpi:k1 --gate` took 303 s as a whole command on this container after the merge, more than the 240 s of the suite in tools/accept/suites.json: write `K1 seconds:` with the number, measure `origin/main` alone once in a scratch clone if there is room, and put both numbers under `For the chain session:`. No limit is raised.
+The limit of the self-test is still 70 s. `pnpm kpi:k1 --gate` took 303 s as a whole command on this container after the merge, more than the 240 s of the suite in tools/accept/suites.json: write `K1 seconds:` with the number, measure `origin/main` alone once in a scratch clone if there is room, and put both numbers under `For the chain session:`. No limit is raised.
 
 ## After the third merge of main (25 December 2026, commit 117915a5c; this wins over the text above)
 
-`pnpm kpi:k1 --gate` took 232 s as a whole command on 117915a5c (limit 240 s; 303 s after the second merge): close, so write `K1 seconds:` with the number all the same. `main` gives K1 and K2 five workers on four processors (tools/kpi/workers.ts); its own docs/acceptance/suites.json has K1 stopped at 240 s (FINDINGS.md: T15K-F5, TUI17-close-21). The browser suite's least count is now 199, the a11y suite's 30; the self-test has 228 fixtures of 42 checks. e2e/perf/warm-start.spec.ts is named in FINDINGS.md as red by chance. No limit is raised.
+`pnpm kpi:k1 --gate` took 232 s as a whole command on 117915a5c (limit 240 s; 303 s after the second merge). That reading is old, and `main` has readings above 240 s since (section "After the fourth merge"): write `K1 seconds:` with the number whatever it is. `main` gives K1 and K2 five workers on four processors (tools/kpi/workers.ts); its own docs/acceptance/suites.json has K1 stopped at 240 s (FINDINGS.md: T15K-F5, TUI17-close-21). No limit is raised.
+
+## After the fourth merge of main (25 December 2026, commit 2b04f9a59, `main` 1d977f9e2b; this wins over the text above)
+
+- Least counts (tools/accept/suites.json): the browser suite 216, the a11y suite 31. The self-test runs 228 fixtures of 42 checks (tools/checks/index.json has 43 entries, one of them the self-test). When its last line says fewer, a fixture was lost: `STATUS: BLOCKED`.
+- **K1 or K2 missed only on time** (`autobuild/CHAIN_F.md`, difference 9): every case passed, but the command took longer than the suite's limit. Run it once more directly to its end with nothing beside it, write both readings into the report, "missed on time, complete run passed" beside them and under `For the chain session:`, and go on. This holds for time alone: one failed case is red. K2 took 82 to 124 s on `main`. It does not hold for the self-test of the checks: above 70 s it goes under `For the chain session:` as before.
+- The browser suite took 2,179.7 s of its 2,400 s at the last reading of `main`: nothing at all may run beside it.
+- e2e/perf (`warm-start.spec.ts`) is not part of `pnpm test:e2e` (playwright.config.ts leaves it out; FINDINGS.md, K4-F3): its line in the list of tests known to fail by chance excuses nothing here.
+
+## After the fifth merge of main (wins over the text above)
+
+`main` d6a2ca746 was merged as 44252030f before TUP5S10a, not between TUP5S09 and this step; TUP5S10a made the first full verify on it. The check with `git merge-base --is-ancestor` stays: when `origin/main` went on since, say so under `For the chain session:` and go on.
+
+- **K1 must see 138 tables**: `main`'s own reading is 137 of 137, and this track adds `personal_users`. The detail of K1 in autobuild/kpi.json, and the row you write, say 138 of 138. With 137 the new table was not looked at: `STATUS: BLOCKED`, also when no case failed. K1 and K2 in autobuild/kpi.json are `main`'s readings until this step runs.
+- **All five readings of tools/kpi/personal.mjs are stale** by TUP5S10a (me.ts, perhaps kup4.mjs); the gate takes them again. KUP4 compares with a count made on `main` alone; the line `KUP4:` in autobuild/reports/TUP5S10a.md says which. When KUP4 is red by the number of statements only, write both numbers down and do not touch the constant.
+- `frozen.mjs --reviewed`: the last record line of docs/contracts/configuration.md is one of `merge of:`; it names no review and needs none.
+- The least counts and the counts of fixtures and checks can have grown by the merge (`knowledge-door` is new): read them in tools/accept/suites.json and tools/checks/index.json on the branch; a smaller number than above is never right.
+- `surface` now also compares with the `main` merged last; `git fetch origin main` first, else it stops and says so.

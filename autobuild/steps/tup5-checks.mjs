@@ -7,7 +7,10 @@
 //   node autobuild/steps/tup5-checks.mjs lines <step id> <line>...   the report holds each line start
 //   node autobuild/steps/tup5-checks.mjs record <file> <step id>     docs/DECISIONS.md has the record line of a frozen file
 //   node autobuild/steps/tup5-checks.mjs cases <test file> <prefix>=<least>...   passing cases by title, none failed or skipped
-//   node autobuild/steps/tup5-checks.mjs surface               this track's own commits touch nothing they must not
+//   node autobuild/steps/tup5-checks.mjs surface               this track's own commits touch nothing they must not, and what its merges
+//                                                             made by hand lost nothing of main (compared with the main merged last)
+//   node autobuild/steps/tup5-checks.mjs merges <step id> <commit>   the merges made after <commit>: names the files settled by hand;
+//                                                             the review of the step must name each on a line "Merge read:"
 //   node autobuild/steps/tup5-checks.mjs reviewed <step id>    the step's own gate: before its review it passes, after it the review must
 //                                                             have run the tests, planted faults and followed the callers
 //   node autobuild/steps/tup5-checks.mjs reviewed --control <step id>...  every review is there and good; a dropped one is named, and
@@ -80,6 +83,53 @@ function ownLines(...paths) {
     added.push(...read(p).split('\n'));
   }
   return { added, removed };
+}
+
+// ---------- what the merges made: the working tree against the `main` merged last ----------
+
+/** The commit of `main` this branch holds. Without one nothing could be compared, so it is never guessed. */
+const mainBase = () => git('merge-base', 'HEAD', 'origin/main').stdout.trim() || stop('origin/main is not known here: git fetch origin main');
+
+/** The paths that differ from `base`, committed or not; with `kind` "D" those `base` has and this tree has not. */
+const unlike = (base, kind) =>
+  must(git('diff', '--name-only', '--no-renames', '-z', ...(kind ? [`--diff-filter=${kind}`] : []), base))
+    .split('\0')
+    .filter(Boolean);
+
+/** By file, the lines of `base` that are nowhere in the file any more, and those the file has beyond `base`. A line that moved is in neither. */
+function againstMain(base, ...paths) {
+  const out = [];
+  for (const path of must(git('diff', '--name-only', '--no-renames', '-z', base, '--', ...paths)).split('\0').filter(Boolean)) {
+    const count = (text) => {
+      const n = new Map();
+      for (const l of text.split('\n')) if (l.trim() !== '') n.set(l.trim(), (n.get(l.trim()) ?? 0) + 1);
+      return n;
+    };
+    const [was, now] = [count(git('show', `${base}:${path}`).stdout), count(read(path))];
+    const beyond = (a, b) => [...a].flatMap(([l, n]) => Array(Math.max(0, n - (b.get(l) ?? 0))).fill(l));
+    out.push({ path, gone: beyond(was, now), added: beyond(now, was) });
+  }
+  return out;
+}
+
+/** The files a merge settled by hand: its result is not what git makes of the two sides. */
+const settledIn = (merge) => must(git('show', '--remerge-diff', '--format=', '--name-only', '-z', merge)).split('\0').map((p) => p.trim()).filter(Boolean);
+
+/** Names what the merges since `args[1]` settled by hand, and holds the step's review to having read it. */
+function merges() {
+  const id = stepArg(args[0]);
+  const since = args[1] ?? '';
+  if (git('merge-base', '--is-ancestor', since, 'HEAD').status !== 0) stop('usage: merges <step id> <commit of this branch>');
+  const base = mainBase();
+  const found = must(git('rev-list', '--merges', 'HEAD', `^${base}`, `^${since}`)).split('\n').filter(Boolean);
+  if (found.length === 0) stop(`no merge after ${since}: main is not merged yet`);
+  const files = [...new Set(found.flatMap(settledIn))].filter((p) => /^(apps|packages|tools)\//.test(p)).sort();
+  const file = `autobuild/reports/${id}.review.md`;
+  if (existsSync(join(root, file))) {
+    const said = read(file).split('\n').filter((l) => l.startsWith('Merge read:')).join('\n');
+    for (const p of files) if (!said.includes(p)) fail(`${file}: no line "Merge read:" names ${p}, which a merge settled by hand`);
+  }
+  finish(`${found.length} merge(s) after ${since.slice(0, 9)}, main at ${base.slice(0, 9)}; settled by hand: ${files.join(' ') || 'nothing'}`);
 }
 
 // ---------- the full verify, held to the source tree ----------
@@ -296,8 +346,23 @@ const SHARED = [
   'docs/contracts/configuration.md', 'docs/contracts/permissions.md', 'autobuild/FINDINGS.md', 'autobuild/FABLE_OWED.md',
 ];
 
+/** A test of `main` keeps every assertion and every case. These the track changed on purpose, each with its reason. */
+const CHANGED_ON_PURPOSE = [
+  ['packages/api-contract-admin/test/contract.test.ts', /^it\('has the groups staff, /, 'the title names the group personalSwitch too'],
+  ['packages/api-contract/test/contract.test.ts', /^it\('has core, builder, /, 'the title names the four keys personal.* too'],
+  ['packages/db/test/tenant-tables.test.ts', /^it\('has \d+ restore, |^expect\(of\('restore'\)\)\.toHaveLength\(\d+\);$/, 'one table more: personal_users'],
+  ['apps/admin/src/views/shell.test.tsx', /^expect\(await entries\(\['jobs\.manage', 'credits\.manage'\]\)\)\.toEqual\(ALWAYS\);$/, 'jobs.manage has an entry now (TUP5S10)'],
+  ['apps/client/test/page-data-chunks.test.tsx', /\.toContain\(spec\.failed\)\)?;$/, 'a failed list of members leaves the rest of the page (TUP5S10); spec.failed for every other page'],
+];
+const ASSERTS = /\b(expect|it|describe|test)(\.\w+)*\(/;
+/** The lines of the shell's own table of who gets which entry: they gain the word `personal` and lose none. */
+const ENTRIES = 'packages/server/test/shell/entries.test.ts';
+const lessOwn = (line) => line.replace(/ personal(?=[ '])/g, '');
+
 function surface() {
-  const paths = ownPaths();
+  const base = mainBase();
+  // A path the track's commits changed, and one that a merge left unlike main: `ownPaths` leaves merges out.
+  const paths = [...new Set([...ownPaths(), ...unlike(base)])].sort();
   const never = [
     [/^(e2e|templates|\.github)\//, 'the track adds no browser test, no template and no workflow'],
     [/^packages\/[^/]+\/test\/contract\//, 'no frozen test changes; a change the work needs is reported, not made'],
@@ -315,6 +380,18 @@ function surface() {
     if (!existsSync(join(root, path)) && !path.startsWith('autobuild/')) fail(`${path} was deleted`);
     for (const [re, why] of never) if (re.test(path)) fail(`${path}: ${why}`);
   }
+  // What main has and a merge or a repair lost: a file, a line of a shared document, an assertion of a test.
+  for (const p of unlike(base, 'D')) if (!p.startsWith('autobuild/')) fail(`${p}: main has it and this branch lost it`);
+  for (const { path, gone } of againstMain(base, ...SHARED, 'docs/SETTINGS.md')) for (const l of gone) fail(`${path}: a line of main is gone: "${l.slice(0, 90)}"`);
+  for (const { path, gone, added } of againstMain(base, 'packages/*/test/*', 'apps/*/test/*', 'apps/*/src/*.test.ts', 'apps/*/src/*.test.tsx', 'packages/*/src/*.test.ts', 'tools/*/test/*', 'e2e')) {
+    const kept = new Set(added.map(lessOwn));
+    for (const l of gone) {
+      if (path === ENTRIES ? kept.has(l) : !ASSERTS.test(l) || CHANGED_ON_PURPOSE.some(([p, re]) => p === path && re.test(l))) continue;
+      fail(`${path}: a line of main's test was changed or removed: "${l.slice(0, 100)}"`);
+    }
+    for (const l of added) if (/\b(it|describe|test)\.(skip|only|todo|fails|skipIf|runIf)\b|\bretry:/.test(l)) fail(`${path}: a test is skipped or retried: ${l.slice(0, 100)}`);
+  }
+  for (const { path, added } of againstMain(base, 'packages/*/src/*', 'apps')) for (const l of added) if (l.includes('process.env')) fail(`${path}: a new environment read: ${l}`);
   // Of the list of deferred screens TUP5S10 corrects this track's own row, and nothing else.
   const deferred = ownLines('autobuild/UI_DEFERRED.md');
   for (const l of [...deferred.added, ...deferred.removed]) if (!l.startsWith('| TUP5 | ')) fail(`autobuild/UI_DEFERRED.md: only the row of TUP5 may change (TUP5S10): "${l.slice(0, 90)}"`);
@@ -328,7 +405,6 @@ function surface() {
   }
   const world = 'packages/server/test/isolation/world.ts';
   const mine = fingerprintOf(read(world));
-  const base = git('merge-base', 'HEAD', 'origin/main').stdout.trim() || START;
   if (mine === null || ![START, base].some((c) => fingerprintOf(git('show', `${c}:${world}`).stdout) === mine)) fail(`${world}: the function fingerprint is not main's, whole`);
   // Tests lose nothing: no skip, no longer limit.
   const tests = ownLines('packages/*/test/*', 'apps/*/test/*', 'tools/checks/test/*', 'tools/kpi/test/*');
@@ -339,7 +415,7 @@ function surface() {
   for (const l of shared.removed) if (l.trim() !== '' && !own.has(l)) fail(`a line that this track did not write was changed or removed in a shared document (add a new one instead): "${l.slice(0, 90)}"`);
   const code = ownLines('packages/*/src/*', 'apps');
   for (const l of code.added) if (l.includes('process.env')) fail(`a new environment read: ${l.trim()}`);
-  finish(`${paths.length} path(s) changed by this track since ${START.slice(0, 9)}: none it must not touch, nothing deleted outside autobuild/, no new environment read`);
+  finish(`${paths.length} path(s) changed by this track since ${START.slice(0, 9)} or unlike main ${base.slice(0, 9)}: none it must not touch, nothing of main lost, nothing deleted outside autobuild/, no new environment read`);
 }
 
 function owed() {
@@ -418,7 +494,7 @@ function docs() {
   finish('documents of TUP5');
 }
 
-const commands = { verify, verified, lines, reviewed, record, cases, surface, owed, readings, numbers, docs, sources: () => console.log(sourcesHash()) };
+const commands = { verify, verified, lines, reviewed, record, cases, surface, merges, owed, readings, numbers, docs, sources: () => console.log(sourcesHash()) };
 if (!commands[cmd]) {
   console.error(`usage: node autobuild/steps/tup5-checks.mjs <${Object.keys(commands).join('|')}>`);
   process.exit(2);
