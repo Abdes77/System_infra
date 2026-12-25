@@ -1,15 +1,15 @@
 # TWS11 hand-over (ways into the knowledge base, part 45)
 
-Written 25 December 2026, 02:15 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 11); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
+Written 25 December 2026, 04:12 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 11); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
 
 ## Where it stands
 - Done, reviewed, pushed (13 of 27): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b, S05d, S05c, S06. Last review commit 5bdc82cea.
-- **S07b: built, NOT gated, not reviewed.** Four full verifies on the old base were red (its own 5 ms limit twice, repaired by cause; then only `runSuite`; then only the clean-up of `isolation-probe.test.ts`; both repaired in main). On the merged tree: run 1 (02:55 UTC) exit 1 in 3,418 s, 112,969 passed, one red by chance (`profile.test.ts` line 153 found `555` in the random tenant id `…6a74d0af555b`; FINDINGS TWS11-S07b-7; TWS5's file, the keeper repairs it). Run 2 since 02:57, log `.tmp/TWS11S07b-verify-7.log`. The report `autobuild/reports/TWS11S07b.md` is missing until one ends with exit 0: the gate greps for that line. The chain session would let run 1 count (02:58 UTC); that needs the check in the plan changed in the open (`pause`, ruling named), never a false line.
-- **Main is merged**: 6d5ba172d (3ba862cac) and 268a83246 (fccd63fb6). What was decided by hand: `docs/DECISIONS.md`, section "merge of main 3ba862cac". Nobody independent has read it yet: S07b's reviewer reads it too (the tenant export in `packages/server-admin/src/lifecycle/export.ts`, `storedPictureIds`, two tests of main's, a CONTRACT line).
-- S06: not yet proven by a full run after its review; the same verify proves it.
+- **S07b: built, gate passed (2cde77f92, 04:10 UTC); its independent review runs, not closed.** Full verify on the merged tree: exit 0 in 3,498 s, 112,970 passed, commit 975e2a4a8, rebuilt database. After it only hand-over files and `profile.test.ts` changed (TWS5's repair 54f9f67c7, that change alone; TWS5's newer file has a case for code not here). What the reviewer was asked beyond its prompt: `.tmp/session/REVIEW_ADD.md` (not in git): the step; the planted fault "another tenant's file in the staff export"; the merges of main.
+- **S06 is proven by that run too** (the first green full run after its review).
+- **Main is merged**: 6d5ba172d (3ba862cac) and 268a83246 (fccd63fb6). Decided by hand: `docs/DECISIONS.md`, section "merge of main 3ba862cac". S07b's reviewer reads it as part 2; until its report says so nobody independent has.
 
 ## What comes next, in order
-1. S07b: full verify on the merged tree, report, gate, independent review (with the merge), `pause`, gate.
+1. S07b: when `autobuild/reports/TWS11S07b.review.md` is there: `pause`, then `gate --wait 540`. When it is not and no agent runs: `takeover`, `next`, start the reviewer it prints.
 2. Put S06b into the plan (see Owed) and build it. 3. S07, S10a, S08; S09, S09b, S09c, S10b; the screens S10c to S10f once TUI18 is in main; S11a, S11b; closing (CHAIN.md step 6).
 - Nothing stops the run by itself. To change the plan or a brief: `pause` BEFORE the gate that closes a review, then edit, `replan`, `resume`, `next`.
 - S10a: an agent that built or reviewed none of S01 to S05c. S11a: one that saw none of the work, starting with a holdout.
@@ -30,7 +30,7 @@ Written 25 December 2026, 02:15 UTC. Branch `claude/final-build-tws11`; everythi
 - K1 was not measured on the merged code yet: `pnpm kpi:k1 --gate` at closing. `sql-isolation.test.ts` over 5 s: do not touch, tell the chain session.
 - After S06b the special case of the pictures in `lifecycle/export.ts` and `storedPictureIds` go away: take main's file again.
 
-- Next merge takes main f4948a84c or later (order 705): a list sorted by a time has a cursor in microseconds and refuses an old one (`invalid_cursor`); import `utcText` (`packages/records/src/store/get.ts`) and `afterSql` (`.../cursor.ts`) instead of own copies. Foreign commit carried: 43b7ef9c6, the same as main's.
+- Next merge takes main f4948a84c or later (order 705): a list sorted by a time has a cursor in microseconds and refuses an old one (`invalid_cursor`); import `utcText` (`packages/records/src/store/get.ts`) and `afterSql` (`.../cursor.ts`) instead of own copies. Foreign commits carried: 43b7ef9c6 (the same as main's) and the change of 54f9f67c7 in `profile.test.ts` (TWS5's; it comes with TWS5).
 
 ## Owed
 - `pnpm kpi:k1 --gate` on the merged code; the stronger-model reviews (Fable row below).
