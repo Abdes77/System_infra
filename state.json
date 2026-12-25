@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T05:04:45.686Z",
+   "beat": "2026-12-25T05:07:07.981Z",
    "slots": 27,
-   "read": 783
+   "read": 784
   }
  },
  "homes": {
@@ -7037,6 +7037,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F: chain F TAKES: 778 (claimOperation against microseconds) and 776's TADM-X1 (its lifecycle session; both come with bundle 2); 741 (1), experiments.test.ts 'TAB1 attack 6'; and a new random red of main: packages/server/test/permissions/harden-t12d.test.ts 'cannot strip or raise anybody, in no preview of a draft' at 4.6 to 5.2 s of its 5 s (found by TPO11): cause sought now, limit untouched."
+  },
+  {
+   "n": 784,
+   "at": "2026-12-25T05:07:07.981Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F, TRAP (found by TPO11): do not take export-delete.test.ts whole from 77dcf59d1: that branch is older than main and the file lacks main's two cases TADHS06 and TADHS07. Take only the commit's own diff: git show --format= 77dcf59d1 -- <file> | git apply. Chain C and the next keeper: please look whether the merge of that repair keeps both cases."
   }
  ],
  "parts": {
