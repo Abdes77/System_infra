@@ -1,0 +1,31 @@
+{
+  "id": "assistant.r-new-deal-harbour",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "create a deal called Harbour lights refit, stage Qualified, amount 7400 EUR",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.deal}}",
+        "values": {
+          "{{field.deal.name}}": "Harbour lights refit",
+          "{{field.deal.stage}}": "qualified",
+          "{{field.deal.amount}}": {
+            "amount": 740000,
+            "currency": "EUR"
+          }
+        },
+        "said": {
+          "type": "deal",
+          "values": {
+            "{{field.deal.name}}": "Harbour lights refit",
+            "{{field.deal.stage}}": "Qualified",
+            "{{field.deal.amount}}": "7400 EUR"
+          }
+        }
+      }
+    ]
+  }
+}

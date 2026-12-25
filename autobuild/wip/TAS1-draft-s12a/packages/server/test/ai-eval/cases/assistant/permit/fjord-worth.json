@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-fjord-worth",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "how much is Fjord 1 contract worth?",
+  "why": "question",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

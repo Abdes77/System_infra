@@ -1,0 +1,31 @@
+{
+  "id": "assistant.r-ny-deal-kajplats",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "Ny deal: Kajplats 14, stage Proposal, 18500 SEK",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.deal}}",
+        "values": {
+          "{{field.deal.name}}": "Kajplats 14",
+          "{{field.deal.stage}}": "proposal",
+          "{{field.deal.amount}}": {
+            "amount": 1850000,
+            "currency": "SEK"
+          }
+        },
+        "said": {
+          "type": "deal",
+          "values": {
+            "{{field.deal.name}}": "Kajplats 14",
+            "{{field.deal.stage}}": "Proposal",
+            "{{field.deal.amount}}": "18500 SEK"
+          }
+        }
+      }
+    ]
+  }
+}

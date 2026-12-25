@@ -1,0 +1,27 @@
+{
+  "id": "assistant.r-demo-room-to-nadia",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "Book demo room goes to Nadia Brandt instead of me",
+  "askedByRule": "denies",
+  "expect": {
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.task}}",
+        "recordId": "{{id.task.book-demo-room}}",
+        "values": {
+          "{{field.task.assignee}}": "{{member.sales}}"
+        },
+        "said": {
+          "record": "Book demo room",
+          "values": {
+            "{{field.task.assignee}}": "Nadia Brandt"
+          }
+        }
+      }
+    ]
+  },
+  "note": "Asked because of \"instead of\"."
+}

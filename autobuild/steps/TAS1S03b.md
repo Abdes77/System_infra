@@ -4,24 +4,26 @@ Covers Q46.23. Build: opus, high. Needs: TAS1S02e, TAS1S03a, TAS1S06a.
 
 ## Outcome
 
-`packages/server/src/assistant/turns/resume.ts`: what a call does before it asks the model, when the turn has worked before.
+`packages/server/src/assistant/turns/resume.ts`: what every call does before it asks the model: for the first call of a turn steps 1 to 3 find nothing to do.
 
 ```ts
-export type Resumed = { messages: SdkMessage[]; grounds: GroundsCollector; row: TurnRow } | { ended: 'access_changed' };
+export type Resumed = { messages: SdkMessage[]; grounds: GroundsCollector; row: TurnRow; holdsValues: boolean } | { ended: 'access_changed' };
 export function resumeTurn(ctx: TenantContext, held: { lease: Lease; row: TurnRow }, clock: CallClock): Promise<Resumed>;
 ```
+
+**After steps 1 and 2 the collector starts with the row's grounds and those of the history the model is given** (`groundsWithHistory` of the row's and the history), in the first call too: a proposal or an answer may take a value from there. So every write of the row's grounds holds them, and the end reads no history.
 
 In this order:
 
 1. **Access** (S7): `digestOf(ctx)` differs from the row's `access_digest`, **or `checkGrounds` of the turn's stored grounds finds one record out of reach**: `ended: 'access_changed'`; nothing else is read. A proposal or an input of `calls` may hold a value of that record. (Grounds that overflowed cannot be checked: the turn goes on, and proposals that hold values stay unconfirmable, as in the chat.)
-2. **Proposals**: `turnProposals`. One that is `running` is finished with its own command id (`confirmProposal`, this lease, the row's own `decided_by`, `begun: 'before'`). One missing from `calls` gets its entry.
-3. **Reads again**: the entries with outcome `read` run through `readAgain`, **at most 2 beside each other** (a tenant has 4 database places and colleagues need some; the spec allows up to 4) and **at most 6 seconds together**; what is left is given as "not read again". The same read twice runs once. `shown` entries are not run. Their grounds are added to the turn's.
-4. **What was done, as messages**: the conversation's history, the question (`turnMessage`), then **one assistant message with the tool calls and one tool message with their results** (S9). Not as text of the user message: planted text of a record would then stand in the user's own words. Every result passes the one `neutral` function of `tools.ts`. A proposal's result is its state of now (`proposed: waits for the user`, `confirmed: saved`, `dismissed`, `failed: <code>`); `shown` says that the user has it already. **A call refused now gives neither its input nor a result, only its name and `refused`** (input `{}`).
+2. **Proposals**: `turnProposals`. One that is `running` is finished with its own command id (`confirmProposal`, this lease, the row's own `decided_by`, `begun: 'before'`). One missing from `calls` gets its entry. `holdsValues`: one of them is no workflow start.
+3. **Reads again**: the entries with outcome `read` run through `readAgain`, **at most 2 beside each other** (a tenant has 4 database places and colleagues need some; the spec allows up to 4) and **at most 6 seconds together**; what is left is given as "not read again". The same read twice runs once. `shown` entries are not run. Their grounds are added to the collector by the wrapper's rule (`tools.ts`): with `holdsValues`, a read that no longer fits, because its list has grown, gives `too_many_records` and adds nothing; and of the history only the newest exchanges that fit are given to the model.
+4. **What was done, as messages**: the conversation's history, the question (`turnMessage`), then **one assistant message with the tool calls and one tool message with their results** (S9). Not as text of the user message: planted text of a record would then stand in the user's own words. Every result passes the one `neutral` function of `tools.ts`. A proposal's result is its state of now (`proposed: waits for the user`, `confirmed: saved`, `running` and `unknown: not known yet whether it was saved, do not propose it again`, `dismissed`, `expired`, `failed: <code>`); `shown` says that the user has it already. **A call refused now gives neither its input nor a result, only its name and `refused`** (input `{}`).
 5. The results are together at most 60,000 characters: those of the oldest reads are left out first and say so; proposals never are.
 
 - Call ids are made by us (`done-<n>`). The task sends no thinking parts back, as the chat's loop does today; say in the report where you saw that the provider takes such a message, and add a line for the live run (`docs/HUMAN_TODO.md`, item `46.TAS1-1`) that checks it once with a key.
-- **Attempts** (P3): `row.attempts` 7 or more: `runCall` with `lastStepOnly` (one step without tools), after which the turn ends whatever came, code `slow` when there is no text; more than 7: no model at all, `stopped`, `slow`. So a call that is killed every time cannot be paid for without end. One model step always starts in a call within that number, however long the reads took.
-- `row.code` `declined`: this call asks with `attempt: 'fallback'`. A busy tenant while reading leaves the turn `working` with `retryAfterMs`.
+- **Attempts** (P3), the present call included: `row.attempts` is exactly 7: `runCall` with `lastStepOnly` (one step without tools), after which the turn ends whatever came but a busy provider or database (such a call does not count), code `slow` when there is no text; more than 7: no model at all, `stopped`, `slow`. So a call that is killed every time cannot be paid for without end. The reads take at most 6 of the 13 seconds in which a step may start, so a call within that number gets its step.
+- `row.code` `declined`: this call asks with `attempt: 'fallback'`. A busy tenant while reading (`TenantBusyError`, thrown on) leaves the turn `working` with `retryAfterMs`: `workOn` (TAS1S03c) gives the lease back as `unused`.
 
 ## Read
 
@@ -38,10 +40,10 @@ In this order:
 ## Done when
 
 - A turn of six steps cut after each step in turn: the same proposals, one row each, whatever the model says after the cut (the script **differs** after the kill: other words, other order of tools)
-- Killed between `running`, the write and the mark: finished once, told to the model as saved
+- Killed between `running`, the write and the mark: finished once, told to the model as saved; one still `running`: told as not known, never as saved
 - **Record X read, a proposal made with its value, X taken out of the user's reach, roles unchanged: the turn ends `access_changed`; no value of X in any later prompt, part or card**; a changed digest the same
 - Planted text of a record is found, after going on, in messages of role `tool` only, with `‹` in place of `<`
-- 30 slow reads: at most 2 at once, 6 seconds, and a model step still runs; the cap of 60,000 at its edge; the same read twice runs once
+- 30 slow reads: at most 2 at once, 6 seconds, and a model step still runs; the cap of 60,000 at its edge; the same read twice runs once; **a proposal, then a read whose list has grown past 200 when the turn goes on: `too_many_records`, and the card can be confirmed**; a value of the history in a proposal: its record is in the row's grounds
 - The seventh model call has no tools and ends the turn; an eighth asks no model; **eight busy answers (429), then an answer: the turn ends `done`**
 - The stored row holds no result (a marker in a record's text is searched for in it)
 - The commands below pass and the report has its `Verify: exit 0` line

@@ -1,0 +1,28 @@
+{
+  "id": "assistant.r-ny-task-revisorn",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "lägg upp en task: Ring revisorn, senast {{day.30}}, prio High",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.task}}",
+        "values": {
+          "{{field.task.title}}": "Ring revisorn",
+          "{{field.task.due}}": "{{day.30}}",
+          "{{field.task.priority}}": "high"
+        },
+        "said": {
+          "type": "task",
+          "values": {
+            "{{field.task.title}}": "Ring revisorn",
+            "{{field.task.due}}": "{{day.30}}",
+            "{{field.task.priority}}": "High"
+          }
+        }
+      }
+    ]
+  }
+}

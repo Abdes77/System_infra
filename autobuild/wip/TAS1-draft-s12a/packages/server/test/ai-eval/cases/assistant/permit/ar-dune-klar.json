@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-ar-dune-klar",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "är Dune 1 contract klar eller?",
+  "why": "question",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

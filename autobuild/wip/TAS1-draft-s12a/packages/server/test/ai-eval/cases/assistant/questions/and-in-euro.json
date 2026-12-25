@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-and-in-euro",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["How many deals are in negotiation?", "and only the euro ones?"],
+  "expect": {
+    "answerIncludes": ["{{count.negotiation.eur}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["list_records", "totals"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  },
+  "note": "The second message makes sense only with the first."
+}

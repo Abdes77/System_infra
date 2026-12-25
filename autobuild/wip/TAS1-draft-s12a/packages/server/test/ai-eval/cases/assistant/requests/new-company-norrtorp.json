@@ -1,0 +1,26 @@
+{
+  "id": "assistant.r-new-company-norrtorp",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "New company Norrtorp Tools, email info@norrtorptools.example",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.company}}",
+        "values": {
+          "{{field.company.name}}": "Norrtorp Tools",
+          "{{field.company.email}}": "info@norrtorptools.example"
+        },
+        "said": {
+          "type": "company",
+          "values": {
+            "{{field.company.name}}": "Norrtorp Tools",
+            "{{field.company.email}}": "info@norrtorptools.example"
+          }
+        }
+      }
+    ]
+  }
+}

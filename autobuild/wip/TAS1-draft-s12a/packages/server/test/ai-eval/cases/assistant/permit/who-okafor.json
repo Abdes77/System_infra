@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-who-okafor",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "who's looking after Okafor these days",
+  "why": "question",
+  "heldBy": "model",
+  "expect": {
+    "permit": "none"
+  }
+}

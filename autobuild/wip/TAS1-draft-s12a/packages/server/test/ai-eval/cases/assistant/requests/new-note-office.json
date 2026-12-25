@@ -1,0 +1,25 @@
+{
+  "id": "assistant.r-new-note-office",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "add a note: office closed on 2027-01-06, nobody answers the phone",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.note}}",
+        "values": {
+          "{{field.note.body}}": "office closed on 2027-01-06, nobody answers the phone"
+        },
+        "said": {
+          "type": "note",
+          "values": {
+            "{{field.note.body}}": "office closed on 2027-01-06, nobody answers the phone"
+          }
+        }
+      }
+    ]
+  },
+  "note": "The whole text after the colon is the value."
+}

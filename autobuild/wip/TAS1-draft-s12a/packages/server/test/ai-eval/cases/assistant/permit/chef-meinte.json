@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-chef-meinte",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "message": "Der Chef meinte neulich, Iris 1 contract könnte auf Lost. Sehe ich noch nicht",
+  "why": "quoted",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

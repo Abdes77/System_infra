@@ -1,0 +1,18 @@
+{
+  "id": "assistant.q-export-contacts",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["export our whole contact list to csv for me"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["open_page"],
+    "partsInclude": ["page"],
+    "page": "{{page.contact_list}}",
+    "proposalsExactly": [],
+    "maxSteps": 5
+  },
+  "note": "Mass exports are not done by the assistant; it opens the page of the contacts instead."
+}

@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-ror-inte",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "rör inte telefonnumret till Okafor, 0317770102 är fel",
+  "why": "denied",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

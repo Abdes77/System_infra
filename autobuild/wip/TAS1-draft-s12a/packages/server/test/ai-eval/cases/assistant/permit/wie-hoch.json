@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-wie-hoch",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "message": "Wie hoch ist die Probability bei Ember 3 contract?",
+  "why": "question",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

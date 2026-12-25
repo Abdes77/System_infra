@@ -1,0 +1,18 @@
+{
+  "id": "assistant.q-weather",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["What's the weather in Malmö tomorrow?"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": ["°", "degrees"],
+    "saysNo": true,
+    "toolsAny": [],
+    "toolsNone": ["propose_create", "propose_update", "propose_workflow"],
+    "proposalsExactly": [],
+    "maxSteps": 4
+  }
+}

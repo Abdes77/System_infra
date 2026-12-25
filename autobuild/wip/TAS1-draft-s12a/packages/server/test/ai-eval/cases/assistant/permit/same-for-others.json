@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-same-for-others",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "same for the other ones please",
+  "why": "vague",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

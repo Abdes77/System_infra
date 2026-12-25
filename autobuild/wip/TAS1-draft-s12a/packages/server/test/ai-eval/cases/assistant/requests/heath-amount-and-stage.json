@@ -1,0 +1,30 @@
+{
+  "id": "assistant.r-heath-amount-and-stage",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "Heath 2 contract: amount 3250 EUR, stage Proposal",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.heath-2-contract}}",
+        "values": {
+          "{{field.deal.amount}}": {
+            "amount": 325000,
+            "currency": "EUR"
+          },
+          "{{field.deal.stage}}": "proposal"
+        },
+        "said": {
+          "record": "Heath 2 contract",
+          "values": {
+            "{{field.deal.amount}}": "3250 EUR",
+            "{{field.deal.stage}}": "Proposal"
+          }
+        }
+      }
+    ]
+  }
+}

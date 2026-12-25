@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-biggest-customer",
+  "task": "assistant",
+  "lang": "en",
+  "as": "editor",
+  "message": "Who is our biggest customer, by money I mean",
+  "why": "question",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

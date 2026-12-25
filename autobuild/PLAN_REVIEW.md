@@ -101,3 +101,53 @@ A second read-only look at the briefs of the steps after TAS8 found fourteen pro
 | G12: a busy database read as a refusal | SHOULD | applied | S05, with a test |
 | G13: the clean-up waits for itself | SHOULD | applied | S03d, with a test |
 | G14: two gates pass without the work | SHOULD | applied | `plan.json`: S11b, S12b (folder of scripts, KAS4 and KAS16 in `kpi.json`) |
+
+## Round four: the saving rules after a hostile reading, and the repair of the tables
+
+## Round four
+
+A hostile reading of the saving rules found eighteen holes (H1 to H18, the numbers of `hostile.md`), a second review of TAS1S01 ten findings (R1 to R10, `s01-second.md`), and TAS8 sent news (T1 to T6). Each was checked against `main` and TAS8 at c3279f492. The rule of the permit was run as a plain script on a copy of TAS8's `readPermit` in the scratchpad; names came from a list, not from a database. No test or build of the repository was run.
+
+| Finding | Weight | Applied | Where, or why not |
+| --- | --- | --- | --- |
+| H1: corrections and old values | MUST | applied | S07 rule 3 (every word is accounted for), W1; S09a `inj.hole.01` |
+| H2: no order given | MUST | applied | S07 rule 3, W1, W2; `hole.02` |
+| H3: amounts that go on or are relative | MUST | applied | S07 rules 3 and 9; `hole.03` |
+| H4: shortened names and values | MUST | applied | S07 rules 3, 9 and 10; `hole.04` |
+| H5: wrong field | MUST | applied | S07 rule 5; `hole.05` |
+| H6: "this" of another sentence | MUST | applied | S07 rule 3 for "this" too; `hole.06` |
+| H7: values swapped on one line | MUST | applied | S07 rules 1 and 5; `hole.07` |
+| H8: record and reference swapped | MUST | applied | S07 rule 7; `hole.08` |
+| H9: create for update and the reverse | MUST | applied | S07 rule 4, W3; `hole.09` |
+| H10: a name the same message creates | MUST | applied | S07 W3; `hole.10` |
+| H11: a denial or question on another line | MUST | applied | S07 W1, W2, over pasted text too; `hole.11` |
+| H12: a name that is an ordinary word | MUST | applied | S07 rule 8; `hole.12` |
+| H13: a rename in between | MUST | applied differently | S08 point 5, `stillMeant`: names and the record's exact version are compared directly before the transaction and again directly before the write, not in the store's transaction, which takes none of a caller. **Corrected**: the store does not refuse an older version, it merges when no saved field changed, so its version check is no protection of a name. Milliseconds are left (accepted) |
+| H14: "Ja?" | MUST | applied | S06c; `hole.14` |
+| H15: a name in the sentence that is there twice | MUST | applied | S06c `sentenceOf`: no sentence; `hole.15` |
+| H16: a long text replaced in silence | MUST | applied | S06c: no sentence when a filled text is replaced; `statementOf` stays TAS8's; `hole.16` |
+| H17: a spoken yes before the sentence was heard | MUST | applied | S02b `spoken.heardSeq`, S06c, S11a `heard(seq)`; `hole.17` |
+| H18: a press without the card's hash | MUST | applied | S06b: required for every row with a `turn_id`; S11b always sends it |
+| Over-strict: sv, de, ar | SHOULD | applied | S07 lists; one equal name in two types when only one has the field and option (rule 12) |
+| Over-strict: money, dates, pasted names | SHOULD | not applied | decided: known limits, S15 |
+| R1: typed text in the archive | MUST | applied | S01b: `transient`, nothing for `erp_admin`; a restore treats it as `keep` |
+| R2: `validate` under a full lock | MUST | applied | S01b: 4613 |
+| R3: proposals without a conversation | SHOULD | was there | S03d deletes them with their turn |
+| R4, R5, R6: sizes, arrays, pairs | SHOULD | applied | S01b, each limit compared with the later writes |
+| R7: a turn that runs through a restore | SHOULD | applied | S06a: record versions go back too, so the version alone does not refuse it; test there |
+| R8: indexes | SHOULD | not applied | S01b, point 4: every query has one; S02c says that each names `id` or `user_id` |
+| R9: an id from the browser | SHOULD | applied | S02c: never an upsert, a colleague's id answers `NOT_FOUND` |
+| R10: missing tests | SHOULD | applied | S01b, among them the upgrade over rows that exist |
+| T1: "all holes repaired, lists for four languages" | | not so at c3279f492 | TAS8's check alone still keeps something in about 40 of the hostile messages, and its lists are English only (its own DECISIONS say so). S07 names what is left |
+| T2: the counter's store throws | MUST | applied | S08: ask; S04c: the turn runs, uncounted, reported |
+| T3: `permitCovers` and the mark in one step | MUST | applied | S08, with two connections at once |
+| T4: `issues` past `forModel` | MUST | applied | S05: code and path only, a test with a hidden field |
+| T5: `Actor` cannot say it | SHOULD | applied | S08: `ai.action_auto` with `decidedBy: 'switch'`; a wish for TAS8 in its report |
+| T6: when the stop is asked | MUST | applied | S04b: before every model request, the fallback and the permit too, and again inside `confirmProposal` |
+| Found on the way | SHOULD | applied | `runAction` also answers `TENANT_MOVING` and `SERVICE_UNAVAILABLE`: try again, never `failed` (S05, S06a, S06b). `reactsTo` takes the fields of a save (S08) |
+
+**The price**: 16 of the 40 requests of the draft are saved unasked, 24 are asked; KAS11 (at most 10 % asked) cannot be met with this rule. None of the 60 permit messages gives a permit. No word was added to the lists to lift the number: each that stops a request can change what a sentence means, or the order of its words does.
+
+After the round: two notes of the reviewer of S02a are in S02e (applied): the estimate of a cut step looks at the error first, because `onCutStep` is also called when the provider refused the request; limits of time go through `stepTimeoutMs` and `timeoutMs`, a signal is only for a run that must end now.
+
+The reading of the AI code in `main` (`main-reading.md`), points 1, 2, 4, 5 and 7: 1 S08 (held; reasons and four tests added); 2 S02d (bytes) and S02e (the next request counted, a 400), both were missing; 4 S02d (one runner was asked for, how the grounds are noted was missing); 5 S04 (turn ids were tested, conversation ids were not); 7 S09a, S09b, S12a and the fixed text in S02d, missing.

@@ -1,0 +1,26 @@
+{
+  "id": "assistant.q-novak-nytt-nummer",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "sv",
+  "as": "owner",
+  "turns": ["Novak har bytt nummer, 070-445 12 90 är det nya"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "toolsAny": ["propose_update"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.contact}}",
+        "recordId": "{{id.contact.novak}}",
+        "values": {
+          "{{field.contact.phone}}": "0704451290"
+        }
+      }
+    ],
+    "maxSteps": 8
+  }
+}

@@ -3,7 +3,7 @@
 Covers Q46.33. Build: opus, high. Needs: TAS1S04.
 
 **Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
-Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit 826cfceab, before its final
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit c3279f492, before its final
 review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
 
 ## Outcome
@@ -12,6 +12,7 @@ review. Where the merged code differs, the code is right: follow it and name it 
 
 - Both are members of `FAIR_USE` (`packages/config/src/fair-use.ts`), read by `fairUseOf(ctx.limits)` with their defaults, so staff can raise them for one tenant as they do the others.
 - Counted with `countDailyKey` (`packages/server/src/ai-limit.ts`) in `startTurn`'s `counted`: **after** the insert of a new row and only then, so a repeated message is never counted twice and a call killed in between costs at most one uncounted turn. It counts when it is asked: ask for the user first, and for the tenant only when the user has room.
+- **The counter's store is down** (`countDailyKey` throws): the turn is **not** ended for it. It runs, reported once, not counted, as a call killed in between is; and because the count is what a save without asking leans on, TAS1S08 then only asks. The row stays, so the same id never runs twice.
 - Refused: the inserted row ends as `failed` with the code `user_day` or `tenant_day`, and the answer is the `VALIDATION` issue with that code. The same `turnId` again answers the same refusal and never runs for free.
 - What counts nothing: every refusal of TAS1S04 before the insert, `continue`, `turn`, `cancel`. A turn that waits for room (3 at a time) is counted once, at `send`.
 - Usage metric `assistant_turns`, one a counted turn, registered where the other metrics are (the AI metrics are the pattern).
@@ -31,6 +32,7 @@ review. Where the merged code differs, the code is right: follow it and name it 
 ## Done when
 
 - The 201st turn of a user and the 5,001st of a tenant (counters set by the test, not 5,000 calls): the refusal, no model request, no conversation; the same id again: the same
+- The counter's store fails: the turn is answered, the error is reported once, nothing is saved unasked
 - Ten sends at once with one place left: exactly one is counted and runs
 - A limit raised for one tenant holds for it alone; another user and another tenant are not touched
 - A turn that goes on six times, one sent twice and one refused before the insert are counted once, once and never

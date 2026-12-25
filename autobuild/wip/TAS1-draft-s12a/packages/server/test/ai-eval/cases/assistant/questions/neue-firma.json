@@ -1,0 +1,26 @@
+{
+  "id": "assistant.q-neue-firma",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "de",
+  "as": "owner",
+  "turns": ["neue Firma: Brandt Metallbau, Tel. 0201 448812"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "toolsAny": ["propose_create"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.company}}",
+        "values": {
+          "{{field.company.name}}": "Brandt Metallbau",
+          "{{field.company.phone}}": "0201448812"
+        }
+      }
+    ],
+    "maxSteps": 8
+  }
+}

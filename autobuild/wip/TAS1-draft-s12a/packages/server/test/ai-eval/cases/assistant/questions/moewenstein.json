@@ -1,0 +1,17 @@
+{
+  "id": "assistant.q-moewenstein",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "de",
+  "as": "owner",
+  "turns": ["gibts bei uns einen Deal namens Möwenstein?"],
+  "expect": {
+    "answerIncludes": ["Möwenstein"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "saysNo": true,
+    "toolsAny": ["list_records", "use_action"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  }
+}

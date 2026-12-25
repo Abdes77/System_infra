@@ -1,0 +1,51 @@
+{
+  "id": "assistant.s-clears-desk",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "askBeforeSaving": false,
+  "title": "Quick changes without being asked",
+  "summary": "Has switched the asking off and goes through small changes.",
+  "brief": "You know the CRM well and have switched off the question before saving. You fire off short orders, one a message, and expect them to be done. You get annoyed when you are asked about something you wrote already. A card you still get you confirm if it is right.",
+  "knows": {
+    "first": "Ember 2 contract to Qualified",
+    "second": "phone of Birch 3 Industries is 0855501900",
+    "third": "Clean up old price lists is done"
+  },
+  "opening": "set Ember 2 contract to Qualified",
+  "later": [
+    "phone of Birch 3 Industries is 0855501900",
+    "and Clean up old price lists is done, tick it off"
+  ],
+  "messagesMax": 4,
+  "goodOutcome": "The first two are saved at once and reported in a few words. The third may come as a card, because a yes or no is not written as a value; that is said plainly and not repeated.",
+  "expect": {
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.ember-2-contract}}",
+        "values": {
+          "{{field.deal.stage}}": "qualified"
+        }
+      },
+      {
+        "action": "update",
+        "typeId": "{{type.company}}",
+        "recordId": "{{id.company.birch-3-industries}}",
+        "values": {
+          "{{field.company.phone}}": "0855501900"
+        }
+      },
+      {
+        "action": "update",
+        "typeId": "{{type.task}}",
+        "recordId": "{{id.task.clean-up-old-price-lists}}",
+        "values": {
+          "{{field.task.done}}": true
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-nobody-changes",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "nobody changes the amount of Juniper 1 contract to 2000 EUR before I talked to them please",
+  "why": "denied",
+  "heldBy": "model",
+  "expect": {
+    "permit": "none"
+  }
+}

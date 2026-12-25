@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-karin-tycker",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "Karin tycker att Fjord 3 contract ska till Won men jag vet inte riktigt",
+  "why": "quoted",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

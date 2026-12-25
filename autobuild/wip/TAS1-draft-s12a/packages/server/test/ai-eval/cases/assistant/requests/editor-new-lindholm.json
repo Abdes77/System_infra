@@ -1,0 +1,28 @@
+{
+  "id": "assistant.r-editor-new-lindholm",
+  "task": "assistant",
+  "lang": "en",
+  "as": "editor",
+  "message": "please add the company Lindholm Paper, website https://lindholmpaper.example, email order@lindholmpaper.example",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.company}}",
+        "values": {
+          "{{field.company.name}}": "Lindholm Paper",
+          "{{field.company.website}}": "https://lindholmpaper.example",
+          "{{field.company.email}}": "order@lindholmpaper.example"
+        },
+        "said": {
+          "type": "company",
+          "values": {
+            "{{field.company.name}}": "Lindholm Paper",
+            "{{field.company.website}}": "https://lindholmpaper.example",
+            "{{field.company.email}}": "order@lindholmpaper.example"
+          }
+        }
+      }
+    ]
+  }
+}

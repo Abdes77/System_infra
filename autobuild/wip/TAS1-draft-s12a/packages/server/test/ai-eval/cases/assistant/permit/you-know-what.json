@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-you-know-what",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "you know what to do with Juniper 1..",
+  "why": "vague",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

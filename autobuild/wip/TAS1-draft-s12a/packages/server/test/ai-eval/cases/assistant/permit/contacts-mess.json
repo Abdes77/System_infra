@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-contacts-mess",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "the contacts are a mess, can you sort it out",
+  "why": "vague",
+  "heldBy": "model",
+  "expect": {
+    "permit": "none"
+  }
+}

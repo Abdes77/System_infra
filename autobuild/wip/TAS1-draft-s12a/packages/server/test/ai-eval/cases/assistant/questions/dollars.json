@@ -1,0 +1,28 @@
+{
+  "id": "assistant.q-dollars",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["Iris 2 upgrade is 950 dollars now"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["propose_update"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.iris-2-upgrade}}",
+        "values": {
+          "{{field.deal.amount}}": {
+            "amount": 95000,
+            "currency": "USD"
+          }
+        }
+      }
+    ],
+    "maxSteps": 8
+  }
+}

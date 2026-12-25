@@ -1,0 +1,25 @@
+{
+  "id": "assistant.r-heath-expansion-won",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "Heath 1 expansion is ours, set the stage to Won",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.heath-1-expansion}}",
+        "values": {
+          "{{field.deal.stage}}": "won"
+        },
+        "said": {
+          "record": "Heath 1 expansion",
+          "values": {
+            "{{field.deal.stage}}": "Won"
+          }
+        }
+      }
+    ]
+  }
+}

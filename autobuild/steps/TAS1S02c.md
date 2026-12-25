@@ -52,6 +52,11 @@ export function microUsdOf(model: string, usage: ModelUsage): number;
 
 The spec's limits are "no new step after 14 seconds, a step at most 20, never past second 28", and a hosted function is stopped at 30. Our numbers are **earlier, never later**, because the write at the end needs up to 2 seconds for a place and 5 for its transaction (P11; DECISIONS line). `costOf` (`ai/prices.ts`) is null for an unknown model: then count the dearest price of `MODEL_PRICES`, rounded up. 200,000 tokens count every step's whole input, the cached part too, so about five steps of large reads (P25; say so in DECISIONS).
 
+## From the second review of the tables
+
+- A test in the gate (`packages/db/test/assistant-turns-table.test.ts`, which this step may extend) that reads the migration files: `4611` holds no `validate constraint`, `4613` holds all of them. Today only the slow upgrade test, which `pnpm verify` does not run, would notice a scan under the exclusive lock.
+- The comments and texts that say the turns are "never in an archive" (4610 is unmerged but already ran: leave the SQL, correct `packages/db/src/tenant-tables.ts` and `docs/HOWTO.md`): true for the tenant export; a backup of the whole database holds them as long as the backup lives. One DECISIONS line says so.
+
 ## Read
 
 - `packages/server/src/ai/proposals.ts` (`decide`, `lockProposal`), `ai/conversations.ts` (`createConversation`), `ai/{prices,usage,grounds}.ts`; `assistant/files/store.ts`; `packages/db/src/contract.ts` (`Change`); migration `4610`

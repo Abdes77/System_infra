@@ -1,0 +1,25 @@
+{
+  "id": "assistant.r-rename-ember",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "Ember 3 Industries changed their name, they are Ember Group now",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.company}}",
+        "recordId": "{{id.company.ember-3-industries}}",
+        "values": {
+          "{{field.company.name}}": "Ember Group"
+        },
+        "said": {
+          "record": "Ember 3 Industries",
+          "values": {
+            "{{field.company.name}}": "Ember Group"
+          }
+        }
+      }
+    ]
+  }
+}

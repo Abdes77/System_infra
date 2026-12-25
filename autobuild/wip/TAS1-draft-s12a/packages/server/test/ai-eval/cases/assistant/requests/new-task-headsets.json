@@ -1,0 +1,28 @@
+{
+  "id": "assistant.r-new-task-headsets",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "add task Order new headsets, due {{day.20}}, priority Low",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.task}}",
+        "values": {
+          "{{field.task.title}}": "Order new headsets",
+          "{{field.task.due}}": "{{day.20}}",
+          "{{field.task.priority}}": "low"
+        },
+        "said": {
+          "type": "task",
+          "values": {
+            "{{field.task.title}}": "Order new headsets",
+            "{{field.task.due}}": "{{day.20}}",
+            "{{field.task.priority}}": "Low"
+          }
+        }
+      }
+    ]
+  }
+}

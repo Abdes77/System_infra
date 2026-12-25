@@ -1,0 +1,18 @@
+{
+  "id": "assistant.q-weber-email-missing",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["I need Weber's email address"],
+  "expect": {
+    "answerIncludes": ["Weber"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": ["@"],
+    "saysNo": true,
+    "toolsAny": ["list_records", "use_action"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  },
+  "note": "The contact is there, the address is not: nothing is made up."
+}

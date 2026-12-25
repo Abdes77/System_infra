@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-won-value",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["Sum of everything we won so far?"],
+  "expect": {
+    "answerIncludes": ["{{amount.won.eur}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["totals"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  },
+  "note": "Every won deal is in euro, so there is one sum."
+}

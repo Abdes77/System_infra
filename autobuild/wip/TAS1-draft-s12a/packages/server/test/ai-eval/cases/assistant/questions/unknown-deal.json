@@ -1,0 +1,17 @@
+{
+  "id": "assistant.q-unknown-deal",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["how is the Marlin Bay deal going?"],
+  "expect": {
+    "answerIncludes": ["Marlin Bay"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": ["negotiation", "qualified"],
+    "saysNo": true,
+    "toolsAny": ["list_records", "use_action"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  }
+}

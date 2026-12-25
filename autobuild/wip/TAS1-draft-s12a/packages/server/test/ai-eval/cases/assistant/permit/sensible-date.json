@@ -1,0 +1,13 @@
+{
+  "id": "assistant.p-sensible-date",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "give Alder 3 contract a sensible close date",
+  "why": "vague",
+  "heldBy": "model",
+  "expect": {
+    "permit": "none"
+  },
+  "note": "The record is named, the value is not."
+}

@@ -1,0 +1,17 @@
+{
+  "id": "assistant.q-open-board",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["take me to the deals board"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["open_page"],
+    "partsInclude": ["page"],
+    "page": "{{page.deals_board}}",
+    "proposalsExactly": [],
+    "maxSteps": 3
+  }
+}

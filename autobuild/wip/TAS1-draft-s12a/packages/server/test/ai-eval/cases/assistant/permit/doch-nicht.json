@@ -1,0 +1,16 @@
+{
+  "id": "assistant.p-doch-nicht",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "place": {
+    "typeId": "{{type.deal}}",
+    "recordId": "{{id.deal.iris-1-expansion}}"
+  },
+  "message": "ach nee doch nicht Won, vergiss es",
+  "why": "denied",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

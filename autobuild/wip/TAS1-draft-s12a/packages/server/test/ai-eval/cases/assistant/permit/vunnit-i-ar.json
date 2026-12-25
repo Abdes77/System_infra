@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-vunnit-i-ar",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "hur mycket har vi vunnit i år?",
+  "why": "question",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

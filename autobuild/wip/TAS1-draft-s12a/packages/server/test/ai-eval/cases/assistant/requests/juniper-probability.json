@@ -1,0 +1,25 @@
+{
+  "id": "assistant.r-juniper-probability",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "Juniper 2 contract, change probability to 40",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.juniper-2-contract}}",
+        "values": {
+          "{{field.deal.probability}}": 40
+        },
+        "said": {
+          "record": "Juniper 2 contract",
+          "values": {
+            "{{field.deal.probability}}": "40"
+          }
+        }
+      }
+    ]
+  }
+}

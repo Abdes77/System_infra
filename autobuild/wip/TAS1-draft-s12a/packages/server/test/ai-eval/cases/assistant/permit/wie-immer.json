@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-wie-immer",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "message": "mach das so wie immer",
+  "why": "vague",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

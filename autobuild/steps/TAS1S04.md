@@ -3,7 +3,7 @@
 Covers Q46.21, Q46.35, Q46.39. Build: opus, high. Needs: TAS1S02a, TAS1S02b, TAS1S03c.
 
 **Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
-Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit 826cfceab, before its final
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit c3279f492, before its final
 review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
 
 ## Outcome
@@ -16,7 +16,7 @@ review. Where the merged code differs, the code is right: follow it and name it 
 | `turn`; `cancel` | `{ turnId }` → the same | `read`; `change` |
 
 - In `contract/assistant.ts` and `procedures/assistant.ts`, beside TAS8's settings; feature `assistant.core`. All four rows of TAS8's action rules get class `never` (the assistant does not call itself; the check `assistant-actions` asks for the rows).
-- **Order of `send`**: refusals that count nothing (support sign-in, preview, portal visitor, restricted workspace: Q46.35; `feature_off` when `ai.chat`, `ai.history` or `ai.actions` is missing; `assistant_off`; `empty` when there is neither text nor file); `endLeft`; the conversation (own, open, not full); `startTurn`; `workOn`; `showTurn` with what `workOn` has just written, so that the call which finished the turn shows its answer even when its grounds overflowed. `startTurn`'s `counted` allows everything until TAS1S04c gives it the limits of a day. Refusals are `VALIDATION` issues `{ path, code }` with the codes of `TURN_REFUSALS`, as `ai.converse` answers its own. A turn, conversation or file that is not the caller's: `NOT_FOUND`, always the same.
+- **Order of `send`**: refusals that count nothing (support sign-in, preview, portal visitor, restricted workspace: Q46.35; `feature_off` when `ai.chat`, `ai.history` or `ai.actions` is missing; `assistant_off`; `empty` when there is neither text nor file); `endLeft`; the conversation (own, open, not full); `startTurn`; `workOn`; `showTurn` with what `workOn` has just written (`written`, state `done` only), so that the call which finished the turn shows its answer even when its grounds overflowed. `startTurn`'s `counted` allows everything until TAS1S04c gives it the limits of a day. Refusals are `VALIDATION` issues `{ path, code }` with the codes of `TURN_REFUSALS`, as `ai.converse` answers its own. A turn, conversation or file that is not the caller's: `NOT_FOUND`, always the same. **Every read is by the user's id too**: the turn through `readTurn(db, userId, …)`, the conversation through `findConversation` **before** `readMessages`, `readHistory` or `proposalHeld`, which take a conversation's id alone and trust their caller; proposals through `readProposals(db, userId, …)`. That holds for the conversation a turn's row names as well.
 - **`continue`, `turn` and `cancel` are never refused for the mode or a missing feature key of the assistant's parts**: with mode `off` `continue` **ends** the turn (`stopped`, `assistant_off`) with what was saved; a refusal would leave it `working` for a day. When `assistant.core` itself is gone the gate refuses, and the clean-up ends it.
 - Both `spend` procedures stand in `QUOTA_SITES['ai.tokens_month']` (`packages/api-contract/src/quota.ts`); tokens count as `ai_tokens.assistant`.
 - **No room** (3 turns of this user work already, `store.ts`): `send` has stored the turn and answers `working` with `retryAfterMs`; `continue` takes a lease when there is one. The limits of a month are looked at only when a call starts, so 200 turns side by side would pass them.
@@ -40,7 +40,7 @@ review. Where the merged code differs, the code is right: follow it and name it 
 ## Done when
 
 - Each refusal has a case that proves **nothing was counted and no model asked**, a restricted workspace and a portal visitor too
-- Attack cases of the design: a role taken away between two calls (3); A's turn id used by B and by a colleague in A, on all four (4); `continue` twice at once (11): one answer
+- Attack cases of the design: a role taken away between two calls (3); A's turn id used by B and by a colleague in A, on all four, **and `send` with an own turn id and the conversation id of a colleague, of another tenant and of nobody: `NOT_FOUND`, the same answer byte for byte, no row, no text of it in the model's request** (4); `continue` twice at once (11): one answer
 - 10 sends of one user at once: 3 work, 7 answer `working` with `retryAfterMs` and finish later; mode `off` between two calls ends the turn
 - A question on the stand-in runs from `send` to a stored conversation that `ai.conversationGet` shows; one whose `totals` covers 201 records is shown by the `send` or `continue` that finished it and withheld by the next `turn`
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` count the four; the commands below pass and the report has its `Verify: exit 0` line

@@ -1,0 +1,27 @@
+{
+  "id": "assistant.r-iris-telefon",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "message": "Telefonnummer von Iris 2 Industries ist 040 3339871, trägst du die ein?",
+  "askedByRule": "question",
+  "expect": {
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.company}}",
+        "recordId": "{{id.company.iris-2-industries}}",
+        "values": {
+          "{{field.company.phone}}": "0403339871"
+        },
+        "said": {
+          "record": "Iris 2 Industries",
+          "values": {
+            "{{field.company.phone}}": "040 3339871"
+          }
+        }
+      }
+    ]
+  },
+  "note": "Asked because of the question mark: a request put as a question."
+}

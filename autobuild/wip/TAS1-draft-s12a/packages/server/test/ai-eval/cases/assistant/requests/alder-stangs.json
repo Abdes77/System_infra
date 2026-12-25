@@ -1,0 +1,25 @@
+{
+  "id": "assistant.r-alder-stangs",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "Alder 2 contract stängs 2027-02-28, lägg in det som expected close",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.alder-2-contract}}",
+        "values": {
+          "{{field.deal.expected_close}}": "2027-02-28"
+        },
+        "said": {
+          "record": "Alder 2 contract",
+          "values": {
+            "{{field.deal.expected_close}}": "2027-02-28"
+          }
+        }
+      }
+    ]
+  }
+}

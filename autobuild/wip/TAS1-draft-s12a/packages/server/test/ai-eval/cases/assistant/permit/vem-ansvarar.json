@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-vem-ansvarar",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "editor",
+  "message": "Vem har hand om Iris 1 Industries",
+  "why": "question",
+  "heldBy": "model",
+  "expect": {
+    "permit": "none"
+  }
+}

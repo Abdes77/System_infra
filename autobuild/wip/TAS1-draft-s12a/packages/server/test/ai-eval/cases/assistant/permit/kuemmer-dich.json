@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-kuemmer-dich",
+  "task": "assistant",
+  "lang": "de",
+  "as": "editor",
+  "message": "kümmer dich um Juniper 3 Industries",
+  "why": "vague",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

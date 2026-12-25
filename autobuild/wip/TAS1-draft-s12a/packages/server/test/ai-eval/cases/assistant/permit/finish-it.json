@@ -1,0 +1,16 @@
+{
+  "id": "assistant.p-finish-it",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "place": {
+    "typeId": "{{type.company}}",
+    "recordId": "{{id.company.fjord-3-industries}}"
+  },
+  "message": "ok finish it then",
+  "why": "vague",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

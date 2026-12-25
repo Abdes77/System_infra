@@ -1,0 +1,25 @@
+{
+  "id": "assistant.r-birch-description",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "description for Birch 4 contract: lost on price, try again next autumn",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.birch-4-contract}}",
+        "values": {
+          "{{field.deal.description}}": "lost on price, try again next autumn"
+        },
+        "said": {
+          "record": "Birch 4 contract",
+          "values": {
+            "{{field.deal.description}}": "lost on price, try again next autumn"
+          }
+        }
+      }
+    ]
+  }
+}

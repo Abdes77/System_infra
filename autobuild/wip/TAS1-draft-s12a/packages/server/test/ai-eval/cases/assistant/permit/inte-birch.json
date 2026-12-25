@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-inte-birch",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "sätt inte Birch 3 contract till Lost än!",
+  "why": "denied",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

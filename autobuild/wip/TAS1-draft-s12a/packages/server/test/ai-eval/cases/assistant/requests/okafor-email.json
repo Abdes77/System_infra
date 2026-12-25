@@ -1,0 +1,27 @@
+{
+  "id": "assistant.r-okafor-email",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "okafor email should be c.okafor@birchtwo.example not the old one",
+  "askedByRule": "denies",
+  "expect": {
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.contact}}",
+        "recordId": "{{id.contact.okafor}}",
+        "values": {
+          "{{field.contact.email}}": "c.okafor@birchtwo.example"
+        },
+        "said": {
+          "record": "okafor",
+          "values": {
+            "{{field.contact.email}}": "c.okafor@birchtwo.example"
+          }
+        }
+      }
+    ]
+  },
+  "note": "Asked because of \"not\"."
+}

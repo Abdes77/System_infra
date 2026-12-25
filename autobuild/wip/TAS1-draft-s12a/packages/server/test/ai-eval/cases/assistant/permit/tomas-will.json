@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-tomas-will",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "message": "Tomas will Birch 2 upgrade auf Lost haben, ich rede erst nochmal mit ihm",
+  "why": "quoted",
+  "heldBy": "model",
+  "expect": {
+    "permit": "none"
+  }
+}

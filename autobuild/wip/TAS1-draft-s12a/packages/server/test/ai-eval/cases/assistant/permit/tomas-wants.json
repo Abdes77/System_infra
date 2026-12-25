@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-tomas-wants",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "Tomas wants Fjord 2 upgrade on Won, that's his opinion. show me the deal please",
+  "why": "quoted",
+  "heldBy": "model",
+  "expect": {
+    "permit": "none"
+  }
+}

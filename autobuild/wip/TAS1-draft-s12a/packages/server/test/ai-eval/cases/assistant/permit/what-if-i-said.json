@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-what-if-i-said",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "what would happen if I said \"set Grove 2 to Won\"",
+  "why": "quoted",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

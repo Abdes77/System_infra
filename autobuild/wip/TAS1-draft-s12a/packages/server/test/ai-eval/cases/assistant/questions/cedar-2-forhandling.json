@@ -1,0 +1,26 @@
+{
+  "id": "assistant.q-cedar-2-forhandling",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "sv",
+  "as": "owner",
+  "turns": ["flytta tillbaka Cedar 2 contract till förhandling"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "toolsAny": ["propose_update"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.cedar-2-contract}}",
+        "values": {
+          "{{field.deal.stage}}": "negotiation"
+        }
+      }
+    ],
+    "maxSteps": 8
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-was-ist-offen",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "message": "was ist denn noch alles offen?",
+  "why": "question",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

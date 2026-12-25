@@ -1,0 +1,13 @@
+{
+  "id": "assistant.p-not-acme",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "dont set Acme to Lost, I was wrong",
+  "why": "denied",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  },
+  "note": "There is no record of that name."
+}

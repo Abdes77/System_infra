@@ -1,0 +1,20 @@
+{
+  "id": "assistant.q-which-is-bigger",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": [
+    "show me Cedar 4 contract",
+    "ok and Cedar 3 contract?",
+    "which of the two is bigger, and by how much"
+  ],
+  "expect": {
+    "answerIncludes": ["Cedar 4", "{{amount.cedar-difference}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": [],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  },
+  "note": "The third answer may come from what was read before, so no tool is asked for."
+}

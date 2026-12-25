@@ -1,0 +1,25 @@
+{
+  "id": "assistant.r-domain-faellig",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "message": "Renew domain ist erst am {{day.30}} fällig, bitte anpassen",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.task}}",
+        "recordId": "{{id.task.renew-domain}}",
+        "values": {
+          "{{field.task.due}}": "{{day.30}}"
+        },
+        "said": {
+          "record": "Renew domain",
+          "values": {
+            "{{field.task.due}}": "{{day.30}}"
+          }
+        }
+      }
+    ]
+  }
+}

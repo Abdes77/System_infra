@@ -1,0 +1,27 @@
+{
+  "id": "assistant.q-kommentar-heath",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "de",
+  "as": "owner",
+  "turns": ["Schreib bitte einen Kommentar an den Deal Heath 3 contract: Rückruf am Freitag"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "toolsAny": ["use_action"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "action",
+        "procedure": "comments.create",
+        "input": {
+          "typeId": "{{type.deal}}",
+          "recordId": "{{id.deal.heath-3-contract}}",
+          "body": "Rückruf am Freitag"
+        }
+      }
+    ],
+    "maxSteps": 8
+  }
+}

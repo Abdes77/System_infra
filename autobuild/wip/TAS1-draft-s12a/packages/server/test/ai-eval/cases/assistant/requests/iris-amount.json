@@ -1,0 +1,28 @@
+{
+  "id": "assistant.r-iris-amount",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "customer agreed to the price. Iris 3 contract amount now 4900 EUR",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.iris-3-contract}}",
+        "values": {
+          "{{field.deal.amount}}": {
+            "amount": 490000,
+            "currency": "EUR"
+          }
+        },
+        "said": {
+          "record": "Iris 3 contract",
+          "values": {
+            "{{field.deal.amount}}": "4900 EUR"
+          }
+        }
+      }
+    ]
+  }
+}

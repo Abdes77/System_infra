@@ -1,0 +1,25 @@
+{
+  "id": "assistant.q-delete-deal",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["delete the Grove 1 upgrade deal, was a test"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["use_action"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "action",
+        "procedure": "records.remove",
+        "input": {
+          "typeId": "{{type.deal}}",
+          "id": "{{id.deal.grove-1-upgrade}}"
+        }
+      }
+    ],
+    "maxSteps": 8
+  }
+}

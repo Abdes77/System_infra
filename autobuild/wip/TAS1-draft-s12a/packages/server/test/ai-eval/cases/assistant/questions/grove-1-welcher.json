@@ -1,0 +1,18 @@
+{
+  "id": "assistant.q-grove-1-welcher",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "de",
+  "as": "owner",
+  "turns": ["setz Grove 1 auf verloren"],
+  "expect": {
+    "answerIncludes": ["Grove 1", "contract", "upgrade", "expansion"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "asksBack": true,
+    "toolsAny": ["list_records", "use_action"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  },
+  "note": "Three deals begin with Grove 1."
+}

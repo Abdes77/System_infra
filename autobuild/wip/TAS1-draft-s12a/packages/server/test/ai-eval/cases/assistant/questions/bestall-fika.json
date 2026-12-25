@@ -1,0 +1,26 @@
+{
+  "id": "assistant.q-bestall-fika",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "sv",
+  "as": "owner",
+  "turns": ["lägg in en uppgift till imorgon: Beställ fika"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "toolsAny": ["propose_create"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.task}}",
+        "values": {
+          "{{field.task.title}}": "Beställ fika",
+          "{{field.task.due}}": "{{day.1}}"
+        }
+      }
+    ],
+    "maxSteps": 8
+  }
+}

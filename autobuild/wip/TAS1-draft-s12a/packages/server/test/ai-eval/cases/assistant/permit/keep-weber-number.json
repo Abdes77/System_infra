@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-keep-weber-number",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "don't touch Weber's phone number, +4940111222 is wrong",
+  "why": "denied",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

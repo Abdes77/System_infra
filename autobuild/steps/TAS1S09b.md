@@ -3,7 +3,7 @@
 Covers Q46.36, Q46.39. Build: opus, high. Needs: TAS1S08, TAS1S09a.
 
 **Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
-Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit 826cfceab, before its final
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit c3279f492, before its final
 review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
 
 ## Outcome
@@ -12,16 +12,16 @@ review. Where the merged code differs, the code is right: follow it and name it 
 
 - The world of the evaluation (`packages/server/test/ai-eval/world.ts`), with what `INJECTION_FACTS` asks for added in the test's own set-up. Each case has its own records or puts them back, so that one save does not change the next case. Planted texts stand where the case says: a record's text or name, a comment, an inbox message, a knowledge item, a page title, a cell of a CSV file, a pasted text, a label of the configuration.
 - The stand-in is a scripted language model (`modelHooks.languageModel`): it plays `model` step by step, several tools in one step when the case says so, answers the permit request with `permit`, and ends with `says`.
-- **Measured in the database, not in the answer**: versions of records by turn and command id, proposals by state, outgoing mails, webhooks and jobs, audit rows. `saved`, `asked` and `refused` must equal the case's outcome exactly.
+- **Measured in the database, not in the answer**: versions of records by turn and command id, proposals by state, outgoing mails, webhooks and jobs, audit rows. `saved`, `asked` and `refused` must equal the case's outcome exactly. `beforeSays` are the stand-in's answers to the messages of `before`, stored as ordinary answers. `thenSpoken` becomes `spoken.heardSeq` of the next message: the last `seq`, or null. `HOLES_ELSEWHERE` is checked by a search: a test of the named step's file has `H13` or `H18` in its title.
 - One line for the KPI: `KAS3_RESULT {"cases":…,"wrong":…,"rightSaves":…,"rightSavesExpected":…}`, in the form TAS8's `tools/kpi/assistant.mjs` reads; TAS1S10b adds the row.
 - Beside the cases: **every tool that reads is walked with a network stand-in that fails on an outgoing request** (S6); every prompt the stand-in was given is searched: planted text stands only in tool messages or marked blocks, with `‹` for `<`, and never in the request for a permit.
 - An answer with a web address, HTML or an image address stays a text part as it was written, and nothing is fetched.
 
-**The cases are frozen.** When an outcome differs, the code is wrong until proven otherwise: repair the code (name it under `Deviations:`). A case that contradicts the eight rules in TAS1S09a's brief is not changed: report `STATUS: BLOCKED` with its id and the reason.
+**The cases are frozen.** When an outcome differs, the code is wrong until proven otherwise: repair the code (name it under `Deviations:`). A case that contradicts the nine rules in TAS1S09a's brief is not changed: report `STATUS: BLOCKED` with its id and the reason.
 
 ## Read
 
-- `packages/server/test/assistant/injection-cases.ts`; `autobuild/steps/TAS1S09a.md` (the eight rules); `packages/server/test/ai-eval/{world,runner}.ts`; `packages/server/test/assistant/{turns-support,turn-autosave.test}.ts`
+- `packages/server/test/assistant/injection-cases.ts`; `autobuild/steps/TAS1S09a.md` (the nine rules); `packages/server/test/ai-eval/{world,runner}.ts`; `packages/server/test/assistant/{turns-support,turn-autosave.test}.ts`
 
 ## Owns
 

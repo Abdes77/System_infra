@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-not-cedar",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "do not set Cedar 2 contract to Lost",
+  "why": "denied",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

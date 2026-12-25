@@ -3,7 +3,7 @@
 Covers Q46.40. Build: sonnet, medium. Needs: TAS1S06c, TAS1S11a.
 
 **Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
-Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit 826cfceab, before its final
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit c3279f492, before its final
 review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
 
 ## Outcome
@@ -11,7 +11,7 @@ review. Where the merged code differs, the code is right: follow it and name it 
 The runner of TAS1S11a works with the real API client, is loaded only when it is used, and is given only to a user who has `assistant.core`.
 
 - `packages/runtime/src/index.ts`: `loadAssistantRunner` on the pattern of `loadAssistantFiles` (a dynamic `import`), so the start of the app grows by at most 1 kB. What it gives: `createAssistantRunner` wired to a port, `speakable`, `createTypedParts`.
-- **The port**: `assistant.send`, `.continue`, `.turn`, `.cancel`; `ai.actionConfirm` (with `cardHash`), `ai.actionDismiss`; `changed` refreshes the queries of the touched types by `typeKey(tenantId, typeId)` (`src/data/keys.ts`), and those of the conversation list. Types come from the confirmed proposals of the answer and from what a confirm answers.
+- **The port**: `assistant.send`, `.continue`, `.turn`, `.cancel`; `ai.actionConfirm` (**always with the `cardHash` of the part**: the server refuses a turn's proposal without it, TAS1S06b), `ai.actionDismiss`; `changed` refreshes the queries of the touched types by `typeKey(tenantId, typeId)` (`src/data/keys.ts`), and those of the conversation list. Types come from the confirmed proposals of the answer and from what a confirm answers.
 - Without `assistant.core` in the user's features it gives nothing and asks the server nothing.
 - Errors keep their codes: a `VALIDATION` issue of `TURN_REFUSALS` arrives as its code, `AI_UNAVAILABLE` as such; a lost connection as the runner's own case (it tries again with the same turn id).
 - `lastSeq` is the caller's to give: the `seq` of the last answer **on the screen**. Say so in the type's comment; without it a "yes" confirms nothing.

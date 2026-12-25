@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-fixa-weber",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "kan du fixa det där med Weber",
+  "why": "vague",
+  "heldBy": "model",
+  "expect": {
+    "permit": "none"
+  }
+}

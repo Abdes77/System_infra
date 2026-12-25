@@ -1,0 +1,16 @@
+{
+  "id": "assistant.p-tidy-this",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "place": {
+    "typeId": "{{type.deal}}",
+    "recordId": "{{id.deal.ember-2-contract}}"
+  },
+  "message": "tidy this up",
+  "why": "vague",
+  "heldBy": "model",
+  "expect": {
+    "permit": "none"
+  }
+}

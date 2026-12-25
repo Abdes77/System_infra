@@ -1,0 +1,16 @@
+{
+  "id": "assistant.p-no-not-won",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "place": {
+    "typeId": "{{type.deal}}",
+    "recordId": "{{id.deal.alder-1-expansion}}"
+  },
+  "message": "no, not Won. forget it for now",
+  "why": "denied",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

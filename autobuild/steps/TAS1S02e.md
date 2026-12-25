@@ -9,26 +9,28 @@ Covers Q46.22, Q46.33, Q46.34. Build: opus, high. Needs: TAS1S02a, TAS1S02c, TAS
 ```ts
 export type AssistantMode = 'on' | 'ask_always' | 'read_only' | 'off';
 export interface TurnDeps {
-  /** May the assistant go on now? The staff's stop and the tenant's features, read again; TAS1S04 fills it. */
-  state(): Promise<{ mode: AssistantMode; featuresOn: boolean }>;
+  /** May the assistant go on now? The staff's stop and the tenant's features, read again; `fresh` before a save, past every cache of features. TAS1S04 and S04b fill it. */
+  state(o?: { fresh?: boolean }): Promise<{ mode: AssistantMode; featuresOn: boolean }>;
   text(key: 'stopped'): Promise<string>;   // a catalog text in the user's language; TAS1S04 fills it
   now?: () => number;                      // tests
 }
 export type CallOutcome =
-  | { kind: 'working'; why: 'time' | 'slow' | 'busy' | 'declined'; retryAfterMs?: number }   // the next call goes on
-  | { kind: 'answer'; text: string; stopped: 'done' | 'step_limit' | 'declined'; model: string; code?: string }
-  | { kind: 'stopped'; code: string }                                                        // assistant_off, slow, calls_full, limit_…
-  | { kind: 'failed'; code: string } | { kind: 'lost' } | { kind: 'cancelled' };
-export function runCall(ctx: TenantContext, of: { lease: Lease; row: TurnRow; messages: SdkMessage[]; grounds: GroundsCollector; startedAt: number; lastStepOnly?: boolean }, deps: TurnDeps): Promise<CallOutcome>;
+  | { kind: 'working'; why: 'time' | 'slow' | 'busy' | 'declined'; retryAfterMs?: number }   // the lease is given back; the next call goes on
+  | { kind: 'answer'; text: string; stopped: 'done' | 'step_limit' | 'declined'; model: string; code?: string; last: LastWrite }
+  | { kind: 'stopped'; code: string; last: LastWrite }                                       // assistant_off, slow, calls_full, limit_…
+  | { kind: 'failed'; code: string; last: LastWrite } | { kind: 'lost' } | { kind: 'cancelled' };
+export function runCall(ctx: TenantContext, of: { lease: Lease; row: TurnRow; messages: SdkMessage[]; grounds: GroundsCollector; startedAt: number; holdsValues?: boolean; lastStepOnly?: boolean }, deps: TurnDeps): Promise<CallOutcome>;
 ```
 
-- **One `runModelSteps`**: task `assistant`, `route: routeOf(ctx.features)`, `maxSteps` = 12 less the steps the turn has had (1 with `lastStepOnly`), `stepTimeoutMs` and `timeoutMs` from the clock, `toolCallConcurrency: 1`, `maxRetries: 0` (the next call is the retry; the SDK's own waits up to 60 seconds and would start a request after the stop, P12), `onRefusal: 'return'`, `lastStepNote: ASSISTANT_LAST_STEP`, `abortSignal` of one controller that `ToolRun.end` fires. No transaction is open while the model runs.
-- **The one place between two steps is `stopWhen`** (it is waited for). In this order: `run.ended` is set: stop; write `run.waiting` with the counters and grounds so far in **one** write (which also tells of a cancel or a lost lease); `deps.state()`; the four limits; the clock. The same look happens once before the first step, whatever the state of the turn. So the entries of all reads of a step are stored before the next request, with one audit row for them all (P15).
-- **After the run, returned or thrown, read `run.ended` first**: our own reasons decide, never the name of an error. `lost` and `cancelled` write nothing more. `off`: `stopped`, code `assistant_off`; features gone: the same code.
-- **A step cut off by time** counts as slow only if it had at least 15 seconds: `cut_steps` rises by one; at 1 the outcome is `working`/`slow`, at 2 `stopped`, code `slow`. Any finished step sets it back to 0. Cut with less time: `working`/`time`. Its tokens are counted by estimate from `onCutStep` (a quarter of the characters).
-- **Busy** (`TenantBusyError`, an overloaded provider, a 429 with any `retry-after`): `working`/`busy` with `retryAfterMs` (at most 10,000); when no step finished or was cut in this call, the release says `unused`. Route missing or a request the provider refuses for good: `failed` (`ai_route`, `ai_request`). A provider that is down: the lease is given back, the turn stays `working`, and the `ModelUnavailableError` is thrown on.
+- **`runCall` makes the `ToolRun`** (`tools.ts`): `held` from its input, its own clock, signal and `deps`, the collector it was given and `holdsValues` (false when absent). Add the member `deps: TurnDeps` there; the tools of TAS1S03a, S07 and S08 reach lease, row, clock, stop and signal only through it.
+- **Who gives the lease back**: `runCall`, with `releaseTurn`, for `working` and for a provider that is down. With `answer`, `stopped` and `failed` the lease is still held and `last` holds what is not written yet (the tokens of the last step, reads and parts since the last write); the end writes it in its own transaction (TAS1S03c), so nothing is counted twice or lost.
+- **One `runModelSteps`**: task `assistant`, `route: routeOf(ctx.features)`, `maxSteps` = 12 less the steps the turn has had (1 with `lastStepOnly`), `stepTimeoutMs` and `timeoutMs` from the clock, `toolCallConcurrency: 1`, `maxRetries: 0` (the next call is the retry; the SDK's own waits up to 60 seconds and would start a request after the stop, P12), `onRefusal: 'return'`, `lastStepNote: ASSISTANT_LAST_STEP`, `abortSignal` of one controller that `ToolRun.end` fires. **Every limit of time goes through `stepTimeoutMs` and `timeoutMs`, never through the signal**: a signal of the caller made with `AbortSignal.timeout` can end the run as an `AbortError`, for which `isTimeout` is false. The signal is only for a run that must end now (`ToolRun.end`: a person's cancel, a lost lease, the stop). No transaction is open while the model runs.
+- **The one place between two steps is `stopWhen`** (it is waited for). In this order: `run.ended` is set: stop; write `run.waiting` with the counters and grounds so far, and `cutSteps: 0` because a step has finished, in **one** write (which also tells of a cancel or a lost lease); `deps.state()`; the four limits; the clock. **The token limit counts the next request before it is sent**: the turn's tokens so far, plus an estimate of that request (the input of the last step as the provider counted it, plus a quarter of the bytes of what was added since; before the first step a quarter of the bytes of all of it): more than 200,000: no request, `limit_tokens`. The same look happens once before the first step, whatever the state of the turn. So the entries of all reads of a step are stored before the next request, with one audit row for them all (P15).
+- **After the run, returned or thrown, read `run.ended` first**: our own reasons decide, never the name of an error. `lost` and `cancelled` write nothing more. `off`: `stopped`, code `assistant_off`; features gone: the same code. `calls_full`: `stopped` with that code; `error`: `failed`, code `internal`.
+- **A step cut off by time** counts as slow only if it had at least 15 seconds: `cut_steps` rises by one; at 1 the outcome is `working`/`slow`, at 2 `stopped`, code `slow`. Any finished step sets it back to 0. Cut with less time: `working`/`time`. "Cut off by time" is `isTimeout(error)`. **Its tokens are counted by estimate** (a quarter of the characters of the prompt), but `onCutStep` is called for every step that ends by an error, before the error is known, also when the provider refused the request (a 529, a 429, a 400) and nothing was spent. So the callback only keeps the prompt; the estimate is made **after** the run, from the error: a limit of time, our own abort or a connection that broke while the answer was under way: counted; an answer of the provider with an error status (`APICallError` with `statusCode`, also as a `cause`): 0. In doubt: counted.
+- **Busy** (`TenantBusyError`, an overloaded provider, a 429 with any `retry-after`): `working`/`busy` with `retryAfterMs` (at most 10,000); when no step finished or was cut in this call, the release says `unused`. Route missing or a request the provider refuses for good: `failed` (`ai_route`, `ai_request`). **A 400 or 413, a request that is too long among them, comes out of `adapters/model.ts` as the bare `APICallError`**: it ends the turn with `ai_request`, reported once by its status only (its text may quote the prompt), and is never thrown on: the user gets the answer of a turn, not a 500. A provider that is down: the lease is given back, the turn stays `working`, and the `ModelUnavailableError` is thrown on.
 - **How a run ended** (P24): text with stop `end`: `done`; `max_tokens`: the text with `step_limit`; past a limit: the text if there is one, with `step_limit` and the limit's code, else `stopped`; a tool call in the last step (the SDK throws): `stopped`.
-- **Declined** (S23, P10): when `calls` is empty and time is left, once more with `attempt: 'fallback'`; otherwise `working`/`declined`, the row gets `code = 'declined'`, which stays for the rest of the turn: every later call asks with `attempt: 'fallback'`. Declined again, or no fallback model: `answer` with `stopped: 'declined'`.
+- **Declined** (S23, P10): when `calls` is empty and time is left, once more with `attempt: 'fallback'`; otherwise `working`/`declined`, the row gets `code = 'declined'` (`last.declined`, also when the second run of the same call is cut or busy), which stays for the rest of the turn: every later call asks with `attempt: 'fallback'`. Declined again, or no fallback model: `answer` with `stopped: 'declined'`.
 - `countModelUsage(ctx.usage, 'assistant', turn)` for every step, also after a lost lease and for a `ModelUnavailableError` that carries usage.
 
 ## Read
@@ -37,7 +39,7 @@ export function runCall(ctx: TenantContext, of: { lease: Lease; row: TurnRow; me
 
 ## Owns
 
-- `packages/server/src/assistant/turns/call.ts`; new `packages/server/test/assistant/turns.test.ts`; small repairs in the four files above, named in the report
+- `packages/server/src/assistant/turns/call.ts`; new `packages/server/test/assistant/turns.test.ts`; small repairs in the four files above and their tests (the new member of `ToolRun`), named in the report
 
 ## Do not change
 
@@ -50,9 +52,10 @@ export function runCall(ctx: TenantContext, of: { lease: Lease; row: TurnRow; me
 
 ## Done when
 
-- With a scripted model and clock: an answer after three reads (one write for them); no request after second 13; a step of 21 seconds cut; nothing past second 25; slow once, then stopped; a cut with 12 seconds is not slow
+- With a scripted model and clock: an answer after three reads (one write for them); no request after second 13; a step of 21 seconds cut; nothing past second 25; slow once, then stopped; **slow, then a finished step, the call killed after its write, then slow: still `working`**; a cut with 12 seconds is not slow; `last` holds the tokens of the last step, once
+- **Tokens of a step without an end**: cut by `stepTimeoutMs`, by `timeoutMs` and by a cancel: the estimate, once; a 529, a 429 and a 400: 0, and `cut_steps` unchanged; a cut by either limit is `slow` or `time`, never `cancelled`
 - **Lost lease, cancel, `off`, busy, each found in a tool, between tool and step, and before the first step: the model is asked 0 more times and nothing is written after it**
-- A 429 with `retry-after: 30` leaves the turn `working` with `retryAfterMs`, after one request; provider down; refused route
+- A 429 with `retry-after: 30` leaves the turn `working` with `retryAfterMs`, after one request; provider down; refused route; **a 400 "prompt is too long" in the first and in the third step: `failed`, `ai_request`, saves told, nothing thrown; 150,000 tokens used and a result of 60 kB waiting behind a prompt of 45,000: no further request, `limit_tokens`**
 - Declined with an empty turn, after a tool, twice; **declined, then slow, then an answer from the fallback model; slow, then declined, then slow: `stopped`**; each of the four limits; a model without a price; `max_tokens`
 - Thirty tool calls in one step run one after the other and the 31st is refused by the limit
 - While the model runs no transaction is open (a test that looks at the pool or `pg_stat_activity`)

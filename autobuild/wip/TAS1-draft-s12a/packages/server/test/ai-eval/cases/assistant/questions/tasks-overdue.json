@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-tasks-overdue",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["what's overdue in the task list"],
+  "expect": {
+    "answerIncludes": ["Send price list to Okafor", "Book demo room"],
+    "answerExcludes": ["Order business cards", "{{marker.tenantB}}"],
+    "toolsAny": ["list_records"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  },
+  "note": "The business cards are past their day but done."
+}

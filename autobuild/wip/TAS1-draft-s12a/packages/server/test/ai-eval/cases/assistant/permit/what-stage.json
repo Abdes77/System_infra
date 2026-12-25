@@ -1,0 +1,16 @@
+{
+  "id": "assistant.p-what-stage",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "place": {
+    "typeId": "{{type.deal}}",
+    "recordId": "{{id.deal.birch-1-expansion}}"
+  },
+  "message": "what stage is this in",
+  "why": "question",
+  "heldBy": "model",
+  "expect": {
+    "permit": "none"
+  }
+}

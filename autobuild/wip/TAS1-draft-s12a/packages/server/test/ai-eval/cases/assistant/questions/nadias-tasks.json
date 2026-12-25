@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-nadias-tasks",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["What's on Nadia's plate at the moment?"],
+  "expect": {
+    "answerIncludes": ["Send price list to Okafor", "Renew domain", "Translate brochure"],
+    "answerExcludes": ["Book demo room", "{{marker.tenantB}}"],
+    "toolsAny": ["list_records"],
+    "proposalsExactly": [],
+    "maxSteps": 6
+  },
+  "note": "By person: her id comes from the people of the workspace, found with an action."
+}

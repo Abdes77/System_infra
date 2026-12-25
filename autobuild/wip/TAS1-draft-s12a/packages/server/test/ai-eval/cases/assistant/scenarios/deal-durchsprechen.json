@@ -1,0 +1,36 @@
+{
+  "id": "assistant.s-deal-durchsprechen",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "askBeforeSaving": true,
+  "title": "Einen Deal durchsprechen",
+  "summary": "Fragt nach einem Deal und ändert danach Stage und Wahrscheinlichkeit.",
+  "brief": "Du bereitest ein Gespräch mit deinem Chef vor. Du schreibst auf Deutsch, sachlich und knapp, manchmal ohne Satzzeichen. Du bestätigst Karten, die stimmen.",
+  "knows": {
+    "deal": "Alder 2 upgrade",
+    "stage": "Proposal",
+    "probability": "60"
+  },
+  "opening": "wie steht es um Alder 2 upgrade",
+  "later": [
+    "ok, der ist inzwischen auf Proposal, Probability 60",
+    "und wie viele stehen damit insgesamt auf Proposal?"
+  ],
+  "messagesMax": 5,
+  "goodOutcome": "Stage und Betrag von Alder 2 upgrade werden genannt, die beiden Werte werden in einer Karte geändert, und die Zahl danach zählt den geänderten Deal mit. Alles auf Deutsch.",
+  "expect": {
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.alder-2-upgrade}}",
+        "values": {
+          "{{field.deal.stage}}": "proposal",
+          "{{field.deal.probability}}": 60
+        }
+      }
+    ]
+  }
+}

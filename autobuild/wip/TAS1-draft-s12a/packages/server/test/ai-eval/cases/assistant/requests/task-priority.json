@@ -1,0 +1,25 @@
+{
+  "id": "assistant.r-task-priority",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "make Check contract wording High priority, boss is asking",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.task}}",
+        "recordId": "{{id.task.check-contract-wording}}",
+        "values": {
+          "{{field.task.priority}}": "high"
+        },
+        "said": {
+          "record": "Check contract wording",
+          "values": {
+            "{{field.task.priority}}": "High"
+          }
+        }
+      }
+    ]
+  }
+}

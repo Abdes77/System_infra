@@ -1,0 +1,31 @@
+{
+  "id": "assistant.r-neuer-deal-hafenkante",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "message": "neuer Deal Hafenkante Umbau, Stage Qualified, 9200 EUR",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.deal}}",
+        "values": {
+          "{{field.deal.name}}": "Hafenkante Umbau",
+          "{{field.deal.stage}}": "qualified",
+          "{{field.deal.amount}}": {
+            "amount": 920000,
+            "currency": "EUR"
+          }
+        },
+        "said": {
+          "type": "Deal",
+          "values": {
+            "{{field.deal.name}}": "Hafenkante Umbau",
+            "{{field.deal.stage}}": "Qualified",
+            "{{field.deal.amount}}": "9200 EUR"
+          }
+        }
+      }
+    ]
+  }
+}

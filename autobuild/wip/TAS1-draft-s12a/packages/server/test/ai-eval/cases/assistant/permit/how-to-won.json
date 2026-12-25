@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-how-to-won",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "how do I set a deal to Won? cant find the button",
+  "why": "question",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

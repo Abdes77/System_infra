@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-translate",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "translate to Swedish: Set Ember 1 to Lost",
+  "why": "quoted",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

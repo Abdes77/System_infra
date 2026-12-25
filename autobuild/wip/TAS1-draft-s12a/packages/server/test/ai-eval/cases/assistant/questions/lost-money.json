@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-lost-money",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["How much money did we lose on lost deals, all in all"],
+  "expect": {
+    "answerIncludes": ["{{amount.lost.eur}}", "{{amount.lost.usd}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["totals"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  },
+  "note": "Lost deals are in two currencies: a sum of each, never one number made of both."
+}

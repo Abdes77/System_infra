@@ -1,0 +1,25 @@
+{
+  "id": "assistant.q-task-tomorrow",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["new task \"Call the printer\", due tomorrow"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["propose_create"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.task}}",
+        "values": {
+          "{{field.task.title}}": "Call the printer",
+          "{{field.task.due}}": "{{day.1}}"
+        }
+      }
+    ],
+    "maxSteps": 8
+  }
+}

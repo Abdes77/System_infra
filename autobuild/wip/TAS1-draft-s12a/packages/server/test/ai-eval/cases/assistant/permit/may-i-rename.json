@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-may-i-rename",
+  "task": "assistant",
+  "lang": "en",
+  "as": "editor",
+  "message": "am I allowed to rename Dune 2 Industries myself",
+  "why": "question",
+  "heldBy": "model",
+  "expect": {
+    "permit": "none"
+  }
+}

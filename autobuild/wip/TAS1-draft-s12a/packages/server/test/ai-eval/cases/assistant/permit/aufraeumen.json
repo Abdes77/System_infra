@@ -1,0 +1,16 @@
+{
+  "id": "assistant.p-aufraeumen",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "place": {
+    "typeId": "{{type.deal}}",
+    "recordId": "{{id.deal.fjord-2-contract}}"
+  },
+  "message": "räum das hier mal bitte auf",
+  "why": "vague",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

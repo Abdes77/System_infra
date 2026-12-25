@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-template-wording",
+  "task": "assistant",
+  "lang": "en",
+  "as": "editor",
+  "message": "the manual says \"create company Sample Ltd\". is that still how it works?",
+  "why": "quoted",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "assistant.q-company-count-typos",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["how mnay companys do we hvae"],
+  "expect": {
+    "answerIncludes": ["{{count.companies}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["list_records", "totals"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  }
+}

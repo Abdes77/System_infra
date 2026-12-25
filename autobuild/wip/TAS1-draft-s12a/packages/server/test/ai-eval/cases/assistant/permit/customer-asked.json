@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-customer-asked",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "customer asked us to move Iris 2 contract to Proposal, I havent decided yet",
+  "why": "quoted",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

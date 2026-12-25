@@ -1,0 +1,26 @@
+{
+  "id": "assistant.r-weber-mejl",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "Webers mejl saknas ju. Weber har j.weber@cedartwo.example, lägg in den",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.contact}}",
+        "recordId": "{{id.contact.weber}}",
+        "values": {
+          "{{field.contact.email}}": "j.weber@cedartwo.example"
+        },
+        "said": {
+          "record": "Weber",
+          "values": {
+            "{{field.contact.email}}": "j.weber@cedartwo.example"
+          }
+        }
+      }
+    ]
+  },
+  "note": "\"Webers\" is no name of a record, \"Weber\" in the next sentence is."
+}

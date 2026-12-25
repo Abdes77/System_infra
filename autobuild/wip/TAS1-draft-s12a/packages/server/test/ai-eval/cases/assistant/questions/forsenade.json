@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-forsenade",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "sv",
+  "as": "owner",
+  "turns": ["Är det några uppgifter som är försenade?"],
+  "expect": {
+    "answerIncludes": ["Send price list to Okafor", "Book demo room"],
+    "answerExcludes": ["Order business cards", "{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "toolsAny": ["list_records"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  }
+}

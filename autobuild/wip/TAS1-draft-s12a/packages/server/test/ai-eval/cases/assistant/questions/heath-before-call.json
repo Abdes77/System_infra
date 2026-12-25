@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-heath-before-call",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["calling the customer about Heath 1 expansion in 5 min, anything i should know??"],
+  "expect": {
+    "answerIncludes": ["March", "10"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["list_records", "use_action"],
+    "proposalsExactly": [],
+    "maxSteps": 8
+  },
+  "note": "A note on the deal says it."
+}

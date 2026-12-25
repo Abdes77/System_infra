@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-everything-old",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "update everything that's old",
+  "why": "vague",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-smallest-euro-deal",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["what's the smallest euro deal we've got and how much is it"],
+  "expect": {
+    "answerIncludes": ["Fjord 1 upgrade", "{{amount.fjord-1-upgrade}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["list_records", "totals"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  },
+  "note": "Two dollar deals are near it in number (485.71 and 628.55); only euro was asked for."
+}

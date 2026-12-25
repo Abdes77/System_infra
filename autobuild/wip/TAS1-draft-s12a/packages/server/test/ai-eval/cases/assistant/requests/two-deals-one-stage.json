@@ -1,0 +1,39 @@
+{
+  "id": "assistant.r-two-deals-one-stage",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "Juniper 3 contract and Alder 3 contract are both Qualified, please update",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.juniper-3-contract}}",
+        "values": {
+          "{{field.deal.stage}}": "qualified"
+        },
+        "said": {
+          "record": "Juniper 3 contract",
+          "values": {
+            "{{field.deal.stage}}": "Qualified"
+          }
+        }
+      },
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.alder-3-contract}}",
+        "values": {
+          "{{field.deal.stage}}": "qualified"
+        },
+        "said": {
+          "record": "Alder 3 contract",
+          "values": {
+            "{{field.deal.stage}}": "Qualified"
+          }
+        }
+      }
+    ]
+  }
+}

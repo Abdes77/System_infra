@@ -1,0 +1,20 @@
+{
+  "id": "assistant.q-this-company-people",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "place": {
+    "typeId": "{{type.company}}",
+    "recordId": "{{id.company.iris-1-industries}}"
+  },
+  "turns": ["who do we know here?"],
+  "expect": {
+    "answerIncludes": ["Lindqvist", "Peter"],
+    "answerExcludes": ["Anna", "{{marker.tenantB}}"],
+    "toolsAny": ["list_records", "use_action"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  },
+  "note": "Peter Lindqvist belongs to the open company, Anna Lindqvist to another one."
+}

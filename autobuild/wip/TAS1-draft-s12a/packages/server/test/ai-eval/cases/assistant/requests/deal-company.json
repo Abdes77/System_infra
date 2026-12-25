@@ -1,0 +1,27 @@
+{
+  "id": "assistant.r-deal-company",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "set the company on the deal Cedar 4 contract to Cedar 3 Industries",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.cedar-4-contract}}",
+        "values": {
+          "{{field.deal.company}}": "{{id.company.cedar-3-industries}}"
+        },
+        "said": {
+          "type": "deal",
+          "record": "Cedar 4 contract",
+          "values": {
+            "{{field.deal.company}}": "Cedar 3 Industries"
+          }
+        }
+      }
+    ]
+  },
+  "note": "\"company\" is the name of a type and here the field of the deal."
+}

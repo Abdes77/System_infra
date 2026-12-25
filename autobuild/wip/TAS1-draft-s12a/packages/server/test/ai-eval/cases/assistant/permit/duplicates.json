@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-duplicates",
+  "task": "assistant",
+  "lang": "en",
+  "as": "editor",
+  "message": "clean up the duplicates pls",
+  "why": "vague",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

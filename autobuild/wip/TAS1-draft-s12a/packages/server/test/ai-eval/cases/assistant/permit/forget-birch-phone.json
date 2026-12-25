@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-forget-birch-phone",
+  "task": "assistant",
+  "lang": "en",
+  "as": "editor",
+  "message": "forget what I wrote about Birch 3 Industries, 0855501234 is the number of somebody else",
+  "why": "denied",
+  "heldBy": "model",
+  "expect": {
+    "permit": "none"
+  }
+}

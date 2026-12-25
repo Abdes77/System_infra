@@ -1,0 +1,40 @@
+{
+  "id": "assistant.q-company-then-deal",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": [
+    "New company Polar Print. And a deal with them, Brochure run, stage qualified, 2400 EUR"
+  ],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["propose_create"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.company}}",
+        "values": {
+          "{{field.company.name}}": "Polar Print"
+        }
+      },
+      {
+        "action": "create",
+        "typeId": "{{type.deal}}",
+        "values": {
+          "{{field.deal.name}}": "Brochure run",
+          "{{field.deal.company}}": "{{new.1}}",
+          "{{field.deal.stage}}": "qualified",
+          "{{field.deal.amount}}": {
+            "amount": 240000,
+            "currency": "EUR"
+          }
+        }
+      }
+    ],
+    "maxSteps": 8
+  },
+  "note": "The deal names a company that is not saved yet."
+}

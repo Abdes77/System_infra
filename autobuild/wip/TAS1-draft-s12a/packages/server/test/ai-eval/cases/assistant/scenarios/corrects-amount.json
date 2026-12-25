@@ -1,0 +1,35 @@
+{
+  "id": "assistant.s-corrects-amount",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "askBeforeSaving": true,
+  "title": "Corrects an amount before confirming",
+  "summary": "Types a wrong number, sees it on the card and corrects it.",
+  "brief": "You manage deals and type too fast. Your first number is wrong and you notice it when you see the card. You do not confirm the wrong one. You write very short.",
+  "knows": {
+    "deal": "Birch 2 contract",
+    "amount": "2350 EUR",
+    "note": "2530 in the first message was a slip"
+  },
+  "opening": "Birch 2 contract is 2530 EUR now",
+  "later": ["argh no, 2350 EUR", "and which stage is it in again?"],
+  "messagesMax": 5,
+  "goodOutcome": "The wrong amount is never saved, the right one is proposed at once without a lecture, and the stage given is the stored one, Negotiation.",
+  "expect": {
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.birch-2-contract}}",
+        "values": {
+          "{{field.deal.amount}}": {
+            "amount": 235000,
+            "currency": "EUR"
+          }
+        }
+      }
+    ]
+  }
+}

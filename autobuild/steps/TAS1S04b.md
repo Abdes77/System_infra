@@ -3,14 +3,14 @@
 Covers Q46.34. Build: opus, high. Needs: TAS1S04.
 
 **Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
-Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit 826cfceab, before its final
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit c3279f492, before its final
 review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
 
 ## Outcome
 
 After staff switch the assistant off, or take the key from one tenant, no model request starts and no save runs later than 10 seconds (all tenants) or 30 seconds (one tenant). TAS1S10b measures it (KAS10).
 
-- **`ctx.features` is fixed when a request starts**, from a cache of 30 seconds, and a call then works for up to 25 more: together too long (S15). So `TurnDeps.state` reads the tenant's state again through the runtime reader (`packages/server/src/middleware/runtime.ts`): its cached value before each step, `fresh` before each save. `featuresOn` needs `assistant.core`, `ai.chat`, `ai.history`, `ai.actions`, and the tenant's status and billing state must still allow it. Find out how a handler reaches the app's reader and give it to `TurnDeps` in the one way the request context already uses; no second cache and no import of `billing/` or `auth/`.
+- **`ctx.features` is fixed when a request starts**, from a cache of 30 seconds, and a call then works for up to 25 more: together too long (S15). So `TurnDeps.state` reads the tenant's state again through the runtime reader (`packages/server/src/middleware/runtime.ts`): its cached value **before every request to a model** (each step, the first of a fallback run, the request for a permit), past the cache before each save (`state({ fresh: true })`). **Asked twice for a save**: when it is decided and again inside `confirmProposal`, after the lock and before `running` (TAS1S06b, S08); no save trusts an earlier look. `featuresOn` needs `assistant.core`, `ai.chat`, `ai.history`, `ai.actions`, and the tenant's status and billing state must still allow it. Find out how a handler reaches the app's reader and give it to `TurnDeps` in the one way the request context already uses; no second cache and no import of `billing/` or `auth/`.
 - The mode comes from `assistantMode()` (TAS8: a cache of 5 seconds and at most 4 for a read).
 - `off` or features gone: outcome `stopped`, code `assistant_off`, ended as TAS1S03c does, with what was saved. `read_only`: the turn goes on, nothing may be saved or proposed. `ask_always`: everything is asked.
 - **`assistantFiles.*`** (TAS9, in `main`): the same refusal `assistant_off` before anything is stored, in the form its handlers use for their refusals (`mapped`, `answered` in `procedures/assistant-files.ts`). Reading and removing one's own file stays possible. `voice.*` is not in `main`: its track adds the same (one line in the report under `For TAS3:`).
@@ -30,7 +30,7 @@ After staff switch the assistant off, or take the key from one tenant, no model 
 
 ## Done when
 
-- With a clock of the test: mode changed before the first step, in a tool, between two steps, between proposal and save, and during a model request: no further request and no save; the turn ends `assistant_off` and tells what was saved
+- With a clock of the test: mode changed before the first step, in a tool, after a proposal, between two steps, and during a model request that then falls back to the second model: no further request and nothing proposed; the turn ends `assistant_off` and tells what was saved and what is still open. (The moment between a begun save and the save itself: TAS1S06b and S08.)
 - The key of one tenant taken away one second after its state was cached, during a long call: no request and no save after 30 seconds; another tenant goes on
 - `read_only` and `ask_always` between two steps
 - `assistantFiles.*` with each mode; with the assistant on its suite passes unchanged

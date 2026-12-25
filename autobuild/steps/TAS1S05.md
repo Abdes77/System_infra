@@ -3,7 +3,7 @@
 Covers Q46.26, Q46.28. Build: opus, high. Needs: TAS1S04b, TAS1S04c.
 
 **Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
-Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit 826cfceab, before its final
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit c3279f492, before its final
 review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
 
 ## Outcome
@@ -11,11 +11,11 @@ review. Where the merged code differs, the code is right: follow it and name it 
 The tools `find_actions({ query })` and `use_action({ action, input })`, and proposals of kind `action` with a card made by the server.
 
 - `find_actions` is TAS8's `findActions(ctx, { query, limit })`. An action it did not return can still be used by its path, with the same checks.
-- **`use_action`**: unknown or class `never`: one refusal, not described. Class `read`: `runAction(ctx, path, input, 'none')`, its output through `forModel`, its grounds (or overflow) to the turn, outcome `read`. Any other class: a proposal through `storeInTurn`, after the check of the input by the contract's schema, by the gate, and the dry check where the group has one.
-- **One door for one change** (S10, P13): `records.create` and `records.update` become the kinds `create` and `update` through `proposeChecks`, so both tools give the same `turn_key`. **A `commandId` in a model's input is refused for every action**, as is an `id` for a new record: the server makes both.
+- **`use_action`**: unknown or class `never`: one refusal, not described. Class `read`: `runAction(ctx, path, input, 'none')`, its output through `forModel`, its grounds (or overflow) to the turn, outcome `read`. **`runAction` never throws**, so the wrapper of TAS1S02d sees no error: `TENANT_BUSY`, `TENANT_MOVING` and `SERVICE_UNAVAILABLE` call `run.end('busy')`, `INTERNAL` `run.end('error')` (it has been reported already), both with the fixed text; every other code is a refusal for the model, **which gets the code and, of each issue, `path` and `code` only, through `forModel`**: `runAction` hands `issues` out as they are, for a conflict with the whole current record. Any other class: a proposal through `storeInTurn`, after the check of the input by the contract's schema, by the gate, and the dry check where the group has one.
+- **One door for one change** (S10, P13): `records.create` and `records.update` become the kinds `create` and `update` through `proposeChecks`, so both tools give the same `turn_key`. **A `commandId` in a model's input is refused for every action**, as is an `id` for a new record: the server makes both. Some contracts **require** it (`workflows.start`, `inbox.messages.send`, `schedule.book`, `approvals.decide`): where the input has the member, the server adds the row's own `command_id` before the check by the schema and again at the run; it is not in the stored `input` nor in the `turn_key`. **`find_actions` gives the schema without `commandId`** (and without `id` for `records.create`), in `properties` and in `required`, made from `offeredAction(path).input` and cut afterwards: the text of `findActions` may be cut already.
 - **A "read" that sends something out is no read** (S6). `dataSources.rows` has effect `read` and passes its `params` to an outside system: a planted text could send values out through it. Rule for every row of TAS8's action rules: a procedure that sends any part of its input outside the platform is `always` or `never`. Look through all rows of class `read`, `dataSources.*` first, and correct what breaks it; each correction is a line in DECISIONS.
 - **After reads that overflowed** (S8): `proposalHeld` answers "holds" for a proposal `without values`, which was meant for workflow starts, and a row of kind `action` keeps its values in `input`. The test becomes "kind is `workflow`". And since such a proposal could then never be confirmed, `use_action` and the other proposing tools refuse it at once, as `pastBound` does in `ai/loop.ts`: say to the model what to do instead (read less).
-- **Stored**: procedure and input, nothing else. **The card is made each time** the conversation, the turn or the proposal is read, and at confirm (`cardOf`); `hidden` shows the proposal as `expired`, worked out when read, never written. The model's words never stand in for a card.
+- **Stored**: procedure and input, nothing else. **The card is made each time** the conversation, the turn or the proposal is read, and at confirm (`cardOf`); `hidden` shows an **open** proposal as `expired`, worked out when read, never written; one that is `confirmed`, `running` or `unknown` keeps its state and is given without a card, as a bare part of `savedParts` (TAS1S03c), which never has `card` or `cardHash`: a save is always told. The model's words never stand in for a card.
 - **One function `cardOfProposal(ctx, row)`** makes the card of every kind: `create` and `update` become the inputs of `records.create` and `records.update`, `workflow` that of `workflows.start`, `action` its own. TAS1S06b (`cardHash`) and S06c (the sentence) use it and nothing else.
 - **API**: `PROPOSAL_ACTIONS` gains `'action'`; the part of the answer gains `card` (TAS8's `ActionCard` without `hidden`) and `cardHash`: a sha-256 of the card's canonical JSON (S13). `AskPart` in `packages/blocks/src/hooks.ts` follows. The old chat shows such a part as nothing.
 - **A proposal that names a record not saved yet** (S28): `cardOf` hides a card whose id has no name to show (`CardHiddenError`), so it gets **one optional argument**: names the server made, by id, only for open creates of the same turn, taken from **their own cards**, never from the model. Without the argument it behaves as today (its tests stay). `depends_on` comes from the server.
@@ -37,11 +37,12 @@ The tools `find_actions({ query })` and `use_action({ action, input })`, and pro
 ## Done when
 
 - A comment, a notification and a list export go through `use_action`: run or proposed as their class says; `never`, unknown and not allowed answer alike
-- Both doors for one update in one turn, and the second after a kill: one proposal; `commandId` given: refused
+- Both doors for one update in one turn, and the second after a kill: one proposal; `commandId` given: refused; **the four actions that require one: proposed without it, none in `input`, and no schema of `find_actions` names it** (a test over all rows)
 - **Every row of class `read` runs once against a network stand-in that fails on any outgoing request**
 - Overflowing read, then a comment: refused with the hint; **a comment proposed, then an overflowing read by `use_action`: the read answers `too_many_records` and the card can be confirmed**
-- Card: a hidden field, a record out of reach (`expired`), an action whose record is not saved yet; planted text in the model's words is on no card
-- A version conflict on a record that holds "SECRET-1": found in no table, log or event
+- Card: a hidden field, a record out of reach (open: `expired`; saved: still `confirmed`, without a card), an action whose record is not saved yet; planted text in the model's words is on no card
+- An action that answers `TENANT_BUSY`: the turn stays `working`, no further request in this call; `INTERNAL`: `failed`, reported once
+- A version conflict on a record that holds "SECRET-1": found in no table, log or event **and in no message to the model**; the same with a value in a field hidden from the user, for each code that carries data
 - The commands below pass and the report has its `Verify: exit 0` line
 
 ## Commands

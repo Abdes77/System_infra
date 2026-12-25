@@ -3,7 +3,7 @@
 Covers Q46.24, Q46.39. Build: opus, high. Needs: TAS1S04.
 
 **Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
-Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit 826cfceab, before its final
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit c3279f492, before its final
 review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
 
 ## Outcome
@@ -12,12 +12,17 @@ Turns that nobody ends are ended, and rows go after a day. Built after TAS8 beca
 
 **Job `assistant.turns.expire`** (`packages/server/src/jobs/assistant-turns-expire.ts`), registered with the other jobs, queue `bulk`, feature `core` (a tenant that lost `assistant.core` must still be cleaned), in two forms:
 
-1. **Daily** (86,400 seconds, one a tenant, on the pattern of `jobs/ai-conversations-expire.ts`): at most 500 rows a run, `for update skip locked`, a full batch answers `again`. First it ends rows past `expires_at` that are `working`, **or `cancelled` and still owe their end** (`owesEnd` of `store.ts`: a proposal of the turn has no conversation yet); then it deletes rows past `expires_at` that are ended **and owe nothing**, **and in the same transaction the proposals of those turns that never got a conversation** (they would stay for ever, with their input; P14).
+1. **Daily** (86,400 seconds, one a tenant, on the pattern of `jobs/ai-conversations-expire.ts`): at most 500 rows a run, a full batch answers `again`. **Ending**: the ids are read **without a lock**, then one `endTurn` a row with no other transaction open: it locks conversation, turn and proposals itself, and a batch that held the turn would make it wait for its own caller. A row somebody else took meanwhile (`TurnLostError`) is passed over. **Only the deletion** uses `for update skip locked`, turn before proposal, and looks at `owesEnd` again under the lock. First it ends rows past `expires_at` that are `working` without a live lease, **or `cancelled` and still owe their end** (`owesEnd` of `store.ts`: a proposal of the turn has no conversation yet); then it deletes rows past `expires_at` that are ended **and owe nothing**, **and in the same transaction the proposals of those turns that never got a conversation** (they would stay for ever, with their input; P14).
 2. **For one turn**: `storeInTurn` queues the same job with `{ turnId }` for 15 minutes later (`enqueueJob` with `runAt`) in the transaction that stores the **first** proposal of a turn. If the turn is then still `working` with no live lease, or `cancelled` and owes its end, it is ended. So a save whose tab was closed is told within 15 minutes, and not only with the user's next message (P3). Turns without a proposal queue nothing.
 
-- **The job is no user** (S21): it runs no action, no read of records and no model. A `running` proposal with evidence (`carriedOut`) becomes `confirmed`; another stays, and is shown as `unknown` for `once` actions, to be pressed again for the others. It writes through `endTurn` with the turn's own `user_id`, its **own** `access_digest` and grounds; never a digest worked out by the job: that would open the conversation to a user whose rights have changed since. No text but the question and the catalog's, in the user's language if it is stored somewhere cheap to read, else the tenant's.
+- **The job is no user** (S21): it runs no action, no read of records and no model. A `running` proposal with evidence (`carriedOut`) becomes `confirmed`; another stays, and is shown as `unknown` for `once` actions, to be pressed again for the others. It writes through `endTurn` with `lease: null` (`lockLeft`), the turn's own `user_id`, its **own** `access_digest` as `digest` and its grounds; never a digest worked out by the job: that would open the conversation to a user whose rights have changed since. They are still told of the save, and of nothing else (`savedParts`, TAS1S03c). No text but the question and the catalog's, in the user's language if it is stored somewhere cheap to read, else the tenant's.
 - One bad row is logged by its id and passed over; the rest goes on (P8).
 - Statements use `(tenant_id, expires_at)`; no work for a tenant without due rows beyond one small read.
+
+## From the second review of the tables
+
+- `ai_proposals` is exported and readable by `erp_admin`, also a row that has no conversation yet and only a `turn_id`. Leave rows with `conversation_id is null` out of the tenant export (`packages/server-admin/src/lifecycle/export.ts`; this step owns the change and its test beside "export-delete"), with the least possible code. If the export has no place for a condition on a table and one would need a new mechanism, change nothing and accept it in one DECISIONS line with the reason.
+- After a restore of the whole database, turns come back with passed leases and a passed `expires_at`: a test that the job ends and deletes such rows, told where they saved something.
 
 ## Read
 
@@ -36,7 +41,8 @@ Turns that nobody ends are ended, and rows go after a day. Built after TAS8 beca
 - Run twice at once and killed between two batches: the same result, no row ended twice
 - **Cancelled after a save, the cancelling call killed before the end, in a new and in an existing conversation: told, and never deleted untold**
 - Left with a save, with an open proposal, with nothing: each as TAS1S03c says; the proposals without a conversation are gone with their turn, those with one stay
-- **A role changed between turn and job: the conversation is closed when the user opens it**
+- **A role changed between turn and job: the conversation is closed when the user opens it, says that something was saved and shows no value, text or open card**
+- **Nothing waits for itself**: 20 rows to end in one run with a `lock_timeout` of 2 seconds: all ended; a turn that comes to owe its end between the read and the deletion: not deleted
 - One poisoned row among 501: the other 500 are done, the job does not fail for ever
 - A turn that is still being worked on, or just taken by `continue`, is left alone by both forms; end against job against cancel 200 times without `40P01`
 - Its isolation case: a run for tenant A touches nothing of B; `pnpm kpi:k1 --gate` counts the job

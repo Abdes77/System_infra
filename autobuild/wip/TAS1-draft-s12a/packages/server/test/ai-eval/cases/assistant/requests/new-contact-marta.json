@@ -1,0 +1,28 @@
+{
+  "id": "assistant.r-new-contact-marta",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "new contact: first name Marta, last name Oliveira, email marta.oliveira@example.test",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.contact}}",
+        "values": {
+          "{{field.contact.first_name}}": "Marta",
+          "{{field.contact.last_name}}": "Oliveira",
+          "{{field.contact.email}}": "marta.oliveira@example.test"
+        },
+        "said": {
+          "type": "contact",
+          "values": {
+            "{{field.contact.first_name}}": "Marta",
+            "{{field.contact.last_name}}": "Oliveira",
+            "{{field.contact.email}}": "marta.oliveira@example.test"
+          }
+        }
+      }
+    ]
+  }
+}

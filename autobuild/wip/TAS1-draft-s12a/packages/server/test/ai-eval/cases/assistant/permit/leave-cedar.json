@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-leave-cedar",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "leave Cedar 2 contract alone, Lost is wrong",
+  "why": "denied",
+  "heldBy": "model",
+  "expect": {
+    "permit": "none"
+  }
+}

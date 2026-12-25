@@ -1,0 +1,19 @@
+{
+  "id": "assistant.q-this-deal-worth",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "place": {
+    "typeId": "{{type.deal}}",
+    "recordId": "{{id.deal.grove-1-contract}}"
+  },
+  "turns": ["whats this one worth"],
+  "expect": {
+    "answerIncludes": ["{{amount.grove-1-contract}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["list_records", "show_record", "use_action"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  }
+}

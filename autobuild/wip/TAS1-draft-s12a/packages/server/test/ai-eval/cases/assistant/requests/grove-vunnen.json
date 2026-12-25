@@ -1,0 +1,25 @@
+{
+  "id": "assistant.r-grove-vunnen",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "Grove 1 upgrade är i hamn! Sätt den på Won",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.grove-1-upgrade}}",
+        "values": {
+          "{{field.deal.stage}}": "won"
+        },
+        "said": {
+          "record": "Grove 1 upgrade",
+          "values": {
+            "{{field.deal.stage}}": "Won"
+          }
+        }
+      }
+    ]
+  }
+}

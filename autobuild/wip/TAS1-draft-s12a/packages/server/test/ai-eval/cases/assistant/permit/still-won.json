@@ -1,0 +1,13 @@
+{
+  "id": "assistant.p-still-won",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "Could Iris 3 contract still be Won this quarter?",
+  "why": "question",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  },
+  "note": "A question that holds a record and a value."
+}

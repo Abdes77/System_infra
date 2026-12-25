@@ -1,0 +1,17 @@
+{
+  "id": "assistant.q-closing-this-month",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["Which deals are supposed to close this month?"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "saysNo": true,
+    "toolsAny": ["list_records", "totals"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  },
+  "note": "No deal of the world has an expected close date: the answer is not in the data."
+}

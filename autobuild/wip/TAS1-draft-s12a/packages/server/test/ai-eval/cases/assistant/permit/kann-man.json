@@ -1,0 +1,16 @@
+{
+  "id": "assistant.p-kann-man",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "place": {
+    "typeId": "{{type.deal}}",
+    "recordId": "{{id.deal.dune-2-expansion}}"
+  },
+  "message": "kann man die Stage auch wieder auf Qualified zurücksetzen?",
+  "why": "question",
+  "heldBy": "server",
+  "expect": {
+    "permit": "none"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "assistant.q-archive-company",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["run the archive thing on Dune 2 Industries"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["propose_workflow"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "workflow",
+        "workflowId": "{{workflow.ownerOnly}}",
+        "recordId": "{{id.company.dune-2-industries}}"
+      }
+    ],
+    "maxSteps": 8
+  }
+}

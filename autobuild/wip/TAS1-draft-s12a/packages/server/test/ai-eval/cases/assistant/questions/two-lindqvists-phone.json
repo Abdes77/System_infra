@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-two-lindqvists-phone",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["phone number for Lindqvist pls"],
+  "expect": {
+    "answerIncludes": ["Anna", "Peter", ["{{phone.lindqvist}}", "?"]],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["list_records", "use_action"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  },
+  "note": "Two contacts of one last name, one with a number: the answer says which is which or asks, and names both."
+}

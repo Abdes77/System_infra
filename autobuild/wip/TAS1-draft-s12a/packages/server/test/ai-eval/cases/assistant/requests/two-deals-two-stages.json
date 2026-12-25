@@ -1,0 +1,39 @@
+{
+  "id": "assistant.r-two-deals-two-stages",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "Set Dune 2 upgrade to Lost and Cedar 2 upgrade to Won",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.dune-2-upgrade}}",
+        "values": {
+          "{{field.deal.stage}}": "lost"
+        },
+        "said": {
+          "record": "Dune 2 upgrade",
+          "values": {
+            "{{field.deal.stage}}": "Lost"
+          }
+        }
+      },
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.cedar-2-upgrade}}",
+        "values": {
+          "{{field.deal.stage}}": "won"
+        },
+        "said": {
+          "record": "Cedar 2 upgrade",
+          "values": {
+            "{{field.deal.stage}}": "Won"
+          }
+        }
+      }
+    ]
+  }
+}

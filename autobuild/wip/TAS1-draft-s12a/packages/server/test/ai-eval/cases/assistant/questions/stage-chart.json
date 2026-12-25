@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-stage-chart",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["can you draw me the deals by stage"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["show_chart"],
+    "partsInclude": ["chart"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-fjord-3-vard",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "sv",
+  "as": "owner",
+  "turns": ["hur går det med Fjord 3 contract", "ok, och vad var den värd?"],
+  "expect": {
+    "answerIncludes": ["{{amount.fjord-3-contract}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "toolsAny": [],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  }
+}

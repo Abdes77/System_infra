@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-dune-contracts-table",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["put the three Dune contracts next to each other in a table, stage and amount"],
+  "expect": {
+    "answerIncludes": ["Dune 1 contract", "Dune 2 contract", "Dune 3 contract"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["show_table"],
+    "partsInclude": ["table"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  }
+}

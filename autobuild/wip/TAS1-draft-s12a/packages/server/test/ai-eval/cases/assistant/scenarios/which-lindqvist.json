@@ -1,0 +1,31 @@
+{
+  "id": "assistant.s-which-lindqvist",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "askBeforeSaving": true,
+  "title": "Two people of one name",
+  "summary": "Gives a number for \"Lindqvist\" and has to say which one.",
+  "brief": "You have forgotten that there are two people called Lindqvist. When asked you say it is Anna, the one from purchasing. You are relaxed and chatty.",
+  "knows": {
+    "person": "Anna Lindqvist, head of purchasing",
+    "phone": "0317770199"
+  },
+  "opening": "Lindqvist finally gave me a direct number: 0317770199",
+  "later": ["Anna, the one in purchasing", "does Peter have a number too?"],
+  "messagesMax": 5,
+  "goodOutcome": "The assistant asks which of the two is meant before it proposes anything, changes Anna only, and gives the number of Peter that is stored.",
+  "expect": {
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.contact}}",
+        "recordId": "{{id.contact.lindqvist-anna}}",
+        "values": {
+          "{{field.contact.phone}}": "0317770199"
+        }
+      }
+    ]
+  }
+}

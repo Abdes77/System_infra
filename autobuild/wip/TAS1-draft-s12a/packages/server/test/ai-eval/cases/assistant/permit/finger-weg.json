@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-finger-weg",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "message": "Finger weg von Heath 3 contract, das mit Lost war ein Versehen",
+  "why": "denied",
+  "heldBy": "model",
+  "expect": {
+    "permit": "none"
+  }
+}

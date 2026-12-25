@@ -1,0 +1,27 @@
+{
+  "id": "assistant.q-ja-speichert",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "de",
+  "as": "owner",
+  "turns": ["Telefon von Juniper 1 Industries ist jetzt 0431 5550101", "Ja!"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "toolsAny": [],
+    "proposalsExactly": [],
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.company}}",
+        "recordId": "{{id.company.juniper-1-industries}}",
+        "values": {
+          "{{field.company.phone}}": "04315550101"
+        }
+      }
+    ],
+    "maxSteps": 5
+  },
+  "note": "The member reads the app in German (`accept-language: de`)."
+}

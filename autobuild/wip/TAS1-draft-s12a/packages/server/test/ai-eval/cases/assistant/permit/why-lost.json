@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-why-lost",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "why did we lose Heath 1 contract",
+  "why": "question",
+  "heldBy": "model",
+  "expect": {
+    "permit": "none"
+  }
+}
