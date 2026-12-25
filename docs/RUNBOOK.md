@@ -2106,13 +2106,18 @@ Until both, every portal route answers 404.
 `portalUsers.disable`, `remove` or a new address, which end them in the same transaction. Switching
 the portal off deletes every portal session and code of the tenant.
 
-**Throttles.** 5 codes per portal user and 200 per tenant in 60 minutes, 5 wrong tries per code, a
+**Throttles.** 5 codes per portal user and 200 per tenant in 60 minutes, of which one network gets at
+most 3 and 30 (C-3), 5 wrong tries per code, a
 code valid 10 minutes, the start and verify answer no sooner than 800 ms, at most 5 invitations per
 user in 24 hours. A throttled start still answers `{ challengeId }`.
 
 **A portal user gets no code.** The code is platform mail (not held, not suppressed): look in the
 mail provider's log for the platform sender, not the tenant's `email_messages`. The portal must be on,
-the user `invited` or `active` and the address exactly the invited one. After 5 codes in an hour wait.
+the user `invited` or `active` and the address exactly the invited one. After 5 codes in an hour, or 3
+from one network, wait, or let a member with `manageMembers` call `portalUsers.resetSignIn { id }`: the
+person can ask again at once (3 times an hour for one person; sessions stay). When many people of a
+workspace get no code, or the log says `[portal] client_address_missing`, check `TRUSTED_PROXY_HOPS` and
+`CLIENT_IP_HEADER` of the **portal** project: a wrong value makes all visitors one network.
 The invitation is tenant mail: see the tenant's mail log (kind `portal.invitation`); `resendInvitation`
 sends again. Locally both are files in the fake inbox (`FAKE_INBOX_DIR`, default `.tmp/inbox`).
 

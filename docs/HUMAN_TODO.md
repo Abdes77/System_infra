@@ -1237,6 +1237,8 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
    `SENTRY_DSN` and `PORTAL_DOMAIN=portal.<tenant-domain>` (or leave `PORTAL_DOMAIN` unset: the default
    is the same). A value under `APP_DOMAIN` that is not under the tenant domain is refused in
    production (`portalDomainProblem()`), so do not use `portal.<app domain>` when the two differ.
+   Set `TRUSTED_PROXY_HOPS` and `CLIENT_IP_HEADER` as on the client project: the portal limits sign-in
+   codes by network, and a wrong value makes all visitors one network.
    - Confirm: `https://acme.portal.<tenant-domain>/api/health` answers 200.
 2. **Add the wildcard domain `*.portal.<tenant-domain>`** to that project (DNS of the tenant domain
    must allow it; not verified).
