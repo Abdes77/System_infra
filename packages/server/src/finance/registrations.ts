@@ -439,7 +439,8 @@ export async function removeRegistration(
       );
       return before as TaxRegistration;
     },
-    audit: heldBy,
+    // The version: a restore of the tenant brings the row back above it (docs/HOWTO.md).
+    audit: (row) => ({ ...heldBy(row), version: row.version }),
     events: eventsOf(id),
   });
 }

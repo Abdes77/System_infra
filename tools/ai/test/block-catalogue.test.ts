@@ -15,7 +15,10 @@ const STANDARD = [
   'email.document',
   'figure',
   'form',
+  'inboxConversation',
+  'inboxLeads',
   'list',
+  'meetings',
   'print.barcode',
   'print.button',
   'print.columns',
@@ -36,7 +39,7 @@ const STANDARD = [
 ];
 
 describe('block catalogue', () => {
-  it('holds the 14 standard types and the 13 inner print blocks, sorted, each with feature, version, title and settings', () => {
+  it('holds the 17 standard types and the 13 inner print blocks, sorted, each with feature, version, title and settings', () => {
     const list = buildCatalogue();
     expect(list.map((e) => e.type)).toEqual(STANDARD);
     for (const e of list) {
@@ -57,6 +60,7 @@ describe('block catalogue', () => {
     expect(list.filter((e) => e.slots !== undefined).map((e) => e.type)).toEqual([
       'email.document',
       'figure',
+      'inboxConversation',
       'print.columns',
       'print.document',
       'text',
@@ -68,6 +72,7 @@ describe('block catalogue', () => {
       'body',
       'footer',
     ]);
+    expect(list.find((e) => e.type === 'inboxConversation')?.slots).toEqual(['subject']);
     expect(list.find((e) => e.type === 'text')?.slots).toBe('children');
     expect(list.find((e) => e.type === 'button')).not.toHaveProperty('slots');
   });

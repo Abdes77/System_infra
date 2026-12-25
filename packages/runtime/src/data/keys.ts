@@ -69,6 +69,11 @@ export const timelineKey = (
   limit: number,
 ) => [...timelineRecordKey(tenantId, typeId, recordId), limit] as const;
 
+// The keys of the inbox and of the meetings are read only by their own chunks, so they stand there;
+// a file of the shell must not use them.
+export * from './inbox/keys.ts';
+export * from './meetings/keys.ts';
+
 // Printing (`print.*`): `['print', tenantId, ...]`, so a tenant switch never reads the previous
 // tenant's templates, previews or files.
 export const printKey = (tenantId: string) => ['print', tenantId] as const;

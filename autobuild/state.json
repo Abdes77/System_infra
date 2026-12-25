@@ -190,7 +190,7 @@
     "TUI10S19",
     "TUI10S20"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01PwxpKtt89eDXmccA6KeZVX",
   "runner_started_at": "2026-12-23T22:11:06Z",
   "taken_over_at": "2026-12-25T06:44:01Z",
   "reason": "the account stops; merge of main next"

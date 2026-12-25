@@ -181,6 +181,12 @@ export interface BlockDefinition<S> {
     recordTypes?: readonly ResolvedRecordType[],
     env?: { timeZone: string },
   ): DataNeed[];
+  /**
+   * The names of the reads the block begins with that are no records (`data` declares those), as the
+   * runtime offers them (`packages/runtime/src/data/ahead.ts`): started when its page is about to
+   * open, so that the block's hooks find the answer. An unknown name reads nothing.
+   */
+  ahead?(settings: S): readonly string[];
   /** The events a node may bind to an `Action` (`on`); unique names. */
   events?: readonly string[];
   /** Child blocks: one list (`'children'`) or named slots. */
@@ -267,7 +273,7 @@ export function defineBlock<S>(def: BlockDefinition<S>): BlockDefinition<S> {
       throw new BlockDefinitionError(type, `${fn} must be a function`);
     }
   }
-  for (const fn of ['data', 'print'] as const) {
+  for (const fn of ['data', 'ahead', 'print'] as const) {
     if (raw[fn] !== undefined && typeof raw[fn] !== 'function') {
       throw new BlockDefinitionError(type, `${fn} must be a function when present`);
     }

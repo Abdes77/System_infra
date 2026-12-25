@@ -37,6 +37,18 @@ describe('seed gallery', () => {
     expect(added.find((o: { key: string }) => o.key === 'x_member')).toBeDefined();
   });
 
+  it('has a page for each block of the inbox and the meetings, with that block alone', () => {
+    const bodies = new Map(
+      readPageFiles().map((p: { name: string; body: { root: { type: string } } }) => [
+        p.name,
+        p.body,
+      ]),
+    );
+    for (const type of ['inboxLeads', 'inboxConversation', 'meetings']) {
+      expect(bodies.get(type)?.root.type, type).toBe(type);
+    }
+  });
+
   it('wants nothing more once its objects exist', () => {
     const first = run();
     const existing = first.ops

@@ -2,7 +2,7 @@
 // limits and sign-in work was merged into it (T12G merge of main): the request buckets of tenant and
 // person, a session whose sign-in methods were switched off, and the cap on database work. A refused
 // export leaves no `audit.export` row. The wait of the cap is shortened with the test seam.
-import { AUDIT_LOG_SOURCE, getTenantDb } from '@erp/db';
+import { AUDIT_LOG_SOURCE, getTenantDb, TenantBusyError, tenantWorkInUse } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setTenantWorkWaitMs, withConn } from '@erp/db/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -57,7 +57,11 @@ const exportRows = (ws: Workspace) =>
 const errorOf = async (res: Response) =>
   ((await res.json()) as { json: { code: string; data?: unknown } }).json;
 
-/** A transaction of the tenant that holds its place until `release()`. */
+/**
+ * A transaction of the tenant that holds its place until `release()`, which a caller calls in a
+ * `finally`. It has the place when this resolves; one that ends before that throws here at once,
+ * and one that ends before its release (its time limit, a lost connection) throws at the release.
+ */
 async function hold(tenantId: string) {
   let release = () => {};
   const until = new Promise<void>((resolve) => {
@@ -71,7 +75,9 @@ async function hold(tenantId: string) {
     started();
     await until;
   });
-  await running;
+  // Its failure is told by the race or by the release, never as an unhandled error of the run.
+  done.catch(() => {});
+  await Promise.race([running, done]);
   return async () => {
     release();
     await done;
@@ -129,8 +135,12 @@ describe('GET /api/audit/export under the limits of /api/rpc', () => {
     expect(first.status).toBe(200);
     await first.text();
     const release = await hold(ws.tenantId);
-    const busy = await exportOf(app, ws);
-    await release();
+    let busy: Response;
+    try {
+      busy = await exportOf(app, ws);
+    } finally {
+      await release();
+    }
     expect(busy.status).toBe(429);
     expect(busy.headers.get('Retry-After')).toBe('1');
     expect(busy.headers.get('RateLimit-Limit')).not.toBeNull();
@@ -156,9 +166,20 @@ describe('GET /api/audit/export under the limits of /api/rpc', () => {
     const report = vi.fn();
     const res = await exportOf(testApp({ reportError: report }), ws);
     expect(res.status).toBe(200);
+    // The export reads a page only when its caller asks for one. The first is taken here, so the
+    // next one asked for is the later page, and by then the hold has the tenant's only place.
+    const body = (res.body as ReadableStream<Uint8Array>).getReader();
+    const first = new TextDecoder().decode((await body.read()).value);
+    expect(first.trimEnd().split('\n')).toHaveLength(AUDIT_EXPORT_PAGE);
+    expect(tenantWorkInUse(ws.tenantId)).toBe(0);
     const release = await hold(ws.tenantId);
-    await expect(res.text()).rejects.toThrow();
-    await release();
+    try {
+      expect(tenantWorkInUse(ws.tenantId)).toBe(1);
+      await expect(body.read()).rejects.toThrow(TenantBusyError);
+      expect(tenantWorkInUse(ws.tenantId)).toBe(1);
+    } finally {
+      await release();
+    }
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(report).not.toHaveBeenCalled();
   }, 60_000);

@@ -1,4 +1,5 @@
-// The settings pages that are chunks of their own (members, groups, domain, email, connections)
+// The settings pages that are chunks of their own (members, groups, domain, email, connections,
+// scheduling)
 // open ready (QNAV2.1 to QNAV2.4, TNAV2S04): the real client router of `src/router.tsx` (set up as
 // in page-data-builder.test.tsx: the API client is a fake, the host is a flag) is rendered with
 // the real shell. Each page module's import waits for a gate the test opens, then gives the actual
@@ -119,6 +120,30 @@ const ANSWERS: Record<string, unknown> = {
   'connections.types': {
     types: [{ key: 'http', nameKey: 'connectors:http.name', enabled: true, settings: [] }],
   },
+  'schedule.settings.get': {
+    rules: {
+      timeZone: 'Europe/Stockholm',
+      weekly: {
+        monday: [{ open: '09:00', close: '16:00' }],
+        tuesday: [],
+        wednesday: [],
+        thursday: [],
+        friday: [],
+        saturday: [],
+        sunday: [],
+      },
+      meetingMinutes: 45,
+      slotStepMinutes: 30,
+      bufferBeforeMinutes: 0,
+      bufferAfterMinutes: 30,
+      minLeadHours: 24,
+      maxDaysAhead: 14,
+      maxPerDay: null,
+    },
+    version: 1,
+    binding: { bound: true, issues: [] },
+    calendly: { connected: false, connectionId: null, syncedAt: null, errorCode: null },
+  },
 };
 
 /** The fake `api`: every `api.<group>.<procedure>(input)` counts the call, then answers. */
@@ -155,12 +180,17 @@ function fakeApi(): unknown {
         throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
     }
   };
-  const group = (groupName: string) =>
+  const group = (groupName: string): unknown =>
     new Proxy(
       {},
       {
-        get: (_, procedure) =>
-          typeof procedure === 'string' ? () => answer(`${groupName}.${procedure}`) : undefined,
+        get: (_, procedure): unknown => {
+          if (typeof procedure !== 'string') return undefined;
+          // `api.schedule.settings.get` is one level deeper than the others.
+          if (groupName === 'schedule' && procedure === 'settings')
+            return group('schedule.settings');
+          return () => answer(`${groupName}.${procedure}`);
+        },
       },
     );
   return new Proxy(
@@ -188,7 +218,14 @@ const GRANTS = {
   'config.edit.roles': false,
   'config.publish': false,
 };
-const FEATURES = ['core', 'org.units', 'domains.custom', 'email.domains', 'connectors.core'];
+const FEATURES = [
+  'core',
+  'org.units',
+  'domains.custom',
+  'email.domains',
+  'connectors.core',
+  'schedule.core',
+];
 const meOf = (over: Record<string, unknown> = {}) => ({
   user: { id: 'u1', email: 'a@b.c', name: 'A' },
   tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
@@ -211,6 +248,7 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
   shell: { error: string; members: Texts; userGroups: Texts; domain: Texts };
   email: Texts & { tabs: Record<string, string> };
   connectors: Texts & { add: string };
+  meetings: Texts;
   print: { files: Texts };
 };
 
@@ -305,6 +343,21 @@ const PAGES: PageSpec[] = [
     refused: [
       { name: 'connectors.core off', me: withoutFeature('connectors.core') },
       { name: 'no config.edit.workflows', me: withoutGrant('config.edit.workflows') },
+    ],
+  },
+  {
+    name: 'scheduling',
+    path: '/settings/scheduling',
+    module: '../src/views/settings/scheduling.tsx',
+    calls: ['schedule.settings.get'],
+    page: section('scheduling-title'),
+    hasData: (host) =>
+      host.querySelector<HTMLInputElement>('[id="scheduling-meetingMinutes"]')?.value === '45',
+    loading: en.meetings.loading,
+    failed: en.meetings.loadFailed,
+    refused: [
+      { name: 'schedule.core off', me: withoutFeature('schedule.core') },
+      { name: 'no customize', me: withoutGrant('customize') },
     ],
   },
   // "My files" (TUI10S08), a chunk like the others; every member may open it.

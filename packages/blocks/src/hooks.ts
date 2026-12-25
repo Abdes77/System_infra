@@ -17,6 +17,8 @@ import type {
   ViewRecordsQuery,
   ViewTotalsQuery,
 } from './contract.ts';
+import type { InboxAccess } from './inbox.ts';
+import type { MeetingsAccess } from './meetings.ts';
 
 export type LoadStatus = 'pending' | 'success' | 'error';
 
@@ -716,6 +718,10 @@ export interface BlockRuntime {
     /** The computed values of the records `ids`; refetched while one is `stale`. */
     useComputed(typeId: string, ids: readonly string[]): ComputedState;
   };
+  /** The inbox (`useInbox`); absent without the feature `inbox.core` or its client. */
+  inbox?: InboxAccess;
+  /** The meetings (`useMeetings`); absent without the feature `schedule.core` or its client. */
+  meetings?: MeetingsAccess;
   /**
    * True only in the builder's preview seen as oneself, never while it shows the app as roles: a
    * block may then name what a builder must repair. It is a hint for what to draw, not a right.

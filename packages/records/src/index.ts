@@ -76,6 +76,7 @@ export {
 } from './store/computed.ts';
 export { countLiveByType, type LiveCount } from './store/counts.ts';
 export { filterIssue } from './store/filter-check.ts';
+export { utcText } from './store/get.ts';
 export {
   COUNT_CAP,
   GUARD_REFUSE_FROM,

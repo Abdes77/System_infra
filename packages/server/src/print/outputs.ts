@@ -26,7 +26,7 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { NotFoundError } from '@erp/records';
+import { NotFoundError, utcText } from '@erp/records';
 import { objectStore } from '../adapters/object-store.ts';
 import { accessVersion, PREVIEW_HEADER, previewOptions } from '../context.ts';
 import type { TenantContext } from '../middleware/context.ts';
@@ -374,7 +374,7 @@ export async function listOutputs(
   const raw = await db.read((tx) =>
     tx.query(
       `select ${COLUMNS},
-              to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at_us
+              ${utcText('created_at', 'US')} as at_us
          from tenant.print_outputs
         where tenant_id = $1::uuid and user_id = $2::uuid
           and ($3::timestamptz is null or (created_at, id) < ($3::timestamptz, $4::uuid))

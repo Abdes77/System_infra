@@ -23,6 +23,7 @@
     "@erp/blocks": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
+    "@erp/formula": "workspace:*",
     "@erp/i18n": "workspace:*",
     "@erp/print": "workspace:*",
     "@erp/records": "workspace:*",
