@@ -1,4 +1,4 @@
-# Keeper's repairs 9, E: `builder.data-rename-field` ran out of its 5 s (order 852)
+# Keeper's repairs 9, E: tests out of their 5 s while the database stands still (orders 852, 873)
 
 Branch `claude/keeper-repairs-9-e`, from main 0f415bde37. No pull request opened, nothing merged.
 
@@ -26,11 +26,30 @@ So the job's database stood still, for whichever test wrote at that moment. It i
   12, at most 1,202 ms, median 800 ms, and no such wait was on a table a draft write shares with
   other tenants.
 
-## What is inferred, not shown
+## The second red: run 51768814859, tests (4), `procedures/inbox-admin.test.ts`
 
-That the runner's disk held up the commits. It fits (writers only, processor free, any test), but
-GitHub's log holds no measurement of it. The product and the 5 s limit were left as they are, so
-the same stall can turn any database test red again.
+"adds a mailbox, proves it ..." took 5,046 ms; in 13 other runs 2,640 to 3,638 ms. NOT shown to
+be the same standstill: the one database file beside it ran at its normal speed until 10:21:24.8,
+and after that no other database file ran until the case was over, so the log cannot say.
+
+## The cure (order 873): the database's setup
+
+`tools/db/throwaway.mjs` (new): `pnpm db:setup` and every test run set the local server, on GitHub
+and locally the same, so that no write waits for the disk (`fsync`, `synchronous_commit` and
+`full_page_writes` off). Safe only because nothing in it is worth keeping; it is done only for a
+server on this machine that holds none but `erp_*` databases. The next standstill names itself:
+the server's log, which GitHub prints at the end of a job, has statements of 2 s or more and lock
+waits of 1 s or more, without values; and every test run ends with one line of figures.
+`.github/workflows/ci.yml` is unchanged: its `pnpm db:setup` step does it, and the rules of the
+workflow's test want the test command as the last step of the job.
+
+Proven here: a server whose disk was made to stand still for 5.4 s took 5,473 ms for one write
+with the settings of before and 17 ms with these; a read took 10 and 7 ms. That is the pattern of
+GitHub's log (writers only). The settings are in force after `pnpm db:setup` (a test holds it).
+Inferred, only later runs on GitHub can show it: that the runner's disk was the cause, and that
+the time-outs end.
+
+Note: figures of `tools/kpi` and `tools/perf` taken on this server hold no wait for a disk.
 
 ## What was repaired: the follow-on
 
@@ -40,7 +59,7 @@ cases share and removed the scripts of the stand-in under the next case.
 that folder: `runner.ts`, `intake-map-run.ts` and `ads-text/run.ts` (the last two were found by the
 review; they replace process-wide hooks, settings and the console, and two runs at once left the
 wrong ones in place). The builder's runner discards a draft left open before a case reads it. The
-six test files that run cases wait after each test until no run is left, outside the next test's
+six test files whose cases run under the 5 s limit wait after each test until no run is left, outside the next test's
 time, those included that a given-up test starts directly after another.
 
 Held by new cases in `builder.test.ts` (4), `intake-map.test.ts` (1) and `ads-text-run.test.ts`
@@ -60,4 +79,6 @@ One independent review by an agent that did not see the work: first reading FAIL
 with wording only, taken up here. No permission, sign-in or tenant isolation code was touched, and
 no product code at all.
 
-`pnpm verify` on the final tree: running; its result goes to the chain session and in here.
+The setup has a review of its own; it and `pnpm verify` on the final tree (main 1f09ff9b0 merged)
+are running. A verify begun before order 873 was stopped after 42 minutes, 1,599 test files green
+and none red, because the tree changed.
