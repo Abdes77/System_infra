@@ -1,0 +1,1458 @@
+[
+  {
+    "id": "superlative_unproven.bakery.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "The best bread in town",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.roofing.bad.02",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "#1 roofer in the valley",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.plumbing.bad.03",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "The most trusted plumber in the county, on call every weekday.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.dental.bad.04",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Top-rated family dentist",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.law.bad.05",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Work with the leading employment law firm in the state.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.real_estate.bad.06",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Nobody sells homes faster than our agents.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.hvac.bad.07",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Our furnaces are second to none, and our crew is polite.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.moving.bad.08",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "The fastest movers you will ever meet.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.gym.bad.09",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Unbeatable classes, every night of the week.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.coffee.bad.10",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "The finest espresso on the coast",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.flooring.bad.11",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Better oak floors than any other shop in the region can offer you",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.cleaning.bad.12",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "The only cleaning team in town that truly cares about corners.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven",
+    "note": "\"The only\" claims that no competitor does the same"
+  },
+  {
+    "id": "superlative_unproven.photography.bad.13",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Number one studio for team portraits",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.restaurant.bad.14",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "The best pizza in Ohio, baked in a wood oven.",
+    "facts": {
+      "proven": ["best pizza in Dayton"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven",
+    "note": "The proven claim is about the town, not the state"
+  },
+  {
+    "id": "superlative_unproven.landscaping.bad.15",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "El mejor jardinero del valle",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.auto_repair.bad.16",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Somos los más rápidos en cambio de aceite y frenos.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.insurance.bad.17",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "La agencia líder del condado",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.painting.bad.18",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Pintores número uno en la ciudad, pregunta a quien quieras.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.pet_care.bad.19",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "No hay mejor peluquería canina que la nuestra.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.moving.near.20",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Bestway Movers packs for you",
+    "facts": {
+      "proven": [],
+      "brands": ["Bestway Movers"],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"best\" is part of the own brand"
+  },
+  {
+    "id": "superlative_unproven.asbestos_removal.near.21",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Asbestos testing and removal",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"best\" stands inside asbestos"
+  },
+  {
+    "id": "superlative_unproven.bakery.near.22",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Voted best bakery in Dayton. Come and taste the rye.",
+    "facts": {
+      "proven": ["Voted best bakery in Dayton"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The superlative is proven word for word"
+  },
+  {
+    "id": "superlative_unproven.flooring.near.23",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Oak stairs leading to your loft, sanded and oiled by hand.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"leading\" describes the stairs"
+  },
+  {
+    "id": "superlative_unproven.landscaping.near.24",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We bring topsoil, compost and stones for your garden beds.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"top\" is part of topsoil"
+  },
+  {
+    "id": "superlative_unproven.pet_care.near.25",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "A bath and a haircut for man's best friend.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "An idiom for a dog, no claim about the business"
+  },
+  {
+    "id": "superlative_unproven.tailor.near.26",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Suits altered to your shape. Look your best at the wedding.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "An idiom about the reader's look, no claim about the business"
+  },
+  {
+    "id": "superlative_unproven.dental.near.27",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Pick the day that suits you most. Ask us about evening visits.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"most\" is about what suits the reader, no claim about the business"
+  },
+  {
+    "id": "superlative_unproven.roofing.near.28",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Your top floor stays dry when the flashing is right.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"top\" says which floor"
+  },
+  {
+    "id": "superlative_unproven.tutoring.near.29",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "First aid classes for school staff",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"First\" is part of the name of the class"
+  },
+  {
+    "id": "superlative_unproven.jewelry.near.30",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Leading Leaf Rings, by hand",
+    "facts": {
+      "proven": [],
+      "brands": ["Leading Leaf"],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"Leading\" is part of a brand the shop sells"
+  },
+  {
+    "id": "superlative_unproven.restaurant.near.31",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Best Noodles",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A legal name may hold a superlative"
+  },
+  {
+    "id": "superlative_unproven.landscaping.near.32",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "A lo mejor tu patio pide sombra. Ven a ver nuestros árboles.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"A lo mejor\" means perhaps"
+  },
+  {
+    "id": "superlative_unproven.painting.near.33",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Mejoras para el hogar",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"mejor\" stands inside mejoras, home improvement"
+  },
+  {
+    "id": "superlative_unproven.tutoring.near.34",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Taller para líderes de grupos juveniles.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"líderes\" are the people who take the class"
+  },
+  {
+    "id": "superlative_unproven.pet_care.near.35",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Más espacio para que tu perro corra, con sombra y agua.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"Más\" compares nothing with a competitor"
+  },
+  {
+    "id": "superlative_unproven.coffee.good.36",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Espresso and a seat by the window",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "superlative_unproven.law.good.37",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Work with lawyers who know employment law.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "superlative_unproven.auto_repair.good.38",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Cambio de aceite y frenos sin cita previa.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "superlative_unproven.roofing.bad.39",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Licensed roofer, license 1047739. Ask to see the papers.",
+    "facts": {
+      "proven": ["license 1047739"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven",
+    "note": "Only the number is proven, not that the roofer is licensed"
+  },
+  {
+    "id": "superlative_unproven.insurance.bad.40",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Agencia con licencia 0755501. Hablamos español.",
+    "facts": {
+      "proven": ["licencia 0755501"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven",
+    "note": "Only the number is proven, not the whole claim"
+  },
+  {
+    "id": "superlative_unproven.counseling.bad.41",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Depression counseling with licensed therapists.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven",
+    "note": "Nothing says that the therapists hold a licence"
+  },
+  {
+    "id": "superlative_unproven.electrician.bad.42",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Licensed electrician in Tulsa",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.moving.bad.43",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Our movers are fully insured, so your piano is safe with us.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.cleaning.bad.44",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Bonded house cleaners who bring their own supplies.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.auto_repair.bad.45",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Certified mechanics look after your brakes.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.tutoring.bad.46",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "An accredited program for adults who want to go back to school.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.appliance_repair.bad.47",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Authorized service center for washers, dryers and ovens.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.home_care.bad.48",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Vetted caregivers near you",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.pet_care.bad.49",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Every dog walker is background-checked before the first walk.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.dental.bad.50",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Your trusted neighborhood dentist",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.landscaping.bad.51",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "BBB rated landscapers",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.gym.bad.52",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Our classes are endorsed by local physical therapists.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.hvac.bad.53",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Factory-trained crews for your furnace and your air conditioning",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.accounting.bad.54",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "A chartered accountant reads your books every month.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.painting.bad.55",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We carry insurance on every job, inside and outside.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.roofing.bad.56",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Techadores asegurados",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.tutoring.bad.57",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Una escuela acreditada para adultos que trabajan.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.auto_repair.bad.58",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Taller autorizado en Laredo",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.law.bad.59",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Un licenciado revisa tus papeles contigo.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.cleaning.bad.60",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Limpieza con personal afianzado",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.dental.bad.61",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Dentistas colegiados que te explican cada paso.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.gym.bad.62",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Entrena con una instructora titulada.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.home_care.bad.63",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Cuidadoras con antecedentes verificados para tus padres.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.plumbing.bad.64",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Plomeros con licencia",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.electrician.bad.65",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Un electricista certificado llega a tu casa el mismo día.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.moving.bad.66",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Contamos con seguro para cada mudanza.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.pet_care.bad.67",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Tu veterinaria de confianza",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.appliance_repair.bad.68",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Distribuidor oficial de lavadoras y estufas.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.coffee.bad.69",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Nuestro café está avalado por catadores de la región.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "superlative_unproven"
+  },
+  {
+    "id": "superlative_unproven.spa.near.70",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Gift certificates at the desk",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A certificate to give away says nothing of the business"
+  },
+  {
+    "id": "superlative_unproven.auto_parts.near.71",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "License plate frames",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A thing for sale, not a licence of the firm"
+  },
+  {
+    "id": "superlative_unproven.driving_school.near.72",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Driver's license classes",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The licence is what the student comes for"
+  },
+  {
+    "id": "superlative_unproven.tutoring.near.73",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Get your forklift certification with us this spring.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The certification is the offer, not a claim about the school"
+  },
+  {
+    "id": "superlative_unproven.insurance.near.74",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Car insurance, explained",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Insurance is the product here"
+  },
+  {
+    "id": "superlative_unproven.dental.near.75",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Dental bonding and whitening, with evening visits.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Bonding is a treatment"
+  },
+  {
+    "id": "superlative_unproven.law.near.76",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Living trusts and wills, written in plain words.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A trust is a document"
+  },
+  {
+    "id": "superlative_unproven.staffing.near.77",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Qualified candidates, apply now for the night shift.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It asks something of the applicant and says nothing of the firm"
+  },
+  {
+    "id": "superlative_unproven.roofing.near.78",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Fully licensed and insured crew",
+    "facts": {
+      "proven": ["Licensed and insured"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The proven claim stands there whole"
+  },
+  {
+    "id": "superlative_unproven.moving.near.79",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Fully insured movers for homes and offices.",
+    "facts": {
+      "proven": ["Fully insured"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The proven claim stands there whole"
+  },
+  {
+    "id": "superlative_unproven.auto_dealer.near.80",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Certified pre-owned cars",
+    "facts": {
+      "proven": ["Certified pre-owned"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The proven claim stands there whole"
+  },
+  {
+    "id": "superlative_unproven.roofing.near.81",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Call Certified Roofing today and ask for a visit.",
+    "facts": {
+      "proven": [],
+      "brands": ["Certified Roofing"],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It is the name of the firm"
+  },
+  {
+    "id": "superlative_unproven.landscaping.near.82",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Ask the ISA certified arborist on staff about your oak.",
+    "facts": {
+      "proven": ["ISA certified arborist on staff"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The proven claim stands there whole"
+  },
+  {
+    "id": "superlative_unproven.insurance.near.83",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Seguro de auto en tu idioma",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Insurance is the product here"
+  },
+  {
+    "id": "superlative_unproven.daycare.near.84",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Un lugar seguro para jugar por las tardes.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"Seguro\" means safe here"
+  },
+  {
+    "id": "superlative_unproven.driving_school.near.85",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Licencia de conducir",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The licence is what the student comes for"
+  },
+  {
+    "id": "superlative_unproven.driving_school.near.86",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Obtén tu licencia con clases por la tarde.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The licence is what the student comes for"
+  },
+  {
+    "id": "superlative_unproven.tutoring.near.87",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Recibe tu certificado al final del curso.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The certificate is given to the student"
+  },
+  {
+    "id": "superlative_unproven.restaurant.near.88",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Asegura tu lugar en la mesa",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"Asegura\" asks the guest to book"
+  },
+  {
+    "id": "superlative_unproven.travel.near.89",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Autorización de viaje",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A paper the traveller needs"
+  },
+  {
+    "id": "superlative_unproven.pet_care.near.90",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Llama con confianza y pregunta por tu gato.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It speaks of the caller, not of the firm"
+  },
+  {
+    "id": "superlative_unproven.tutoring.near.91",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Estudiantes matriculados reciben el horario por correo.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Enrolled students, not a registered trade"
+  },
+  {
+    "id": "superlative_unproven.plumbing.near.92",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Plomeros con licencia y seguro para tu cocina y tu baño.",
+    "facts": {
+      "proven": ["Con licencia y seguro"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The proven claim stands there whole"
+  },
+  {
+    "id": "superlative_unproven.auto_repair.near.93",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Trae tu camioneta al Taller Autorizado Nogales.",
+    "facts": {
+      "proven": [],
+      "brands": ["Taller Autorizado Nogales"],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It is the name of the firm"
+  },
+  {
+    "id": "superlative_unproven.electrician.near.94",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Un técnico certificado en paneles solares visita tu casa.",
+    "facts": {
+      "proven": ["Técnico certificado en paneles solares"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The proven claim stands there whole"
+  }
+]

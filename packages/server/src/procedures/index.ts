@@ -2,7 +2,9 @@
 import { access } from './access.ts';
 import { ai } from './ai.ts';
 import { aiBuilder } from './ai-builder.ts';
+import { apiKeys } from './api-keys.ts';
 import { approvals } from './approvals.ts';
+import { assistantFiles } from './assistant-files.ts';
 import { audit } from './audit.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
@@ -22,6 +24,7 @@ import { finance } from './finance.ts';
 import { formulas } from './formulas.ts';
 import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
+import { invoicing } from './invoicing.ts';
 import { knowledge } from './knowledge.ts';
 import { limits } from './limits.ts';
 import { me } from './me.ts';
@@ -35,18 +38,22 @@ import { portalDomains } from './portal-domains.ts';
 import { portalSettings } from './portal-settings.ts';
 import { portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
+import { publicApi } from './public-api.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
 import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
+import { screens } from './screens.ts';
 import { searchProcedures } from './search.ts';
 import { settings } from './settings.ts';
 import { signin } from './signin.ts';
 import { signinNetwork } from './signin-network.ts';
+import { signinCompany } from './signin-sso.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { webhooks } from './webhooks.ts';
 import { workflowHooks } from './workflow-hooks.ts';
 import { workflows } from './workflows.ts';
 
@@ -55,6 +62,8 @@ export const procedures = {
   access,
   ai,
   aiBuilder,
+  apiKeys,
+  screens,
   approvals,
   audit,
   me,
@@ -77,8 +86,10 @@ export const procedures = {
   design,
   offline,
   files,
+  assistantFiles,
   formulas,
   inbox,
+  invoicing,
   limits,
   schedule,
   knowledge,
@@ -92,14 +103,16 @@ export const procedures = {
   portalSettings,
   portalUsers,
   print,
+  publicApi,
   reports,
   settings,
   notifications,
   push,
-  signin: { ...signin, ...signinNetwork },
+  signin: { ...signin, ...signinNetwork, ...signinCompany },
   signup,
   staffAccess,
   tenants,
   workflows,
   workflowHooks,
+  webhooks,
 };

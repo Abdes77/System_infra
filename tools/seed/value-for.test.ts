@@ -19,3 +19,15 @@ describe('seed values of id lists', () => {
     expect(valueFor({ id: 'f3', key: 'a', type: 'attachment' }, type, 0, ctx)).toBeNull();
   });
 });
+
+describe('seed value of a country', () => {
+  const ctx = { created: new Map(), ownerId: 'u', labelFieldId: 'f' };
+
+  it('is a two-letter code, and other text keeps its key and number', () => {
+    const text = (key: string) =>
+      valueFor({ id: 'f4', key, type: 'text' }, { key: 'x_item' }, 2, ctx);
+    expect(text('country')).toBe('SE');
+    expect(text('x_country')).toBe('SE');
+    expect(text('city')).toBe('city 3');
+  });
+});

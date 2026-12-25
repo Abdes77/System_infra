@@ -1,0 +1,168 @@
+diff --git a/packages/server/src/jobs/records-import.ts b/packages/server/src/jobs/records-import.ts
+index 84f56238e..dac3706aa 100644
+--- a/packages/server/src/jobs/records-import.ts
++++ b/packages/server/src/jobs/records-import.ts
+@@ -17,6 +17,14 @@
+ // the last slice counts `created` and `updated` from the log rows of the import's ids (by action),
+ // so no row is counted twice either.
+ //
++// The version of a line (docs/design/part-40-changes.md, D10): a stored line may carry `version`,
++// the version of its record the row was decided on. The row is then written at that version, which
++// the store merges or refuses (`conflict`, records.md §6.9), and never creates a record: one that
++// is gone or not readable is `not_found`. A version on a line without an id, on a blank line or in
++// an import that is not `upsert`, or one that is no whole number of 1 or more, is `invalid_row`.
++// `importStart` writes no version and its input knows none; only a later module of the server that
++// stores its own lines may, nothing outside the server.
++//
+ // Commits: `ctx.commit` records the event done with its first write, and a continuation queued
+ // with `again` keeps the same event and would then be skipped. So every write of an unfinished
+ // import, `queued` -> `running` and the progress, goes through `commitChange(ctx.db, …)`, and only
+@@ -86,11 +94,16 @@ type ImportRow = {
+   created_by: string;
+ };
+ 
+-/** One stored data row: its number in the file's body (0-based), its command id and cells. */
++/**
++ * One stored data row: its number in the file's body (0-based), its command id and cells, and the
++ * version of the record the row was decided on, when the module that stored the line gave one
++ * (`importStart` never does).
++ */
+ interface Line {
+   index: number;
+   commandId: string | null;
+   cells: string[] | null;
++  version?: number | undefined;
+ }
+ 
+ /** The import an event names: `{ importId }`, a lower-case UUID; null for anything else. */
+@@ -120,7 +133,12 @@ const errorsOf = (value: unknown): ImportError[] =>
+ const headerOf = (value: unknown): string[] =>
+   Array.isArray(value) ? value.map((c) => (typeof c === 'string' ? c : String(c))) : [];
+ 
+-/** A stored line as written by `importStart` (`{ commandId, cells }`); anything else is kept null. */
++/**
++ * A stored line: `{ commandId, cells }` as `importStart` writes it, or with a `version` as well (a
++ * later module of the server). A command id or cells of another shape are kept null. A `version`
++ * that is present (null too) and no whole number of 1 or more makes the line unreadable: its cells
++ * are null, and its command id is kept, because `commandIdsOf` counts with it.
++ */
+ function lineOf(index: number, value: unknown): Line {
+   const v = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
+   const commandId = typeof v.commandId === 'string' && UUID.test(v.commandId) ? v.commandId : null;
+@@ -128,7 +146,11 @@ function lineOf(index: number, value: unknown): Line {
+     Array.isArray(v.cells) && v.cells.every((c) => typeof c === 'string')
+       ? (v.cells as string[])
+       : null;
+-  return { index, commandId, cells };
++  const { version: given } = v;
++  const version =
++    typeof given === 'number' && Number.isSafeInteger(given) && given >= 1 ? given : undefined;
++  const readable = given === undefined || version !== undefined;
++  return { index, commandId, cells: readable ? cells : null, version };
+ }
+ 
+ /** The stored rows `from` to `from + count - 1` of the import, in order. */
+@@ -365,10 +387,20 @@ export async function runImport(
+       fail(rowNumber, null, 'invalid_row');
+       continue;
+     }
++    // A version names the record a row changes: not for a blank line or an import that creates.
++    if (line.version !== undefined && (row.mode !== 'upsert' || isBlankRow(line.cells))) {
++      fail(rowNumber, null, 'invalid_row');
++      continue;
++    }
+     if (isBlankRow(line.cells)) continue;
+     // Written by an earlier run (its claim committed with the row).
+     if (done.has(line.commandId)) continue;
+     const parsed = readRow(columns, line.cells, keyOf);
++    if (line.version !== undefined && parsed.id === undefined) {
++      fail(rowNumber, null, 'invalid_row');
++      continue;
++    }
++    parsed.version = line.version;
+     if (parsed.errors.length > 0) {
+       failed += 1;
+       for (const e of parsed.errors) found.push({ row: rowNumber, ...e });
+diff --git a/packages/server/src/procedures/csv-import.ts b/packages/server/src/procedures/csv-import.ts
+index 1cac6690d..7ff587f69 100644
+--- a/packages/server/src/procedures/csv-import.ts
++++ b/packages/server/src/procedures/csv-import.ts
+@@ -205,9 +205,14 @@ export function readHeader(
+ 
+ export type Cell = { field: string | null; message: string };
+ export type Values = Record<string, string | number | boolean | Money | string[] | null>;
+-/** One data row read into values, keyed by field id, or what is wrong with its cells. */
++/**
++ * One data row read into values, keyed by field id, or what is wrong with its cells. `version` is
++ * the version of the record the row was decided on: never read from a cell, only set by the job
++ * `records.import` from a stored line that carries one.
++ */
+ export interface ParsedRow {
+   id: string | undefined;
++  version?: number | undefined;
+   values: Values;
+   errors: Cell[];
+ }
+@@ -312,25 +317,28 @@ export interface DryRow {
+ /**
+  * Writes one read row through the store: in `upsert` the readable record with the row's id is
+  * updated (at its present version), otherwise a record is created (with the row's id when it has
+- * one). `commandId` makes the write repeat-safe (records.md §6.14). With `dry` nothing is written:
+- * the row is checked by `dryCheck`. Answers what the row did or would do; a refusal of the store
+- * is thrown (`rowErrors` reads it).
++ * one). A row with a `version` is updated at that version instead (the store merges it or refuses
++ * it, records.md §6.9) and never creates: without a readable record it is a `NotFoundError`, in a
++ * dry run too; a dry run does not judge the version itself. `commandId` makes the write
++ * repeat-safe (records.md §6.14). With `dry` nothing is written: the row is checked by `dryCheck`.
++ * Answers what the row did or would do; a refusal of the store is thrown (`rowErrors` reads it).
+  */
+ export async function writeRow(
+   store: RecordStore,
+   type: RecordTypeDef,
+   mode: ImportMode,
+-  row: { id: string | undefined; values: Values },
++  row: { id: string | undefined; version?: number | undefined; values: Values },
+   options: { commandId?: string | undefined; dry?: DryRow | undefined } = {},
+ ): Promise<'created' | 'updated'> {
+   const { id, values } = row;
+   const command = options.commandId !== undefined ? { commandId: options.commandId } : {};
+   const existing = mode === 'upsert' && id !== undefined ? await store.get(type.id, id) : null;
++  if (row.version !== undefined && !existing) throw new NotFoundError();
+   if (options.dry) {
+     dryCheck(type, options.dry.rule, options.dry.locked, existing !== null, id, values);
+   } else if (existing) {
+     await store.update(type.id, existing.id, {
+-      expectedVersion: existing.version,
++      expectedVersion: row.version ?? existing.version,
+       values,
+       ...command,
+     });
+@@ -341,18 +349,21 @@ export async function writeRow(
+ }
+ 
+ /**
+- * Writes one row of a started import with the command id `importStart` gave it (records.md §6.14),
+- * as `writeRow` does. A row whose command was carried out before is answered `'written'`, never
+- * refused: the `ValidationError` `key_reused` (an `upsert` row that was first created, then seen
+- * as an existing record after a crash, claims its id for an update), and a `NotFoundError` when
+- * `claimed(commandId)` says the id is in the command log (the replay found the record, but the
+- * importer cannot read it now). Any other refusal of the store is thrown as `writeRow` throws it.
++ * Writes one row of a started import with the command id stored with it (records.md §6.14), as
++ * `writeRow` does, at the row's `version` when its stored line carries one (`importStart` writes
++ * none; a later module of the server may). The store claims the command id before it judges the
++ * version, so a replay is never refused as `conflict`. A row whose command was carried out before
++ * is answered `'written'`, never refused: the `ValidationError` `key_reused` (an `upsert` row that
++ * was first created, then seen as an existing record after a crash, claims its id for an update),
++ * and a `NotFoundError` when `claimed(commandId)` says the id is in the command log (the replay
++ * found the record, but the importer cannot read it now). Any other refusal of the store is thrown
++ * as `writeRow` throws it.
+  */
+ export async function writeCommandRow(
+   store: RecordStore,
+   type: RecordTypeDef,
+   mode: ImportMode,
+-  row: { id: string | undefined; values: Values },
++  row: { id: string | undefined; version?: number | undefined; values: Values },
+   commandId: string,
+   claimed: (commandId: string) => Promise<boolean>,
+ ): Promise<'created' | 'updated' | 'written'> {

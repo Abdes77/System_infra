@@ -4,7 +4,9 @@
 import { access } from './access.ts';
 import { ai } from './ai.ts';
 import { aiBuilder } from './ai-builder.ts';
+import { apiKeys } from './api-keys.ts';
 import { approvals } from './approvals.ts';
+import { assistantFiles } from './assistant-files.ts';
 import { audit } from './audit.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
@@ -23,6 +25,7 @@ import { finance } from './finance.ts';
 import { formulas } from './formulas.ts';
 import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
+import { invoicing } from './invoicing.ts';
 import { knowledge } from './knowledge.ts';
 import { limits } from './limits.ts';
 import { me } from './me.ts';
@@ -35,15 +38,19 @@ import { people } from './people.ts';
 import { portalDomains } from './portal-domains.ts';
 import { portalSettings, portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
+import { publicApi } from './public-api.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
+import { screens } from './screens.ts';
 import { settings } from './settings.ts';
 import { signin } from './signin.ts';
+import { signinCompany } from './signin-sso.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { webhooks } from './webhooks.ts';
 import { workflowHooks } from './workflow-hooks.ts';
 import { workflows } from './workflows.ts';
 
@@ -51,7 +58,7 @@ export const contract = {
   me,
   tenants,
   signup,
-  signin,
+  signin: { ...signin, ...signinCompany },
   branding,
   config,
   records,
@@ -63,6 +70,7 @@ export const contract = {
   builder,
   ai,
   aiBuilder,
+  screens,
   domains,
   people,
   notifications,
@@ -81,16 +89,21 @@ export const contract = {
   workflows,
   formulas,
   workflowHooks,
+  webhooks,
   approvals,
   device,
   design,
   offline,
   files,
+  assistantFiles,
   inbox,
+  invoicing,
   limits,
   schedule,
   knowledge,
   print,
+  publicApi,
+  apiKeys,
   reports,
   settings,
   changes,

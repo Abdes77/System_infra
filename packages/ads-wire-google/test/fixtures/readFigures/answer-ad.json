@@ -1,0 +1,69 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/ad_group_ad",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Ads with their ad group in the id; then the asset groups.",
+  "context": {},
+  "input": {
+    "level": "ad",
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00207"
+  },
+  "body": {
+    "results": [
+      {
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupAd": {
+          "resourceName": "customers/1234567890/adGroupAds/222~444",
+          "ad": {
+            "resourceName": "customers/1234567890/ads/444",
+            "id": "444"
+          }
+        },
+        "metrics": {
+          "costMicros": "3000000",
+          "impressions": "200",
+          "clicks": "10",
+          "conversions": 1,
+          "conversionsValue": 0
+        },
+        "segments": {
+          "date": "2026-12-01"
+        }
+      }
+    ],
+    "fieldMask": "adGroup.id,adGroupAd.ad.id,segments.date,metrics.costMicros,metrics.impressions,metrics.clicks,metrics.conversions,metrics.conversionsValue"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "day": "2026-12-01",
+          "level": "ad",
+          "id": "222~444",
+          "spendMinor": 300,
+          "impressions": 200,
+          "clicks": 10,
+          "leads": 1,
+          "valueMinor": 0
+        }
+      ],
+      "nextCursor": {
+        "$cursor": {
+          "stage": "asset_group",
+          "token": ""
+        }
+      }
+    }
+  }
+}

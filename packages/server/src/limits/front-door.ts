@@ -1,6 +1,6 @@
 // The front door of the API process (docs/design/part-06.md 2.9 and 2.10, track T06C; KL1,
-// docs/DECISIONS.md T06CS11a): a tenant's requests of `/api/rpc` in flight in this process are
-// capped, so one tenant's flood cannot take the processor of the one API process from its
+// docs/DECISIONS.md T06CS11a): a tenant's requests of `/api/rpc` and `/api/v1` in flight in this
+// process are capped, so one tenant's flood cannot take the processor of the one API process from its
 // neighbours. The database cap (`db.concurrent`, `tenant-work.ts`) holds a tenant to its
 // connections, but not to the processor its requests use around them, nor to the processor and
 // the usage writes its refused requests cost; this cap holds both.
@@ -194,7 +194,7 @@ export function frontDoor(options: FrontDoorOptions = {}): FrontDoor {
   };
 }
 
-/** What the front door decided for a request, for the procedure stage (`middleware/rpc.ts`). */
+/** What the front door decided for a request, for the procedure stage (`middleware/rpc.ts`, `api-keys/stage.ts`). */
 export interface FrontDoorOutcome {
   /** Set when the request waited its whole wait: the stage answers `429 TENANT_BUSY`. */
   busy: { retryAfterSeconds: number } | null;
@@ -203,17 +203,22 @@ export interface FrontDoorOutcome {
 }
 
 const RPC_PATH = '/api/rpc/';
+const PUBLIC_API = '/api/v1';
+
+/** The paths the front door caps: those a procedure stage answers. */
+const capped = (path: string): boolean =>
+  path.startsWith(RPC_PATH) || path === PUBLIC_API || path.startsWith(`${PUBLIC_API}/`);
 
 /**
  * The front-door stage: after the host stage and before the usage stage, so the place is held
  * until the request's usage is written and a refused request is still counted. On a tenant host,
- * for `/api/rpc/*` only. It answers nothing itself: a request that waited too long goes on with
+ * for `/api/rpc/*` and `/api/v1/*` only. It answers nothing itself: a request that waited too long goes on with
  * `busy` set, and the procedure stage answers it, so the usage stage counts it like any other.
  */
 export function frontDoorStage(door: FrontDoor, runtime: RuntimeReader): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const tenant = c.get('host')?.tenant;
-    if (!tenant || !c.req.path.startsWith(RPC_PATH)) return next();
+    if (!tenant || !capped(c.req.path)) return next();
     // A state that cannot be read is the procedure stage's failure to answer (inside the usage
     // stage, so it is counted); here it only means the default cap.
     const state = await runtime.get(tenant.id).catch(() => null);

@@ -1,0 +1,107 @@
+// Meta's Page calls (autobuild/SPEC.md Q41.425): a few operations (TADF's PAGE_TOKEN_OPERATIONS) are
+// only allowed with the token of the Page itself. It is read with the account's own credential for
+// the one Page the row may use, used for this one request, and kept nowhere: it lives in the local
+// values of `sendAsPage`, and no answer, error, log line or row holds it. No other door of the
+// transport can ask for it (`asksForPageToken`).
+//
+// The request itself leaves only after the token was read. So whatever goes wrong before that is
+// `not_sent`: a caller may try again without fear that Meta did it twice.
+import {
+  type Call,
+  cleaned,
+  exchange,
+  LATER_MS,
+  type NotSent,
+  notSent,
+  type TokenSource,
+} from './connected.ts';
+import { fakeAnswer } from './fake.ts';
+import type { SendAnswer } from './index.ts';
+import { noteRate } from './pacing.ts';
+import type { WireRequest } from './wire-types.ts';
+
+/** The answer holds one token and one id. */
+const MAX_ANSWER_BYTES = 65_536;
+
+export const isPageId = (id: unknown): id is string => typeof id === 'string' && /^\d+$/.test(id);
+
+/** https://developers.facebook.com/docs/graph-api/reference/page, field `access_token`. */
+const tokenRead = (pageId: string): WireRequest => ({
+  method: 'GET',
+  url: `https://graph.facebook.com/v27.0/${pageId}?fields=access_token&appsecret_proof={{secret:appSecretProof}}`,
+  headers: { authorization: 'Bearer {{secret:oauthAccessToken}}' },
+  secrets: ['oauthAccessToken', 'appSecretProof'],
+  maxResponseBytes: MAX_ANSWER_BYTES,
+});
+
+/** Sends a checked request at Meta with the token of the Page, which `source` must be able to read. */
+export async function sendAsPage(
+  call: Call,
+  source: TokenSource,
+  pageId: string,
+): Promise<SendAnswer> {
+  const faked = fakeAnswer(call.platform, call.request);
+  if (faked !== null) return faked;
+  const read = await exchange({ ...call, request: tokenRead(pageId), cost: 1 }, source);
+  const token = await pageToken(read.answer, pageId, call);
+  if (typeof token !== 'string') return token;
+  // The values of the first request count as values of the second: none may stand in its answer.
+  const page = { value: token, madeFrom: [...read.seen] };
+  return cleaned(await exchange(call, { first: async () => page, after: async () => null }));
+}
+
+// Meta's codes, from the table "Error codes" of docs/research/advertising-wire-meta.md.
+const DEAD: ReadonlySet<number> = new Set([102, 104, 190, 457, 459, 483]);
+/** Beside 190: the person has no role on the Page. A new sign-in does not change that. */
+const NO_ROLE = 492;
+const isRate = (code: number): boolean =>
+  [4, 17, 32, 341, 613, 3979].includes(code) || (code >= 80_000 && code <= 80_014);
+const PASSES: ReadonlySet<number> = new Set([1, 2, 3902, 6001]);
+
+const later = (): NotSent => notSent('paced', LATER_MS);
+
+/** The token of the Page, or why there is none. */
+async function pageToken(
+  answer: SendAnswer,
+  pageId: string,
+  call: Call,
+): Promise<string | NotSent> {
+  if (answer.kind === 'not_sent') return answer;
+  // Only the read may have arrived, and it changes nothing.
+  if (answer.kind === 'lost') return later();
+  const { status, body } = answer.response;
+  if (status === 429 || status >= 500) return later();
+  const json = objectIn(body);
+  const error = json?.error;
+  if (typeof error === 'object' && error !== null) {
+    const { code, error_subcode: subcode, is_transient: passes } = error as Record<string, unknown>;
+    if (typeof code === 'number') {
+      if (isRate(code)) {
+        await noteRate({ platform: call.platform, accountId: call.paceKey, retryAfterMs: null });
+        return later();
+      }
+      if (code === 190 && subcode === NO_ROLE) return notSent('no_account');
+      if (DEAD.has(code)) return notSent('sign_in_again');
+      if (passes === true || PASSES.has(code)) return later();
+      return notSent(status === 401 ? 'sign_in_again' : 'no_account');
+    }
+  }
+  if (status === 401) return notSent('sign_in_again');
+  if (status < 200 || status > 299 || json === null || error !== undefined) return later();
+  const { id, access_token: token } = json;
+  if (id !== undefined && id !== pageId) return later();
+  // Meta leaves the field out for somebody without a role on the Page.
+  if (token === undefined || token === null || token === '') return notSent('no_account');
+  return typeof token === 'string' && /^[\x21-\x7e]+$/.test(token) ? token : later();
+}
+
+function objectIn(body: Uint8Array): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(Buffer.from(body).toString('utf8'));
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}

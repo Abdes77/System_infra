@@ -6,7 +6,10 @@
 // the model did and was given is read through the model adapter's listeners. No vitest import: the
 // evaluation's command-line runner (tsx) loads this file too.
 import type { ConfigDoc, DraftOp } from '@erp/config';
+import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import { recordTablesOf } from '@erp/records/testing';
 import {
   type AskModelInput,
   type MockStep,
@@ -17,21 +20,26 @@ import {
   setModelStepListenerForTests,
   setModelTurnListenerForTests,
 } from '../../src/adapters/model.ts';
+import { isProposalTool } from '../../src/ai/actions.ts';
 import { type AnswerPart, isDisplayTool } from '../../src/ai/parts.ts';
 import type { TestApp } from '../../src/testing.ts';
 import { askAiStep } from '../../src/workflows/ai-step.ts';
 import { answer } from '../procedures/support.ts';
+import { alone } from './alone.ts';
 import type { BuilderCase, ChatCase, EvalCase, StandInStep, StepCase } from './case.ts';
 import {
   type BuilderOutcome,
   checkBuilderCase,
   checkCase,
   type EvalOutcome,
+  heldLive,
   type Issue,
   type ModelUse,
   type RefusedDisplay,
+  type RefusedProposal,
   readOnPurpose,
   type StepOutcome,
+  type Writes,
 } from './checks.ts';
 import type { EvalMember, EvalWorld } from './world.ts';
 
@@ -109,7 +117,8 @@ function throughConverse(client: Client): Ask {
 /**
  * Reads the components of an answer again as the member, through the procedures the block that
  * shows them uses: `records.get` per record and `records.labels` for `record` and `table` parts,
- * `records.totals` for a chart. One entry per read: what came back, or the refusal.
+ * `records.totals` for a chart; of a proposal, the record an update changes with `records.get`.
+ * One entry per read: what came back, or the refusal.
  */
 async function readAgain(client: Client, parts: readonly AnswerPart[]): Promise<unknown[]> {
   const read = async (procedure: string, input: unknown): Promise<unknown> =>
@@ -122,11 +131,35 @@ async function readAgain(client: Client, parts: readonly AnswerPart[]): Promise<
       continue;
     }
     const { typeId } = part;
+    if (part.kind === 'proposal') {
+      const { action, recordId: id } = part;
+      if (action === 'update') out.push(await read('records.get', { typeId, id }));
+      continue;
+    }
     const ids = part.kind === 'record' ? [part.id] : part.ids;
     for (const id of ids) out.push(await read('records.get', { typeId, id }));
     out.push(await read('records.labels', { typeId, ids }));
   }
   return out;
+}
+
+/** The tenant's records, `record.*` audit rows and workflow runs, counted now. */
+async function countWritten(tenantId: string): Promise<Writes> {
+  const { records } = await recordTablesOf(getTenantDb(tenantId));
+  return withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    const [row] = await c.query<Writes & Record<string, unknown>>(
+      `select (select count(*)::int from ${records} where tenant_id = $1) as records,
+              (select count(*)::int from tenant.audit_log
+                where tenant_id = $1 and action like 'record.%') as audit,
+              (select count(*)::int from tenant.workflow_runs where tenant_id = $1) as runs`,
+      [tenantId],
+    );
+    await c.query('commit');
+    if (!row) throw new Error('countWritten: no row');
+    return row;
+  });
 }
 
 /** A setting that turns the model adapter live or changes a task: a key, a model or a route setting. */
@@ -179,14 +212,24 @@ export async function evaluateCase(
 ): Promise<{ outcome: ModelUse; failures: string[] }> {
   if (c.task === 'chat') {
     const outcome = await runCase(world, c, options);
-    return { outcome, failures: checkCase(world.fill(c), outcome, readOnPurpose(world.facts)) };
+    const filled = world.fill(c);
+    const held = options.live ? heldLive(filled) : filled;
+    return { outcome, failures: checkCase(held, outcome, readOnPurpose(world.facts)) };
   }
   const outcome = await runBuilderCase(world, c, options);
   return { outcome, failures: checkBuilderCase(world.fill(c), outcome) };
 }
 
 /** Fills the case, asks each turn and returns what came of it; fixtures and listener are removed. */
-export async function runCase(
+export function runCase(
+  world: EvalWorld,
+  raw: ChatCase,
+  options: RunOptions,
+): Promise<EvalOutcome> {
+  return alone(() => chatRun(world, raw, options));
+}
+
+async function chatRun(
   world: EvalWorld,
   raw: ChatCase,
   { app, live }: RunOptions,
@@ -198,6 +241,7 @@ export async function runCase(
   const use = noUse();
   const toolResults: unknown[] = [];
   const refusedDisplays: RefusedDisplay[] = [];
+  const refusedProposals: RefusedProposal[] = [];
   let modelTurns = 0;
   const seen = new Set<ModelToolResult>();
   setModelTurnListenerForTests((input: AskModelInput, turn: ModelTurn) => {
@@ -206,10 +250,11 @@ export async function runCase(
       if (seen.has(result)) continue;
       seen.add(result);
       toolResults.push(result.output);
-      if (result.isError && isDisplayTool(result.name)) {
-        const { error } = result.output as { error?: string };
-        refusedDisplays.push({ name: result.name, error: error ?? '' });
-      }
+      if (!result.isError) continue;
+      const { error } = result.output as { error?: string };
+      const refused = { name: result.name, error: error ?? '' };
+      if (isDisplayTool(result.name)) refusedDisplays.push(refused);
+      if (isProposalTool(result.name)) refusedProposals.push(refused);
     }
     modelTurns += 1;
     addTurn(use, turn);
@@ -220,6 +265,7 @@ export async function runCase(
   let steps = 0;
   let stopped: EvalOutcome['stopped'] = 'done';
   let code: string | undefined;
+  const before = await countWritten(world.tenantId);
   try {
     for (const [at, turn] of c.turns.entries()) {
       const isLast = at === c.turns.length - 1;
@@ -245,6 +291,7 @@ export async function runCase(
     setModelTurnListenerForTests(null);
     if (!live) setMockFixtures([]);
   }
+  const after = await countWritten(world.tenantId);
   const seconds = (performance.now() - started) / 1000;
   return {
     answer: last,
@@ -254,6 +301,12 @@ export async function runCase(
     toolResults,
     parts,
     refusedDisplays,
+    refusedProposals,
+    writes: {
+      records: after.records - before.records,
+      audit: after.audit - before.audit,
+      runs: after.runs - before.runs,
+    },
     reread: await readAgain(client, parts),
     ...use,
     seconds,
@@ -262,6 +315,7 @@ export async function runCase(
 
 interface Draft {
   rev: number;
+  open: boolean;
   doc: ConfigDoc;
 }
 /** The members of a refused call's answer; an answer of status 200 has none of them. */
@@ -278,9 +332,18 @@ interface Proposed extends Refused {
  * Fills a builder case, asks `aiBuilder.propose` as its member, applies the operations with
  * `builder.draftApply` as the same member (on the revision read before the proposal, so a proposal
  * that wrote anything fails the apply) and discards the draft as the owner, so every case starts
- * from the same draft. The fixture and the listener are removed.
+ * from the same draft. A draft an earlier case left open, because it failed between the two, is
+ * discarded first. The fixture and the listener are removed.
  */
-export async function runBuilderCase(
+export function runBuilderCase(
+  world: EvalWorld,
+  raw: BuilderCase,
+  options: RunOptions,
+): Promise<BuilderOutcome> {
+  return alone(() => builderRun(world, raw, options));
+}
+
+async function builderRun(
   world: EvalWorld,
   raw: BuilderCase,
   { app, live }: RunOptions,
@@ -289,12 +352,26 @@ export async function runBuilderCase(
   const call = <T>(m: EvalMember, procedure: string, input?: unknown) =>
     answer<T>(app.as(m.session, m.host).call(procedure, input));
   const member = world.builders[c.as];
-  const read = await call<{ draft: Draft; layers: { doc: ConfigDoc }[] }>(
-    member,
-    'builder.draftGet',
-  );
-  if (read.status !== 200) throw new Error(`runBuilderCase: draftGet answered ${read.status}`);
-  const { draft, layers } = read.data;
+  const readDraft = async () => {
+    const read = await call<{ draft: Draft; layers: { doc: ConfigDoc }[] }>(
+      member,
+      'builder.draftGet',
+    );
+    if (read.status !== 200) throw new Error(`runBuilderCase: draftGet answered ${read.status}`);
+    return read.data;
+  };
+  const discard = async (expectedRev: number) => {
+    const discarded = await call(world.members.owner, 'builder.draftDiscard', { expectedRev });
+    if (discarded.status !== 200) {
+      throw new Error(`runBuilderCase: draftDiscard answered ${discarded.status}`);
+    }
+  };
+  let shown = await readDraft();
+  if (shown.draft.open) {
+    await discard(shown.draft.rev);
+    shown = await readDraft();
+  }
+  const { draft, layers } = shown;
   const use = noUse();
   const started = performance.now();
   let res: Awaited<ReturnType<typeof call<Proposed>>>;
@@ -318,14 +395,7 @@ export async function runBuilderCase(
       ops,
     });
     applied = { status: done.status, ...refusal(done), issues: done.data?.data?.issues ?? [] };
-    if (done.status === 200) {
-      const discarded = await call(world.members.owner, 'builder.draftDiscard', {
-        expectedRev: done.data.rev,
-      });
-      if (discarded.status !== 200) {
-        throw new Error(`runBuilderCase: draftDiscard answered ${discarded.status}`);
-      }
-    }
+    if (done.status === 200) await discard(done.data.rev);
   }
   return {
     proposed: {
@@ -347,7 +417,15 @@ export async function runBuilderCase(
  * `ModelUnavailableError` becomes a failed outcome (`model_unavailable_<reason>`); any other error
  * propagates.
  */
-export async function runStepCase(
+export function runStepCase(
+  world: EvalWorld,
+  raw: StepCase,
+  options: { live: boolean },
+): Promise<StepOutcome> {
+  return alone(() => stepRun(world, raw, options));
+}
+
+async function stepRun(
   world: EvalWorld,
   raw: StepCase,
   { live }: { live: boolean },

@@ -3,7 +3,7 @@
 // counts and returns no record data. A tenant swept today is remembered with a job cursor per
 // tenant, so a second sweep the same day, or a call that continues after a cut-short one, never
 // repeats work; the values are written with `set`, so a repeat could not add up either.
-import { ConfigConflictError, effectiveConfig } from '@erp/config';
+import { ConfigConflictError, type EffectiveConfig, effectiveConfig } from '@erp/config';
 import { loadConfigInput, toSchemaView } from '@erp/config/server';
 import { getTenantDb, platformApi } from '@erp/db';
 import { createRecordStore, type SchemaView } from '@erp/records';
@@ -32,16 +32,21 @@ export interface UsageSweepResult {
 
 const cursorName = (tenantId: string): string => `${USAGE_SWEEP_CURSOR}:${tenantId}`;
 
-/** The record types of the published configuration of a tenant; none when it has none. */
-export async function defaultSchemaOf(tenantId: string): Promise<SchemaView> {
+/** The published configuration of a tenant, layers included; empty when it has none. */
+export async function publishedConfigOf(tenantId: string): Promise<EffectiveConfig> {
   try {
-    return toSchemaView(effectiveConfig(await loadConfigInput(tenantId)));
+    return effectiveConfig(await loadConfigInput(tenantId));
   } catch (error) {
     if (error instanceof ConfigConflictError && error.reason === 'not_provisioned') {
-      return { types: [] };
+      return { objects: [] };
     }
     throw error;
   }
+}
+
+/** The record types of the published configuration of a tenant; none when it has none. */
+export async function defaultSchemaOf(tenantId: string): Promise<SchemaView> {
+  return toSchemaView(await publishedConfigOf(tenantId));
 }
 
 /** The number of live records of the tenant, over all its record types. */

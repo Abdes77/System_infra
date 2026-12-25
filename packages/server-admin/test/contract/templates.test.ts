@@ -194,7 +194,7 @@ describe('the template store (§9)', () => {
       const navId = newId();
       const lost = { label: { en: 'Lost' }, order: 1, pageId: newId() };
       const nav = { op: 'add', object: { id: navId, kind: 'nav_item', key: 'lost', body: lost } };
-      await s.save(t.id, nav as DraftOp, update(t.typeId, typeBody('Thing', 'things')));
+      await s.save(t.id, nav as DraftOp, update(t.typeId, typeBody('Thing', 'rt_sample')));
       const issues: [string, string][] = [
         [`objects.${navId}`, 'missing_ref'],
         [`objects.${t.typeId}`, 'storage_changed'],

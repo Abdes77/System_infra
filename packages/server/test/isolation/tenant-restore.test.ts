@@ -36,6 +36,7 @@ import { createTestTenant, purgeTenant, tenantDatabases, withConn } from '@erp/d
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { captureFakeSnapshot } from '../../../../tools/tenant-restore/capture.ts';
 import { countOrCode, DENIED, insertSql } from '../../../db/test/contract/support.ts';
+import { type HeldConn, heldConn } from '../../../db/test/held-conn.ts';
 import {
   applyTenantAccess,
   planTenantAccess,
@@ -136,15 +137,24 @@ async function outcome(
   });
 }
 
+/**
+ * The migrator's connection to each tenant database, kept open between the many short runs of
+ * `asTenant` (`heldConn`). The calls under attack (`outcome`) open a connection of their own.
+ */
+const migrator = new Map<DbTarget, HeldConn>();
+
 /** Runs `fn` as the migrator with `tenant` set, committed. */
-const asTenant = <T>(target: DbTarget, tenant: string, fn: (c: SqlRunner) => Promise<T>) =>
-  withConn('migrator', target, async (c) => {
+const asTenant = <T>(target: DbTarget, tenant: string, fn: (c: SqlRunner) => Promise<T>) => {
+  const held = migrator.get(target) ?? heldConn('migrator', target);
+  migrator.set(target, held);
+  return held.run(async (c) => {
     await c.query('begin');
     await c.query(SET, [tenant]);
     const out = await fn(c);
     await c.query('commit');
     return out;
   });
+};
 
 /**
  * Every row of `tenant` in every tenant table of the place, as text: primary key, then `xmin`
@@ -554,7 +564,7 @@ describe('the tenant restore, attacked from tenant A', () => {
         ...plan.invitations,
       ];
       expect(named.filter((id) => bIds.has(id))).toEqual([]);
-      const applied = await applyTenantAccess(authDb('admin'), m.a, at, plan);
+      const applied = await applyTenantAccess(authDb('admin'), m.a, plan);
       // Control: A's own changes were made.
       expect(applied.membersRemoved).toEqual([people.newA]);
       expect(applied.rolesChanged).toEqual([people.dual]);
@@ -580,11 +590,12 @@ describe('the tenant restore, attacked from tenant A', () => {
         })),
         invitations: ofB.invitations,
         notRestored: [],
+        gone: [],
         keptLive: [],
         sessionUsers: ofB.members.map((x) => x.userId),
         ownerAfter: true,
       };
-      const again = await applyTenantAccess(authDb('admin'), m.a, new Date(0), forged);
+      const again = await applyTenantAccess(authDb('admin'), m.a, forged);
       expect(again.membersRemoved).toEqual([]);
       expect(again.rolesChanged).toEqual([]);
       expect(again.invitationsRemoved).toEqual([]);

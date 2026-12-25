@@ -21,6 +21,13 @@ export const NAMESPACES = [
   'reports',
   'limits',
   'offlineQueue',
+  'offline',
+  'assistantFiles',
+  'money',
+  'inbox',
+  'meetings',
+  'datasources',
+  'imports',
 ] as const;
 
 export type InitOptions = {

@@ -1,0 +1,88 @@
+{
+  "id": "intake.map.unknown-dialler-export",
+  "task": "intake.map",
+  "kind": "quality",
+  "tables": [
+    {
+      "name": "LEADS_0423",
+      "type": "person",
+      "columns": [
+        "REC_NO",
+        "FNAM",
+        "LNAM",
+        "CO_NM",
+        "TTL",
+        "EML1",
+        "TEL_DD",
+        "TEL_CELL",
+        "TWN",
+        "ZIP_PC",
+        "LAST_DISP"
+      ],
+      "expect": [
+        {
+          "kind": "identifier",
+          "field": null,
+          "note": "the source's own id"
+        },
+        {
+          "kind": "text",
+          "field": "first_name"
+        },
+        {
+          "kind": "text",
+          "field": "last_name"
+        },
+        {
+          "kind": "text",
+          "field": null,
+          "note": "fills a reference, and no table of the file holds the record"
+        },
+        {
+          "kind": "text",
+          "field": "job_title"
+        },
+        {
+          "kind": "email",
+          "field": "email"
+        },
+        {
+          "kind": "phone",
+          "field": "phone"
+        },
+        {
+          "kind": "phone",
+          "field": "mobile"
+        },
+        {
+          "kind": "text",
+          "field": "city"
+        },
+        {
+          "kind": "text",
+          "field": "postal_code"
+        },
+        {
+          "kind": "choice",
+          "field": null,
+          "note": "how the last call ended"
+        }
+      ],
+      "rows": [
+        "400118¦Orla¦Fenwright¦Marlpit Glazing¦Purchasing manager¦orla.fenwright@example.com¦0113 496 0121¦+44 7700 900114¦Ripon¦HG4 1QT¦NOANS",
+        "400119¦Dexter¦Holmbury¦Coldstream Print Ltd¦Office manager¦dexter.holmbury@example.com¦0113 496 0188¦+44 7700 900127¦Whitby¦YO21 3PU¦CBACK",
+        "400123¦Imogen¦Sallowfield¦Bracken Tools¦Head of finance¦imogen.sallowfield@example.com¦0113 496 0204¦+44 7700 900139¦Skipton¦BD23 1DN¦NOANS",
+        "400131¦Rufus¦Aldermoor¦Thistledown Care¦Site manager¦rufus.aldermoor@example.com¦0113 496 0236¦+44 7700 900142¦Selby¦YO8 4QH¦SALE",
+        "400140¦Beatrix¦Crowhurst¦Quarry Lane Dental¦Practice manager¦beatrix.crowhurst@example.com¦0113 496 0259¦+44 7700 900158¦Malton¦YO17 7LP¦CBACK",
+        "400142¦Caspian¦Underhill¦Marlpit Glazing¦Fitter¦caspian.underhill@example.com¦0113 496 0297¦+44 7700 900163¦Ripon¦HG4 2BS¦DNC",
+        "400157¦Philippa¦Wintergreen¦Otterburn Freight¦Transport planner¦philippa.wintergreen@example.com¦0113 496 0315¦+44 7700 900171¦Hexham¦NE46 3NS¦NOANS",
+        "400163¦Lorcan¦Pettifer¦Sedge Farm Shop¦Owner¦lorcan.pettifer@example.com¦0113 496 0342¦+44 7700 900186¦Thirsk¦YO7 1HD¦SALE"
+      ]
+    }
+  ],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": "expected",
+  "expect": {},
+  "note": "An export of a call centre's dialler: short upper-case names."
+}

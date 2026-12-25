@@ -1,0 +1,104 @@
+{
+  "id": "clean-09",
+  "group": "clean",
+  "language": "en",
+  "file": "files/clean-09.html",
+  "format": "html",
+  "hint": "html",
+  "tables": [
+    {
+      "table": {
+        "name": "Parcel rates",
+        "columns": ["Zone", "Weight", "Standard", "Express"],
+        "rows": [
+          ["Town", "<5 kg", "6.50", "9.80"],
+          [null, "5 to 20 kg", "9.20", "14.00"],
+          [null, "20 to 50 kg", "15.75", "24.50"],
+          [null, ">50 kg", "by arrangement", null],
+          ["Island & coast", "<5 kg", "8.90", "13.60"],
+          [null, "5 to 20 kg", "12.40", "19.90"],
+          [null, "20 to 50 kg", "21.00", "34.25"],
+          [null, ">50 kg", "by arrangement", null],
+          ["Hill farms", "<5 kg", "11.30", "18.40"],
+          [null, "5 to 20 kg", "16.80", "27.10"],
+          [null, "20 to 50 kg", "28.00", null],
+          ["Abroad", "any weight", "ask for a quote", null]
+        ]
+      },
+      "places": [
+        [
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 1, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 1, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 1, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 2, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 2, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 2, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 3, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 3, "column": 2 } },
+          null
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 5, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 5, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 5, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 6, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 6, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 6, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 7, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 7, "column": 2 } },
+          null
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 10, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 10, "column": 2 } },
+          null
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 11, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 11, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 11, "column": 2 } },
+          null
+        ]
+      ]
+    }
+  ]
+}

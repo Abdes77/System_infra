@@ -167,7 +167,7 @@ export class BuilderRunError extends Error {
 
 // ---------- the block catalogue ----------
 
-interface CatalogueEntry {
+export interface CatalogueEntry {
   type: string;
   feature: string;
   version: number;
@@ -179,7 +179,7 @@ const CATALOGUE = catalogue as CatalogueEntry[];
 const settingsSchemas = new Map<string, z.ZodType>();
 
 /** The settings schema of a catalogue entry, read once with the installed zod. */
-function settingsSchema(entry: CatalogueEntry): z.ZodType {
+export function settingsSchema(entry: CatalogueEntry): z.ZodType {
   let schema = settingsSchemas.get(entry.type);
   if (!schema) {
     schema = z.fromJSONSchema(entry.settings as Parameters<typeof z.fromJSONSchema>[0]);
@@ -189,7 +189,7 @@ function settingsSchema(entry: CatalogueEntry): z.ZodType {
 }
 
 /** The catalogue entries whose feature is on. */
-const blockTypesOn = (features: readonly string[]): CatalogueEntry[] =>
+export const blockTypesOn = (features: readonly string[]): CatalogueEntry[] =>
   CATALOGUE.filter((e) => features.includes(e.feature));
 
 interface Node {
@@ -429,7 +429,17 @@ function proposalJudge(input: ProposeDraftOpsInput, allowed: ReadonlySet<string>
   const { owner, layers, base, doc, patches, limits, features } = input;
   // The checks read whole bodies and the true kind of every entry, as the store's check does.
   const whole = materialize(layers, doc);
-  const target = { doc: whole, layers };
+  // As the store's check sees it: the published document whole, made only when a rule reads it.
+  // No history is given: an `add` of a proposal has an id made in this run, which no version had.
+  let published: ConfigDoc | undefined;
+  const target = {
+    doc: whole,
+    layers,
+    get published(): ConfigDoc {
+      published ??= materialize(layers, base);
+      return published;
+    },
+  };
   const draftStack = judgedStack(input, doc);
   let draftIssues: Set<string> | null = null;
   const blocksOn = new Map(blockTypesOn(features).map((e) => [e.type, e]));

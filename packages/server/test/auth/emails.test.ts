@@ -11,6 +11,7 @@ import {
   SECURITY_NOTICE_KINDS,
   securityNoticeMessage,
   signInCodeMessage,
+  ssoLinkCodeMessage,
   staffAccessMessage,
 } from '../../src/emails/index.ts';
 import en from '../../src/emails/locales/en.json' with { type: 'json' };
@@ -92,6 +93,19 @@ describe('the templates', () => {
     expect(m.text).toContain(emailText('passwordCode.intro', 'en', { minutes: 10 }));
     expect(m.text).toContain(en.passwordCode.sessions);
     expect(m.text).toContain(en.passwordCode.ignore);
+  });
+
+  it('render the single sign-on link code email from the catalog, naming the workspace', async () => {
+    const m = await ssoLinkCodeMessage('e@example.test', {
+      code: '305117',
+      minutes: 10,
+      tenant: 'Acme',
+    });
+    expect(m.subject).toBe(emailText('ssoLinkCode.subject', 'en', { code: '305117' }));
+    expect(m.html).toContain('305117');
+    expect(m.text).toContain(emailText('ssoLinkCode.intro', 'en', { minutes: 10, tenant: 'Acme' }));
+    expect(m.text).toContain(emailText('ssoLinkCode.effect', 'en', { tenant: 'Acme' }));
+    expect(m.text).toContain(en.ssoLinkCode.ignore);
   });
 
   it('render the security notice: six texts, one template, the time in UTC, laid out with start and end', async () => {

@@ -27,6 +27,20 @@ export class RestoreSourceError extends Error {
   }
 }
 
+/**
+ * An `open` with `readyWithinMs` whose snapshot was not ready within that time (T11FS08): what it
+ * made is kept and `ref` names it so far (ids only), so the next `open` of the same run finds it
+ * and a `close(ref)` removes it. Its code is `source_failed` for a caller that does not wait.
+ */
+export class RestoreSourceNotReadyError extends RestoreSourceError {
+  readonly ref: RestoreSourceRef;
+  constructor(ref: RestoreSourceRef) {
+    super('source_failed', 'the snapshot is not ready yet');
+    this.name = 'RestoreSourceNotReadyError';
+    this.ref = ref;
+  }
+}
+
 /** The id of the platform database among the keys of `overrides` and `ref.databases`. */
 export const PLATFORM_DATABASE = PLATFORM_DATABASE_ID;
 
@@ -43,10 +57,21 @@ export interface RestoreSourceRef {
 export interface RestoreSourceOpenInput {
   /** The run's id (a UUID from `newId()`). */
   runId: string;
-  /** The moment to restore to. */
-  at: Date;
+  /**
+   * The moment to restore to. The restore engine always passes it and `fakeSource` refuses an
+   * open without it; `neonSource` makes the branch from the head without it (an export, T11FS08).
+   */
+  at?: Date;
   /** The tenant database ids the run reads; the platform database is always included. */
   databaseIds: readonly string[];
+  /**
+   * How long this `open` may wait for its snapshot to be ready, in milliseconds (T11FS08). When
+   * given and it passes first, `neonSource` keeps what it made and throws
+   * `RestoreSourceNotReadyError`
+   * (the next `open` of the same run finds it and waits again); without it the source's own
+   * bound applies and a snapshot not ready in time is removed (TRST1).
+   */
+  readyWithinMs?: number;
 }
 
 export interface RestoreSourceOpened {

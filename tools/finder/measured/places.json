@@ -1,0 +1,298 @@
+{
+  "release": "2026-12-16.0",
+  "source": "release",
+  "filesRead": 16,
+  "files": 16,
+  "filesMissing": [],
+  "readAt": "2026-12-23",
+  "rows": 99022406,
+  "withoutCountry": 2907,
+  "countries": {
+    "SE": {
+      "places": 648740,
+      "withWebsite": 362366,
+      "withPhone": 451000,
+      "confident": 449232,
+      "notClosed": 621968,
+      "withoutStatus": 320787,
+      "datasetsTaken": 645449,
+      "kept": 440638,
+      "keptWithWebsite": 256000,
+      "keptWithPhone": 301013,
+      "packedRows": 25000,
+      "packedBytes": 36914942
+    },
+    "FI": {
+      "places": 365805,
+      "withWebsite": 219532,
+      "withPhone": 262048,
+      "confident": 240011,
+      "notClosed": 351194,
+      "withoutStatus": 190985,
+      "datasetsTaken": 342614,
+      "kept": 214747,
+      "keptWithWebsite": 152988,
+      "keptWithPhone": 173715,
+      "packedRows": 25000,
+      "packedBytes": 18294082
+    },
+    "NO": {
+      "places": 403924,
+      "withWebsite": 234107,
+      "withPhone": 313909,
+      "confident": 242994,
+      "notClosed": 383004,
+      "withoutStatus": 172774,
+      "datasetsTaken": 398940,
+      "kept": 235666,
+      "keptWithWebsite": 164962,
+      "keptWithPhone": 190956,
+      "packedRows": 25000,
+      "packedBytes": 20385684
+    },
+    "FR": {
+      "places": 4456557,
+      "withWebsite": 2372419,
+      "withPhone": 3791355,
+      "confident": 2616846,
+      "notClosed": 4240531,
+      "withoutStatus": 1959340,
+      "datasetsTaken": 4329545,
+      "kept": 2462647,
+      "keptWithWebsite": 1506832,
+      "keptWithPhone": 2237907,
+      "packedRows": 25000,
+      "packedBytes": 236458144
+    },
+    "IE": {
+      "places": 167675,
+      "withWebsite": 102170,
+      "withPhone": 138073,
+      "confident": 124000,
+      "notClosed": 167625,
+      "withoutStatus": 164383,
+      "datasetsTaken": 164660,
+      "kept": 120935,
+      "keptWithWebsite": 76494,
+      "keptWithPhone": 103393,
+      "packedRows": 25000,
+      "packedBytes": 10607804
+    },
+    "GB": {
+      "places": 4817918,
+      "withWebsite": 2970069,
+      "withPhone": 4097006,
+      "confident": 3516029,
+      "notClosed": 4664884,
+      "withoutStatus": 2986555,
+      "datasetsTaken": 4676377,
+      "kept": 3353206,
+      "keptWithWebsite": 2212637,
+      "keptWithPhone": 3067918,
+      "packedRows": 25000,
+      "packedBytes": 325829015
+    },
+    "US": {
+      "places": 21194968,
+      "withWebsite": 14627401,
+      "withPhone": 18078081,
+      "confident": 17452225,
+      "notClosed": 20696876,
+      "withoutStatus": 6490085,
+      "datasetsTaken": 20943531,
+      "kept": 16733797,
+      "keptWithWebsite": 12039774,
+      "keptWithPhone": 14555715,
+      "packedRows": 25000,
+      "packedBytes": 1660813288
+    },
+    "CA": {
+      "places": 1997434,
+      "withWebsite": 1329705,
+      "withPhone": 1736114,
+      "confident": 1653531,
+      "notClosed": 1997017,
+      "withoutStatus": 1945157,
+      "datasetsTaken": 1967537,
+      "kept": 1623219,
+      "keptWithWebsite": 1086235,
+      "keptWithPhone": 1441000,
+      "packedRows": 25000,
+      "packedBytes": 152379229
+    }
+  },
+  "datasets": [
+    {
+      "dataset": "Overture",
+      "licences": ["CDLA-Permissive-2.0"],
+      "places": 34053021,
+      "placesEverywhere": 99022406,
+      "originEverywhere": 0
+    },
+    {
+      "dataset": "meta",
+      "licences": ["CDLA-Permissive-2.0"],
+      "places": 16091455,
+      "placesEverywhere": 62973408,
+      "originEverywhere": 62973408
+    },
+    {
+      "dataset": "Overture-signals",
+      "licences": ["CDLA-Permissive-2.0"],
+      "places": 12369407,
+      "placesEverywhere": 12369890,
+      "originEverywhere": 0
+    },
+    {
+      "dataset": "BrightQuery",
+      "licences": ["CDLA-Permissive-2.0"],
+      "places": 9849508,
+      "placesEverywhere": 20186845,
+      "originEverywhere": 17028223
+    },
+    {
+      "dataset": "Foursquare",
+      "licences": ["Apache-2.0"],
+      "places": 4714693,
+      "placesEverywhere": 10301987,
+      "originEverywhere": 10301987
+    },
+    {
+      "dataset": "Microsoft",
+      "licences": ["CDLA-Permissive-2.0"],
+      "places": 3419880,
+      "placesEverywhere": 5770065,
+      "originEverywhere": 5770065
+    },
+    {
+      "dataset": "AllThePlaces",
+      "licences": ["CC0-1.0"],
+      "places": 584368,
+      "placesEverywhere": 2060878,
+      "originEverywhere": 2060878
+    },
+    {
+      "dataset": "Uberall",
+      "licences": ["CDLA-Permissive-2.0"],
+      "places": 310720,
+      "placesEverywhere": 656038,
+      "originEverywhere": 552612
+    },
+    {
+      "dataset": "DAC",
+      "licences": ["CDLA-Permissive-2.0"],
+      "places": 118989,
+      "placesEverywhere": 144865,
+      "originEverywhere": 144865
+    },
+    {
+      "dataset": "PinMeTo",
+      "licences": ["CDLA-Permissive-2.0"],
+      "places": 90053,
+      "placesEverywhere": 195176,
+      "originEverywhere": 161339
+    },
+    {
+      "dataset": "Birdeye",
+      "licences": ["CDLA-Permissive-2.0"],
+      "places": 10348,
+      "placesEverywhere": 11227,
+      "originEverywhere": 11227
+    },
+    {
+      "dataset": "RenderSEO",
+      "licences": ["CDLA-Permissive-2.0"],
+      "places": 3328,
+      "placesEverywhere": 3964,
+      "originEverywhere": 2208
+    },
+    {
+      "dataset": "OpenTravel",
+      "licences": ["CDLA-Permissive-2.0"],
+      "places": 1541,
+      "placesEverywhere": 3962,
+      "originEverywhere": 2643
+    },
+    {
+      "dataset": "Krick",
+      "licences": ["CDLA-Permissive-2.0"],
+      "places": 0,
+      "placesEverywhere": 12951,
+      "originEverywhere": 12951
+    }
+  ],
+  "schema": [
+    {
+      "column": "id",
+      "type": "VARCHAR"
+    },
+    {
+      "column": "geometry",
+      "type": "GEOMETRY('OGC:CRS84')"
+    },
+    {
+      "column": "confidence",
+      "type": "DOUBLE"
+    },
+    {
+      "column": "websites",
+      "type": "VARCHAR[]"
+    },
+    {
+      "column": "emails",
+      "type": "VARCHAR[]"
+    },
+    {
+      "column": "socials",
+      "type": "VARCHAR[]"
+    },
+    {
+      "column": "phones",
+      "type": "VARCHAR[]"
+    },
+    {
+      "column": "brand",
+      "type": "STRUCT(wikidata VARCHAR, \"names\" STRUCT(\"primary\" VARCHAR, common MAP(VARCHAR, VARCHAR), rules STRUCT(variant VARCHAR, \"language\" VARCHAR, perspectives STRUCT(\"mode\" VARCHAR, countries VARCHAR[]), \"value\" VARCHAR, \"between\" DOUBLE[], side VARCHAR)[]))"
+    },
+    {
+      "column": "addresses",
+      "type": "STRUCT(freeform VARCHAR, locality VARCHAR, postcode VARCHAR, region VARCHAR, country VARCHAR)[]"
+    },
+    {
+      "column": "names",
+      "type": "STRUCT(\"primary\" VARCHAR, common MAP(VARCHAR, VARCHAR), rules STRUCT(variant VARCHAR, \"language\" VARCHAR, perspectives STRUCT(\"mode\" VARCHAR, countries VARCHAR[]), \"value\" VARCHAR, \"between\" DOUBLE[], side VARCHAR)[])"
+    },
+    {
+      "column": "sources",
+      "type": "STRUCT(property VARCHAR, dataset VARCHAR, license VARCHAR, record_id VARCHAR, update_time VARCHAR, confidence DOUBLE, \"between\" DOUBLE[], provider VARCHAR, \"resource\" VARCHAR, \"version\" VARCHAR)[]"
+    },
+    {
+      "column": "operating_status",
+      "type": "VARCHAR"
+    },
+    {
+      "column": "basic_category",
+      "type": "VARCHAR"
+    },
+    {
+      "column": "taxonomy",
+      "type": "STRUCT(\"primary\" VARCHAR, hierarchy VARCHAR[], alternates VARCHAR[])"
+    },
+    {
+      "column": "version",
+      "type": "INTEGER"
+    },
+    {
+      "column": "bbox",
+      "type": "STRUCT(xmin DOUBLE, ymin DOUBLE, xmax DOUBLE, ymax DOUBLE)"
+    },
+    {
+      "column": "theme",
+      "type": "VARCHAR"
+    },
+    {
+      "column": "type",
+      "type": "VARCHAR"
+    }
+  ]
+}

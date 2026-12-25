@@ -20,6 +20,7 @@ import {
   type SchemaView,
   SYSTEM_FIELDS,
   schemaIssues,
+  typedTable,
   withComputedTags,
 } from '@erp/records/model';
 import {
@@ -46,6 +47,7 @@ import {
 } from '../contract.ts';
 import { isJsonPointer, paramNames } from '../data-source.ts';
 import { applyPatch } from '../merge.ts';
+import { isMemberRole, isPortalRole, type RoleAudience } from '../portal.ts';
 import { workflowFormulaIssues } from '../workflow-check.ts';
 import { documentIssues, parseConfigDoc } from './document.ts';
 import { byCodeUnit, IssueList, isPatchEntry } from './issues.ts';
@@ -202,11 +204,12 @@ export function toSchemaView(effective: EffectiveConfig): SchemaView {
 
 /**
  * The definition of a live role as stored: `{ id, grants, rules }`, with `tagRules` when the body
- * has them. Not for a policy: `expandRoles` (as `rolesOf` does) expands the tag rules first.
+ * has them. Not for a policy: `expandRoles` (as `rolesOf` does) expands the tag rules first. A
+ * portal role has no grant, whatever its stored body says (§2.8).
  */
 export const storedRoleDef = (id: string, body: RoleBody): RoleDef => ({
   id,
-  grants: body.grants,
+  grants: isMemberRole(body) ? body.grants : {},
   rules: body.rules,
   ...(body.tagRules === undefined ? {} : { tagRules: body.tagRules }),
 });
@@ -220,20 +223,31 @@ export function expandRoles(stored: RoleDef[], schemaOf: () => SchemaView): Role
   return stored.some(hasUnexpandedTags) ? expandTagRules(stored, schemaOf()) : stored;
 }
 
+/** Whether somebody of `audience` may hold a role; anything but the three known values: nobody. */
+const isOfAudience = (body: RoleBody, audience: RoleAudience | 'any'): boolean =>
+  audience === 'any' ||
+  (audience === 'members' && isMemberRole(body)) ||
+  (audience === 'portal' && isPortalRole(body));
+
 /**
  * configuration.md §3.6: the roles with these ids as `buildAccessPolicy` takes them, their tag
  * rules (`tagRules`, a type rule's `tags`) expanded with `toSchemaView(effective)`, the schema of
  * the same stack (design part 12, 2.12). A caller that has that schema already may hand it over
  * as `schemaOf`, which must give `toSchemaView` of this same `effective`.
+ *
+ * Only roles of `audience` are given (design part 20, 2.10). The default, `members`, makes every
+ * policy built for a member safe: the id of a portal role gives a member nothing. `portal` is for a
+ * person of the customer portal; `any` compares roles and builds no policy for a holder.
  */
 export function rolesOf(
   effective: EffectiveConfig,
   roleIds: readonly string[],
   schemaOf: () => SchemaView = () => toSchemaView(effective),
+  audience: RoleAudience | 'any' = 'members',
 ): RoleDef[] {
   const wanted = new Set(roleIds);
   const stored = ofKind(effective, 'role')
-    .filter((r) => wanted.has(r.id))
+    .filter((r) => wanted.has(r.id) && isOfAudience(r.body, audience))
     .sort((a, b) => byCodeUnit(a.id, b.id))
     .map((r) => storedRoleDef(r.id, r.body));
   return expandRoles(stored, schemaOf);
@@ -257,6 +271,10 @@ function permanentChanges(
   } else if (before.kind === 'record_type') {
     const [a, b] = [before.body as RecordTypeBody, after.body as RecordTypeBody];
     if (a.storage !== b.storage || a.table !== b.table) codes.push('storage_changed');
+  } else if (before.kind === 'role') {
+    // The meaning, not the member: a role without `audience` is a members' role.
+    const [a, b] = [before.body as RoleBody, after.body as RoleBody];
+    if (isPortalRole(a) !== isPortalRole(b)) codes.push('audience_changed');
   }
   return codes;
 }
@@ -278,6 +296,16 @@ export function changeIssues(before: ConfigStack, after: ConfigStack): ConfigIss
 /** The scope of a rule check: the result of a check never depends on it (§4.2). */
 const CHECK_SCOPE: Scope = { user: { id: null }, now: '1970-01-01T00:00:00.000Z' };
 
+/**
+ * Whether an entry is a live record type on a table whose types only a template brings (`mapAll`,
+ * records.md §1.5): the module's code relies on the template's fields and rules there.
+ */
+const onTemplateTable = (entry: ConfigObject): boolean =>
+  isLive(entry) &&
+  entry.kind === 'record_type' &&
+  entry.body.table !== undefined &&
+  typedTable(entry.body.table)?.mapAll === true;
+
 function entryIssues(docs: ReadDoc[], issues: IssueList): void {
   const below = new Map<string, Placed>();
   const names: string[] = [];
@@ -296,6 +324,9 @@ function entryIssues(docs: ReadDoc[], issues: IssueList): void {
       }
       const reserved = entry.key.startsWith(TENANT_KEY_PREFIX);
       if (!tenant ? reserved : !base && !reserved) issues.add(path, 'reserved_key');
+      if (tenant && !l && !isPatchEntry(entry) && onTemplateTable(entry)) {
+        issues.add(path, 'invalid_storage');
+      }
     }
     lay(below, doc, (entry) => {
       // A patch entry over an object of another kind is `kind_changed` above, not stale.
@@ -364,6 +395,16 @@ function themeRules(live: LiveObject[], issues: IssueList): void {
     .map((o) => o.id)
     .sort(byCodeUnit);
   for (const id of themes.slice(1)) issues.add(`objects.${id}`, 'duplicate_theme');
+}
+
+/** §4.2: a live portal role holds no grant (design part 20, 2.9); `false` says nothing. */
+function audienceRules(live: LiveObject[], issues: IssueList): void {
+  for (const o of live) {
+    if (o.kind !== 'role' || !isPortalRole(o.body)) continue;
+    if (Object.values(o.body.grants).includes(true)) {
+      issues.add(`objects.${o.id}`, 'portal_role_grant');
+    }
+  }
 }
 
 function referenceRules(live: LiveObject[], issues: IssueList): void {
@@ -576,6 +617,7 @@ export function stackIssues(stack: ConfigStack): ConfigIssue[] {
   const schema = toSchemaView({ objects: live });
   duplicateKeys(live, issues);
   themeRules(live, issues);
+  audienceRules(live, issues);
   schemaRules(schema, issues);
   referenceRules(live, issues);
   nestingRules(live, issues);

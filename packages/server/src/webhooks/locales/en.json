@@ -1,0 +1,12 @@
+{
+  "event": {
+    "record": {
+      "created": "Record created",
+      "updated": "Record updated",
+      "deleted": "Record deleted"
+    },
+    "webhook": {
+      "test": "Test event"
+    }
+  }
+}

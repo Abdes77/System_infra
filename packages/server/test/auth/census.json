@@ -53,6 +53,7 @@
   { "model": "user", "operation": "findOne", "key": "email" },
   { "model": "user", "operation": "findOne", "key": "id" },
   { "model": "user", "operation": "update", "key": "id" },
+  { "model": "verification", "operation": "clearCode", "key": "id" },
   { "model": "verification", "operation": "consumeOne", "key": "id" },
   { "model": "verification", "operation": "count", "key": "identifier" },
   { "model": "verification", "operation": "countRequest", "key": "identifier" },
@@ -61,6 +62,7 @@
   { "model": "verification", "operation": "deleteMany", "key": "identifier" },
   { "model": "verification", "operation": "findMany", "key": "identifier" },
   { "model": "verification", "operation": "forgetCount", "key": "id" },
+  { "model": "verification", "operation": "signInWithoutAddress", "key": "id" },
   { "model": "verification", "operation": "signupCode", "key": "id" },
   { "model": "verification", "operation": "signupCode", "key": "identifier" },
   { "model": "verification", "operation": "sweepExpired", "key": "expires_at" }

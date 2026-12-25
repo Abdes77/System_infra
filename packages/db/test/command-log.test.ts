@@ -5,6 +5,7 @@
 // rows older than 14 days in batches of 5,000, each one `Change`. Under `pnpm test:split` the
 // sweep runs in every tenant database.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { commandPrincipal } from '../src/command-log.ts';
 import type { Actor, Change, Json, TenantWriteTx, TestTenant } from '../src/contract.ts';
 import {
   COMMAND_SWEEP_BATCH,
@@ -33,6 +34,34 @@ const actor = (over: Partial<Actor> = {}): Actor => ({
   staffId: null,
   requestId: 'test.command',
   ...over,
+});
+
+const KEY = newTenantId();
+const OTHER_KEY = newTenantId();
+/** A request of the API key `id`: neither user nor staff, the key in the request id. */
+const keyActor = (id: string): Actor =>
+  actor({ userId: null, requestId: `apikey:${id}:${newTenantId()}` });
+/** A workflow step running as a role: neither user nor staff. */
+const workflowActor = (): Actor =>
+  actor({ userId: null, requestId: `wf:${newTenantId()}:${newTenantId()}` });
+
+describe('commandPrincipal', () => {
+  it('names the key of a key request, and nobody else', () => {
+    expect(commandPrincipal(keyActor(KEY))).toBe(`apikey:${KEY}`);
+    // A user or staff id means a person, whatever the request id says.
+    expect(commandPrincipal({ ...keyActor(KEY), userId: USER })).toBeNull();
+    expect(commandPrincipal({ ...keyActor(KEY), staffId: STAFF })).toBeNull();
+    expect(commandPrincipal(workflowActor())).toBeNull();
+    for (const requestId of [
+      'command_log.sweep',
+      `apikey:${KEY}`,
+      `apikey:${KEY.toUpperCase()}:x`,
+      'apikey:abc:x',
+      `wf:apikey:${KEY}:x`,
+    ]) {
+      expect(commandPrincipal(actor({ userId: null, requestId }))).toBeNull();
+    }
+  });
 });
 
 /** A node of `explain (format json)`, the members the plan test reads. */
@@ -188,6 +217,84 @@ describe('claimCommand and completeCommand', () => {
       replay: true,
       result: { typeId: TYPE, id: recordId, version: 2 },
     });
+  });
+
+  /** A claim by `by` with its result stored, as a write does it. */
+  const claimAndComplete = (commandId: string, by: Actor, recordId: string) =>
+    commitChange(
+      db(),
+      changeOf(newTenantId(), async (tx) => {
+        const claimed = await claimCommand(tx, {
+          commandId,
+          actor: by,
+          action: 'record.create',
+          object: { kind: 'type', id: TYPE },
+        });
+        await completeCommand(tx, commandId, { typeId: TYPE, id: recordId, version: 1 });
+        return claimed;
+      }),
+    );
+  const createClaim = (commandId: string, by: Actor) =>
+    claim(commandId, { actor: by, action: 'record.create', object: { kind: 'type', id: TYPE } });
+  const principalOf = (commandId: string) =>
+    asTenant<{ actor_principal: string | null }>(
+      tenant,
+      'select actor_principal from tenant.command_log where command_id = $1::uuid',
+      [commandId],
+    );
+  const expectReused = async (commandId: string, by: Actor, hidden: string[]) => {
+    const error = await errorOf(() => createClaim(commandId, by));
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).issues).toEqual([{ path: 'commandId', code: 'key_reused' }]);
+    const text = JSON.stringify({ ...(error as object), message: (error as Error).message });
+    for (const id of hidden) expect(text).not.toContain(id);
+  };
+
+  it('an id belongs to one API key: another key, a member, staff or a workflow get key_reused', async () => {
+    const commandId = newTenantId();
+    const recordId = newTenantId();
+    expect(await claimAndComplete(commandId, keyActor(KEY), recordId)).toEqual({ replay: false });
+    expect(await principalOf(commandId)).toEqual([{ actor_principal: `apikey:${KEY}` }]);
+    const replayed = { replay: true, result: { typeId: TYPE, id: recordId, version: 1 } };
+    // The same key in another request.
+    expect(await createClaim(commandId, keyActor(KEY))).toEqual(replayed);
+    for (const by of [
+      keyActor(OTHER_KEY),
+      actor(),
+      actor({ userId: null, staffId: STAFF }),
+      workflowActor(),
+    ]) {
+      await expectReused(commandId, by, [recordId, TYPE, KEY]);
+    }
+    expect(await createClaim(commandId, keyActor(KEY))).toEqual(replayed);
+  });
+
+  it('an API key gets key_reused for an id of a member or of a workflow', async () => {
+    for (const by of [actor(), workflowActor()]) {
+      const commandId = newTenantId();
+      const recordId = newTenantId();
+      await claimAndComplete(commandId, by, recordId);
+      expect(await principalOf(commandId)).toEqual([{ actor_principal: null }]);
+      await expectReused(commandId, keyActor(KEY), [recordId, TYPE, USER]);
+    }
+  });
+
+  it('a row from before the principal column still replays for its member and its workflow', async () => {
+    for (const userId of [USER, null]) {
+      const commandId = newTenantId();
+      const result = { typeId: TYPE, id: newTenantId(), version: 1 };
+      // The columns of migration 0304 only, as the earlier build wrote a row.
+      await asTenant(
+        tenant,
+        `insert into tenant.command_log
+           (tenant_id, command_id, actor_user_id, action, object_kind, object_id, result)
+         values ($1::uuid, $2::uuid, $3::uuid, 'record.create', 'type', $4, $5::jsonb)`,
+        [tenant.tenantId, commandId, userId, TYPE, JSON.stringify(result)],
+      );
+      const by = userId === null ? workflowActor() : actor();
+      expect(await createClaim(commandId, by)).toEqual({ replay: true, result });
+      await expectReused(commandId, keyActor(KEY), [result.id, TYPE]);
+    }
   });
 
   it('a claim rolled back with its transaction leaves no row, so the id can be claimed again', async () => {

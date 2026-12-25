@@ -115,6 +115,7 @@ const fullField = {
     pattern: '{YYYY}-{####}',
     dateFieldId: FIELD,
     perFieldId: FIELD,
+    at: 'post' as const,
   },
   orgUnitDefault: 'creator' as const,
   computed: { formula: 'amount * 2', stored: true },
@@ -178,6 +179,7 @@ const FULL = {
     homePageId: PAGE,
     order: 20,
     tagRules: { personal: 'readonly' },
+    audience: 'members',
   },
   theme: {
     appName: 'Invoices',

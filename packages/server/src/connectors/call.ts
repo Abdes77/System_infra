@@ -35,7 +35,7 @@ import {
   validatePolicy,
 } from '@erp/egress';
 import { egress } from '../adapters/egress.ts';
-import { isPlatformHost as isPlatformOwnHost, resolveWorkspace } from '../domain.ts';
+import { isOwnHost } from '../domain.ts';
 import { refreshConnection } from './oauth/refresh.ts';
 import {
   type ConnectorDef,
@@ -330,13 +330,10 @@ function recordOfBuilt(connection: ConnectionRow, req: EgressRequest): EgressCal
   return { method: req.method, host: connection.host, path: pathWithPlaceholders(req.url) };
 }
 
-/**
- * Whether a host is the platform's own: a tenant's workspace host or custom domain, or (test
- * hosting) one of the platform's own hosts, which never resolve to a workspace.
- */
-async function isPlatformHost(hosts: readonly string[]): Promise<boolean> {
+/** Whether any of the hosts is the platform's own (`isOwnHost`); an empty one is not asked. */
+async function anyOwnHost(hosts: readonly string[]): Promise<boolean> {
   for (const host of new Set(hosts.filter((h) => h !== ''))) {
-    if (isPlatformOwnHost(host) || (await resolveWorkspace(host)) !== null) return true;
+    if (await isOwnHost(host)) return true;
   }
   return false;
 }
@@ -571,7 +568,7 @@ export async function callConnector(
   const requestBytes = bodyBytes(req.body);
 
   // 4. Never the platform's own hosts; then the gate, with no transaction open.
-  if (await isPlatformHost([connection.host, urlParts(req.url).host])) {
+  if (await anyOwnHost([connection.host, urlParts(req.url).host])) {
     const ms = Date.now() - started;
     await record({
       call: recordOfBuilt(connection, req),
@@ -652,8 +649,17 @@ export async function callConnector(
       ...(detail === undefined ? {} : { detail }),
     };
   }
+  let answer: Record<string, Json>;
+  try {
+    answer = op.read(res, c.declared);
+  } catch (error) {
+    // An answer the operation refuses (not the vendor's shape). No `status`: the caller of a
+    // connection test takes a 200 for a success.
+    if (!(error instanceof ConnectorInputError)) throw error;
+    return { ok: false, code: 'invalid_answer', ms: res.ms, transient: false };
+  }
   // What the operation read is cleaned again: a value it decoded (a JSON escape) is cleaned too.
-  const output = cleanJson(op.read(res, c.declared), clean) as Record<string, Json>;
+  const output = cleanJson(answer, clean) as Record<string, Json>;
   const done = { ok: true as const, status: res.status, output, ms: res.ms };
   if (c.body === undefined) {
     if (op.raw !== true) return done;

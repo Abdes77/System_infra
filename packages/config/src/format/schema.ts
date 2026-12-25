@@ -168,6 +168,7 @@ export const fieldBodySchema = z.strictObject({
       pattern: z.string().max(NUMBER_PATTERN_MAX).optional(),
       dateFieldId: idSchema.optional(),
       perFieldId: idSchema.optional(),
+      at: z.enum(['create', 'post']).optional(),
     })
     .optional(),
   computed: z.strictObject({ formula: formulaSchema, stored: z.boolean().optional() }).optional(),
@@ -300,6 +301,7 @@ export const roleBodySchema = z.strictObject({
   homePageId: idSchema.optional(),
   order: z.number().refine(Number.isFinite).optional(),
   tagRules: tagRuleMap.optional(),
+  audience: z.enum(['members', 'portal']).optional(),
 });
 
 /** A text of `min` to `max` characters (code points, as §2.1 counts). */

@@ -18,7 +18,6 @@ for (const f of workspaceFolders(root)) {
 }
 
 process.chdir(root);
-const baseDir = process.cwd();
 const dirs = ['apps', 'packages', 'tools'].filter((d) => existsSync(join(root, d)));
 const result = await cruise(
   dirs,
@@ -32,7 +31,10 @@ const result = await cruise(
 );
 const summary = JSON.parse(result.output).summary;
 for (const v of summary.violations) {
-  errors.push(`${v.from} -> ${v.to}: ${v.rule.name}`);
+  // The rule of a folder covers all folders it may not import: name the one it reached.
+  const target = v.rule.name.startsWith('not-allowed:') ? config.folderOf(v.to) : undefined;
+  const rule = target ? `${v.rule.name}->${target.split('/')[1]}` : v.rule.name;
+  errors.push(`${v.from} -> ${v.to}: ${rule}`);
 }
 finish(
   'imports',

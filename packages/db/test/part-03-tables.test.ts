@@ -123,6 +123,7 @@ const SPECS: Record<string, Spec> = {
       ['object_id', 'text', true, null],
       ['result', 'jsonb', false, null],
       ['created_at', TS, true, 'now()'],
+      ['actor_principal', 'text', false, null],
     ],
     primaryKey: ['tenant_id', 'command_id'],
     indexes: { command_log_created_idx: '(tenant_id, created_at)' },

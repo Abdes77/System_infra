@@ -61,6 +61,16 @@ const ELSEWHERE = 'elsewhere';
  * kinds of `app` scope, which answer only on the app host and never reach a tenant's database.
  */
 const TENANT_PROCEDURES = allProcedures.filter((p) => p.meta.scope !== 'app');
+/**
+ * The same procedures in slices, one test case each: the contract grows with every track, and one
+ * case over all of it came near the runner's time limit. Together the slices are the whole list
+ * (checked below), so every case still attacks every procedure.
+ */
+const SLICE = 64;
+const SLICES = Array.from({ length: Math.ceil(TENANT_PROCEDURES.length / SLICE) }, (_, n) => ({
+  part: `${n + 1}`,
+  procedures: TENANT_PROCEDURES.slice(n * SLICE, (n + 1) * SLICE),
+}));
 const isRead = (p: ContractProcedure): boolean => p.meta.effect === 'read';
 /** Every feature key a procedure names: the plan of A and B has them all. */
 const FEATURES = [...new Set(allProcedures.map((p) => p.meta.feature))];
@@ -236,45 +246,57 @@ afterEach(async () => {
 });
 
 describe('hosting: the hosting check through the client API (design part 30, 5.1)', () => {
-  it('hosting: 1. a moved tenant is refused for every read and write procedure (TENANT_MOVING, 503), and nothing of tenant B is in any answer', async () => {
-    // Served, each sees its own notification and not the other's.
-    const ownA = await call(a, 'notifications.list');
-    expect(ownA.status, ownA.text).toBe(200);
-    expect(ownA.text).toContain(a.notification);
-    expectNothingOf(b, [ownA]);
-    const ownB = await call(b, 'notifications.list');
-    expect(ownB.text).toContain(b.notification);
-    expectNothingOf(a, [ownB]);
-
-    await setState(a.tenantId, 'moved');
-    const before = await writtenBy(a.tenantId);
-    const bRow = await rowOf(b.tenantId);
-    const answers = await callEach(a, TENANT_PROCEDURES);
-    for (const [i, p] of TENANT_PROCEDURES.entries()) expectMoving(answers[i] as Answer, p.name);
-    // A real read and a real write with a valid input.
-    answers.push(await call(a, 'notifications.list'));
-    answers.push(await call(a, 'notifications.markRead', { all: true, read: true }));
-    for (const answer of answers.slice(-2)) expectMoving(answer, 'notifications');
-    expectNothingOf(b, answers);
-    expectNothingOf(a, answers.slice(TENANT_PROCEDURES.length));
-    expect(await writtenBy(a.tenantId)).toEqual(before);
-    expect(await rowOf(a.tenantId)).toMatchObject({ state: 'moved', moved_to: ELSEWHERE });
-
-    // B is served as before and its row is untouched.
-    const still = await call(b, 'notifications.list');
-    expect(still.status).toBe(200);
-    expect(still.text).toContain(b.notification);
-    expectNothingOf(a, [still]);
-    expect(await rowOf(b.tenantId)).toEqual(bRow);
+  it('the slices of the cases below are every procedure of the tenant contract, each once', () => {
+    expect(SLICES.flatMap((s) => s.procedures.map((p) => p.name))).toEqual(
+      allProcedures.filter((p) => p.meta.scope !== 'app').map((p) => p.name),
+    );
+    expect(TENANT_PROCEDURES.length).toBeGreaterThan(0);
   });
 
-  it.each(['incoming', 'restored'] as const)(
-    'hosting: 3. %s refuses every procedure of the tenant and writes nothing',
-    async (state) => {
+  it.each(SLICES)(
+    'hosting: 1. a moved tenant is refused for every read and write procedure (TENANT_MOVING, 503), and nothing of tenant B is in any answer (part $part)',
+    async ({ procedures }) => {
+      // Served, each sees its own notification and not the other's.
+      const ownA = await call(a, 'notifications.list');
+      expect(ownA.status, ownA.text).toBe(200);
+      expect(ownA.text).toContain(a.notification);
+      expectNothingOf(b, [ownA]);
+      const ownB = await call(b, 'notifications.list');
+      expect(ownB.text).toContain(b.notification);
+      expectNothingOf(a, [ownB]);
+
+      await setState(a.tenantId, 'moved');
+      const before = await writtenBy(a.tenantId);
+      const bRow = await rowOf(b.tenantId);
+      const answers = await callEach(a, procedures);
+      for (const [i, p] of procedures.entries()) expectMoving(answers[i] as Answer, p.name);
+      // A real read and a real write with a valid input.
+      answers.push(await call(a, 'notifications.list'));
+      answers.push(await call(a, 'notifications.markRead', { all: true, read: true }));
+      for (const answer of answers.slice(-2)) expectMoving(answer, 'notifications');
+      expectNothingOf(b, answers);
+      expectNothingOf(a, answers.slice(procedures.length));
+      expect(await writtenBy(a.tenantId)).toEqual(before);
+      expect(await rowOf(a.tenantId)).toMatchObject({ state: 'moved', moved_to: ELSEWHERE });
+
+      // B is served as before and its row is untouched.
+      const still = await call(b, 'notifications.list');
+      expect(still.status).toBe(200);
+      expect(still.text).toContain(b.notification);
+      expectNothingOf(a, [still]);
+      expect(await rowOf(b.tenantId)).toEqual(bRow);
+    },
+  );
+
+  it.each(
+    (['incoming', 'restored'] as const).flatMap((state) => SLICES.map((s) => ({ state, ...s }))),
+  )(
+    'hosting: 3. $state refuses every procedure of the tenant and writes nothing (part $part)',
+    async ({ state, procedures }) => {
       await setState(a.tenantId, state);
       const before = await writtenBy(a.tenantId);
-      const answers = await callEach(a, TENANT_PROCEDURES);
-      for (const [i, p] of TENANT_PROCEDURES.entries()) expectMoving(answers[i] as Answer, p.name);
+      const answers = await callEach(a, procedures);
+      for (const [i, p] of procedures.entries()) expectMoving(answers[i] as Answer, p.name);
       expectNothingOf(b, answers);
       expect(await writtenBy(a.tenantId)).toEqual(before);
       expect(await rowOf(a.tenantId)).toMatchObject({ state, moved_to: null });
@@ -284,37 +306,51 @@ describe('hosting: the hosting check through the client API (design part 30, 5.1
     },
   );
 
-  it('hosting: 4. read_only refuses every change procedure and serves every read procedure as an active tenant is served', async () => {
-    // What each read answers while A is active (inputs are `{}`: a read may refuse its input).
-    const reads = TENANT_PROCEDURES.filter(isRead);
-    const whenActive = await callEach(a, reads);
-    const served = new Map(reads.map((p, i) => [p.name, whenActive[i]?.status]));
-    expect(served.get('changes.since')).toBe(200);
+  it.each(SLICES)(
+    'hosting: 4. read_only refuses every change procedure and serves every read procedure as an active tenant is served (part $part)',
+    async ({ procedures }) => {
+      // What each read answers while A is active (inputs are `{}`: a read may refuse its input).
+      const reads = procedures.filter(isRead);
+      const whenActive = await callEach(a, reads);
+      const served = new Map(reads.map((p, i) => [p.name, whenActive[i]?.status]));
+      await setState(a.tenantId, 'read_only');
+      const before = await writtenBy(a.tenantId);
+      const answers = await callEach(a, procedures);
+      for (const [i, p] of procedures.entries()) {
+        const answer = answers[i] as Answer;
+        expectNothingOf(b, [answer]);
+        if (isRead(p)) {
+          expect({ procedure: p.name, status: answer.status }).toEqual({
+            procedure: p.name,
+            status: served.get(p.name),
+          });
+          expect(answer.code).not.toBe('TENANT_MOVING');
+          continue;
+        }
+        // A change either reaches its write and is refused there, or is refused before it.
+        expect(answer.status, `${p.name}: ${answer.text}`).toBeGreaterThanOrEqual(400);
+        if (answer.code === 'TENANT_MOVING') {
+          expectMoving(answer, p.name);
+        } else {
+          expect(REFUSED_BEFORE_WRITE.has(answer.code ?? ''), `${p.name}: ${answer.text}`).toBe(
+            true,
+          );
+        }
+      }
+      expect(await writtenBy(a.tenantId)).toEqual(before);
+      expect(await rowOf(a.tenantId)).toMatchObject({ state: 'read_only' });
+    },
+  );
+
+  it('hosting: 4. read_only refuses a change with a valid input at its write, serves the change feed, and the same changes are written once active', async () => {
     await setState(a.tenantId, 'read_only');
     const before = await writtenBy(a.tenantId);
-    const moving: string[] = [];
-    const answers = await callEach(a, TENANT_PROCEDURES);
-    for (const [i, p] of TENANT_PROCEDURES.entries()) {
-      const answer = answers[i] as Answer;
-      expectNothingOf(b, [answer]);
-      if (isRead(p)) {
-        expect({ procedure: p.name, status: answer.status }).toEqual({
-          procedure: p.name,
-          status: served.get(p.name),
-        });
-        expect(answer.code).not.toBe('TENANT_MOVING');
-        continue;
-      }
-      // A change either reaches its write and is refused there, or is refused before it.
-      expect(answer.status, `${p.name}: ${answer.text}`).toBeGreaterThanOrEqual(400);
-      if (answer.code === 'TENANT_MOVING') {
-        expectMoving(answer, p.name);
-        moving.push(p.name);
-      } else {
-        expect(REFUSED_BEFORE_WRITE.has(answer.code ?? ''), `${p.name}: ${answer.text}`).toBe(true);
-      }
-    }
-    expect(moving).toContain('notifications.prefsSet');
+    const [feed] = await callEach(
+      a,
+      TENANT_PROCEDURES.filter((p) => p.name === 'changes.since'),
+    );
+    expect(feed?.status).toBe(200);
+    expectMoving(await call(a, 'notifications.prefsSet', {}), 'notifications.prefsSet');
     const markRead = await call(a, 'notifications.markRead', { all: true, read: true });
     expectMoving(markRead, 'notifications.markRead');
     expect(await writtenBy(a.tenantId)).toEqual(before);

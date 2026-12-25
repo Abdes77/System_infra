@@ -5,6 +5,7 @@
 // as before). The password route is dormant behind the router (`password` is not built), so the
 // password case calls the library itself, as server code may.
 import { describe, expect, it } from 'vitest';
+import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import { authRouter, createAuth } from '../../src/auth/index.ts';
 import { platformAppHost } from '../../src/domain.ts';
 import { post, unique } from './support.ts';
@@ -31,6 +32,7 @@ describe('the client instance: which codes are delivered', () => {
     await signedUp(email);
     const before = sentTo(email).length;
     const res = await auth.handler(post(host, '/email-otp/request-password-reset', { email }));
+    await afterAnswerDone();
     expect(res.status).toBe(200);
     const after = sentTo(email);
     expect(after).toHaveLength(before + 1);

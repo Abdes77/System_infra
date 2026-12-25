@@ -196,12 +196,20 @@ export class ModelUnavailableError extends Error {
   readonly usage: ModelUsage;
   /** Always `usage.input + usage.output`. */
   readonly tokens: number;
-  constructor(reason: 'route' | 'provider', message?: string, usage: ModelUsage = NO_USAGE) {
+  /** The status the provider answered with; undefined when it gave none (out of reach). */
+  readonly status: number | undefined;
+  constructor(
+    reason: 'route' | 'provider',
+    message?: string,
+    usage: ModelUsage = NO_USAGE,
+    status?: number,
+  ) {
     super(message ?? `model: the ${reason} is unavailable`);
     this.name = 'ModelUnavailableError';
     this.reason = reason;
     this.usage = usage;
     this.tokens = usage.input + usage.output;
+    this.status = status;
   }
 }
 
@@ -491,12 +499,19 @@ function providerFailure(error: unknown): unknown {
     return new ModelUnavailableError(
       'provider',
       `model: the provider failed after retries (${error.reason}${status ? `, status ${status}` : ''})`,
+      NO_USAGE,
+      status,
     );
   }
   if (APICallError.isInstance(error)) {
     const status = error.statusCode;
     if (status !== undefined && (status === 429 || status >= 500)) {
-      return new ModelUnavailableError('provider', `model: the provider answered status ${status}`);
+      return new ModelUnavailableError(
+        'provider',
+        `model: the provider answered status ${status}`,
+        NO_USAGE,
+        status,
+      );
     }
     return error;
   }
@@ -764,6 +779,7 @@ async function runTurn(asked: TurnRequest): Promise<ModelTurn> {
         error.reason,
         error.message,
         addUsage(error.usage, first.usage),
+        error.status,
       );
     }
     throw error;
@@ -1240,6 +1256,7 @@ async function stepsRun(
         failure.reason,
         failure.message,
         addUsage(addUsage(before, failure.usage), spentHere),
+        failure.status,
       );
     }
     throw failure;

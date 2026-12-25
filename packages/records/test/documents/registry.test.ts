@@ -1,0 +1,520 @@
+// The registry of typed tables (docs/design/part-15.md D3; records.md §1.5, §3.2): what
+// `schemaIssues` refuses of a type on a typed table, the helpers that read the registry, and the
+// status of a document. The registry against the real tables is triggers.test.ts.
+import { getTenantDb, type TestTenant } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { insertSql, inTenant } from '../../../db/test/contract/support.ts';
+import {
+  closedInvoice,
+  draftInvoice,
+  must,
+  newEntity,
+} from '../../../db/test/documents/support.ts';
+import { countPostedDocuments, documentStatus } from '../../src/index.ts';
+import {
+  columnKindOf,
+  documentTypeOf,
+  FIELD_TYPE_KEYS,
+  FIELD_TYPES,
+  type FieldDef,
+  type FieldTypeKey,
+  fieldOfColumn,
+  isSystemField,
+  type RecordTypeDef,
+  type SchemaView,
+  schemaIssues,
+  TYPED_TABLES,
+  typedTable,
+} from '../../src/model/index.ts';
+import { withDefaults } from '../../src/model/typed-tables.ts';
+import { sampleSchema } from '../../src/testing.ts';
+import { fieldOf, INVOICE_IDS, invoiceSchema, typeByKey, withServicePlace } from './support.ts';
+
+const issuesOf = (schema: SchemaView) => schemaIssues(schema).map((i) => `${i.path} ${i.code}`);
+/** The issues of the invoice schema after `change`. */
+function after(change: (schema: SchemaView) => void): string[] {
+  const schema = invoiceSchema();
+  change(schema);
+  return issuesOf(schema);
+}
+const at = (type: { id: string }, field?: { id: string }) =>
+  field ? `types.${type.id}.fields.${field.id}` : `types.${type.id}`;
+const TABLE_KEYS = ['invoice', 'invoice_line', 'invoice_tax'];
+/** The same type under a new id and key, its fields under new ids. */
+const twin = (type: RecordTypeDef, id: string, key: string): RecordTypeDef => ({
+  ...type,
+  id,
+  key,
+  labelFieldId: undefined,
+  fields: type.fields.map((f) => ({ ...f, id: newId() })),
+});
+
+describe('schemaIssues of a type on a typed table', () => {
+  it('registry rule: the invoice schema and the sample schema are sound', () => {
+    expect(issuesOf(invoiceSchema())).toEqual([]);
+    const ids = { company: newId(), invoice: newId(), line: newId(), tax: newId() };
+    expect(issuesOf(invoiceSchema(ids))).toEqual([]);
+    expect(issuesOf(sampleSchema())).toEqual([]);
+  });
+
+  it.each(['deals', 'records', 'rt_other', 'constructor', 'Bad-Name', '', undefined])(
+    'registry rule: a type on the table %s is invalid_storage, once',
+    (table) => {
+      const type = {
+        id: newId(),
+        key: 'other',
+        storage: 'table',
+        ...(table === undefined ? {} : { table }),
+        fields: [{ id: newId(), key: 'a', type: 'text', column: 'a' }],
+      } as RecordTypeDef;
+      expect(issuesOf({ types: [type] })).toEqual([`${at(type)} invalid_storage`]);
+    },
+  );
+
+  it('registry rule: of several types on one table only the smallest id stays', () => {
+    const [json, table] = sampleSchema().types as [RecordTypeDef, RecordTypeDef];
+    const low = twin(table, '0190a5e0-0000-7000-8000-000000000001', 'low');
+    const high = twin(table, newId(), 'high');
+    const refused = [`${at(table)} invalid_storage`, `${at(high)} invalid_storage`].sort();
+    for (const types of [
+      [json, table, high, low],
+      [low, json, high, table],
+    ]) {
+      expect(issuesOf({ types }).sort()).toEqual(refused);
+    }
+  });
+
+  it.each(['nothing', 'constructor', 'net_total_currency', 'tenant_id', 'deleted_at', 'extra'])(
+    'registry rule: a field on the column %s is invalid_column',
+    (column) => {
+      const field: FieldDef = { id: newId(), key: 'x_more', type: 'text', column };
+      expect(after((s) => typeByKey(s, 'invoice').fields.push(field))).toEqual([
+        `${at({ id: INVOICE_IDS.invoice }, field)} invalid_column`,
+      ]);
+    },
+  );
+
+  it('registry rule: a field of another kind than its column is invalid_column', () => {
+    // Every field type on every column of the sample table.
+    const [json, table] = sampleSchema().types as [RecordTypeDef, RecordTypeDef];
+    for (const [column, { kind }] of Object.entries(typedTable('rt_sample')?.columns ?? {})) {
+      for (const type of FIELD_TYPE_KEYS) {
+        const info = FIELD_TYPES[type];
+        const field: FieldDef = {
+          id: newId(),
+          key: 'a',
+          type,
+          column,
+          ...(type === 'choice' || type === 'multiChoice' ? { options: [{ id: 'a' }] } : {}),
+          ...(type === 'multiReference' ? { targetTypeId: json.id } : {}),
+        };
+        const alone = { ...table, labelFieldId: undefined, fields: [field] };
+        expect(issuesOf({ types: [json, alone] }), `${type} on ${column}`).toEqual(
+          info.kind === kind ? [] : [`${at(table, field)} invalid_column`],
+        );
+      }
+    }
+  });
+
+  it.each(TABLE_KEYS)('registry rule: each column of %s must be mapped', (key) => {
+    const { fields, table = '' } = typeByKey(invoiceSchema(), key);
+    const columns = Object.values(typedTable(table)?.columns ?? {});
+    expect(fields).toHaveLength(columns.filter((c) => c.optional !== true).length);
+    for (const { column } of fields) {
+      const got = after((s) => {
+        const type = typeByKey(s, key);
+        type.labelFieldId = undefined;
+        type.fields = type.fields.filter((f) => f.column !== column);
+      });
+      expect(got, column).toEqual([`types.${typeByKey(invoiceSchema(), key).id} invalid_column`]);
+    }
+  });
+
+  it('registry rule: service_place may be left out, and is a field of a person when mapped', () => {
+    const schema = withServicePlace(invoiceSchema());
+    expect(issuesOf(schema)).toEqual([]);
+    const line = typeByKey(schema, 'invoice_line');
+    const place = fieldOf(line, 'service_place');
+    expect(isSystemField(line, place)).toBe(false);
+    place.type = 'date';
+    place.options = undefined;
+    expect(issuesOf(schema)).toEqual([`${at(line, place)} invalid_column`]);
+  });
+
+  it('registry rule: several unmapped columns are one issue at the type', () => {
+    const got = after((s) => {
+      typeByKey(s, 'invoice_line').fields = [];
+    });
+    expect(got).toEqual([`types.${INVOICE_IDS.line} invalid_column`]);
+  });
+
+  it('registry rule: a field without its column maps nothing', () => {
+    const got = after((s) => {
+      fieldOf(typeByKey(s, 'invoice'), 'status').column = undefined;
+    });
+    expect(got).toEqual([`types.${INVOICE_IDS.invoice} invalid_column`]);
+  });
+
+  it('registry rule: a column marked optional need not be mapped, but keeps its kind', async () => {
+    const TABLE = 'rt_later';
+    vi.resetModules();
+    vi.doMock('../../src/model/typed-tables/sample.ts', () => ({
+      SAMPLE_TABLES: [
+        {
+          table: TABLE,
+          mapAll: true,
+          columns: { first: { kind: 'text' }, later: { kind: 'date', optional: true } },
+        },
+      ],
+    }));
+    try {
+      const fresh = await import('../../src/model/schema.ts');
+      const id = newId();
+      const field = (column: string, type: FieldTypeKey): FieldDef => ({
+        id: newId(),
+        key: column,
+        type,
+        column,
+      });
+      const issues = (...fields: FieldDef[]) =>
+        fresh
+          .schemaIssues({ types: [{ id, key: 'a', storage: 'table', table: TABLE, fields }] })
+          .map((i) => `${i.path} ${i.code}`);
+      const first = field('first', 'text');
+      const wrong = field('later', 'text');
+      expect(issues(first)).toEqual([]);
+      expect(issues(first, field('later', 'date'))).toEqual([]);
+      expect(issues(first, wrong)).toEqual([`types.${id}.fields.${wrong.id} invalid_column`]);
+      expect(issues(field('later', 'date'))).toEqual([`types.${id} invalid_column`]);
+    } finally {
+      vi.doUnmock('../../src/model/typed-tables/sample.ts');
+      vi.resetModules();
+    }
+  });
+
+  it.each([
+    ['invoice_line', 'clear', { onDelete: 'clear' }],
+    ['invoice_line', 'block', { onDelete: 'block' }],
+    ['invoice_line', 'no onDelete', { onDelete: undefined }],
+    ['invoice_line', 'another target', { targetTypeId: INVOICE_IDS.company }],
+    ['invoice_line', 'no target', { targetTypeId: undefined }],
+    ['invoice_line', 'its own type as target', { targetTypeId: INVOICE_IDS.line }],
+    [
+      'invoice_line',
+      'a user in it',
+      { type: 'user', targetTypeId: undefined, onDelete: undefined },
+    ],
+    ['invoice_tax', 'clear', { onDelete: 'clear' }],
+    ['invoice_tax', 'no onDelete', { onDelete: undefined }],
+    ['invoice_tax', 'another target', { targetTypeId: INVOICE_IDS.company }],
+  ] as [string, string, Partial<FieldDef>][])(
+    'registry rule: the parent field of %s with %s is invalid_column',
+    (key, _what, over) => {
+      const type = typeByKey(invoiceSchema(), key);
+      const field = fieldOf(type, 'invoice');
+      expect(after((s) => Object.assign(fieldOf(typeByKey(s, key), 'invoice'), over))).toEqual([
+        `${at(type, field)} invalid_column`,
+      ]);
+    },
+  );
+
+  it('registry rule: a line type without a type on the parent table is refused', () => {
+    const line = typeByKey(invoiceSchema(), 'invoice_line');
+    const field = fieldOf(line, 'invoice');
+    const got = after((s) => {
+      s.types = s.types.filter((t) => t.key === 'invoice_line');
+    });
+    expect(got.sort()).toEqual([
+      `${at(line, field)} invalid_column`,
+      `${at(line, field)} invalid_target`,
+    ]);
+  });
+
+  it.each([
+    ['computed', { computed: { formula: '1 + 1' } }],
+    ['defaultValue', { defaultValue: { formula: '1' } }],
+  ] as [string, Partial<FieldDef>][])(
+    'registry rule: a system field with %s is invalid_column, a user field is not',
+    (_member, over) => {
+      const type = typeByKey(invoiceSchema(), 'invoice_line');
+      for (const [key, refused] of [
+        ['tax_rate', true],
+        ['discount_percent', false],
+      ] as const) {
+        const got = after((s) => Object.assign(fieldOf(typeByKey(s, 'invoice_line'), key), over));
+        expect(got, key).toEqual(refused ? [`${at(type, fieldOf(type, key))} invalid_column`] : []);
+      }
+    },
+  );
+
+  it('registry rule: a field without a column is stored in extra and is sound', () => {
+    const got = after((s) => {
+      for (const key of TABLE_KEYS) {
+        typeByKey(s, key).fields.push(
+          { id: newId(), key: 'x_project', type: 'text' },
+          { id: newId(), key: 'x_double', type: 'number', computed: { formula: '2 * 2' } },
+          { id: newId(), key: 'x_day', type: 'date', defaultValue: { formula: 'TODAY()' } },
+        );
+      }
+    });
+    expect(got).toEqual([]);
+  });
+
+  it('registry rule: a column used twice and a column on a json type stay invalid_column', () => {
+    const twice: FieldDef = { id: newId(), key: 'x_note', type: 'longText', column: 'note' };
+    const json: FieldDef = { id: newId(), key: 'x_text', type: 'text', column: 'c_text' };
+    const got = after((s) => {
+      typeByKey(s, 'invoice').fields.push(twice);
+      typeByKey(s, 'company').fields.push(json);
+    });
+    expect(got).toEqual([
+      `${at({ id: INVOICE_IDS.company }, json)} invalid_column`,
+      `${at({ id: INVOICE_IDS.invoice }, twice)} invalid_column`,
+    ]);
+  });
+});
+
+describe('the helpers of the registry', () => {
+  it('registry helpers: typedTable finds the declared tables, each once and frozen', () => {
+    const names = TYPED_TABLES.map((t) => t.table);
+    expect(new Set(names).size).toBe(names.length);
+    expect([...names].sort()).toEqual([
+      'rt_invoice',
+      'rt_invoice_line',
+      'rt_invoice_tax',
+      'rt_sample',
+    ]);
+    for (const name of names) {
+      const table = typedTable(name);
+      expect(name).toMatch(/^[a-z][a-z0-9_]{0,62}$/);
+      expect(table).toBe(TYPED_TABLES.find((t) => t.table === name));
+      for (const part of [table, table?.columns, ...Object.values(table?.columns ?? {})]) {
+        expect(Object.isFrozen(part)).toBe(true);
+      }
+    }
+    expect(Object.isFrozen(TYPED_TABLES)).toBe(true);
+    for (const name of ['rt_other', 'constructor', '__proto__', '']) {
+      expect(typedTable(name)).toBeNull();
+    }
+    expect(typedTable('rt_sample')).not.toHaveProperty('mapAll');
+    expect(typedTable('rt_invoice')).toMatchObject({
+      mapAll: true,
+      document: { area: 'sales', dateColumn: 'issue_date', entityColumn: 'legal_entity_id' },
+    });
+    expect(typedTable('rt_invoice_tax')).toMatchObject({
+      rows: 'system',
+      parent: { table: 'rt_invoice', column: 'invoice_id' },
+    });
+  });
+
+  it('registry helpers: columnKindOf is the kind of records.md §2.1', () => {
+    for (const type of FIELD_TYPE_KEYS) expect(columnKindOf(type)).toBe(FIELD_TYPES[type].kind);
+    for (const type of ['nothing', 'constructor']) {
+      expect(columnKindOf(type as FieldTypeKey)).toBeNull();
+    }
+  });
+
+  it('registry helpers: isSystemField is true for system and operational columns only', () => {
+    const schema = invoiceSchema();
+    const system = (key: string) => {
+      const type = typeByKey(schema, key);
+      return type.fields.filter((f) => isSystemField(type, f)).map((f) => f.key);
+    };
+    expect(system('invoice')).toEqual(expect.arrayContaining(['kind', 'number', 'paid_amount']));
+    expect(system('invoice')).not.toContain('due_date');
+    expect(system('invoice_line')).toEqual([
+      ...['net_amount', 'net_base', 'tax_category', 'tax_rate', 'posted_tax_code'],
+    ]);
+    expect(system('invoice_tax')).toEqual(
+      typeByKey(schema, 'invoice_tax').fields.map((f) => f.key),
+    );
+    expect(system('company')).toEqual([]);
+    const invoice = typeByKey(schema, 'invoice');
+    expect(isSystemField(invoice, { id: newId(), key: 'status', type: 'text' })).toBe(false);
+    const sample = typeByKey(sampleSchema(), 'sample_table');
+    expect(sample.fields.filter((f) => isSystemField(sample, f))).toEqual([]);
+  });
+
+  it('registry helpers: documentTypeOf finds the type on a table', () => {
+    const schema = invoiceSchema();
+    expect(documentTypeOf(schema, 'rt_invoice')?.id).toBe(INVOICE_IDS.invoice);
+    expect(documentTypeOf(schema, 'rt_invoice_line')?.id).toBe(INVOICE_IDS.line);
+    expect(documentTypeOf(schema, 'rt_sample')).toBeNull();
+    const low = '0190a5e0-0000-7000-8000-000000000001';
+    schema.types.push(twin(typeByKey(schema, 'invoice'), low, 'low'));
+    expect(documentTypeOf(schema, 'rt_invoice')?.id).toBe(low);
+  });
+
+  it('registry helpers: withDefaults gives a cleared value of a never empty column its default', () => {
+    const line = typeByKey(withServicePlace(invoiceSchema()), 'invoice_line');
+    const [place, supply] = [fieldOf(line, 'service_place').id, fieldOf(line, 'supply').id];
+    const sent = { [place]: null, [supply]: null };
+    expect(withDefaults(line, sent)).toEqual({ [place]: 'supplier', [supply]: null });
+    expect(sent[place]).toBeNull();
+    expect(withDefaults(line, { [place]: 'customer' })).toEqual({ [place]: 'customer' });
+    expect(withDefaults(line, {})).toEqual({});
+  });
+
+  it('registry helpers: fieldOfColumn finds the field of a column', () => {
+    const schema = invoiceSchema();
+    const invoice = typeByKey(schema, 'invoice');
+    expect(fieldOfColumn(invoice, 'legal_entity_id')?.key).toBe('legal_entity');
+    expect(fieldOfColumn(invoice, 'invoice_id')).toBeNull();
+    expect(fieldOfColumn(typeByKey(schema, 'company'), 'name')).toBeNull();
+  });
+});
+
+describe('documentStatus', () => {
+  const made: string[] = [];
+  afterAll(async () => {
+    for (const id of made.splice(0)) await purgeTenant(id);
+  });
+  interface Row {
+    id: string;
+    typeId: string;
+  }
+  interface World {
+    tenant: TestTenant;
+    draft: Row;
+    posted: Row;
+    reversed: Row;
+    deleted: Row;
+    line: Row;
+    sample: Row;
+  }
+  const typeOfRow = `select type_id::text as t from tenant.`;
+  /** A tenant of its own with an invoice in each state and a row on two other tables. */
+  async function world(): Promise<World> {
+    const tenant = await createTestTenant();
+    made.push(tenant.tenantId);
+    const t = tenant.tenantId;
+    return inTenant(
+      'client',
+      tenant.target,
+      t,
+      async (c) => {
+        const entity = await newEntity(c, t);
+        const row = async (table: string, id: string): Promise<Row> => {
+          const [r] = await c.query<{ t: string }>(`${typeOfRow}${table} where id = $1::uuid`, [
+            id,
+          ]);
+          return { id, typeId: String(r?.t) };
+        };
+        const deleted = await draftInvoice(c, t, entity);
+        await must(c, 'update tenant.rt_invoice set deleted_at = now() where id = $1::uuid', [
+          deleted,
+        ]);
+        const posted = await closedInvoice(c, t, entity);
+        const reversed = await closedInvoice(c, t, entity, 'reversed');
+        const sample = { tenant_id: t, id: newId(), type_id: newId() };
+        const { text, params } = insertSql('rt_sample', sample);
+        await c.query(text, params);
+        return {
+          tenant,
+          draft: await row('rt_invoice', await draftInvoice(c, t, entity)),
+          posted: await row('rt_invoice', posted.invoice),
+          reversed: await row('rt_invoice', reversed.invoice),
+          deleted: await row('rt_invoice', deleted),
+          line: await row('rt_invoice_line', posted.line),
+          sample: { id: sample.id, typeId: sample.type_id },
+        };
+      },
+      true,
+    );
+  }
+  const statusOf = (w: World, typeId: string, id: string) =>
+    getTenantDb(w.tenant.tenantId).read((tx) => documentStatus(tx, typeId, id));
+
+  it('registry status: the status of a draft, a posted and a reversed document', async () => {
+    const w = await world();
+    for (const state of ['draft', 'posted', 'reversed'] as const) {
+      expect(await statusOf(w, w[state].typeId, w[state].id)).toBe(state);
+    }
+  });
+
+  it('registry status: null for an unknown, a deleted and a malformed id and another type', async () => {
+    const w = await world();
+    const { id, typeId } = w.posted;
+    const none: [string, string, string][] = [
+      ['an unknown id', typeId, newId()],
+      ['a deleted one', w.deleted.typeId, w.deleted.id],
+      ['a malformed id', typeId, 'x'],
+      ['an empty id', typeId, ''],
+      ['an id with a wrong digit', typeId, `${id.slice(0, -1)}G`],
+      ['a malformed type', `' or true --`, id],
+      ['another type', newId(), id],
+      ['the type of another invoice', w.draft.typeId, id],
+      ['a line', w.line.typeId, w.line.id],
+      ['a type on another table', w.sample.typeId, w.sample.id],
+    ];
+    for (const [what, type, document] of none) {
+      expect(await statusOf(w, type, document), what).toBeNull();
+    }
+  });
+
+  it("registry status: null for another tenant's document", async () => {
+    const [a, b] = [await world(), await world()];
+    for (const state of ['draft', 'posted', 'reversed'] as const) {
+      expect(await statusOf(a, b[state].typeId, b[state].id)).toBeNull();
+      expect(await statusOf(b, b[state].typeId, b[state].id)).toBe(state);
+    }
+  });
+
+  describe('countPostedDocuments', () => {
+    it('registry count: asks every document table of the registry and adds them up', async () => {
+      const texts: string[] = [];
+      const query = async (text: string) => {
+        texts.push(text);
+        return [{ n: '12' }];
+      };
+      expect(await countPostedDocuments({ tenantId: newId(), query } as never)).toBe(12);
+      expect(texts).toHaveLength(1);
+      const asked = [...(texts[0] ?? '').matchAll(/from tenant\."(\w+)" where tenant_id = \$1/g)];
+      const tables = TYPED_TABLES.filter((t) => t.document).map((t) => t.table);
+      expect(asked.map((m) => m[1])).toEqual(tables);
+    });
+
+    /** The count as the app and as the staff role see it; both must agree. */
+    const countOf = async (tenant: TestTenant): Promise<number> => {
+      const counts = [];
+      for (const role of ['client', 'admin'] as const) {
+        counts.push(await getTenantDb(tenant.tenantId, role).read(countPostedDocuments));
+      }
+      expect(counts[0]).toBe(counts[1]);
+      return counts[0] as number;
+    };
+
+    it('registry count: none in a tenant without documents or with drafts only', async () => {
+      const tenant = await createTestTenant();
+      made.push(tenant.tenantId);
+      expect(await countOf(tenant)).toBe(0);
+      await inTenant(
+        'client',
+        tenant.target,
+        tenant.tenantId,
+        async (c) => draftInvoice(c, tenant.tenantId, await newEntity(c, tenant.tenantId)),
+        true,
+      );
+      expect(await countOf(tenant)).toBe(0);
+    });
+
+    it("registry count: posted and reversed ones of every type, never another tenant's", async () => {
+      const [a, b] = [await world(), await world()];
+      // Each invoice of `world` has a type of its own, as a tenant's own type on the table has.
+      expect(a.posted.typeId).not.toBe(a.reversed.typeId);
+      expect(await countOf(a.tenant)).toBe(2);
+      const { tenantId, target } = b.tenant;
+      await inTenant(
+        'client',
+        target,
+        tenantId,
+        async (c) => closedInvoice(c, tenantId, await newEntity(c, tenantId)),
+        true,
+      );
+      expect(await countOf(b.tenant)).toBe(3);
+      expect(await countOf(a.tenant)).toBe(2);
+    });
+  });
+});

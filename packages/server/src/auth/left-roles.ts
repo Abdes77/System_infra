@@ -9,8 +9,12 @@
 //   3. somebody about to become a member starts without roles: the same clearing runs before an
 //      invitation is accepted, so what a removal cut short left behind is never handed back.
 //      (An invitation is only made for somebody who is no member then.)
+// One way in writes them the other way round: a first single sign-on (../sso/membership.ts) and the
+// directory's map for somebody who joins by it (../scim/mapping.ts) give the roles just before the
+// membership, so that a failure in between leaves no member without them. Those roles replace whatever
+// was left, are written to nobody who is a member already, and go by 3 should the membership not follow.
 // Asking the sign-in store fails closed: the write that asked is rolled back.
-// Used by `members.*` and by the acceptance of an invitation (./instance.ts).
+// Used by `members.*`, by the acceptance of an invitation (./instance.ts) and by the directory feed.
 import type { Actor, TenantDb } from '@erp/db';
 import { setUserRoles } from '@erp/permissions/server';
 

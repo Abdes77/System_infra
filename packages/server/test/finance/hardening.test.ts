@@ -776,6 +776,9 @@ describe('the cap of a day', () => {
         );
         return rowsRead(row?.['QUERY PLAN'][0]?.Plan as Node);
       };
+      // What is proved is that the index can use the bound. Which plan a table gets that other files
+      // just emptied (few live rows, old index pages) is chance, so a scan is priced out here.
+      await c.query(`select set_config('enable_seqscan', 'off', true)`);
       // The planner may walk a part of today that is still a few pages small, other tenants' rows
       // with it; the old events are ten thousand, so they are in this number or they are not.
       expect(await read(count.text)).toBeLessThan(1000);
@@ -784,6 +787,50 @@ describe('the cap of a day', () => {
       expect(unbound).not.toBe(count.text);
       expect(await read(unbound)).toBeGreaterThanOrEqual(10_000);
       await expect(holdToCap(tx, 2)).rejects.toMatchObject({ issues: [{ code: 'too_many' }] });
+    });
+  });
+
+  /** `holdToCap` on an open connection of the API's own role. */
+  const holdOn = (tenantId: string, query: unknown, cap: number) =>
+    holdToCap({ tenantId, query } as unknown as Parameters<typeof holdToCap>[0], cap);
+
+  it('its day is the UTC day, whatever the time zone of the session', async () => {
+    const f = await fresh();
+    await inTenant('client', f.t.target, f.t.tenantId, async (c) => {
+      // Zones on both sides of UTC: at any hour the local day of one of them is not the UTC day.
+      const [day] = await c.query<{ start: string }>(
+        `select (extract(epoch from date_trunc('day', now(), 'UTC')) * 1000)::text as start`,
+      );
+      const start = Number(day?.start);
+      for (const ms of [start - 1, start]) {
+        await c.query(
+          `insert into tenant.outbox_v2 (tenant_id, id, topic, payload, created_at, processed_at)
+           values ($1::uuid, $2::uuid, 'finance.vat.asked', '{}'::jsonb, $3::timestamptz, now())`,
+          [f.t.tenantId, newId(), new Date(ms).toISOString()],
+        );
+      }
+      const query = c.query.bind(c);
+      for (const zone of ['Pacific/Kiritimati', 'Etc/GMT+12', 'Etc/UTC']) {
+        await c.query(`select set_config('timezone', $1, true)`, [zone]);
+        await holdOn(f.t.tenantId, query, 2);
+        await expect(holdOn(f.t.tenantId, query, 1)).rejects.toMatchObject({
+          issues: [{ code: 'too_many' }],
+        });
+      }
+    });
+  });
+
+  it("its lock is the tenant's own: another tenant does not wait for it", async () => {
+    const [a, b] = [await fresh(), await fresh()];
+    await inTenant('client', a.t.target, a.t.tenantId, async (held) => {
+      await holdOn(a.t.tenantId, held.query.bind(held), 1);
+      const attempt = (f: typeof a) =>
+        inTenant('client', f.t.target, f.t.tenantId, async (c) => {
+          await c.query(`select set_config('lock_timeout', '1s', true)`);
+          await holdOn(f.t.tenantId, c.query.bind(c), 1);
+        });
+      await attempt(b);
+      await expect(attempt(a)).rejects.toMatchObject({ code: '55P03' });
     });
   });
 });

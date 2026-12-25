@@ -33,6 +33,7 @@ export {
   portalProcedures,
   portalRouter,
 } from './procedures.ts';
+export { portalRateStage, portalRateSubject } from './rate.ts';
 export {
   PORTAL_LOGO_PATH,
   type PortalRouteDeps,
@@ -80,6 +81,7 @@ export {
   type PortalSettingsReader,
   type PortalStateDeps,
   portalSettingsReader,
+  portalShutStage,
   portalStateStage,
   readPortalSettings,
 } from './state.ts';

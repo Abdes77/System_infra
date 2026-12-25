@@ -136,6 +136,8 @@ export const autoNumberSchema = z.object({
   pattern: z.string().optional(),
   dateFieldId: z.string().optional(),
   perFieldId: z.string().optional(),
+  // Part 15 (configuration.md §2.3): when the number is taken.
+  at: z.enum(['create', 'post']).optional(),
 });
 /**
  * Every member of configuration.md §2.3, so that a body read with `builder.draftGet` comes back
@@ -233,6 +235,8 @@ export const roleBodySchema = z.object({
   order: z.number().optional(),
   // Part 12 (configuration.md §2.8): the role's tag rules, judged by `@erp/config`.
   tagRules: z.record(z.string(), z.enum(['hidden', 'readonly'])).optional(),
+  // Part 20 (configuration.md §2.8): absent means members.
+  audience: z.enum(['members', 'portal']).optional(),
 });
 /** Format 2 (configuration.md §2.9). */
 export const themeBodySchema = z.object({
@@ -413,6 +417,8 @@ export const resolvedRoleSchema = z.object({
   id: z.string(),
   key: z.string(),
   name: localizedTextSchema,
+  // On a portal role only (configuration.md §5.9).
+  audience: z.literal('portal').optional(),
 });
 /** Part 9: a grouping of a view, `RecordGroupBy` of `@erp/blocks`. */
 const resolvedViewGroupSchema = z.object({

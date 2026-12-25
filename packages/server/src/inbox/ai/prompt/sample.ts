@@ -8,6 +8,7 @@
 // `inbox_ai_turns.prompt_version`. A change here changes the fingerprint like a change of the
 // rendering code does, and `render.test.ts` then asks for a new render version.
 
+import type { PromptFact } from '../../../knowledge/index.ts';
 import { CHANNEL_CAPABILITIES } from '../../channels/contract.ts';
 import type { TurnHistoryItem, TurnInput } from '../contract.ts';
 import { parseAiSettings } from '../settings.ts';
@@ -18,6 +19,36 @@ export const SAMPLE_BUSINESS = {
   description: 'Roof repair and replacement on the west side of the Denver metro.',
   timeZone: 'America/Denver',
 } as const;
+
+/** The core facts of the sample turn (knowledge on). */
+export const SAMPLE_CORE_FACTS: readonly PromptFact[] = [
+  {
+    category: 'services',
+    title: 'Services',
+    content:
+      'Roof repair, full replacement (asphalt shingle and metal), storm damage inspections and insurance claim support.',
+  },
+  {
+    category: 'service_area',
+    title: 'Service area',
+    content: 'Denver metro west side: Lakewood, Golden, Arvada, Wheat Ridge and Littleton.',
+  },
+  {
+    category: 'warranties',
+    title: 'Warranty',
+    content:
+      '10-year workmanship warranty on full replacements; manufacturer warranty on materials.',
+  },
+];
+
+/** The fact the sample result of `look_up_facts` shows (the fingerprint's tool list). */
+export const SAMPLE_LOOKED_UP_FACTS: readonly PromptFact[] = [
+  {
+    category: 'pricing',
+    title: 'Inspection',
+    content: 'A roof inspection costs $149 and is credited toward any repair over $500.',
+  },
+];
 
 function item(
   author: TurnHistoryItem['author'],
@@ -31,7 +62,7 @@ function item(
 /**
  * The sample turn: default settings for the roofing business with one listed price, a lead who
  * wrote by email and then on WhatsApp, two answered exchanges and one new WhatsApp message, on
- * Tuesday, November 10, 2026, 10:00 in Denver (office hours).
+ * Tuesday, November 10, 2026, 10:00 in Denver (office hours), with knowledge on.
  */
 export function sampleTurnInput(): TurnInput {
   return {
@@ -75,5 +106,8 @@ export function sampleTurnInput(): TurnInput {
       playbook: { trade: 'roofing' },
     }),
     firstReply: false,
+    // Three core facts of the source's roofing business (`packages/ai/src/testing/fixtures.ts`),
+    // so the fingerprint covers the facts of the business section (TKNW2S01).
+    coreFacts: SAMPLE_CORE_FACTS,
   };
 }

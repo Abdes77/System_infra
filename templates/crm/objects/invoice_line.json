@@ -1,0 +1,321 @@
+{
+  "objects": [
+    {
+      "id": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+      "kind": "record_type",
+      "key": "invoice_line",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Invoice line"
+        },
+        "pluralName": {
+          "en": "Invoice lines"
+        },
+        "storage": "table",
+        "table": "rt_invoice_line",
+        "labelFieldId": "01a2a4c9-29a5-77a6-9195-6b82addb88d8"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77a3-8120-f82fc5ea5637",
+      "kind": "field",
+      "key": "invoice",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "reference",
+        "name": {
+          "en": "Invoice"
+        },
+        "order": 10,
+        "required": true,
+        "indexed": true,
+        "targetTypeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "onDelete": "cascade",
+        "column": "invoice_id"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77a4-8010-4d7a62e0d38d",
+      "kind": "field",
+      "key": "position",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "number",
+        "name": {
+          "en": "Position"
+        },
+        "order": 20,
+        "column": "position"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77a5-b4f2-bff4071eda1b",
+      "kind": "field",
+      "key": "product",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "reference",
+        "name": {
+          "en": "Product"
+        },
+        "order": 30,
+        "targetTypeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "column": "product_id"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77a6-9195-6b82addb88d8",
+      "kind": "field",
+      "key": "description",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "text",
+        "name": {
+          "en": "Description"
+        },
+        "order": 40,
+        "required": true,
+        "column": "description"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77a7-9efe-560b2f13de0e",
+      "kind": "field",
+      "key": "quantity",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "number",
+        "name": {
+          "en": "Quantity"
+        },
+        "order": 50,
+        "required": true,
+        "column": "quantity"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77a8-b637-092e40462876",
+      "kind": "field",
+      "key": "unit",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "choice",
+        "name": {
+          "en": "Unit"
+        },
+        "order": 60,
+        "options": [
+          {
+            "id": "C62",
+            "label": {
+              "en": "Piece"
+            }
+          },
+          {
+            "id": "HUR",
+            "label": {
+              "en": "Hour"
+            }
+          },
+          {
+            "id": "DAY",
+            "label": {
+              "en": "Day"
+            }
+          },
+          {
+            "id": "MON",
+            "label": {
+              "en": "Month"
+            }
+          },
+          {
+            "id": "KGM",
+            "label": {
+              "en": "Kilogram"
+            }
+          },
+          {
+            "id": "MTR",
+            "label": {
+              "en": "Metre"
+            }
+          },
+          {
+            "id": "LTR",
+            "label": {
+              "en": "Litre"
+            }
+          },
+          {
+            "id": "KWH",
+            "label": {
+              "en": "Kilowatt hour"
+            }
+          }
+        ],
+        "column": "unit"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77a9-8456-4af85f47fb8b",
+      "kind": "field",
+      "key": "unit_price",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "money",
+        "name": {
+          "en": "Unit price"
+        },
+        "order": 70,
+        "required": true,
+        "column": "unit_price"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77aa-a1db-55e2d60bb2d3",
+      "kind": "field",
+      "key": "discount_percent",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "number",
+        "name": {
+          "en": "Discount (%)"
+        },
+        "order": 80,
+        "column": "discount_percent"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77ab-96ab-9c014bab34f0",
+      "kind": "field",
+      "key": "tax_code",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "text",
+        "name": {
+          "en": "Tax code"
+        },
+        "order": 90,
+        "column": "tax_code"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77ac-84d8-5d43af52f275",
+      "kind": "field",
+      "key": "supply",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "choice",
+        "name": {
+          "en": "Supply"
+        },
+        "order": 100,
+        "options": [
+          {
+            "id": "goods",
+            "label": {
+              "en": "Goods"
+            }
+          },
+          {
+            "id": "services",
+            "label": {
+              "en": "Services"
+            }
+          }
+        ],
+        "defaultValue": {
+          "formula": "\"services\""
+        },
+        "column": "supply"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77ad-b82c-37f0b3eef1db",
+      "kind": "field",
+      "key": "net_amount",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "money",
+        "name": {
+          "en": "Net amount"
+        },
+        "order": 110,
+        "column": "net_amount"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77ae-a9ec-f3920a6e352e",
+      "kind": "field",
+      "key": "net_base",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "money",
+        "name": {
+          "en": "Net amount in base currency"
+        },
+        "order": 120,
+        "column": "net_base"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77af-8f7a-3c5cb2bd45e9",
+      "kind": "field",
+      "key": "tax_category",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "text",
+        "name": {
+          "en": "Tax category"
+        },
+        "order": 130,
+        "column": "tax_category"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77b0-b832-89f59a9fbc07",
+      "kind": "field",
+      "key": "tax_rate",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "number",
+        "name": {
+          "en": "Tax rate (%)"
+        },
+        "order": 140,
+        "column": "tax_rate"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77b1-9208-56f477e2f9dd",
+      "kind": "field",
+      "key": "posted_tax_code",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "text",
+        "name": {
+          "en": "Tax code used"
+        },
+        "order": 150,
+        "column": "posted_tax_code"
+      }
+    }
+  ]
+}

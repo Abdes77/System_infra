@@ -10,7 +10,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
 import { FIELDS_RECONCILE_JOB, UNIQUE_BUILD_JOB } from '../../src/jobs/record-jobs.ts';
 import { testApp } from '../../src/testing.ts';
-import { answer, crmWorkspace, DEAL, NAME, STAGE, type Workspace } from '../procedures/support.ts';
+import {
+  answer,
+  crmWorkspace,
+  DEAL,
+  NAME,
+  objectOf,
+  STAGE,
+  type Workspace,
+} from '../procedures/support.ts';
 
 const CODE = '0190f300-0000-7000-8000-000000007101';
 const body = (unique: boolean) => ({
@@ -20,6 +28,9 @@ const body = (unique: boolean) => ({
   order: 900,
   unique,
 });
+/** The CRM template's own unique field: the product's code (step T15IS01a). */
+const PRODUCT = objectOf('record_type', 'product').id;
+const PRODUCT_CODE = objectOf('field', 'code', PRODUCT).id;
 const actor = { userId: null, staffId: null, requestId: 'publish-unique-test' };
 
 interface Status {
@@ -89,7 +100,14 @@ describe('a unique field, from the publish to the save', () => {
     expect(ran.filter((r) => r.job === FIELDS_RECONCILE_JOB).map((r) => r.outcome)).toEqual([
       'done',
     ]);
-    expect(ran.filter((r) => r.job === UNIQUE_BUILD_JOB).map((r) => r.outcome)).toEqual(['done']);
+    // One build for the deal's code and one for the product's.
+    expect(ran.filter((r) => r.job === UNIQUE_BUILD_JOB).map((r) => r.outcome)).toEqual([
+      'done',
+      'done',
+    ]);
+    expect((await call<Status>('records.uniqueStatus', { typeId: PRODUCT })).data.fields).toEqual([
+      { fieldId: PRODUCT_CODE, state: 'active', duplicates: 0, sample: [] },
+    ]);
     expect(await statusOf()).toEqual({ fieldId: CODE, state: 'active', duplicates: 0, sample: [] });
     expect(await keys()).toBe(2);
     const refused = await create('Third', 'A');

@@ -9,12 +9,19 @@ export {
   isFeatureKey,
 } from '@erp/config';
 export { ORG_UNIT_KINDS } from '@erp/permissions';
+export { advertising, advertisingErrors } from './contract/advertising/core.ts';
 export {
   AI_BUILDER_DESCRIPTION_MAX,
   AI_BUILDER_OPS_MAX,
   type AiBuilderProposal,
   aiBuilderProposalSchema,
 } from './contract/ai-builder.ts';
+export {
+  API_KEY_NAME_MAX,
+  API_KEY_USAGE_DAYS,
+  API_KEYS_LIST_MAX,
+  type ApiKeyItem,
+} from './contract/api-keys.ts';
 export { FEED_CURSOR_MAX } from './contract/changes.ts';
 export {
   COMMENT_BODY_MAX,
@@ -68,6 +75,7 @@ export {
   portalContract,
   portalMeSchema,
   portalProfileSetInputSchema,
+  portalTotalsInputSchema,
 } from './portal/contract.ts';
 export {
   PORTAL_ACCESS,
@@ -84,6 +92,12 @@ export {
 } from './public.ts';
 export { QUOTA_KEYS, QUOTA_SITES, type QuotaKey } from './quota.ts';
 export * as schemas from './schemas/index.ts';
+export {
+  SCREEN_LIMITS,
+  type ScreenDoc,
+  type ScreenShapeCode,
+  screenSchema,
+} from './schemas/screen.ts';
 export {
   SIGNIN_FIRST_FACTORS,
   SIGNIN_SECOND_FACTORS,

@@ -249,6 +249,50 @@ describe('the verify runner', () => {
     expect(r.stderr).toContain('verify: unknown phase "nope"');
   });
 
+  it(
+    '--shard runs one part of the tests: Vitest gets it, and no other phase runs',
+    LONG,
+    async () => {
+      for (const argv of [
+        ['--only', 'test', '--shard', '2/3'],
+        ['--shard=2/3', '--only=test'],
+      ]) {
+        const phases = passing();
+        phases.test = fake(
+          'test',
+          "console.log('args ' + process.argv.slice(2).join(' ')); process.exit(0)",
+          true,
+        );
+        for (const name of PHASE_NAMES) rmSync(join(dir, `${name}.ran`), { force: true });
+        const { status, out } = await verify(phases, argv);
+        expect(status, argv.join(' ')).toBe(0);
+        expect(out).toContain('args --shard=2/3\n');
+        expect(out).toContain('verify: fake test --shard=2/3 ok in');
+        expect(PHASE_NAMES.filter(ran)).toEqual(['ensure', 'test']);
+      }
+    },
+  );
+
+  it('--shard is refused without --only test, and when it names no part', LONG, async () => {
+    for (const argv of [
+      // Never a whole gate that ran a part of the tests.
+      ['--shard', '1/3'],
+      ['--only', 'lint', '--shard', '1/3'],
+      ['--only', 'test', '--shard'],
+      ['--only', 'test', '--shard', '1/3', '--shard', '2/3'],
+      ...['0/3', '4/3', '1', '1/0', 'x/3', '1/3/2', ' 1/3', '/3'].map((s) => [
+        ...['--only', 'test', '--shard', s],
+      ]),
+    ]) {
+      const { status, out } = await verify(passing(), argv);
+      expect(status, argv.join(' ')).toBe(2);
+      expect(out).toMatch(/^verify: /);
+      expect(ran('ensure')).toBe(false);
+    }
+    expect(parseArgs([])).toEqual({ only: null });
+    expect(parseArgs(['--only', 'test', '--shard', '3/3'])).toEqual({ only: 'test', shard: '3/3' });
+  });
+
   it('empties the report folder when it starts', LONG, async () => {
     mkdirSync(join(dir, 'report'), { recursive: true });
     writeFileSync(join(dir, 'report', 'stale.json'), '{}');

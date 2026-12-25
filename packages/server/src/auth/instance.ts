@@ -23,26 +23,44 @@ import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { emailOTP, genericOAuth, organization, twoFactor } from 'better-auth/plugins';
 import { adminAc, ownerAc } from 'better-auth/plugins/organization/access';
 import { sendEmail } from '../adapters/email.ts';
-import { scrubSecrets } from '../adapters/scrub.ts';
+import { scrubError, scrubSecrets } from '../adapters/scrub.ts';
 import { tenantLimits } from '../billing/index.ts';
 import { billingPlugin } from '../billing/plugin.ts';
 import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
 import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
 import { appDomain as domainOf, platformAppHost, resolveWorkspace } from '../domain.ts';
-import { passwordCodeMessage, securityNoticeMessage, signInCodeMessage } from '../emails/index.ts';
-import { functionAdapter, sweepExpiredVerifications } from './adapter-functions.ts';
-import { afterAnswer } from './after-answer.ts';
+import {
+  passwordCodeLook,
+  passwordCodeMessage,
+  securityNoticeMessage,
+  signInCodeMessage,
+} from '../emails/index.ts';
+// A cycle (../scim/mapping.ts asks `isMember` of ./index.ts): used inside functions only.
+import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
+import {
+  deleteVerification,
+  functionAdapter,
+  sweepExpiredVerifications,
+} from './adapter-functions.ts';
+import { afterAnswer, answering } from './after-answer.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { cancelInvitation, type RequestActor, recordChange } from './changes.ts';
+import { sameCodeRefusal } from './code-refusal.ts';
 import { clearLeftRoles, NoMember } from './left-roles.ts';
 import {
+  CLIENT_ADDRESS_HEADER,
   clearPasswordTries,
+  clearSessionTries,
   limitCodeRequests,
   limitPasswordTries,
+  limitSessionTries,
   PASSWORD_CODE_PATH,
   rateLimitStorage,
   SEND_CODE_PATH,
+  unmailedCodeRequest,
+  withClientAddress,
 } from './rate-limit.ts';
+import { inSeatScope, limitMembers } from './seats.ts';
 import {
   gateSession,
   guardBodies,
@@ -63,6 +81,7 @@ import {
   secondFactorAfter,
   sendSecurityNotice,
   sessionCreateHooks,
+  sessionUserId,
   socialStartAfter,
   tenantOfHost,
 } from './signin-hooks.ts';
@@ -91,6 +110,9 @@ export const SUPPORT_SESSION_SECONDS = 60 * 60;
 const CODE_ATTEMPTS = 3;
 const INVITATION_SECONDS = 7 * DAY;
 
+/** The actor of a server-side change made for no signed-in person (the tenant's directory). */
+export const changeActor = new AsyncLocalStorage<RequestActor>();
+
 /** The tenant `provisionOrganization` is creating an organization for, while it runs. */
 export const provisioning = new AsyncLocalStorage<{ tenantId: string }>();
 
@@ -118,6 +140,11 @@ const requestScope = new AsyncLocalStorage<{ headers: Headers }>();
 interface HookContext {
   request?: Request | undefined;
   headers?: Headers | undefined;
+}
+
+/** What the password code's hook reads of the library's context. */
+interface VerificationReader {
+  context: { internalAdapter: { findVerificationValue(identifier: string): Promise<unknown> } };
 }
 
 const appDomain = (): string => domainOf('localhost');
@@ -357,10 +384,13 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
   } = {};
 
   /**
-   * The actor of a change: the signed-in user of the current request, else `fallbackUserId`
-   * (the owner for provisioning, the new member for a server-side addition).
+   * The actor of a change: the one the server gave (`changeActor`), else the signed-in user of the
+   * current request, else `fallbackUserId` (the owner for provisioning, the new member for a
+   * server-side addition).
    */
   async function currentActor(fallbackUserId: string | null): Promise<RequestActor> {
+    const given = changeActor.getStore();
+    if (given) return given;
     const headers = requestScope.getStore()?.headers;
     type Found = { user?: { id?: string }; session?: { supportStaffId?: string | null } } | null;
     const input = { headers, query: { disableRefresh: true } } as never;
@@ -441,6 +471,11 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         ...(tenantId ? { tenantId } : {}),
       });
     });
+  // The password code's email is rendered here once, for every request alike, not at the first
+  // known address. A failure shows again, and is logged, when a mail is due.
+  if (!deps.sendCode && deployedMethods(process.env, deps.builtMethods).includes('password')) {
+    void passwordCodeLook({ minutes: CODE_SECONDS / 60 }).catch(() => {});
+  }
   // Design 4.3: the notices about the person's own sign-in, platform mail like the codes.
   const sendNotice: NonNullable<AuthDeps['sendNotice']> =
     deps.sendNotice ??
@@ -584,8 +619,9 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       // Host-only cookies: never a Domain attribute, never shared across subdomains.
       crossSubDomainCookies: { enabled: false },
       database: { generateId: () => newId() },
-      // The client address the host forwards; the key of the rate limits.
-      ipAddress: { ipAddressHeaders: ['x-forwarded-for'] },
+      // The client address, the key of the rate limits: ours (`withClientAddress`), never the
+      // library's own reading of `x-forwarded-for`.
+      ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
     },
     databaseHooks: {
       // §6.1 and design 4.2 (./signin-hooks.ts): the tenant and host of the session, then how
@@ -598,6 +634,19 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       account: {
         create: {
           before: async (account, ctx) => providerAccountCreate(account, ctx, internalAdapterOf),
+        },
+      },
+      // Asked for a password code for an unknown address, the library reads the code it has just
+      // stored and deletes it. The deletion waits until the answer has been sent: before it, a
+      // known address (which reads its code too, `sendVerificationOTP` below) and an unknown one
+      // run the same statements. Nobody was sent that code, and it expires by itself.
+      verification: {
+        delete: {
+          before: async ({ id }, ctx) => {
+            if (ctx?.path !== PASSWORD_CODE_PATH) return;
+            afterAnswer('unused password code not deleted', () => deleteVerification(limitsDb, id));
+            return false;
+          },
         },
       },
     },
@@ -632,9 +681,14 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           tenantOf,
           alias?.host ?? null,
         );
+        if (unmailedCodeRequest(ctx)) return ctx.json({ success: true });
+        // Before the count: a failed clean-up refuses the request, which then mails nothing.
+        if (CODE_ROUTES.includes(ctx.path)) await sweepExpiredVerifications(limitsDb);
         await limitCodeRequests(ctx, limitsDb, 'auth');
         await limitPasswordTries(ctx, limitsDb, 'auth');
-        if (CODE_ROUTES.includes(ctx.path)) await sweepExpiredVerifications(limitsDb);
+        await limitSessionTries(ctx, limitsDb, 'auth', () =>
+          sessionUserId(ctx as unknown as SessionLookupContext),
+        );
         if (ctx.path === ACCEPT_INVITATION_PATH) {
           await noting(() =>
             refuseForeignInvitation(
@@ -667,6 +721,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           return;
         }
         await clearPasswordTries(ctx, limitsDb, 'auth');
+        await clearSessionTries(ctx, limitsDb, 'auth');
         socialStartAfter(ctx);
         await sendSecurityNotice(ctx, sendNotice, tenantOf);
         await passkeyAfter(ctx as unknown as PasskeyHookContext, sendNotice, tenantOf);
@@ -700,23 +755,43 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           const passwordCode = type === 'forget-password' && path === PASSWORD_CODE_PATH;
           if (type !== 'sign-in' && !passwordCode) return;
           const host = hostOf(ctx as HookContext | undefined);
-          const tenantId = host ? await tenantOf(host) : null;
           const kind = passwordCode ? 'password' : 'sign-in';
-          // The password code goes to a known address only: its delivery never holds the answer,
-          // so the answer's time does not tell a known address from an unknown one (T05S14a F3).
-          // The sign-in code goes to every address and is awaited as before.
+          // The tenant only names whom the mail is counted for: a failed look-up holds no code back.
+          const tenant = async () => {
+            try {
+              return host ? await tenantOf(host) : null;
+            } catch (error) {
+              console.error(`[auth] ${kind} code: tenant not looked up: ${scrubError(error)}`);
+              return null;
+            }
+          };
+          // The password code goes to a known address only: all of its work, the look-up of the
+          // tenant included, begins after the answer has been sent, so the answer's time does not
+          // tell a known address from an unknown one (T05S14a F3). The sign-in code goes to every
+          // address and is awaited as before.
           if (passwordCode) {
-            afterAnswer('password code', () => sendCode({ email, code: otp, tenantId, kind }));
+            afterAnswer('password code not sent', async () => {
+              await sendCode({ email, code: otp, tenantId: await tenant(), kind });
+            });
+            // The read an unknown address costs (`databaseHooks.verification` above).
+            const { internalAdapter } = (ctx as unknown as VerificationReader).context;
+            await internalAdapter.findVerificationValue(`forget-password-otp-${email}`);
             return;
           }
-          await sendCode({ email, code: otp, tenantId, kind });
+          await sendCode({ email, code: otp, tenantId: await tenant(), kind });
         },
       }),
       organization({
         allowUserToCreateOrganization: false,
         disableOrganizationDeletion: true,
         invitationExpiresIn: INVITATION_SECONDS,
-        membershipLimit: async (_user, org) => noting(() => seatLimit(org.id)),
+        // The library only compares a count with it; the row is written under the same limit
+        // (./seats.ts), so members who join at one moment do not pass it.
+        membershipLimit: async (_user, org) => {
+          const limit = await noting(() => seatLimit(org.id));
+          limitMembers(org.id, limit);
+          return limit;
+        },
         // The library's own roles gate nothing: only allow-listed endpoints are reachable, and
         // the product's access comes from tenant.user_roles. Every member may therefore call the
         // server-side member and invitation functions; `members.*` checks `manageMembers`.
@@ -867,11 +942,14 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             // nothing, also when another invitation made them a member again. Roles somebody gave
             // them since they became a member stay. Whether the inviter covers the roles is asked
             // again there: when they lost that since the look before, the member gets none of them.
+            // Where the tenant's directory decides their roles (docs/design/part-12.md 2.22), the
+            // invitation gives none: `recomputeMembers` below does.
+            const db = getTenantDb(member.organizationId);
             const roleIds = roleIdsOf(invitation.role);
             if (roleIds.length > 0) {
-              const db = getTenantDb(member.organizationId);
+              const given = await rolesOfJoining(db, user.id, roleIds);
               await withDelegation(member.organizationId, (delegation, stillPublished) =>
-                setUserRoles(db, actor, user.id, roleIds, {
+                setUserRoles(db, actor, user.id, given, {
                   decide: async (change) => {
                     await stillPublished(change);
                     if (change.before.length > 0 || !(await hasMember({ id: member.id }))) {
@@ -891,6 +969,8 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
                 update: { role: 'member' },
               });
             }
+            // What the directory gives someone it manages: nothing while they were no member.
+            await recomputeMembers(db, actor, { by: 'user_id', ids: [user.id] });
           },
         },
       }),
@@ -934,7 +1014,7 @@ const aliases = new WeakMap<ClientAuth, AuthWorkspace | null>();
  */
 export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
   const alias = aliasOf(deps.workspace);
-  const instance = surfacingUnavailable(build(deps, alias));
+  const instance = inSeatScope(surfacingUnavailable(build(deps, alias)));
   const api: Record<string, AuthEndpoint> = {};
   for (const [name, endpoint] of Object.entries(instance.api as Record<string, AuthEndpoint>)) {
     const wrapped = ((input?: { headers?: HeadersInit }) =>
@@ -948,7 +1028,16 @@ export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
   }
   const auth: ClientAuth = {
     handler: (request: Request) =>
-      requestScope.run({ headers: request.headers }, () => instance.handler(request)),
+      requestScope.run({ headers: request.headers }, () =>
+        answering(request, async () =>
+          // A password code goes to a known address only: one refusal, known or not.
+          sameCodeRefusal(
+            request,
+            PASSWORD_RESET_ROUTE,
+            await instance.handler(withClientAddress(request)),
+          ),
+        ),
+      ),
     api,
   };
   instances.set(auth, instance);

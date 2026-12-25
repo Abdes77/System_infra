@@ -28,8 +28,8 @@ function expectSame(got: ReturnType<typeof leadOf>, wanted: typeof got, goal: Go
 describe.each(goals)('leadOf, measure %s', (_, goal) => {
   const stages = stagesFor(goal, ['b']);
 
-  it('is the same when all shares are scaled', () => {
-    fc.assert(
+  it('is the same when all shares are scaled', async () => {
+    await fc.assert(
       fc.property(stages, error, fc.double({ min: 1e-4, max: 1e4, noNaN: true }), (s, e, by) => {
         const scaled = s.map(({ shares, totals }) => ({
           shares: { a: (shares.a ?? 0) * by, b: (shares.b ?? 0) * by },
@@ -41,8 +41,8 @@ describe.each(goals)('leadOf, measure %s', (_, goal) => {
     );
   });
 
-  it('turns its signs when `better` is the other one', () => {
-    fc.assert(
+  it('turns its signs when `better` is the other one', async () => {
+    await fc.assert(
       fc.property(stages, error, (s, e) => {
         const more = leadOf(s, goal, 'b', e, s);
         const less = leadOf(s, { ...goal, better: 'less' }, 'b', e, s);
@@ -57,8 +57,8 @@ describe.each(goals)('leadOf, measure %s', (_, goal) => {
     );
   });
 
-  it('is not changed by a stage in which one of both has a share of 0', () => {
-    fc.assert(
+  it('is not changed by a stage in which one of both has a share of 0', async () => {
+    await fc.assert(
       fc.property(stages, stages, error, fc.constantFrom('a', 'b'), (s, others, e, without) => {
         const unseen = others.map((stage) => ({
           ...stage,
@@ -71,8 +71,8 @@ describe.each(goals)('leadOf, measure %s', (_, goal) => {
     );
   });
 
-  it('lies between its bounds', () => {
-    fc.assert(
+  it('lies between its bounds', async () => {
+    await fc.assert(
       fc.property(stages, error, (s, e) => {
         const { low, lead, high } = leadOf(s, goal, 'b', e);
         expect(low).toBeLessThanOrEqual(lead);
@@ -82,9 +82,9 @@ describe.each(goals)('leadOf, measure %s', (_, goal) => {
     );
   });
 
-  it('is the same when one stage is told as two with the same shares', () => {
+  it('is the same when one stage is told as two with the same shares', async () => {
     const part = fc.record({ a: totalFor(goal), b: totalFor(goal) });
-    fc.assert(
+    await fc.assert(
       fc.property(stages, part, part, error, (s, one, other, e) => {
         const shares = { a: 70, b: 30 };
         const whole = { a: add(one.a, other.a), b: add(one.b, other.b) };
@@ -96,9 +96,9 @@ describe.each(goals)('leadOf, measure %s', (_, goal) => {
     );
   });
 
-  it('has narrower bounds with more error, from 0.000001 to 0.05 and 50 units per version', () => {
+  it('has narrower bounds with more error, from 0.000001 to 0.05 and 50 units per version', async () => {
     const small = fc.double({ min: 1e-6, max: 0.05, noNaN: true });
-    fc.assert(
+    await fc.assert(
       fc.property(stagesFor(goal, ['b'], 50), small, small, (s, one, other) => {
         const wide = leadOf(s, goal, 'b', Math.min(one, other));
         const narrow = leadOf(s, goal, 'b', Math.max(one, other));
@@ -108,8 +108,8 @@ describe.each(goals)('leadOf, measure %s', (_, goal) => {
     );
   });
 
-  it('changes no input', () => {
-    fc.assert(
+  it('changes no input', async () => {
+    await fc.assert(
       fc.property(stages, error, (s, e) => {
         const before = structuredClone(s);
         leadOf(frozen(s), frozen({ ...goal }), 'b', e, s);

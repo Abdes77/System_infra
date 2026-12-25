@@ -1,0 +1,71 @@
+{
+  "page": "https://datamanager.googleapis.com/$discovery/rest?version=v1",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "One entry with every optional member at its limit, to measure how many fit into a request. The amount is the largest safe whole number; as a number in JSON it ends in .99, the shortest text of that value. That Google takes a key this long is on no page (research, section 7). Without a click id: e-mail and phone. Hash from `sha256sum`.",
+  "context": {},
+  "input": {
+    "conversionId": "888",
+    "results": [
+      {
+        "key": "example-result-key-000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.123Z",
+        "valueMinor": 9007199254740991,
+        "currency": "KWD",
+        "clickIds": {},
+        "platformLeadId": "ExampleLeadId0001",
+        "email": "jane@example.com",
+        "phone": "+12025550123",
+        "consent": "granted"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://datamanager.googleapis.com/v1/events:ingest",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "destinations": [
+        {
+          "operatingAccount": {
+            "accountType": "GOOGLE_ADS",
+            "accountId": "1234567890"
+          },
+          "loginAccount": {
+            "accountType": "GOOGLE_ADS",
+            "accountId": "9876543210"
+          },
+          "productDestinationId": "888"
+        }
+      ],
+      "encoding": "HEX",
+      "events": [
+        {
+          "transactionId": "example-result-key-000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "eventTimestamp": "2026-12-20T09:30:00.123Z",
+          "eventSource": "WEB",
+          "conversionValue": 9007199254740.99,
+          "currency": "KWD",
+          "userData": {
+            "userIdentifiers": [
+              {
+                "emailAddress": "8c87b489ce35cf2e2f39f80e282cb2e804932a56a213983eeeb428407d43b52d"
+              },
+              {
+                "phoneNumber": "d5ab8b77e69a81dfc634c3556c620d5d6753df6fc28c73c88c79a9332b705382"
+              }
+            ]
+          },
+          "consent": {
+            "adUserData": "CONSENT_GRANTED",
+            "adPersonalization": "CONSENT_GRANTED"
+          }
+        }
+      ]
+    }
+  }
+}

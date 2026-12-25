@@ -90,6 +90,7 @@ export async function staffTenantContext(
       branding: row.branding,
     },
     user: { id: context.staff.staffId, email: '', name: context.staff.roleKey },
+    apiKey: null,
     actor,
     headers: new Headers(),
     auth: undefined,

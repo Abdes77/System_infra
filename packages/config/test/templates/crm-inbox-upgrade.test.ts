@@ -124,6 +124,7 @@ describe('the CRM upgrade that brings the inbox types', () => {
       onDelete: 'block',
     });
     for (const role of target.doc.objects.filter((o) => o.kind === 'role')) {
+      if (role.key === 'finance') continue; // Came later (T15IS14), without a rule on these types.
       const rules = (role.body as { rules: Record<string, unknown> }).rules;
       for (const id of INBOX_IDS) expect(Object.keys(rules)).toContain(id);
     }
@@ -220,7 +221,11 @@ describe('the inbox types of the CRM template', () => {
       Object.fromEntries(
         ['read', 'create', 'update', 'delete'].filter((a) => a in rule).map((a) => [a, rule[a]]),
       );
-    const roles = full.objects.filter((o) => o.kind === 'role');
+    // `finance` (T15IS14) came later and has no rule on the inbox types.
+    const later = full.objects.filter((o) => o.kind === 'role' && o.key === 'finance');
+    const named = later.map((o) => Object.keys((o.body as { rules: object }).rules));
+    expect(named.map((ids) => ids.filter((id) => INBOX_IDS.has(id)))).toEqual([[]]);
+    const roles = full.objects.filter((o) => o.kind === 'role' && !later.includes(o));
     expect(roles.length).toBe(3);
     for (const role of roles) {
       const rules = (role.body as { rules: Record<string, Record<string, unknown>> }).rules;

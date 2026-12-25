@@ -38,7 +38,22 @@ describe('catalogs', () => {
       'knowledge',
       'limits',
       'offlineQueue',
+      'offline',
+      'assistantFiles',
+      'money',
+      'inbox',
+      'meetings',
+      'datasources',
+      'imports',
     ]);
+  });
+  it('has a text for each refusal of a write on a document, beside `id_taken`', () => {
+    const codes = ['document_posted', 'document_parent', 'number_taken', 'period_locked'];
+    for (const code of ['id_taken', ...codes, 'system_column']) {
+      for (const catalog of [en, xb]) {
+        expect(flat(catalog)[`records.list.csv.issue.${code}`]?.trim(), code).toBeTruthy();
+      }
+    }
   });
   it('ar-XB is up to date (run pnpm i18n:test-language)', () => {
     expect(load('ar-XB')).toBe(renderTestLanguage(en));
@@ -106,5 +121,18 @@ describe('initI18n', () => {
     expect(i18n.t('records:print.document.settings.marginsMm')).toBe('Margins (mm)');
     expect(i18n.t('records:print.document.settings.marginsMm.top')).toBe('Top margin (mm)');
     expect(i18n.t('records:print.lines.settings.columns.align')).toBe('Alignment');
+  });
+  it('loads the texts of a file that cannot be made ready for the assistant', async () => {
+    const i18n = await initI18n({
+      loadPath: '/locales/{{lng}}.json',
+      lang: 'en',
+      fetcher: async () => ({ ok: true, json: async () => en }),
+    });
+    expect(i18n.t('assistantFiles:error.picture_not_openable')).toBe(
+      'This picture cannot be opened here. Send it as JPEG.',
+    );
+    expect(i18n.t('assistantFiles:error.file_size')).toBe(
+      'This file is empty or larger than 25 MB.',
+    );
   });
 });

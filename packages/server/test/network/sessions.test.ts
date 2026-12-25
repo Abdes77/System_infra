@@ -9,6 +9,7 @@ import { type Change, getTenantDb, platformApi, type TenantDb, type TenantReadTx
 import { newId } from '@erp/db/id';
 import { grantTenantFeature } from '@erp/db/testing';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import { authRouter, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import { sessionCreateHooks } from '../../src/auth/signin-hooks.ts';
 import { FEATURE_SIGNIN_NETWORK } from '../../src/network-policy.ts';
@@ -197,6 +198,7 @@ describe('the session hook alone', () => {
     const none = { from: null };
     const email = p.member;
     await authFrom(s.router, p.host, 'POST /email-otp/request-password-reset', none, { email });
+    await afterAnswerDone();
     const set = await authFrom(s.router, p.host, 'POST /email-otp/reset-password', none, {
       email,
       otp: s.box.codes.get(email),

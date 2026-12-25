@@ -22,6 +22,7 @@ import type { Expr, Operand } from '@erp/records/expr';
 import type { FieldTypeKey, StorageKind } from '@erp/records/model';
 import type { WorkflowBody } from '@erp/workflow';
 import type { ConfigLimits } from './limits.ts';
+import type { RoleAudience } from './portal.ts';
 
 // ---------- documents and objects (configuration.md §1) ----------
 
@@ -131,7 +132,8 @@ export interface FieldBody {
   onDelete?: 'clear' | 'block' | 'cascade';
   /**
    * `text`: the store numbers new records; `FieldDef.autoNumber`. `pattern`, `dateFieldId` and
-   * `perFieldId` are the number patterns of docs/design/part-07.md 2.27.
+   * `perFieldId` are the number patterns of docs/design/part-07.md 2.27; `at: 'post'` numbers a
+   * document when it is posted (docs/design/part-15.md D8).
    */
   autoNumber?: {
     prefix?: string;
@@ -139,6 +141,7 @@ export interface FieldBody {
     pattern?: string;
     dateFieldId?: string;
     perFieldId?: string;
+    at?: 'create' | 'post';
   };
   /** The value is computed by a formula; `FieldDef.computed` (docs/design/part-07.md 2.20, 2.21). */
   computed?: { formula: string; stored?: boolean };
@@ -251,6 +254,12 @@ export interface RoleBody {
    * `tags` of the same shape. `rolesOf` expands both with the schema of the same stack.
    */
   tagRules?: Record<string, FieldAccess>;
+  /**
+   * Who may hold the role (§2.8; design part 20, 2.9): absent means `members`. A `portal` role is
+   * held only by people of the tenant's customer portal and gives no grant. Permanent once the role
+   * is published (§4.4).
+   */
+  audience?: RoleAudience;
 }
 /** The most entries of a role's `tagRules` and of a type rule's `tags` (§2.8). */
 export const TAG_RULES_MAX = 20;
@@ -553,6 +562,9 @@ export const CONFIG_ISSUE_CODES = [
   'type_changed',
   'storage_changed',
   'duplicate_theme',
+  // a role's audience (§4.2, §4.4, design part 20, 2.9)
+  'portal_role_grant',
+  'audience_changed',
   // a live workflow (§4.2, part 8)
   'invalid_formula',
   'invalid_workflow',
@@ -645,7 +657,8 @@ export type ResolvedAccess = { allow: false } | { allow: true; when?: Expr; opaq
 /**
  * Assignable to `FieldDef` of `@erp/records/model`. `unpublished`: only in the configuration a
  * preview draws, a field only the draft has (configuration.md §8.3): the record store does not
- * know it, so it is drawn empty and never named in a record call.
+ * know it, so it is drawn empty and never named in a record call. In the configuration of the portal
+ * (§5.13) `computed.formula`, like the `check` of a rule, is the empty text.
  */
 export type ResolvedField = FieldBody & {
   id: string;
@@ -680,6 +693,8 @@ export interface ResolvedRole {
   id: string;
   key: string;
   name: LocalizedText;
+  /** On a portal role only (§5.9): a list of roles for members leaves such a role out. */
+  audience?: 'portal';
 }
 /**
  * Part 9 (§5.11, design 2.35, 2.36): a view kept for one user, its body as stored without `roles`.

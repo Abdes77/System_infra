@@ -21,6 +21,7 @@ import { commitChange, platformApi, type TenantWriteTx } from '@erp/db';
 import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { textDir } from '@erp/print';
 import { sendEmail } from '../adapters/email.ts';
+import { canSendEmail } from '../adapters/email-provider.ts';
 import { sendPush } from '../adapters/push.ts';
 import { notificationMessage } from '../emails/index.ts';
 import { NOTIFICATIONS_DELIVER_JOB } from '../notifications/notify.ts';
@@ -152,12 +153,9 @@ async function claim(ctx: JobContext, id: string): Promise<ClaimedRow | NothingC
   }
 }
 
-/** Whether an email can leave this process: a Resend key or a fake inbox. */
-const canSend = (): boolean => Boolean(process.env.RESEND_API_KEY || process.env.FAKE_INBOX_DIR);
-
 /** Step 2, outside any transaction: the email of the claimed row, for its recipient. */
 async function sendTo(ctx: JobContext, row: ClaimedRow): Promise<EmailResult> {
-  if (!canSend()) return 'skipped';
+  if (!canSendEmail()) return 'skipped';
   const runtime = await platformApi().tenant_runtime(ctx.tenantId);
   if (!runtime?.features.includes(CHANNEL_FEATURES.email)) return 'skipped';
   const recipient = await recipientAccess(ctx.db, ctx.tenantId, row.userId, ctx.actor.requestId);
@@ -168,7 +166,13 @@ async function sendTo(ctx: JobContext, row: ClaimedRow): Promise<EmailResult> {
       names.set(p.id, p.name);
     }
   }
-  const rendered = await renderNotification(row, recipient.store, recipient.locale, names);
+  const rendered = await renderNotification(
+    row,
+    recipient.store,
+    recipient.locale,
+    names,
+    ctx.tenantId,
+  );
   try {
     const link = await tenantLink(ctx.tenantId, `/inbox?n=${encodeURIComponent(row.id)}`);
     const settingsLink = await tenantLink(ctx.tenantId, '/settings/notifications');

@@ -1,0 +1,45 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The code and its text are in the definition. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": null,
+  "status": 504,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00041"
+  },
+  "body": {
+    "error": {
+      "code": 504,
+      "message": "Deadline expired before operation could complete.",
+      "status": "DEADLINE_EXCEEDED",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "internalError": "DEADLINE_EXCEEDED"
+              },
+              "message": "The request took longer than a deadline."
+            }
+          ],
+          "requestId": "exampleRequestId00041"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "transient",
+      "code": "internalError.DEADLINE_EXCEEDED",
+      "message": "The request took longer than a deadline.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

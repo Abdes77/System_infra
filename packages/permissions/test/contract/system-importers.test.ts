@@ -53,9 +53,11 @@ const allowed = (file: string): boolean =>
   );
 
 describe('importers of @erp/records/system', () => {
-  it('the allow-list holds exactly the nine entries of the contract (§6.1)', () => {
+  it('the allow-list holds exactly the eleven entries of the contract (§6.1)', () => {
     expect(allow).toEqual([
       'packages/server/src/inbox/records.ts',
+      'packages/server/src/invoicing/post.ts',
+      'packages/server/src/invoicing/recalc.ts',
       'packages/server/src/provision.ts',
       'packages/server/src/schedule/records.ts',
       'packages/server/src/usage-sweep.ts',

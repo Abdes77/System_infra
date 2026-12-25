@@ -5,6 +5,9 @@
 //                    every proof in the boundary table of docs/THREAT_MODEL.md (columns boundary,
 //                    threat, control, proof) is a test path that exists or a finding id that exists
 //                    (a test path names one file: a folder, or a path with a note after it, fails)
+//                    Every proof a finding names is there: the files of `closedBy` and `test`, and
+//                    in them the cases `test` names (`TINB attack 11`, `K1 case 7`,
+//                    `case "<words of its title>"`), outside comments and not skipped
 //   --closed <step>  every finding of the step has `closedBy` naming a test file that exists and
 //                    contains the finding's id, and nothing but `closedBy` differs from the lock;
 //                    <step> is S089, S090 or a step id of the chain (P00S10, T01S03, T02AS03,
@@ -14,7 +17,8 @@
 //                    finding's severity and state (closed, accepted or open), the line
 //                    `- Security: ...` is the summary of the findings, nothing says "none is
 //                    open" while one is, and the checklist item an open finding cites exists in
-//                    docs/HUMAN_TODO.md
+//                    docs/HUMAN_TODO.md; and the proofs are there, as under --schema (this is the
+//                    mode `pnpm check` runs)
 //   --report --write first rewrites the `- Security:` line, the severity cells and the state
 //                    cells that are wrong, and adds the rows that are missing, from the findings
 //                    file (the same input gives the same output), then checks as --report does
@@ -250,12 +254,134 @@ function threatModelProblems(root, findings, errors) {
   }
 }
 
+/** The path of a test file in a text. */
+const TEST_PATH = /[\w@.-]+(?:\/[\w@.()[\]-]+)+\.(?:test|spec)\.[cm]?[jt]sx?\b/g;
+
+/**
+ * The cases a finding's `test` names, as the texts to look for: `TINB attack 11`,
+ * `attack-revoked-early`, `K1 case 7` (also `K1 cases 7 and 8`) and `case "<words of its title>"`.
+ */
+export function namedCases(text) {
+  const out = [
+    ...[...text.matchAll(/\b[A-Z][A-Z0-9]* attack \d+\b|\battack-[a-z][a-z0-9-]*[a-z0-9]/g)].map(
+      (m) => m[0],
+    ),
+    ...[...text.matchAll(/\bcase "([^"]+)"/g)].map((m) => m[1]),
+  ];
+  for (const m of text.matchAll(/\b(K\d+) cases? (\d+)((?:(?:, | and )\d+)*)/g)) {
+    for (const n of [m[2], ...(m[3].match(/\d+/g) ?? [])]) out.push(`${m[1]} case ${n}`);
+  }
+  return [...new Set(out)];
+}
+
+// The text of a source file without its comments, to the end of the line or in a block, read
+// outside strings: a string that holds the marks of a comment (a glob, an address) stays whole.
+function withoutComments(text) {
+  let out = '';
+  let quote = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      out += c;
+      if (c === '\\') out += text[++i] ?? '';
+      else if (c === quote || (c === '\n' && quote !== '`')) quote = '';
+    } else if (c === '/' && text[i + 1] === '/') {
+      while (i + 1 < text.length && text[i + 1] !== '\n') i++;
+    } else if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end === -1 ? text.length : end + 1;
+      out += ' ';
+    } else {
+      if (c === "'" || c === '"' || c === '`') quote = c;
+      out += c;
+    }
+  }
+  return out;
+}
+
+// `code` without the calls that are skipped: `it.skip(...)`, `describe.skip(...)` and all in it,
+// `.todo(...)`, `.skip.each(...)(...)`, `xit(...)`, `xdescribe(...)`.
+function withoutSkipped(code) {
+  const start =
+    /\b(?:(?:it|test|describe)(?:\.\w+)*\.(?:skip|todo)(?:\.\w+)*|x(?:it|test|describe))\s*\(/g;
+  let out = '';
+  let from = 0;
+  for (let m = start.exec(code); m; m = start.exec(code)) {
+    let i = m.index + m[0].length - 1;
+    // The call, and a second one after it (`.each(table)(title, fn)`).
+    for (let calls = 0; calls < 2 && code[i] === '('; calls++) {
+      let depth = 0;
+      let quote = '';
+      for (; i < code.length; i++) {
+        const c = code[i];
+        if (quote) {
+          if (c === '\\') i++;
+          else if (c === quote || (c === '\n' && quote !== '`')) quote = '';
+        } else if (c === "'" || c === '"' || c === '`') quote = c;
+        else if (c === '(') depth++;
+        else if (c === ')' && --depth === 0) break;
+      }
+      i++;
+    }
+    out += code.slice(from, m.index);
+    from = Math.min(i, code.length);
+    start.lastIndex = from;
+  }
+  return out + code.slice(from);
+}
+
+/** Whether `name` stands in code: not in a comment, nor in a case or a group that is skipped. */
+function inCode(text, name) {
+  const code = withoutSkipped(withoutComments(text));
+  for (let at = code.indexOf(name); at !== -1; at = code.indexOf(name, at + 1)) {
+    // `attack 2` is not named by `attack 26`, nor F-3 by F-37.
+    if (!/[\w-]/.test(code[at - 1] ?? '') && !/\d/.test(code[at + name.length] ?? '')) return true;
+  }
+  return false;
+}
+
+/**
+ * The proofs a finding names that are gone: a test file of `closedBy` or `test`, a case `test`
+ * names that no file of the finding holds, and the finding itself in `closedBy` when no named case
+ * stands in for it (an id left in a comment proves nothing once its case is deleted).
+ */
+export function proofProblems(root, findings) {
+  const out = [];
+  for (const f of findings) {
+    if (findingProblems(f, 0).length > 0) continue; // named already
+    const test = f.test;
+    const paths = [
+      ...new Set([...(isText(f.closedBy) ? [f.closedBy] : []), ...(test.match(TEST_PATH) ?? [])]),
+    ];
+    for (const p of paths) if (!isFile(root, p)) out.push(`${f.id}: the test file ${p} is gone`);
+    const texts = new Map(
+      paths.filter((p) => isFile(root, p)).map((p) => [p, readFileSync(join(root, p), 'utf8')]),
+    );
+    const cases = namedCases(test);
+    for (const name of cases) {
+      if (![...texts.values()].some((text) => inCode(text, name))) {
+        out.push(
+          `${f.id}: the case "${name}" is in none of its test files (${paths.join(', ') || 'it names none'})`,
+        );
+      }
+    }
+    const closing = texts.get(f.closedBy);
+    if (closing !== undefined && !inCode(closing, f.id) && !cases.some((n) => inCode(closing, n))) {
+      out.push(
+        `${f.id}: no case of ${f.closedBy} names it, nor does \`test\` name one there (case "<title>")`,
+      );
+    }
+  }
+  return out;
+}
+
 /** `--schema`. */
 export function checkSchema(root = repoRoot) {
   const errors = [];
   const findings = readFindings(root, errors);
   lockProblems(root, findings, errors);
   threatModelProblems(root, findings, errors);
+  errors.push(...proofProblems(root, findings));
   return errors;
 }
 
@@ -266,6 +392,7 @@ export function checkClosed(root = repoRoot, step) {
     return [`--closed needs S089, S090 or a step id of the chain (like T01S03), not ${step}`];
   }
   const findings = readFindings(root, errors);
+  const sound = [];
   for (const f of findings.filter((x) => x.step === step)) {
     if (!isText(f.closedBy)) {
       errors.push(`${f.id}: no closedBy`);
@@ -273,8 +400,9 @@ export function checkClosed(root = repoRoot, step) {
       errors.push(`${f.id}: closedBy ${f.closedBy} does not exist`);
     } else if (!readFileSync(join(root, f.closedBy), 'utf8').includes(f.id)) {
       errors.push(`${f.id}: ${f.closedBy} does not name ${f.id}`);
-    }
+    } else sound.push(f);
   }
+  errors.push(...proofProblems(root, sound));
   lockProblems(root, findings, errors);
   return errors;
 }
@@ -355,6 +483,8 @@ export function checkReport(root = repoRoot) {
     else reportProblems(root, findings, readFileSync(join(root, BUILD_REPORT), 'utf8'), errors);
   }
   if (errors.length > 0) errors.push(REGENERATE);
+  // Not repaired by writing the report again.
+  errors.push(...proofProblems(root, findings));
   return errors;
 }
 

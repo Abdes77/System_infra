@@ -1,0 +1,131 @@
+{
+  "id": "clean-07",
+  "group": "clean",
+  "language": "en",
+  "file": "files/clean-07.docx",
+  "format": "docx",
+  "tables": [
+    {
+      "table": {
+        "name": "Plant prices 2026",
+        "columns": ["Group", "Plant or service", "Size", "Price"],
+        "rows": [
+          ["Herbs", "Basil", "9 cm pot", "2.20"],
+          [null, "Rosemary", "9 cm pot", "2.60"],
+          [null, "Rosemary", "2 litre pot", "6.50"],
+          [null, "Thyme, lemon", "9 cm pot", "2.60"],
+          ["Shrubs", "Lavender, English", "2 litre pot", "7.95"],
+          [null, "Hydrangea, white", "3 litre pot", "14.50"],
+          [null, "Hydrangea, blue", "3 litre pot", "14.50"],
+          [null, "Box, ball", "30 cm across", "32.00"],
+          [null, "Dogwood, red stems", "3 litre pot", "12.75"],
+          ["Trees", "Apple, dwarf", "10 litre pot", "38.00"],
+          [null, "Plum, self-fertile", "10 litre pot", "41.00"],
+          [null, "Silver birch", "12 litre pot", "55.00"],
+          ["Soil", "Compost, peat-free", "50 litre bag", "8.40"],
+          ["Services", "Delivery within ten miles", null, "12.00"],
+          [null, "Planting, for each tree", null, "25.00"],
+          [null, "Garden plan", "one visit", "90.00"]
+        ]
+      },
+      "places": [
+        [
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 1, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 1, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 1, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 2, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 2, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 2, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 3, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 3, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 3, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 5, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 5, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 5, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 6, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 6, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 6, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 7, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 7, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 7, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 10, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 10, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 10, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 11, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 11, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 11, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 12, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 12, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 12, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 12, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 13, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 13, "column": 1 } },
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 13, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 14, "column": 1 } },
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 14, "column": 3 } }
+        ],
+        [
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 15, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 15, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 15, "column": 3 } }
+        ]
+      ]
+    }
+  ]
+}

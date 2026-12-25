@@ -185,6 +185,16 @@ export const conversionSchema = z.object({
 });
 export const moneyTotalSchema = z.object({ currency: z.string(), amount: z.number() });
 export const measureValueSchema = z.union([z.number(), z.null(), z.array(moneyTotalSchema)]);
+/** Why stored totals cannot answer a query (`Advice` of `@erp/records`). */
+export const totalsAdviceSchema = z.enum([
+  'preparing',
+  'behind',
+  'scope',
+  'filter',
+  'group',
+  'measure',
+  'none',
+]);
 export const totalsResultSchema = z.object({
   groups: z.array(
     z.object({
@@ -195,6 +205,58 @@ export const totalsResultSchema = z.object({
   ),
   truncated: z.boolean(),
   capped: z.literal(true).optional(),
+  /** Only on an answer from stored totals: the ISO instant up to which they are complete. */
+  computedAt: z.iso.datetime().optional(),
+  /** Only in the builder's preview: why stored totals did not answer. */
+  advice: z.object({ reason: totalsAdviceSchema }).optional(),
   /** Only for a query with `convert`. */
   conversion: conversionSchema.optional(),
 });
+
+// ---------- the reads of `records.*`, one definition for the member API and the portal API ----------
+
+export const recordGetInputSchema = z.object({ typeId: z.string(), id: z.string() });
+export const recordGetResultSchema = recordRowSchema.nullable();
+export const recordTotalsInputSchema = totalsQuerySchema.extend({ fresh: z.boolean().optional() });
+export const recordLabelsInputSchema = z.object({ typeId: z.string(), ids: z.array(z.string()) });
+/** Record id to label. */
+export const recordLabelsSchema = z.record(z.string(), z.string());
+export const recordComputedInputSchema = z.object({
+  typeId: z.string(),
+  ids: z.array(z.string()).min(1).max(200),
+  fieldIds: z.array(z.string()).max(100).optional(),
+});
+/** `commandId`: a UUID the client makes per user action (records.md §6.14). */
+export const recordCreateInputSchema = z.object({
+  typeId: z.string(),
+  id: z.string().optional(),
+  values: valuesPatchSchema,
+  commandId: z.string().uuid().optional(),
+});
+export const recordUpdateInputSchema = z.object({
+  typeId: z.string(),
+  id: z.string(),
+  expectedVersion: z.number().int(),
+  values: valuesPatchSchema,
+  commandId: z.string().uuid().optional(),
+});
+export const recordRemoveInputSchema = z.object({
+  typeId: z.string(),
+  id: z.string(),
+  expectedVersion: z.number().int(),
+  commandId: z.string().uuid().optional(),
+});
+export const recordRemoveResultSchema = z.object({ id: z.string() });
+/** Record id to field id to its value (`ComputedValues` of `@erp/records`). */
+export const recordComputedSchema = z.record(
+  z.string(),
+  z.record(
+    z.string(),
+    z.object({
+      value: fieldValueSchema.nullable(),
+      partial: z.boolean(),
+      error: z.string().optional(),
+      stale: z.boolean().optional(),
+    }),
+  ),
+);

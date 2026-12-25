@@ -20,10 +20,11 @@ import {
 
 /**
  * The types a person may choose; `multiReference` and `attachment` come with their feature
- * (T03S27), `orgUnit` with the unit picker (part 12; the field editor's choice is deferred).
+ * (T03S27), `orgUnit` with the unit picker (part 12) and `legalEntity` with the company picker
+ * (part 14); the field editor's choice of both is deferred.
  */
 const OFFERED_TYPES: readonly FieldTypeKey[] = FIELD_TYPE_KEYS.filter(
-  (k) => k !== 'multiReference' && k !== 'attachment' && k !== 'orgUnit',
+  (k) => k !== 'multiReference' && k !== 'attachment' && k !== 'orgUnit' && k !== 'legalEntity',
 );
 
 export interface FieldFormProps {

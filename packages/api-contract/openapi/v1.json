@@ -112,19 +112,7 @@
                             "type": "boolean"
                           },
                           {
-                            "properties": {
-                              "amount": {
-                                "type": "number"
-                              },
-                              "currency": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "amount",
-                              "currency"
-                            ],
-                            "type": "object"
+                            "$ref": "#/components/schemas/Money"
                           }
                         ]
                       }
@@ -204,19 +192,7 @@
                             "type": "boolean"
                           },
                           {
-                            "properties": {
-                              "amount": {
-                                "type": "number"
-                              },
-                              "currency": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "amount",
-                              "currency"
-                            ],
-                            "type": "object"
+                            "$ref": "#/components/schemas/Money"
                           }
                         ]
                       }
@@ -293,19 +269,7 @@
                             "type": "boolean"
                           },
                           {
-                            "properties": {
-                              "amount": {
-                                "type": "number"
-                              },
-                              "currency": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "amount",
-                              "currency"
-                            ],
-                            "type": "object"
+                            "$ref": "#/components/schemas/Money"
                           }
                         ]
                       }
@@ -381,19 +345,7 @@
                               "type": "boolean"
                             },
                             {
-                              "properties": {
-                                "amount": {
-                                  "type": "number"
-                                },
-                                "currency": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "amount",
-                                "currency"
-                              ],
-                              "type": "object"
+                              "$ref": "#/components/schemas/Money"
                             }
                           ]
                         }
@@ -472,19 +424,439 @@
                             "type": "boolean"
                           },
                           {
-                            "properties": {
-                              "amount": {
-                                "type": "number"
-                              },
-                              "currency": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "amount",
-                              "currency"
+                            "$ref": "#/components/schemas/Money"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "value"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "var": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "user.id",
+                              "now",
+                              "today"
                             ],
-                            "type": "object"
+                            "type": "string"
+                          },
+                          {
+                            "pattern": "^page\\.[\\s\\S]{0,}$",
+                            "type": "string"
+                          },
+                          {
+                            "pattern": "^vars\\.[\\s\\S]{0,}$",
+                            "type": "string"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "var"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "op": {
+                "const": "empty"
+              }
+            },
+            "required": [
+              "op",
+              "arg"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ExprNodeResult": {
+        "anyOf": [
+          {
+            "properties": {
+              "args": {
+                "items": {
+                  "$ref": "#/components/schemas/ExprNodeResult"
+                },
+                "type": "array"
+              },
+              "op": {
+                "enum": [
+                  "and",
+                  "or"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "op",
+              "args"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "arg": {
+                "$ref": "#/components/schemas/ExprNodeResult"
+              },
+              "op": {
+                "const": "not"
+              }
+            },
+            "required": [
+              "op",
+              "arg"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "left": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "field": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "field"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Money"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "value"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "var": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "user.id",
+                              "now",
+                              "today"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "pattern": "^page\\.[\\s\\S]{0,}$",
+                            "type": "string"
+                          },
+                          {
+                            "pattern": "^vars\\.[\\s\\S]{0,}$",
+                            "type": "string"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "var"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "op": {
+                "enum": [
+                  "eq",
+                  "ne",
+                  "lt",
+                  "lte",
+                  "gt",
+                  "gte",
+                  "contains",
+                  "startsWith"
+                ],
+                "type": "string"
+              },
+              "right": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "field": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "field"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Money"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "value"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "var": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "user.id",
+                              "now",
+                              "today"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "pattern": "^page\\.[\\s\\S]{0,}$",
+                            "type": "string"
+                          },
+                          {
+                            "pattern": "^vars\\.[\\s\\S]{0,}$",
+                            "type": "string"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "var"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "op",
+              "left",
+              "right"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "left": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "field": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "field"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Money"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "value"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "var": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "user.id",
+                              "now",
+                              "today"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "pattern": "^page\\.[\\s\\S]{0,}$",
+                            "type": "string"
+                          },
+                          {
+                            "pattern": "^vars\\.[\\s\\S]{0,}$",
+                            "type": "string"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "var"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "op": {
+                "enum": [
+                  "in",
+                  "hasAny",
+                  "hasAll"
+                ],
+                "type": "string"
+              },
+              "right": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "field": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "field"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "$ref": "#/components/schemas/Money"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "var": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "user.id",
+                                "now",
+                                "today"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "pattern": "^page\\.[\\s\\S]{0,}$",
+                              "type": "string"
+                            },
+                            {
+                              "pattern": "^vars\\.[\\s\\S]{0,}$",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "var"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "op",
+              "left",
+              "right"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "arg": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "field": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "field"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Money"
                           }
                         ]
                       }
@@ -544,6 +916,21 @@
         },
         "required": [
           "reason"
+        ],
+        "type": "object"
+      },
+      "Money": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
         ],
         "type": "object"
       },
@@ -667,19 +1054,7 @@
                   "type": "boolean"
                 },
                 {
-                  "properties": {
-                    "amount": {
-                      "type": "number"
-                    },
-                    "currency": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "amount",
-                    "currency"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Money"
                 },
                 {
                   "items": {
@@ -723,6 +1098,50 @@
           "minBuild"
         ],
         "type": "object"
+      },
+      "ResolvedAccess": {
+        "anyOf": [
+          {
+            "properties": {
+              "allow": {
+                "const": false
+              }
+            },
+            "required": [
+              "allow"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "allow": {
+                "const": true
+              },
+              "opaque": {
+                "const": true
+              },
+              "when": {
+                "properties": {
+                  "root": {
+                    "$ref": "#/components/schemas/ExprNodeResult"
+                  },
+                  "v": {
+                    "const": 1
+                  }
+                },
+                "required": [
+                  "v",
+                  "root"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "allow"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "SeatLimitData": {
         "properties": {
@@ -805,6 +1224,30 @@
         ],
         "type": "object"
       },
+      "UndefinedError": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "data": {},
+          "defined": {
+            "const": false
+          },
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "defined",
+          "code",
+          "status",
+          "message"
+        ],
+        "type": "object"
+      },
       "ValidationData": {
         "properties": {
           "issues": {
@@ -851,88 +1294,317 @@
   },
   "openapi": "3.1.1",
   "paths": {
-    "/records/create": {
+    "/publicApi/schema": {
       "post": {
-        "operationId": "records.create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "commandId": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
-                  "id": {
-                    "type": "string"
-                  },
-                  "typeId": {
-                    "type": "string"
-                  },
-                  "values": {
-                    "additionalProperties": {
-                      "anyOf": [
-                        {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "boolean"
-                            },
-                            {
-                              "properties": {
-                                "amount": {
-                                  "type": "number"
-                                },
-                                "currency": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "amount",
-                                "currency"
-                              ],
-                              "type": "object"
-                            },
-                            {
-                              "items": {
-                                "type": "string"
-                              },
-                              "type": "array"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "propertyNames": {
-                      "type": "string"
-                    },
-                    "type": "object"
-                  }
-                },
-                "required": [
-                  "typeId",
-                  "values"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
+        "operationId": "publicApi.schema",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RecordRow"
+                  "properties": {
+                    "recordTypes": {
+                      "items": {
+                        "properties": {
+                          "access": {
+                            "properties": {
+                              "create": {
+                                "$ref": "#/components/schemas/ResolvedAccess"
+                              },
+                              "delete": {
+                                "$ref": "#/components/schemas/ResolvedAccess"
+                              },
+                              "export": {
+                                "$ref": "#/components/schemas/ResolvedAccess"
+                              },
+                              "read": {
+                                "$ref": "#/components/schemas/ResolvedAccess"
+                              },
+                              "update": {
+                                "$ref": "#/components/schemas/ResolvedAccess"
+                              }
+                            },
+                            "required": [
+                              "read",
+                              "create",
+                              "update",
+                              "delete"
+                            ],
+                            "type": "object"
+                          },
+                          "fields": {
+                            "items": {
+                              "properties": {
+                                "autoNumber": {
+                                  "properties": {
+                                    "at": {
+                                      "enum": [
+                                        "create",
+                                        "post"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "dateFieldId": {
+                                      "type": "string"
+                                    },
+                                    "digits": {
+                                      "type": "number"
+                                    },
+                                    "pattern": {
+                                      "type": "string"
+                                    },
+                                    "perFieldId": {
+                                      "type": "string"
+                                    },
+                                    "prefix": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "column": {
+                                  "type": "string"
+                                },
+                                "computed": {
+                                  "properties": {
+                                    "formula": {
+                                      "type": "string"
+                                    },
+                                    "stored": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "formula"
+                                  ],
+                                  "type": "object"
+                                },
+                                "defaultValue": {
+                                  "properties": {
+                                    "formula": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "formula"
+                                  ],
+                                  "type": "object"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "indexed": {
+                                  "type": "boolean"
+                                },
+                                "key": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  },
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "type": "object"
+                                },
+                                "onDelete": {
+                                  "enum": [
+                                    "clear",
+                                    "block",
+                                    "cascade"
+                                  ],
+                                  "type": "string"
+                                },
+                                "options": {
+                                  "items": {
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "label": {
+                                        "additionalProperties": {
+                                          "type": "string"
+                                        },
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "type": "object"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "label"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "order": {
+                                  "type": "number"
+                                },
+                                "orgUnitDefault": {
+                                  "const": "creator"
+                                },
+                                "readonly": {
+                                  "type": "boolean"
+                                },
+                                "required": {
+                                  "type": "boolean"
+                                },
+                                "showWhen": {
+                                  "properties": {
+                                    "formula": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "formula"
+                                  ],
+                                  "type": "object"
+                                },
+                                "tags": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "targetTypeId": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "enum": [
+                                    "text",
+                                    "longText",
+                                    "number",
+                                    "money",
+                                    "date",
+                                    "dateTime",
+                                    "boolean",
+                                    "choice",
+                                    "multiChoice",
+                                    "reference",
+                                    "user",
+                                    "email",
+                                    "phone",
+                                    "url",
+                                    "multiReference",
+                                    "attachment",
+                                    "orgUnit",
+                                    "legalEntity"
+                                  ],
+                                  "type": "string"
+                                },
+                                "typeId": {
+                                  "type": "string"
+                                },
+                                "unique": {
+                                  "type": "boolean"
+                                },
+                                "unpublished": {
+                                  "const": true
+                                }
+                              },
+                              "required": [
+                                "typeId",
+                                "type",
+                                "name",
+                                "order",
+                                "id",
+                                "key",
+                                "readonly"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "labelFieldId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
+                          "pluralName": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
+                          "rules": {
+                            "items": {
+                              "properties": {
+                                "check": {
+                                  "type": "string"
+                                },
+                                "fieldId": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  },
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "type": "object"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "check",
+                                "message"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "storage": {
+                            "enum": [
+                              "json",
+                              "table"
+                            ],
+                            "type": "string"
+                          },
+                          "table": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "pluralName",
+                          "storage",
+                          "id",
+                          "key",
+                          "fields",
+                          "access"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "recordTypes"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -969,28 +1641,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -1110,28 +1761,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -1225,28 +1855,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -1285,28 +1894,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -1376,28 +1964,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -1495,28 +2062,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -1586,28 +2132,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -1705,19 +2230,121 @@
                       "type": "object"
                     },
                     {
+                      "$ref": "#/components/schemas/UndefinedError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "x-feature": "api.keys"
+      }
+    },
+    "/publicApi/self": {
+      "post": {
+        "operationId": "publicApi.self",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "key": {
+                      "properties": {
+                        "expiresAt": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "expiresAt"
+                      ],
+                      "type": "object"
+                    },
+                    "role": {
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "tenant": {
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "role",
+                    "tenant"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
                       "properties": {
                         "code": {
-                          "type": "string"
+                          "const": "UNAUTHENTICATED"
                         },
                         "data": {},
                         "defined": {
-                          "const": false
+                          "const": true
                         },
                         "message": {
+                          "default": "Sign-in required",
                           "type": "string"
                         },
                         "status": {
-                          "type": "number"
+                          "const": 401
                         }
                       },
                       "required": [
@@ -1727,6 +2354,1305 @@
                         "message"
                       ],
                       "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UndefinedError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "TENANT_LOCKED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The workspace is locked",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 402
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "TENANT_READ_ONLY"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The workspace is read-only",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 402
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SEAT_LIMIT"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/SeatLimitData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "No seat left",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 402
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "QUOTA_EXCEEDED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/QuotaExceededData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Quota used up",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 402
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UndefinedError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "402"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ForbiddenData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SIGNIN_REQUIRED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/SigninRequiredData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sign in again",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UndefinedError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NOT_FOUND"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not found",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 404
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UndefinedError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "404"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "CONFLICT"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ConflictData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Changed by someone else",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 409
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "REFRESH_REQUIRED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/RefreshRequiredData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Reload required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 409
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UndefinedError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "409"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "VALIDATION"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ValidationData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid input",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 422
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "QUERY_LIMIT"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/QueryLimitData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The query needs an index",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 422
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "AI_DECLINED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiDeclinedData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant declined",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 422
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UndefinedError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "422"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "RATE_LIMITED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/RateLimitedData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Too many requests",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 429
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "TENANT_BUSY"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/TenantBusyData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The workspace is busy",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 429
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UndefinedError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "429"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "AI_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "TENANT_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/TenantMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The workspace is being moved",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SERVICE_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ServiceUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Service briefly unavailable",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UndefinedError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "x-feature": "api.keys"
+      }
+    },
+    "/records/create": {
+      "post": {
+        "operationId": "records.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "commandId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "typeId": {
+                    "type": "string"
+                  },
+                  "values": {
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "$ref": "#/components/schemas/Money"
+                            },
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "typeId",
+                  "values"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHENTICATED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sign-in required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UndefinedError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "TENANT_LOCKED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The workspace is locked",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 402
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "TENANT_READ_ONLY"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The workspace is read-only",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 402
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SEAT_LIMIT"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/SeatLimitData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "No seat left",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 402
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "QUOTA_EXCEEDED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/QuotaExceededData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Quota used up",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 402
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UndefinedError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "402"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ForbiddenData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SIGNIN_REQUIRED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/SigninRequiredData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sign in again",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NETWORK_NOT_ALLOWED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not allowed from this network",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UndefinedError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NOT_FOUND"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Not found",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 404
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UndefinedError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "404"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "CONFLICT"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ConflictData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Changed by someone else",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 409
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "REFRESH_REQUIRED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/RefreshRequiredData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Reload required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 409
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UndefinedError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "409"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "VALIDATION"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ValidationData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid input",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 422
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "QUERY_LIMIT"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/QueryLimitData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The query needs an index",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 422
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "AI_DECLINED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiDeclinedData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant declined",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 422
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UndefinedError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "422"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "RATE_LIMITED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/RateLimitedData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Too many requests",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 429
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "TENANT_BUSY"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/TenantBusyData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The workspace is busy",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 429
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UndefinedError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "429"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "AI_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "TENANT_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/TenantMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The workspace is being moved",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SERVICE_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ServiceUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Service briefly unavailable",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -1812,28 +3738,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -1953,28 +3858,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -2068,28 +3952,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -2128,28 +3991,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -2219,28 +4061,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -2338,28 +4159,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -2429,28 +4229,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -2548,28 +4327,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -2657,28 +4415,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -2798,28 +4535,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -2913,28 +4629,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -2973,28 +4668,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -3064,28 +4738,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -3183,28 +4836,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -3274,28 +4906,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -3393,28 +5004,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -3474,19 +5064,7 @@
                                   "type": "boolean"
                                 },
                                 {
-                                  "properties": {
-                                    "amount": {
-                                      "type": "number"
-                                    },
-                                    "currency": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "amount",
-                                    "currency"
-                                  ],
-                                  "type": "object"
+                                  "$ref": "#/components/schemas/Money"
                                 }
                               ]
                             },
@@ -3518,19 +5096,7 @@
                                   "type": "boolean"
                                 },
                                 {
-                                  "properties": {
-                                    "amount": {
-                                      "type": "number"
-                                    },
-                                    "currency": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "amount",
-                                    "currency"
-                                  ],
-                                  "type": "object"
+                                  "$ref": "#/components/schemas/Money"
                                 }
                               ]
                             },
@@ -3664,28 +5230,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -3805,28 +5350,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -3920,28 +5444,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -3980,28 +5483,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -4071,28 +5553,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -4190,28 +5651,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -4281,28 +5721,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -4400,28 +5819,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -4518,28 +5916,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -4659,28 +6036,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -4774,28 +6130,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -4834,28 +6169,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -4925,28 +6239,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -5044,28 +6337,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -5135,28 +6407,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -5254,28 +6505,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -5374,28 +6604,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -5515,28 +6724,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -5630,28 +6818,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -5690,28 +6857,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -5781,28 +6927,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -5900,28 +7025,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -5991,28 +7095,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -6110,28 +7193,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -6259,19 +7321,7 @@
                                   "type": "boolean"
                                 },
                                 {
-                                  "properties": {
-                                    "amount": {
-                                      "type": "number"
-                                    },
-                                    "currency": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "amount",
-                                    "currency"
-                                  ],
-                                  "type": "object"
+                                  "$ref": "#/components/schemas/Money"
                                 }
                               ]
                             },
@@ -6303,19 +7353,7 @@
                                   "type": "boolean"
                                 },
                                 {
-                                  "properties": {
-                                    "amount": {
-                                      "type": "number"
-                                    },
-                                    "currency": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "amount",
-                                    "currency"
-                                  ],
-                                  "type": "object"
+                                  "$ref": "#/components/schemas/Money"
                                 }
                               ]
                             },
@@ -6373,8 +7411,32 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "advice": {
+                      "properties": {
+                        "reason": {
+                          "enum": [
+                            "preparing",
+                            "behind",
+                            "scope",
+                            "filter",
+                            "group",
+                            "measure",
+                            "none"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "reason"
+                      ],
+                      "type": "object"
+                    },
                     "capped": {
                       "const": true
+                    },
+                    "computedAt": {
+                      "format": "date-time",
+                      "type": "string"
                     },
                     "conversion": {
                       "properties": {
@@ -6556,28 +7618,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -6697,28 +7738,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -6812,28 +7832,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -6872,28 +7871,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -6963,28 +7941,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -7082,28 +8039,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -7173,28 +8109,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -7292,28 +8207,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -7363,19 +8257,7 @@
                               "type": "boolean"
                             },
                             {
-                              "properties": {
-                                "amount": {
-                                  "type": "number"
-                                },
-                                "currency": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "amount",
-                                "currency"
-                              ],
-                              "type": "object"
+                              "$ref": "#/components/schemas/Money"
                             },
                             {
                               "items": {
@@ -7450,28 +8332,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -7591,28 +8452,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -7706,28 +8546,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -7766,28 +8585,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -7857,28 +8655,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -7976,28 +8753,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -8067,28 +8823,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -8186,28 +8921,7 @@
                       "type": "object"
                     },
                     {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }

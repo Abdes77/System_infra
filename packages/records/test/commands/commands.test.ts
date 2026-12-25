@@ -154,6 +154,66 @@ describe.each(STORAGES)('repeat-safe writes on %s storage', (storage) => {
     ]);
   });
 
+  it('a commandId belongs to one API key: another key, a member or a workflow writes nothing', async () => {
+    const key = newId();
+    // A store of one request: neither user nor staff, the caller named by the request id.
+    const as = (requestId: string) => store({}, { userId: null, requestId });
+    const ofKey = (id: string) => as(`apikey:${id}:${newId()}`);
+    const commandId = newId();
+    const before = (await recordsOfType()) ?? 0;
+    const first = await ofKey(key).create(type.id, {
+      values: { [f('text')]: 'Of the key' },
+      commandId,
+    });
+    expect(
+      await ofKey(key).create(type.id, { values: { [f('text')]: 'Of the key' }, commandId }),
+    ).toEqual(first);
+
+    for (const other of [ofKey(newId()), mine(), as(`wf:${newId()}:${newId()}`)]) {
+      const error = await errorOf(() =>
+        other.create(type.id, { values: { [f('text')]: 'Not the key' }, commandId }),
+      );
+      expect(issuesOf(error)).toEqual([{ path: 'commandId', code: 'key_reused' }]);
+      const text = JSON.stringify({ ...(error as object), message: (error as Error).message });
+      for (const secret of [first.id, key, 'Of the key']) expect(text).not.toContain(secret);
+    }
+    expect(await recordsOfType()).toBe(before + 1);
+    expect(await trace(first.id)).toEqual({
+      versions: [1],
+      audits: 1,
+      events: 1,
+      commands: [commandId],
+    });
+    expect(
+      await asOwner('select actor_principal from tenant.command_log where command_id = $1::uuid', [
+        commandId,
+      ]),
+    ).toEqual([{ actor_principal: `apikey:${key}` }]);
+  });
+
+  it('a member id is not open to an API key, on update and remove neither', async () => {
+    const row = await mine().create(type.id, { values: { [f('number')]: 1 } });
+    const commandId = newId();
+    await mine().update(type.id, row.id, {
+      expectedVersion: 1,
+      values: { [f('number')]: 2 },
+      commandId,
+    });
+    const key = store({}, { userId: null, requestId: `apikey:${newId()}:${newId()}` });
+    for (const send of [
+      () =>
+        key.update(type.id, row.id, {
+          expectedVersion: 1,
+          values: { [f('number')]: 3 },
+          commandId,
+        }),
+      () => key.remove(type.id, row.id, { expectedVersion: 2, commandId }),
+    ]) {
+      expect(issuesOf(await errorOf(send))).toEqual([{ path: 'commandId', code: 'key_reused' }]);
+    }
+    expect((await trace(row.id))?.versions).toEqual([1, 2]);
+  });
+
   it('a replayed create answers with the record as it is now', async () => {
     const commandId = newId();
     const first = await mine().create(type.id, { values: { [f('text')]: 'Then' }, commandId });

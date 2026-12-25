@@ -1,6 +1,7 @@
 // Fails on literal text in screens: JSX text and string literals in the attributes title,
-// placeholder, aria-label, alt and label, in apps/**/src and packages/{ui,blocks,runtime,builder}/src
-// (tests excluded). Built-in text comes from the catalog (ARCHITECTURE sections 2 and 14).
+// placeholder, aria-label, alt and label, in apps/**/src and
+// packages/{ui,blocks,runtime,builder,site}/src (tests excluded). Built-in text comes from the
+// catalog (ARCHITECTURE sections 2 and 14).
 // The same check scans the email templates under packages/server/src/emails/ for literal text and
 // compares the keys they use with locales/en.json (a missing key, or an unused one, fails).
 import { existsSync, readFileSync } from 'node:fs';
@@ -17,7 +18,8 @@ const inScope = (rel) =>
   /\.(tsx|jsx)$/.test(rel) &&
   !/(^|\/)(test|tests|__tests__|node_modules)\//.test(rel) &&
   !/\.(test|spec)\.[tj]sx?$/.test(rel) &&
-  (/^apps\/[^/]+\/src\//.test(rel) || /^packages\/(ui|blocks|runtime|builder)\/src\//.test(rel));
+  (/^apps\/[^/]+\/src\//.test(rel) ||
+    /^packages\/(ui|blocks|runtime|builder|site)\/src\//.test(rel));
 
 const isEmail = (rel) => /^packages\/server\/src\/emails\/[^/]+\.tsx$/.test(rel);
 

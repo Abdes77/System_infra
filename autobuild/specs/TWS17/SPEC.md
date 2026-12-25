@@ -17,14 +17,38 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
 ```ts
 export interface SiteOutcome {
   siteId: string; versionId: string; pageKey: string; sectionId: string;
+  via: 'form' | 'booking' | 'shop' | 'chat'; sourceId: string;   // the id of the entry, booking, order or chat
   kind: 'lead' | 'booking' | 'sale'; at: string; typeId: string | null; recordId: string;
   visitorId: string | null; amount: { minor: number; currency: string } | null;
   landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown';
 }   // typeId is null for a sale: recordId is then the id of the order (tenant.site_orders)
 export function recordSiteOutcome(tx: TenantWriteTx, o: SiteOutcome): Promise<{ id: string; repeated: boolean }>;
-// one row per (kind, recordId); event site.outcome.recorded { id }
-export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null;
+// one row per (via, sourceId), so a second form by the same lead is a second outcome with its own campaign and consent; event site.outcome.recorded { id }
+// The LEAD an outcome belongs to (lead_type_id, lead_record_id): for the kind lead it is the record itself, set at once; for a booking
+// or a sale the job of the entry sets it by changeSiteOutcome. Whenever it is set for the first time: event site.outcome.lead { id }.
+export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?: { typeId: string; recordId: string }; takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null; consent?: 'denied';
   customer?: { at: string; minor: number | null; currency: string | null } | null }): Promise<void>;  // event site.outcome.changed { id }
+```
+
+`packages/server/src/sites/visitor.ts` (TWS1; everyone is `null` until TWS3 sets a reader):
+
+```ts
+export interface SiteVisitor { id: string; marketing: boolean; landingUrl: string | null }
+export function visitorOf(request: Request, site: SiteRef): Promise<SiteVisitor | null>;
+export function setVisitorReader(read: typeof visitorOf): void;
+// Every change that WRITES a visitor's id, landing address or consent (an entry, an outcome, a chat) passes the three through this first, inside its own
+// transaction. It locks the visitor's row (for share) and gives back what still holds. No visitorId: as given (path and utm values only), never 'granted'.
+// A visitorId whose row is gone: { null, null, 'denied' }. A row without advertising: the visitorId, landing cut to path and utm values, 'denied'.
+export interface VisitorTrace { visitorId: string | null; landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown' }
+export function visitorNow(tx: TenantWriteTx, siteId: string, trace: VisitorTrace): Promise<VisitorTrace>;
+export function setVisitorNow(check: typeof visitorNow): void;          // TWS3; until then nobody has a visitorId; should one come all the same, the answer is 'denied'
+// A list: each track whose table keeps such a trace adds one line. Called in the change that takes consent back, after the visitor's row is locked for update.
+// all: everything was taken back; false: only advertising.
+export function onConsentBack(key: string, clear: (tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }) => Promise<void>): void;
+export function consentTakenBack(tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }): Promise<void>;   // runs the whole list; TWS3 calls it
+// Each line sets consent to 'denied' and cuts the landing address to path and utm values; with all it empties landing and visitorId.
+// recordSiteOutcome calls visitorNow itself. For tests (TWS1): fakeVisitors(), a stand-in of the visitor's row with lock, consent and withdrawal, so that
+// TWS8, TWS2, TWS10 and TWS17 can prove their consent cases before TWS3 is there.
 ```
 
 A part of a site (`@erp/site`, TWS7), one folder `packages/site/src/parts/<key>/` and one line in `parts/index.ts`:
@@ -43,7 +67,7 @@ export interface PartDef<C> {
 Data that is read at every showing comes from a loader (`packages/server/src/sites/loaders.ts`, TWS1):
 `registerSiteLoader(key: string, loader: { live: boolean; load(site: LiveSite, section: SiteSection, language: string): Promise<unknown> })`. A page with a `live` loader is not kept.
 
-A part works without script, passes axe, uses logical directions and the site's colour variables only. Every variant is added to
+A part works without script, passes axe, uses logical directions and the site's colour variables only, and writes **no `style` attribute**: `style-src 'self'` drops it silently, so a look goes into a class of `siteCss`. Every variant is added to
 the example sites, which KWS1 and KWS2 measure.
 
 ## Rules that hold for every step
@@ -56,6 +80,8 @@ the example sites, which KWS1 and KWS2 measure.
   `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
   must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
   app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
+- **What a stranger causes leaves only ids and codes in the audit row and in the event**: never an answer, a name, an e-mail address, a phone number, a landing or
+  referring address, a visitor's id or a token. Audit rows cannot be deleted (`docs/contracts/tenancy.md` 5.3) and are kept seven years, so what stands there cannot be erased.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -70,14 +96,14 @@ the example sites, which KWS1 and KWS2 measure.
 - **Q45.1702 Before it is opened** nothing is stored, nothing is asked of the app and the client is not loaded. Opening it is the visitor's request, so no consent question.
 - **Q45.1703 Joining.** Choosing a channel for a site adds the site's active addresses to its origins, and removes them when the address goes. Over 10 is refused with a sentence.
 - **Q45.1704 Headers.** The page with the part gets the app's API as the one more `connect-src`, from the fixed list of TWS1.
-- **Q45.1705 Outcome.** The app's API never sees the site's cookie. So when the panel has its session, the script sends the widget's token to `POST /_s/chat`; the server checks it (`verifyWidgetToken`, TINB2) and that its channel is this site's, and stores 4575 `tenant.site_chats`: widget session, site, version, page, section, visitor if any. A job looks at chats of the last 7 days
-  whose conversation has got a lead and calls `recordSiteOutcome` (`lead`) once.
+- **Q45.1705 Outcome.** The app's API never sees the site's cookie. So when the panel has its session, the script sends the widget's token to `POST /_s/chat`; the server checks it (`verifyWidgetToken`, TINB2) and that its channel is this site's, and stores 4575 `tenant.site_chats`: widget session, site, version, page, section, visitor, landing and consent if any, through `visitorNow`; `onConsentBack('chats', …)` clears them, a case in KWS28. A job looks at chats of the last 7 days
+  whose conversation has got a lead and calls `recordSiteOutcome` (`lead`, that record, `via` `chat`, the chat's id) once.
 
 ## KPIs of this track
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KWS28 before opening | pages with the part, not opened: 0 bytes stored in the browser, 0 requests to the app | `node tools/kpi/sites.mjs --only KWS28 --gate` |
+| KWS28 before opening | pages with the part, not opened: 0 bytes stored in the browser, 0 requests to the app; consent taken back between opening a chat and its lead: 0 outcomes `granted` | `node tools/kpi/sites.mjs --only KWS28 --gate` |
 | K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app
@@ -95,7 +121,7 @@ have it reviewed.
 
 ## Owns
 
-`packages/site/src/parts/chat/**`, `packages/server/src/sites/chat.ts`, `apps/site/server/routes/chat.ts`, `tools/kpi/sites/kws28.mjs`.
+`packages/site/src/parts/chat/**`, `packages/server/src/sites/chat.ts`, migrations 4575 to 4577, `apps/site/server/routes/chat.ts`, `tools/kpi/sites/kws28.mjs`.
 
 ## Out of scope
 

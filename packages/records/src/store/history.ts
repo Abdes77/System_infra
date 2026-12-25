@@ -83,6 +83,33 @@ export async function writeVersion(tx: TenantWriteTx, row: VersionRow): Promise<
   );
 }
 
+/** `writeVersion` for the rows of one write of several records, in one statement. */
+export async function writeVersions(tx: TenantWriteTx, rows: readonly VersionRow[]): Promise<void> {
+  const sent = rows.map((row) => ({
+    type_id: row.typeId,
+    record_id: row.recordId,
+    version: row.version,
+    action: row.action,
+    changes: row.changes,
+    base_version: row.baseVersion ?? null,
+    cause: row.cause ?? null,
+    actor_user_id: row.actorUserId ?? null,
+    actor_staff_id: row.actorStaffId ?? null,
+    command_id: row.commandId ?? null,
+  }));
+  await tx.query(
+    `insert into tenant.record_versions
+       (tenant_id, type_id, record_id, version, action, changes, base_version, cause,
+        actor_user_id, actor_staff_id, command_id)
+     select $1::uuid, e.type_id, e.record_id, e.version, e.action, e.changes, e.base_version,
+            e.cause, e.actor_user_id, e.actor_staff_id, e.command_id
+       from jsonb_to_recordset($2::jsonb) as e(type_id uuid, record_id uuid, version int,
+              action text, changes jsonb, base_version int, cause jsonb, actor_user_id uuid,
+              actor_staff_id uuid, command_id uuid)`,
+    [tx.tenantId, JSON.stringify(sent)],
+  );
+}
+
 /**
  * Inside a tenant transaction: the ids of `typeIds` under which somebody other than `userId` ever
  * wrote a record, deleted ones too (every write leaves its history row, records.md §6.13, and no
@@ -177,6 +204,41 @@ export async function commandIdOf(
     );
     return row?.command_id ?? null;
   });
+}
+
+/** A save looked for in the history: the command it came with, its record and who sent it. */
+export interface CommandWrite {
+  commandId: string;
+  typeId: string;
+  recordId: string;
+  userId: string;
+}
+
+/**
+ * The version each of `writes` gave its record, by command id: the first version of that record
+ * that carries the command id and has the user as its actor (docs/design/part-13.md 4.5). A write
+ * that was not made, or was made by someone else, is not in it. One statement, on the primary key of
+ * `tenant.record_versions`; no value of a record. Unlike the command log, the history is not swept.
+ */
+export async function versionOfCommand(
+  tx: SqlRunner & { readonly tenantId: string },
+  writes: readonly CommandWrite[],
+): Promise<Map<string, number>> {
+  const asked = writes.filter((w) =>
+    [w.commandId, w.typeId, w.recordId, w.userId].every((id) => UUID.test(id)),
+  );
+  if (asked.length === 0) return new Map();
+  const rows = await tx.query<{ command_id: string; version: number }>(
+    `select v.command_id::text as command_id, min(v.version) as version
+       from jsonb_to_recordset($2::jsonb)
+              as w("commandId" uuid, "typeId" uuid, "recordId" uuid, "userId" uuid)
+       join tenant.record_versions v
+         on v.tenant_id = $1::uuid and v.type_id = w."typeId" and v.record_id = w."recordId"
+        and v.command_id = w."commandId" and v.actor_user_id = w."userId"
+      group by v.command_id`,
+    [tx.tenantId, JSON.stringify(asked)],
+  );
+  return new Map(rows.map((r) => [r.command_id, Number(r.version)]));
 }
 
 /**

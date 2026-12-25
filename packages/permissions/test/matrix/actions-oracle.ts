@@ -2,7 +2,8 @@
 // `../contract/matrix.test.ts`) and the reference model that says what each of them must give.
 // Each reader (the four single roles of the frozen matrix, two that read through a link and one
 // that reads nothing) gets each form of the `export` rule: none, refused, for every record, on a
-// condition narrower or wider than what it reads, through a link; and a second key, `approve`.
+// condition narrower or wider than what it reads, through a link; and further keys: `approve`, `post`
+// and `pay`.
 // Each frozen role with a rule also stands beside each other frozen role without one.
 //
 // The model is independent of the code it judges: it reads the `RoleDef`s itself, evaluates the
@@ -118,8 +119,11 @@ const isOne = (field: string, ...values: string[]): Json => ({
 });
 const OWN: Json = { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } };
 
-/** The two keys looked at: `export`, which follows `read` when absent, and one that does not. */
-export const KEYS = ['export', 'approve'] as const;
+/**
+ * The keys looked at: `export`, which follows `read` when absent, and those that do not: `approve`,
+ * and `post` and `pay` of the invoice roles (T15IS14).
+ */
+export const KEYS = ['export', 'approve', 'post', 'pay'] as const;
 export type ActionKey = (typeof KEYS)[number];
 
 /** The forms of `TypeRule.actions`. */
@@ -145,6 +149,8 @@ function shapesOf({ contact }: ActionTypes): Record<string, TypeRule['actions'] 
       approve: { allow: true, via },
       export: on(OWN),
     },
+    // As an invoice has them: two keys of their own, neither of which gives the other.
+    'post every record, pay own records': { post: ALLOW, pay: on(OWN) },
   };
 }
 

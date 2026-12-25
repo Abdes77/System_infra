@@ -37,6 +37,8 @@ const ROW_LIMITS = {
   rememberIdleSeconds: 7 * DAY,
   absoluteSeconds: 48 * HOUR,
 };
+/** Company sign-on is required of nobody (docs/design/part-12.md 2.20). */
+const NO_SSO_REQUIRED = { ssoRequired: false, breakGlassUserId: null, ssoDomains: [] };
 
 describe('effectivePolicy: legacy tenant (neither key)', () => {
   it.each([
@@ -52,6 +54,7 @@ describe('effectivePolicy: legacy tenant (neither key)', () => {
           idleSeconds: 30 * DAY,
           rememberIdleSeconds: null,
           absoluteSeconds: 90 * DAY,
+          ...NO_SSO_REQUIRED,
         });
       }
       expect(effectivePolicy(null, ['core', 'builder'], deployed)).toEqual(LEGACY_POLICY);
@@ -119,6 +122,7 @@ describe('effectivePolicy: signin.policy with a row', () => {
       methods: ['email-code', 'password', 'passkey'],
       secondFactor: 'required',
       ...ROW_LIMITS,
+      ...NO_SSO_REQUIRED,
     });
   });
 
@@ -398,6 +402,7 @@ describe('policyOf', () => {
       methods: ['email-code'],
       secondFactor: 'optional',
       ...ROW_LIMITS,
+      ...NO_SSO_REQUIRED,
     });
     expect(r.version).toBe(1);
   });
@@ -418,7 +423,12 @@ describe('policyOf', () => {
       );
     });
     const r = await policyOf(tenant.tenantId, NOTHING_BUILT, env);
-    expect(r.policy).toEqual({ methods: ['email-code'], secondFactor: 'optional', ...ROW_LIMITS });
+    expect(r.policy).toEqual({
+      methods: ['email-code'],
+      secondFactor: 'optional',
+      ...ROW_LIMITS,
+      ...NO_SSO_REQUIRED,
+    });
     expect(r.version).toBe(1);
   });
 
@@ -445,7 +455,12 @@ describe('policyOf', () => {
     const withRow = await createTestTenant();
     await insertRow(withRow);
     expect(await policyOf(withRow.tenantId, both, unset)).toEqual({
-      policy: { methods: ['email-code'], secondFactor: 'optional', ...ROW_LIMITS },
+      policy: {
+        methods: ['email-code'],
+        secondFactor: 'optional',
+        ...ROW_LIMITS,
+        ...NO_SSO_REQUIRED,
+      },
       version: 1,
     });
   });

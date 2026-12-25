@@ -43,7 +43,8 @@ export const VISUAL_FEATURE = 'editor.visual';
 
 export function PageEditor() {
   const { t, i18n } = useTranslation('builder');
-  const { store, registry, features, pageId, setPageId } = useBuilder();
+  const { store, registry, features, pageId, setPageId, newBlockType, setNewBlockType } =
+    useBuilder();
   const limits = limitsOf(store.state);
   const page = store.pages.find((p) => p.id === pageId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -271,6 +272,8 @@ export function PageEditor() {
                 <h3 className="m-0 text-base font-medium">{t('pages.blocks')}</h3>
                 <AddBlock
                   defs={defs}
+                  type={newBlockType}
+                  onType={setNewBlockType}
                   target={{
                     id: target.id,
                     name: target.id === root.id ? t('pages.root') : nameOf(target),

@@ -91,8 +91,8 @@ describe('binomialTail', () => {
     expect(smallest).toBeLessThan(Math.log2(1e-295));
   });
 
-  it('agrees with the sum by ratios for any small number of tries', () => {
-    fc.assert(
+  it('agrees with the sum by ratios for any small number of tries', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 300 }),
         fc.integer({ min: 1, max: 999 }),

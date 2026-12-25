@@ -1,0 +1,129 @@
+// The Zod forms of part 15's invoicing types (docs/design/part-15.md 4.6): the figures of an
+// invoice, the settings of a legal entity and the inputs of `invoicing.settings.*`. The bounds here
+// only keep an input small: they lie above the limits of the rules (3 accounts, 1,000 characters of
+// footer, check digits, pages of the published configuration), so what a person can get wrong is
+// refused by the server with its path and code (`packages/server/src/invoicing/settings.ts`).
+import { z } from 'zod';
+
+/** An id as sent. Its form is the server's check: a malformed one is `NOT_FOUND`. */
+const idSchema = z.string().max(100);
+
+export const invoicingCalculateInputSchema = z.strictObject({ id: idSchema });
+
+/** What an invoice amounts to; amounts are minor units of `currency`, rates are per cent. */
+export const invoicingCalculationSchema = z.object({
+  currency: z.string(),
+  /** The day whose rates apply, `YYYY-MM-DD`. */
+  taxPoint: z.string(),
+  /** In the order of the document. A line with an `issue` has no figures. */
+  lines: z.array(
+    z.object({
+      id: z.string(),
+      net: z.number().int().nullable(),
+      category: z.string().nullable(),
+      rate: z.string().nullable(),
+      /** The code the rules decided, which may differ from the one chosen on the line. */
+      taxCode: z.string().nullable(),
+      /** Why; null on a posted document and on a credit note. */
+      reason: z.string().nullable(),
+      issue: z.string().optional(),
+    }),
+  ),
+  /** One row per tax category and rate. */
+  breakdown: z.array(
+    z.object({
+      category: z.string(),
+      rate: z.string(),
+      /** Null when lines of several codes share the row. */
+      taxCode: z.string().nullable(),
+      taxable: z.number().int(),
+      tax: z.number().int(),
+      exemptionCode: z.string().nullable(),
+      /** In one language, as the document prints it. */
+      exemptionText: z.string().nullable(),
+    }),
+  ),
+  /** Null, like the others, while an issue stands against the figures. */
+  netTotal: z.number().int().nullable(),
+  taxTotal: z.number().int().nullable(),
+  total: z.number().int().nullable(),
+  /** What a posting would refuse; the path of a line is `lines.<id>`. */
+  issues: z.array(z.object({ path: z.string(), code: z.string() })),
+});
+
+/** The most languages a footer has; the server's rules leave their number open. */
+export const INVOICING_FOOTER_LANGUAGES_MAX = 50;
+
+export const invoicingAccountKindSchema = z.enum(['iban', 'bankgiro', 'plusgiro']);
+
+/** The settings of an entity; `version` 0 and `updatedAt` null until the first save. */
+export const invoicingSettingsSchema = z.object({
+  legalEntityId: z.string(),
+  paymentTermsDays: z.number().int(),
+  accounts: z.array(
+    z.object({
+      kind: invoicingAccountKindSchema,
+      /** Without spaces and hyphens. */
+      account: z.string(),
+      bic: z.string().optional(),
+    }),
+  ),
+  ocr: z.boolean(),
+  /** `scheme:id`, or empty. */
+  peppolId: z.string(),
+  /** Null for the built-in page; an id that is no longer published is answered as stored. */
+  printPageId: z.string().nullable(),
+  emailPageId: z.string().nullable(),
+  /** Language to text. */
+  footer: z.record(z.string(), z.string()),
+  version: z.number().int(),
+  updatedAt: z.string().nullable(),
+});
+
+export const invoicingSettingsGetInputSchema = z.strictObject({ legalEntityId: idSchema });
+
+/** Only the members sent are written. */
+export const invoicingSettingsPatchSchema = z.strictObject({
+  paymentTermsDays: z.number().optional(),
+  accounts: z
+    .array(
+      z.strictObject({
+        kind: invoicingAccountKindSchema,
+        account: z.string().max(100),
+        bic: z.string().max(100).optional(),
+      }),
+    )
+    .max(20)
+    .optional(),
+  ocr: z.boolean().optional(),
+  peppolId: z.string().max(200).optional(),
+  printPageId: idSchema.nullable().optional(),
+  emailPageId: idSchema.nullable().optional(),
+  footer: z
+    .record(z.string().max(35), z.string().max(4000))
+    .refine((map) => Object.keys(map).length <= INVOICING_FOOTER_LANGUAGES_MAX)
+    .optional(),
+});
+
+/** `expectedVersion` is the version read; it may be left out only until the first save. */
+export const invoicingSettingsSetInputSchema = z.strictObject({
+  legalEntityId: idSchema,
+  expectedVersion: z.number().int().min(0).optional(),
+  patch: invoicingSettingsPatchSchema,
+});
+
+/**
+ * `exchangeRate`: units of the company's currency for one of the invoice's, as decimal text.
+ * `expectedTotal`: the total the person was shown, in minor units. A screen always sends it.
+ */
+export const invoicingPostInputSchema = z.strictObject({
+  id: idSchema,
+  expectedVersion: z.number().int(),
+  commandId: z.string().uuid(),
+  exchangeRate: z.string().max(30).optional(),
+  expectedTotal: z.strictObject({ amount: z.number(), currency: z.string().max(10) }).optional(),
+});
+
+export type InvoicingCalculationJson = z.infer<typeof invoicingCalculationSchema>;
+export type InvoicingSettingsJson = z.infer<typeof invoicingSettingsSchema>;
+export type InvoicingSettingsPatchInput = z.infer<typeof invoicingSettingsPatchSchema>;

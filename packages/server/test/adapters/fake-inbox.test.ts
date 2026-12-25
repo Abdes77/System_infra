@@ -53,6 +53,29 @@ describe('readFakeInbox', () => {
   });
 });
 
+describe('readFakeInbox, again', () => {
+  it("opens another address's message once, and finds what each address got since", async () => {
+    delete process.env.RESEND_API_KEY;
+    const dir = await mkdtemp(join(tmpdir(), 'inbox-again-'));
+    process.env.FAKE_INBOX_DIR = dir;
+    const send = (to: string, subject: string) =>
+      sendEmail({ to, subject, html: '', text: '', platform: true });
+    const subjects = async (to: string) => (await readFakeInbox(to)).map((m) => m.subject);
+    await send('Mine@example.test', 'First');
+    const theirs = { to: 'theirs@example.test', subject: 'Theirs', html: '', text: '' };
+    const file = join(dir, `${Date.now()}-theirs.json`);
+    await writeFile(file, JSON.stringify({ ...theirs, sentAt: new Date().toISOString() }), 'utf8');
+    expect(await subjects('mine@example.test')).toEqual(['First']);
+    expect(await subjects('theirs@example.test')).toEqual(['Theirs']);
+
+    // Now a reader that opened it would fail.
+    await writeFile(file, '{', 'utf8');
+    await send('mine@example.test', 'Second');
+    expect(await subjects('MINE@example.test')).toEqual(['First', 'Second']);
+    await expect(readFakeInbox('theirs@example.test')).rejects.toThrow(SyntaxError);
+  });
+});
+
 describe('readFakeInboxSince', () => {
   it('opens only the messages written since the time given, and those that do not say when', async () => {
     delete process.env.RESEND_API_KEY;
