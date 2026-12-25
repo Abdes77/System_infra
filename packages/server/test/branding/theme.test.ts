@@ -303,7 +303,7 @@ describe('builder.draftApply and the feature builder.theme', () => {
     const res = await apply(ops);
     expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
     expect(res.data, label).toMatchObject({
-      data: { issues: [{ path: `ops.${index}`, code: 'feature_off' }] },
+      data: { issues: [{ path: `ops.${index}`, code: 'feature_off', message: 'builder.theme' }] },
     });
     const after = await g.draft();
     expect(after.rev, `${label}: nothing applied`).toBe(res.before.rev);
