@@ -22,35 +22,40 @@ copied and no dependency added.
 | TIMPVGS08 | The source `google_contacts` | done | one run, red in one test outside the track |
 | TIMPVGS08a | The cleaning when its mark is cut (added) | done | not run |
 | TIMPVGS09 | Harden both sources | done | exit 0, 3691 s (89,622 passed, 0 failed); holds the tests of S05a to S08a |
-| TIMPVGS10a | One search for all secrets (added) | done | not run |
-| TIMPVGS10b | What a wrong looking sheet does is said; texts from the catalog (added) | done | not run |
-| TIMPVGS10c | A cleaning keeps its placeholder (added) | done | not run |
-| TIMPVGS10 | Acceptance, live test file, readings | <<S10 RESULT>> | <<S10 RESULT>> |
+| TIMPVGS10a | One search for all secrets (added) | done | not run, covered by S10 |
+| TIMPVGS10b | What a wrong looking sheet does is said; texts from the catalog (added) | done | not run, covered by S10 |
+| TIMPVGS10c | A cleaning keeps its placeholder (added) | done | not run, covered by S10 |
+| TIMPVGS10 | Acceptance, live test file, readings | done, at the second run | exit 0, 3269 s (111,300 passed, 65 skipped, 0 failed) |
 | TIMPVGS11 | Documents | this section | not run, documents only |
 
 No step was replaced; S05a, S08a and S10a to S10c were added after readings by a stronger model.
 
+TIMPVGS10 ran twice. Its first full run (24 December 2026, 4234 s) was red in three timing tests outside the track
+(`inbox/ai/kpi.test.ts`, `isolation/reports.test.ts`, `intake/decide/speed.test.ts`). The second, after TIMPVGS10a to
+10c and with `main` fccd63fb6 merged, is green. One green run does not show that those three will stay green.
+
 | Command | Result |
 | --- | --- |
-| `pnpm verify` | <<S10 RESULT>> |
-| `pnpm test packages/server/test/intake/sources` (KIMP20 to KIMP22) | <<S10 RESULT>> |
-| `pnpm kpi:k6 --gate` | <<S10 RESULT>> |
+| `pnpm verify` (TIMPVGS10) | exit 0 in 3269 s: 2,529 test files (2,494 passed, 35 skipped, 0 failed), 111,365 tests (111,300 passed, 65 skipped, 0 failed) |
+| `pnpm test packages/server/test/intake/sources` (KIMP20 to KIMP22) | exit 0: 20 files, 1,447 tests |
+| `pnpm kpi:k6 --gate` | exit 0: navigation p95 69.5 ms, shell 320.88 kB gzip |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0, all three pass |
 | `pnpm test:live intake-google` | exit 0, both parts skipped: no token |
 | `node tools/verify.mjs --only check` | exit 0 (TIMPVGS11) |
 
 | Measure | Target | Reading | Verdict |
 | --- | --- | --- | --- |
-| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | <<S10 RESULT>> | <<S10 RESULT>> |
-| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | <<S10 RESULT>> | <<S10 RESULT>> |
-| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | <<S10 RESULT>> | <<S10 RESULT>> |
-| K6 bundle | not worse than at the start | <<S10 RESULT>> | <<S10 RESULT>> |
-| K1: tenant isolation | 0 leaks | <<S10 RESULT>> | <<S10 RESULT>> |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: Sheets 3,321 rows, Contacts 1,625 rows; 0 missing, 0 repeated; 12 and 10 pages, each stopped after | target met, made-up vendor only |
+| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (821 requests for Sheets, 382 for Contacts) | target met, made-up vendor only |
+| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 found, 2 planted for each source | target met, made-up vendor only |
+| K6 bundle | not worse than at the start | p95 69.5 ms, shell 320.88 kB; no reading from the start of the track was taken | limits (150 ms, 350 kB) met; "not worse" not measured |
+| K1: tenant isolation | 0 leaks | <<K1 RESULT>> | <<K1 RESULT>> |
 
 Not verified:
 
 - **No app is registered and Google was never called.** The connectors, the sources and the live test file are built from
-  the types of two npm packages, the vendor notes and memory. The live test skips without its variables; its body ran
-  once against the made-up vendor only.
+  the types of two npm packages, the vendor notes and memory. The live test skips without its variables (both parts); its
+  body was tried once against the made-up vendors through a temporary file, with the real gate replaced.
 - The open facts are the list "Not confirmed" of `autobuild/reports/TIMPVGS01.md`, among them: whether `check_access` of
   Sheets gets a 404, what an answer leaves out, the signs and lengths of the tokens, the status of an expired sync token,
   the id of a deleted person, the limits and how a refusal for overuse looks. With them: whether a stretch of 64,000 blank
@@ -73,7 +78,8 @@ Open:
   - N4: two page tokens of Google Contacts that take turns are followed until `too_many_rows`, about 250,000 calls and
     two days. TIMPVW has to bound the calls or the time of a read.
   - N5: see TIMPVG-F6.
-  - N6 (tests that did not see a secret left uncleaned): closed by the tests of TIMPVGS10c.
+  - N6 (tests that did not see a secret left uncleaned): closed by TIMPVGS10a, with the test of a secret in an answer
+    header; TIMPVGS10c added the tests of the other holes.
   - N7: not cleaned, by design: a secret of digits only that comes back as a JSON number, and a secret split over two
     texts.
   - N8: money is decimal text beside a currency column; a date with time in an unknown zone has no `Z`. Both are for the
