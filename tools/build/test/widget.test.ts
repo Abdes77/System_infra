@@ -614,6 +614,14 @@ describe('the chat’s script of pnpm build:widget', () => {
     expect(chat.code).toContain('\\u2026');
   });
 
+  it('chat-safe-minifier: no option that trades what the sources say for bytes', () => {
+    const source = readFileSync(new URL('../widget.mjs', import.meta.url), 'utf8');
+    const given = /await minify\(code, (\{[\s\S]*?\n {2}\})\);/.exec(source)?.[1] ?? '';
+    expect(given).toContain('compress: {');
+    // `unsafe` and its kin, and those that take a page's getters, functions or calls for harmless.
+    expect(given).not.toMatch(/\b(unsafe\w*|pure_\w+|drop_\w+|props)\b/);
+  });
+
   it('chat-no-credentials: every call says credentials: omit', () => {
     // The client's transport and its upload, the only two places that call.
     expect(chat.code.match(/credentials:/g)).toHaveLength(2);

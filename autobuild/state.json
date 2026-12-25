@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:47:07Z",
   "runner": "01Mqro96RYMy5BxbNMWA2ouj",
   "lean": false,
-  "current": {
-    "id": "TUI18S18A",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e02d823f0c0abdf68af704577d4f47c072429920",
-    "issued": false,
-    "issued_at": "2026-12-25T05:24:12Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI18S01": {
       "status": "done",
@@ -199,8 +190,12 @@
       "review": "applied"
     },
     "TUI18S18A": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T06:50:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -233,5 +228,6 @@
     "TUI18S25"
   ],
   "watchdog": "trig_01FeMPbbYJnvxAbN4YsPQzWF",
-  "runner_started_at": "2026-12-23T21:47:10Z"
+  "runner_started_at": "2026-12-23T21:47:10Z",
+  "reason": "one open point of S18A's review into S23"
 }

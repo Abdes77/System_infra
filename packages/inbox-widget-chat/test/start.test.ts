@@ -563,6 +563,45 @@ describe('the built script with a server', () => {
     expect(page.errors).toEqual([]);
   }, 20_000);
 
+  it('a page whose Object.prototype answers for every short name changes nothing', async () => {
+    const server = createFakeWidgetServer();
+    const site = siteOf(server);
+    await page.close();
+    page = await site.open();
+    // What the build may call a member of the chat's own objects: one that is absent would be read
+    // here, and setting it would throw.
+    page.run(`for (const name of 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$')
+      Object.defineProperty(Object.prototype, name, { get: () => 'page' });`);
+    expect(page.run('({}).a')).toBe('page');
+    await page.load({ 'data-key': server.key });
+    press('.bubble');
+    type('#name', 'Nia Example');
+    press('.form .main');
+    await vi.waitFor(() => expect(text('.greeting')).toBe('greeting'));
+    say('Hello');
+    await vi.waitFor(() => expect(server.messages()).toHaveLength(1));
+    const [first] = server.messages();
+    await server.store(first?.id ?? '');
+    await server.reply(first?.id ?? '', 'Good morning', 'member', 'sent');
+    ask();
+    await vi.waitFor(() => expect(rows()).toEqual(['|Hello|', '|Good morning|']));
+    server.answerWith(503);
+    say('Lost');
+    await vi.waitFor(() => expect(rows()[2]).toBe(`|Lost|${texts.failed}`));
+    server.answerWith(null);
+    pressNamed(texts.again, '.message');
+    await vi.waitFor(() => expect(rows()[2]).toBe('|Lost|'));
+    const input = page.chat().querySelector('input[type="file"]') as unknown as EventTarget;
+    const file = new page.window.File(['a note\n'], 'note.txt', { type: 'text/plain' });
+    Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+    input.dispatchEvent(new page.window.Event('change') as unknown as Event);
+    say('see this');
+    await vi.waitFor(() => expect(rows()[3]).toBe('note.txt|see this|'));
+    expect(server.uploads()).toMatchObject([{ name: 'note.txt', state: 'sent', stored: true }]);
+    expect(page.warnings).toEqual([]);
+    expect(page.errors).toEqual([]);
+  });
+
   it('from the form to an answered message, and a new session is never one without a name', async () => {
     const server = createFakeWidgetServer();
     const key = server.key;

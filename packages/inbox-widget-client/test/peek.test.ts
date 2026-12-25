@@ -1,7 +1,7 @@
 // @vitest-environment node
 // `hasStoredSession` and `peek`: a look at a stored conversation that never makes a session, and
 // the cursor beside the token that says what this visitor was shown.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createWorld,
   HOUR,
@@ -105,6 +105,22 @@ describe('peek: the calls it makes', () => {
     expect(kinds(p)).toEqual(['list']);
     await p.client.peek();
     expect(kinds(p)).toEqual(['list', 'list']);
+  });
+
+  it('a built-in the page has broken: nothing is known, no error, and the next look asks', async () => {
+    const w = createWorld();
+    const { storage } = await visited(w);
+    const p = w.page({ storage });
+    vi.stubGlobal('URLSearchParams', () => {
+      throw new Error('not here');
+    });
+    try {
+      expect(await p.client.peek()).toEqual(NOTHING);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(p.calls).toEqual([]);
+    expect(await p.client.peek()).toEqual(READ);
   });
 
   it('during a conversation none: it answers from memory', async () => {
