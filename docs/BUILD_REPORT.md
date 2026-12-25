@@ -84,6 +84,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06") |
 | kpi:k1 | `pnpm kpi:k1` | pass | 257.4 | K1: 0 leaks of 3384 cases; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b); the older rows of this id below stay |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | fail | 570 | main's own record of 23 December 2026 in `docs/acceptance/suites.json`, not run by track TS6C (finding TS6C-14-1); the older row of this id below stays |
 | signin:takeover | `pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts` | pass | 17.6 | account takeover and passkeys; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
@@ -112,7 +113,6 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | check:selftest | `pnpm check:selftest` | pass | 7 | every check goes red on a planted fault |
 | rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
-| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06") |
 | kpi:k1 | `pnpm kpi:k1` | pass | 191.2 | the reading of `docs/acceptance/suites.json` of 2026-12-23T23:22:43Z. The reading before it, of 2026-12-23T12:41:19Z at the closing of TKNW2, was ended by the runner's 240 s limit without a result; run directly afterwards it passed, 0 leaks of 2,548 cases (TKNW2-09-5) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |

@@ -94,6 +94,13 @@ function issuesOf(data: unknown): { path: string; code: string }[] | undefined {
 export const isInvalidCursor = (error: unknown): boolean =>
   toDataError(error).issues?.some((issue) => issue.code === 'invalid_cursor') ?? false;
 
+/**
+ * True when the outside system behind a data source gave no rows (`dataSources.rows`): the server
+ * judged before it asked there that the user may have them, so it says nothing of those read before.
+ */
+export const isOutsideFailure = (error: unknown): boolean =>
+  toDataError(error).issues?.every((issue) => issue.path === 'dataSource') ?? false;
+
 const NO_ANSWER_NAMES = new Set(['AbortError', 'TimeoutError', 'NetworkError']);
 
 /**

@@ -17,7 +17,7 @@ import {
 } from '@tanstack/react-query';
 import type { Connection } from '../offline/connection.ts';
 import type { OfflineRuntime } from '../offline-app/runtime.ts';
-import { errorCodeOf, isInvalidCursor } from './errors.ts';
+import { errorCodeOf, isInvalidCursor, isOutsideFailure } from './errors.ts';
 import { IMPORT_JOBS_KEY, ME_KEY, sameSubject, typeKey } from './keys.ts';
 
 /** Refresh period of visible data and of `me.get`. */
@@ -284,7 +284,7 @@ const REFUSALS = new Set([
 ]);
 /** True when `error` says that the user may not have what was asked. */
 const refuses = (error: unknown): boolean =>
-  REFUSALS.has(errorCodeOf(error) ?? '') && !isInvalidCursor(error);
+  REFUSALS.has(errorCodeOf(error) ?? '') && !isInvalidCursor(error) && !isOutsideFailure(error);
 
 /** The query of `key` in `client`'s cache. */
 export const queryOf = (client: QueryClient, key: QueryKey): Query | undefined =>

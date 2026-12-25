@@ -1112,7 +1112,8 @@ describe('the next user of the same page', () => {
     const lists = fake.list.mock.calls.length;
     await act(async () => {
       answer.resolve({ dryRun: false, rows: 1, created: 1, updated: 0, failed: 0, errors: [] });
-      await ended;
+      // The answer is the first user's: it is not handed to the page of the second.
+      await expect(ended).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
     });
     await tick(1);
     expect(count()).toBe(0);

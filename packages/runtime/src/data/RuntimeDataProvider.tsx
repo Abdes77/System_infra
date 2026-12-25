@@ -83,7 +83,6 @@ import {
   gateFeedPolling,
   isWithheld,
   leaveTo,
-  markFresh,
   namesForgotten,
   nextPage,
   type OwnCache,

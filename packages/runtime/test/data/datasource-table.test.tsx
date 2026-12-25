@@ -126,4 +126,27 @@ describe('datasource.table through the runtime', () => {
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.querySelector('td')?.textContent).toBe('Antwerp');
   });
+
+  it.each([
+    ['NOT_FOUND', undefined],
+    ['FORBIDDEN', undefined],
+    ['VALIDATION', [{ path: 'params.about', code: 'param_missing' }]],
+    [
+      'VALIDATION',
+      [
+        { path: 'dataSource', code: 'timeout' },
+        { path: 'params.about', code: 'invalid_param' },
+      ],
+    ],
+  ])(
+    'keeps no row of before when the server refuses the read itself: %s %j',
+    async (code, issues) => {
+      const { host, rows } = await open({ value: 'x' });
+      expect(host.querySelector('td')).not.toBeNull();
+      rows.mockRejectedValueOnce(new FakeApiError(code, issues ? { issues } : undefined));
+      await click(button('Refresh'));
+      expect(rows).toHaveBeenCalledTimes(2);
+      expect(host.querySelector('td')).toBeNull();
+    },
+  );
 });
