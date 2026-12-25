@@ -44,12 +44,14 @@ export async function removeAll(removals: readonly (() => Promise<unknown>)[]): 
   if (failed.length > 0) throw new AggregateError(failed, `not everything was removed: ${failed}`);
 }
 
-/** Removes the channels with one of these names. */
+/** Removes the channels with one of these names; one that is still listed is an error. */
 export async function removeChannels(ask: Ask, names: readonly string[]): Promise<void> {
   const { items } = await ask('inbox.channels.list');
   for (const { id, name, version } of items as { id: string; name: string; version: number }[]) {
     if (names.includes(name)) await ask('inbox.channels.remove', { id, expectedVersion: version });
   }
+  const left = (await ask('inbox.channels.list')).items as { name: string }[];
+  expect(left.filter(({ name }) => names.includes(name))).toEqual([]);
 }
 
 /** Archives the facts with one of these titles: the API removes none. No list and no search has them. */
@@ -59,6 +61,8 @@ export async function archiveFacts(ask: Ask, titles: readonly string[]): Promise
     if (!titles.includes(title)) continue;
     await ask('knowledge.items.archive', { id, expectedVersion: version, archived: true });
   }
+  const left = (await ask('knowledge.items.list')).items as { title: string }[];
+  expect(left.filter(({ title }) => titles.includes(title))).toEqual([]);
 }
 
 /**
@@ -127,5 +131,8 @@ export async function removeCustomers(ask: Ask, texts: readonly string[]): Promi
       await remove('lead', await ask('records.get', { typeId: type('lead').id, id: lead }));
     }).toPass({ timeout: 10_000 });
     expect(await rows('inbox_message', 'conversation', 'eq', id)).toEqual([]);
+    expect(await rows('inbox_conversation', 'lead', 'eq', lead)).toEqual([]);
+    const leads = (await ask('inbox.leads.list')).items as { row: Row }[];
+    expect(leads.filter(({ row }) => row.id === lead)).toEqual([]);
   }
 }

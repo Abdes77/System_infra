@@ -19,7 +19,7 @@ import { ACME, expect, test } from './inbox-session';
 
 const SITE = 'https://www.shop.example';
 
-type Channel = { name: string; externalId: string };
+type Channel = { name: string; externalId: string; settings: Record<string, unknown> };
 
 // `Writing …` comes after the seed's test channel in the list: `customerWrites` takes the first.
 const [line, chat] = [unique('Writing test'), unique('Website chat')];
@@ -42,6 +42,7 @@ test.afterEach(async ({ adminState }) => {
       if (!before) return;
       const { version } = await as('inbox.ai.settings.get');
       await as('inbox.ai.settings.set', { expectedVersion: version, settings: before });
+      expect((await as('inbox.ai.settings.get')).settings).toEqual(before);
     },
   ]);
 });
@@ -110,6 +111,8 @@ test('an administrator sets up the channels, the AI and the knowledge', async ({
   const { origin } = await as('inbox.settings.get');
   const color = await made.getByLabel('Colour').inputValue();
   expect(stored.externalId).toMatch(/^wpk_\w{24}$/);
+  // Only this site may have the chat, by its address without the path.
+  expect(stored.settings).toEqual({ allowedOrigins: [SITE] });
   await expect(snippet).toHaveText(
     snippetOf({ origin, key: stored.externalId, title: 'Ask & "win"', color }),
   );

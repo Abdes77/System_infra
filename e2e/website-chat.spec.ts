@@ -149,6 +149,8 @@ async function arrived(name: string, text: string): Promise<string> {
 }
 
 test('a visitor on another site writes, and the answer of the team appears', async ({ page }) => {
+  // As in the other two files: the waits for the worker (`WORKER_MS`) are longer than 30 s.
+  test.setTimeout(120_000);
   const [name, question, answer] = [unique('Visitor'), unique('Are you open?'), unique('Yes.')];
   noteWritten(page);
   const { refusals } = await openSite(page, SITE);
@@ -226,6 +228,8 @@ async function expectInside(page: Page): Promise<void> {
 }
 
 test('a visitor sends a file with a very long name', async ({ page }) => {
+  // As in the other two files: the waits for the worker (`WORKER_MS`) are longer than 30 s.
+  test.setTimeout(120_000);
   const [name, text] = [unique('Visitor'), unique('Here is the plan.')];
   const file = `${unique('Plan').padEnd(246, 'w')}.txt`;
   const content = Buffer.from(`${text}\n`);
