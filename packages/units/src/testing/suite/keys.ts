@@ -177,28 +177,34 @@ export function keys<H extends UnitsHandles>(add: Add<H>): void {
     same((await t.sold(u)).length, 0, 'the sales that stand');
   });
 
-  add('money', '10.2 the same command: bringInUnits', async (t) => {
-    const input = {
-      commandId: t.newId(),
-      units: [1, 2].map((row) => ({
-        row,
-        profile: { classKey: t.classes.plain },
-        identifiers: [],
-        branchId: t.branches[0],
-        legalEntityId: t.legalEntities[0],
-        holder: 'own' as const,
-        state: 'received' as const,
-        acquiredOn: t.day(-30),
-        receivedOn: t.day(-28),
-        purchaseCost: t.money(700),
-      })),
-    };
-    const first = await t.api.bringInUnits(t.all, input);
-    const u = at(first, 0).unitId ?? '';
-    holds(u !== '' && at(first, 1).unitId !== undefined, 'both rows have a unit');
-    same(await t.quiet(u, () => t.api.bringInUnits(t.all, input)), first, 'the second answer');
-    same((await t.events('unit.received')).length, 2, 'the number of events');
-  });
+  // TIP2 brings units in without their purchase cost, which comes with TIP3.
+  for (const [needs, name] of [
+    ['unit', '10.2 the same command: bringInUnits'],
+    ['money', '10.2 the same command: bringInUnits, with a purchase cost'],
+  ] as const) {
+    add(needs, name, async (t) => {
+      const input = {
+        commandId: t.newId(),
+        units: [1, 2].map((row) => ({
+          row,
+          profile: { classKey: t.classes.plain },
+          identifiers: [],
+          branchId: t.branches[0],
+          legalEntityId: t.legalEntities[0],
+          holder: 'own' as const,
+          state: 'received' as const,
+          acquiredOn: t.day(-30),
+          receivedOn: t.day(-28),
+          ...(t.withMoney && { purchaseCost: t.money(700) }),
+        })),
+      };
+      const first = await t.api.bringInUnits(t.all, input);
+      const u = at(first, 0).unitId ?? '';
+      holds(u !== '' && at(first, 1).unitId !== undefined, 'both rows have a unit');
+      same(await t.quiet(u, () => t.api.bringInUnits(t.all, input)), first, 'the second answer');
+      same((await t.events('unit.received')).length, 2, 'the number of events');
+    });
+  }
 
   add('unit', '10.2 at most 200 ids: unitHoldings, unitHolders', async (t) => {
     const u = t.newId();
@@ -211,7 +217,7 @@ export function keys<H extends UnitsHandles>(add: Add<H>): void {
     await t.refused('too_many', u, () => t.api.unitHolders(t.all, tooMany, t.noon(-1)));
   });
 
-  add('money', 'D26 at most 200 units: bringInUnits', async (t) => {
+  add('unit', 'D26 at most 200 units: bringInUnits', async (t) => {
     const units = Array.from({ length: 201 }, (_, row) => ({
       row,
       profile: { classKey: t.classes.plain },

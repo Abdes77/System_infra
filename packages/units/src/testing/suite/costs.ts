@@ -55,6 +55,14 @@ export function costs<H extends UnitsHandles>(add: Add<H>): void {
     same((await t.fields(u)).cost_total, t.money(50), 'cost_total is that of the present one');
   });
 
+  add('money', 'TIP9 the day decides: a day two holdings share is the later one’s', async (t) => {
+    const u = t.newId();
+    const first = await t.take(u);
+    const next = await t.pass(u, 'own', t.day(-4), t.legalEntities[1]);
+    same(await landed(t, u, t.day(-5)), first.holdingId, 'the holding of the day before');
+    same(await landed(t, u, t.day(-4)), next.holdingId, 'the holding of the shared day');
+  });
+
   add('money', 'D21 the day decides: a unit that was never ours', async (t) => {
     const u = t.newId();
     const { holdingId } = await t.take(u, { holder: t.party(1) });
@@ -133,7 +141,7 @@ export function costs<H extends UnitsHandles>(add: Add<H>): void {
     const { holdingId } = await t.take(u);
     const standing = async () =>
       (await t.entries(u))
-        .filter((e) => e.kind === 'purchase' && !e.reverses && !e.reversed)
+        .filter((e) => e.kind === 'purchase' && !e.expected && !e.reverses && !e.reversed)
         .map((e) => e.amount.amount);
     const byImport = (c: H['change']) =>
       t.api.setUnitPurchaseCost(c, {
@@ -146,8 +154,12 @@ export function costs<H extends UnitsHandles>(add: Add<H>): void {
         source: t.source,
         key: t.newId(),
       });
+    // Another cost, and one that is only expected, are no purchase cost yet.
+    const work = await t.cost(u, 40);
+    await t.cost(u, 500, { kind: 'purchase', expected: true });
     await t.change(byImport);
     same(await standing(), [300], 'by an import');
+    await t.reverse(work.id);
     await t.purchase(u, holdingId, 100, { by: 'module' });
     same(await standing(), [100], 'by a module');
     await t.purchase(u, holdingId, 200, { by: 'person' });
@@ -159,6 +171,7 @@ export function costs<H extends UnitsHandles>(add: Add<H>): void {
     same((await t.purchase(u, holdingId, null)).costId, null, 'the answer without an amount');
     same(await standing(), [], 'taken back');
     same((await t.fields(u)).cost_total ?? t.money(0), t.money(0), 'cost_total, taken back');
+    await t.quiet(u, () => t.purchase(u, holdingId, null));
     // An entry that was taken back counts for an import too.
     await t.refused('purchase_exists', u, byImport);
   });
@@ -208,6 +221,12 @@ export function costs<H extends UnitsHandles>(add: Add<H>): void {
     });
     await t.pass(u, t.party(1), t.day(-4));
     const back = await t.reverse(cost.id);
+    // An entry like any other, so it is told like one.
+    same(
+      (await t.events('unit.cost.added', u)).at(-1)?.payload,
+      { unitId: u, costId: back.id },
+      'unit.cost.added',
+    );
     const list = await t.entries(u);
     const [first, second] = [cost.id, back.id].map((id) => list.find((e) => e.id === id));
     const base = await t.convert(t.money(330, t.otherCurrency.withRate), t.day(-9));
@@ -261,6 +280,7 @@ export function costs<H extends UnitsHandles>(add: Add<H>): void {
       [{ unitId: u }],
       'unit.price.changed',
     );
+    same((await t.fields(u)).asked_price_changed_on, t.day(0), 'asked_price_changed_on');
     const margin = await t.margin(u);
     same(
       [

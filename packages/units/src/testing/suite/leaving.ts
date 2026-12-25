@@ -273,17 +273,19 @@ export function leaving<H extends UnitsHandles>(add: Add<H>): void {
   });
 
   life('TIP9 a unit on sale that never came passes to a customer', async (t) => {
-    const u = t.newId();
-    const { holdingId } = await t.order(u);
-    await t.spend(u, holdingId, 200);
-    await t.go(u, 'for_sale');
-    await t.pass(u, t.party(1), t.day(-3));
-    await t.place(u, 'expected', 'customer', {
-      acquired: t.day(-10),
-      disposed: t.day(-3),
-      days: 0,
-      cost: 200,
-    });
+    for (const state of ['for_sale', 'reserved'] as const) {
+      const u = t.newId();
+      const { holdingId } = await t.order(u);
+      await t.spend(u, holdingId, 200);
+      await t.go(u, state);
+      await t.pass(u, t.party(1), t.day(-3));
+      await t.place(u, 'expected', 'customer', {
+        acquired: t.day(-10),
+        disposed: t.day(-3),
+        days: 0,
+        cost: 200,
+      });
+    }
   });
 
   life('D19 sold before it came', async (t) => {

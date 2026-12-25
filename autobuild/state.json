@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:43:16Z",
   "runner": "016RdqYmReipPofJEnw5SeBq",
   "lean": true,
-  "current": {
-    "id": "TIP9S07b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7ce2b934f524a01fa202d7fcce3aee99d258e9e0",
-    "issued": false,
-    "issued_at": "2026-12-25T09:54:29Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIP9S01": {
       "status": "done",
@@ -64,8 +55,12 @@
       "review": "applied"
     },
     "TIP9S07b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T11:17:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIP9S08": {
       "status": "todo",
@@ -83,5 +78,6 @@
     "TIP9S08"
   ],
   "watchdog": "trig_01WWUYRLLoLHGaHu6gUYDNxW",
-  "runner_started_at": "2026-12-24T23:43:19Z"
+  "runner_started_at": "2026-12-24T23:43:19Z",
+  "reason": "a repair step goes in before S08"
 }

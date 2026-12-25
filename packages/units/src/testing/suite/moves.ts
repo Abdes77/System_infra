@@ -59,6 +59,11 @@ export function moves<H extends UnitsHandles>(add: Add<H>): void {
           `the reason, ${from} to ${to}`,
         );
       }
+      // There is a way back from a reservation and a sale only.
+      if (from !== 'reserved' && from !== 'sold') {
+        const answer = await t.quiet(u, () => t.ask(u, 'back'));
+        same(answer, { moved: false, reason: 'not_allowed', from }, `back from ${from}`);
+      }
     });
   }
 
@@ -196,15 +201,17 @@ export function moves<H extends UnitsHandles>(add: Add<H>): void {
   add('unit', '10.2 unit.branch.changed: moveUnitToBranch', async (t) => {
     const u = t.newId();
     await t.take(u);
-    const answer = await t.change((c) =>
-      t.api.moveUnitToBranch(c, {
-        unitId: u,
-        orgUnitId: t.branches[1],
-        at: t.noon(-1),
-        source: t.source,
-      }),
-    );
-    same(answer, { moved: true }, 'the answer');
+    const move = () =>
+      t.change((c) =>
+        t.api.moveUnitToBranch(c, {
+          unitId: u,
+          orgUnitId: t.branches[1],
+          at: t.noon(-1),
+          source: t.source,
+        }),
+      );
+    same(await move(), { moved: true }, 'the answer');
+    same(await t.quiet(u, move), { moved: false }, 'the answer when it is there already');
     same((await t.fields(u)).branch, t.branches[1], 'branch');
     same(
       (await t.events('unit.branch.changed', u)).map((e) => e.payload),

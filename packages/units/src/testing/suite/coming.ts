@@ -15,12 +15,23 @@ export function coming<H extends UnitsHandles>(add: Add<H>): void {
       [holdingId, null, null, t.branches[0], t.classes.plain],
       'holding_id, the holder, branch and class',
     );
+    holds(typeof f.state_since === 'string' || f.state_since instanceof Date, 'state_since is set');
     same(at(await t.held(u, ['own', here, null]), 0).receivedOn, here, 'the copy of the holding');
     same(
       (await t.events('unit.received', u)).map((e) => e.payload),
       [{ unitId: u, classKey: t.classes.plain, orgUnitId: t.branches[0], how: 'intake' }],
       'unit.received',
     );
+  });
+
+  add('unit', '3.2 an empty title is made from maker, model, variant and year', async (t) => {
+    const u = t.newId();
+    const profile = { classKey: t.classes.plain, maker: 'Maker', model: 'M7', variant: 'Long' };
+    await t.take(u, { profile: { ...profile, modelYear: 2019 } });
+    const title = String((await t.fields(u)).title);
+    for (const part of ['Maker', 'M7', 'Long', '2019']) {
+      holds(title.includes(part), `the title "${title}" has "${part}"`);
+    }
   });
 
   add('unit', 'D19 intake: a unit of a customer, one to store and a consigned one', async (t) => {
@@ -48,6 +59,18 @@ export function coming<H extends UnitsHandles>(add: Add<H>): void {
     same(how, 'intake', 'how');
     await t.held(u, ['customer', t.day(-20), t.day(-5)], ['own', t.day(-5), null]);
     await t.came(u, 'intake', 'intake');
+  });
+
+  add('unit', 'TIP9 intake: one that is here and sold, and is bought, is received', async (t) => {
+    const u = t.newId();
+    await t.take(u, { holder: t.party(1, 'consigned') });
+    await t.go(u, 'sold');
+    same((await t.take(u, { onDate: t.day(-5) })).how, 'intake', 'how');
+    await t.place(u, 'received', 'own', {
+      received: t.day(-20),
+      stock: t.day(-5),
+      acquired: t.day(-5),
+    });
   });
 
   add('unit', '10.2 arrival: an ordered unit keeps its holding', async (t) => {
@@ -128,20 +151,22 @@ export function coming<H extends UnitsHandles>(add: Add<H>): void {
 
   add('unit', 'D18 identifier_taken: a value in use, however it is written', async (t) => {
     const [first, second, third] = [t.newId(), t.newId(), t.newId()];
-    const serial = (value: string) => ({ identifiers: [{ kind: 'serial', value, main: true }] });
-    await t.take(first, serial('ab-12 c'));
+    const kind = await t.identifierKind();
+    const serial = (value: string) => ({ identifiers: [{ kind, value, main: true }] });
+    const code = t.code();
+    await t.take(first, serial(`ab-${code.toLowerCase()} c`));
     same((await t.fields(first)).identifier !== null, true, 'the main identifier is on the unit');
-    const found = await t.api.findUnits(t.all, { identifier: 'AB12C' });
+    const found = await t.api.findUnits(t.all, { identifier: `AB${code}C` });
     same(
       found.map((f) => [f.id, f.kind, f.released]),
-      [[first, 'serial', false]],
+      [[first, kind, false]],
       'findUnits',
     );
     await t.refused('identifier_taken', first, (c) =>
-      t.api.receiveUnit(c, t.incoming(second, serial('AB 12-C'))),
+      t.api.receiveUnit(c, t.incoming(second, serial(`AB ${code}-C`))),
     );
     await t.refused('identifier_taken', first, (c) =>
-      t.api.orderUnit(c, t.ordering(third, serial('ab12c'))),
+      t.api.orderUnit(c, t.ordering(third, serial(`ab${code.toLowerCase()}c`))),
     );
     same([await t.exists(second), await t.exists(third)], [false, false], 'a unit was made');
   });
@@ -151,9 +176,9 @@ export function coming<H extends UnitsHandles>(add: Add<H>): void {
     'TIP9 identifier_too_long: refused when written, nothing when searched',
     async (t) => {
       const u = t.newId();
-      const value = 'A'.repeat(65);
+      const [kind, value] = [await t.identifierKind(), 'A'.repeat(65)];
       await t.refused('identifier_too_long', u, (c) =>
-        t.api.receiveUnit(c, t.incoming(u, { identifiers: [{ kind: 'serial', value }] })),
+        t.api.receiveUnit(c, t.incoming(u, { identifiers: [{ kind, value }] })),
       );
       same(await t.api.findUnits(t.all, { identifier: value }), [], 'findUnits');
     },
@@ -185,11 +210,73 @@ export function coming<H extends UnitsHandles>(add: Add<H>): void {
     },
   );
 
+  add('unit', 'D26 existing stock: state, holder, days, identifier and event', async (t) => {
+    const [kind, value] = [await t.identifierKind(), t.code()];
+    const row = (n: number) => ({
+      row: n,
+      profile: { classKey: t.classes.plain, title: `Row ${n}` },
+      identifiers: [{ kind, value: `${value}${n}`, main: true }],
+      branchId: t.branches[0],
+      legalEntityId: t.legalEntities[0],
+      holder: 'own' as const,
+      acquiredOn: t.day(-30),
+    });
+    const answers = await t.api.bringInUnits(t.all, {
+      commandId: t.newId(),
+      units: [
+        { ...row(1), state: 'expected' },
+        { ...row(2), state: 'ready', receivedOn: t.day(-28) },
+        // Received on the day it was acquired, and today: neither is too early nor to come.
+        {
+          ...row(3),
+          state: 'received',
+          holder: t.party(1),
+          acquiredOn: t.day(0),
+          receivedOn: t.day(0),
+        },
+        // Its identifier is in use by then.
+        { ...row(4), identifiers: row(2).identifiers, state: 'expected' },
+      ],
+    });
+    same(
+      answers.map((a) => [a.row, a.unitId !== undefined, (a.issues?.length ?? 0) > 0]),
+      [
+        [1, true, false],
+        [2, true, false],
+        [3, true, false],
+        [4, false, true],
+      ],
+      'the answers',
+    );
+    const [away = '', ours = '', his = ''] = answers.map((a) => a.unitId);
+    await t.place(away, 'expected', 'own', { acquired: t.day(-30) });
+    await t.place(ours, 'ready', 'own', {
+      received: t.day(-28),
+      stock: t.day(-28),
+      acquired: t.day(-30),
+    });
+    await t.place(his, 'received', 'customer', { received: t.day(0) });
+    await t.came(away);
+    await t.came(ours, 'import');
+    await t.came(his, 'import');
+    const found = await t.api.findUnits(t.all, { identifier: `${value}2` });
+    same(
+      found.map((f) => [f.id, f.kind]),
+      [[ours, kind]],
+      'findUnits',
+    );
+  });
+
   add('unit', '10.2 orderUnit: a new unit is on its way', async (t) => {
     const u = t.newId();
     await t.order(u, { expectedOn: t.day(9) });
     await t.place(u, 'expected', 'own', { acquired: t.day(-10) });
-    same((await t.fields(u)).expected_on, t.day(9), 'expected_on');
+    const f = await t.fields(u);
+    same(
+      [f.expected_on, f.class, f.title, f.branch, f.legal_entity],
+      [t.day(9), t.classes.plain, 'A unit', t.branches[0], t.legalEntities[0]],
+      'expected_on, class, title, branch and legal_entity',
+    );
     same(at(await t.held(u, ['own', t.day(-10), null]), 0).receivedOn, null, 'receivedOn');
     await t.came(u);
   });

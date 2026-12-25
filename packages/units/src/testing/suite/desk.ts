@@ -51,13 +51,18 @@ const EVENTS: Record<string, readonly string[]> = {
   'unit.hold.decided': ['unitId', 'holdId'],
 };
 
-/** A text of a value in which the order of the keys does not count; an absent member stays absent. */
+/**
+ * A text of a value in which the order of the keys does not count. What is absent, and a number that is none,
+ * are told apart from `null`, which `JSON.stringify` alone does not do in a list.
+ */
 function textOf(value: unknown): string {
-  const text = JSON.stringify(value, (_key, part: unknown) =>
-    part !== null && typeof part === 'object' && !Array.isArray(part)
+  const text = JSON.stringify(value, function (this: unknown, _key, part: unknown) {
+    if (part === undefined && Array.isArray(this)) return '(absent)';
+    if (typeof part === 'number' && !Number.isFinite(part)) return `(${part})`;
+    return part !== null && typeof part === 'object' && !Array.isArray(part)
       ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-      : part,
-  );
+      : part;
+  });
   return text ?? 'undefined';
 }
 
@@ -106,6 +111,15 @@ export function desk<H extends UnitsHandles>(b: UnitsBench<H>, needs: Needs) {
     );
   const holdings = (unitId: string) => api.unitHoldings(all, [unitId]);
   const sales = (unitId: string) => api.unitSales(all, [unitId]);
+  /** A text of letters and digits that no other case has, in capitals; two texts of it are one identifier. */
+  const code = () =>
+    b
+      .newId()
+      .replace(/[^a-z0-9]/gi, '')
+      .toUpperCase();
+  /** The kind of identifier a plain unit has. */
+  const identifierKind = async () =>
+    at((await api.unitClass(all, b.classes.plain))?.identifiers ?? [], 0, 'kind of identifier');
   const entries = (unitId: string) => api.unitCostEntries(all, [unitId]);
   const margin = (unitId: string) => api.unitMargin(all, unitId);
 
@@ -169,6 +183,8 @@ export function desk<H extends UnitsHandles>(b: UnitsBench<H>, needs: Needs) {
     exists: async (unitId: string) => (await b.fields(unitId)) !== null,
     holdings,
     sales,
+    code,
+    identifierKind,
     entries,
     margin,
     everything,

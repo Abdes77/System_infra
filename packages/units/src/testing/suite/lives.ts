@@ -12,6 +12,8 @@ type End = {
   entity?: string;
   sale?: { price: number; on: string; internal?: boolean };
   onSaleSince?: string;
+  asked?: number;
+  title?: string;
   holdings: Partial<UnitHolding>[];
   periods: Partial<UnitSalePeriod>[];
   margin: Partial<UnitMargin> | null;
@@ -30,6 +32,11 @@ async function endsAs<H extends UnitsHandles>(t: Desk<H>, u: string, end: End) {
       holding_id: f.holding_id,
       legal_entity: f.legal_entity,
       class: f.class,
+      title: f.title,
+      branch: f.branch,
+      identifier: f.identifier,
+      usage_amount: f.usage_amount,
+      asked_price: f.asked_price,
       holders: [f.holder_person, f.holder_company].filter((x) => x !== null).length,
       cost_expected: f.cost_expected ?? t.money(0),
       cost_over: f.cost_over,
@@ -40,6 +47,11 @@ async function endsAs<H extends UnitsHandles>(t: Desk<H>, u: string, end: End) {
       holding_id: end.holdingId,
       legal_entity: end.entity ?? t.legalEntities[0],
       class: t.classes.plain,
+      title: end.title ?? 'A unit',
+      branch: t.branches[0],
+      identifier: null,
+      usage_amount: null,
+      asked_price: end.asked === undefined ? null : t.money(end.asked),
       holders: isHis ? 1 : 0,
       cost_expected: t.money(0),
       cost_over: null,
@@ -82,6 +94,7 @@ export function lives<H extends UnitsHandles>(add: Add<H>): void {
       holdingId: sister.holdingId ?? '',
       place: { received: t.day(-20), stock: t.day(-5), acquired: t.day(-5) },
       entity: t.legalEntities[1],
+      asked: 15_000,
       sale: { price: 12_000, on: t.day(-5), internal: true },
       holdings: [
         { id: holdingId, to: t.day(-5), undone: false, legalEntityId: t.legalEntities[0] },
@@ -120,6 +133,7 @@ export function lives<H extends UnitsHandles>(add: Add<H>): void {
       holding: 'own',
       holdingId,
       place: { received: t.day(-1), stock: t.day(-1), acquired: t.day(-20), cost: 1000 },
+      asked: 13_000,
       holdings: [{ id: holdingId, from: t.day(-20), to: null, undone: false }],
       periods: [{ id: periodId, holdingId, from: t.day(-15), undone: true }],
       // Of the asked price, as if it had never been sold.
@@ -143,6 +157,7 @@ export function lives<H extends UnitsHandles>(add: Add<H>): void {
       holding: 'own',
       holdingId: again.holdingId,
       place: { received: t.day(-2), stock: t.day(-2), acquired: t.day(-2), cost: 6000 },
+      asked: 9000,
       sale: { price: 12_000, on: t.day(-5) },
       holdings: [
         { id: holdingId, to: t.day(-4), undone: false },
@@ -281,6 +296,7 @@ export function lives<H extends UnitsHandles>(add: Add<H>): void {
         cost: base?.amount ?? 0,
       },
       onSaleSince: t.day(-20),
+      title: 'Row 2',
       holdings: [{ from: t.day(-30), to: null, receivedOn: t.day(-28), undone: false }],
       periods: [{ holdingId: holding.id, from: t.day(-20), to: null, endReason: null }],
       margin: null,

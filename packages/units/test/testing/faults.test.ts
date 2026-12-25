@@ -13,16 +13,20 @@ import {
 
 type Bench = UnitsBench<UnitsHandles>;
 
-/** The stand-in with some of its functions replaced. */
-function withFault(fault: (b: Bench) => Partial<UnitsApi>): UnitsHarness<UnitsHandles> {
+/** The bench of the stand-in with some of its members replaced. */
+function withBench(change: (b: Bench) => Partial<Bench>): UnitsHarness<UnitsHandles> {
   const sound = pretendedHarness();
   return {
     async open(r) {
       const bench = await sound.open(r);
-      return { ...bench, api: { ...bench.api, ...fault(bench) } };
+      return { ...bench, ...change(bench) };
     },
   };
 }
+
+/** The stand-in with some of its functions replaced. */
+const withFault = (fault: (b: Bench) => Partial<UnitsApi>) =>
+  withBench((bench) => ({ api: { ...bench.api, ...fault(bench) } }));
 
 /** The cases that fail, with what they say. */
 async function failures(cases: UnitsCase[]): Promise<Map<string, string>> {
@@ -90,6 +94,84 @@ describe('the shared suite finds a planted fault', () => {
       'D21 the day decides: a bill after the sale is never the buyer’s',
     );
     for (const message of failed.values()) expect(message).toMatch(/^the holding/);
+  });
+
+  it('fields that are absent where they should be null', async () => {
+    const harness = withBench((bench) => ({
+      fields: async (unitId) => {
+        const all = await bench.fields(unitId);
+        return all && Object.fromEntries(Object.entries(all).filter(([, v]) => v !== null));
+      },
+    }));
+    const failed = await failures(unitsSuite(harness));
+    expect(failed.get('3.2 back from sold: a unit that never was on sale')).toBe(
+      'sale_price, sold_on and sold_internally: is ["(absent)","(absent)",false], should be [null,null,false]',
+    );
+  });
+
+  it('a unitHolder that names the owner to whom the holder is hidden', async () => {
+    const harness = withFault(({ api }) => ({
+      unitHolder: async (ctx, id, at) => {
+        const [open] = await api.unitHoldings(ctx, [id]);
+        return open ? api.unitHolder({}, id, at) : { kind: 'unknown' };
+      },
+    }));
+    const failed = await failures(unitsSuite(harness));
+    expect([...failed.keys()]).toEqual([
+      'D16 hidden: the party of a holding, the holdings, the identifiers',
+    ]);
+  });
+
+  it('a closeSalePeriod that takes every reason for a sale', async () => {
+    const harness = withFault(({ api }) => ({
+      closeSalePeriod: (c, i) => api.closeSalePeriod(c, { ...i, reason: 'sold' }),
+    }));
+    const failed = await failures(unitsSuite(harness));
+    expect([...failed.keys()]).toEqual([
+      '10.2 closeSalePeriod: withdrawn, which is no sale',
+      '10.2 closeSalePeriod: other, which is no sale',
+    ]);
+  });
+});
+
+/** The server's functions differ from the stand-in in this, so the suite must not lean on it. */
+describe('the suite fits a harness of the server', () => {
+  it('whose field has an id that is not its key', async () => {
+    const id = 'id-of-the-field';
+    const harness = withBench((bench) => {
+      const { requiring } = bench.classes;
+      return {
+        classes: { ...bench.classes, requiring: { ...requiring, field: id } },
+        api: {
+          ...bench.api,
+          receiveUnit: (c, i) => {
+            const { [id]: value, ...others } = i.profile.fields ?? {};
+            const fields =
+              value === undefined ? others : { ...others, [requiring.fieldKey]: value };
+            return bench.api.receiveUnit(c, { ...i, profile: { ...i.profile, fields } });
+          },
+        },
+      };
+    });
+    expect([...(await failures(unitsSuite(harness)))]).toEqual([]);
+  });
+
+  it('that keeps what a run before left in the workspace', async () => {
+    let kept: Bench | undefined;
+    const harness: UnitsHarness<UnitsHandles> = {
+      async open(r) {
+        // Registrations end with the case, which only a fresh stand-in can do.
+        if (r) return pretendedHarness().open(r);
+        kept ??= await pretendedHarness().open();
+        const bench = kept;
+        const before = (await bench.events()).length;
+        return { ...bench, events: async () => (await bench.events()).slice(before) };
+      },
+    };
+    for (const c of unitsSuite(harness)) {
+      kept = undefined;
+      expect([...(await failures([c, c]))]).toEqual([]);
+    }
   });
 });
 

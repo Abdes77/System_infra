@@ -28,18 +28,38 @@ export function reading<H extends UnitsHandles>(add: Add<H>): void {
     }
   });
 
+  add('unit', 'TIP9 unitHolder: a shared day is the later one’s, a last day its own', async (t) => {
+    const u = t.newId();
+    await t.take(u);
+    await t.pass(u, t.party(1), t.day(-6));
+    await t.pass(u, null, t.day(-2));
+    const holder = async (n: number) => (await t.api.unitHolder(t.all, u, t.noon(n))).kind;
+    same(
+      [await holder(-20), await holder(-7), await holder(-6), await holder(-2), await holder(-1)],
+      ['own', 'own', 'other', 'other', 'unknown'],
+      'the holder on the first day, the shared one, the last one and around them',
+    );
+    // Taken in and handed over on one day: that day is a holding of ours all the same.
+    const v = t.newId();
+    await t.take(v, { onDate: t.day(-6) });
+    await t.pass(v, t.party(1), t.day(-6));
+    await t.held(v, ['own', t.day(-6), t.day(-6)], ['customer', t.day(-6), null]);
+  });
+
   add('unit', '10.2 unitClass: known or unknown', async (t) => {
     const { requiring } = t.classes;
     const found = await t.api.unitClass(t.all, requiring.key);
-    same([found?.key, found?.required], [requiring.key, [requiring.field]], 'the class');
+    // By key, as a pack names the fields of its classes (design 4.1), and never by id.
+    same([found?.key, found?.required], [requiring.key, [requiring.fieldKey]], 'the class');
     same(await t.api.unitClass(t.all, t.newId()), null, 'an unknown class');
   });
 
   add('unit', '10.2 the locks are taken before the rest, in the same change', async (t) => {
     const u = t.newId();
-    const identifiers = [{ kind: 'serial', value: 'LOCK 1', main: true }];
+    const value = t.code();
+    const identifiers = [{ kind: await t.identifierKind(), value, main: true }];
     await t.change(async (c, tx) => {
-      await t.api.lockIdentifiers(tx, ['LOCK 1']);
+      await t.api.lockIdentifiers(tx, [value]);
       await t.api.lockUnits(tx, []);
       await t.api.receiveUnit(c, t.incoming(u, { identifiers }));
       await t.api.lockUnits(tx, [u]);
@@ -76,7 +96,10 @@ export function reading<H extends UnitsHandles>(add: Add<H>): void {
       same(Number((await t.fields(u)).usage_amount), 150, 'usage_amount after a late one');
       same(await read('120', -3), { accepted: true, lowerThanLast: true }, 'a lower one');
       same(Number((await t.fields(u)).usage_amount), 150, 'usage_amount after a lower one');
+      const { measure } = (await t.api.unitClass(t.all, t.classes.plain)) ?? {};
+      same((await t.fields(u)).usage_measure, measure, 'usage_measure');
       const list = await t.api.unitReadings(t.all, u, {});
+      same([...new Set(list.map((r) => r.measure))], [measure], 'the measure of the readings');
       same(
         list.map((r) => [Number(r.amount), r.at.toISOString()]),
         [
@@ -93,6 +116,19 @@ export function reading<H extends UnitsHandles>(add: Add<H>): void {
     },
   );
 
+  add('unit', '10.2 the use in the profile of a unit that comes is a reading', async (t) => {
+    const u = t.newId();
+    const usage = { value: '250', at: t.noon(-21).toISOString() };
+    await t.take(u, { profile: { classKey: t.classes.plain, usage } });
+    same(Number((await t.fields(u)).usage_amount), 250, 'usage_amount');
+    const list = await t.api.unitReadings(t.all, u, {});
+    same(
+      list.map((r) => [Number(r.amount), r.at.toISOString()]),
+      [[250, usage.at]],
+      'unitReadings',
+    );
+  });
+
   add('unit', 'TIP9 no_measure and reading_invalid', async (t) => {
     const [u, v] = [t.newId(), t.newId()];
     await t.take(u, { profile: { classKey: t.classes.withoutMeasure } });
@@ -106,7 +142,8 @@ export function reading<H extends UnitsHandles>(add: Add<H>): void {
 
   add('unit', 'D16 hidden: the party of a holding, the holdings, the identifiers', async (t) => {
     const [his, ours] = [t.newId(), t.newId()];
-    const identifiers = [{ kind: 'serial', value: 'HIDE 1', main: true }];
+    const identifier = t.code();
+    const identifiers = [{ kind: await t.identifierKind(), value: identifier, main: true }];
     await t.take(his, { holder: t.party(1), identifiers });
     await t.take(ours);
     const party = async (u: string, hidden: string[]) => {
@@ -118,13 +155,15 @@ export function reading<H extends UnitsHandles>(add: Add<H>): void {
     // TIP9: both fields are needed, and it is absent alike for every unit.
     for (const hidden of [['holder_person'], ['holder_company']]) {
       for (const u of [his, ours]) same(await party(u, hidden), 'absent', `without ${hidden}`);
+      const holder = await t.api.unitHolder(t.ctx({ hidden }), his, t.noon(-1));
+      same('ownerId' in holder, false, `unitHolder names the owner without ${hidden}`);
     }
     const noHolding = t.ctx({ hidden: ['holding'] });
     same(await t.api.unitHoldings(noHolding, [his]), [], 'without holding');
     same(await t.api.unitHolder(noHolding, his, t.noon(-1)), { kind: 'unknown' }, 'unitHolder');
     const noIdentifier = t.ctx({ hidden: ['identifier'] });
-    same((await t.api.findUnits(t.all, { identifier: 'HIDE1' })).length, 1, 'findUnits');
-    same(await t.api.findUnits(noIdentifier, { identifier: 'HIDE1' }), [], 'without identifier');
+    same((await t.api.findUnits(t.all, { identifier })).length, 1, 'findUnits');
+    same(await t.api.findUnits(noIdentifier, { identifier }), [], 'without identifier');
   });
 
   add('money', '10.2 hidden: a price is absent, and null where there is none', async (t) => {
@@ -141,10 +180,18 @@ export function reading<H extends UnitsHandles>(add: Add<H>): void {
     same(await prices([]), [null, null, null], 'on sale without a price');
     same(await prices(['sale_price']), ['absent', null, null], 'no price, without sale_price');
     same(await prices(['asked_price']), [null, 'absent', 'absent'], 'without asked_price');
+    // The first price asked and the last one, not what it was sold for.
+    await t.setAskedPrice(u, t.money(1000));
+    await t.setAskedPrice(u, t.money(950));
+    same(await prices([]), [null, t.money(1000), t.money(950)], 'the first and the last price');
     await t.go(u, 'sold');
     await t.closeSale(u, t.day(-5), { price: t.money(900) });
     same((await prices([]))[0], t.money(900), 'sold');
-    same(await prices(['sale_price']), ['absent', null, null], 'sold, without sale_price');
+    same(
+      await prices(['sale_price']),
+      ['absent', t.money(1000), t.money(950)],
+      'sold, without sale_price',
+    );
     const noPeriods = t.ctx({ hidden: ['for_sale_since'] });
     same(await t.api.unitSales(noPeriods, [u]), [], 'without for_sale_since');
   });

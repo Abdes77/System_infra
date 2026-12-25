@@ -86,6 +86,9 @@ export function selling<H extends UnitsHandles>(add: Add<H>): void {
       'both sales',
     );
     await t.sale(u, { price: t.money(9000), on: t.day(-3) });
+    // A credit of the first sale leaves the last one on the unit (3.2).
+    await t.credit(periodId, t.money(12_000), t.money(11_500));
+    await t.sale(u, { price: t.money(9000), on: t.day(-3) });
     const margin = await t.margin(u);
     holds(margin?.periodId !== periodId, 'the margin is that of the last sale');
     same(
@@ -93,6 +96,67 @@ export function selling<H extends UnitsHandles>(add: Add<H>): void {
       [at(sold, 1).id, t.money(9000), t.money(1000), t.money(8000)],
       'the margin',
     );
+  });
+
+  add('money', 'D19 undoesSale of two sales on one holding: the last one only', async (t) => {
+    const { unitId: u, periodId: first } = await t.soldUnit({}, { onDate: t.day(-10) });
+    await t.go(u, 'delivered');
+    await t.take(u, { onDate: t.day(-8) });
+    await t.go(u, 'sold');
+    await t.closeSale(u, t.day(-3), { price: t.money(9000) });
+    const last = at(await t.sold(u), -1, 'sale').id;
+    await t.go(u, 'delivered');
+    await t.refused('sale_not_last', u, (c) =>
+      t.api.receiveUnit(c, t.incoming(u, { undoesSale: first, onDate: t.day(-1) })),
+    );
+    same((await t.take(u, { undoesSale: last, onDate: t.day(-1) })).how, 'return', 'how');
+    same(
+      (await t.sales(u)).map((p) => [p.id, p.undone]),
+      [
+        [first, false],
+        [last, true],
+      ],
+      'the sales',
+    );
+  });
+
+  for (const reason of ['withdrawn', 'other'] as const) {
+    add('money', `10.2 closeSalePeriod: ${reason}, which is no sale`, async (t) => {
+      const u = t.newId();
+      await t.take(u);
+      const { id } = await t.openSale(u, t.day(-15));
+      await t.go(u, 'for_sale');
+      same(await t.closeSale(u, t.day(-4), { reason }), { closed: true }, 'the answer');
+      same(
+        (await t.sales(u)).map((p) => [p.id, p.to, p.endReason, p.soldOn, p.salePrice, p.undone]),
+        [[id, t.day(-4), reason, null, null, false]],
+        'the period',
+      );
+      await t.sale(u, null);
+    });
+  }
+
+  add('money', '10.2 unit.sale.changed: opened, sold and undone', async (t) => {
+    const u = t.newId();
+    await t.take(u);
+    const told = async (id: string, work: () => Promise<unknown>, what: string) => {
+      const before = (await t.events('unit.sale.changed', u)).length;
+      await work();
+      const after = (await t.events('unit.sale.changed', u)).slice(before);
+      holds(
+        after.some((e) => e.payload.periodId === id),
+        `unit.sale.changed names the period that was ${what}`,
+      );
+    };
+    const { id } = await t.openSale(u, t.day(-9));
+    holds(
+      (await t.events('unit.sale.changed', u)).some((e) => e.payload.periodId === id),
+      'unit.sale.changed names the period that was opened',
+    );
+    await t.go(u, 'for_sale', 'sold');
+    await told(id, () => t.closeSale(u, t.day(-4), { price: t.money(900) }), 'sold');
+    await t.go(u, 'delivered');
+    await told(id, () => t.take(u, { undoesSale: id, onDate: t.day(-1) }), 'undone');
   });
 
   add('money', '3.2 back from sold: the sale fell through, a new period opens', async (t) => {
@@ -115,7 +179,7 @@ export function selling<H extends UnitsHandles>(add: Add<H>): void {
     const u = t.newId();
     await t.take(u);
     await t.go(u, 'sold');
-    await t.closeSale(u, t.day(-3), { price: t.money(700) });
+    await t.closeSale(u, t.day(-3), { price: t.money(700), internal: true });
     await t.go(u, 'back');
     same((await t.fields(u)).state, 'received', 'the state');
     same([(await t.sold(u)).length, (await t.openPeriods(u)).length], [0, 0], 'sold and open');
@@ -152,6 +216,40 @@ export function selling<H extends UnitsHandles>(add: Add<H>): void {
     await t.pass(u, 'own', t.day(-4), t.legalEntities[1]);
     await t.refused('internal_sale', u, undo(t.legalEntities[0]));
     await t.refused('internal_sale', u, undo(t.legalEntities[1]));
+  });
+
+  add('money', 'TIP9 an internal sale is closed after the unit went on', async (t) => {
+    for (const delivered of [false, true]) {
+      const u = t.newId();
+      const { holdingId } = await t.take(u);
+      await t.go(u, 'sold');
+      if (delivered) await t.go(u, 'delivered');
+      await t.pass(u, 'own', t.day(-4), t.legalEntities[1]);
+      const price = t.money(12_000);
+      const answer = await t.closeSale(u, t.day(-4), { price, internal: true });
+      same(answer, { closed: true }, 'the answer');
+      same(
+        (await t.sales(u)).map((p) => [p.holdingId, p.soldOn, p.internal, p.salePrice]),
+        [[holdingId, t.day(-4), true, price]],
+        'the period, on the holding that sold',
+      );
+    }
+  });
+
+  add('money', 'TIP9 an internal sale is never that before a customer', async (t) => {
+    const u = t.newId();
+    const { holdingId } = await t.take(u);
+    await t.go(u, 'sold');
+    await t.pass(u, t.party(1), t.day(-8));
+    await t.pass(u, 'own', t.day(-4), t.legalEntities[1]);
+    await t.closeSale(u, t.day(-3), { price: t.money(12_000), internal: true });
+    same(
+      (await t.sales(u))
+        .filter((p) => p.holdingId === holdingId)
+        .map((p) => [p.internal, p.salePrice]),
+      [[false, null]],
+      'the sale to the customer',
+    );
   });
 
   add('money', 'D19 sale_not_last: somebody after the buyer has held it', async (t) => {

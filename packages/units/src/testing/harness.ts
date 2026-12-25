@@ -38,11 +38,14 @@ export type UnitsBench<H extends UnitsHandles> = {
   /** Both have the currency `currency`. */
   legalEntities: readonly [string, string];
   branches: readonly [string, string];
-  /** `plain` has a measure and requires no field. */
+  /** `plain` has a measure and a kind of identifier without a pattern, and requires no field. */
   classes: {
     plain: string;
     withoutMeasure: string;
-    /** `field` is the id of the required field, for `profile.fields`; `fieldKey` its key, as in `missing`. */
+    /**
+     * `field` is the id of the required field, a text, for `profile.fields`; `fieldKey` its key, as in `missing`
+     * and in `required` of the class.
+     */
     requiring: { key: string; field: string; fieldKey: string };
   };
   today: string;
