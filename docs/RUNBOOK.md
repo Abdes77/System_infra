@@ -2694,7 +2694,7 @@ Sleeping is meant: an idle dedicated database is left alone so that its host can
    hour to be noticed there.
 4. When it is a fault: the alert `worker_down`. It is also raised for a database of the registry
    without a usable `dispatch` credential (log line `db.credential_unusable` with a code): store it
-   again with `set-credential --role dispatch` (for a hosted database see first the note in `docs/HOWTO.md`, finding TS6C-L2-1). A dead worker of a sleeping database that nobody
+   again with `set-credential --role dispatch` (for a hosted database see first the note in `docs/HOWTO.md`, finding TS6C-L2-1), then `pnpm db:databases set --id <id> --state active` without `--accepts-new` (why: `docs/HOWTO.md`, "Register a database and its credentials", after a new `dispatch` credential). A dead worker of a sleeping database that nobody
    writes to is reported after about 65 minutes at the latest; one that is written to, about 5
    minutes after the first write.
 5. A variable that names a retired database or a restored copy (`DISPATCH_TENANT_DATABASE_URL_<ID>`):

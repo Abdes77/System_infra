@@ -157,3 +157,103 @@ Written by the author of the merges on 25 December 2026, on the local branch `ts
 - **M6: repaired** | `docs/RUNBOOK.md`, "Closing again" | no test: text.
 
 For the end of docs/DECISIONS.md, at the join: "TS6B merge of main 1a94b9df1 (review, M1): the mark that a database passed the gate (`platform.database_checks`, line "TS6BS14: the mark that a database passed the gate …") also ends with another `dispatch` credential, since track TS6C's workers log in with it. Only one of `backup` leaves it, because no server process reads that one. The comment in migration 3011 is older."
+
+## Second reading: the repairs
+
+**Verdict: SOUND WITH REPAIRS.** Read 235ba26a5..7ef7eb3a3 (six commits), with c8dcaf4e3 (TS6BS14a) beside it. By reading only: no test, typecheck, check script or database was run.
+
+- All six findings are answered. No repair opens a new way to a tenant's rows, a credential or a role.
+- **M3: the repairer is right and my first reading was wrong.**
+- Two small things are left, both low: one instruction in the HOWTO (R1) and one assertion that cannot fail (R2). Neither is in product code. R1 should be put right before the join; it is one line.
+
+### Left to repair
+
+**R1 (low, certain; text): the new HOWTO line can let new tenants into a database the operator had closed to them.**
+`docs/HOWTO.md:2293`: "After a `dispatch` credential (…) run step 5 once more." Step 5 is `set --id <id> --state active --accepts-new true`.
+
+1. A shared database is full. The operator set `--accepts-new false`; it stays `active`.
+2. Months later its `dispatch` password is replaced with `set-credential`.
+3. The operator follows the line and runs step 5 as it stands. The gate passes, and the database takes new sign-ups again. A `draining` database would also become `active`.
+
+Repair: name the command instead of the step: `pnpm db:databases set --id <id> --state active`, without `--accepts-new`. That is enough: on an `active` database it runs the gate and writes the mark. Say that a `draining` database gets its mark back only by going to `active`. Say also that, without the mark, staff cannot switch `accepts_new` on for an open database either (`packages/server-admin/src/procedures/databases.ts`, `comesIntoService`); the line names only a closed one. `docs/RUNBOOK.md:2697` sends the operator to `set-credential --role dispatch` and should point to the same sentence. No test: text.
+
+**R2 (low, certain; test): half of the M5 case proves nothing.**
+`packages/server-admin/test/restore/procedures.test.ts`, "refuses preview and start for a tenant another region serves, and writes no run". `requests()` reads `tenant.audit_log` with `withConn('migrator', 'tenant', …)` and sets no `app.tenant_id`. The table has forced row level security (`tenant_fn.protect`) and `erp_migrator` has no BYPASSRLS (`tools/db/setup.mjs:11`). So it reads no row, before and after, whatever the code does. The half on `tenant_restore_runs` is real.
+
+Repair: read through `onTenant(e.tenantId, …)`, which the file already imports. To show that the reading works, expect the list to grow after the `requestRun` at the end of the case.
+
+### Each repair
+
+**M1: does what was asked.** `setCredential` ends the mark for every role but `backup`.
+
+| Who stores or changes a credential | After the repair |
+| --- | --- |
+| `createDatabase` (`create.ts:518`) | Right. It stores before the gate, and only for a row that is not `active` (an `active` one returns early). `setDatabase` writes the mark last. |
+| `replaceCredential` (`pnpm db:databases set-credential`) | Right. In use: the login is checked as before, the state stays, the mark goes. Not in use: stored without a look, the mark goes, so staff meet `DATABASE_NOT_CHECKED` or `DATABASE_NOT_READY`. |
+| `sealRegionDatabase` (`tools/db/regions-target.mjs:102`) | Not affected. It stores client, admin and migrator only, and the gate follows. |
+| `resealCredentials` | Right. It updates the rows itself, seals the same URL again and leaves the mark. |
+| removal (`create.ts:909`) | Not affected. The row is `retired` by then. |
+
+- An unknown later role ends the mark too, which is the safe side.
+- The delete stands in the same transaction as the credential and after the row lock, so staff cannot open the database in between.
+- **Join with c8dcaf4e3**: the two branches change no file in common, so git joins them without a conflict. TS6BS14a's source does not touch `setCredential`, the mark or the gate. Its new use of `setCredential` is a test that stores a `migrator` credential, whose behaviour did not change.
+- The proposed DECISIONS line is right and must go in at the join; until then line 13282 is out of date. F29 is unchanged. TS6BS14b's refusal goes into `replaceCredential` and does not meet this change.
+
+**M2: does what was asked.** After 15 minutes without a list:
+- **EU client pass and staff pass**: `main` alone. The jobs of the other databases wait in their queues and use up no attempts.
+- **A regional deployment**: nothing (`servesMainUnlisted` is false there), never `main` of the EU.
+- One `drain.error` line per pass stays. The first list that answers is served at once.
+- The long-running worker is not touched: open lanes go on.
+- The list may come from the 60-second cache, so the real limit is up to 16 minutes. That does not matter.
+- A clock set back by more than the limit counts as too old, which is the safe side.
+
+**M3: the repairer is right.** I expected one `db.touch_failed` with 42501. That cannot happen in this sequence. One read of the list as `client` fills both the region and the kind (`registry.ts:178-181`), both are kept without an expiry (`registry.ts:75-84`), and `send` in `touch.ts` asks for the list only while the kind is unknown. A client process that knows D1's region from its own list knows its kind too. So the write succeeds, the touch is sent and nothing is logged. The new case expects exactly that, and first shows that the list has expired and is refused. It covers what I asked for: a client's save does not depend on a readable list once the database is known.
+
+**M4: does what was asked.** The query is `due` with the region turned round, counted from the day itself and not from seven days before. It leaves out what staff hold and what has a deletion open, done or failed in the last 24 hours. The line has a number and no id. It is also said without a store or a mail provider, but not when the clocks are apart, like everything else in that part.
+
+**M5: does what was asked for every new run.**
+
+| Way | Asked for the region |
+| --- | --- |
+| `tenantRestore.preview`, `tenantRestore.start` | yes, in `requestRun` before the source is asked and the run is written |
+| `pnpm tenant:restore preview`, `start` | yes, the same function |
+| `resume`, the staff job, `advanceRun` | no, for a run that exists already |
+
+- The last row is acceptable. A run can only exist for a tenant that was served here when it was asked for, and no product code changes a tenant's region. Stopping a run after its swap would also do harm.
+- Whoever builds a move of a tenant between regions must refuse it while a restore run is open. One sentence in TS7B-F4 would keep that from being forgotten.
+- The command writes its staff audit row before `requestRun` refuses, as for every other refusal. "Before anything is written" is exact for the run and the tenant, not for that row.
+- The new import of `lifecycle/operations.ts` in `engine.ts` makes no import cycle and registers no guard by itself.
+
+**M6: right.** The text now says what the command does, and still says to close the region first.
+
+### New cases: which I expect to fail
+
+**None, for a reason in the code.** I followed each through the setup of its file.
+
+| Case | Expected | What could still make it red |
+| --- | --- | --- |
+| M1, "ends the passed gate of a disabled database …" | passes | nothing seen; the refusal names `dispatch` because `client` and `admin` are looked at first and are right |
+| M1, "leaves a database in use open …" | passes | nothing seen; the `backup` URL is stored on a `disabled` database, so nobody logs in with it |
+| M2, "is served for 15 minutes …" | passes | time only: four passes, three of them with a failed opening, and I saw no longer limit than vitest's 5 s |
+| M3, "a client that knows its database …" | passes | nothing seen |
+| M4, "says each hour how many …" | passes | time only: four tenants and five runs |
+| M5, "refuses preview and start …" | passes, half of it empty (R2) | time only: it has no `CASE_MS`, which the longer cases beside it have |
+
+On the code before the repairs, both M1 cases, M2, M4 and M5 would be red. M3 would be green, because no code changed for it; it guards what is there.
+
+I saw no existing case that the repairs should turn red. In particular, no case found by a search for `dispatch` credentials relies on the mark staying after one is stored.
+
+**To run before the join**: `packages/db/test/hosts/registry-write.slow.test.ts` and `create.slow.test.ts`, `packages/db/test/registry`, `packages/jobs/test`, `packages/server/test/regions/database-loops.test.ts`, `packages/server-admin/test/lifecycle` and `test/restore`, `tools/tenant-restore`, `tools/db`; then `pnpm verify` on the joined tree.
+
+### Not looked at
+
+The rest of c8dcaf4e3 on its own merits: only where it could meet these repairs. Whether TS6BS14a's own tests pass. The repairer's typecheck and static checks are their claim.
+
+### Answers to the second reading
+
+Written on the same branch; again no test ran.
+
+- **R1: repaired** | `docs/HOWTO.md`, "Register a database and its credentials", names `pnpm db:databases set --id <id> --state active` without `--accepts-new`, with what a `draining` database needs and what staff cannot do without the mark; `docs/RUNBOOK.md`, item 4 on `worker_down`, names the command and points there | no test: text.
+- **R2: repaired** | `packages/server-admin/test/restore/procedures.test.ts`: the tenant's log is read through `onTenant`, from both log tables, and the case ends with a request that is taken and must show in the runs and in the log.
+- **A move of a tenant between regions** | TS7B-F4 says that it is refused while a restore run of the tenant is open.
+- **Time** (M2, M4, M5), made lighter without a limit of their own: M2 begins stand-in queues, so nothing is connected to; M4 is two cases of two tenants and three runs each; M5 asks the two calls for `na` only (`ca` is asked for in the cases of the deletion and the export).
