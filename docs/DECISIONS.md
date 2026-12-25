@@ -11231,3 +11231,12 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIP9S03: a check digit that does not fit is `wrong` only where the digit is compulsory: a European number would else be warned about nearly every time.
 - TIP9S03: an identifier of more than 64 code points is refused, not cut, or two units could share one spelling; a search (`findUnits`) answers nothing for such a text.
 - TIP9S03: a reading has at most 12 digits before the point and 6 behind it; the words of the measures are `km`, `mi` and `h`; an older reading that comes in late is stored and compared but never becomes the last; values of different measures are never compared, so a caller whose class changed its measure passes `last: null`.
+- TIP9S04: the last day belongs to a holding, and a shared day to the later one, so a unit accepted and handed over on one day still has its own holding on it (part 55 books by that).
+- TIP9S04: `is_here` is a sixth answer of `arrivalOf`: the unit stands here under the very holder asked, so nothing arrives and there is no second `unit.received`.
+- TIP9S04: a unit bought while it is here and `sold` becomes `received`, or no move would lead on.
+- TIP9S04: with `undoesSale` the answer is `already_ours` for a unit that is `sold`, ours and here, whoever is asked; else `other_holder` when the holder asked is not that of the sold holding; else `return`. Who wants another one calls `changeUnitHolder` afterwards.
+- TIP9S04: `received_on` of the unit is written only when it was empty: a unit back after `delivered` gets the new day and its age in stock starts again; one already here that changes hands, or whose sale is undone before it left, keeps its day. 10.2's "in each case `received_on` is written" is read so; the holding keeps its copy, and TIP3's "stock as if never sold" means: in stock again.
+- TIP9S04: `customer` and `stored` are treated alike when a unit is ordered and when an order is called off: both say the unit is another's.
+- TIP9S04: a customer's unit that was for sale and never came is `expected`, not `archived`: it is still coming.
+- TIP9S04: `applyHolding` judges the day before it looks at the holder, so an earlier day is refused also when the holder stays the same or `to` is `null` with nothing open; `callOffOrder` refuses a day before ours began with `day_before_last`.
+- TIP9S04: an undone holding has `holderOf` `unknown` and `daysHeld` 0; an open holding without `until` has `daysHeld` `null` also when the unit never came.
