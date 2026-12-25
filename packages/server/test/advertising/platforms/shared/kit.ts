@@ -14,7 +14,8 @@ export interface SpeakerKit {
   traits: readonly string[];
   /**
    * The wire's by name, `manager.<name>`, and those beside the wire as `<object>.<name>`
-   * (`tiktokAds.readSpendByCountry`).
+   * (`tiktokAds.readSpendByCountry`). These are the names of the contract (`names.ts`); `sameRequest`
+   * uses them too.
    */
   operations: ReadonlyMap<string, AnyOperation>;
   /** Two operations, one request: asked for as the first name, heard as the second. */
