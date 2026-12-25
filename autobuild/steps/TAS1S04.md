@@ -22,6 +22,7 @@ Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts permit-fo
 - **`TurnDeps`**: `text` from TAS8's server catalog (`assistantText`), `state` from `assistantMode()` and `ctx.features` for now (S04b reads them again). New texts, keys `assistant:progress.<tool>` and `assistant:turn.stopped`, in `packages/i18n/locales/en.json`, the only written language file (`pnpm i18n:test-language` makes `ar-XB.json` from it), and in the server catalog `assistant/locales/en.json`, which must stay equal.
 - `startedAt` is when the request arrived, if the request context holds it, else the start of the handler (then say so).
 - A provider that is down: `AI_UNAVAILABLE`, and the turn stays `working`. No other error text leaves.
+- From TAS1S03c: `workOn` does not name `runCall`: pass it as `run: runCall` in its deps (`WorkDeps`). `startTurn` answers `lease: null` for a turn that is there already and for one without room: then answer `showTurn` and do not call `workOn`; without room add `retryAfterMs` yourself. The `retryAfterMs` of `workOn` goes into the answer. `cancel` is `cancelAndEnd` (null for an id that is not the user's: `NOT_FOUND`). `workOn` throws `ModelUnavailableError` when the provider is down, `startTurn` throws `NotFoundError`.
 
 ## Read
 

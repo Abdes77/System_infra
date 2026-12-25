@@ -24,6 +24,7 @@ Turns that nobody ends are ended, and rows go after a day. Built after TAS8 beca
 
 - `ai_proposals` is exported and readable by `erp_admin`, also a row that has no conversation yet and only a `turn_id`. Leave rows with `conversation_id is null` out of the tenant export (`packages/server-admin/src/lifecycle/export.ts`; this step owns the change and its test beside "export-delete"), with the least possible code. If the export has no place for a condition on a table and one would need a new mechanism, change nothing and accept it in one DECISIONS line with the reason.
 - After a restore of the whole database, turns come back with passed leases and a passed `expires_at`: a test that the job ends and deletes such rows, told where they saved something.
+- From TAS1S03c: `endTurn` throws `TurnLostError` for a row somebody else took: skip it, no error. It sets the user of the turn on its writes itself; give the job's actor in `EndPort`.
 
 ## Read
 
