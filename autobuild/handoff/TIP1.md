@@ -8,7 +8,7 @@ Chain F, session session_016RdqYmK5KxQ2eMupviv89j, branch `claude/final-build-ti
 - 15 of 16 steps are built, reviewed and pushed: all but TIP1S14 (documents, browser tests, full verify).
 - `main` c235e15c79f8198316a0d669dd5bc975fbd083ed is merged (3fb1488b3); typecheck, lint, check and the
   track's 1,006 tests passed there. The last full verify that passed is TIP1S13's, before that merge.
-- TIP1S14 is issued, base 3fb1488b3. Its documents are written and stand in the branch as a commit
+- TIP1S14 is built; see "Pause" at the end of this page. What follows is from before its gate. Its documents stood in the branch as a commit
   "WIP, not reviewed". An independent reading asked for corrections (below); whether they are in, `git log`
   and the documents say. Its browser run began at 20:40 UTC, its full verify comes after that.
 - The account's weekly limit was expected at about 21:10 UTC and opens again on Thursday 31 December,
@@ -60,4 +60,5 @@ Chain F, session session_016RdqYmK5KxQ2eMupviv89j, branch `claude/final-build-ti
 
 No agent, builder or review starts before then; a check-in before then does nothing.
 TIP1S14 on 25 December: browser tests exit 0, 234 passed; full verify: "TIP1S14 verify exit 0", Tests 141109 passed | 84 skipped (141193).
-Its report is there (STATUS: DONE). Next: the gate of TIP1S14, its review, then the closing.
+Its gate passed (5145395126459280e5c5254c126b4b2e6a33a346, pushed). Next: `node autobuild/ab.mjs next` gives out its review
+(Opus, high), then the gate, then the closing.
