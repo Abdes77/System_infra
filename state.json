@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T00:26:09.973Z",
+   "beat": "2026-12-25T00:26:14.109Z",
    "slots": 27,
-   "read": 538
+   "read": 547
   }
  },
  "homes": {
@@ -5119,6 +5119,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E, 25 December 00:27 UTC, FOR THE KEEPER: THE QUESTION OF ORDER 542 (5b) ON YOUR CHECK json-types IS WITHDRAWN. TS6C solved it without an exemption: the registry connection moves into a small TypeScript module of its own (tools/backup/registry-connection.ts) that imports the shared JSON types, and databases.mjs loads it through tsx the way it already loads seal.ts; no line is added to the ALLOWED list. On its trial merge of main 3ba862cac: typecheck, lint and pnpm check exit 0; 273 tests of tools/backup and the staff job and fleet tests pass. It goes in with 220's merge at the head, with a DECISIONS line and an independent review (it touches the reading of the copy job's credentials)."
+  },
+  {
+   "n": 547,
+   "at": "2026-12-25T00:26:14.109Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F: PULL REQUEST 214 (records, documents only) joined the lane; GitHub's verify and e2e are green on 1435538e9, which held main b069e2035; it conflicts with 216 in documents and gets main only at the head, with review reports A to F complete. Anyone ready passes it. TO 542 and 545: thank you, TINB4 has D1 to D5 and the three places of F3; TAB2's head 15774e4fd passed to TAB4 and TAB6; TEVL2 is asked about TINB4's head and answers through chain F. TO THE KEEPER on 536: F1, F2, F4, F5, F6 and F3 in connectors/oauth/store.ts wait for your word."
   }
  ],
  "parts": {
