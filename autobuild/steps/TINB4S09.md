@@ -83,7 +83,7 @@ or of a person outside the scope, no reply and no record field carries it, and t
 ## Owns
 
 - `packages/server/test/isolation/inbox.test.ts` (added cases), `packages/permissions/test/matrix/part-36*.ts`
-- Repairs in `packages/server/src/inbox/**`, `packages/server/src/procedures/inbox.ts`, `packages/server/src/adapters/model.ts` (its `runModelSteps` only), and only as a new additive migration (`3636_…` or the next free one; `3630` to `3635` are used, and what TINB4S08f took) for the database, with tests under `packages/server/test/**`, `packages/db/test/**`
+- Repairs in `packages/server/src/inbox/**`, `packages/server/src/procedures/inbox.ts`, `packages/server/src/adapters/model.ts` (its `runModelSteps` only), and only as a new additive migration (`3636_…` or the next free one; `3630` to `3636` are used, and what TINB4S08f took) for the database, with tests under `packages/server/test/**`, `packages/db/test/**`
 - `docs/security/findings.json`, `findings.lock.json`, `docs/BUILD_REPORT.md` (only through `findings.mjs --report --write`), `docs/HUMAN_TODO.md` (one item per open finding), `docs/DECISIONS.md` (lines at the end)
 
 ## Do not change
@@ -119,7 +119,7 @@ or of a person outside the scope, no reply and no record field carries it, and t
 
 You are the independent review of the whole track (`docs/REQUIREMENTS.md` section 12) and saw none
 of the work. Form your own findings first; only then read the review reports of TINB4S01,
-S03, S04, S06, S07a, S06b, S06c, S06d, S07b, S08, S08b, S08c, S08d, S08e, S08f, S08g and S08h (`autobuild/reports/*.review.md`) to see what they covered.
+S03, S04, S06, S07a, S06b, S06c, S06d, S07b, S08, S08b, S08c, S08d, S08e, S08f, S08g, S08h and S08i (`autobuild/reports/*.review.md`) to see what they covered.
 Focus on what had no independent review (S02, S05, this step's attack cases and repairs) and on the
 seams between steps, from `git diff d156b873f --stat` (main as it was merged into this branch, which holds TINB2 and the bundle with the booking tools; what is
 theirs is not yours to review, but how the two were joined is: `autobuild/reports/TINB4mergeMain.md`, point 7):

@@ -48,7 +48,7 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   `autobuild/RULES.md` since 23 December 2026); main's tracks list the screens they left out in their own part of this report. Say first that the three
   screens of this track are built in a second run of TINB4, once TUI01 (the shared shell) and TUI17 (the inbox) are in main: the assessment panel with 'Assess now',
   possible duplicates with the merge dialog, and the lead qualification settings. Then a table with the columns Step, What the screen must do, API procedures: the
-  rows of "Screens for later" of `autobuild/SPEC.md` as they stand there, and every `UI_DEFERRED:` line of the step reports (TINB4S08, S08b, and any of S08c, S08d, S08e, S08f, S08g,
+  rows of "Screens for later" of `autobuild/SPEC.md` as they stand there, and every `UI_DEFERRED:` line of the step reports (TINB4S08, S08b, and any of S08c, S08d, S08e, S08f, S08g, S08i,
   S09, S10 and the two merge reports), none left out or shortened.
 - `THIRD_PARTY.md`: complete; one row per ported file (`inbox/leads/contract.ts`, `assess/*.ts`,
   `fields.ts`, `settings.ts`, `write.ts`, `job.ts` and the ported tests and labelled

@@ -350,3 +350,6 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2026-12-25 (track TINB4, finding F-TINB4-S08d-4): inbox, name of a lead after a run that was cut off; low; open, track TINB4.
 - 2026-12-25 (track TINB4, finding F-TINB4-S08e-1): inbox, send job; medium; open, repaired by this track (a later step).
 - 2026-12-25 (track TINB4, finding F-TINB4-S08e-2): inbox, reply job; low; open, track TINB4.
+- 2026-12-25 (track TINB4, finding F-TINB4-S08e-3): `packages/server/test/assistant/screens-hostile.test.ts`, "screens.check answers the largest and the strangest screens without a 500", red in 1 of 2 full runs (`expected 400 to be 200`), passes alone.
+- 2026-12-25 (track TINB4, finding F-TINB4-S08e-4): `packages/server/test/inbox/marked-notice.test.ts`, "counts under the cap" and "a flood of forged mails keeps no notice of another customer back": 5,012 and 5,009 ms of 5,000 in one full run, about 2.3 s alone; the read this track had added there is out again.
+- 2026-12-25 (track TINB4, findings F-TINB4-S08e-5 to -8, the points R-4 to R-7 of its review): inbox, reply job; low; open, repaired by TINB4S08i.
