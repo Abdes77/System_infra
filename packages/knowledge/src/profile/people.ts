@@ -148,21 +148,26 @@ const afterPhoneWord = (text: string, at: number) =>
  * 2 `yy-mm-dd-nnnn` and `dd mm yy nnnn`, the date with one kind of separator (group 3);
  * 4 `yyyymmddnnnn` with any separators;
  * 5 the Swedish VAT number of a sole trader, without its prefix;
- * 6 ten digits; ten that start with 0 are far more often a Swedish telephone number;
+ * 6 ten digits; ten that start with 0 are far more often a Swedish telephone number, but behind
+ *   "pnr" (no label for the others: in Denmark a "P-nr." is the number of a place of work);
  * 7 Norway; 8 Finland.
  */
 const WRITINGS = new RegExp(
   `(?<![\\d+])(?=\\d\\d)(?:${[
-    String.raw`(\d\d(?:0[1-9]|1[0-2])\d\d(?: ?[-+] ?| )\d{4})(?!\d)`,
-    String.raw`(\d\d([-./ ])(?:0[1-9]|1[0-2])\3\d\d(?: ?[-+] ?| )\d{4})(?!\d)`,
-    String.raw`((?:18|19|20) ?\d\d[-./ ]?(?:0[1-9]|1[0-2])[-./ ]?\d\d(?: ?[-+] ?| )?\d{4})(?!\d)`,
+    String.raw`(\d\d(?:0[1-9]|1[0-2])\d\d(?: ?[-+] ?|[ \n./])\d{4})(?!\d)`,
+    String.raw`(\d\d([-./ ])(?:0[1-9]|1[0-2])\3\d\d(?: ?[-+] ?|[ \n./])\d{4})(?!\d)`,
+    String.raw`((?:18|19|20) ?\d\d[-./ ]?(?:0[1-9]|1[0-2])[-./ ]?\d\d(?: ?[-+] ?|[ \n./])?\d{4})(?!\d)`,
     String.raw`(\d\d(?:0[1-9]|1[0-2])\d\d[- ]?\d{4}[- ]?01)(?!\d)`,
-    String.raw`([1-9]\d(?:0[1-9]|1[0-2])\d{6})(?!\d)`,
+    String.raw`((?:[1-9]|(?<=(?<!\p{L})pnr[.: ]{0,3})0)\d(?:0[1-9]|1[0-2])\d{6})(?!\d)`,
     String.raw`(\d\d[-./ ]?(?:0[1-9]|1[0-2])[-./ ]?\d\d(?: ?- ?| )?\d{3} ?\d\d)(?!\d)`,
     String.raw`(?<!\p{L})(\d\d[. ]?(?:0[1-9]|1[0-2])[. ]?\d\d(?: ?[-+] ?|[a-fu-y])\d{3}[0-9a-y])(?![\p{L}\d])`,
   ].join('|')})`,
   'gu',
 );
+
+/** Behind one of these stands a number of goods or papers; no check digit tells it from a Danish one. */
+const OF_GOODS =
+  /(?<!\p{L})(?:art|artikel|article|part|item|model|modell|product|produkt|vare|order|ordre|ref|sku|faktura|invoice|batch|lot|serial|serie|permit|licen[cs]e|ärende|aut)\.?[- ]?(?:nr|no|number|nummer)?[.:]? ?$/u;
 
 /** A Danish number starts with its day: one look at it spares most of the proofs. */
 const danish = (number: string): boolean =>
@@ -171,8 +176,8 @@ const danish = (number: string): boolean =>
 /** "24.12.26 1000" and "241226 1000-1400" are a day with a time, not a number. */
 function dayAndTime(number: string, rest: string): boolean {
   return (
-    / (?:[01]\d|2[0-4])[0-5]\d$/.test(number) &&
-    (/^(?:\d\d)?\d\d[-./]\d\d[-./]\d\d /.test(number) || /^ ?- ?\d{4}(?!\d)/.test(rest))
+    /[ \n./](?:[01]\d|2[0-4])[0-5]\d$/.test(number) &&
+    (/^(?:\d\d)?\d\d[-./]\d\d[-./]\d\d[ \n./]/.test(number) || /^ ?- ?\d{4}(?!\d)/.test(rest))
   );
 }
 
@@ -183,7 +188,13 @@ function holdsWrittenNumber(text: string): boolean {
     // The next look starts behind this group of digits, not behind the whole match.
     WRITINGS.lastIndex = at + 1;
     if (compact ?? parts ?? century) {
-      const right = personalNumber(number, 'SE') || (!century && danish(number));
+      // Without a check digit only the writing with a dash or a blank counts.
+      const isDanish = () =>
+        !century &&
+        /[-+ ]\d{4}$/.test(number) &&
+        danish(number) &&
+        !OF_GOODS.test(text.slice(Math.max(0, at - 24), at));
+      const right = personalNumber(number, 'SE') || isDanish();
       return right && !dayAndTime(number, text.slice(at + number.length, at + number.length + 12));
     }
     if (vat) return personalVatNumber(`SE${number}`);
@@ -197,8 +208,8 @@ function holdsWrittenNumber(text: string): boolean {
 }
 
 const LABEL = whole([US_LABEL, NUMBER_LABEL], '\\p{L}');
-const US_AFTER = /\d{3}([- ]?)\d\d\1\d{4}(?!\d)/y;
-const US_BEFORE = /(?<![\d+])\d{3}([- ]?)\d\d\1\d{4}$/;
+const US_AFTER = /\d{3}([-. ]?)\d\d\1\d{4}(?!\d)/y;
+const US_BEFORE = /(?<![\d+])\d{3}([-. ]?)\d\d\1\d{4}$/;
 
 const isDigit = (text: string, at: number): boolean => {
   const code = text.charCodeAt(at);
@@ -250,7 +261,9 @@ function isLabelled(written: string, digits: number): boolean {
   if (/\d\d\.\d\d$/.test(written)) return false;
   const number = written.replace(/[ ./]/g, '');
   if (digits === 11) return personalNumber(number, 'NO');
-  return personalNumber(number, 'SE') || (digits === 10 && danish(number));
+  if (personalNumber(number, 'SE')) return true;
+  // "CPR training 210-310-5555": three, three and four digits are an American telephone number.
+  return digits === 10 && !/^\d{3}([-. ])\d{3}\1\d{4}$/.test(written) && danish(number);
 }
 
 /** Is a number next to its label one of a person, also when more digits stand beside it? */
@@ -280,9 +293,14 @@ function holdsLabelledNumber(text: string): boolean {
   });
 }
 
+/** A number that goes on in the next line behind or before its dash, or behind "Personnummer:". */
+const LINE_IN_NUMBER = /(?<=:|\d ?[-+])\n(?=\d)|(?<=\d)\n(?=[-+] ?\d)/g;
+
 /** Both read the text in small letters. */
 function holdsPersonalNumber(small: string): boolean {
-  return /\d/.test(small) && (holdsWrittenNumber(small) || holdsLabelledNumber(small));
+  if (!/\d/.test(small)) return false;
+  const text = small.includes('\n') ? small.replace(LINE_IN_NUMBER, ' ') : small;
+  return holdsWrittenNumber(text) || holdsLabelledNumber(text);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -455,19 +473,38 @@ const endOf = (match: RegExpExecArray | undefined): number =>
 const OTHERS =
   'people|patients|clients|customers|guests|residents|students|children|kids|adults|teenagers|parents|mothers|families|women|men|veterans|those|anyone|everyone|animals|pets|dogs|cats|horses|personer|människor|patienter|klienter|kunder|gäster|boende|elever|barn|vuxna|ungdomar|familjer|föräldrar|mammor|kvinnor|män|äldre|anhöriga|dem|alla|djur|hundar|katter|hästar';
 const WORK =
-  'treats?|treated|treating|treatment (?:of|for)|(?<!own |personal )experience (?:in|of|with)|coach(?:es|ing)?|follows|speciali[sz](?:es|ed|ing) in|specialist in|(?:speciali?ty|speciali?ties|special interests?|focus areas?)(?: (?:is|are))?|expert (?:in|on)|expertise in|focus(?:es|ed)? on|helps?(?: with)?|supports?|works? (?:with|in|for)|worked (?:with|in|for)|working (?:with|in|for)|car(?:es|ed|ing) for|advises (?:on|about)|counsel(?:s|l?ing)?(?: (?:on|for))?|teach(?:es|ing)?|lectures? on|research(?:es)?(?: (?:on|into))?|studies|performs?|offers?|provides?|defends?|certified(?: (?:in|by))?|trained(?: (?:in|by))?|accredited by|approved by|behandlar|behandling av|(?<!egen )erfarenhet av|coachar|tränar|följer|specialist (?:på|inom|i)|specialiserad (?:på|inom)|(?:specialitet(?:er)?|specialområden?|specialintressen?)(?: är)?|inriktning mot|expert på|fokuserar på|hjälper(?: till)?(?: med| vid)?|stödjer|stöttar|arbetar (?:med|inom|för|på)|arbetat (?:med|inom|på)|jobbar (?:med|inom|för|på)|jobbat (?:med|inom|på)|utbildad (?:i|inom)|föreläser om|forskar (?:om|på|kring)|erbjuder|utför|försvarar|certifierad (?:av|inom)|godkänd av';
+  'treats?|(?<!(?:is|was|were|been|being|got) )treated(?! for)|treating|treatment (?:of|for)|(?<!own |personal |lived )experience (?:in|of|with)|coach(?:es|ing)?|follows(?! the \\p{L}+ faith)|speciali[sz](?:es|ed|ing) in|specialist in|(?:speciali?ty|speciali?ties|special interests?|focus areas?|areas)(?: (?:is|are))?|expert (?:in|on)|expertise in|focus(?:es|ed)? on|helps?(?: with)?|supports?|works? (?:with|in|for)|worked (?:with|in|for)|working (?:with|in|for)|car(?:e|es|ed|ing) for|caters? for|cooks? for|assess(?:es|ing)?|advises (?:on|about)|counsel(?:s|l?ing)?(?: (?:on|for))?|teach(?:es|ing)?|lectures? on|research(?:es)?(?: (?:on|into))?|studies|performs?|offers?|provides?|defends?|certified(?: (?:in|by))?|trained(?: (?:in|by))?|accredited by|approved by|behandlar|behandling av|(?<!egen )erfarenhet av|coachar|tränar|följer|specialist (?:på|inom|i)|specialiserad (?:på|inom)|(?:specialitet(?:er)?|specialområden?|specialintressen?)(?: är)?|inriktning mot|expert på|fokuserar på|hjälper(?: till)?(?: med| vid)?|stödjer|stöttar|arbetar (?:med|inom|för|på)|arbetat (?:med|inom|på)|jobbar (?:med|inom|för|på)|jobbat (?:med|inom|på)|utbildad (?:i|inom)|föreläser om|forskar (?:om|på|kring)|erbjuder|utför|försvarar|certifierad (?:av|inom)|godkänd av';
 const BEFORE_WORD = whole([OTHERS, WORK]);
 const IS_OTHERS = new RegExp(`^(?:${OTHERS})$`, 'u');
 /** Between the two: the sentence came back to the person. */
 const BACK =
   /(?<!\p{L})(?:has|had|having|is|was|got|gets|suffers?|suffered|lives|living|survived|own|herself|himself|her|his|despite|har|hade|haft|är|var|fick|lider|själv|hennes|hans|sin|sitt|sina|trots)(?!\p{L})|^ (?:and|och)(?!\p{L})/iu;
-const BACK_FROM_WORK = /(?<!\p{L})(?:with|after|during|while|med|efter|under|medan)(?!\p{L})/iu;
+const BACK_FROM_WORK =
+  /(?<!\p{L})(?:with|after|during|while|(?<!such )as(?= an? | ?$)|med|efter|under|medan)(?!\p{L})/iu;
 /** "customers who are allergic": still the others. */
 const WHO = /^ (?:who|that|som) \p{L}+/iu;
+/** "has two children", "her parents", "one of the people": the person's own family, or the person. */
+const OWN_FAMILY =
+  /(?<!\p{L})(?:has|have|her|his|har|hennes|hans|sina|(?:mother|father|mamma|pappa|mor|far) (?:of|till)) (?:(?:own|one|two|three|four|five|\d|young|small|adult|egna|två|tre|fyra|fem|små|vuxna) ){0,2}(?:children|kids|barn|parents|föräldrar)$/iu;
+const ONE_OF = /(?<!\p{L})(?:one of|en av) (?:(?:the|those|many|all|de|alla|många) )?\p{L}+$/iu;
+/** "works with a disability": a condition the person has. */
+const WORKS_WITH = /^(?:work|arbeta|jobba).*(?:with|med)$/u;
+/** A party is the person's opinion also when the person "supports" it or "works for" it. */
+const IS_PARTY = new RegExp(`^(?!politi(?:cian|ker)$)(?:${POLITICS.join('|')})$`, 'u');
 
 /** A field, a place or others right behind the word: "cancer patients", "Catholic priest". */
 const FIELD =
-  /^[ -](?:patients|people|clients|customers|guests|children|adults|residents|users|persons|drinks|beverages|clinics?|nurse|specialist|doctor|surgeon|counsell?or|therapist|researche?r?|screening|testing|prevention|association|foundation|charity|law|lawyer|officer|chaplain|church|priest|pastor|minister|parish|congregation|community|school|wedding|weddings|bakery|deli|food|cuisine|certified|trained|approved|electricians|plumbers|carpenters|workers|shop|patienter|personer|kunder|gäster|barn|drycker|mottagning|läkare|sjuksköterska|sköterska|församling(?:en)?|präst|kyrkan?|ungdomar)(?!\p{L})/iu;
+  /^[ -](?:patients|people|clients|customers|guests|children|women|adults|residents|users|persons|drinks|beverages|clinics?|screening|testing|assessments?|checks?|ultrasound|yoga|massage|classes|courses?|coaching|prevention|association|foundation|charity|law|access|accessible|parking|toilets?|veteran[- ]owned|funerals?|chaplain|church|priest|pastor|minister|parish|congregation|community|school|wedding|weddings|bakery|deli|food|cuisine|certified|trained|approved|electricians|plumbers|carpenters|workers|shop|patienter|personer|kunder|gäster|barn|kvinnor|drycker|mottagning|församling(?:en)?|präst|kyrkan?|ungdomar)(?!\p{L})/iu;
+/** "diabetes nurse", "prison officer": a trade with its field, unless the word is a trait of a person. */
+const TRADE =
+  /^[ -](?:nurse|specialist|doctor|surgeon|counsell?or|therapist|researche?r?|coach|lawyer|officer|läkare|sjuksköterska|sköterska)(?!\p{L})/iu;
+const TRAIT =
+  /^(?:disabled|deaf|pregnant|diabetic|epileptic|asthmatic|allergic|autistic|dyslexic|bipolar|depressed|schizophrenic|visually impaired|legally blind|is blind|muslim|jewish|jew|hindu|buddhist|sikh|atheist|agnostic|catholic|protestant|lutheran|mormon|evangelical|religious|born-again|democrat|republican|socialist|communist|lesbian|bisexual|homosexual|heterosexual|transgender|transsexual|queer|gay|convicted|jailed|imprisoned|döv|gravid|autistisk|dement|deprimerad|bipolär|schizofren|utbränd|judisk|katolsk|luthersk|troende|religiös|kristen|homosexuell|bisexuell|heterosexuell|lesbisk|transsexuell|dömd|brottsdömd|kriminell)$/u;
+/** "a member of the Catholic church": that is the person's faith, not a place of work. */
+const CONGREGATION =
+  /^ (?:church|community|congregation|parish|församling(?:en)?|kyrkan?)(?!\p{L})/iu;
+const MEMBER =
+  /(?<!\p{L})(?:members? of|active in|belongs? to|attends?|medlem i|aktiv i|tillhör) (?:(?:the|an?|her|his|their|den|en|sin) )?(?:local |lokala )?$/iu;
 const TREATMENT =
   /^[ -](?:care|treatments?|therapy|support|services|surgery|vård|behandling)(?!\p{L})/iu;
 /** The treatment is the person's own. */
@@ -482,15 +519,21 @@ function aboutWork(
   nearest: RegExpExecArray | undefined,
 ): boolean {
   const rest = text.slice(end, end + 40);
-  if (FIELD.test(rest)) return true;
-  if (TREATMENT.test(rest) && !RECEIVES.test(text.slice(Math.max(0, start - 40), start))) {
-    return true;
-  }
-  if (nearest === undefined) return false;
+  const word = text.slice(start, end).toLowerCase();
+  const before = text.slice(Math.max(0, start - 40), start);
+  if (CONGREGATION.test(rest) && MEMBER.test(before)) return false;
+  if (FIELD.test(rest) || (TRADE.test(rest) && !TRAIT.test(word))) return true;
+  if (TREATMENT.test(rest) && !RECEIVES.test(before)) return true;
+  if (nearest === undefined || IS_PARTY.test(word)) return false;
   const from = endOf(nearest);
   if (start - from > MAX_BETWEEN) return false;
   const between = text.slice(from, start);
-  if (IS_OTHERS.test(nearest[0])) return !BACK.test(between.replace(WHO, ''));
+  if (IS_OTHERS.test(nearest[0])) {
+    const upTo = text.slice(Math.max(0, from - 40), from);
+    if (OWN_FAMILY.test(upTo) || ONE_OF.test(upTo)) return false;
+    return !BACK.test(between.replace(WHO, ''));
+  }
+  if (WORKS_WITH.test(nearest[0]) && /^ (?:an?|en|ett) (?:\p{L}+ )?$/iu.test(between)) return false;
   return !BACK.test(between) && !BACK_FROM_WORK.test(between);
 }
 

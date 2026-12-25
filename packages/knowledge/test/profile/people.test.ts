@@ -80,6 +80,18 @@ describe('personal_number', () => {
     ['Norway in groups', `Innehaver ${NO.slice(0, 6)} ${NO.slice(6, 9)} ${NO.slice(9)}`],
     ['Finland', `Omistaja ${FI}`],
     ['Finland in small letters', `Omistaja ${fi('170305', 'A').toLowerCase()}`],
+    ['a point before the last four', `Innehavare ${YMD}.${FOUR}`],
+    ['a slash before the last four', `Innehavare ${YMD}/${FOUR}`],
+    ['points between all parts', `Innehavare 85.03.17.${FOUR}`],
+    ['the century and a point', `Innehavare 19${YMD}.${FOUR}`],
+    ['a line end behind the dash', `Innehavare ${YMD}-\n${FOUR}`],
+    ['a line end before the dash', `Innehavare ${YMD}\n-${FOUR}`],
+    ['a line end for the dash', `Innehavare ${YMD}\n${FOUR}`],
+    ['a label with a colon on the line above', `PERSONNUMMER:\n${se('050317')}`],
+    ['the short label, a leading 0', `Pnr ${se('050317')}`],
+    ['the short label with its point', `Pnr.: ${se('050317')}`],
+    ['the United States with points', 'SSN 987.65.4321'],
+    ['the United States, points and the label behind', '987.65.4321 (SSN)'],
     ['the United States with its label', 'Owner Anna Berg, SSN 987-65-4321'],
     ['the United States, longer label', 'Social security number: 987 65 4321'],
     ['the United States, label behind', '987-65-4321 (SSN)'],
@@ -116,6 +128,19 @@ describe('personal_number', () => {
     ['ten digits like a Danish date', 'Artikelnummer 1703856341'],
     ['a telephone number beside CPR training', 'CPR training: call 2102855555'],
     ['nine digits without the label', 'Permit 987-65-4321'],
+    ['an American telephone number beside CPR training', 'CPR training 210-310-5555'],
+    ['the same with points and with blanks', 'CPR 210.310.5555 or CPR 210 310 5555'],
+    ['a Danish number of a place of work', 'P-nr. 1003425657, Pnr. 1003425657'],
+    ['a number of goods that starts like a Danish date', 'Art.nr 120512-1001, part no 241205-3300'],
+    ['an order number of that form', 'Order number: 100120 1234'],
+    [
+      'a permit and a serial number of that form',
+      'Permit no. 120512-1001, serienummer 120512-1001',
+    ],
+    ['two numbers below each other in a table', '120512\n1001'],
+    ['a Danish date and a number with points', 'Version 170385.6341'],
+    ['a time behind a day with points', 'Julafton 24.12.26.1000 öppnar vi.'],
+    ['a telephone word with a colon on the line above', `Telefon:\n${SE}`],
     ['prices and years', 'Since 1998 over 10 000 roofs, from 149,00 to 1 200,50.'],
   ])('keeps %s', (_, content) => expect(reason('other', content)).toBeNull());
 });
@@ -211,6 +236,24 @@ describe('sensitive', () => {
     ['sexual life, a word that is a name too', 'Erik Lund is gay.'],
     ['crime', 'Erik Lund was convicted of theft in 2011.'],
     ['brott', 'Erik Lund dömdes 2011.'],
+    ['a treatment of her own', 'Erik Lund was treated for cancer in 2019.'],
+    ['a treatment under way', 'Erik Lund is being treated for depression.'],
+    ['a condition, not a field', 'Anna Berg works with a disability.'],
+    ['a condition with a word before it', 'Erik Lund arbetar med en kronisk sjukdom.'],
+    ['health, lived', 'Anna Berg has lived experience of depression.'],
+    ['the family', 'Anna Berg has two children with autism.'],
+    ['the family', 'Anna Berg runs the shop, and her children are autistic.'],
+    ['familjen', 'Erik Lund har två barn med autism och epilepsi.'],
+    ['one of many', 'Anna Berg is one of many people with diabetes.'],
+    ['a party he supports', 'Erik Lund supports the Democratic Party.'],
+    ['a party he works for', 'Erik Lund works for the Republican Party.'],
+    ['ett parti', 'Erik Lund stödjer Moderaterna.'],
+    ['a congregation', 'Erik Lund is a member of the Catholic church.'],
+    ['a congregation', 'Erik Lund is active in the Jewish community.'],
+    ['en församling', 'Anna Berg är aktiv i en luthersk församling.'],
+    ['faith beside work', 'Anna Berg offers prayers as a devout Christian.'],
+    ['a faith she follows', 'Anna Berg follows the Muslim faith.'],
+    ['a trait before a trade', 'Anna Berg is a Muslim doctor.'],
     ['a word written with a separate accent', 'Erik Lund är döv.'.normalize('NFD')],
   ])('refuses %s: %s', (_, content) => expect(reason('team', content)).toBe('sensitive'));
 
@@ -267,6 +310,20 @@ describe('sensitive', () => {
     'Our crew are union electricians.',
     'All our staff are background checked, with no criminal record.',
     'Our team speaks with people with dementia.',
+    'Anna Berg has taught children with autism for ten years.',
+    'Anna Berg supports parents and their children with autism.',
+    'Anna Berg works with a disability charity.',
+    'Dr Berg is a member of the Diabetes Association.',
+    'Dr Berg treats conditions such as diabetes and asthma.',
+    'Erik Lund trains politicians to speak in public.',
+    'Lisa Berg is a pregnancy yoga teacher.',
+    'Chef Anna caters for diabetics.',
+    'Our midwives care for pregnant women.',
+    'Anna Berg, counsellor. Areas: anxiety, depression.',
+    'The studio of Anna Berg has disabled access.',
+    'A disabled veteran-owned business led by Erik Lund.',
+    'Anna Berg is a Muslim funeral director.',
+    'Erik Lund is a Christian counsellor.',
   ])('keeps what is said of the work: %s', (content) => {
     expect(reason('team', content)).toBeNull();
   });
@@ -337,9 +394,18 @@ describe('the closed lists', () => {
 
   it('keep the words before a field, a place or others', () => {
     const fields =
-      'patients|people|clients|customers|guests|children|adults|residents|users|persons|drinks|beverages|clinic|clinics|nurse|specialist|doctor|surgeon|counsellor|therapist|research|researcher|screening|testing|prevention|association|foundation|charity|law|lawyer|officer|chaplain|church|priest|pastor|minister|parish|congregation|community|school|wedding|weddings|bakery|deli|food|cuisine|certified|trained|approved|electricians|plumbers|carpenters|workers|shop|patienter|personer|kunder|gäster|barn|drycker|mottagning|läkare|sjuksköterska|sköterska|församling|församlingen|präst|kyrka|kyrkan|ungdomar|care|treatment|therapy|support|services|surgery|vård|behandling';
+      'patients|people|clients|customers|guests|children|adults|residents|users|persons|drinks|beverages|clinic|clinics|screening|assessment|assessments|check|checks|ultrasound|yoga|massage|classes|course|courses|coaching|access|accessible|parking|toilet|toilets|veteran-owned|funeral|funerals|women|testing|prevention|association|foundation|charity|law|chaplain|church|priest|pastor|minister|parish|congregation|community|school|wedding|weddings|bakery|deli|food|cuisine|certified|trained|approved|electricians|plumbers|carpenters|workers|shop|patienter|personer|kunder|gäster|barn|drycker|kvinnor|mottagning|församling|församlingen|präst|kyrka|kyrkan|ungdomar|care|treatment|therapy|support|services|surgery|vård|behandling';
     const missed = fields.split('|').filter((w) => reason('team', `Anna Berg, Catholic ${w}.`));
     expect(missed).toEqual([]);
+    // A trade names its field ("cancer nurse"); behind a trait it names the person ("Catholic nurse").
+    const trades =
+      'nurse|specialist|doctor|surgeon|counsellor|therapist|researcher|research|coach|lawyer|officer|läkare|sjuksköterska|sköterska';
+    const names = (trait: string) =>
+      trades.split('|').filter((w) => reason('team', `Anna Berg, ${trait} ${w}.`) === 'sensitive');
+    expect(names('cancer')).toEqual([]);
+    for (const trait of ['Catholic', 'Muslim', 'gay', 'deaf', 'disabled', 'autistic', 'döv']) {
+      expect(names(trait), trait).toEqual(trades.split('|'));
+    }
   });
 
   it('refuse what comes back to the person', () => {

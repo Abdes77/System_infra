@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "01Mqro99hSRPHaixRZornZFd",
   "lean": true,
-  "current": {
-    "id": "TWS11S07b",
-    "phase": "review",
-    "attempt": 3,
-    "base": "aecf52e6bb908a76b167f8d0cc5e9332e51618de",
-    "issued": true,
-    "issued_at": "2026-12-25T04:10:05Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "2cde77f928bf6d478dd0fd0bb58360f8f84a393e"
-  },
+  "current": null,
   "steps": {
     "TWS11S01a": {
       "status": "done",
@@ -112,8 +102,12 @@
       "attempts": 0
     },
     "TWS11S07b": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-25T04:40:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS11S10a": {
       "status": "todo",
@@ -213,12 +207,5 @@
   "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
   "runner_started_at": "2026-12-23T16:59:53Z",
   "taken_over_at": "2026-12-25T01:58:38Z",
-  "last_failure": {
-    "id": "TWS11S07b",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder changed files but wrote no report at autobuild/reports/TWS11S07b.md.",
-    "log": null,
-    "at": "2026-12-25T04:05:29Z"
-  }
+  "reason": "put S06b into the plan (ruling of 24 December, 18:58 UTC)"
 }
