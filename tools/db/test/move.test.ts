@@ -419,6 +419,49 @@ describe('the command line', () => {
     expect(code, text).toBe(0);
     expect(await hostedAt(multi.env, tenantId)).toEqual(['moved', 'active']);
   });
+
+  it('and a move that staff gave up is ended without them, by a run and by the watch', async () => {
+    const { ADMIN_PLATFORM_DATABASE_URL: _, ...env } = multi.env;
+    const given = [await plantReady(multi.env), await plantReady(multi.env, 'copying')];
+    for (const { moveId } of given) {
+      await setMove(multi.env, moveId, `cursor = cursor || '{"abort_requested": true}'`);
+    }
+    const [first, second] = given as [(typeof given)[number], (typeof given)[number]];
+    const { code, text } = await inProcess(['run', '--id', first.moveId], {}, { env });
+    expect(code, text).toBe(0);
+    expect((await move(first.moveId)).state).toBe('aborted');
+    const watch = watching({}, env);
+    await stateIs(second.moveId, 'aborted');
+    await watch.end();
+    for (const { tenantId } of given) {
+      expect(await hostedAt(multi.env, tenantId)).toEqual([null, null]);
+    }
+  });
+
+  it('a stop in the window gives it up, or ends the switch, and the command says which', async () => {
+    const stopAt = async (point: string) => {
+      const { moveId, tenantId } = await plantReady(multi.env);
+      const stop = new AbortController();
+      const limits: MoveLimits = {
+        async at(at) {
+          if (at === point) stop.abort(new Error('stopped by the case'));
+        },
+      };
+      const ran = await inProcess(['run', '--id', moveId], { stop: stop.signal, limits });
+      return { ...ran, moveId, tenantId };
+    };
+    const before = await stopAt('verification');
+    expect(before.code, before.text).toBe(0);
+    expect(before.text).toContain('stopped: the window was given up, and the tenant works on main');
+    expect(await move(before.moveId)).toMatchObject({ state: 'ready', error: 'stopped' });
+    expect(await hostedAt(multi.env, before.tenantId)).toEqual(['active', 'incoming']);
+
+    const after = await stopAt('target active');
+    expect(after.code, after.text).toBe(0);
+    expect(after.text).toContain('stopped: the switch was finished first');
+    expect(await move(after.moveId)).toMatchObject({ state: 'switched', error: null });
+    expect(await hostedAt(multi.env, after.tenantId)).toEqual(['moved', 'active']);
+  });
 });
 
 // ---------- run --watch ----------
@@ -677,6 +720,36 @@ describe('run --watch', () => {
       expect(late).toBeGreaterThanOrEqual(0);
       expect(late).toBeLessThan(MINUTE);
     }
+  });
+
+  it('keeps a ready move fresh by rounds, comes back when the engine says, and opens its window on time', async () => {
+    const { moveId } = await plantReady(multi.env);
+    await setMove(multi.env, moveId, `window_at = now() + interval '25 minutes'`);
+    const watch = watching();
+    const rounds = () => watch.at('db.move_round', moveId).length;
+    await watch.seen('db.move_round', moveId);
+    await watch.idle();
+    // The next round is ten minutes after the last one, not on every turn.
+    watch.turn(9 * MINUTE);
+    await watch.idle();
+    expect(rounds()).toBe(1);
+    // Within fifteen minutes of the window, and still by the time of the engine.
+    watch.turn(2 * MINUTE);
+    await watch.seen('db.move_round', moveId, 2);
+    await watch.idle();
+    expect(rounds()).toBe(2);
+    watch.turn(11 * MINUTE);
+    await watch.seen('db.move_round', moveId, 3);
+    await watch.idle();
+    expect(rounds()).toBe(3);
+    expect((await move(moveId)).state).toBe('ready');
+    expect(watch.at('db.move_read_only', moveId)).toEqual([]);
+    watch.turn(3 * MINUTE + 1_000);
+    await stateIs(moveId, 'switched');
+    const { readOnlyStartedAt, windowAt } = await move(moveId);
+    const late = Number(readOnlyStartedAt) - windowAt.getTime();
+    expect(late).toBeGreaterThanOrEqual(0);
+    expect(late).toBeLessThan(MINUTE);
   });
 
   it('first ends what another run left: a switch, then a tenant that has switched without its marks', async () => {

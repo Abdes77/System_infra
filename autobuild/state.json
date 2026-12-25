@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "01LiNex2NBmJBkZYZ4NrVH3L",
   "lean": true,
-  "current": {
-    "id": "TS6DS08b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "d810e36d0cfde6f26e90ee3cc137548a9db05795",
-    "issued": false,
-    "issued_at": "2026-12-25T05:23:18Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -123,8 +114,12 @@
       "review": "applied"
     },
     "TS6DS08b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T08:18:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6DS10b": {
       "status": "todo",
@@ -278,5 +273,6 @@
   ],
   "watchdog": "trig_01VH93UpN29pbYyWwxnyL3q1",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-24T21:52:54Z"
+  "taken_over_at": "2026-12-24T21:52:54Z",
+  "reason": "milestone refresh after TS6DS08b"
 }

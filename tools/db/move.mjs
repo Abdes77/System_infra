@@ -244,12 +244,18 @@ function sayReportingCopy(ctx, { toDatabaseId: id }) {
 /** The tenant works on the source, and nothing keeps it from saving. */
 const EARLY = new Set(['scheduled', 'copying', 'ready']);
 
+/** Staff asked to give the move up: a row of the watch (`aborting`), or one of `loadMove`. */
+const isGivenUp = ({ aborting, cursor }) =>
+  aborting === true || (cursor !== undefined && 'abort_requested' in cursor);
+
 /**
  * Both roles write the tenant's queue again after the switch, when it would be too late to find that
- * one cannot reach the target. A tenant that cannot save now is helped whatever is missing here.
+ * one cannot reach the target. A tenant that cannot save now is helped whatever is missing here, and
+ * so is a move that is given up: an abort writes no queue, and a deletion of the tenant waits for it.
  */
-async function requireRoles(ctx, { state, toDatabaseId }) {
-  if (!EARLY.has(state)) return;
+async function requireRoles(ctx, move) {
+  const { state, toDatabaseId } = move;
+  if (!EARLY.has(state) || isGivenUp(move)) return;
   for (const role of ['client', 'admin']) {
     // The missing variable by its name.
     loadDbEnv(role, ctx.env);
