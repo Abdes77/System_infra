@@ -520,7 +520,9 @@ Residual risks of the portal sign-in, accepted:
 - T20C-F7 (open, not accepted; found by reading, not reproduced): a code write of the sign-in start or
   verify that fails otherwise than by a throttle, the database cap, a move of the tenant or a lost
   connection (a deadlock, a wait past the transaction limit) answers 500, after the floor, and only a
-  known address under its limits or a real challenge gets as far as such a wait.
+  known address under its limits or a real challenge gets as far as a wait for its own rows. A wait for
+  the tenant's locks at the start of the transaction that runs out of time answers 500 too, but for
+  everybody alike (T20C-F13, as on main).
 - T20C-F8 (open, not accepted; found by reading, not reproduced): ids count up inside one millisecond and
   `x-request-id` shows one; a start that issues a code makes more ids than one for an unknown address,
   so a stranger flooding a quiet process might see the gap.
@@ -764,7 +766,8 @@ Residual risks, accepted:
 Added by T20CS03, the security pass over track T20C (design `docs/design/part-20.md`, sections 2.5,
 2.18, 5.2 and 5.4; spec Q20.35, Q20.36). What is new: every answer about a tenant whose portal is
 on, a 402, a `429 TENANT_BUSY` and a `503 TENANT_MOVING` included, is charged once to the tenant's bucket (`rate.tenant`)
-and counted in its usage; a call of a portal procedure with a valid session is charged to the
+and counted in its usage, except those two when the gate's own settings read is refused, which are
+charged only; a call of a portal procedure with a valid session is charged to the
 visitor's bucket too (`rate.portal`, key `u:<portal user id>`; `l:<link id>` is kept for public
 links); an invitation is judged against the ceiling `portal.users`. In `enforce` an empty bucket
 answers `429 RATE_LIMITED` and a full ceiling `402 QUOTA_EXCEEDED`; in `observe` nothing is refused

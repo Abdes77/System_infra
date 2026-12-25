@@ -186,3 +186,13 @@ sentences in BUILD_REPORT, FABLE_OWED, RUNBOOK (what 0 does), DECISIONS, the bri
 merge report: corrected. Found right: the ceiling's count, lock and refusal; no second way to create portal users; no
 number of another tenant read; T20C's code equal to the reviewed merge; nothing of main lost; main brought no code
 that meets T20C's.
+
+## Third independent reading, the merge that is pushed (25 December 2026, on Fable at high, read-only, at d08fa217b)
+
+By another agent that had not seen the work, given the merge and its parents (main 9d38f8b31, the track a503f53ed).
+**Verdict: safe to push, no MUST.** SHOULD: 1 the last merges were not recorded (done); 2 a row of FABLE_OWED said the
+plan review had a Fable look (corrected); 3 low, a write held up by the tenant's locks answers 500 in the portal
+sign-in, as on main (T20C-F13, not repaired here); 4 one sentence of THREAT_MODEL was wider than the code (corrected).
+Found right: main's one transaction with T20C's repairs inside it; no way seen to tell an address apart in a move, at
+the cap or at a limit; one charge per request and visitor; the ceiling; both sides of `quota.ts`; no test title of
+either side lost; the suite lists and `coord.mjs` main's; no line of either side lost in the documents.
