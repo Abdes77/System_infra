@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "01LiNex3EsVvLAZkACQMyLDh",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS10BS16a",
+    "phase": "build",
+    "attempt": 1,
+    "base": "fef7b56b1b101b4845a893ab14f39a4635bb1e02",
+    "issued": true,
+    "issued_at": "2026-12-25T13:17:17Z"
+  },
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -236,7 +243,7 @@
     },
     "TS10BS16a": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true
     },
     "TS10BS28a": {
@@ -320,5 +327,6 @@
   ],
   "watchdog": "trig_0176G4DtWtw3JosfwGZQKS9y",
   "runner_started_at": "2026-12-23T00:09:32Z",
-  "taken_over_at": "2026-12-24T21:52:56Z"
+  "taken_over_at": "2026-12-24T21:52:56Z",
+  "reason": "parked by the chain session until the weekly reset, 31 December 21:10 UTC; read autobuild/handoff/TS10B/HANDOVER.md"
 }

@@ -1,5 +1,7 @@
 # TS10B: hand-over of 25 December 2026
 
+**Newest state: `autobuild/handoff/TS10B/HANDOVER.md` (25 December 2026). Where the two differ, it holds.**
+
 Nothing failed. The board says who holds the track; if another chain took it over, that session goes on, not this one.
 
 **Where it stands.** 16 of 42 steps are done and reviewed (01 to 05, 06a, 07a, 08, 09, 09a, 10, 11, 12, 12a, 13, 13a).
