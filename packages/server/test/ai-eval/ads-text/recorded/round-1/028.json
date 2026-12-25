@@ -1,0 +1,46 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "In-home care in Sarasota",
+        "Dementia care at home",
+        "Help with meals and baths",
+        "Rides and company",
+        "Medication reminders",
+        "Gracewell at Home",
+        "Call to talk about care",
+        "Patient, steady help"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Help with bathing, meals and rides, given with patience at home.",
+        "In-home assessment by a nurse at no charge. Call to plan a visit.",
+        "Non-medical care for daily life with dementia or Parkinson's."
+      ],
+      "primaryTexts": [],
+      "paths": ["home-care", "dementia"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Overnight caregiver",
+        "Home care in Venice",
+        "Care after surgery",
+        "Senior care at home",
+        "Questions about home care?",
+        "Kind company at home",
+        "Overnight stays",
+        "State license 0000555"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Caregivers are employees, not contractors. Call and ask who would come.",
+        "A caregiver can stay the night, make breakfast and keep the day calm.",
+        "Call us and tell us what a normal day looks like. We listen, then we plan."
+      ],
+      "primaryTexts": [],
+      "paths": ["overnight", "care"],
+      "businessName": ""
+    }
+  ]
+}

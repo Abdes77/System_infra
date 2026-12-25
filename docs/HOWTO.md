@@ -621,6 +621,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm build:site-script` | builds the browser scripts of the public sites into `packages/site/dist/`, prints size, limit and hash; exits 1 over a limit |
 | `pnpm kpi:k3 --scoped [--gate]` | the scoped-read benchmark: a list under the role scopes `orgUnits` and `orgUnitsBelow` at 13, 201, 2,000 and 10,000 unit ids over a ready indexed `orgUnit` field; writes `docs/acceptance/k3-scoped.json`; `--gate` exits 1 when a size needs more than 300 ms (list p95 plus policy build) |
 | `node tools/kpi/k4-compare.mjs --base <commit> [--head <commit>] [--rounds <n>] [--gate]` | runs K4 on a base commit and on the head (default: the working tree) in alternating rounds (default 3) on this machine and writes `docs/acceptance/k4-vs-base.json`; `--gate` exits 1 when the verdict is `above level` |
+| `node tools/kpi/ads-kernel.mjs [--histories <n>] [--seed <n>] [--plant <name>\|all] [--gate]` | KAD1: the spending guard of `@erp/ads` against the simulated platforms, 100,000 histories by default (seed 17; about 8 to 12 minutes on 4 processors), with `autobuild/kpi.json` and a row in `docs/KPI_LOG.md` (step from `KL_STEP`; neither under 100,000 histories); `--plant` plays at most 20,000 histories and writes no reading; a fault not found exits 1; `--gate` also exits 1 on a violation, a missed share, a `guardChanges` over 5 ms or a run over 30 minutes ("Read a failing KAD1 history") |
 | `pnpm exec tsx tools/db/prune-test-tenants.mjs --all` | deletes the closed test tenants past the cutoff from the local test databases; refuses any hosted URL or host; prints `deleted <n>, failed <n>, left <n>` |
 | `pnpm kpi:k1:selftest` | plants four leaks and requires the isolation suite to fail on each; a leak of the request path runs only the files listed for it (`FAULT_CASES` in `tools/kpi/k1-selftest.mjs`); `pnpm kpi:k1:selftest --whole` runs every leak over the whole suite (about 20 minutes): run it before a release and when you add a file under `packages/server/test/isolation` |
 | `pnpm accept:run [--extras]` | runs every suite and records `pass`, `fail`, `missed`, `not built` or `skipped` in `docs/acceptance/suites.json` |
@@ -2835,3 +2836,207 @@ All files are under `packages/server/src/advertising/transport/` unless named.
 5. `failed`: read `lastError` (`sign_in_again`, `inbox_mismatch`, `inbox_unreadable`, `bad_shape`, `secrets_unavailable`) and run step 2 again; a temporary failure is retried after 15 minutes.
 
 The key pair is made once with `node tools/ads/manager-key.mjs` (public key in the admin project, private key in the client project and the worker, never the other way round). With a new pair, set again any credential still in state `received`; one already `ready` is sealed with the master key and stays.
+
+## Raise the API version of an advertising wire (`ads-wire-microsoft`)
+
+`packages/ads-wire-microsoft` speaks version 13 of Microsoft Advertising's REST interface. Microsoft names no
+end for it (`API_VERSION_SUNSET` is null).
+
+1. **Release notes.** Read Microsoft's release notes and migration guide of the new version on
+   learn.microsoft.com.
+2. **Research document.** Change `docs/research/advertising-wire-microsoft.md` first: per operation its page,
+   the day read, the request and `Confirmed:`; also the error codes, time zones, languages and open points.
+3. **Fixtures.** Change the version in the addresses of the `build` fixtures, and for every shape that changed
+   write the fixture from the new page, with the new `page`, `read` day and `confirmed`. See it fail. No
+   fixture is deleted. Each changed fixture gets a row in `test/fixtures/CORRECTIONS.md` with the page that
+   proves the old value wrong. Tests that name `v13` themselves change with it.
+4. **Code.** Change the operations, the tables in `src/vendor/`, the codes in `src/errors.ts` and the notes
+   (page, day, `confirmed`, text) until the fixtures pass.
+5. **Version.** Then `API_VERSION` and `API_VERSION_SUNSET` in `src/constants.ts`.
+6. **Proof.** `pnpm test packages/ads-wire-microsoft` and `pnpm verify`. Add a line to `docs/DECISIONS.md`.
+   Both prove that the code fits the fixtures, not that Microsoft accepts the requests: see `docs/HUMAN_TODO.md`,
+   TADB-1.
+
+## Raise the Google Ads API version
+
+The package is `packages/ads-wire-google` (what it does: `docs/ARCHITECTURE.md`, "Google Ads wire"). It is on
+`v26`. `src/wire.ts` is never changed here: it is the frozen contract.
+
+1. **Release notes.** Read Google's release notes (<https://developers.google.com/google-ads/api/docs/release-notes>)
+   for every version from ours to the new one, and the end days
+   (<https://developers.google.com/google-ads/api/docs/sunset-dates>). Note what touches an operation, an error
+   code or a field, and add it to `docs/research/advertising-wire-google.md`.
+2. **Definitions.** Download the two definition documents, the first with the new version in its address
+   (`https://googleads.googleapis.com/$discovery/rest?version=v<n>` and
+   `https://datamanager.googleapis.com/$discovery/rest?version=v1`) into `.tmp/`. The script takes only `v26`: in
+   `test/extract-fields.mjs` change `googleads:v26` and `GoogleAdsGoogleadsV26` to the new version first. Then run
+   `node packages/ads-wire-google/test/extract-fields.mjs <ads.json> <datamanager.json>`, then
+   `pnpm exec biome check --write packages/ads-wire-google/test/fixtures/v26-fields.json` (the file keeps its name).
+3. **Constants.** `API_VERSION` in `src/request.ts` (`wire.apiVersion` in `src/index.ts` is that constant) and
+   `apiVersionSunset` in `src/index.ts`: the first day of the month Google names.
+4. **Addresses in the tests.** Change `/v26/` in `test/fields.ts` and in the fixtures, and the `v26` that other
+   test files name themselves (error types, addresses; `test/account-of.test.ts` also has `v25` as "another version").
+   `test/conformance.test.ts` also expects the end day, `apiVersionSunset`.
+5. **Run** `pnpm test packages/ads-wire-google`. An unknown name shows a field or value that is gone or renamed.
+   The extract holds names only, so a changed meaning does not show there: step 1 is for that.
+6. **Fixtures.** Read the pages of the changed operations again. For every shape that changed, write the fixture
+   from the new page first, see it fail, then change the code. Set `read` (and `page`, `confirmed`) in the
+   fixtures, and page, day and note in `src/notes.ts`. The day stands there once for all notes, in `open`: a note
+   whose fixtures were all read again needs a day of its own. No fixture is deleted.
+7. **Live check.** Run `node tools/ads/live-google.mjs` when it exists (TADG2 builds it), see `docs/HUMAN_TODO.md`,
+   TADG-1. Then `pnpm verify`, and add a line to `docs/DECISIONS.md`.
+
+## Add or change an advertising text rule
+
+The package is `packages/ads-text` (what it does: `docs/ARCHITECTURE.md`, "Ad text"). Rules are data: no number or
+word of a platform stands in the code.
+
+1. **The page.** Open the vendor's page (or the authority's, where a law is behind the rule): the rule's
+   `source.page`, or the tables of `docs/research/advertising-text-rules.md`. Read what it says today.
+2. **The JSON.** Edit `src/rules/length.<platform>.json`, `style.json`, `words.en.json` or `words.es.json`. The
+   shape is `test/rule-schema.ts`: ids are unique, words are plain text (no patterns), and no word is listed twice
+   for one code, language and platform. A word usually belongs in both languages.
+3. **`source`.** Set `page`, `read` (the day) and `confirmed`: `true` only when the page states what the rule
+   checks.
+4. **Research file.** Add or correct the row in `docs/research/advertising-text-rules.md`.
+5. **Examples.** In `test/fixtures/examples/<code>.json` add a line that the rule must refuse (`bad`) and a near
+   miss that must pass (`near`, with a `note` that says why). A changed length or number of lines also changes the
+   expected table in `test/lengths.test.ts`. See the new tests fail before the rule, when you can.
+6. **Run** `pnpm test packages/ads-text` (the example set must pass no bad line and refuse at most 5 % of the good
+   ones: `.tmp/ads-text-examples.json`), then `node tools/kpi/ads-text.mjs --gate` (it needs the local database and
+   records a KAD9 reading), then `pnpm verify`.
+7. **The prompt.** `packages/server/src/ai/ads-text/prompt.ts` says in words what the checker judges. A new word
+   rule may also fail a recorded answer: 57 of the 60 briefs must pass at the first try, and today exactly 57 do.
+
+**A change of a length or of the prompt changes the requests**, and the test of the recorded answers then fails.
+The answers are recorded again, as a new round `<n>`, by an agent that sees only the rendered prompts and neither
+the rules, the checker nor the repository. No answer is edited by hand.
+
+```
+pnpm exec tsx --tsconfig packages/server/tsconfig.json \
+  packages/server/test/ai-eval/ads-text/recording.ts render --round <n>
+# the agent reads .tmp/ads-text/round-<n>/prompts/<number>.txt and writes
+# packages/server/test/ai-eval/ads-text/recorded/round-<n>/<number>.json
+… recording.ts check --round <n>
+… recording.ts assemble --round <n>
+… first-try.ts --gate
+```
+
+## Add a language to the ad text rules
+
+Today the checker reads English and Spanish (`CHECKED_LANGUAGES`); any other language is `not_supported`, so the
+steps below are all needed before a language is switched on. A language in another script than Latin needs more:
+the matcher and its look-alike tables are built for Latin letters, and letters of another script are refused as
+words the checker cannot read (`unreadable` in `src/check.ts`).
+
+1. **Examples first** (Q41.310): lines in the language that must be refused and lines that must pass, written by
+   someone who does not write the rules. In `test/examples.ts` allow the language in the `language` member of
+   `exampleSchema` and give it a text in `FRAMES`.
+2. **Word lists.** `src/rules/words.<language>.json` with every code the other two have, all errors, for all
+   platforms, each rule with its `source` and a row in `docs/research/advertising-text-rules.md`. Decide which
+   claim words are also looked for in texts of the other languages (`languages` of the rule).
+3. **Code.** In `src/check.ts` import the file into `WORD_RULES` and add the language to `CHECKED_LANGUAGES`. Look
+   at the patterns that hold words of the two languages (`src/facts.ts`, `src/contacts.ts`).
+4. **Data.** Add the language's words to `src/data/figures.json` (currencies, per cent, scales, units, terms,
+   discounts, credit), `contacts.json` (number words, "dot", words before a document number), `small-words.json`
+   (small words and ordinary pairs) and, where needed, `acronyms.json` and `lookalikes.json`.
+5. **Tests that name the two languages:** `test/check.test.ts` (the list), `test/categories.test.ts` (each code in
+   each language, accents). `loop-language-without-rules` in `cases/ads.text` uses `fr`: if French is added, give
+   that case a language that still has no rules, and say so in `docs/DECISIONS.md`.
+6. **Prompt.** The "Language" part of `prompt.ts` names the words that need a proven claim; add the language's.
+7. **Briefs.** Add quality briefs in the language. The number 60 and the floor are fixed in several places, which
+   change together: `BRIEFS` in `tools/kpi/ads-text.mjs`, `FIRST_TRY_FLOOR` in `ads-text/first-try.ts`, and the
+   counts in `ads-text-cases.test.ts`, `ads-text-eval.test.ts`, `ads-text.test.ts` and
+   `tools/kpi/test/ads-text.test.ts`. Then record a new round (above), because the requests changed.
+8. Run `pnpm test packages/ads-text`, `node tools/kpi/ads-text.mjs --gate` and `pnpm verify`.
+
+## Change a platform's spending rule
+
+For `packages/ads` (`docs/ARCHITECTURE.md`, "The kernel of advertising"). A money rule that the guard uses may become
+stricter on a page's word. Making it milder lets more money be spent: take the reading with the higher worst case when
+pages disagree or say nothing.
+
+1. **Source page.** Read the vendor's own page (the list: `CAPABILITIES.<platform>.sources` in `src/capabilities.ts`,
+   and the pages named beside the constants of `src/spend.ts`). Note the address, the day and the sentence.
+2. **Table.** `CAPABILITIES` in `src/capabilities.ts`: `spend` (`dayPerMille`, `period`, `settleHours`,
+   `effectMinutes`), `figureDelayMinutes`, `edits`, `minDailyUsdCents`, and the platform's `sources` (`page`, `read`,
+   `confirmed`; `false` when the page does not confirm the value). Raise a number when the page allows more than
+   stands there; when it allows less, leave it. `test/capabilities.test.ts` holds the numbers of design 14.4: change
+   them there with the page. The type is fixed by design 14.4, so no member is added.
+   "Leave it" is for `spend` and `figureDelayMinutes`, where a higher number is the stricter one. `edits` and
+   `minDailyUsdCents` are what the platform refuses: there a stricter page (fewer edits, a longer gap, a higher
+   smallest budget) is taken over.
+3. **The two kinds of constants.** What the table cannot say stands in `src/spend.ts`, each with its page: what a change
+   starts anew (`AFTER_NEW_BUDGET`, `END_DAY_STARTS_ANEW`) and what only one platform has (`META_EXTRA`,
+   `NO_WEEK_WITH_END_DAY`). The dearest month of Q41.119 is worked out from the table and these; `FULL_WEEK` is the
+   7,000 of every weekly platform.
+4. **The other writings**, each from the page and never from `spend.ts`: the simulated platform (`RULES` in
+   `src/simulate/world.ts`), the independent proof (`PAGES` in `test/independent/pages.ts`, which has its own day
+   factor and delays) and, where the cost changes, `test/reference/spend.ts`.
+5. **Fixtures.** Write the case for the new rule first, with its arithmetic in `why`
+   (`test/fixtures/{spend,item,guard,watch}`), see it fail, then change the code. An old case that is now wrong is
+   corrected by hand, never removed, with a line `Fixture corrected: <kind>/<name>: <arithmetic>` in
+   `docs/DECISIONS.md`.
+6. **Run.** `pnpm test packages/ads/`; `node tools/kpi/ads-kernel.mjs --gate` and
+   `node tools/kpi/ads-kernel.mjs --plant all --histories 20000 --gate`; then
+   `node --import tsx packages/ads/test/independent/run.ts --histories 20000 --seed <n>`; then `pnpm verify`. The first
+   of the KAD1 commands writes `autobuild/kpi.json` and a row of `docs/KPI_LOG.md`: set `KL_STEP` to your step, else
+   the row names TADKS17B. KAD1
+   cannot see a wrong day factor or delay (its simulator reads them from `CAPABILITIES`): the independent proof with
+   `PAGES` is what can.
+7. **Independent review** by a Claude that did not see the work, before real money is spent: it reads the page, works
+   results out by hand and plants a fault. Record the change, with page and day, in `docs/DECISIONS.md`, and look at
+   `docs/HUMAN_TODO.md`, TADK-1.
+
+## Read a failing KAD1 history
+
+`node tools/kpi/ads-kernel.mjs` prints each history in which something did not hold as one line of JSON:
+`{"chunk":…,"seed":…,"index":…,"violation":{"property":…,"at":…,"accountId":…,"month":…,"text":…},"isShrunk":…,"history":{…}}`.
+The first history of each property is made smaller first (`isShrunk: true`); of several lines with one property use that one.
+
+1. **What broke.** `property`: 1 an account's month over the limit of the last allowed raise; 2 the total of a month
+   over the tenant's budget; 3 managed spending over the money received; 4 spending after a stop; 5 spending from the
+   36th day after the last raise with our side dead; 6 another answer for the same input in another order, or an error
+   thrown; 7 two live campaigns of one path. A month above a limit that was lowered after the last raise is no
+   violation (the reading counts it apart).
+2. **The same history again.** `node --import tsx packages/ads/test/kad1/worker.ts --seed <the run's --seed, 17 by
+   default> --first <chunk> --chunks 1 --size 100` (100 histories; the `seed` in the line is the chunk's own, not the
+   one to give).
+3. **Keep it.** Write `packages/ads/test/kad1/cases/<what-was-wrong>.json` as
+   `{"name": "…", "wrong": "…", "history": <the history of the line>}`. `pnpm test packages/ads/test/kad1/kad1.test.ts`
+   plays it, red until it is mended and from then on for ever.
+4. **Look inside.** The history holds the accounts, the events (`events`), what becomes of each request (`fates`),
+   whether the watchdog lives (`hasWatchdog`), the limits and the rates. This script, saved as `.tmp/tadk/replay.ts`
+   (not committed), prints every answer of the guard, every request sent and the violations; run it with
+   `node --import tsx .tmp/tadk/replay.ts packages/ads/test/kad1/cases/<name>.json [planted fault]`:
+
+   ```ts
+   import { readFileSync } from 'node:fs';
+   import { checkHistory } from '../../packages/ads/test/kad1/checks.ts';
+   import { isFault, planted } from '../../packages/ads/test/kad1/plant.ts';
+
+   const [file = '', fault] = process.argv.slice(2);
+   const { history } = JSON.parse(readFileSync(file, 'utf8'));
+   const checked = checkHistory(history, {
+     ...(fault !== undefined && isFault(fault) ? planted(fault) : {}),
+     onGuard: (input, verdicts) => {
+       for (const [n, { verdict, reasons }] of verdicts.entries()) {
+         console.log(input.now, input.changes[n]?.action.kind, verdict, reasons.join(','));
+       }
+     },
+     onSend: (change, _, at) => console.log(new Date(at).toISOString(), 'sent', change.action.kind),
+   });
+   console.log(checked.violations);
+   ```
+
+5. **Whose fault.** Find the last allowed raise before `violation.at`: its limit is the one compared. Then ask, by hand
+   from the vendor's page, whether the platform may spend that (`src/simulate`), whether the stand-in gave the guard
+   something a real server could not know, or left out something it does know (`test/kad1/pipeline.ts`), whether the
+   check reads Q41.129 rightly (`test/kad1/checks.ts`), or whether the guard counted too little (`src`). A fault of the
+   stand-in is also a duty of the real server: write it in `docs/DECISIONS.md`. No check, share or planted fault is
+   loosened.
+6. **A planted fault that is not found** (`--plant <name>|all`, at most 20,000 histories) means that the generator
+   became weaker or the guard changed: make the histories stronger, never take the fault off the list.
+
+A failure of the independent proof is played again with
+`node --import tsx packages/ads/test/independent/run.ts --seed <n> --only <number>`.
