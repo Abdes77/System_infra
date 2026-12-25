@@ -7,10 +7,11 @@
   "current": {
     "id": "TIMPVGS10c",
     "phase": "build",
-    "attempt": 1,
+    "attempt": 2,
     "base": "33989b319a66ad68165548d5f8226928b0bbca59",
     "issued": true,
-    "issued_at": "2026-12-25T01:08:14Z"
+    "issued_at": "2026-12-25T01:59:01Z",
+    "idle": 0
   },
   "steps": {
     "TIMPVGS01": {
@@ -134,7 +135,7 @@
     },
     "TIMPVGS10c": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     }
   },
   "known": [
@@ -156,5 +157,13 @@
     "TIMPVGS11"
   ],
   "watchdog": "trig_017iJv6u7WKycJWjHkVVS8Rn",
-  "runner_started_at": "2026-12-22T22:08:31Z"
+  "runner_started_at": "2026-12-22T22:08:31Z",
+  "last_failure": {
+    "id": "TIMPVGS10c",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"test \"$(git diff 06cb95d67 --numstat -- packages/egress/src | awk '{n+=$1+$2} END {print n+0}')\" -le 2 || { echo 'packages/egress/src: one added export only'; exit 1; }\" exited with code 1 (twice in a row). Last output:\npackages/egress/src: one added export only",
+    "log": "autobuild/logs/TIMPVGS10c.build.1.log",
+    "at": "2026-12-25T01:59:01Z"
+  }
 }

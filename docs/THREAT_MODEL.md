@@ -1383,16 +1383,25 @@ about 24 hours, and one read waits a week in all. No page starts that could end 
 
 **Known limits**, each as it is:
 
-1. **A vendor could send the token back in a form neither cleaning knows**: split over two texts, or over a name
-   and its value; in base64; percent-encoded in another way than `encodeURIComponent` writes it (lower-case hex
-   digits, plain letters encoded too); reversed. It would stand in a page, which the customer's staff could read. A
-   number that holds a token of digits only stays a number in what an operation read. Only the vendor can do any of
-   these, and it has the token already.
+1. **A vendor could send the token back in a form neither cleaning knows.** Examples, not a closed list: split over
+   two texts, or over a name and its value; in base64 or hexadecimal; in HTML entities (`&#116;`); percent-encoded in
+   another way than `encodeURIComponent` writes it (lower-case hex digits, plain letters encoded too) or twice;
+   reversed; in a JSON text with `\u` escapes that itself stands inside a text (JSON in JSON). It would stand in a
+   page, which the customer's staff could read. Only the vendor can do any of these, and it has the token already.
+   A token of digits only that is sent back as a number: written with an exponent (`9.07351846205e11`) it stays a
+   number in what an operation read, and is null in the detail of an error and the data of `body.read`. Written
+   plainly the gate cleans the digits in the bytes, so the answer is no JSON any more. What the caller then gets
+   depends on who parses: the `http` connector gives every declared output empty, an operation that parses without
+   a catch throws its `SyntaxError`, `body.read` ends in `response_unreadable`, an error answer has no detail.
 2. The same for a token with U+0000 inside: our own cleaning of a text takes that character out after the token was
    looked for, and so joins it. Open at medium. A token in JSON `\u` escapes is cleaned since TIMPVGS10a: the gate
    cleans the bytes, before the JSON is read, and `connectors/call.ts` cleans once more after it, for every
-   connector, what the operation read: of the secrets the request carried, the refresh token and the values the
-   connector names.
+   connector, what the operation read: of the secrets the request carried, the refresh token, the values the
+   connector names and the values the caller names (`clean`). Three limits of every connector, older than this
+   track: a secret the request carries, which the caller itself also writes into a path, stays in
+   `connector_calls.path` as the URL writes it (percent-encoded, or exact where no character of it needs that); two
+   names that both become `[secret]` are one afterwards, with the last value; an operation that reads an answer nested
+   very deep (tried with 5,000 and 20,000 levels) makes `callConnector` throw a `RangeError` (TIMPVG-F1).
 3. Features are read once for each slice, so switching one off acts at the next slice (at most 15 s later).
 4. An `onPage` that always fails answers `again` each time; TIMPVW has to bound it.
 5. `fields`, `users`, `pipelines` and `files` are asked page by page by the caller, so TIMPVW must bound their
