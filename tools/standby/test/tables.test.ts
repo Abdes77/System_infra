@@ -388,9 +388,9 @@ describe('migrations 3100 and 3101', () => {
     expect(rows).toEqual({ heartbeat: 1, state: 1 });
   });
 
-  it('grant nothing to erp_client, erp_admin or erp_dispatch (Q31.1)', async () => {
+  it('grant nothing to erp_client, erp_admin, erp_dispatch or erp_ops (Q31.1)', async () => {
     const sql = connect(one);
-    for (const role of ['erp_client', 'erp_admin', 'erp_dispatch']) {
+    for (const role of ['erp_client', 'erp_admin', 'erp_dispatch', 'erp_ops']) {
       const [row] = await sql`
         select pg_catalog.has_schema_privilege(${role}, 'standby', 'USAGE, CREATE') as schema,
                pg_catalog.has_table_privilege(${role}, 'standby.heartbeat',

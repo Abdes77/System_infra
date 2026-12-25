@@ -484,7 +484,7 @@ describe('no secret in the output or the state file of standby:switch (KSB5)', (
     }),
     detach: async () => ({ result: 'detached', slotLeft: 'erp_standby_x' }),
     sequences: async () => ({ owned: 0, unowned: 0, margin: 1000 }),
-    open: async () => ({ result: 'opened', checked: ['erp_client', 'erp_admin'] }),
+    open: async () => ({ result: 'opened', checked: ['erp_client', 'erp_admin', 'erp_ops'] }),
   };
 
   for (const [label, argv, overrides, exit] of [

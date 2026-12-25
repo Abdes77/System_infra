@@ -87,7 +87,7 @@ async function refusal(url: string): Promise<string> {
 }
 
 /** Connects as the role of `kind` and checks it over its own connection: null when it is safe. */
-async function checkOverOwnConnection(p: Pair, kind: 'client' | 'admin') {
+async function checkOverOwnConnection(p: Pair, kind: 'client' | 'admin' | 'ops') {
   const sql = postgres(p.b.url('erp', kind), { max: 1, onnotice: () => {} });
   try {
     const [{ role }] = await sql`select current_user as role`;
@@ -137,14 +137,17 @@ async function plannedOutcome(p: Pair, file: string) {
     newPrimaryConnects: {
       client: await refusal(p.b.url('erp', 'client')),
       admin: await refusal(p.b.url('erp', 'admin')),
+      ops: await refusal(p.b.url('erp', 'ops')),
     },
     oldPrimaryRefuses: {
       client: await refusal(p.a.url('erp', 'client')),
       admin: await refusal(p.a.url('erp', 'admin')),
+      ops: await refusal(p.a.url('erp', 'ops')),
     },
     roleChecks: [
       await checkOverOwnConnection(p, 'client'),
       await checkOverOwnConnection(p, 'admin'),
+      await checkOverOwnConnection(p, 'ops'),
     ],
     sequencesPast:
       sequences.length > 0 &&
@@ -276,11 +279,12 @@ describe('(b) a planned switch under a write load', () => {
       expect(plannedEnd).toMatchObject({
         fence: 'fenced',
         newPrimary: { role: 'primary', pair: 'main', subscriptions: 0 },
-        newPrimaryConnects: { client: 'ok', admin: 'ok' },
-        oldPrimaryRefuses: { client: '42501', admin: '42501' },
+        newPrimaryConnects: { client: 'ok', admin: 'ok', ops: 'ok' },
+        oldPrimaryRefuses: { client: '42501', admin: '42501', ops: '42501' },
         roleChecks: [
           { role: 'erp_client', reason: null },
           { role: 'erp_admin', reason: null },
+          { role: 'erp_ops', reason: null },
         ],
         sequencesPast: true,
       });

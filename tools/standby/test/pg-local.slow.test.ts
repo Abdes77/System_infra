@@ -86,6 +86,8 @@ describe('a migrated pair', () => {
       erp_client: { attrs: plain, member: [] },
       erp_admin: { attrs: plain, member: [] },
       erp_dispatch: { attrs: plain, member: [] },
+      erp_finder_import: { attrs: plain, member: [] },
+      erp_ops: { attrs: plain, member: [] },
       erp_replicator: {
         attrs: { ...plain, bypassrls: true, replication: true },
         member: ['pg_create_subscription', 'pg_monitor', 'pg_read_all_data', 'pg_write_all_data'],
@@ -176,7 +178,7 @@ describe('a migrated pair', () => {
       [standbyEnv, b],
     ] as const) {
       expect(Object.keys(env).sort()).toEqual(
-        ['ADMIN', 'CLIENT', 'MIGRATOR'].flatMap((p) => [
+        ['ADMIN', 'CLIENT', 'MIGRATOR', 'OPS'].flatMap((p) => [
           `${p}_PLATFORM_DATABASE_URL`,
           `${p}_TENANT_DATABASE_URL`,
         ]),

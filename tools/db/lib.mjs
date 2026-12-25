@@ -10,6 +10,9 @@ export const roles = {
   erp_migrator: 'erp_migrator_local',
   erp_client: 'erp_client_local',
   erp_admin: 'erp_admin_local',
+  // Background work of the staff side on tenant databases; reached only through its own addresses
+  // (tenancy.md §1 and §4.1). It holds nothing until a migration grants it.
+  erp_ops: 'erp_ops_local',
   // Moves work into the job queue: rights on schemas `jobs` and `pgboss` only (tenancy.md §1.8).
   erp_dispatch: 'erp_dispatch_local',
   // Signs in for the monthly import of the place catalogue alone (tenancy.md §1.10).

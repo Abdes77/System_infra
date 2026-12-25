@@ -41,6 +41,7 @@ export const ROLE_NAMES = {
   migrator: 'erp_migrator',
   client: 'erp_client',
   admin: 'erp_admin',
+  ops: 'erp_ops',
   dispatch: 'erp_dispatch',
   replicator: 'erp_replicator',
   backup: 'erp_backup',
@@ -588,10 +589,10 @@ export async function waitFor(
 
 // ---------- a migrated pair ----------
 
-/** The platform and tenant URL variables of `migrator`, `client` and `admin` on `db` of `cluster`. */
+/** The platform and tenant URL variables of `migrator`, `client`, `admin` and `ops` on `db` of `cluster`. */
 export function envOf(cluster, db = 'erp') {
   const env = {};
-  for (const role of ['migrator', 'client', 'admin']) {
+  for (const role of ['migrator', 'client', 'admin', 'ops']) {
     const prefix = role.toUpperCase();
     env[`${prefix}_PLATFORM_DATABASE_URL`] = cluster.url(db, role);
     env[`${prefix}_TENANT_DATABASE_URL`] = cluster.url(db, role);

@@ -83,7 +83,7 @@ const DONE: Record<string, unknown> = {
   'final-beat': { seq: '3', dataUpTo: '2026-12-18T10:00:01.000Z', arrivedAfterSeconds: 0.1 },
   detach: { result: 'detached', slotLeft: 'erp_standby_x' },
   sequences: { owned: 0, unowned: 0, margin: 1000 },
-  open: { result: 'opened', checked: ['erp_client', 'erp_admin'] },
+  open: { result: 'opened', checked: ['erp_client', 'erp_admin', 'erp_ops'] },
 };
 
 /** A state file in `cwd` whose stages 1 to 6 of `mode` are done. */

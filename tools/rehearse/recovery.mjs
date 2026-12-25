@@ -36,6 +36,7 @@ const HOST = 'acme.localhost:3000';
 const PASSWORDS = {
   client: 'erp_client_local',
   admin: 'erp_admin_local',
+  ops: 'erp_ops_local',
   migrator: 'erp_migrator_local',
 };
 const superUrl = (db) => `postgres://${superuser.name}:${superuser.password}@localhost:5432/${db}`;

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { DbTarget } from '../../src/contract.ts';
 import { tenantDatabases, withConn, withTempObjects } from '../../src/testing.ts';
 
-const APP_ROLES = ['erp_client', 'erp_admin', 'erp_dispatch'] as const;
+const APP_ROLES = ['erp_client', 'erp_admin', 'erp_ops', 'erp_dispatch'] as const;
 const TIMEOUT = 30_000;
 
 const targets: DbTarget[] = ['platform', ...tenantDatabases().map((db) => db.target)];
@@ -56,7 +56,7 @@ describe('TEMP on the app databases (0095)', () => {
         expect(await publicHasTemp(target)).toBe(false);
       });
 
-      it('erp_client, erp_admin and erp_dispatch hold no TEMP', async () => {
+      it('erp_client, erp_admin, erp_ops and erp_dispatch hold no TEMP', async () => {
         expect(await roleTemp(target)).toEqual(none);
       });
 

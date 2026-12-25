@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { DbTarget } from '../../src/contract.ts';
 import { tenantDatabases, withConn, withTempObjects } from '../../src/testing.ts';
 
-type AppRole = 'client' | 'admin' | 'dispatch';
+type AppRole = 'client' | 'admin' | 'ops' | 'dispatch';
 const TIMEOUT = 30_000;
 
 /** What the migrator reads about one role on one target: TEMP privilege, datacl, temp objects. */
@@ -45,10 +45,14 @@ const plantAndUse = async (role: AppRole, target: DbTarget) =>
 
 const cases: [AppRole, DbTarget][] = [
   ...tenantDatabases().flatMap((db) =>
-    (['client', 'admin', 'dispatch'] as const).map((r): [AppRole, DbTarget] => [r, db.target]),
+    (['client', 'admin', 'ops', 'dispatch'] as const).map((r): [AppRole, DbTarget] => [
+      r,
+      db.target,
+    ]),
   ),
   ['client', 'platform'],
   ['admin', 'platform'],
+  ['ops', 'platform'],
 ];
 
 describe('withTempObjects', () => {

@@ -31,8 +31,8 @@
 //               planned, the old primary still fenced; when no server answers there and the state
 //               file records it as fenced, the standby opens and `recheck: 'unreachable'` is kept), `grant connect … to public`,
 //               `standby.state.role = 'primary'`, and the check of `assertSafeDbRole` for erp_client
-//               and erp_admin (`unsafeRoleReason`); an unsafe role rolls the opening back. Planned:
-//               then the old primary is cleaned up at once (`cleanOldPrimary`, design 2.9: fenced,
+//               and erp_admin, and erp_ops where it exists (`unsafeRoleReason`); an unsafe role
+//               rolls the opening back. Planned: then the old primary is cleaned up at once (`cleanOldPrimary`, design 2.9: fenced,
 //               publication and slot dropped, role `standby`), recorded as `oldPrimary` in this
 //               stage's result; a cleanup that fails is recorded `failed` and named in the report
 //               (the switch goes on: the old primary is fenced already), `standby:cleanup` repeats it.
@@ -111,11 +111,17 @@ const APP = 'erp-standby-switch';
 export const PLANNED_LAG_LIMIT_SECONDS = 5;
 /** An unowned sequence moves this far past its value. */
 export const UNOWNED_SEQUENCE_STEP = 100_000n;
-/** The roles whose safety the opening checks, with the kind of `assertSafeDbRole`. */
+/**
+ * The roles whose safety the opening checks, with the kind of `assertSafeDbRole`. A standby without
+ * one of them is not opened, but for OPEN_OPTIONAL_ROLES.
+ */
 export const OPEN_CHECKED_ROLES = Object.freeze([
   ['erp_client', 'client'],
   ['erp_admin', 'admin'],
+  ['erp_ops', 'ops'],
 ]);
+/** Checked where they exist: a hosted database may not have erp_ops yet, and opens without it. */
+const OPEN_OPTIONAL_ROLES = Object.freeze(['erp_ops']);
 /** The deadlines, in milliseconds; tests may shorten them. */
 export const DEFAULT_WAITS = Object.freeze({
   preflightBeatMs: 30_000,
@@ -858,6 +864,7 @@ async function recheckOldPrimary(pair, ctx) {
 async function open(pair, ctx) {
   const recheck = ctx.mode === 'planned' ? await recheckOldPrimary(pair, ctx) : undefined;
   const standby = ctx.connect(pair.standbyUrl, APP);
+  const checked = [];
   try {
     await standby.begin(async (tx) => {
       const [state] = await tx`select role, pair from standby.state where id = 1 for update`;
@@ -881,6 +888,7 @@ async function open(pair, ctx) {
       const mayConnect = await openApplicationRoles(tx);
       for (const [role, kind] of OPEN_CHECKED_ROLES) {
         const [found] = await tx`select 1 from pg_catalog.pg_roles where rolname = ${role}`;
+        if (!found && OPEN_OPTIONAL_ROLES.includes(role)) continue;
         if (!found) {
           throw new StandbyError(
             'UNSAFE_ROLE',
@@ -900,12 +908,13 @@ async function open(pair, ctx) {
             `${role} may still not connect to the standby of "${pair.name}" (does erp_migrator own the database?); it was not opened`,
           );
         }
+        checked.push(role);
       }
     });
   } finally {
     await closeDb(standby);
   }
-  const out = { result: 'opened', checked: OPEN_CHECKED_ROLES.map(([role]) => role) };
+  const out = { result: 'opened', checked };
   if (recheck === 'unreachable') out.recheck = recheck;
   else if (ctx.mode === 'planned') {
     // Design 2.9: a planned switch cleans its old primary at once. The standby is open now and the
@@ -957,8 +966,8 @@ export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, dr
     sequences: `each sequence moves past its column's maximum plus ${sequenceMargin} (unowned: its value plus ${UNOWNED_SEQUENCE_STEP})`,
     open:
       mode === 'planned'
-        ? 'each standby accepts the application roles and becomes the primary; erp_client and erp_admin pass the role safety check; each old primary is cleaned up (publication and slot dropped, role standby)'
-        : 'each standby accepts the application roles and becomes the primary; erp_client and erp_admin pass the role safety check',
+        ? 'each standby accepts the application roles and becomes the primary; erp_client, erp_admin and (where it exists) erp_ops pass the role safety check; each old primary is cleaned up (publication and slot dropped, role standby)'
+        : 'each standby accepts the application roles and becomes the primary; erp_client, erp_admin and (where it exists) erp_ops pass the role safety check',
     hosting:
       targets.length > 0
         ? `${targets.map((t) => `${t.name} (${t.driver})`).join(', ')} get the new database settings and a redeploy in ${hosting.region ?? 'the region next to the standby'}`

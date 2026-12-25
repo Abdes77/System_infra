@@ -35,7 +35,7 @@ const scratch = {
   client: `${PREFIX}client`,
 };
 /** The app roles `pnpm db:setup` makes (tools/db/lib.mjs): the ones the snapshot compares. */
-const SETUP_ROLES = ['erp_admin', 'erp_client', 'erp_dispatch', 'erp_migrator'];
+const SETUP_ROLES = ['erp_admin', 'erp_client', 'erp_dispatch', 'erp_migrator', 'erp_ops'];
 const SNAPSHOT_ROLES = `(r.rolname in (${SETUP_ROLES.map((n) => `'${n}'`).join(', ')})
   or left(r.rolname, ${PREFIX.length}) = '${PREFIX}')`;
 /** Held from the first hook to the last: a second run of this file waits for it to be released. */

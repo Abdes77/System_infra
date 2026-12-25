@@ -43,6 +43,20 @@ export const LOCAL_TENANT_SECRETS_KEYS = 'k1:bG9jYWwtb25seS1ub3QtYS1zZWNyZXQtMDE
  */
 export const NO_CLIENT_KEYS = { TENANT_SECRETS_KEYS: '', ADS_MANAGER_PRIVATE_KEY: '' };
 
+/**
+ * `env` cut in two: `staff`, the addresses of erp_ops (`OPS_PLATFORM_DATABASE_URL`,
+ * `OPS_TENANT_DATABASE_URL[_<ID>]`), and `shared`, everything else. On a host only the staff side
+ * holds these addresses, so a local stack hands them to its staff processes alone.
+ */
+export function splitOpsUrls(env) {
+  const isOps = ([name]) => /^OPS_(PLATFORM|TENANT)_DATABASE_URL(_[A-Z0-9_]+)?$/.test(name);
+  const entries = Object.entries(env);
+  return {
+    staff: Object.fromEntries(entries.filter(isOps)),
+    shared: Object.fromEntries(entries.filter((e) => !isOps(e))),
+  };
+}
+
 /** The variables of `.env.e2e` (the e2e target) or none (dev uses the local database defaults). */
 export function envFile(target) {
   const file = join(root, `.env.${target}`);
@@ -87,6 +101,7 @@ export async function freePorts(ports) {
 const PASSWORDS = {
   client: 'erp_client_local',
   admin: 'erp_admin_local',
+  ops: 'erp_ops_local',
   migrator: 'erp_migrator_local',
 };
 

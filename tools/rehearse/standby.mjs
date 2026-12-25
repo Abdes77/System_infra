@@ -457,7 +457,7 @@ async function run(ctx) {
   const { a, b } = pair;
   clean = standbyCleaner({
     ...process.env,
-    STANDBY_PAIR_URLS: ['migrator', 'client', 'admin', 'dispatch', 'replicator']
+    STANDBY_PAIR_URLS: ['migrator', 'client', 'admin', 'ops', 'dispatch', 'replicator']
       .flatMap((role) => [`a=${a.url('erp', role)}`, `b=${b.url('erp', role)}`])
       .join(','),
   });

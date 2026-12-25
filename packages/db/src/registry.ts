@@ -2,7 +2,8 @@
 // lives for one role. The environment of the role wins (`TENANT_DATABASE_URL`,
 // `TENANT_DATABASE_URL_<ID>` and the role-prefixed forms of `loadDbEnv`); otherwise the role's own
 // sealed credential, read through `platform_api.database_endpoint` (which answers the row of the
-// calling login role only) and opened with DATABASE_SECRET_KEYS. The role `dispatch` reaches no
+// calling login role only: `erp_ops` reads the row of role `ops`) and opened with
+// DATABASE_SECRET_KEYS. The role `dispatch` reaches no
 // platform database (tenancy.md §1.8): for it the registry is its environment only.
 //
 // Two caches, keyed by the platform URL and the role (and the database id): the list of

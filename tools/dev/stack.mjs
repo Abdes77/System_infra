@@ -25,6 +25,7 @@ import {
   PORTS,
   root,
   sleep,
+  splitOpsUrls,
 } from './lib.mjs';
 
 const argv = process.argv.slice(2);
@@ -97,11 +98,17 @@ if (seed) {
   step(['seed', '--target', target]);
 }
 
+// The addresses of erp_ops reach the admin API and the staff worker only (`STAFF_ENV`).
+const { staff: opsUrls, shared: sharedEnv } = splitOpsUrls(env);
+// The staff side opens neither a box (design 2.14) nor a manager credential (Q41.410): the admin
+// API refuses to start with a key of either.
+const STAFF_ENV = { ...NO_CLIENT_KEYS, ...opsUrls };
+
 const children = [];
 function start(name, command, args, extra = {}) {
   const child = spawn(command, args, {
     cwd: root,
-    env: { ...env, ...extra },
+    env: { ...sharedEnv, ...extra },
     stdio: ['ignore', 'inherit', 'inherit'],
   });
   children.push(child);
@@ -170,9 +177,7 @@ try {
   // The client app comes last: whoever waits for port 3000 waits for the whole stack.
   start('admin API', tsx, ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/admin/server/index.ts'], {
     PORT: String(PORTS.adminApi),
-    // The staff side opens neither a box (design 2.14) nor a manager credential (Q41.410): the
-    // admin API refuses to start with a key of either.
-    ...NO_CLIENT_KEYS,
+    ...STAFF_ENV,
   });
   await ready(PORTS.adminApi, '/api/health');
   start(
@@ -199,7 +204,7 @@ try {
       ...extra,
     });
   worker('worker', 'apps/worker/src/main.ts');
-  worker('staff worker', 'apps/admin/server/worker.ts', NO_CLIENT_KEYS);
+  worker('staff worker', 'apps/admin/server/worker.ts', STAFF_ENV);
   start('admin app', 'node', [
     'tools/dev/vite-app.mjs',
     'admin',

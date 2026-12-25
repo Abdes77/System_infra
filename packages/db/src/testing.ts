@@ -356,7 +356,7 @@ export function reportingStandInEnv(
   databaseId = 'main',
   applicationName = 'erp_reporting',
   fromDatabaseId = databaseId,
-  fromRole: 'client' | 'admin' = 'client',
+  fromRole: 'client' | 'admin' | 'ops' = 'client',
 ): Record<string, string> {
   const id = databaseId.toLowerCase();
   if (!/^[a-z0-9_]+$/.test(id)) {
@@ -502,8 +502,14 @@ const TEMP_SESSION_REFUSED =
   /^\s*(begin|start\s+transaction|commit|end|rollback|abort|savepoint|release|prepare\s+transaction|reset|discard|set\s+(local\s+|session\s+)?session\s+authorization)\b/i;
 
 /** A role of `withTempObjects`; `finder_import`: tenancy.md §1.10. */
-export type TempRole = 'client' | 'admin' | 'dispatch' | 'finder_import';
-export const TEMP_ROLES: readonly TempRole[] = ['client', 'admin', 'dispatch', 'finder_import'];
+export type TempRole = 'client' | 'admin' | 'ops' | 'dispatch' | 'finder_import';
+export const TEMP_ROLES: readonly TempRole[] = [
+  'client',
+  'admin',
+  'ops',
+  'dispatch',
+  'finder_import',
+];
 
 /**
  * Runs `fn` as the given app role (`erp_<role>`) in one transaction that may create temporary

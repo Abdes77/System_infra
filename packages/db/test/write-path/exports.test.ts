@@ -112,12 +112,16 @@ const ENTRY_FUNCTIONS = [
   'noteHostChange',
   // TS6AS03: pure (see credentialAad).
   'openSecret',
+  // T12HS01: whether the addresses of erp_ops are set, by name; it reaches no database.
+  'opsConfigured',
   // T11AS03: one fixed select of the given transaction's tenant on both outbox tables.
   'outboxRow',
   'parseKeyRing',
   // TS10AS04: the input gate of a generated table's plan (zod); a pure check, no database.
   'parseTypeTablePlan',
   'pingDb',
+  // T12HS01: one fixed read of the role catalog over the caller's own connection.
+  'plainRoleProblem',
   'planHash',
   'platformApi',
   'probeIsolation',

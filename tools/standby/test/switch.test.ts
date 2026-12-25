@@ -15,6 +15,7 @@ import {
   readState,
   reportOf,
   runSwitch,
+  STAGE_FNS,
   stagesFor,
 } from '../switch.mjs';
 
@@ -58,7 +59,7 @@ const RESULTS: Record<string, unknown> = {
   'final-beat': { seq: '7', dataUpTo: '2026-12-18T10:00:05.000Z', arrivedAfterSeconds: 0.1 },
   detach: { result: 'detached', slotLeft: 'erp_standby_main' },
   sequences: { owned: 1, unowned: 0, margin: 1000 },
-  open: { result: 'opened', checked: ['erp_client', 'erp_admin'] },
+  open: { result: 'opened', checked: ['erp_client', 'erp_admin', 'erp_ops'] },
 };
 
 /** Recording stage functions; `over` replaces the behaviour of a stage. */
@@ -583,6 +584,71 @@ describe('the opening of a planned switch whose old primary does not answer (TS7
     const open = await resumeAtOpen(RESULTS.fence, async () => [{ rolname: 'erp_client' }]);
     expect(open.standbyReached).toBe(false);
     expect(open.text).toMatch(/lets erp_client connect again; the standby was not opened/);
+  });
+});
+
+describe('the role checks of the opening', () => {
+  /**
+   * Opens the standby of `main` in a disaster switch, over a connection that knows the roles `roles`;
+   * `ops` is what its catalog says of erp_ops. Answers the result, or the error's message.
+   */
+  async function opening(roles: string[], ops: Record<string, boolean> = {}) {
+    const answer = async (text: string, params: unknown[]) => {
+      if (text.includes('from standby.state')) return [{ role: 'standby', pair: 'main' }];
+      if (text.includes('current_database() as db')) return [{ db: 'st' }];
+      if (text.includes('has_database_privilege')) return roles.map((rolname) => ({ rolname }));
+      if (text.includes('select 1 from pg_catalog.pg_roles')) {
+        return roles.includes(String(params[0])) ? [{}] : [];
+      }
+      if (text.includes('with recursive members')) return [ops];
+      if (/rolsuper/.test(text)) return [params[0] === 'erp_ops' ? ops : {}];
+      return [];
+    };
+    const tx = Object.assign(
+      (strings: TemplateStringsArray, ...values: unknown[]) => answer(strings.join('?'), values),
+      { unsafe: (text: string, params: unknown[] = []) => answer(text, params) },
+    );
+    const connect = () => ({
+      begin: (fn: (t: typeof tx) => unknown) => fn(tx),
+      end: async () => {},
+    });
+    try {
+      return await STAGE_FNS.open(
+        { name: 'main', standbyUrl: url('erp_migrator', 2, 'st') } as never,
+        { mode: 'disaster', connect } as never,
+      );
+    } catch (error) {
+      return (error as Error).message;
+    }
+  }
+
+  it('checks erp_client, erp_admin and erp_ops', async () => {
+    expect(await opening(['erp_client', 'erp_admin', 'erp_ops'])).toEqual({
+      result: 'opened',
+      checked: ['erp_client', 'erp_admin', 'erp_ops'],
+    });
+  });
+
+  it('opens a standby that has no erp_ops yet, but not one without erp_admin', async () => {
+    expect(await opening(['erp_client', 'erp_admin'])).toEqual({
+      result: 'opened',
+      checked: ['erp_client', 'erp_admin'],
+    });
+    expect(await opening(['erp_client', 'erp_ops'])).toMatch(/the role erp_admin does not exist/);
+  });
+
+  it('does not open for an erp_ops that is there and unsafe', async () => {
+    const all = ['erp_client', 'erp_admin', 'erp_ops'];
+    for (const [says, reason] of [
+      [{ rolbypassrls: true }, 'bypassrls'],
+      [{ member: true }, 'member-of-role'],
+      [{ has_member: true }, 'has-member'],
+      [{ platform_privilege: true }, 'platform-privilege'],
+    ] as const) {
+      expect(await opening(all, says)).toBe(
+        `erp_ops is not a safe ops role at the standby of "main" (${reason}); it was not opened`,
+      );
+    }
   });
 });
 
