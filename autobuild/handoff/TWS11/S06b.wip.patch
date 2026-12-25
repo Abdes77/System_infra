@@ -1,8 +1,173 @@
-# UNFINISHED, not reviewed: TWS11S06b on b9d50c405, 2026-12-25T07:49Z. Apply: git apply --index <this file>
+# UNFINISHED, not reviewed: TWS11S06b on 5cbbafbd5, 2026-12-25T08:04Z. Apply: git apply --index <this file>
 # - 07:36 UTC: (a) item 9 closed: packages/knowledge/src/profile/{people,person-names}.ts + people.test.ts. packages/knowledge 26 files green, people.test.ts 562/562 (62 red with the old rule), packages/server/test/knowledge 705/705. Next: (b) alt text.
 # - 07:37 UTC: (b) item 8 closed: altOf judges the alternative text (packages/knowledge brand.test.ts green). Next: (c) items 1, 2, 7, quota in packages/server/src/knowledge/brand-pictures.ts.
 # - 07:43 UTC: (c)+(d) code written (server knowledge/pictures.ts new, brand-pictures.ts, sources.ts, jobs.ts, restore/versions.ts REMOVALS, export.ts back to main, door-allow); old picture tests 41/41; new tests being written (brand-pictures.test.ts end, pictures.test.ts). Next: tests, then (e) procedures.
 # - 07:46 UTC: (c) items 1,2,7,quota and (d) items 3,4 tested: brand-pictures.test.ts 59/59. Contract + handlers of (e) written, untested. Next: packages/server/test/knowledge/pictures.test.ts (job, item 5), procedures test, isolation inputs/jobs, matrix, export/restore tests.
+# - 07:50 UTC: (e) contract, handlers, isolation inputs+jobs, matrix green (107/107); pictures.test.ts written. Now: procedures test, server-admin tests (export, deletion, restore), then documents.
+# - 07:53 UTC: server-admin tests green (export 7/7, delete, export-delete, record-version), procedures test green, typecheck of all packages ok, documents + FINDINGS written. Next: the step's test list, contract, lint, check, then full verify.
+diff --git a/autobuild/FINDINGS.md b/autobuild/FINDINGS.md
+index e0c8cb908..cd4d5c89b 100644
+--- a/autobuild/FINDINGS.md
++++ b/autobuild/FINDINGS.md
+@@ -601,11 +601,11 @@ that touches the code named, which repairs the cause with a test and never loose
+ - 2026-12-24 (track TWS11, TWS11-S05c-1): the default address of a sitemap is asked for at the host the person typed (`sitemapsToAsk(robotsText, site.url)`) and no redirect is followed, as the brief says. A site typed as `example.com` that lives at `www.example.com` and names no sitemap in its robots.txt often answers `/sitemap.xml` with a 301 to the other host; its sitemap is then not read and the reading goes by links alone, as without the feature. Nothing breaks. If it matters, ask for the default address at the host the start page was read at (`finalUrl`). To close by TWS11S10b, if the recorded sites show pages missed because of it; otherwise it stays as it is.
+ - 2026-12-24 (track TWS11, TWS11-S05c-2): the first full `pnpm verify` of TWS11S05c (2,399 s, rebuilt database, 78,857 tests passed) was red with the step's own cause (the isolation world has every feature on, so its valid `knowledge.sources.add` and `.crawl` now need `own: true`; repaired) and with two known unsteady cases outside the track, both on a time limit and both green right after: 'runSuite' in `tools/kpi/test/kpi.test.ts` and "a locked tenant answers 402" in `request-path.test.ts` (5,004 ms).
+ - 2026-12-24 (track TWS11, TWS11-S05c-3): two short moments around the confirmation, both judged harmless in the review of TWS11S05c. (1) Features are kept for 30 s in each process (`RUNTIME_TTL_MS`): in that time after `knowledge.profile` is switched on, a worker that still has "off" begins slices of an unconfirmed website as it did before; one that has begun ends within 14 s, and every slice looks anew. Nothing is read that was not being read already, and no profile value or picture comes of it (`readFinds` wants `confirmed_at`). To close by TWS11S11b with one sentence in the runbook: the switch takes effect within a minute. (2) Seen by reading, not run: on its last attempt a run closes the source as `failed` before it looks at anything else, so a person who confirms and asks for a new reading between that run's first look and this change gets `failed`, and the new job finds nothing to read; asking again reads it. It was so before this step for every last attempt; it needs a run older than 30 minutes and that very moment. To close by TWS11S09, which changes that same change of `runKnowledgeCrawl`: close only a source that is as the run saw it (its `version`).
+-- 2026-12-24 (track TWS11, TWS11-S06-1; partly closed in the review of TWS11S06): a tenant that shows 60 pictures of its website gets none from later readings, because pictures a site no longer shows stay (as the brief says) and nobody can hide one yet. Closed for the first new logo: photos stop at 59 and the last place takes a logo that is better than the stored one. Open: a second new logo, and new photos, when all places are taken; to close by the step of TWS1 that lets a person hide or remove pictures. Hidden pictures of removed websites keep their files until the tenant is deleted; the same step decides whether they are cleared away.
++- 2026-12-24 (track TWS11, TWS11-S06-1; partly closed in the review of TWS11S06): a tenant that shows 60 pictures of its website gets none from later readings, because pictures a site no longer shows stay (as the brief says) and nobody can hide one yet. Closed for the first new logo: photos stop at 59 and the last place takes a logo that is better than the stored one. Open: a second new logo, and new photos, when all places are taken; to close by the step of TWS1 that lets a person hide or remove pictures. Hidden pictures of removed websites keep their files until the tenant is deleted; the same step decides whether they are cleared away. CLOSED by TWS11S06b (25 December 2026): a new picture takes the place of one the website dropped; a person hides, shows and removes pictures (`knowledge.images.*`); removing the website clears its pictures away, and their files go by the job `knowledge.pictures.clear`.
+ - 2026-12-24 (track TWS11, TWS11-S06-2): `biome check` shows 15 notes (`useLiteralKeys`, info only, `pnpm lint` stays green) in `packages/server/test/knowledge/brand.test.ts` of TWS11S05b; not touched.
+ - 2026-12-24 (track TWS11, TWS11-S06-3): the first full `pnpm verify` of TWS11S06 (2,830 s, rebuilt database, 78,888 tests passed) was red with 26 tests in 7 files, none of the step's: `hosting.test.ts`, `portal.test.ts` (isolation), `request-path.test.ts`, `ai-eval/builder.test.ts`, `sql-isolation.test.ts`, `page-data-settings.test.tsx` and `intake/decide/speed.test.ts` (2,000.58 ms of 2,000). All are time limits of 5 or 10 s or come right behind one in the same file (the test that was cut off goes on in the background: a row another case wrote, a log line counted twice). Run alone right after, 97 of 100 passed; the other 3 were time limits again. Not the step's doing: with its source files taken out for a moment, the two unsteady files that failed alone take as long as with them ("a locked tenant answers 402" 3.0 and 3.6 s without, 3.4 and 3.7 s with; `sql-isolation` 2.3 to 2.8 s and 3.1 to 3.7 s a case, in that order of runs), all under their 5 s half an hour later. The machine was slower at the time (the same run took 2,304 s for TWS11S05c); these cases have too little room for that. The two wrong values of `packages/server/test/isolation/hosting.test.ts` have a found cause and are no leak: its `afterEach` sets tenant B's row to `active`; in the red run that very hook had just timed out (HookTimeoutError right before in `.tmp/TWS11S06-verify-1.log`), and its late write is the row the next case saw; the 15 log lines likewise are of requests of the cases that were cut off.
+ - 2026-12-24 (track TWS11, TWS11-S06-4): after a website is removed, the profile still names the logo that website gave (`logoId`, `from: 'website'`), and its picture is hidden. `readKnowledge` leaves such a logo out and the next website's logo takes its place (tested in the review of TWS11S06), but `knowledge.profile.get` gives the stored id as it is. To close by TWS11S10f, which shows the logo: mark it only when `knowledge.images.list` holds its id.
+-- 2026-12-24 (track TWS11, TWS11-S06-5): the metric `storage_bytes` (`packages/server/src/usage-sweep.ts`) counts `file_objects` only, so the at most 60 WebP files of a website (and those of removed ones) are not in a tenant's storage. `tenant.knowledge_images` has no size column, so it needs a migration. To close by the step of TWS1 or TWS16 that next adds a migration to that table, or by a decision of the chain session that they are free.
++- 2026-12-24 (track TWS11, TWS11-S06-5): the metric `storage_bytes` (`packages/server/src/usage-sweep.ts`) counts `file_objects` only, so the at most 60 WebP files of a website (and those of removed ones) are not in a tenant's storage. `tenant.knowledge_images` has no size column, so it needs a migration. To close by the step of TWS1 or TWS16 that next adds a migration to that table, or by a decision of the chain session that they are free. CLOSED by TWS11S06b (25 December 2026): every picture has a row of `file_objects` with its real size, so `storage_bytes`, the quota, the export and the deletion cover it; no migration was needed.
+ - 2026-12-24 (track TWS11, TWS11-S07b-1): the first full `pnpm verify` of TWS11S07b was red in `packages/server/test/isolation/definer-temp-types.test.ts` with `feed.expire`: "55P03 lock timeout in the baseline, success with the shadows". No wrong row or right, a lock between two other tests: `feed.expire()` truncates the parts one and two hours ahead with `lock_timeout = '1s'` when they hold rows. `packages/db/test/feed-roles.test.ts` had put a row into every tick part at 19:55 UTC; by 20:04 the hour had changed, so `feed_part.ticks_s2` was a part ahead with a row in it. The PostgreSQL log names the statement: `truncate table feed_part.ticks_s2`, cancelled at 20:04:49. At that time the `beforeAll` of `packages/server-admin/test/restore/procedures.test.ts` ran, whose capture is a `pg_dump` of `erp_test`: run again with a look at `pg_locks`, that `pg_dump` held `ticks_s2` for more than 4 s. It happens only when a verify crosses a full hour between the two files and the dump runs beside the third. Alone the file is green (6 of 6). To repair by its owner: `feed-roles.test.ts` empties the parts it filled, or the baseline tries `feed.expire` again after 55P03.
+ - 2026-12-24 (track TWS11, TWS11-S07b-2): in the same run `tools/kpi/test/kpi.test.ts` "runSuite" ended in its `beforeAll` limit of 10 s (on the list "Unsteady").
+ - 2026-12-24 (track TWS11, TWS11-S07b-3): a time test of patterns can pass alone and fail in the full run: in the workers that many files share, the patterns of `people.ts` took about five times as long, as much as with `node --regexp-interpret-all`. That flag shows it in a second, without a full run.
+@@ -613,7 +613,7 @@ that touches the code named, which repairs the cause with a test and never loose
+ - 2026-12-24 (track TWS11, TWS11-S07b-5): the third full verify (exit 1 in 2353 s, 79,355 tests passed) had one failure: the 10 s limit of the `beforeAll` of 'runSuite' in `tools/kpi/test/kpi.test.ts`, red in all three full runs of this step. The cause, from the log: the hook starts a second Vitest, whose global setup (six migrate calls) alone took 7.9 s beside the other workers, which leaves about 2 s for Vitest to start, run and close. It is a limit that a full run nearly always reaches, not chance. To repair by its owner: a nested run without the database setup, or a limit that fits what the hook does. Not changed here.
+ - 2026-12-25 (track TWS11, TWS11-S07b-6): the fourth full `pnpm verify` of TWS11S07b (2,324 s, rebuilt database, 4 CPUs, 0 tenants before and 3,103 after) had no failed case (79,359 passed) and was red in the clean-up of `packages/db/test/isolation-probe.test.ts`: `role "isoprobe_erp_test_owner" cannot be dropped`. The PostgreSQL log names what held it: "1 object in database erp_rstcap_1798156857056_p", the copy a restore test makes of the platform database, taken while the probe's planted objects stood in it. The race of row T06C and board orders 329 and 336; repaired by cause in the keeper's repairs 1 (pull request 209), not in `main` when this was written.
+ - 2026-12-25 (track TWS11, TWS11-S07b-7): the first full `pnpm verify` on the merged tree (main fccd63fb6; 3,418 s, rebuilt database, 4 CPUs, 0 tenants before and 4,345 after) passed 112,969 tests and failed one: TWS11-S05a-6 again (`packages/server/test/knowledge/profile.test.ts` line 153 refuses `555` in audit rows that hold random ids; this run's tenant id ended in `74d0af555b`). No value was in the rows. Order 207 gave the repair to the keeper's batch 4; it is not in main fccd63fb6. Counted as red, run again.
+-- 2026-12-25 (track TWS11, TWS11-S07b-8): a picture's `alt` text is a text of the website that is stored (`tenant.knowledge_crawl_pages.pictures`, `tenant.knowledge_images.alt`) and given to readers (`packages/server/src/knowledge/read.ts`) without `personalFact`: "Anna Berg, 070-..." as an alt text is kept. Found by the review of TWS11S07b by reading; outside its brief, which covers facts. To close by TWS11S06b (`altOf` in `packages/knowledge/src/profile/brand-pictures.ts`): judge the alt text as a fact of category `team` and keep null when it is refused.
+-- 2026-12-25 (track TWS11, TWS11-S07b-9): `personalFact` sees a person only in category `team` or behind a title of address, as the brief says. "Anna Berg has diabetes" that the model files under `other`, or her mobile number under `locations`, is stored. Decided by the chain session on 25 December 2026, 04:43 UTC: closed by TWS11S06b, the rule counts in every category.
+-- 2026-12-25 (track TWS11, TWS11-S07b-10): harmless facts of `team` that stay refused, by the letter of the brief: "Member of the plumbers' union", "union plumber", a founder's own "cancer survivor", a clinic's list "Dr Berg (diabetes), Dr Lund (asthma)", "psychologist, ADHD and autism assessments". A person of the business can write them by hand (`docs/RUNBOOK.md`). Decided by the chain session on 25 December 2026, 04:43 UTC: stays refused (`docs/DECISIONS.md`); TWS11S06b adds the test that a firm's own membership of a trade body stays.
++- 2026-12-25 (track TWS11, TWS11-S07b-8): a picture's `alt` text is a text of the website that is stored (`tenant.knowledge_crawl_pages.pictures`, `tenant.knowledge_images.alt`) and given to readers (`packages/server/src/knowledge/read.ts`) without `personalFact`: "Anna Berg, 070-..." as an alt text is kept. Found by the review of TWS11S07b by reading; outside its brief, which covers facts. To close by TWS11S06b (`altOf` in `packages/knowledge/src/profile/brand-pictures.ts`): judge the alt text as a fact of category `team` and keep null when it is refused. CLOSED by TWS11S06b: `altOf` judges the line with `personalFact` as a fact of `team` and keeps null when it is refused.
++- 2026-12-25 (track TWS11, TWS11-S07b-9): `personalFact` sees a person only in category `team` or behind a title of address, as the brief says. "Anna Berg has diabetes" that the model files under `other`, or her mobile number under `locations`, is stored. Decided by the chain session on 25 December 2026, 04:43 UTC: closed by TWS11S06b, the rule counts in every category. CLOSED by TWS11S06b: `private_details` and `sensitive` count in every category; what is not found stands in its report.
++- 2026-12-25 (track TWS11, TWS11-S07b-10): harmless facts of `team` that stay refused, by the letter of the brief: "Member of the plumbers' union", "union plumber", a founder's own "cancer survivor", a clinic's list "Dr Berg (diabetes), Dr Lund (asthma)", "psychologist, ADHD and autism assessments". A person of the business can write them by hand (`docs/RUNBOOK.md`). Decided by the chain session on 25 December 2026, 04:43 UTC: stays refused (`docs/DECISIONS.md`); TWS11S06b adds the test that a firm's own membership of a trade body stays. CLOSED by TWS11S06b: `people.test.ts` proves both sides, a person's union refused and a firm's guild kept.
+ - 2026-12-25 (track TWS11, second merge of main 9d38f8b31; TWS11-S05d-1 repaired): the hook `knowledge.audience` reads what is in force from the live rows in its step `before`. `packages/server-admin/test/restore/knowledge-order.test.ts` was red with the old code in both orders and for a change that straddles the point. For the holder of TWS5 (chain E): `STRADDLE_MS` of its branch is replaced by this at its next merge.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 696dcae6e..6df6eaf50 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -2969,6 +2969,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `schedule.bookings` (feature `schedule.core`, no grant) | `upcoming` (track TSCH, `docs/design/part-37.md` §4: `limit?` 1 to 100, default 20; `{ rows }`, the held and confirmed bookings the caller may read from now on, by start) |
+ | `knowledge.sources` (feature `knowledge.crawl`, grant `customize`) | `list`, `add`, `remove`, `crawl` (track TKNW, design part 37 §4, `packages/server/src/procedures/knowledge.ts`: one website source per workspace, its address checked by the gate on `add`; `add` and `crawl` are `spend` and queue the job `knowledge.crawl`, at most 3 crawls of one site per UTC day counted with `countRequest` keyed by tenant, bare host and day, so `remove` and `add` again do not reset it; `remove` deletes the pages and archives the website facts no person edited; a source answers no person id and no page text) |
+ | `knowledge.profile` (feature `knowledge.core`, grant `customize`) | `get`, `update` (track TWS5, design part 45 §6: the business profile field by field, each as `{ value, from, url, at }`, with its `version` (null before the first write); an update gives values only, null clears a field, and the server records them as a person's; a wrong value is `VALIDATION` at `fields.<name>`, a stale `expectedVersion` `CONFLICT`; no answer names a person) |
++| `knowledge.images` (feature `knowledge.profile`, grant `customize`) | `list`, `hide`, `remove` (track TWS11, design part 45 §6: the pictures of the own website, shown ones first, at most 200, each with a link that ends after a minute and never its key or hash; `hide` also shows one again, `VALIDATION` `knowledge_picture_limit` at `hidden` when 60 of the website are shown; `remove` is final; an unknown or removed one `NOT_FOUND`, a stale `expectedVersion` `CONFLICT`) |
+ | `knowledge.items` (feature `knowledge.core`, grant `customize`) | `list`, `create`, `update`, `archive`, `pin` (TKNW: the facts in display order, at most 500 not archived (`knowledge_item_limit`), a person's change marks the fact `edited`, a boolean, never who) |
+ | `knowledge.playbook` (feature `knowledge.playbooks`, grant `customize`) | `get`, `override`, `reset` (track TKNW2, design part 37 §4: the published playbook of the workspace's trade, the AI setting `playbook.trade`, with the sections the workspace replaced; no input names a segment, a version or a tenant; `override` checks the section's content and refuses by path and code; the inbox's reply reads the same playbook with `playbookFor`) |
+ | `knowledge` (feature `knowledge.core`, any member) | `search` (TKNW: `retrieveKnowledge` in the caller's workspace, `{ facts: { id, category, title, content }[] }`, no archived fact) |
+@@ -5423,8 +5424,8 @@ no store.
+ **Metering, export, deletion.** The daily usage sweep (`packages/server/src/usage-sweep.ts`) writes
+ the metric `storage_bytes` per tenant: the size of the live `file_objects` rows (`deleted_at` null)
+ whose status is neither `uploading` nor `failed`. The staff export (`tenants.export`) holds the bytes
+-of every stored file as `file_objects/<id>`, those of the website's pictures as
+-`knowledge_images/<id>` (hidden ones too), and the count of each in `entries` of `manifest.json`;
++of every stored file as `file_objects/<id>`, those of the website's pictures too (kind
++`knowledge_image`, "Knowledge base"), and their count in `entries` of `manifest.json`;
+ a live row whose object is missing gets no entry. Tenant deletion removes every object of the tenant from
+ the store before the purge; `deleteTenant` run again succeeds.
+ 
+@@ -7840,6 +7841,9 @@ On robots.txt, precisely: only the start host's robots.txt that cannot be read (
+ | `knowledge.sources.add` | `knowledge.crawl` | `customize` | spend (queues the first crawl) |
+ | `knowledge.sources.remove` | `knowledge.crawl` | `customize` | change (deletes the pages, archives the website facts no person edited) |
+ | `knowledge.sources.crawl` | `knowledge.crawl` | `customize` | spend (3 crawls of a site per UTC day, counted with `countRequest` by tenant, bare host and day) |
++| `knowledge.images.list` | `knowledge.profile` | `customize` | read |
++| `knowledge.images.hide` | `knowledge.profile` | `customize` | change |
++| `knowledge.images.remove` | `knowledge.profile` | `customize` | change (the file goes by a job) |
+ | `knowledge.items.list` | `knowledge.core` | `customize` | read |
+ | `knowledge.items.create` | `knowledge.core` | `customize` | change |
+ | `knowledge.items.update` | `knowledge.core` | `customize` | change (marks the fact edited) |
+@@ -7849,6 +7853,17 @@ On robots.txt, precisely: only the start host's robots.txt that cannot be read (
+ 
+ An id of another workspace answers `NOT_FOUND`, a stale `expectedVersion` `CONFLICT`. No answer holds a person's id, a job payload or a page's text. Both feature keys start off.
+ 
++**Pictures of the website** (track TWS11; `packages/server/src/knowledge/brand-pictures.ts` brings them in, `pictures.ts` hides, removes and clears them). A picture is a row of `tenant.knowledge_images` and, with the same id, a file of kind `knowledge_image` in the object store with its row of `tenant.file_objects`; so the stored bytes (`storage_bytes`, the quota `storage.bytes`), the staff export and the tenant's deletion cover it. No reader of files gives one out by its id.
++
++| State | `hidden` | File | One of the 60 | Counts in storage |
++| --- | --- | --- | --- | --- |
++| shown | false | there | yes | yes |
++| hidden by a person | true | there | no | yes |
++| removed by a person | true, `object_key` `removed`, no text and address | gone | no | no |
++| cleared away | no row (until the job ran: `object_key` `cleared`) | gone | no | no |
++
++Only a person hides, shows again or removes one. No reading, no other address of the same bytes and no removed and added website brings back what a person hid or removed: the row stays for its `sha256`. When every place is taken, a new picture takes that of one the website dropped (named by no page after a whole reading; photos first, the longest there first), never of one still on the site, an uploaded one or the logo. Removing the website clears its shown pictures away, except the logo a person chose, and makes the hidden ones removed. Files go by the job `knowledge.pictures.clear { fileIds }` (queue `bulk`, feature `core`): the object first, then `deleted_at`, then the rows that were cleared away. Its own daily run finds those whose event was lost.
++
+ **Model adapter.** `AskModelInput` of `packages/server/src/adapters/model.ts` gained the optional members `toolChoice` (`{ tool }`, forces one tool), `maxOutputTokens` (capped), `abortSignal`, `timeoutMs` and `maxRetries`; a caller that sets none behaves as before. Since the merge with main (TEVLS01b), `maxOutputTokens` is one member for both tracks, capped at 16,000 (the largest limit a caller asks for, the evaluation judge), and main's `signal` is combined with `abortSignal` and `timeoutMs` into the one signal `generateText` gets.
+ 
+ ## Knowledge in AI answers and industry playbooks (track TKNW2)
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index aefc08dcf..865b9bb7d 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -12833,3 +12833,16 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+ - Second merge, `knowledge/extract.ts`: main's allowance (`refuseAiCall`) with our `seen`. On the last attempt the page is marked failed first and a refusal then writes the limit's mark over it, holding the row as the first mark left it; so a refused attempt is not left as failed.
+ - Second merge, our record line of `docs/contracts/tenancy.md` f685c7a968b7 became a change record: main's later merge line names the same parent 3c8c24172691.
+ - CONTRACT 2026-12-25 | file: `docs/contracts/tenancy.md` | sha256: c3c06c8dedaf1bf2ae64491fb9440a8593989c1926401cf42fbca715991cc7dc | merge of: f685c7a968b758445ee7fe3ccc7d10aa23950a1fcca80cf94bb68cb30aebead5, 8582b69cfdd0129fd689c17d5f2913c820fa6f6e0fc0b21b02e03250814d5d6f
++
++## Final build, track TWS11, step TWS11S06b: pictures hidden, removed, cleared and counted (25 December 2026)
++
++- TWS11S06b: every picture of the website has a row of `tenant.file_objects` (kind `knowledge_image`, same id), so the special case of the staff export (`knowledge_images/<id>`, two lines above under TWS11S06 and the merge) is gone again: `lifecycle/export.ts` is main's. The kind is not in `OBJECT_FILE_KINDS`, so `readFile` gives none out by its id.
++- TWS11S06b: the state "removed" or "cleared" stands in `object_key`, a column that no reader uses for access (keys are made of the tenant and the id). No migration, and a row that is gone can not be taken for one with a file.
++- TWS11S06b: a restore and the versions (KR3-18): a change that clears a picture away does not delete its row, it marks it (`cleared`, version + 1, a hash of its own so the same bytes can have a new row at once). Only the job `knowledge.pictures.clear` deletes rows, with one audit action that names the greatest version among them; so `REMOVALS` has one true action for the table, whichever change cleared the picture.
++- TWS11S06b: files whose event was lost are found by a daily run of the same job, not by `files.sweep`: every rule of that sweep asks for `kind = 'attachment'` and no knowledge table, and SQL on the knowledge tables stands in the knowledge folder (check `knowledge-door`).
++- TWS11S06b: S06's rule that a reading shows hidden pictures again is gone, and with it the test of it: nothing but a person hides now. "One that would come back over the limit stays hidden" (TWS11S06) has no case any more.
++- TWS11S06b: the quota is asked before a picture is fetched (is there any room) and before it is stored (its exact bytes), with the workspace's own mode of limits (`tenantAllowance`), as `keepFile` does. Full: the run stops with `storage_full` in the audit log and refuses nothing else.
++- TWS11S06b: a person who shows a hidden picture again with 60 shown is refused (`knowledge_picture_limit`) and nothing is cleared for it: a picture must not vanish because of a click on another one. An uploaded picture (`source` `file`) has no place among the 60.
++- TWS11S06b: "no page names it" is asked of every page row of the website whatever its state, by the picture's id, and only after a whole reading; it is asked again in the change that clears, under the knowledge lock.
++- TWS11S06b: persons are found by form (capitals, a title, a role, what stands beside the words), with word lists of what is not a person and no list of names (`person-names.ts`). In doubt beside health, faith, politics, union, sexual life or crime the fact is refused; beside a telephone number, mail or address one word alone is taken for a place or a firm and stays, because a business must be able to state its own.
++- TWS11S06b: 25 old rows of `people.test.ts` ("refuses %s in a fact of the team") also said that the same text under `other` stays; the ruling of 25 December 2026 (04:43 UTC) contradicts that, so they now say it is refused, but for three that name nobody by form.
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index c19986988..c61e5ac20 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -927,7 +927,9 @@ field; fix it before you publish.
+ 
+ A later part that stores its own files (generated documents, exports) uses `tenant.file_objects`
+ and the object store, and adds a new `kind` of its own. Attachments (`kind = 'attachment'`) and
+-logos (`logo`) are the two that exist.
++logos (`logo`) are the two of the files module; the pictures of a workspace's website
++(`knowledge_image`, `packages/server/src/knowledge/pictures.ts`) are an example of a kind with rows,
++access rules and a clearing job of its own.
+ 
+ 1. Choose the `kind` name and write down who may read a file of it. Add the kind to
+    `OBJECT_FILE_KINDS` in `packages/server/src/adapters/files.ts` if it is a small image written
+@@ -942,7 +944,8 @@ logos (`logo`) are the two that exist.
+    a file whose status allows it (a scanned kind: `clean`). Never hand out a key or the bucket's
+    address in any other way.
+ 4. The sweep `files.sweep` asks for `kind = 'attachment'`, so a new kind is not cleaned up: write
+-   its own rule if its files can be abandoned. The daily metric `storage_bytes`, the staff export
++   its own rule if its files can be abandoned (`knowledge.pictures.clear` runs for its events and once a
++   day for what was left over; remove the object first, then set `deleted_at`). The daily metric `storage_bytes`, the staff export
+    and tenant deletion already cover every kind.
+ 5. Add an entry to `packages/server/test/isolation-inputs/files.ts` (or a case in
+    `packages/server/test/isolation-jobs/files.ts` for a job) with an input that names B's ids as
+@@ -1598,7 +1601,7 @@ Staff then choose the pack as the platform default with `design.platformSet` (pe
+ 4. Re-crawl with `knowledge.sources.crawl` (`knowledge_crawl_running` while one is queued or under way). A page whose text did not change is not read by the model again. A fact a person edited or archived is never changed by a crawl.
+ 5. Limits: 3 crawls of one site per UTC day (the first, by `add`, counts; `knowledge_crawl_limit`); each extraction costs one request of the tenant's daily AI allowance (the same counter as `ai.ask`), and a page that finds the allowance used up is marked `knowledge_ai_limit` (`knowledge_ai_month_limit` when the AI tokens of the month are used up) and read again by the next crawl.
+ 6. `KNOWLEDGE_CRAWL_INFO_URL` (optional): a public page that describes the crawler; when set, the user agent becomes `VanyreBot/1.0 (+<url>)`. The crawl works without it (`docs/HUMAN_TODO.md`, section 5).
+-7. With the feature `knowledge.profile` the website must be confirmed as the business's own, and its pictures are kept too: the end of a reading queues `knowledge.pictures` (`packages/server/src/knowledge/brand-pictures.ts`), which stores at most 60 (the last place is kept for a logo) as new WebP files with a row in `tenant.knowledge_images`. It needs the object store; the codes are in `docs/RUNBOOK.md`, "Knowledge: a picture of the website is missing".
++7. With the feature `knowledge.profile` the website must be confirmed as the business's own, and its pictures are kept too: the end of a reading queues `knowledge.pictures` (`packages/server/src/knowledge/brand-pictures.ts`), which stores at most 60 (the last place is kept for a logo) as new WebP files with a row in `tenant.knowledge_images` and one in `tenant.file_objects`. `knowledge.images.list`, `.hide` and `.remove` are for the person who tidies them up (`docs/ARCHITECTURE.md`, "Pictures of the website"). It needs the object store; the codes are in `docs/RUNBOOK.md`, "Knowledge: a picture of the website is missing".
+ 
+ ## Read the knowledge base
+ 
+diff --git a/docs/RUNBOOK.md b/docs/RUNBOOK.md
+index 0b7ab6ba3..69c0dd9db 100644
+--- a/docs/RUNBOOK.md
++++ b/docs/RUNBOOK.md
+@@ -1968,7 +1968,7 @@ Two rows above, as the code has them (review of TKNWS13b): `knowledge_crawl_fail
+ 
+ ## Knowledge: a fact about a person is missing
+ 
+-A fact that a page states about a person can be left out on purpose (TWS11S07b). The audit row `knowledge.item.extract` of the website counts the reasons in `people`, never the text: `personal_number`, `team_elsewhere` (people come from the own website only), `private_details` (a person's mail address, telephone or home address), `sensitive` (health, faith, politics, union, sexual life, crime). Name and role stay. If the business wants the fact all the same, a person of the business writes it by hand.
++A fact that a page states about a person can be left out on purpose (TWS11S07b). The audit row `knowledge.item.extract` of the website counts the reasons in `people`, never the text: `personal_number`, `team_elsewhere` (people come from the own website only), `private_details` (a person's mail address, telephone or home address), `sensitive` (health, faith, politics, union, sexual life, crime). The last two count in every category since TWS11S06b, whenever a person is named or can be told. Name and role stay. If the business wants the fact all the same, a person of the business writes it by hand.
+ 
+ ## Knowledge: a picture of the website is missing
+ 
+@@ -1982,8 +1982,13 @@ A fact that a page states about a person can be left out on purpose (TWS11S07b).
+ | `http_<status>`, `timeout`, a code of the outgoing-call gate | The site did not give it, or its address is not one of the site. |
+ | `cut_off` | Two runs ended in the middle of this picture. Many of them: the worker has too little memory (it needs 1 GB). |
+ | `no_store`, `picture_unavailable` (audit action `.stop`) | The server has no object store, or lacks the files of the picture maker. Set it right, then read the website again. |
++| `storage_full` (audit action `.stop`) | The workspace's stored bytes reached its `storage.bytes`. Its pictures wait as `new`: free space or raise the limit, then read the website again. |
+ 
+-A refused address is tried again when a reading finds the text of its page changed. A `new` one that stays waits for the next reading: the tenant shows 60 pictures of its website already (59 for a photo: the last place is kept for a new, better logo), 120 were tried in this reading, or the picture maker was busy three times.
++A refused address is tried again when a reading finds the text of its page changed. A `new` one that stays waits for the next reading: the tenant shows 60 pictures of its website already (59 for a photo: the last place is kept for a new, better logo) and the site still shows them all, 120 were tried in this reading, or the picture maker was busy three times.
++
++A picture that was there and is gone: `knowledge.picture.hide` and `knowledge.picture.remove` in the audit log name the person; `cleared` in the detail of `knowledge.pictures.store` names one that made room for another, `clearedPictures` and `removedPictures` of `knowledge.source.remove` count those that went with the website. A removed picture never comes back by a reading (its row keeps the hash of its bytes); the business can only upload it again.
++
++The files go by the job `knowledge.pictures.clear`. While the object store fails, the job fails and is tried again, and the rows stay: `tenant.file_objects` of kind `knowledge_image` without `deleted_at` whose picture has `object_key` `removed` or `cleared`, or no row at all, are still to go. The daily run takes them once the store answers.
+ 
+ ## Dated parts: the hourly warnings
+ 
 diff --git a/packages/api-contract/src/contract/knowledge.ts b/packages/api-contract/src/contract/knowledge.ts
 index 1ea8dbf71..ad57b5c5c 100644
 --- a/packages/api-contract/src/contract/knowledge.ts
@@ -1109,6 +1274,275 @@ index 40e7d6a99..8406e919a 100644
    knowledge_playbook_overrides: 'knowledge.playbook.reset',
    knowledge_sources: 'knowledge.source.remove',
    tax_registrations: 'finance.tax.registration.remove',
+diff --git a/packages/server-admin/test/export-delete/export-delete.test.ts b/packages/server-admin/test/export-delete/export-delete.test.ts
+index 63e1a662f..1c7e44b4b 100644
+--- a/packages/server-admin/test/export-delete/export-delete.test.ts
++++ b/packages/server-admin/test/export-delete/export-delete.test.ts
+@@ -570,18 +570,28 @@ describe('tenant export and deletion', () => {
+       }
+     });
+ 
+-  it('archives the pictures of the website with their bytes, hidden ones too', async () => {
++  // Since TWS11S06b a picture has a row of `file_objects`, so its bytes are with the other files.
++  it('archives the pictures of the website once with their bytes, hidden ones too, none that is gone', async () => {
+     const pictures = new Map([
+       [newId(), Buffer.from('picture one')],
+       [newId(), Buffer.from('picture two')],
+     ]);
++    const removed = newId();
+     const users = [`${unique('p')}@example.test`];
+     const c = await seedTenant({ subdomain: unique('xp'), plan: 'standard', users });
+     await withConn('migrator', TARGET, async (conn) => {
+       await conn.query('begin');
+       await conn.query(`select set_config('app.tenant_id', $1, true)`, [c.tenantId]);
+-      // The third names an object of another row: no entry of its own.
+-      for (const [i, id] of [...pictures.keys(), newId()].entries()) {
++      // The third is removed: its row stays, its file is marked gone. The fourth, a planted fault,
++      // names an object of another tenant and has none of its own: no entry.
++      for (const [i, id] of [...pictures.keys(), removed, newId()].entries()) {
++        await conn.query(
++          `insert into tenant.file_objects
++             (tenant_id, id, kind, name, content_type, size, status, deleted_at)
++           values ($1, $2, 'knowledge_image', 'picture.webp', 'image/webp', 11, 'clean',
++                   case when $3::boolean then now() end)`,
++          [c.tenantId, id, id === removed],
++        );
+         await conn.query(
+           `insert into tenant.knowledge_images
+              (tenant_id, id, source, object_key, sha256, width, height, role, hidden)
+@@ -591,15 +601,18 @@ describe('tenant export and deletion', () => {
+             id,
+             pictures.has(id)
+               ? `t/${c.tenantId}/${id}`
+-              : `t/${b.tenantId}/${[...filesB.live.keys()][0]}`,
++              : id === removed
++                ? 'removed'
++                : `t/${b.tenantId}/${[...filesB.live.keys()][0]}`,
+             createHash('sha256').update(id).digest('hex'),
+-            i === 1,
++            i === 1 || i === 2,
+           ],
+         );
+       }
+       await conn.query('commit');
+     });
+-    for (const [fileId, bytes] of pictures) {
++    // The bytes of the removed one are still there: not even then are they in the archive.
++    for (const [fileId, bytes] of [...pictures, [removed, Buffer.from('gone')] as const]) {
+       await store.write({
+         tenantId: c.tenantId,
+         fileId,
+@@ -608,14 +621,21 @@ describe('tenant export and deletion', () => {
+       });
+     }
+     const { entries } = await downloaded(c.tenantId, c.subdomain);
+-    const names = [...entries.keys()].filter((name) => name.startsWith('knowledge_images/'));
+-    expect(names.sort()).toEqual([...pictures.keys()].map((id) => `knowledge_images/${id}`).sort());
++    const names = [...entries.keys()].filter((name) =>
++      /^(file_objects|knowledge_images)\//.test(name),
++    );
++    expect(names.sort()).toEqual([...pictures.keys()].map((id) => `file_objects/${id}`).sort());
+     for (const [id, bytes] of pictures) {
+-      expect(entries.get(`knowledge_images/${id}`)?.equals(bytes), id).toBe(true);
++      expect(entries.get(`file_objects/${id}`)?.equals(bytes), id).toBe(true);
++    }
++    for (const bytes of filesB.live.values()) {
++      expect([...entries.values()].some((entry) => entry.equals(bytes))).toBe(false);
+     }
+     const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}');
+-    expect(manifest.counts['tenant.knowledge_images']).toBe(3);
+-    expect(manifest.entries).toMatchObject({ file_objects: 0, knowledge_images: 2 });
++    expect(manifest.counts['tenant.knowledge_images']).toBe(4);
++    expect(manifest.counts['tenant.file_objects']).toBe(4);
++    expect(manifest.entries).toMatchObject({ file_objects: 2 });
++    expect(manifest.entries).not.toHaveProperty('knowledge_images');
+   });
+ 
+   it('archives the record table of the tenant’s layout only: records_v2 for a split tenant', async () => {
+diff --git a/packages/server-admin/test/lifecycle/delete.test.ts b/packages/server-admin/test/lifecycle/delete.test.ts
+index 59ababaf7..c7abae39a 100644
+--- a/packages/server-admin/test/lifecycle/delete.test.ts
++++ b/packages/server-admin/test/lifecycle/delete.test.ts
+@@ -437,6 +437,53 @@ describe('the deletion operation', () => {
+   const fileRowCount = async (tenantId: string) =>
+     (await rowCounts('tenant', tenantId, ['file_objects'])).file_objects;
+ 
++  it('leaves no object of a picture of the website, whatever its state', async () => {
++    const t = await newTenant('dlk');
++    // Shown, hidden, and two whose job never ran: removed and cleared away.
++    const states = ['shown', 'hidden', 'removed', 'cleared'];
++    const ids = states.map(() => newId());
++    await withConn('migrator', 'tenant', async (c) => {
++      await c.query('begin');
++      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
++      for (const [i, id] of ids.entries()) {
++        await c.query(
++          `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
++           values ($1, $2, 'knowledge_image', 'picture.webp', 'image/webp', 7, 'clean')`,
++          [t.tenantId, id],
++        );
++        await c.query(
++          `insert into tenant.knowledge_images
++             (tenant_id, id, source, object_key, sha256, width, height, role, hidden)
++           values ($1, $2, 'website', $3, $4, 1, 1, 'photo', $5)`,
++          [
++            t.tenantId,
++            id,
++            i < 2 ? `t/${t.tenantId}/${id}` : states[i],
++            createHash('sha256').update(id).digest('hex'),
++            i > 0,
++          ],
++        );
++      }
++      await c.query('commit');
++    });
++    for (const fileId of ids) {
++      await stores.objects.write({
++        tenantId: t.tenantId,
++        fileId,
++        contentType: 'image/webp',
++        bytes: new Uint8Array(Buffer.from('picture')),
++      });
++    }
++    const op = await createOperation(t.tenantId, 'delete');
++    const runner = createDeleteRunner({ onlyTables: ['file_objects', 'knowledge_images'] });
++    expect((await runToEnd(op.id, { runner })).state).toBe('done');
++    expect(existsSync(join(stores.objectsDir, 't', t.tenantId))).toBe(false);
++    expect(await rowCounts('tenant', t.tenantId, ['file_objects', 'knowledge_images'])).toEqual({
++      file_objects: 0,
++      knowledge_images: 0,
++    });
++  });
++
+   it.each(['objects', 'purge'] as const)(
+     'removes no object and no row when the ops store is gone at phase %s',
+     async (phase) => {
+diff --git a/packages/server-admin/test/lifecycle/export.test.ts b/packages/server-admin/test/lifecycle/export.test.ts
+index 4075df6bb..df2778424 100644
+--- a/packages/server-admin/test/lifecycle/export.test.ts
++++ b/packages/server-admin/test/lifecycle/export.test.ts
+@@ -177,12 +177,17 @@ describe('the export operation (T11FS07)', () => {
+     expect(bytes.equals(expected)).toBe(true);
+   });
+ 
+-  it('writes each picture of the website once when a slice is cut off in their part', async () => {
++  it('writes each picture of the website once when a slice is cut off among them', async () => {
+     const d = await newTenant('exd', 'active');
+     const object = await plantObject(d.tenantId, Buffer.from('object of D'));
+     const pictures = Array.from({ length: 3 }, () => newId()).sort();
+     await inTenant(d.tenantId, async (q) => {
+       for (const id of pictures) {
++        await q(
++          `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
++           values ($1, $2, 'knowledge_image', 'picture.webp', 'image/webp', 44, 'clean')`,
++          [d.tenantId, id],
++        );
+         await q(
+           `insert into tenant.knowledge_images
+              (tenant_id, id, source, object_key, sha256, width, height, role)
+@@ -200,11 +205,11 @@ describe('the export operation (T11FS07)', () => {
+         bytes,
+       });
+     }
+-    // The stored files are the first unit of the phase in a slice, the pictures the second.
++    // Since TWS11S06b they are stored files like any other: the first unit of the phase has them all.
+     let cuts = 0;
+     const cutRunner = runner({
+       afterAppend: (phase, unit) => {
+-        if (phase === 'files' && unit === 2 && cuts === 0) {
++        if (phase === 'files' && unit === 1 && cuts === 0) {
+           cuts += 1;
+           throw new Error('cut in the pictures');
+         }
+@@ -218,12 +223,12 @@ describe('the export operation (T11FS07)', () => {
+     const archive = readArchive(await exportedFile(op.id, store));
+     expect(archive.names.filter((n) => /^(file_objects|knowledge_images)\//.test(n))).toEqual([
+       `file_objects/${object}`,
+-      ...pictures.map((id) => `knowledge_images/${id}`),
++      ...pictures.map((id) => `file_objects/${id}`),
+     ]);
+     for (const id of pictures) {
+-      expect(archive.entries.get(`knowledge_images/${id}`)?.toString('utf8')).toBe(`picture ${id}`);
++      expect(archive.entries.get(`file_objects/${id}`)?.toString('utf8')).toBe(`picture ${id}`);
+     }
+-    expect(archive.manifest.entries).toMatchObject({ file_objects: 1, knowledge_images: 3 });
++    expect(archive.manifest.entries).toMatchObject({ file_objects: 4 });
+     expect((await operationRow(op.id))?.progress).toMatchObject({ files: 4 });
+   });
+ 
+diff --git a/packages/server-admin/test/restore/record-version.test.ts b/packages/server-admin/test/restore/record-version.test.ts
+index 38771655b..0dc48197c 100644
+--- a/packages/server-admin/test/restore/record-version.test.ts
++++ b/packages/server-admin/test/restore/record-version.test.ts
+@@ -17,7 +17,7 @@
+ //   without a restore (the control) and refused after one: what it was based on is gone;
+ // - W: a write is under way when the swap begins; its version counts too;
+ // - G: rows the product deletes for good (a schedule of imports, a section of the playbook, a
+-//   website source), which leave no version in their table: they come back above it too.
++//   website source with its picture), which leave no version in their table: they come back above it too.
+ // - S: settings rows with a fixed key, made after the point, which the restore takes away and
+ //   somebody makes again; and a website source whose removal named no version.
+ // Three captures (tag `admin-restore-record-version`), dropped in `afterAll`.
+@@ -41,6 +41,7 @@ import { removeRegistration } from '../../../server/src/finance/registrations.ts
+ import { taxSettingsIn, writeTaxSettings } from '../../../server/src/finance/tax-settings.ts';
+ import { removeSchedule } from '../../../server/src/import-schedules/store.ts';
+ import { KnowledgeConflictError } from '../../../server/src/knowledge/errors.ts';
++import { clearPictures } from '../../../server/src/knowledge/pictures.ts';
+ import { resetOverride } from '../../../server/src/knowledge/playbooks.ts';
+ import { readProfile, saveProfile } from '../../../server/src/knowledge/profile.ts';
+ import { removeSource } from '../../../server/src/knowledge/sources.ts';
+@@ -242,6 +243,8 @@ const removable = (): Promise<Record<string, unknown>[]> =>
+     q(
+       `select 'import_schedules' as t, version::int as version, name as content
+          from tenant.import_schedules where tenant_id = $1::uuid
++       union all select 'knowledge_images', version::int, alt
++         from tenant.knowledge_images where tenant_id = $1::uuid
+        union all select 'knowledge_playbook_overrides', version::int, content #>> '{}'
+          from tenant.knowledge_playbook_overrides where tenant_id = $1::uuid
+        union all select 'knowledge_sources', version::int, status
+@@ -273,6 +276,13 @@ async function seedRemovable(): Promise<void> {
+        values ($1::uuid, $2::uuid, 'website', 'https://a.example/', 'a.example', 'ready')`,
+       [g.tenantId, sourceId],
+     );
++    await q(
++      `insert into tenant.knowledge_images
++         (tenant_id, id, source, object_key, sha256, width, height, role, alt)
++       values ($1::uuid, $2::uuid, 'website', 't/' || $1::text || '/' || $2::text,
++               repeat('a', 64), 1, 1, 'photo', 'at the point')`,
++      [g.tenantId, newId()],
++    );
+     await q(
+       `insert into tenant.legal_entities (tenant_id, id, code, base_currency, is_default)
+        values ($1::uuid, $2::uuid, 'EGTAX', 'USD', false)`,
+@@ -296,8 +306,11 @@ async function seedRemovable(): Promise<void> {
+ async function changeAndRemove(): Promise<void> {
+   await onTenant(g.tenantId, async (q) => {
+     for (const table of Object.keys(REMOVALS)) {
+-      await q(`update tenant.${table} set version = version + 2 where tenant_id = $1::uuid`, [
++      // Clearing a picture away, which comes before its deletion, is one of its two changes.
++      const changes = table === 'knowledge_images' ? 1 : 2;
++      await q(`update tenant.${table} set version = version + $2 where tenant_id = $1::uuid`, [
+         g.tenantId,
++        changes,
+       ]);
+     }
+     await q('delete from tenant.user_groups where tenant_id = $1::uuid', [g.tenantId]);
+@@ -306,7 +319,15 @@ async function changeAndRemove(): Promise<void> {
+   const actor = { userId: g.ownerId, staffId: null, requestId: newId() };
+   await removeSchedule({ db, actor } as Parameters<typeof removeSchedule>[0], scheduleId);
+   await resetOverride(db, actor, { section: 'objections' });
++  // The picture of the website is cleared away with it; its job deletes the row.
+   await removeSource(db, actor, { id: sourceId, expectedVersion: 3 });
++  await clearPictures({
++    job: 'knowledge.pictures.clear',
++    tenantId: g.tenantId,
++    db,
++    actor,
++    signal: new AbortController().signal,
++  } as Parameters<typeof clearPictures>[0]);
+   await removeRegistration(
+     { db, actor, tenant: { id: g.tenantId, name: 'G' }, limits: {} },
+     { id: registrationId },
 diff --git a/packages/server/package.json b/packages/server/package.json
 index 26e234783..5709adc64 100644
 --- a/packages/server/package.json
@@ -1552,7 +1986,7 @@ index 6b813beb2..eeda53166 100644
  }
 diff --git a/packages/server/src/knowledge/pictures.ts b/packages/server/src/knowledge/pictures.ts
 new file mode 100644
-index 000000000..400cc23be
+index 000000000..7fe1c55f3
 --- /dev/null
 +++ b/packages/server/src/knowledge/pictures.ts
 @@ -0,0 +1,435 @@
@@ -1698,7 +2132,7 @@ index 000000000..400cc23be
 +      where i.tenant_id = $1::uuid and i.source = 'website' and not i.hidden
 +        and not exists (select 1 from tenant.knowledge_profile p
 +                         where p.tenant_id = i.tenant_id
-+                           and p.fields #>> '{logoId,from}' = 'person'
++                           
 +                           and lower(p.fields #>> '{logoId,value}') = i.id::text)
 +      returning i.id::text`,
 +    [tx.tenantId],
@@ -3088,10 +3522,10 @@ index 17cd41dbf..d835c434e 100644
  
 diff --git a/packages/server/test/knowledge/pictures.test.ts b/packages/server/test/knowledge/pictures.test.ts
 new file mode 100644
-index 000000000..f7578fe66
+index 000000000..917fa7fdc
 --- /dev/null
 +++ b/packages/server/test/knowledge/pictures.test.ts
-@@ -0,0 +1,463 @@
+@@ -0,0 +1,464 @@
 +// What a person does with the pictures of the own website, and the job that removes their files
 +// (TWS11S06b; docs/design/part-45.md section 6): what is listed, hidden, shown again and removed,
 +// the limit of 60, and `knowledge.pictures.clear`: cut off between object and row, twice at once, with
@@ -3267,7 +3701,8 @@ index 000000000..f7578fe66
 +    expect(link).toMatchObject({ t: t.tenantId, f: second, c: 'image/webp' });
 +    expect(link.d).toMatch(/^inline/);
 +    expect(link.e * 1000 - Date.now()).toBeLessThanOrEqual(61_000);
-+    vi.stubEnv('FILES_DIR', '');
++    // Production without a bucket: no store.
++    vi.stubEnv('NODE_ENV', 'production');
 +    expect((await listPictures(t.db)).map(({ url }) => url)).toEqual([null, null]);
 +  });
 +
@@ -3553,6 +3988,196 @@ index 000000000..f7578fe66
 +    expect(events.map((page) => page.length)).toEqual([CLEAR_PAGE, CLEAR_PAGE, 1]);
 +    expect(events.flat()).toEqual(many);
 +    expect(clearEvents([])).toEqual([]);
++  });
++});
+diff --git a/packages/server/test/procedures/knowledge-images.test.ts b/packages/server/test/procedures/knowledge-images.test.ts
+new file mode 100644
+index 000000000..d97f52df4
+--- /dev/null
++++ b/packages/server/test/procedures/knowledge-images.test.ts
+@@ -0,0 +1,184 @@
++// The procedures of the website's pictures (TWS11S06b; docs/design/part-45.md section 6): who may call
++// them (feature `knowledge.profile`, the grant `customize`), what a call answers and refuses, that
++// no answer says where a file lies, and that a picture of another workspace is no picture. What a
++// change does is `test/knowledge/pictures.test.ts`.
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import type { TestSession } from '../../src/testing.ts';
++import { testApp } from '../../src/testing.ts';
++import { grantFeatures } from '../inbox/support.ts';
++import { answer, crmWorkspace, type Workspace } from './support.ts';
++
++const LIST = 'knowledge.images.list';
++const HIDE = 'knowledge.images.hide';
++const REMOVE = 'knowledge.images.remove';
++
++const app = testApp();
++let ws: Workspace;
++let other: Workspace;
++/** The facts without the pictures. */
++let coreOnly: Workspace;
++
++interface Refusal {
++  code: string;
++  data?: { issues?: { path: string; code: string }[] };
++}
++const call = <T = Refusal>(path: string, input?: unknown, w: Workspace = ws, as?: TestSession) =>
++  answer<T>(app.as(as ?? w.members.admin.session, w.host).call(path, input));
++
++const sql = <R = Record<string, unknown>>(
++  w: Workspace,
++  text: string,
++  params: unknown[] = [],
++): Promise<R[]> =>
++  withConn('migrator', 'tenant', async (c) => {
++    await c.query('begin');
++    await c.query(`select set_config('app.tenant_id', $1, true)`, [w.tenantId]);
++    const rows = (await c.query(text, [w.tenantId, ...params])) as R[];
++    await c.query('commit');
++    return rows;
++  });
++/** Pictures of the website with their files, hidden or shown. */
++const add = async (w: Workspace, count: number, hidden = false): Promise<string[]> => {
++  const ids = Array.from({ length: count }, () => newId());
++  await sql(
++    w,
++    `with f as (
++       insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
++       select $1::uuid, id, 'knowledge_image', 'picture.webp', 'image/webp', 9, 'clean'
++         from unnest($2::uuid[]) as id)
++     insert into tenant.knowledge_images
++       (tenant_id, id, source, object_key, sha256, width, height, role, alt, page_url, hidden)
++     select $1::uuid, id, 'website', 't/' || $1::text || '/' || id,
++            encode(sha256(id::text::bytea), 'hex'), 40, 30, 'photo', 'A roof',
++            'https://example.test/', $3::boolean
++       from unnest($2::uuid[]) as id`,
++    [ids, hidden],
++  );
++  return ids;
++};
++/** The rows and the number of audit rows: what a call leaves behind. */
++const traces = async (w: Workspace) => [
++  await sql(
++    w,
++    `select id::text, hidden, version, object_key, alt from tenant.knowledge_images
++      where tenant_id = $1::uuid order by id`,
++  ),
++  await sql(
++    w,
++    `select count(*)::int as n from tenant.audit_log
++      where tenant_id = $1::uuid and object_kind = 'knowledge_image'`,
++  ),
++];
++
++beforeAll(async () => {
++  [ws, other, coreOnly] = await Promise.all([crmWorkspace(), crmWorkspace(), crmWorkspace()]);
++  await Promise.all([
++    grantFeatures(ws.tenantId, ['knowledge.core', 'knowledge.profile']),
++    grantFeatures(other.tenantId, ['knowledge.core', 'knowledge.profile']),
++    grantFeatures(coreOnly.tenantId, ['knowledge.core']),
++  ]);
++}, 120_000);
++beforeEach(async () => {
++  for (const w of [ws, other]) {
++    await sql(w, 'delete from tenant.knowledge_images where tenant_id = $1::uuid');
++    await sql(w, 'delete from tenant.file_objects where tenant_id = $1::uuid');
++  }
++});
++
++describe('the pictures of the website', () => {
++  it('are listed, hidden, shown again and removed by an administrator', async () => {
++    const [id] = (await add(ws, 1)) as [string];
++    const listed = await call<{ images: Record<string, unknown>[] }>(LIST);
++    expect(listed.status).toBe(200);
++    expect(listed.data.images).toEqual([
++      {
++        id,
++        source: 'website',
++        role: 'photo',
++        alt: 'A roof',
++        width: 40,
++        height: 30,
++        pageUrl: 'https://example.test/',
++        hidden: false,
++        version: 1,
++        url: expect.stringContaining('/api/files/local/download/'),
++      },
++    ]);
++    expect(await call(HIDE, { id, expectedVersion: 1, hidden: true })).toEqual({
++      status: 200,
++      data: { id, hidden: true, version: 2 },
++    });
++    expect((await call<{ images: { hidden: boolean }[] }>(LIST)).data.images).toMatchObject([
++      { hidden: true, version: 2 },
++    ]);
++    expect(await call(HIDE, { id, expectedVersion: 2, hidden: false })).toMatchObject({
++      status: 200,
++    });
++    expect(await call(REMOVE, { id, expectedVersion: 3 })).toEqual({
++      status: 200,
++      data: { removed: true },
++    });
++    expect((await call(LIST)).data).toEqual({ images: [] });
++  });
++
++  it('answer NOT_FOUND, CONFLICT and VALIDATION, and nothing is written', async () => {
++    const shown = await add(ws, 60);
++    const [hidden] = (await add(ws, 1, true)) as [string];
++    const [theirs] = (await add(other, 1)) as [string];
++    const gone = shown[0] as string;
++    await call(REMOVE, { id: gone, expectedVersion: 1 });
++    await add(ws, 1);
++    const before = [await traces(ws), await traces(other)];
++    for (const id of [gone, theirs, newId(), 'no-id']) {
++      for (const [path, input] of [
++        [HIDE, { id, expectedVersion: 1, hidden: true }],
++        [REMOVE, { id, expectedVersion: 1 }],
++      ] as const) {
++        const res = await call(path, input);
++        expect([res.status, res.data.code], `${path} ${id}`).toEqual([404, 'NOT_FOUND']);
++      }
++    }
++    const id = shown[1] as string;
++    for (const [path, input] of [
++      [HIDE, { id, expectedVersion: 9, hidden: true }],
++      [REMOVE, { id, expectedVersion: 9 }],
++    ] as const) {
++      const res = await call(path, input);
++      expect([res.status, res.data.code], path).toEqual([409, 'CONFLICT']);
++    }
++    const full = await call(HIDE, { id: hidden, expectedVersion: 1, hidden: false });
++    expect(full.data).toMatchObject({
++      code: 'VALIDATION',
++      data: { issues: [{ path: 'hidden', code: 'knowledge_picture_limit' }] },
++    });
++    // An input without the version or the state is none.
++    expect((await call(HIDE, { id, expectedVersion: 1 })).status).toBeGreaterThanOrEqual(400);
++    expect((await call(REMOVE, { id })).status).toBeGreaterThanOrEqual(400);
++    expect([await traces(ws), await traces(other)]).toEqual(before);
++  });
++
++  it('are nobody else’s: NOT_FOUND without knowledge.profile, FORBIDDEN without customize', async () => {
++    const [id] = (await add(ws, 1)) as [string];
++    const [closed] = (await add(coreOnly, 1)) as [string];
++    const calls = (one: string) =>
++      [
++        [LIST, undefined],
++        [HIDE, { id: one, expectedVersion: 1, hidden: true }],
++        [REMOVE, { id: one, expectedVersion: 1 }],
++      ] as const;
++    const before = [await traces(ws), await traces(coreOnly)];
++    for (const [path, input] of calls(closed)) {
++      expect((await call(path, input, coreOnly)).status, path).toBe(404);
++    }
++    for (const role of ['sales', 'viewer', 'limited'] as const) {
++      for (const [path, input] of calls(id)) {
++        const res = await call(path, input, ws, ws.members[role].session);
++        expect(res.status, `${role} ${path}`).toBe(403);
++        expect(JSON.stringify(res.data)).not.toContain('A roof');
++      }
++    }
++    expect([await traces(ws), await traces(coreOnly)]).toEqual(before);
 +  });
 +});
 diff --git a/tools/checks/knowledge-door-allow.json b/tools/checks/knowledge-door-allow.json
