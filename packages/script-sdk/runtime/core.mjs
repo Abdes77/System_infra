@@ -52,6 +52,88 @@ const parse = JSON.parse;
 const isArray = Array.isArray;
 const isInteger = Number.isInteger;
 
+// ---------- what a script sees ----------
+
+// Every global a script may see, by name. A list of what is allowed, never of what is dangerous: a
+// name the platform adds later is not there until somebody has judged it. On it are the language
+// itself and the parts of the web platform that only compute or hold data. The only way to the
+// network is `fetch` (the guard of the run) and the only output is `console` (the run's log).
+// Not on it, for instance: `WebSocket`, `EventSource`, `navigator` (`sendBeacon`), `caches`,
+// `reportError` (the platform's log), `process` (its `getBuiltinModule` hands out sockets),
+// `Cloudflare` and `scheduler`.
+export const SCRIPT_GLOBALS = [
+  // The run's own.
+  ...['fetch', 'console'],
+  // The language.
+  ...['globalThis', 'undefined', 'NaN', 'Infinity', 'Object', 'Function', 'Boolean', 'Symbol'],
+  ...['Number', 'BigInt', 'Math', 'Date', 'Temporal', 'String', 'RegExp', 'Array', 'Map', 'Set'],
+  ...['WeakMap', 'WeakSet', 'WeakRef', 'FinalizationRegistry', 'Iterator', 'AsyncIterator'],
+  ...['ArrayBuffer', 'SharedArrayBuffer', 'Atomics', 'DataView', 'Int8Array', 'Uint8Array'],
+  ...['Uint8ClampedArray', 'Int16Array', 'Uint16Array', 'Int32Array', 'Uint32Array'],
+  ...['BigInt64Array', 'BigUint64Array', 'Float16Array', 'Float32Array', 'Float64Array'],
+  ...['Promise', 'Proxy', 'Reflect', 'JSON', 'Intl', 'DisposableStack', 'AsyncDisposableStack'],
+  ...['Error', 'AggregateError', 'EvalError', 'RangeError', 'ReferenceError', 'SuppressedError'],
+  ...['SyntaxError', 'TypeError', 'URIError', 'parseInt', 'parseFloat', 'isNaN', 'isFinite'],
+  ...['encodeURI', 'encodeURIComponent', 'decodeURI', 'decodeURIComponent', 'escape', 'unescape'],
+  // Present, and refused by the compiler and by the Workers runtime.
+  ...['eval', 'WebAssembly'],
+  // Time.
+  ...['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate'],
+  ...['clearImmediate', 'queueMicrotask', 'performance'],
+  // Data and events. (Node's own `fetch` looks up `Buffer`, which holds bytes, and `global`, which is
+  // `globalThis` again.)
+  ...[
+    'self',
+    'global',
+    'URL',
+    'URLSearchParams',
+    'URLPattern',
+    'Headers',
+    'Request',
+    'Response',
+    'FormData',
+  ],
+  ...[
+    'Buffer',
+    'Blob',
+    'File',
+    'TextEncoder',
+    'TextDecoder',
+    'TextEncoderStream',
+    'TextDecoderStream',
+  ],
+  ...['atob', 'btoa', 'structuredClone', 'crypto', 'Crypto', 'SubtleCrypto', 'CryptoKey'],
+  ...['AbortController', 'AbortSignal', 'Event', 'EventTarget', 'CustomEvent', 'DOMException'],
+  ...['QuotaExceededError', 'CompressionStream', 'DecompressionStream', 'ReadableStream'],
+  ...['ReadableStreamDefaultReader', 'ReadableStreamBYOBReader', 'ReadableStreamBYOBRequest'],
+  ...['ReadableStreamDefaultController', 'ReadableByteStreamController', 'WritableStream'],
+  ...['WritableStreamDefaultWriter', 'WritableStreamDefaultController', 'TransformStream'],
+  ...['TransformStreamDefaultController', 'ByteLengthQueuingStrategy', 'CountQueuingStrategy'],
+];
+
+/**
+ * Takes every global that is not on the list away, on `globalThis` and on its whole prototype
+ * chain (in the Workers runtime `fetch` and the classes live there, so replacing the own property
+ * would only cover them). The entries call it once at load, after they took what they need and
+ * before any script is loaded; it throws, so no script ever runs, when a name cannot be taken
+ * away. `keep` names what a stand-in leaves its scripts beside the list.
+ */
+export function closeGlobals(keep = []) {
+  const listed = { __proto__: null };
+  for (const name of SCRIPT_GLOBALS) listed[name] = true;
+  // The platform's own `fetch` goes too, wherever it is; a run puts its guard in the place.
+  listed.fetch = false;
+  for (const name of keep) listed[name] = true;
+  const end = [Object.prototype, EventTarget.prototype];
+  for (let at = globalThis; at !== null && !end.includes(at); at = Object.getPrototypeOf(at)) {
+    for (const name of Object.getOwnPropertyNames(at)) {
+      if (listed[name] !== true && !Reflect.deleteProperty(at, name)) {
+        throw new TypeError(`the global ${name} cannot be taken away`);
+      }
+    }
+  }
+}
+
 // ---------- limits that every version has (design 2.9) ----------
 
 const DEFAULT_CALLS = 50;

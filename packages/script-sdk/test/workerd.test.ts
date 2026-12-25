@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { CLOUDFLARE_COMPATIBILITY_DATE } from '../../script-sandbox/src/cloudflare.ts';
+import { SCRIPT_GLOBALS } from '../runtime/core.mjs';
 import { runtimeFiles } from '../src/runtime.ts';
 import { type FakeApi, startFakeApi } from './fake-api.ts';
 import { startWorkerd, type WorkerdHost } from './workerd-host.ts';
@@ -95,5 +96,59 @@ describe('the runtime in workerd', () => {
       output: 'fetch refused: redirects are not followed',
     });
     expect(other.requests).toHaveLength(0);
+  });
+
+  it(
+    'gives a script no way to the platform fetch: not by deleting ours, not through the prototypes, in no run of the isolate',
+    TIMEOUT,
+    async () => {
+      other.route('/evil', { json: { leaked: true } });
+      const script = await isolate(`export default async (ctx) => {
+  const g = globalThis;
+  const reached = [];
+  const attempt = async (how) => {
+    try { reached.push((await how()).status); } catch (e) { reached.push(e.name); }
+  };
+  await attempt(() => fetch(ctx.input));
+  for (let at = Object.getPrototypeOf(g); at !== null; at = Object.getPrototypeOf(at)) {
+    if ('fetch' in at) await attempt(() => at.fetch.call(g, ctx.input));
+  }
+  delete g.fetch;
+  await attempt(() => fetch(ctx.input));
+  await attempt(() => g.constructor.prototype.fetch.call(g, ctx.input));
+  return reached;
+};
+`);
+      const input = `${other.baseUrl}/evil`;
+      const refused = ['ScriptBlockedError', 'ReferenceError', 'TypeError'];
+      expect(await script.run(input)).toMatchObject({ output: refused, calls: 0 });
+      expect(await script.run(input)).toMatchObject({ output: refused, calls: 0 });
+      expect(other.requests).toHaveLength(0);
+    },
+  );
+
+  it('shows a script the listed globals and nothing else', TIMEOUT, async () => {
+    const script = await isolate(`const names = () => {
+  const out = [];
+  const listed = Object.getOwnPropertyNames(EventTarget.prototype);
+  for (let at = globalThis; at !== null; at = Object.getPrototypeOf(at)) {
+    if (at === Object.prototype) break;
+    for (const k of Object.getOwnPropertyNames(at)) if (!(at === EventTarget.prototype && listed.includes(k))) out.push(k);
+  }
+  return [...new Set(out)].sort();
+};
+export default async () => ({
+  names: names(),
+  sending: ['WebSocket', 'EventSource', 'XMLHttpRequest', 'navigator', 'caches', 'connect', 'process', 'reportError', 'scheduler', 'Cloudflare']
+    .filter((name) => typeof globalThis[name] !== 'undefined'),
+});
+`);
+    const { output } = (await script.run(null)) as { output: { names: string[]; sending: [] } };
+    expect(output.sending).toEqual([]);
+    // Everything found is on the list a reviewer can read (docs/ARCHITECTURE.md names it too).
+    expect(output.names.filter((n) => !SCRIPT_GLOBALS.includes(n))).toEqual([]);
+    for (const name of ['fetch', 'console', 'setTimeout', 'Request', 'URL', 'crypto', 'JSON']) {
+      expect(output.names).toContain(name);
+    }
   });
 });

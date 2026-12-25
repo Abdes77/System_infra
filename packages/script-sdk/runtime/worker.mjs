@@ -1,7 +1,7 @@
 // The Cloudflare Workers entry (design part 19, 2.6 and 4.1): reads the JSON run request, calls
 // `runText` of `core.mjs` and answers the result as JSON. Imports nothing else and reads no
 // environment.
-import { failureText, runText } from './core.mjs';
+import { closeGlobals, failureText, runText } from './core.mjs';
 
 // Taken at module load, before any script runs: a script that patches `JSON`, `Response`, the
 // clock or the timers in the isolate cannot rewrite the answer of its run or of a later one (its
@@ -14,6 +14,9 @@ const race = Promise.race.bind(Promise);
 const clock = Date.now;
 const startTimer = setTimeout;
 const stopTimer = clearTimeout;
+
+// From here on only the listed globals are left, for this module too.
+closeGlobals();
 
 /** The wall-clock ceiling of a run (LIMIT_CEILINGS.wallMs of `@erp/script-sandbox`). */
 const WALL_CEILING_MS = 15_000;

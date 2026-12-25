@@ -16,6 +16,10 @@ export declare class ScriptApiError extends Error {
 export declare function newId(): string;
 /** The tenant id a run token names, or `''` when the token is not one. */
 export declare function tenantIdFromToken(token: unknown): string;
+/** Every global a script may see, by name. */
+export declare const SCRIPT_GLOBALS: readonly string[];
+/** Takes every other global away, for good; called by the entries, never by a test in process. */
+export declare function closeGlobals(keep?: readonly string[]): void;
 export interface RunAnswer {
   status: 'ok' | 'error' | 'limit';
   output?: unknown;

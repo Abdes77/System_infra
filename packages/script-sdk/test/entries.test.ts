@@ -343,8 +343,10 @@ describe('node.mjs', () => {
 });
 
 describe('worker.mjs', () => {
-  // The runner keeps its own JSON.stringify: a script may patch the global one.
-  const RUNNER = `import worker from './worker.mjs';
+  // The runner keeps its own JSON.stringify: a script may patch the global one. It imports `process`:
+  // the entry takes the global one away, as every global that is not on the list.
+  const RUNNER = `import process from 'node:process';
+import worker from './worker.mjs';
 const stringify = JSON.stringify;
 const bodies = JSON.parse(process.argv[2]);
 const send = (body) =>
@@ -369,7 +371,8 @@ process.stdout.write(stringify(answers) + '\\n', () => process.exit(0));
 
   // Sends the requests at once and waits for each at most `wait` ms: a request whose run never
   // settles answers `{ pending: true }` (as a dispatch Worker that cancelled it sees nothing).
-  const PATIENT_RUNNER = `import worker from './worker.mjs';
+  const PATIENT_RUNNER = `import process from 'node:process';
+import worker from './worker.mjs';
 const stringify = JSON.stringify;
 const bodies = JSON.parse(process.argv[2]);
 const wait = Number(process.argv[3]);
@@ -388,7 +391,8 @@ process.stdout.write(stringify(answers) + '\\n', () => process.exit(0));
   // Stands for the Workers runtime, whose `Response` is native code: Node's own is JavaScript that a
   // script can break (a setter on `Array.prototype`). This one takes the text it is made with, and
   // the answer is awaited with the native `then`, taken before the script runs.
-  const HARDY_RUNNER = `const { then } = Promise.prototype;
+  const HARDY_RUNNER = `import process from 'node:process';
+const { then } = Promise.prototype;
 const { apply } = Reflect;
 const write = process.stdout.write.bind(process.stdout);
 const sent = new Request('https://runner.invalid/run', { method: 'POST', body: process.argv[2] });
