@@ -282,7 +282,7 @@ A unit of another legal entity than the one in the profile is refused at publish
 
 | Seller's company | Buyer's company |
 | --- | --- |
-| customer: found by registration number, else made from the buyer's profile | supplier: the same from the seller's profile |
+| customer: found by registration number, country **and** name, else made from the buyer's profile (the same number with another name: a new record and a notice, because nobody checked what the other company wrote about itself) | supplier: the same from the seller's profile |
 | `openSaleInChange` (origin `market_deal`), hold turned into the sale's; draft invoice by part 52's way, tax by the documents that exist | purchase case in the state `agreed` (12, A56-49-2); identifier and facts are completed from the paper `handover`; transport is a button once the unit is on its way (part 50) |
 | the confirmation, made as a PDF once and kept with the deal, on the sale | the same file, same hash, on the case |
 
@@ -450,7 +450,9 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-52-5 | TSAL13 | `askCheckInChange`, event `customer.check.decided` (for jobs of the platform only) | agreed; the company may still tick "checked by hand" |
 | A56-52-6 | TSAL20 | enquiries from marketplaces and from the public marketplace get the channel `marketplace` in the inbox | agreed; until then an enquiry is a lead without that word |
 | A56-49-1 | TBUY1 | `openCase` with `unitsJobChange`-like context, sources `website` and `partner` | TSHO3's first step adds it |
-| A56-49-2 | TBUY1 | `openAgreedCase`, `completeAgreedCase` (the identifier once, later), `endAgreedCase`, for the origin `market_deal` only; its approval gate treats this origin as covered (D34) | TSHO15 adds them, reviewed as money |
+| A56-49-2 | TBUY1 | `openAgreedCase`, `completeAgreedCase` (the identifier once, later; and the class once, when the seller's industry has one the buyer does not know), `endAgreedCase`, for the origin `market_deal` only; its approval gate treats this origin as covered (D34) | TSHO15 adds them, reviewed as money |
+| A56-53-2 | TFIN5 | `marginAllowed` for a sale made from a deal whose price is taxed on the margin | such a deal stops at "settle by hand" |
+| A56-49-3 | TBUY6 | setting a stop that already stands never changes `set_at` | TSHO14's trigger keeps it |
 | A56-51-1 | TLST6 | registers each outside marketplace with `registerUnitChannel` | channels: website, market |
 | A56-51-2 | TLST5 | `registerShowroomContent` for its channel `website` | the unit's own text |
 | A56-45-1 | TWS1 | the query of a request reaches a loader; a page with a source (the strict page schema, `changes.ts` and `check/rules.ts` of `@erp/site`); a framed route for `/_s/embed/` only | TSHO1's and TSHO9's steps add them, with TWS1's tests unchanged |
