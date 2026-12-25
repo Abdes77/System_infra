@@ -1,3 +1,5 @@
+**Moved onto 9874eea6a, the pushed T15IS08, without a change of content. <!--V-->Not run there yet; the results below are of the tree before.**
+
 # T15IS09, moved onto a95aa5541 with T15IS14, 04, 08 and 06 (24 December 2026)
 
 `t15i-side-T15IS09.patch` applies plainly after T15IS06.

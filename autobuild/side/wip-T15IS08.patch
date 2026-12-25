@@ -1,0 +1,539 @@
+diff --git a/autobuild/reports/T15IS08.review.md b/autobuild/reports/T15IS08.review.md
+new file mode 100644
+index 000000000..44bcfe391
+--- /dev/null
++++ b/autobuild/reports/T15IS08.review.md
+@@ -0,0 +1,19 @@
++STATUS: IN WORK
++
++# Review of T15IS08
++
++Notes so far (read: brief, builder's report, recalc/jobs/events/rows/load/calculate/compute, recalc.test, run.ts of packages/jobs, prepared T15IS06 patch):
++- to judge: discount_percent etc. as formula: 'read' mode counts as empty in calculate and job; 'job' mode stored later: does it reach the job (topic formula.values.changed)? loop through a formula over the invoice's own totals?
++- suspicion A: a money column of a line with a STORED formula over other records (mode job) is written by formula.recompute without version/record event, only `formula.values.changed`: recalc is not subscribed, so totals stay old.
++- suspicion B: own-row formula discount_percent = f(net_amount): the job's own write changes a non-system field too, so its own event starts it again: endless loop. To probe.
++- suspicion A dropped: `postingRule` (packages/records/src/formula/plans.ts) never stores a formula over other records on a document or line table, so own columns are `save` or `read` only.
++
++PROVEN with a scratch probe (packages/server/test/invoicing/zzprobe.test.ts, to be removed; output .tmp/rv-probe.out):
++1. MUST: a line whose discount is the formula `IF(AMOUNT(net_amount) > 75, 50, 0)` makes the job start itself for ever (still busy after 60 passes, line at version 20). Repair in `invoicesOf`: a version with a system column and else only computed ones is the system's own.
++2. MUST/SHOULD: discount `product.x_half` (computed on read, 50 %) : job and `calculate` both say 100.00/125.00 with no issue. Repair: issue `value_not_stored` as in the prepared T15IS06, no figures.
++3. Reading too early proven: with the draft locked, a second drain ran 0 jobs and answered while net was 30000; when the first ended it was 40000.
++4. Random: 5 rounds, 4 people, 3 drains, 458 runs, 10 killed before and 5 after commit: no line lost, one event per version.
++5. Cost per empty run: on 13 commits, 3 inserts, 4 updates, ~500 buffers, ~22-26 ms (node cpu 8.5 ms); off the same but 18 ms/5.8 ms cpu; all four record.* jobs together 54 commits, 112 ms per event.
++- repairs 1 and 2 written: unstored.ts (new), calculate.ts, recalc.ts, load.ts (besideField), tests at the end of recalc.test.ts; not yet run
++- judged: test changes of other tracks compared with 6b7a1854b: only setup/part size, no limit or assertion touched. Queue automation: right; perTenant 1 there (interactive 2), first retry 30 s.
++- running: planted faults (.tmp/rv-mut.sh, results .tmp/rv-mut.out; originals restored from .tmp/rv-orig after each)
+diff --git a/packages/server/src/invoicing/calculate.ts b/packages/server/src/invoicing/calculate.ts
+index 970284800..9fbc859d5 100644
+--- a/packages/server/src/invoicing/calculate.ts
++++ b/packages/server/src/invoicing/calculate.ts
+@@ -23,6 +23,7 @@ import { InvoicingNotFound } from './errors.ts';
+ import { cellsOf, hiddenOf, loadInvoiceContext } from './load.ts';
+ import { rateText, rowsOf } from './rows.ts';
+ import type { TaxRow } from './tax-engine.ts';
++import { unstoredIssues } from './unstored.ts';
+ 
+ export interface CalculatedInvoice extends Omit<ComputedInvoice, 'breakdown' | 'complete'> {
+   breakdown: (Omit<TaxRow, 'exemptionText'> & {
+@@ -164,6 +165,20 @@ export async function calculateInvoice(
+     deps,
+   );
+   const { complete: _complete, breakdown, ...figures } = await computeInvoice(input);
++  const unstored = await unstoredIssues(ctx.schema, types, { header, lines }, ctx.store);
++  if (unstored.length > 0) {
++    // Figures made without a value would look right and be wrong, and so would their issues.
++    const none = { net: null, category: null, rate: null, taxCode: null, reason: null };
++    return {
++      ...figures,
++      lines: figures.lines.map(({ id }) => ({ id, ...none })),
++      breakdown: [],
++      netTotal: null,
++      taxTotal: null,
++      total: null,
++      issues: unstored,
++    };
++  }
+   return {
+     ...figures,
+     // The base amounts a credit note's row may carry are no part of the answer.
+diff --git a/packages/server/src/invoicing/load.ts b/packages/server/src/invoicing/load.ts
+index 8934cf167..a06752fcd 100644
+--- a/packages/server/src/invoicing/load.ts
++++ b/packages/server/src/invoicing/load.ts
+@@ -97,7 +97,11 @@ export const hiddenOf = (policy: AccessPolicy, type: RecordTypeDef): ReadonlySet
+ 
+ /** The fields read of a customer and a product: the template's keys, with the types it gives them. */
+ const BESIDE = { country: 'text', vat_number: 'text', tax_code: 'text', kind: 'choice' } as const;
+-type BesideKey = keyof typeof BESIDE;
++export type BesideKey = keyof typeof BESIDE;
++
++/** The field of a type beside the document that `key` names; none when it has another field type. */
++export const besideField = (type: RecordTypeDef, key: BesideKey) =>
++  type.fields.find((f) => f.key === key && f.type === BESIDE[key]);
+ 
+ /** A value of a record beside the document: known (null: empty), or not for this reader. */
+ interface Seen {
+@@ -130,7 +134,7 @@ async function readBeside(
+   const rows = new Map(found.flat().map((row) => [row.id, row]));
+   const hidden = hiddenOf(policy, type);
+   return (id, key) => {
+-    const field = type.fields.find((f) => f.key === key && f.type === BESIDE[key]);
++    const field = besideField(type, key);
+     if (field === undefined) return EMPTY;
+     const row = rows.get(id);
+     if (row === undefined || hidden.has(field.id)) return HIDDEN;
+diff --git a/packages/server/src/invoicing/recalc.ts b/packages/server/src/invoicing/recalc.ts
+index 46ec6d2fe..7d3b4ebbe 100644
+--- a/packages/server/src/invoicing/recalc.ts
++++ b/packages/server/src/invoicing/recalc.ts
+@@ -2,14 +2,15 @@
+ // and totals follow its lines within a moment. It takes every `record.*` event, so the type is
+ // judged first, before any read of the event's record. It reads and writes as the system, in one
+ // change under the document's lock, never asks VIES, and writes only what changed: its own writes
+-// change system columns alone, which start no computation, so its events end the loop. A posted
++// change no field of a person, which starts no computation, so its events end the loop. A posted
+ // document is never touched, and a posting never reads what stands here.
+ //
+ // The customer and the products are read as the system too. Nothing of them is stored or answered,
+ // only the category and the rate they lead to.
+ //
+ // A `ValidationError` of `loadInvoiceContext` (no pack, no entity, no engine for the pack) is an
+-// answer about the draft: its amounts are emptied and the job is done. Any other error is retried.
++// answer about the draft: its amounts are emptied and the job is done. So is a value the amounts rest
++// on that no row holds (`unstored.ts`). Any other error is retried.
+ import { isDeepStrictEqual } from 'node:util';
+ import { type OutboxEvent, type TenantDb, type TenantWriteTx, ValidationError } from '@erp/db';
+ import { type JobContext, jobEvent } from '@erp/jobs';
+@@ -47,6 +48,7 @@ import {
+   taxRow,
+   valuesByField,
+ } from './rows.ts';
++import { unstoredIssues } from './unstored.ts';
+ 
+ export const INVOICING_RECALC_JOB = 'invoicing.recalc';
+ 
+@@ -84,8 +86,11 @@ function writtenOf(event: JobContext['event']): Written | null {
+ /**
+  * The invoices whose figures the write may have changed, from the history of the record: the
+  * version the event tells of, and the last one up to it that set the line's invoice, which a removed
+- * line has too. A line moved to another invoice counts for both. None when that version changed
+- * system fields alone: those are written by the system, this job included, from the others.
++ * line has too. A line moved to another invoice counts for both. None when that version is a write
++ * of the system, this job's included: it changed a system field and beside it only formulas over the
++ * row, which follow in the same write. A formula a figure rests on may read the figure (a discount
++ * from `net_amount`): counted as a change, the job would start itself without end. No person
++ * writes a system field, so no save of theirs is taken for one of the system.
+  */
+ async function invoicesOf(
+   db: TenantDb,
+@@ -108,7 +113,13 @@ async function invoicesOf(
+   );
+   const own = rows.find((row) => Number(row.version) === version);
+   const system = new Set(type.fields.filter((f) => isSystemField(type, f)).map((f) => f.id));
+-  if (own && own.fields.length > 0 && own.fields.every((field) => system.has(field))) return [];
++  const computed = new Set(type.fields.filter((f) => f.computed !== undefined).map((f) => f.id));
++  if (
++    own?.fields.some((field) => system.has(field)) &&
++    own.fields.every((field) => system.has(field) || computed.has(field))
++  ) {
++    return [];
++  }
+   if (parentField === null) return [id];
+   const set = rows.find((row) => row.moved !== null);
+   if (!set?.moved) return [];
+@@ -121,7 +132,7 @@ async function invoicesOf(
+ /** What was read before the change, for the rows as they stood then. */
+ interface Read {
+   types: InvoicingTypes;
+-  /** Null: more lines than a document may have. */
++  /** Null: more lines than a document may have. `refusedAt`: no figures, for that version. */
+   basis: { loaded: LoadedInvoice } | { refusedAt: number } | null;
+ }
+ 
+@@ -136,6 +147,8 @@ async function readBasis(
+   const call = { db: ctx.db, actor: as.actor, tenant: { id: ctx.tenantId, name: '' }, limits: {} };
+   const reader = { store: createRecordStore({ ...as, db: ctx.db }), policy: as.policy };
+   try {
++    const unstored = await unstoredIssues(as.schema, types, document, reader.store);
++    if (unstored.length > 0) return { refusedAt: document.header.version };
+     const given = { ...document, schema: as.schema, types, reader, vat: 'draft' as const };
+     return { loaded: await loadInvoiceContext(call, given, deps) };
+   } catch (error) {
+diff --git a/packages/server/src/invoicing/unstored.ts b/packages/server/src/invoicing/unstored.ts
+new file mode 100644
+index 000000000..330651a64
+--- /dev/null
++++ b/packages/server/src/invoicing/unstored.ts
+@@ -0,0 +1,90 @@
++// What the money of a document rests on that no row holds. A formula over other records or over the
++// clock is worked out when it is shown, so the rows a document is computed from lack its value and it
++// would count as empty: `value_not_stored`. One a job stores may still be wanting or old:
++// `value_not_ready`. A figure made without such a value looks right and is wrong, so there is none:
++// neither `calculate` nor the job `invoicing.recalc` gives one, and a posting refuses. Server only.
++import {
++  GET_MANY_IDS_MAX,
++  type RecordStore,
++  type RecordTypeDef,
++  type SchemaView,
++} from '@erp/records';
++import { plansOf } from '@erp/records/formula/server';
++import type { ComputedInvoice } from './compute.ts';
++import { columns, type InvoicingTypes } from './context.ts';
++import { type BesideKey, besideField, cellsOf, type InvoiceRows } from './load.ts';
++
++type Issue = ComputedInvoice['issues'][number];
++
++/** The columns the money rests on, of those a tenant may put a formula on. */
++const MONEY = {
++  invoice: ['issue_date', 'delivery_date', 'currency', 'buyer_vat_number', 'buyer_country'],
++  line: ['quantity', 'unit_price', 'discount_percent', 'tax_code', 'supply'],
++} as const;
++
++/** The mode of a computed field; undefined for a field without a formula. */
++function modeOf(schema: SchemaView, type: RecordTypeDef, field: string | undefined) {
++  if (!type.fields.some((f) => f.id === field && f.computed !== undefined)) return undefined;
++  return plansOf(schema)
++    .types.get(type.id)
++    ?.computed.get(field as string)?.mode;
++}
++
++/**
++ * The issues of such values: at the column of the header, at `lines` for a column of the lines, and
++ * at the column or the line that takes its value from the customer or a product. Those two are asked
++ * only where the document leaves its own column empty, through `store`, and never for a credit note.
++ */
++export async function unstoredIssues(
++  schema: SchemaView,
++  types: InvoicingTypes,
++  { header, lines }: InvoiceRows,
++  store: Pick<RecordStore, 'computed'>,
++): Promise<Issue[]> {
++  const onRead = (type: RecordTypeDef, column: string) =>
++    modeOf(schema, type, columns(type)[column]) === 'read';
++  const issues: Issue[] = MONEY.invoice
++    .filter((column) => onRead(types.invoice, column))
++    .map((path) => ({ path, code: 'value_not_stored' }));
++  if (MONEY.line.some((column) => onRead(types.line, column))) {
++    issues.push({ path: 'lines', code: 'value_not_stored' });
++  }
++  const at = cellsOf(types.invoice, header);
++  if (at.text('kind') === 'credit_note') return issues;
++
++  const beside = async (
++    type: RecordTypeDef | null,
++    key: BesideKey,
++    asked: () => { id: string | null; path: string }[],
++  ): Promise<void> => {
++    const field = type === null ? undefined : besideField(type, key)?.id;
++    if (type === null || field === undefined) return;
++    const mode = modeOf(schema, type, field);
++    if (mode !== 'read' && mode !== 'job') return;
++    const from = asked();
++    const ids = [...new Set(from.flatMap(({ id }) => id ?? []))];
++    const lacking = new Set<string>();
++    for (let i = 0; i < ids.length; i += GET_MANY_IDS_MAX) {
++      const page = ids.slice(i, i + GET_MANY_IDS_MAX);
++      // It answers a field worked out when shown and a stored one that is not ready; none hidden.
++      const values = await store.computed(type.id, page, [field]);
++      for (const [id, of] of Object.entries(values)) if (field in of) lacking.add(id);
++    }
++    const code = mode === 'read' ? 'value_not_stored' : 'value_not_ready';
++    for (const { id, path } of from)
++      if (id !== null && lacking.has(id)) issues.push({ path, code });
++  };
++  const ofHeader = (path: 'buyer_country' | 'buyer_vat_number') => () =>
++    at.text(path) === null ? [{ id: at.text('customer_id'), path }] : [];
++  const ofLines = (column: 'tax_code' | 'supply') => () =>
++    lines.flatMap((row) => {
++      const cells = cellsOf(types.line, row);
++      if (cells.text(column) !== null) return [];
++      return [{ id: cells.text('product_id'), path: `lines.${row.id}` }];
++    });
++  await beside(types.customer, 'country', ofHeader('buyer_country'));
++  await beside(types.customer, 'vat_number', ofHeader('buyer_vat_number'));
++  await beside(types.product, 'tax_code', ofLines('tax_code'));
++  await beside(types.product, 'kind', ofLines('supply'));
++  return issues;
++}
+diff --git a/packages/server/test/invoicing/recalc.test.ts b/packages/server/test/invoicing/recalc.test.ts
+index 92ad046ae..b5fa57373 100644
+--- a/packages/server/test/invoicing/recalc.test.ts
++++ b/packages/server/test/invoicing/recalc.test.ts
+@@ -2,6 +2,7 @@
+ // rows and totals follow its lines. Run through the real queue on records of a CRM workspace with
+ // the shipped Swedish pack. Its adapter for VIES counts its calls and must never get one. A posted
+ // invoice is planted with SQL, as the tests of the document guards do.
++import type { ConfigObject } from '@erp/config';
+ import { commitChange, type JsonObject, type TenantDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { type JobContext, jobByName, registeredJobs, subscribersOf } from '@erp/jobs';
+@@ -23,6 +24,7 @@ import {
+ import { applyPack, usePackRegistryForTests } from '../../src/packs/index.ts';
+ import { useXa } from '../packs/support.ts';
+ import { overrideFeatures } from '../permissions/support.ts';
++import { objectOf } from '../procedures/support.ts';
+ import {
+   checked,
+   type DocumentMaker,
+@@ -40,6 +42,7 @@ import {
+   TYPES,
+   templateRole,
+   untilWaiting,
++  valuesOf,
+   vies,
+   whileHeld,
+ } from './support.ts';
+@@ -806,3 +809,105 @@ describe('writes at the same time', () => {
+     await expectEventPerVersion(tenantId, id);
+   }, 60_000);
+ });
++
++describe('a formula of the tenant on a value of the money', () => {
++  const onTemplate = (key: string, type: 'line' | 'product', computed: JsonObject) => {
++    const field = objectOf('field', key, TYPES[type]);
++    const { defaultValue: _none, required: _any, ...body } = field.body as JsonObject;
++    const base = { layer: w.ws.pin.templateId, rev: field.rev };
++    return { ...field, base, body: { ...body, computed } } as unknown as ConfigObject;
++  };
++  const ofProduct = (key: string, body: JsonObject) =>
++    ({
++      id: newId(),
++      kind: 'field',
++      key,
++      rev: 1,
++      body: { typeId: TYPES.product, name: { en: key }, order: 900, ...body },
++    }) as unknown as ConfigObject;
++  const like = ofProduct('x_like', {
++    type: 'reference',
++    targetTypeId: TYPES.product,
++    indexed: true,
++  });
++  const half = ofProduct('x_half', { type: 'number' });
++
++  /** A workspace with these fields; `figuresNow` runs its jobs and reads the draft `id`. */
++  async function owned(extra: ConfigObject[]) {
++    const own = await invoicingWorkspace([like, half, ...extra]);
++    const member = await memberOf(own, templateRole('admin'));
++    const maker = documentMaker(own, member);
++    const tenant = own.ws.tenantId;
++    const run = () => runJobsUntilIdle({ tenantIds: [tenant], maxPasses: 60 });
++    const figuresNow = async (id: string) => {
++      expect((await run()).filter((r) => r.outcome !== 'done')).toEqual([]);
++      const { net_total, tax_total, total } = await storedInvoice(tenant, id);
++      const said = await calculateInvoice(member, id, { adapter });
++      // The preview and the job never tell two stories.
++      expect([net_total, tax_total, total]).toEqual([said.netTotal, said.taxTotal, said.total]);
++      const [line] = await storedRows(tenant, 'rt_invoice_line', id);
++      expect([line?.net_amount, line?.tax_category]).toEqual([
++        said.lines[0]?.net,
++        said.lines[0]?.category,
++      ]);
++      expect(await storedRows(tenant, 'rt_invoice_tax', id)).toHaveLength(said.breakdown.length);
++      return { total, issues: said.issues };
++    };
++    return { member, maker, tenant, run, figuresNow, seller: await maker.sweden() };
++  }
++
++  it('that reads the figure it leads to: the job writes once and does not start itself again', async () => {
++    const discount = { formula: 'IF(AMOUNT(net_amount) > 75, 50, 0)' };
++    const own = await owned([onTemplate('discount_percent', 'line', discount)]);
++    const { id } = await own.maker.draft({ legal_entity: own.seller });
++    await own.run();
++    const stood = async () => {
++      const [line] = await storedRows(own.tenant, 'rt_invoice_line', id);
++      const versions = [(await storedInvoice(own.tenant, id)).version, line?.version];
++      return { versions: versions.map(Number), net: line?.net_amount };
++    };
++    // The formula follows the figure in the same write, so each save turns the figure over, once.
++    for (const _save of [1, 2]) {
++      const { versions, net } = await stood();
++      const [header = 0, line = 0] = versions;
++      await own.maker.change('invoice', id, { note: `save ${header}` });
++      await own.run();
++      const other = net === 10_000 ? 5_000 : 10_000;
++      expect(await stood()).toEqual({ versions: [header + 2, line + 1], net: other });
++    }
++    await expectEventPerVersion(own.tenant, id);
++  }, 60_000);
++
++  it('worked out only when shown, or not stored yet: no figures, and the reason, never a wrong sum', async () => {
++    const issue = (path: string, code: string) => ({ total: null, issues: [{ path, code }] });
++    const discounted = await owned([
++      onTemplate('discount_percent', 'line', { formula: 'product.x_half' }),
++    ]);
++    const product = await discounted.member.store.create(TYPES.product, {
++      values: { ...valuesOf('product', { name: 'Thing' }), [half.id]: 50 },
++    });
++    const at = { legal_entity: discounted.seller };
++    const { id } = await discounted.maker.draft(at, [{ product: product.id }]);
++    expect(await discounted.figuresNow(id)).toEqual(issue('lines', 'value_not_stored'));
++
++    for (const [computed, code] of [
++      [{ formula: 'x_like.name' }, 'value_not_stored'],
++      [{ formula: 'x_like.name', stored: true }, 'value_not_ready'],
++    ] as const) {
++      const own = await owned([onTemplate('tax_code', 'product', computed)]);
++      const { store } = own.member;
++      const named = valuesOf('product', { name: 'S12' });
++      const other = await store.create(TYPES.product, { values: named });
++      const values = { ...valuesOf('product', { name: 'Thing' }), [like.id]: other.id };
++      const line = { product: (await store.create(TYPES.product, { values })).id };
++      const asks = await own.maker.draft({ legal_entity: own.seller }, [line]);
++      expect(await own.figuresNow(asks.id)).toEqual(issue(`lines.${asks.lines[0]}`, code));
++      // A line that says its code does not ask the product.
++      await own.maker.change('line', asks.lines[0] as string, { tax_code: 'S25' });
++      expect(await own.figuresNow(asks.id)).toEqual({ total: 12_500, issues: [] });
++      // One that does again loses its figures.
++      await own.maker.change('line', asks.lines[0] as string, { tax_code: null });
++      expect(await own.figuresNow(asks.id)).toEqual(issue(`lines.${asks.lines[0]}`, code));
++    }
++  }, 120_000);
++});
+diff --git a/packages/server/test/invoicing/zzprobe.test.ts b/packages/server/test/invoicing/zzprobe.test.ts
+new file mode 100644
+index 000000000..a05f16b66
+--- /dev/null
++++ b/packages/server/test/invoicing/zzprobe.test.ts
+@@ -0,0 +1,142 @@
++import { appendFileSync } from 'node:fs';
++import { type ConfigObject } from '@erp/config';
++import { type JsonObject } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { defineJob, onEvent, type JobContext } from '@erp/jobs';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { registerServerJobs } from '../../src/index.ts';
++import { calculateInvoice } from '../../src/invoicing/calculate.ts';
++import { INVOICING_RECALC_JOB, registerInvoicingJobs } from '../../src/invoicing/jobs.ts';
++import { recalcInvoices } from '../../src/invoicing/recalc.ts';
++import { objectOf } from '../procedures/support.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { documentMaker, invoicingWorkspace, memberOf, SEK, sql, storedInvoice, storedRows, templateRole, TYPES, valuesOf, vies, whileHeld, expectEventPerVersion } from './support.ts';
++
++const adapter = vies();
++const say = (...a: unknown[]) => appendFileSync('/home/user/System_infra/.tmp/rv-probe.out', a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ') + '\n');
++let plain: Awaited<ReturnType<typeof invoicingWorkspace>>;
++beforeAll(async () => { plain = await invoicingWorkspace(); }, 120_000);
++afterAll(async () => { resetJobs(); await closeJobsHarness(); });
++const template = (key: string, type: string, computed: JsonObject) => {
++  const field = objectOf('field', key, type);
++  const { defaultValue: _n, required: _r, ...body } = field.body as JsonObject;
++  return { ...field, base: { layer: plain.ws.pin.templateId, rev: field.rev }, body: { ...body, computed } } as unknown as ConfigObject;
++};
++const added = (key: string, typeId: string, body: JsonObject) => ({ id: newId(), kind: 'field', key, rev: 1, body: { typeId, name: { en: key }, order: 900, ...body } }) as unknown as ConfigObject;
++const on = async (w: typeof plain) => {
++  const admin = await memberOf(w, templateRole('admin'));
++  return { admin, to: documentMaker(w, admin), id: w.ws.tenantId };
++};
++const totals = async (t: string, id: string) => { const h = await storedInvoice(t, id); return [h.net_total, h.tax_total, h.total]; };
++
++it('LOOP own-row formula over net_amount', async () => {
++  const w = await invoicingWorkspace([template('discount_percent', TYPES.line, { formula: 'IF(AMOUNT(net_amount) > 75, 50, 0)' })]);
++  const o = await on(w);
++  resetJobs(); registerInvoicingJobs({ adapter });
++  const { id } = await o.to.draft({ legal_entity: await o.to.sweden() });
++  const e = await runJobsUntilIdle({ tenantIds: [o.id], maxPasses: 60 }).then((r) => `ended after ${r.length} runs`, (x) => String(x));
++  say('PROBE loop', e, await totals(o.id, id), (await storedInvoice(o.id, id)).version, (await storedRows(o.id, 'rt_invoice_line', id)).map((l) => [l.version, l.net_amount, l.discount_percent]));
++}, 120_000);
++
++it('READ formula', async () => {
++  const half = added('x_half', TYPES.product, { type: 'number' });
++  const w = await invoicingWorkspace([half, template('discount_percent', TYPES.line, { formula: 'product.x_half' })]);
++  const o = await on(w);
++  resetJobs(); registerInvoicingJobs({ adapter });
++  const p = await o.admin.store.create(TYPES.product, { values: { ...valuesOf('product', { name: 'T' }), [half.id]: 50 } });
++  const { id } = await o.to.draft({ legal_entity: await o.to.sweden() }, [{ product: p.id }]);
++  await runJobsUntilIdle({ tenantIds: [o.id] });
++  const c = await calculateInvoice(o.admin, id, { adapter });
++  say('PROBE read job', await totals(o.id, id), 'calculate', c.netTotal, c.total, JSON.stringify(c.issues));
++}, 120_000);
++
++it('EARLY a second drain returns while the first holds the job', async () => {
++  const o = await on(plain);
++  resetJobs(); registerInvoicingJobs({ adapter });
++  const { id, lines } = await o.to.draft({ legal_entity: await o.to.sweden() }, [{}, {}, {}]);
++  await runJobsUntilIdle({ tenantIds: [o.id] });
++  await o.to.change('line', lines[0] as string, { quantity: 2 });
++  let first: Promise<unknown> = Promise.resolve();
++  const seen = await whileHeld(o.id, 'select id from tenant.rt_invoice where id = $1::uuid for update', [id], async ({ waiter }) => {
++    first = runJobsUntilIdle({ tenantIds: [o.id] });
++    await waiter();
++    const second = await runJobsUntilIdle({ tenantIds: [o.id] });
++    return [second.length, (await totals(o.id, id))[0]];
++  });
++  await first;
++  say('PROBE early: second drain', seen, 'after the first ended', (await totals(o.id, id))[0]);
++}, 60_000);
++
++it('RANDOM people, three drains and killed runs', async () => {
++  const o = await on(plain);
++  const seller = await o.to.sweden();
++  resetJobs();
++  let killedBefore = 0; let killedAfter = 0; let runs = 0;
++  let killing = true;
++  const job = defineJob({ name: INVOICING_RECALC_JOB, queue: 'automation', feature: 'invoicing.core', handler: (ctx: JobContext) => {
++    runs += 1;
++    const dice = killing ? Math.random() : 1;
++    return recalcInvoices({ ...ctx, commit: async (change) => {
++      const r = await ctx.commit({ ...change, apply: async (tx) => { const x = await change.apply(tx); if (dice < 0.2) { killedBefore += 1; throw new Error('killed before'); } return x; } });
++      if (dice > 0.2 && dice < 0.35) { killedAfter += 1; throw new Error('killed after'); }
++      return r;
++    } }, { adapter });
++  } });
++  onEvent('record.*', job);
++  const pick = <T>(l: T[]): T => l[Math.floor(Math.random() * l.length)] as T;
++  for (let round = 0; round < 5; round += 1) {
++    const drafts = await Promise.all([0, 1, 2].map(async () => (await o.to.draft({ legal_entity: seller }, [{}, {}, {}])).id));
++    let busy = true;
++    const person = async () => {
++      for (let i = 0; i < 12; i += 1) {
++        const d = pick(drafts); const rows = await storedRows(o.id, 'rt_invoice_line', d);
++        const what = Math.random();
++        try {
++          if (what < 0.25 || rows.length === 0) await o.to.line(d, { position: 9, quantity: 1 + Math.floor(Math.random() * 5) });
++          else if (what < 0.6) await o.to.change('line', pick(rows).id, { quantity: 1 + Math.floor(Math.random() * 9) });
++          else if (what < 0.85) await o.to.change('line', pick(rows).id, { invoice: pick(drafts) });
++          else await o.to.remove('line', pick(rows).id);
++        } catch (e) { if (!/Conflict|gone|not found|NotFound/i.test(`${(e as Error).name} ${(e as Error).message}`)) throw e; }
++      }
++    };
++    const drainer = async () => { while (busy) await runJobsUntilIdle({ tenantIds: [o.id], maxPasses: 2000 }); };
++    const drains = [drainer(), drainer(), drainer()];
++    await Promise.all([person(), person(), person(), person()]);
++    busy = false; await Promise.all(drains);
++    await runJobsUntilIdle({ tenantIds: [o.id], maxPasses: 2000 });
++    for (const d of drafts) {
++      const rows = await storedRows(o.id, 'rt_invoice_line', d);
++      const net = rows.reduce((s, l) => s + Number(l.quantity) * 10_000, 0);
++      expect(await totals(o.id, d)).toEqual(rows.length ? [net, net / 4, net * 1.25] : [null, null, null]);
++      await expectEventPerVersion(o.id, d);
++    }
++  }
++  say('PROBE random ok', { runs, killedBefore, killedAfter });
++}, 400_000);
++
++it('COST of an empty run', async () => {
++  const o = await on(plain);
++  const N = 200;
++  const stat = () => withConn('admin', 'tenant', async (c) => (await c.query(`select xact_commit::int as x, tup_inserted::int as i, tup_updated::int as u, tup_deleted::int as d, blks_hit::int as h from pg_stat_database where datname = current_database()`))[0] as Record<string, number>);
++  const measure = async (name: string, set: () => void) => {
++    resetJobs(); registerInvoicingJobs({ adapter }); await runJobsUntilIdle({ tenantIds: [o.id], maxPasses: 2000 });
++    for (let i = 0; i < N; i += 1) await o.to.company();
++    resetJobs(); set();
++    await new Promise((r) => setTimeout(r, 1500));
++    const a = await stat(); const t = performance.now(); const cpu = process.cpuUsage();
++    const ran = await runJobsUntilIdle({ tenantIds: [o.id], maxPasses: 2000 });
++    const ms = performance.now() - t; const c = process.cpuUsage(cpu);
++    await new Promise((r) => setTimeout(r, 1500));
++    const b = await stat();
++    const per = Object.fromEntries(Object.keys(a).map((k) => [k, ((b[k] ?? 0) - (a[k] ?? 0)) / N]));
++    say('PROBE cost', name, 'runs', ran.length, 'ms/event', (ms / N).toFixed(2), 'node cpu ms', ((c.user + c.system) / 1000 / N).toFixed(2), JSON.stringify(per), JSON.stringify([...new Set(ran.map((r) => `${r.job}:${r.outcome}`))]));
++  };
++  await measure('warm', () => registerInvoicingJobs({ adapter }));
++  await measure('no subscriber', () => {});
++  await measure('recalc on', () => registerInvoicingJobs({ adapter }));
++  await overrideFeatures(o.id, { 'invoicing.core': false });
++  await measure('recalc off', () => registerInvoicingJobs({ adapter })).finally(() => overrideFeatures(o.id, { 'invoicing.core': true }));
++  await measure('all jobs', () => registerServerJobs());
++}, 300_000);

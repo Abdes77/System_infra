@@ -1,3 +1,5 @@
+**Moved onto 9874eea6a, the pushed T15IS08, without a change of content. <!--V-->Not run there yet; the results below are of the tree before.**
+
 # T15IS07: gap-free numbers, latency, balance (25 December 2026)
 
 `t15i-side-T15IS07.patch` applies plainly after T15IS06; base f0f58effb. Tests, three rows of `docs/KPI_LOG.md` and the row of `autobuild/FABLE_OWED.md`; no product code. Lines: `side-T15IS07.lines`.
@@ -10,4 +12,4 @@
 
 Results: gap-free 3 times in a row 1 of 1; latency without `ERP_KINV` passed; `post.test.ts` 54 of 54; typecheck and lint 0; `balance` 0. On the last state: typecheck, lint, check 0; isolation files 586 of 586. `invoicing` with `packages/api-contract` 424 of 426 beside heavy work of others: two tests of T15IS08's `recalc.test.ts` passed their 5 s limit (they save and drain the queue three times). They have the 30 s of their neighbours now, in the patch of T15IS08.
 
-Planted faults: <!--PLANT07-->not run yet.
+Planted faults: both turned `gap-free.test.ts` red and were taken back. Number taken on a connection of its own: six gaps among the 180, one for each posting refused after the number. A refusal that keeps the number: three gaps.

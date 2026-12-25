@@ -1,3 +1,5 @@
+**Moved onto 9874eea6a, the pushed T15IS08, without a change of content. <!--V-->Not run there yet; the results below are of the tree before.**
+
 # T15IS10, moved onto a95aa5541 with T15IS14, 04, 08, 06 and 09 (24 December 2026)
 
 `t15i-side-T15IS10.patch` applies plainly after T15IS09; its code is the same. Three `- CONTRACT` lines have the hashes of this tree (`pnpm contract:record`).

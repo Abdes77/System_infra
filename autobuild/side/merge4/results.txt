@@ -48,3 +48,16 @@ more exit 0 279s (with waiting) |  Test Files 135 passed (135); Tests 3411 passe
  M .env.test
 CHAIN END
 WITH T15IS08 (snapshot f6dba419b + e62ebe79c)
+typecheck exit 0 320s (with waiting) | 
+lint exit 0 25s (with waiting) | 
+check exit 0 86s (with waiting) | 
+frozen exit 0 0s (with waiting) | 
+reset exit 0 6s (with waiting) | 
+ON 9874eea6a + e62ebe79c
+typecheck exit 0 1s (with waiting) | 
+lint exit 0 22s (with waiting) | 
+check exit 0 106s (with waiting) | 
+frozen exit 0 0s (with waiting) | 
+validate exit 0 0s (with waiting) | 
+reset exit 0 6s (with waiting) | 
+intake exit 1 150s (with waiting) |  Test Files 1 failed | 69 passed (70); Tests 2 failed | 3882 passed (3884);

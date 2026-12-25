@@ -1,4 +1,4 @@
-# T15IS06 on f0f58effb, after T15IS08 (25 December 2026)
+# T15IS06 on 9874eea6a, the pushed T15IS08 (25 December 2026)
 
 This part counts where it differs from what follows.
 
@@ -10,7 +10,12 @@ This part counts where it differs from what follows.
   - `value_not_ready`: one that a job stores and that is not ready yet, on the customer or a product.
   - A stored formula that is ready is taken as it stands; it may be seconds behind its source, as any value read before the change. The customer's name, address and payment terms are not money and may still count as empty. `calculate` (T15IS04) does not say either code: its preview differs from the refusal there.
   - Test: "is refused while a value of the money is worked out only when shown, or not stored yet".
-- Results: on this tree, through the lock: typecheck, lint, check 0; `invoicing` with `packages/api-contract` 423 of 423; isolation files and billing matrix 586 of 586; contract 831 of 831. Not run: K1, K2, the full verify.
+- **`stale_version` after a run of the job (open point of T15IS08's report).**
+  - How the person gets on: nothing is posted and no number is taken; the text says that the document was changed and asks to load it again. They load it, look at the totals that now stand there, and post again with the new version; the job runs once per change, so the second try passes. A screen should load the draft again by itself on this answer and show the totals before it lets them press again (T15IS16). It should not repeat the posting by itself.
+  - Can it be avoided? Not by simply ignoring what the job wrote: a changed line does not raise the version of the header, only the job does. Its version is the sign that a line changed, perhaps by somebody else.
+  - **The other side of that, a gap to be judged:** when somebody else changes a line after the person opened the draft and the job has not run yet, `expectedVersion` still matches and the posting takes the changed line. The figures are right for the lines as stored, but the person did not see them. On the queue `automation` that time can be longer.
+  - Proposal for both, not built because it changes the input of the procedure: the screen sends the total it showed (`expectedTotal`). Posting refuses `stale_version` when the total it computed differs, and then need not refuse when only the job wrote the header since. Safest default until then: as it is.
+- Results: on 9874eea6a, through the lock: typecheck, lint, check 0; `invoicing` with `packages/api-contract` 434 of 434; isolation files and billing matrix 586 of 586; contract 831 of 831. Not run: K1, K2, the full verify.
 - **Events for every row (T15D's head a36d9255c, read, not run on it):** yes, for lines, tax rows and head. `expectEventPerVersion` compares, for the head, each line and each tax row, deleted ones too, every version of the history with its `record.*` event. Test: "is cut from the log, which says who posted" in `post.test.ts`. The number is taken once and written in the call that posts, as the new refusals there ask. `checkWrite` and `setRecordOwner` are not called; no write to a posted document goes past the system writes.
 - **Tests whose tax changes with rule 4** (a service to a consumer in another member state): none in T15IS06 or T15IS09. Tried, not only read: with `packages/tax/src` of b069e2035 in the tree of T15IS09 all of `packages/server/test/invoicing` and `isolation/part-15` pass (379, one skipped). The foreign consumers of these tests buy goods, or the test names no tax
 

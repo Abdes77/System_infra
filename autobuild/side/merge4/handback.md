@@ -1,10 +1,10 @@
-# Merge 4 rehearsal: ours 9fe5e11b2 + T15D e62ebe79c (state of 25 Dec 02:30 UTC)
+# Merge 4 rehearsal: ours 9874eea6a (T15IS08 in it) + T15D e62ebe79c (state of 25 Dec 06:10 UTC)
 
 Repeat, in a clean checkout standing on our commit (stops on anything it does not know; commits nothing):
-`bash <this folder>/repeat.sh <worktree> <our commit> <T15D commit>` -> tree for these two commits: `b861d6bc613dc14c767468bdee9f40c49208dd7b` (`git write-tree`; a line in DECISIONS.md carries the day of the run, so another day gives another tree).
+`bash <this folder>/repeat.sh <worktree> <our commit> <T15D commit>` -> tree for these two commits: `a0237b5dad92bd4cfd5c96a594336552598b95f8` (`git write-tree`; a line in DECISIONS.md carries the day of the run, so another day gives another tree).
 resolved-against-theirs.patch: every resolved file as a diff to e62ebe79c, in case the script is of no use.
 
-## Conflicts (24)
+## Conflicts (24, and 3 more since T15IS08, at the end)
 - plan.json, state.json, PLAN_REVIEW.md (SPEC.md): ours. steps/T15DS12.md, T15DS13.md: theirs. kpi.json: theirs (measure again).
 - DECISIONS, FINDINGS, FABLE_OWED, OPEN_QUESTIONS, THREAT_MODEL: both, by section. Our merge line 6e2ae8d7 (tenancy.md, merge 3) became a change record, because T15D's f8a7c70f also names 8243824e as a parent.
 - ARCHITECTURE: one sentence joined (eighteen values stays, ServicePlace and TaxWarning added). tenancy.md 1.4: main's sentence on migration 3200 plus our two exceptions; merge line d6e83e86.
@@ -16,9 +16,6 @@ after.py, one repair: the import package of main lists every field type of a tem
 ## Must be written at the real merge
 - autobuild/reports/T15Imerge4.review.md, naming `docs/contracts/tenancy.md` by full path (record of 6e2ae8d7 points there).
 - (T15Dmerge4.review.md now stands in T15D's branch.)
-
-## Patches
-t15i-side-T15IS08.patch does not apply plainly (permissions.md, jobs/index.ts, contract-frozen.json). T15IS08.on-merge4.patch is the same change on the merged tree and fits; its code is not run yet.
 
 ## Results
 On ee7fc22e (T15D at a36d9255c; the tree above has seven more files, all T15D's): typecheck, lint, check (json-types in it), frozen, validate exit 0. Every file only one side changed equals that side; residual.txt lists the lines both sides reworded.
@@ -33,6 +30,6 @@ Suites: results.txt by HEAD line; what has no line there was not run.
 - After T15IS08 is in our head: resolve.py stops on permissions.md and system-importers if main's text of §6 clashes; T15IS08.on-merge4.patch shows the joined text (6.1 and 6.2 ours, 6.3 main's).
 - FINAL 05:50 UTC, on b861d6bc: 3 red import files alone 323 passed; tools/seed 393 passed; finder command 84 passed; more (server packs, money, permissions, webhooks, intake ...) 3,411 passed. Port swapped in tests that name 5432: 92 passed, 4 red that depend on the default port or on .env.test itself (files unchanged from T15D).
 
-## With T15IS08 (rehearsed 05:55 UTC on a detached snapshot of the main checkout's working files, f6dba419b)
-repeat.sh works there too; three more conflicts, each with a rule in resolve.py: permissions.md §6 (6.1, 6.2 ours, 6.3 main's; the tool writes merge line 9b5d089d), packages/server/test/inbox/kpi.test.ts and inbox/meta/kpi.test.ts (both feature keys). T15IS08.on-merge4.patch is then not needed.
-Checks on it: results.txt after "WITH T15IS08".
+## With T15IS08 (9874eea6a)
+Three more conflicts, each with a rule in resolve.py: permissions.md section 6 (6.1, 6.2 ours, 6.3 main's; the tool writes merge line 9b5d089d), packages/server/test/inbox/kpi.test.ts and inbox/meta/kpi.test.ts (both feature keys). packages/server/src/jobs/index.ts merges without a conflict, both registrations stay.
+Checks: results.txt after "ON 9874eea6a".
