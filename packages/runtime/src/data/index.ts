@@ -8,6 +8,7 @@ export {
   followOwner,
   followRefusals,
   leaveTo,
+  type OwnCache,
   onOtherUser,
   onRuntimeCacheCleared,
   ownCache,

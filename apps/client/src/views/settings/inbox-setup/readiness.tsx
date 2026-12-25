@@ -3,6 +3,7 @@
 // both of the last two have one button, `inbox.settings.bind`. What that button cannot solve (a
 // type or field that is missing or of the wrong type) is named, and holds the button back.
 import { useTranslation } from '@erp/i18n';
+import { ownCache } from '@erp/runtime';
 import { Badge } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
@@ -65,9 +66,13 @@ export function Readiness({ me }: { me: PageMe }) {
 
   const bind = useSend({
     mutationFn: () => bindInbox(),
-    onMutate: () => setSaid(null),
-    onSuccess: ({ bindings }) => {
-      queryClient.setQueryData<InboxSettings>(inboxSettingsQuery().queryKey, (read) =>
+    onMutate: () => {
+      setSaid(null);
+      // An answer that comes after somebody else signed in is not theirs.
+      return ownCache(queryClient);
+    },
+    onSuccess: ({ bindings }, _input, cache) => {
+      cache.setQueryData<InboxSettings>(inboxSettingsQuery().queryKey, (read) =>
         read === undefined ? read : { ...read, bound: true, bindings, issues: [] },
       );
       setSaid('connected');

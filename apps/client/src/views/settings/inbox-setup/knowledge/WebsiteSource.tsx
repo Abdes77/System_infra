@@ -2,6 +2,7 @@
 // "Remove". `add` and `crawl` cost, so one press makes one call, and after an answer that did not
 // say what happened the list is read before either is offered again.
 import { useTranslation } from '@erp/i18n';
+import { type OwnCache, ownCache } from '@erp/runtime';
 import {
   Dialog,
   DialogContent,
@@ -105,18 +106,20 @@ function SourceArea({
   useFocusAfter(source === null, heading);
   useFocusAfter(source !== null, heading);
 
-  const forget = () => {
+  /** At each press; an answer that comes after somebody else signed in is not theirs. */
+  const start = () => {
     waitedFor.current = false;
     setProblem(null);
     setStillSaid(false);
     setRemoved(false);
+    return ownCache(queryClient);
   };
 
-  const add = useSend<Source, string>({
+  const add = useSend<Source, string, OwnCache>({
     mutationFn: (url) => api.knowledge.sources.add({ url }),
-    onMutate: forget,
-    onSuccess: async (made) => {
-      await putSources([made]);
+    onMutate: start,
+    onSuccess: async (made, _url, cache) => {
+      await putSources(cache, [made]);
       setAddress('');
       watch.started();
     },
@@ -125,11 +128,11 @@ function SourceArea({
       setProblem({ of: 'add', error, before: null });
     },
   });
-  const crawl = useSend<Source, Source>({
+  const crawl = useSend<Source, Source, OwnCache>({
     mutationFn: (now) => api.knowledge.sources.crawl({ id: now.id }),
-    onMutate: forget,
-    onSuccess: async (queued) => {
-      await putSources([queued]);
+    onMutate: start,
+    onSuccess: async (queued, _now, cache) => {
+      await putSources(cache, [queued]);
       watch.started();
     },
     onError: async (error, now) => {
@@ -142,11 +145,11 @@ function SourceArea({
       }
     },
   });
-  const remove = useSend<unknown, Source>({
+  const remove = useSend<unknown, Source, OwnCache>({
     mutationFn: (now) => api.knowledge.sources.remove({ id: now.id, expectedVersion: now.version }),
-    onMutate: forget,
-    onSuccess: async () => {
-      await putSources([]);
+    onMutate: start,
+    onSuccess: async (_answer, _now, cache) => {
+      await putSources(cache, []);
       setRemoved(true);
     },
     onError: async (error, now) => {

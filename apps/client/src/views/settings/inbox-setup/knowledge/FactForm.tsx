@@ -4,6 +4,7 @@
 // marks a website fact as edited). After a `CONFLICT` the fields nobody touched take what was just
 // read, and the next save names that version.
 import { useTranslation } from '@erp/i18n';
+import { type OwnCache, ownCache } from '@erp/runtime';
 import { Checkbox, Input, Textarea } from '@erp/ui';
 import { useState } from 'react';
 import { api, errorCode, queryClient } from '../../../../api';
@@ -57,9 +58,9 @@ export const factsQuery = () => ({
   queryFn: () => api.knowledge.items.list({ includeArchived: true }),
 });
 
-/** Puts a fact the server just answered into the list. */
-export const putFact = (fact: Fact) =>
-  queryClient.setQueryData<{ items: Fact[] }>(FACTS_KEY, (list) =>
+/** Puts a fact the server just answered into the list; `cache` was taken before the call. */
+export const putFact = (cache: OwnCache, fact: Fact) =>
+  cache.setQueryData<{ items: Fact[] }>(FACTS_KEY, (list) =>
     list === undefined ? list : { items: [...list.items.filter((f) => f.id !== fact.id), fact] },
   );
 
@@ -106,8 +107,10 @@ export function FactForm({
       fact === undefined
         ? api.knowledge.items.create({ ...values, ...(pinned ? { pinned } : {}) })
         : api.knowledge.items.update({ id: fact.id, expectedVersion: version, ...changes() }),
-    onSuccess: (saved) => {
-      putFact(saved);
+    // An answer that comes after somebody else signed in is not theirs.
+    onMutate: () => ownCache(queryClient),
+    onSuccess: (saved, _input, cache) => {
+      putFact(cache, saved);
     },
     // Gone in the meantime: the list behind the form is read again.
     onError: (error) => {

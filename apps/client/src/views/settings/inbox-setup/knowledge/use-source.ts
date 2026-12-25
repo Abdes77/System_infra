@@ -3,6 +3,7 @@
 // reading does, after 30 minutes of waiting, or when the source says it was last touched that long
 // ago. The visitor's clock may be wrong, so once the server has just taken a reading, or said one
 // runs, only the page's own 30 minutes count. Data comes only from `api.knowledge.sources.*`.
+import type { OwnCache } from '@erp/runtime';
 import { useEffect, useRef, useState } from 'react';
 import { api, queryClient } from '../../../../api';
 import { FACTS_KEY } from './FactForm';
@@ -31,11 +32,11 @@ const storedSource = (): Source | null =>
 
 /**
  * Puts what the server just answered in the list's place. A reading of the list still on its way
- * would put the older list back, so it is given up first.
+ * would put the older list back, so it is given up first. `cache` was taken before the call.
  */
-export async function putSources(sources: Source[]): Promise<void> {
-  await queryClient.cancelQueries({ queryKey: SOURCES_KEY });
-  queryClient.setQueryData(SOURCES_KEY, { sources });
+export async function putSources(cache: OwnCache, sources: Source[]): Promise<void> {
+  await cache.cancelQueries({ queryKey: SOURCES_KEY });
+  cache.setQueryData(SOURCES_KEY, { sources });
 }
 
 export function useSourceWatch(source: Source | null) {

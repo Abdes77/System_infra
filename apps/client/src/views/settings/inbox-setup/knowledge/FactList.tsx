@@ -2,6 +2,7 @@
 // actions. "Up" and "Down" move a fact among those of its category and kind (`order.ts`), one write
 // after the other. While one action is on its way the others wait, so no two name one version.
 import { useTranslation } from '@erp/i18n';
+import { type OwnCache, ownCache } from '@erp/runtime';
 import {
   Alert,
   AlertDescription,
@@ -127,14 +128,16 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
     }
   };
 
-  const run = async (key: string, work: () => Promise<void>) => {
+  const run = async (key: string, work: (cache: OwnCache) => Promise<void>) => {
     if (flying.current) return;
+    // An answer that comes after somebody else signed in is not theirs.
+    const cache = ownCache(queryClient);
     flying.current = true;
     setBusy(key);
     setNote(null);
     setSaid('');
     try {
-      await work();
+      await work(cache);
     } finally {
       flying.current = false;
       setBusy(null);
@@ -170,9 +173,10 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
   };
 
   const pin = (fact: Fact) =>
-    run(`pin ${fact.id}`, async () => {
+    run(`pin ${fact.id}`, async (cache) => {
       try {
         putFact(
+          cache,
           await api.knowledge.items.pin({
             id: fact.id,
             expectedVersion: fact.version,
@@ -186,9 +190,10 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
     });
 
   const archive = (fact: Fact) =>
-    run(`${fact.archived ? 'restore' : 'archive'} ${fact.id}`, async () => {
+    run(`${fact.archived ? 'restore' : 'archive'} ${fact.id}`, async (cache) => {
       try {
         putFact(
+          cache,
           await api.knowledge.items.archive({
             id: fact.id,
             expectedVersion: fact.version,
@@ -207,10 +212,14 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
     });
 
   const move = ({ fact, direction, steps }: Move) =>
-    run(`${direction} ${fact.id}`, async () => {
+    run(`${direction} ${fact.id}`, async (cache) => {
       let failed: string | undefined;
       try {
-        for (const step of steps) putFact(await api.knowledge.items.update(step));
+        for (const step of steps) {
+          // Nor is the next step to be sent under their session.
+          if (!cache.mine()) return;
+          putFact(cache, await api.knowledge.items.update(step));
+        }
         const list = inCategory(stored() ?? [], fact.category);
         setSaid(
           t('knowledge.movedSaid', {

@@ -96,11 +96,18 @@ export async function settle(): Promise<void> {
 const anyRouter = () =>
   createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
 
-/** Draws `node` as a page of the shell is drawn; `runtime` stands for the page runtime's client. */
+/**
+ * Draws `node` as a page of the shell is drawn; `runtime` stands for the page runtime's client. Its
+ * saves have the app's own defaults (without a connection they fail at once), taken when a page is
+ * drawn: `src/api.ts` itself imports this file as its link.
+ */
 export async function mount(
   node: ReactNode,
-  runtime = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  runtime?: QueryClient,
 ): Promise<{ host: HTMLElement; runtime: QueryClient }> {
+  const { queryClient } = await import('../../src/api');
+  const { mutations } = queryClient.getDefaultOptions();
+  runtime ??= new QueryClient({ defaultOptions: { queries: { retry: false }, mutations } });
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);

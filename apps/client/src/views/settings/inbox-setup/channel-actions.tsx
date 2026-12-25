@@ -3,6 +3,7 @@
 // replace them. The answer of an action stands at its row; what took the row away stands above the
 // list. One action of a channel at a time.
 import { useTranslation } from '@erp/i18n';
+import { type OwnCache, ownCache } from '@erp/runtime';
 import {
   cn,
   Dialog,
@@ -89,8 +90,8 @@ export function useChannelActions(title: RefObject<HTMLElement | null>) {
   });
 
   const current = () => queryClient.getQueryData<ChannelList>(channelsQuery().queryKey);
-  const put = (change: (items: ChannelList['items']) => ChannelList['items']) =>
-    queryClient.setQueryData<ChannelList>(channelsQuery().queryKey, (list) =>
+  const put = (cache: OwnCache, change: (items: ChannelList['items']) => ChannelList['items']) =>
+    cache.setQueryData<ChannelList>(channelsQuery().queryKey, (list) =>
       list === undefined ? list : { items: change(list.items) },
     );
   const note = (id: string, text: string, failed: boolean) =>
@@ -131,14 +132,20 @@ export function useChannelActions(title: RefObject<HTMLElement | null>) {
     else setSaid(`${channel.name}: ${text}`);
   };
 
-  const run = async (channel: Channel, action: Action, work: () => Promise<void>) => {
+  const run = async (
+    channel: Channel,
+    action: Action,
+    work: (cache: OwnCache) => Promise<void>,
+  ) => {
     if (flying.current.has(channel.id)) return;
+    // An answer that comes after somebody else signed in is not theirs.
+    const cache = ownCache(queryClient);
     flying.current.add(channel.id);
     setBusy((all) => ({ ...all, [channel.id]: action }));
     setNotes((all) => without(all, channel.id));
     setSaid('');
     try {
-      await work();
+      await work(cache);
     } catch (error) {
       await refused(channel, error);
     } finally {
@@ -166,13 +173,13 @@ export function useChannelActions(title: RefObject<HTMLElement | null>) {
     setStatus(channel: Channel, action: 'pause' | 'resume' | 'off') {
       press(channel);
       const status: SetStatus = STATUS_OF[action];
-      return run(channel, action, async () => {
+      return run(channel, action, async (cache) => {
         const changed = await api.inbox.channels.update({
           id: channel.id,
           expectedVersion: channel.version,
           status,
         });
-        put((items) => items.map((c) => (c.id === changed.id ? changed : c)));
+        put(cache, (items) => items.map((c) => (c.id === changed.id ? changed : c)));
         note(channel.id, t(`list.done.${action}`), false);
         await refreshInbox(runtime);
       });
@@ -184,13 +191,13 @@ export function useChannelActions(title: RefObject<HTMLElement | null>) {
      */
     setAiMode(channel: Channel, aiMode: Channel['aiMode']) {
       press(channel);
-      return run(channel, 'aiMode', async () => {
+      return run(channel, 'aiMode', async (cache) => {
         const changed = await api.inbox.channels.update({
           id: channel.id,
           expectedVersion: channel.version,
           aiMode,
         });
-        put((items) => items.map((c) => (c.id === changed.id ? changed : c)));
+        put(cache, (items) => items.map((c) => (c.id === changed.id ? changed : c)));
         note(channel.id, t('ai.channels.saved'), false);
         if (runtime !== queryClient) await runtime.invalidateQueries({ queryKey: INBOX_KEY });
       });
@@ -224,11 +231,11 @@ export function useChannelActions(title: RefObject<HTMLElement | null>) {
       // The version the question was asked about: what someone else changed while it stood open
       // is a `CONFLICT`, never removed unseen.
       const channel = removing;
-      return run(channel, 'remove', async () => {
+      return run(channel, 'remove', async (cache) => {
         try {
           await api.inbox.channels.remove({ id: channel.id, expectedVersion: channel.version });
           if (after.current) after.current.removed = true;
-          put((items) => items.filter((c) => c.id !== channel.id));
+          put(cache, (items) => items.filter((c) => c.id !== channel.id));
           setSaid(t('list.removed', { name: channel.name }));
         } finally {
           setRemoving(null);

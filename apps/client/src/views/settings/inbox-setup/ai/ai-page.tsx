@@ -4,6 +4,7 @@
 // person changed stays and is marked, and everything else shows the new settings. A chunk of its
 // own; the route's loader waits for `loadData`.
 import { useTranslation } from '@erp/i18n';
+import { ownCache } from '@erp/runtime';
 import {
   Alert,
   AlertDescription,
@@ -136,15 +137,18 @@ function AiSettingsForm({
   const saving = useSend({
     mutationFn: (input: { expectedVersion: number; settings: AiSettings }) =>
       api.inbox.ai.settings.set(input),
-    onSuccess: async (answer) => {
+    // An answer that comes after somebody else signed in is not theirs.
+    onMutate: () => ownCache(queryClient),
+    onSuccess: async (answer, _input, cache) => {
       // A reading still on its way would put the older settings back.
-      await queryClient.cancelQueries({ queryKey: aiSettingsQuery().queryKey });
-      queryClient.setQueryData<AiAnswer>(aiSettingsQuery().queryKey, { ...answer, issues: [] });
+      await cache.cancelQueries({ queryKey: aiSettingsQuery().queryKey });
+      cache.setQueryData<AiAnswer>(aiSettingsQuery().queryKey, { ...answer, issues: [] });
     },
   });
   const conflict = useConflict(saving.error, async () => {
+    const cache = ownCache(queryClient);
     const fresh = await api.inbox.ai.settings.get();
-    queryClient.setQueryData<AiAnswer>(aiSettingsQuery().queryKey, fresh);
+    cache.setQueryData<AiAnswer>(aiSettingsQuery().queryKey, fresh);
     setState((now) => afterConflict(now, fresh));
   });
 

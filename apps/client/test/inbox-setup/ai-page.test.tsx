@@ -313,7 +313,10 @@ describe('one form for everything', () => {
 
 describe('a conflict', () => {
   const theirs = () =>
-    settingsOf({ botName: 'Sam', roleTitle: 'clerk' }, { prices: [{ label: 'x' }] });
+    settingsOf(
+      { botName: 'Sam', roleTitle: 'clerk' },
+      { prices: [{ label: 'x', amountMinor: 100, currency: 'EUR' }] },
+    );
 
   it('keeps and marks what was changed, takes the rest, and saves with the new version', async () => {
     await open();
