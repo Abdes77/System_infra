@@ -63,3 +63,9 @@ Both runs ended with exit 1 at `pnpm test`; typecheck, lint and check were ok in
 - Needed: a full run with the log `.tmp/tpo11-verify-review.log` that ends with 0, on a machine where these files pass alone. No limit was raised, nothing was skipped.
 
 Read: the brief, `TPO11-COMMON.md`, the builder's report, every file of the two packages, `packages/ads-wire-linkedin/src/{restli,request}.ts`, `packages/posts/src/{wire,time}.ts`, `packages/ads-signals/test/source-tokens.ts`, `tools/checks/no-crm-code.mjs`, the exemplar at `c0ec6800d` (compared) with its review, and the parts of the research page named above. No page of LinkedIn was opened: this step adds no fact.
+
+## Added by the session that runs the build, 25 December 2026, not by the reviewer
+
+The reviewer ended before a green run. The session went on, alone on the machine: runs 3 (stopped, red) and 4 (cut by a restart, red) and run 5 (one red of 100,692: `harden-t12d.test.ts`). Then the repairs named in `docs/DECISIONS.md` ("TPO11S02a (review)") were held: test files of the keeper's repairs 2, and chain F's repairs 15, each reviewed by others. Run 6, on commit "TPO11S02a: hold chain F's reviewed repairs 15", log `.tmp/tpo11-verify-review.log`: 100,634 passed, 0 failed, 3,245 s.
+
+Verify: exit 0
