@@ -10,4 +10,5 @@ export {
   type WidgetField,
 } from './format.ts';
 export { DEFAULT_CURRENCY } from './MoneyControl.tsx';
+export { named } from './named.tsx';
 export { printValue } from './printValue.ts';

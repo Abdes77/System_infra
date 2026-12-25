@@ -1,12 +1,22 @@
 // The expression editor: `react-querybuilder` over the fields of a record type, producing an
 // expression of `@erp/records/expr`. An expression the rule editor cannot show faithfully (a page
 // variable, say) is kept as it is and offered as JSON, never rewritten.
-import { decimalSign, moneyWithTwoReadings } from '@erp/blocks';
+import { decimalSign, moneyWithTwoReadings, named } from '@erp/blocks';
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
 import { Textarea } from '@erp/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { type Field, QueryBuilder, type RuleGroupType } from 'react-querybuilder';
+import {
+  type CombinatorSelectorProps,
+  type Field,
+  type FieldSelectorProps,
+  type OperatorSelectorProps,
+  QueryBuilder,
+  type RuleGroupType,
+  ValueEditor,
+  type ValueEditorProps,
+  ValueSelector,
+} from 'react-querybuilder';
 import { useLookups, useTypeScope } from './context.tsx';
 import {
   exprToQuery,
@@ -28,6 +38,14 @@ export interface ExprEditorProps {
   label?: string | undefined;
   errors?: readonly string[];
 }
+
+/** Every control says its name to a screen reader. */
+const CONTROLS = {
+  combinatorSelector: named<CombinatorSelectorProps>(ValueSelector),
+  fieldSelector: named<FieldSelectorProps>(ValueSelector),
+  operatorSelector: named<OperatorSelectorProps>(ValueSelector),
+  valueEditor: named<ValueEditorProps>(ValueEditor),
+};
 
 const EMPTY: RuleGroupType = { combinator: 'and', rules: [] };
 
@@ -182,6 +200,7 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [] }: Expr
             if (JSON.stringify(next) !== sent.current) emit(next);
           }}
           combinators={combinators}
+          controlElements={CONTROLS}
           translations={translations}
         />
       )}
