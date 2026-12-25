@@ -11227,3 +11227,4 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIMPVNS04: a file name that is or holds an address (as the vendor names a file added by its link) is left out of the cell and counted `value_not_read`, never shortened to a part of the address.
 - TIMPVNS04: a relation is a sure gap with `has_more: true`, and never one with `has_more: false`; without the member it is sure over 25 links and unsure at 25. A rollup array is unsure at 25 entries and sure when an entry is a relation with more links.
 - TIMPVNS04: a time without an offset but with `time_zone` is converted with `fromLocal` of `@erp/formula/dates` (reuse existing code, no new dependency).
+- TIMPVNS04 (review): a rollup array is also a gap when the list of one of its entries can be cut (people from 25 on, 25 mentions, a relation), as sure as that list is; a cell that is empty with such a gap keeps the gap and its notice, and `fill` with all items empty closes it.

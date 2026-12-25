@@ -95,6 +95,20 @@ describe('property ids', () => {
     expect(made.notices).toEqual([{ code: 'column_not_readable', count: 1 }]);
   });
 
+  it('takes `page` as any other id, although our own keys start with it', () => {
+    const made = fieldsOf(schema(['Due', 'page', 'date']));
+    expect(propertiesOf(made.fields)).toEqual(['page']);
+    const date = { start: '2026-01-01', end: '2026-01-02' };
+    const due = asRow(rowOf([pageOf({ Due: { id: 'page', type: 'date', date } })], made.fields));
+    expect(due.cells.slice(OWN)).toEqual(['2026-01-01', '2026-01-02']);
+    expect(due.notices).toEqual([]);
+    const money = fieldsOf(schema(['Sum', 'page', 'number', { format: 'euro' }]));
+    const sum = { id: 'page', type: 'number', number: 5 };
+    const row = asRow(rowOf([pageOf({ Sum: sum })], money.fields));
+    expect(row.cells.slice(OWN)).toEqual(['5', 'EUR']);
+    expect(row.notices).toEqual([]);
+  });
+
   it('gives of 300 long ids only the fields that can be asked for', () => {
     const columns = Array.from({ length: 300 }, (_, i): [string, string, string] => [
       `n${i}`,
@@ -169,7 +183,12 @@ describe('fields', () => {
       schema(
         ['F', 'f', 'formula'],
         ['R', 'r', 'rollup'],
-        ['S', 's', 'select', { options: [{ id: 'k', name: 'a|b' }, { name: 'no id' }] }],
+        [
+          'S',
+          's',
+          'select',
+          { options: [{ id: 'k', name: 'a|b' }, { name: 'no id' }, { id: '' }] },
+        ],
         ['U', 'u', 'something_new'],
       ),
     );
@@ -290,6 +309,12 @@ describe('dates', () => {
     ['no date', date('soon'), [null, null], notRead('date_not_read')],
     ['no start', date(null), [null, null], notRead('date_not_read')],
     [
+      'an end without a readable start',
+      date('soon', '2026-01-02'),
+      [null, null],
+      [...notRead('date_not_read'), ...notRead('date_not_read', 'C (end)')],
+    ],
+    [
       'an odd end',
       date('2026-01-01', 'x'),
       ['2026-01-01', null],
@@ -360,6 +385,16 @@ describe('files', () => {
     }
   });
 
+  it.each([
+    ['Example.COM/w/a.pdf', 'https://Example.COM/w/a.pdf'],
+    ['EXAMPLE.com', 'https://example.com/w/a.pdf'],
+    ['bücher.example/a', 'https://bücher.example/a'],
+    ['example.com:81/a', 'https://me:pw@example.com:81/a'],
+  ])('knows the address in the name %s, however it is written', (name, url) => {
+    const got = read('files', [{ name, type: 'external', external: { url } }, { name: 'b.txt' }]);
+    expect(got).toMatchObject({ cells: ['b.txt'], notices: notRead() });
+  });
+
   it('gives equal cells for two readings with new addresses', () => {
     expect(read('files', files('one')).cells).toEqual(read('files', files('two')).cells);
   });
@@ -395,6 +430,7 @@ describe('formula and rollup', () => {
       [],
     ],
     ['formula', formula('unsupported', {}), null, notRead()],
+    ['formula', formula('unsupported', null), null, notRead()],
     ['formula', formula('later', 1), null, notRead()],
     ['formula', formula('number', '1'), null, notRead()],
     ['rollup', { type: 'number', number: 8 }, '8', []],
@@ -649,6 +685,12 @@ describe('gaps', () => {
       {},
       true,
     ],
+    ['rollup', { type: 'array', array: [{ type: 'people', people: people(25) }] }, {}, false],
+    ['rollup', { type: 'array', array: [{ type: 'title', title: mentions(25) }] }, {}, false],
+    ['rollup', { type: 'array', array: [{ type: 'people', people: people(24) }] }, {}, null],
+    // Nothing to show among the first values, which is not "no value".
+    ['relation', [], { has_more: true }, true],
+    ['rollup', { type: 'array', array: Array(25).fill({ type: 'date', date: null }) }, {}, false],
   ])('%s gives sure %s', (type, value, more, sure) => {
     const row = column(type, value, more);
     expect(row.gaps.map((gap) => gap.sure)).toEqual(sure === null ? [] : [sure]);
@@ -690,6 +732,17 @@ describe('gaps', () => {
       const texts = [...all, ...items(type, text('a'))];
       expect(fill(row, gapOf(row), texts, true)).toBe(row);
     }
+  });
+
+  it('fills an empty cell, and closes the gap when all items are empty', () => {
+    const dates = Array(25).fill({ type: 'date', date: null });
+    const row = column('rollup', { type: 'array', array: dates });
+    expect(row.cells[OWN]).toBeNull();
+    const all = items('date', [...Array(25).fill(null), { start: '2026-01-01', end: null }]);
+    expect(fill(row, gapOf(row), all, true).cells[OWN]).toBe('2026-01-01');
+    const none = fill(row, gapOf(row), items('date', Array(26).fill(null)), true);
+    expect(none).toMatchObject({ gaps: [], notices: [] });
+    expect(none.cells[OWN]).toBeNull();
   });
 
   it('counts anew what all items of a rollup of files leave out', () => {

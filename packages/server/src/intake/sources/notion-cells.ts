@@ -163,11 +163,13 @@ function optionsOf(config: Record<string, unknown>, most: number) {
   const kept = Math.min(all.length, most);
   for (let i = 0; i < kept; i += 1) {
     const option: unknown = all[i];
-    if (!isObject(option) || typeof option.id !== 'string') continue;
+    if (!isObject(option)) continue;
+    const id = typeof option.id === 'string' ? cleanText(option.id) : '';
+    if (id === '') continue;
     const label = typeof option.name === 'string' ? cleanText(option.name) : '';
     options.push({
-      value: cleanText(option.id).slice(0, SOURCE_LIMITS.cellChars),
-      label: unbarred(label || cleanText(option.id)).slice(0, SOURCE_LIMITS.cellChars),
+      value: id.slice(0, SOURCE_LIMITS.cellChars),
+      label: unbarred(label || id).slice(0, SOURCE_LIMITS.cellChars),
     });
   }
   return { options, cut: all.length - kept };
@@ -281,7 +283,9 @@ export function fieldsOf(properties: unknown): {
   return { fields, relations: linked, notices };
 }
 
-const isOwn = (key: string): boolean => key.startsWith('page:');
+const OWN_KEYS: ReadonlySet<string> = new Set(OWN_FIELDS.map((field) => field.key));
+/** By the whole key: `page` can be the id of a property, and `page:end` is then the end of its date. */
+const isOwn = (key: string): boolean => OWN_KEYS.has(key);
 const idOfKey = (key: string): string => {
   const colon = key.indexOf(':');
   return colon < 0 ? key : key.slice(0, colon);
@@ -322,7 +326,11 @@ interface Read {
   /** Groups among the people. */
   groups?: number;
 }
-type Failed = { failed: 'value_not_read' | 'date_not_read' };
+type Failed = {
+  failed: 'value_not_read' | 'date_not_read';
+  /** Of a date without a readable start: its end is there, and is not shown either. */
+  badEnd?: boolean;
+};
 /** `null`: there is no value. */
 type Value = Read | Failed | null;
 
@@ -432,8 +440,8 @@ function momentText(value: unknown, zone: unknown): string | null {
 function dateValue(raw: unknown): Value {
   if (!isObject(raw)) return NO_DATE;
   const start = momentText(raw.start, raw.time_zone);
-  if (start === null) return NO_DATE;
   const given = raw.end ?? null;
+  if (start === null) return { ...NO_DATE, badEnd: given !== null };
   const end = given === null ? null : momentText(given, raw.time_zone);
   const badEnd = given !== null && end === null;
   return { shape: 'date', cell: end === null ? start : `${start}/${end}`, start, end, badEnd };
@@ -445,14 +453,19 @@ function timeOf(value: unknown): string | null {
   return time === null || !time.includes('T') ? null : time;
 }
 
+const WRITTEN_HOST = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/?#@]*@)?([^/?#@]+)/i;
+
 /** A name that is or holds an address: a file added by its link is named by it. */
 function isAddress(name: string, file: Record<string, unknown>): boolean {
   if (name.includes('://') || /x-amz-|expiry_time/i.test(name)) return true;
+  const lower = name.toLowerCase();
   return ['file', 'external'].some((kind) => {
     const { url } = memberOf(file, kind);
     if (typeof url !== 'string' || url === '') return false;
-    const host = URL.canParse(url) ? new URL(url).host : '';
-    return name === url || (host !== '' && name.includes(host));
+    // The host as it is written too: the parser writes `bücher.example` as `xn--…`.
+    const written = WRITTEN_HOST.exec(url)?.[1] ?? '';
+    const hosts = [URL.canParse(url) ? new URL(url).host : '', written.toLowerCase()];
+    return name === url || hosts.some((host) => host !== '' && lower.includes(host));
   });
 }
 
@@ -569,11 +582,15 @@ function readValue(
   }
 }
 
+/** The types of a result that `formulaValue` reads. */
+const COMPUTED: ReadonlySet<string> = new Set(['string', 'number', 'boolean', 'date']);
+
 function formulaValue(formula: Record<string, unknown>): Value {
   const { type } = formula;
   if (typeof type !== 'string') return NOT_READ;
   const raw = own(formula, type);
-  if (raw === null) return null;
+  // Of a type that is not known, or `unsupported`, a `null` says nothing about the value.
+  if (raw === null) return COMPUTED.has(type) ? null : NOT_READ;
   switch (type) {
     case 'string':
       return textValue(raw);
@@ -670,14 +687,13 @@ function cutOf(property: Record<string, unknown>): Pick<Gap, 'kind' | 'sure'> | 
       const rollup = memberOf(property, 'rollup');
       if (rollup.type !== 'array') return null;
       const entries = listed(rollup.array);
-      const more = entries.some(
-        (entry) =>
-          isObject(entry) &&
-          entry.type === 'relation' &&
-          (entry.has_more === true || listed(entry.relation).length > ROW_CUT),
+      // The list of an entry can be cut as one that stands in the row itself.
+      const cuts = entries.map((entry) =>
+        isObject(entry) && entry.type !== 'rollup' ? cutOf(entry) : null,
       );
-      if (more) return { kind: type, sure: true };
-      return entries.length === ROW_CUT ? { kind: type, sure: false } : null;
+      if (cuts.some((cut) => cut?.sure)) return { kind: type, sure: true };
+      const maybe = entries.length === ROW_CUT || cuts.some((cut) => cut !== null);
+      return maybe ? { kind: type, sure: false } : null;
     }
     default:
       return null;
@@ -840,11 +856,23 @@ export function rowOf(parts: readonly unknown[], fields: readonly SourceField[])
     const main = slots.find((slot) => slot.role === 'value');
     if (main === undefined) continue;
     const { field } = main;
+    const countCut = () => {
+      const cut = cutOf(property);
+      if (cut === null) return;
+      gaps.push({ property: propertyId, column: field.column, ...cut, field, at: main.at });
+      count(cutCode(cut.sure), field);
+    };
     const extra: Extra = { left: 0 };
     const value = readValue(property, field.options, extra);
-    if (value === null) continue;
+    if (value === null) {
+      // Nothing among the first values, and there may be more: that is not "no value".
+      countCut();
+      continue;
+    }
     if (isFailed(value)) {
       count(value.failed, field);
+      const end = slots.find((slot) => slot.role === 'end');
+      if (value.badEnd && end !== undefined) count(value.failed, end.field);
       continue;
     }
     if (!fits(value.shape, field.type)) {
@@ -870,11 +898,7 @@ export function rowOf(parts: readonly unknown[], fields: readonly SourceField[])
     }
     count('value_not_read', field, extra.left);
     count('person_is_group', field, value.groups ?? 0);
-    const cut = cutOf(property);
-    if (cut !== null) {
-      gaps.push({ property: propertyId, column: field.column, ...cut, field, at: main.at });
-      count(cutCode(cut.sure), field);
-    }
+    countCut();
   }
   return { kind: 'row', id, created, changedAt, cells, gaps, missing, notices };
 }
@@ -919,9 +943,10 @@ export function fill(
   if (property === null) return row;
   const extra: Extra = { left: 0 };
   const value = readValue(property, gap.field.options, extra);
-  if (value === null || isFailed(value) || !fits(value.shape, gap.field.type)) return row;
+  if (value !== null && (isFailed(value) || !fits(value.shape, gap.field.type))) return row;
   const cells = [...row.cells];
-  cells[gap.at] = value.cell;
+  // All items are there and none holds a value: now the cell is known to be empty.
+  cells[gap.at] = value?.cell ?? null;
   // What the first 25 left out is counted again over all of them.
   const replaced = [cutCode(gap.sure), 'person_is_group', 'value_not_read'];
   const notices = row.notices.filter(
@@ -930,7 +955,7 @@ export function fill(
   if (extra.left > 0) {
     notices.push({ code: 'value_not_read', column: gap.column, count: extra.left });
   }
-  if (value.groups) {
+  if (value?.groups) {
     notices.push({ code: 'person_is_group', column: gap.column, count: value.groups });
   }
   return { ...row, cells, gaps: row.gaps.filter((other) => other !== gap), notices };
