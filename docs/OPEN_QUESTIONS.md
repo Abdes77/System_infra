@@ -146,3 +146,9 @@ Nothing waits for it; the default is in force.
 Nothing waits for this; the default is built.
 
 - **C59-1. May a salesperson change records in the inbox that are not their own?** In the CRM template the role Sales may change only what it owns, and what the inbox creates (conversations, leads) has no owner; being the assignee does not count as owning. So a salesperson reads, answers, retries a failed message and books meetings, but cannot choose the lead's assignee, change a conversation's state or assignee, take over from the AI, send or discard the AI's drafts, or cancel a meeting that a colleague, the AI or Calendly booked. The screen shows these as read-only. Default: unchanged; an administrator of the company can widen the role. The other way: the template lets Sales do this for every record of the inbox, which lets every salesperson change every conversation.
+
+### Part 41: advertising, the platforms' own fees and taxes (25 December 2026)
+
+One question. Nothing waits for it; the default is built.
+
+- **C41-1. May a customer's prepaid advertising money pay a platform's own country fee or tax?** Google and Meta add about 2 to 5 percent for ads shown in Austria, France, Italy, Spain, Turkey and the United Kingdom, after the ads ran and outside every limit; TikTok and Microsoft can add sales tax by our company's address. Default: no. They are our cost, out of our fee: the customer's money pays for ads alone, we hold back the highest possible fee when we set a platform's limit, and ads on accounts we pay for run in the United States only. A yes would let those ads run in other countries; it needs a sentence in the terms that every customer accepts anew, and the fee shown as its own amount on the customer's page.

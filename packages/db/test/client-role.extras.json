@@ -213,5 +213,8 @@
   "EXECUTE on platform_api.intake_profile_offer",
   "EXECUTE on platform_api.intake_profile_offers_of",
   "EXECUTE on platform_api.intake_profile_withdraw",
-  "EXECUTE on platform_api.intake_profiles_by_signature"
+  "EXECUTE on platform_api.intake_profiles_by_signature",
+  "EXECUTE on platform_api.database_tenants",
+  "EXECUTE on platform_api.database_touch",
+  "EXECUTE on platform_api.dispatch_endpoint"
 ]
