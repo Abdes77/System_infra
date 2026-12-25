@@ -11208,3 +11208,32 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
 - Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
 - Independent review of the joins: `autobuild/reports/chain-c-bundle-1.review.md`, no must, no should. No check notices a lost line of a document, so for those files the line count of the merges is the only proof.
+
+## Final build, track TAB6
+
+Where the engine of tests differs from the track's spec (compared on 24 December 2026 with track TAB3's branch, eb3fc7780); TAB6 follows the engine:
+
+- TAB6S01a, difference 1: every act of a kind (`use` and its own) is named by a limit, or both gates answer `no_guard`; a limit names one act and has a code of its own, at most 76 characters, without `:` and not beginning with `engine.`.
+- TAB6S01a, difference 2: the words in use are read by the kind's `current` at every ask without a test, not kept for 10 seconds with `openTests`. Harmless: a notice asks once per run.
+- TAB6S01a, difference 3: the kind gives `subjects`, so that saving a limit which the words in use break is refused (`in_use_breaks`).
+- TAB6S01a, difference 4: a staff limit of type `list` compares exactly, so "whole words, any case" is made in the fact: it holds the text's words and phrases, and the entries of the saved list that occur. Saving a list judges what is in use with the list saved before; an odd spelling is found at the next start and apply.
+- TAB6S01a, difference 5: `text_versions` and `texts_in_use` name no tenant, so the rules for tenant tables, restoring and deleting do not apply to them. A test of texts makes a company's id the `unit` of rows in `platform.experiment_units`: deleting a tenant takes the id out and leaves the row, because dropping it would make the wording that keeps more companies look worse.
+- TAB6S01a, difference 6: a test's own row keeps the words of its versions for good, so a version is stored in `text_versions` only when it is put into use; `prepare` works out the `ref` and writes nothing.
+- TAB6S01a, difference 7: the engine's forecast of a revenue goal counts people who signed up, not companies that got a mail, so it is a rough figure for a test of texts. TAB6 works out its own baselines; the forecast stays the engine's.
+- TAB6S01a, difference 8: a unit that is a company counts 0 from the day the company is deleted, also what it paid before. It hardly bites here: the goal is read 30 days after the mail, and a closed company is deleted by itself only 30 days after it closed.
+- TAB6S01a, difference 9: `Proposer` is changed by track TAB4. TAB6 follows the interface that is in the tree and never changes it; the track that lands second fits `text-propose.ts` in its merge. A version keeps, to the letter, the content that was checked, and `facts` for the act `use` may be asked with the stand-in `ref` `proposal:<id>`.
+
+The check of a text (Q43.604), fixed by `packages/server/test/experiments/text-cases/cases.ts` before its code exists:
+
+- TAB6S01a, what a detector reads: the raw text and its folded form (NFKC, every look-alike of a dot as `.`, every digit of any script as 0 to 9), each with every mark replaced once by the word `acme` and once by `2026`, because the name of a company can complete a link or an amount. Links, addresses, telephone numbers, amounts of money and percent signs are looked for there; hidden characters in the raw text.
+- TAB6S01a, what it does not look for: numbers written as words ("ten euros"), a share without the sign ("20 percent"), an address spelled out ("example dot com"). The owner's rule names the sign and the thing itself, and words would refuse harmless sentences.
+- TAB6S01a, how a fault is answered: each once per key, language and code, sorted by key, language and code as plain strings (`EN` before `en`), an absent one first. `text_shape`, `text_group` and `text_size` name no key and stand alone, also when a single text is no string. `text_key` names the key and no language, and the texts under it are not looked at. `text_english` names the language `en`, which is missing. A text under a wrong tag is judged like any other. A stored `builtIn` is no fault of the texts.
+- TAB6S01a, lengths: every subject that can be tested has the mark `{{workspace}}`, so a subject of 5 characters is long enough and still refused for its marks; no text of the two groups has two marks, so "another order" can only be the mark at another place of the sentence.
+- TAB6S01a, invisible characters: the selector U+FE0F and the joiner U+200D are among them, so an emoji made of several characters is refused and one of a single character may be sent.
+- TAB6S01a, an IPv4 address with seven or more digits is a link and a telephone number too: the rule for telephone numbers takes out dates and times, nothing else.
+- TAB6S01a, the golden mails: only the billing mails and the block `billingMail` are stored byte for byte. Who changes one of them on purpose writes `golden-mails.json` again with the command in the head of `golden.ts` and says so; other mails are not stored, because other tracks add and change them.
+
+How the track is proved and what it builds:
+
+- TAB6S01a: KTB13 is a run of `tools/kpi/experiments.mjs` and no acceptance suite, because the acceptance list has 6 s left.
+- TAB6S01a, **Screen**: docs/REQUIREMENTS.md section 23 and builder rule 16 of autobuild/RULES.md ask each part for its own screens. Part 59 names no track for the screens of part 43 (docs/design/part-59-screens-first-cut.md, section 6), so TAB6 builds the one screen that is its own: writing another wording, trying it and seeing the tests of texts. The report of a test, the limits and the proposals of the AI belong to TAB2, TAB3 and TAB4. No row goes into autobuild/UI_DEFERRED.md.

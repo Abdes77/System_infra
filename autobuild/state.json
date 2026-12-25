@@ -3,9 +3,87 @@
   "status": "running",
   "started_at": "2026-12-25T00:31:30Z",
   "runner": "016RdqYmToSwgCt2bQoawSat",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TAB6S01a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "eb2e56db0ea59625bc9af8c992b552a310e0d1e9",
+    "issued": false,
+    "issued_at": "2026-12-25T00:31:35Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TAB6S01a": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TAB6S03a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB6S04a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB6S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB6S05a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB6S09a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB6S11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB6S10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB6S05b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB6S01b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB6S04b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB6S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB6S09b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB6S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB6S12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB6S08a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB6S08b": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TAB6S01a",
     "TAB6S03a",
