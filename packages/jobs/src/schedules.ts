@@ -76,6 +76,8 @@ export async function syncSchedules(queue: Queue, options: ScheduleOptions = {})
 interface ScheduledTenant {
   id: string;
   features: readonly string[];
+  /** The features the plan gives: what a job that `records` reads. */
+  planFeatures: readonly string[];
   open: boolean;
 }
 
@@ -102,6 +104,7 @@ async function tenantsOf(
         out.push({
           id,
           features: jobFeatures(runtime.features, billing),
+          planFeatures: runtime.features,
           open: accountOpen({ status: runtime.status, stage: billing.stage }),
         });
       }
@@ -121,8 +124,9 @@ function wouldRun(job: ScheduleDef['job'], tenant: ScheduledTenant): boolean {
   if (job.queue === 'staff') return true;
   // An account that is not open: only a job that `records` is queued, so nothing is queued hour
   // after hour for a company that stays shut for years.
-  if (accountDecision(accountOf(job), tenant.open, true) !== 'run') return false;
-  return tenant.features.includes(job.feature);
+  const account = accountOf(job);
+  if (accountDecision(account, tenant.open, true) !== 'run') return false;
+  return (account === 'records' ? tenant.planFeatures : tenant.features).includes(job.feature);
 }
 
 /**

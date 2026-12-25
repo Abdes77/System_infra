@@ -13,14 +13,26 @@
 // - `drops`: as `waits` for a schedule; a job from an event is recorded done without running, as
 //   for a missing feature. For work that is worth nothing later (an answer to an old message, an
 //   instant e-mail), so that nothing waits in the queue for years.
-// - `records`: it goes on in every stage. For what already happened outside or must stay true
-//   while nobody can sign in: billing and security mail, messages of the company's customers
-//   received and stored, derived values, retention by date; and for a job whose own handler asks
-//   the stage.
+// - `records`: it goes on in every stage. Only for a job that, for an account that is not open,
+//   does nothing but lower, pause, pay back, delete or record: it stops spending (pauses
+//   campaigns), gives money back, deletes personal data when its time has come, records what
+//   already happened outside (a payment, a provider's answer, a customer's message), sends
+//   billing and security mail, or keeps derived values true. Never one that starts, raises,
+//   sends to customers or spends. A job that does both sides asks `accountOpen` per action. A
+//   job whose own handler asks the stage and waits there is `records` too.
 //
-// A trial also loses the features its offer switches off (`trialFeaturesOff`), as on the request
-// path (`applyTrial` of the server's `middleware/allowance.ts`). A policy's `readonlyFeatures`
-// is not applied: in `restricted` only `records` jobs run, and those must run.
+// Features: a job that `waits` or `drops` reads the features as the request path does for a
+// trial: without those the running trial's offer switches off (`trialFeaturesOff`, `applyTrial`
+// of the server's `middleware/allowance.ts`). A job that `records` reads the features the plan
+// gives, so nothing the billing state takes away can stop it. A policy's `readonlyFeatures` is
+// applied to no job: in `restricted` only `records` jobs run. A job that must also run while its
+// own feature key is switched off (stopping, paying back, deleting) names the feature `core`.
+//
+// Outside the rule: staff jobs (queue `staff`: staff work for a tenant in every stage) and the
+// platform's own entries of the cron list, which belong to no tenant (rates, feeds, the managers'
+// accounts, meters, door cleaning) and ask no stage. Nothing here stops a customer from paying:
+// the payment page is a request, and billing notices, sign-in and security mail are `records`
+// or are sent by the request itself.
 import type { BillingState, TenantRuntime } from '@erp/db';
 
 export type JobAccount = 'waits' | 'drops' | 'records';

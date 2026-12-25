@@ -354,7 +354,8 @@ async function decide(
     // An account that does not pay (`account.ts`): read now, never from a cache.
     const billing = await platformApi(role).billing_state(tenantId);
     const open = accountOpen({ status: runtime.status, stage: billing.stage });
-    const decision = accountDecision(accountOf(def), open, ref === null);
+    const account = accountOf(def);
+    const decision = accountDecision(account, open, ref === null);
     if (decision === 'wait') {
       // Neither done nor failed: the same event comes again, on the other of two keys (the key
       // of this run is still taken), so one job waits per event however long the account is shut.
@@ -366,7 +367,11 @@ async function decide(
         def,
       };
     }
-    if (decision === 'skip' || !jobFeatures(runtime.features, billing).includes(def.feature)) {
+    // What the billing state takes away never stops a job that `records`: it reads the features
+    // the plan gives.
+    const features =
+      account === 'records' ? runtime.features : jobFeatures(runtime.features, billing);
+    if (decision === 'skip' || !features.includes(def.feature)) {
       if (ref) await markEventDone(db, ref, def.name, names, doneOptions(hold, since));
       return { kind: 'skipped' };
     }

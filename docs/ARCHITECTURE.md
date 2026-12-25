@@ -4688,7 +4688,17 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    (`parseQueueData`), takes the tenant only from it and opens `getTenantDb(tenantId, role)`.
    It ends quietly (`skipped`) for a closed or gone tenant, for an outbox row that is missing,
    processed or already in `jobs_done` for this job; a job whose feature the tenant lacks is
-   recorded done without running (staff jobs are not checked). The handler gets a
+   recorded done without running (staff jobs are not checked). **An account that does not
+   pay** (`packages/jobs/src/account.ts`; design part 49, 4.6; review I): the runner reads
+   `billing_state` on every run of a tenant job. A running trial loses the features its offer
+   switches off (`jobFeatures`). An account is open when its status is `active` and its stage
+   is neither `restricted` nor `shut` (`accountOpen`); for one that is not, the job does what
+   its `account` says: `records` goes on, `drops` is recorded done without running, `waits`
+   (the default) is queued again after 3,600 seconds on the other of two keys, neither done nor
+   failed, and `runSchedules` queues only `records` jobs for that tenant. A job names its
+   account at `defineJob`, or by name in `nameJobAccounts` (the server's
+   `jobs/accounts.ts` lists every job defined before the rule); the check `job-account` and
+   `packages/server/test/jobs/accounts.test.ts` hold both complete. The handler gets a
    `JobContext`: `job`, `tenantId`, `attempt`, `lastAttempt`, `signal`, `db`, the system
    `actor` with request id `job:<queue job id>`, `event` (none when scheduled),
    `idempotencyKey` (`<job>:<event id>`, or `<job>:<tenant id>:<scheduled time>`) and

@@ -102,6 +102,8 @@ describe('runJob and runSchedules for an account that is not open', () => {
   let open: TestTenant;
   let restricted: TestTenant;
   let shut: TestTenant;
+  let trial: TestTenant;
+  let plan: string;
   let calls: string[];
 
   function queueing(name: string): Change<string> {
@@ -113,7 +115,7 @@ describe('runJob and runSchedules for an account that is not open', () => {
       validate: async () => {},
       apply: (tx) => enqueueJob(tx, name, {} as Json),
       audit: () => ({}),
-      events: () => [],
+      events: () => [{ topic: 'accounttest.queued', payload: {} }],
     };
   }
   const eventFor = (t: TestTenant, name: string) =>
@@ -167,7 +169,7 @@ describe('runJob and runSchedules for an account that is not open', () => {
   beforeAll(async () => {
     scratch = await scratchQueue({ retryDelay: 0 });
     queue = scratch.queue;
-    const plan = `accounttestplan${newId().replaceAll('-', '').slice(-12)}`;
+    plan = `accounttestplan${newId().replaceAll('-', '').slice(-12)}`;
     await withConn('migrator', 'platform', async (c) => {
       await c.query('insert into platform.plans (key, name) values ($1, $1)', [plan]);
       await c.query(`insert into platform.features (key) values ('core') on conflict do nothing`);
@@ -179,6 +181,7 @@ describe('runJob and runSchedules for an account that is not open', () => {
     open = await createTestTenant({ planKey: plan });
     restricted = await createTestTenant({ planKey: plan });
     shut = await createTestTenant({ planKey: plan });
+    trial = await createTestTenant({ planKey: plan });
     await withConn('migrator', 'platform', async (c) => {
       for (const [t, days] of [
         [restricted, 20],
@@ -196,7 +199,7 @@ describe('runJob and runSchedules for an account that is not open', () => {
 
   afterAll(async () => {
     await scratch?.drop();
-    for (const t of [open, restricted, shut]) if (t) await purgeTenant(t.tenantId);
+    for (const t of [open, restricted, shut, trial]) if (t) await purgeTenant(t.tenantId);
   }, 30_000);
 
   afterEach(() => {
@@ -247,6 +250,54 @@ describe('runJob and runSchedules for an account that is not open', () => {
     ]);
   }, 60_000);
 
+  it('what a trial offer switches off stops a job that waits, never one that records', async () => {
+    calls = [];
+    const feature = `accounttest.${newId().replaceAll('-', '').slice(-12)}`;
+    const offer = newId();
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('insert into platform.features (key) values ($1)', [feature]);
+      await c.query(
+        `insert into platform.tenant_overrides (tenant_id, features) values ($1::uuid, $2::jsonb)
+         on conflict (tenant_id) do update set features = excluded.features`,
+        [trial.tenantId, JSON.stringify({ [feature]: true })],
+      );
+      await c.query(
+        `insert into platform.trial_offers
+           (id, scope, code, plan_key, days, card_required, created_by, features_off)
+         values ($1::uuid, 'campaign', $2, $3, 14, false, $4::uuid, $5::text[])`,
+        [offer, `at-${offer.slice(-12)}`, plan, newId(), [feature]],
+      );
+      await c.query(
+        `insert into platform.tenant_billing (tenant_id, trial_ends_at, trial_offer_id)
+         values ($1::uuid, now() + interval '5 days', $2::uuid)
+         on conflict (tenant_id) do update set trial_ends_at = excluded.trial_ends_at,
+           trial_offer_id = excluded.trial_offer_id`,
+        [trial.tenantId, offer],
+      );
+    });
+    const handler = async (ctx: { job: string }) => {
+      calls.push(ctx.job);
+    };
+    const waits = defineJob({ name: jobName(), queue: 'bulk', feature, handler });
+    const records = defineJob({
+      name: jobName(),
+      queue: 'bulk',
+      feature,
+      account: 'records',
+      handler,
+    });
+    const off = await eventFor(trial, waits.name);
+    expect(
+      await runJob(await sendAndFetch(trial, waits.name, off), { queue, role: 'client' }),
+    ).toBe('skipped');
+    expect(await doneJobs(trial, off)).toEqual([waits.name]);
+    const on = await eventFor(trial, records.name);
+    expect(
+      await runJob(await sendAndFetch(trial, records.name, on), { queue, role: 'client' }),
+    ).toBe('done');
+    expect(calls).toEqual([records.name]);
+  }, 60_000);
+
   it('a schedule passes a tenant that is not open by, unless its job `records`', async () => {
     calls = [];
     const waits = define(undefined);
@@ -267,8 +318,12 @@ describe('runJob and runSchedules for an account that is not open', () => {
         claimed: 2,
         sent: 4,
       });
-      const fetched = await queue.fetch('bulk', { batchSize: 20, tenantIds });
-      for (const job of fetched) await runJob(job, { queue, role: 'client' });
+      // A fetch takes a few jobs per tenant: until none is left.
+      for (;;) {
+        const fetched = await queue.fetch('bulk', { batchSize: 20, tenantIds });
+        if (fetched.length === 0) break;
+        for (const job of fetched) await runJob(job, { queue, role: 'client' });
+      }
       expect([...calls].sort()).toEqual(
         [
           `${waits.name}:${open.tenantId}`,
