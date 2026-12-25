@@ -11613,12 +11613,14 @@ transaction-level advisory lock of the platform database, the one database that 
 pooler in transaction mode. Only the hash of `platform.page_fields:<Page id>` is shared; nothing is stored and no table is read.
 
 - *Wait*: 10 s, at most 30 s, for the place, the connection and the lock together; then `busy`, and nothing ran. A platform database
-  that cannot be reached throws.
+  that cannot be reached throws. It counts as reached once it answered the first statement of the lock's transaction, not when
+  the connection opened: a pooler lets a client in while its database is gone or all its connections are taken.
 - *Hold*: 45 s at most; then `signal` aborts and the lock is given back. `confirm()` asks the database on the lock's own connection
   whether that transaction still stands and refuses when less than 20 s are left. A killed process frees the Page with its connection,
   a hung one about 2 s after the hold (`idle_in_transaction_session_timeout`).
 - *Connections*: one of its own per lock, never one of the pool of `platform-api.ts`; at most 4 per process and one per Page, waiting
-  ones included.
+  ones included. The place of the process goes back with the connection, at the latest when the hold ends, although `run` may
+  not have returned.
 
 **Not connected yet.** No code asks a platform for leads or forms, holds the route or the proof of a Page, or calls the functions
 above but for the two jobs of the origins. The job `advertising.lead` has no handler. The binding is worked out and not stored.

@@ -175,6 +175,31 @@ describe('the places of one process', () => {
   });
 });
 
+describe('the places after the hold', () => {
+  it('are free again although no run has returned', async () => {
+    const names = Array.from({ length: PLATFORM_LOCK_PLACES }, newName);
+    const holders = names.map((name) => hold(name, { holdMs: 300 }));
+    const locks = await Promise.all(holders.map((h) => h.held));
+    await Promise.all(
+      locks.map((lock) => new Promise((done) => lock.signal.addEventListener('abort', done))),
+    );
+    // Every run still hangs. Neither another name nor one of theirs is kept out of this process.
+    expect(await free(newName(), 1000)).toEqual(FREE);
+    expect(await free(names[0] as string, 1000)).toEqual(FREE);
+    expect(await backends(names)).toEqual([]);
+    for (const h of holders) h.done();
+    expect(await Promise.all(holders.map((h) => h.result))).toEqual(
+      holders.map(() => ({ got: true, value: 'done' })),
+    );
+    // A place given back twice is not counted twice: the bound still holds.
+    const again = Array.from({ length: PLATFORM_LOCK_PLACES }, () => hold(newName()));
+    await Promise.all(again.map((h) => h.held));
+    expect(await free(newName(), 200)).toEqual(BUSY);
+    for (const h of again) h.done();
+    await Promise.all(again.map((h) => h.result));
+  });
+});
+
 describe('the hold', () => {
   it('stands while held, and only with the time asked for left', async () => {
     const name = newName();
@@ -282,6 +307,53 @@ describe('a database that cannot be reached', () => {
       const e = await refused(`postgres://erp_client:s3cret@127.0.0.1:${port}/erp_test`, 300);
       expect(performance.now() - from).toBeLessThan(2000);
       expect(e.code).toBe('CONNECT_TIMEOUT');
+      expect(isDbUnavailable(e)).toBe(true);
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      await new Promise((done) => server.close(done));
+    }
+  });
+
+  it('throws, not busy, when it lets the connection in and answers no statement', async () => {
+    // What a pooler does whose database is gone or whose every connection is taken: the client is
+    // let in, and its first statement waits.
+    const sockets = new Set<Socket>();
+    const int32 = (n: number): Buffer => {
+      const b = Buffer.alloc(4);
+      b.writeInt32BE(n);
+      return b;
+    };
+    const server: Server = createServer((socket) => {
+      sockets.add(socket);
+      socket.on('error', () => {});
+      let greeted = false;
+      socket.on('data', (data) => {
+        if (greeted) return;
+        // An SSLRequest is refused, the start-up packet is answered: authenticated, ready.
+        if (data.length === 8 && data.readInt32BE(4) === 80877103) return void socket.write('N');
+        greeted = true;
+        socket.write(
+          Buffer.concat([
+            Buffer.from('R'),
+            int32(8),
+            int32(0),
+            Buffer.from('K'),
+            int32(12),
+            int32(1),
+            int32(1),
+            Buffer.from('Z'),
+            int32(5),
+            Buffer.from('I'),
+          ]),
+        );
+      });
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    try {
+      const { port } = server.address() as { port: number };
+      const from = performance.now();
+      const e = await refused(`postgres://erp_client:s3cret@127.0.0.1:${port}/erp_test`, 400);
+      expect(performance.now() - from).toBeLessThan(2000);
       expect(isDbUnavailable(e)).toBe(true);
     } finally {
       for (const socket of sockets) socket.destroy();

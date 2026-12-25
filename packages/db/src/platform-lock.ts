@@ -8,6 +8,7 @@
 // its own, never on one of the pool of platform-api.ts: that pool serves every request with four
 // connections, and code under the lock calls it too and would wait for itself. A process has at
 // most `PLATFORM_LOCK_PLACES` such connections, waiting ones included, and at most one per name.
+// A place is held as long as its connection, not as long as `run`.
 import postgres from 'postgres';
 import type { DbRole } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
@@ -154,11 +155,10 @@ async function take(
   name: string,
   until: number,
   holdMs: number,
-  onOpen: () => void,
+  onAnswer: () => void,
 ): Promise<Taken> {
   // A reserved connection is never replaced by the driver: when it ends, its statements fail.
   const conn = await sql.reserve();
-  onOpen();
   const lockMs = Math.max(1, Math.ceil(until - now()));
   // The wait has its own limit, so a shorter statement timeout of the role must not end it first.
   await conn.unsafe(
@@ -167,6 +167,10 @@ async function take(
      set local lock_timeout = ${lockMs};
      set local idle_in_transaction_session_timeout = ${Math.ceil(holdMs + HUNG_AFTER_MS)}`,
   );
+  // Only now has the database answered: a pooler lets a client in and keeps its first statement
+  // waiting when the database behind it is gone or every connection of it is taken. From here on
+  // the one thing waited for is the lock.
+  onAnswer();
   const [row] = await conn.unsafe(
     `select pg_advisory_xact_lock(hashtextextended($1, 0))::text as locked, ${HOLDER}`,
     [name],
@@ -180,8 +184,10 @@ async function take(
  * the platform database cannot be reached. What `run` throws comes out unchanged.
  *
  * The lock is given back when `run` ends, and at the latest after `holdMs`: then `signal` aborts,
- * and `run` goes on without the lock until it returns. A process that is killed gives it back with
- * its connection; for one that hangs the database ends the transaction about 2 s after the hold.
+ * and `run` goes on without the lock until it returns; its place in this process is free from
+ * then on, so a `run` that never returns keeps no other caller out. A process that is killed gives
+ * it back with its connection; for one that hangs the database ends the transaction about 2 s
+ * after the hold.
  * What happens to the connection once `run` has returned changes nothing about the answer.
  *
  * A call inside `run` for the same name is `busy` after its wait: there is no re-entry.
@@ -198,10 +204,17 @@ export async function withPlatformLock<T>(
   const holdMs = Math.min(opts.holdMs ?? PLATFORM_LOCK_HOLD_MS, PLATFORM_LOCK_HOLD_MS);
   const until = now() + waitMs;
   if (!(await enter(name, waitMs))) return { got: false, why: 'busy' };
-  try {
-    return await onConnection(url, name, run, { waitMs, holdMs, until });
-  } finally {
+  // Once per call: after the hold another caller may have the place of this name already.
+  let left = false;
+  const leaveOnce = (): void => {
+    if (left) return;
+    left = true;
     leave(name);
+  };
+  try {
+    return await onConnection(url, name, run, { waitMs, holdMs, until, leaveOnce });
+  } finally {
+    leaveOnce();
   }
 }
 
@@ -209,10 +222,15 @@ async function onConnection<T>(
   url: string,
   name: string,
   run: (held: HeldPlatformLock) => Promise<T>,
-  { waitMs, holdMs, until }: { waitMs: number; holdMs: number; until: number },
+  {
+    waitMs,
+    holdMs,
+    until,
+    leaveOnce,
+  }: { waitMs: number; holdMs: number; until: number; leaveOnce: () => void },
 ): Promise<PlatformLockResult<T>> {
   const connectMs = until - now();
-  let opened = false;
+  let answered = false;
   let sql: ReturnType<typeof postgres> | undefined;
   let taken: Taken | typeof LATE;
   try {
@@ -227,7 +245,7 @@ async function onConnection<T>(
       types: JSON_TYPES,
     });
     const asked = take(sql, name, until, holdMs, () => {
-      opened = true;
+      answered = true;
     });
     taken = await within(asked, until - now());
   } catch (error) {
@@ -240,13 +258,14 @@ async function onConnection<T>(
   if (taken === LATE) {
     // Cutting the connection ends the wait in the database, or gives back a lock granted just now.
     await sql.end({ timeout: 0 }).catch(ignore);
-    // No connection in at least half of the wait is a database that does not answer. When most of
-    // the wait went by in this process, it is only a process that has much to do.
-    if (!opened && connectMs >= waitMs / 2)
+    // No answer to the first statement in at least half of the wait is a database that does not
+    // answer, with or without a connection. When most of the wait went by in this process, it is
+    // only a process that has much to do. After that answer the wait was for the lock: busy.
+    if (!answered && connectMs >= waitMs / 2)
       throw new PlatformLockError({ code: 'CONNECT_TIMEOUT' });
     return { got: false, why: 'busy' };
   }
-  return whileHeld(sql, taken, run, holdMs);
+  return whileHeld(sql, taken, run, holdMs, leaveOnce);
 }
 
 async function whileHeld<T>(
@@ -254,6 +273,7 @@ async function whileHeld<T>(
   { conn, backend, began }: Taken,
   run: (held: HeldPlatformLock) => Promise<T>,
   holdMs: number,
+  leaveOnce: () => void,
 ): Promise<PlatformLockResult<T>> {
   const end = now() + holdMs;
   const over = new AbortController();
@@ -264,6 +284,8 @@ async function whileHeld<T>(
       await within(Promise.resolve(conn.unsafe('commit')).catch(ignore), GIVE_BACK_MS);
       conn.release();
       await sql.end({ timeout: 0 }).catch(ignore);
+      // The connection is gone, and with it the reason for the place: `run` may go on for long.
+      leaveOnce();
     })();
     return given;
   };
