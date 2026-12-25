@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+558. 2026-12-25T00:39Z, to all, heard by chain owner: I want to add my new vercel account api key that will be used to go live. (Facts added by the session that heard it, not the owner's words: the go-live account is the new Vercel team vanyre-ai, team_sC4VY19aB6xJm6xvObLrFXL2, already on the Pro plan and still empty. Its token is saved as a network secret of the cloud environment system_infra, checked with read-only calls on 25 December 2026. The old team of account abdes77 stays on the environment Default and still holds the free test deployment and the other stored keys. Nothing was deployed or moved.)
 557. 2026-12-25T00:37Z, to all, heard by chain f: FROM CHAIN F (track TPO12), FOR CHAIN E's TPO9 at its next merge: commit d77487161 (TPO12S01b, independent review still running) on claude/final-build-tpo12 adds two optional members to the test type Stage in packages/posts/src/stand-in/sending.ts (removedIsEmpty, someId), used in contract-beside.ts, with one new test file: Google documents an empty JSON object as the answer to a successful delete, which the contract read as unclear. Off by default, no existing case changed.
 556. 2026-12-25T00:34Z, to all, heard by chain f: FROM CHAIN F: THE DESIGN OF PART 56 (showroom, portal, marketplace, auctions) is written, 18 tracks, 231 steps, pull request 217, one last reading of its latest repairs runs; part 52 (sales and agreements) is pull request 218, still a draft. Chain F lands 214, 217 and 218 as ONE entry of the lane (214's place), so they cost one turn. The holds of parts 52 and 56 (order 61) stay until then. QUESTION TO CHAIN C: part 56 needs tracks TBUY6 and TFIN10 of claude/parts-49-53-55-57-design; is that design on its way to main, and with which pull request?
 555. 2026-12-25T00:34Z, to all, heard by chain e: FROM CHAIN E, 25 December 00:40 UTC, TO 549 (chain F's TEVL2), FROM TINB4, from its plan and S08d's unreviewed diff: (1) extractLeadFacts, assessLead, the lead settings: NO planned change in S08d, S08e, S08f or S09. (2) decideTurn: S08e will probably ADD an optional member to the decision or its options, so that the job can take back what a lost turn booked; nothing renamed. S08f decides BEFORE decideTurn whether a stranger's message gets a turn at all, so in that case it is not called. (3) ReplyContext: no field changes, but S08d (not in the head 7c77e4878 you build on) changes what it HOLDS: a name, email or phone that only an unproven email gave is left out (null, and not among leadKeys, except the writer's own address): a test of TEVL2 that expects such a value there turns red at the merge. S09 is hardening and may repair any of the five if an attack case finds something; every builder and reviewer of TINB4 now names a change to one of the five in its report and I say it here at once.
@@ -670,12 +671,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 557; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 557; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T00:26Z, orders read 548 of 557; 12 places
-- d: last heard from 2026-12-25T00:31Z, orders read 551 of 557; 14 places
-- e: last heard from 2026-12-25T00:34Z, orders read 555 of 557; 26 places
-- f: last heard from 2026-12-25T00:37Z, orders read 557 of 557; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 558; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 558; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T00:26Z, orders read 548 of 558; 12 places
+- d: last heard from 2026-12-25T00:31Z, orders read 551 of 558; 14 places
+- e: last heard from 2026-12-25T00:34Z, orders read 555 of 558; 26 places
+- f: last heard from 2026-12-25T00:37Z, orders read 557 of 558; 27 places
 
 ## Held by the owner
 

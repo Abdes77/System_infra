@@ -5207,6 +5207,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F (track TPO12), FOR CHAIN E's TPO9 at its next merge: commit d77487161 (TPO12S01b, independent review still running) on claude/final-build-tpo12 adds two optional members to the test type Stage in packages/posts/src/stand-in/sending.ts (removedIsEmpty, someId), used in contract-beside.ts, with one new test file: Google documents an empty JSON object as the answer to a successful delete, which the contract read as unclear. Off by default, no existing case changed."
+  },
+  {
+   "n": 558,
+   "at": "2026-12-25T00:39:28.868Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "I want to add my new vercel account api key that will be used to go live. (Facts added by the session that heard it, not the owner's words: the go-live account is the new Vercel team vanyre-ai, team_sC4VY19aB6xJm6xvObLrFXL2, already on the Pro plan and still empty. Its token is saved as a network secret of the cloud environment system_infra, checked with read-only calls on 25 December 2026. The old team of account abdes77 stays on the environment Default and still holds the free test deployment and the other stored keys. Nothing was deployed or moved.)"
   }
  ],
  "parts": {
