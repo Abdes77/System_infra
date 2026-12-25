@@ -213,7 +213,9 @@ function checked<T>(schema: z.ZodType<T>, input: unknown): T {
   );
 }
 
-const EMAIL = /^([^\s@]+)@([^\s@]+\.[^\s@]+)$/;
+/** What is no part of an address as people type or paste one ("<a@b.com>," or "mailto:a@b.com"). */
+const EMAIL = /^([^\s@<>()[\]\\,;:"]+)@([\p{L}\p{M}\p{N}.-]+\.[\p{L}\p{M}\p{N}-]+)$/u;
+const AROUND_EMAIL = /^[<("'[]+|[>)"'\].,;:]+$/g;
 /** What follows a phone number and is no part of it ("ext. 5"). */
 const EXTENSION = /(?:ext|x|#|;|,).*$/i;
 
@@ -232,7 +234,8 @@ const written = (value: string): string =>
 
 /** An email address, and the mailbox without what does not make it another one; null when it is none. */
 function emailDetail(typed: string): Detail | null {
-  const value = written(typed).toLowerCase().replace(/\.+$/, '');
+  const bare = (text: string) => text.replace(AROUND_EMAIL, '').trim();
+  const value = bare(bare(written(typed).toLowerCase()).replace(/^mailto:\s*/, ''));
   const [, local = '', domain = ''] = EMAIL.exec(value) ?? [];
   if (domain === '' || value.length > 254) return null;
   const plain = local.replace(/(?!^)\+.*$/, '');

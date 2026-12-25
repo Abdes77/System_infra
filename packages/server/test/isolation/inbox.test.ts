@@ -60,6 +60,8 @@
 // (`inbox.leads.assessment.get`).
 // TINB4S08f adds who counts as a stranger in an email thread (`waitingStrangers`) and the limit of the
 // AI's bookings for website visitors (`visitorLimit`): both read rows of their own tenant alone.
+// TINB4S08i adds what the sweep looks for (`leftConversations`, `openMeetings`, `unsentMessages`): whether a
+// meeting was told of is read of the tenant's own holds, messages, turns and notices alone.
 //
 // The member of A holds `x_inbox_partial`, a role this file publishes in A: it reads leads whose
 // latest message came on the test channel, conversations that are `open` and inbound messages,
@@ -92,6 +94,8 @@ import { createConnection } from '../../src/connectors/index.ts';
 import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
 import { replyHooks, waitingStrangers } from '../../src/inbox/ai/reply/claim.ts';
 import { INBOX_REPLY_JOB, runReply } from '../../src/inbox/ai/reply/job.ts';
+import { leftConversations, openMeetings } from '../../src/inbox/ai/reply/meeting.ts';
+import { unsentMessages } from '../../src/inbox/ai/reply/unsent.ts';
 import type { InboxBindings } from '../../src/inbox/binding.ts';
 import type { InboundAttachment, NormalizedInbound } from '../../src/inbox/channels/contract.ts';
 import { openChannelSecrets, sealChannelSecrets } from '../../src/inbox/channels/secrets.ts';
@@ -3319,5 +3323,91 @@ describe('strangers and visitors, across tenants (TINB4S08f)', () => {
     const limited = (db: TenantDb) => db.read((tx) => visitorLimit(tx, [key]));
     expect(await limited(a.db)).toBe(false);
     expect(await limited(b.db)).toBe(true);
+  });
+});
+
+describe('meetings nobody was told of, across tenants (TINB4S08i)', () => {
+  it("TINB4S08i: the sweep finds a tenant's own meetings, whatever another tenant's rows with the same ids say of them", async () => {
+    const { a, b } = w;
+    const ids = {
+      lead: newId(),
+      identity: newId(),
+      conversation: newId(),
+      booking: newId(),
+      message: newId(),
+    };
+    const start = new Date(Math.ceil(Date.now() / 60_000) * 60_000 + 500 * 86_400_000);
+    /** A booking of an hour ago, and, with a `state`, a turn after it whose message names it. */
+    const booked = (db: TenantDb, booking: string, state: string | null) =>
+      inChange(db, async (tx) => {
+        const type = bindings.inbox_message.typeId;
+        await tx.query(
+          `insert into tenant.schedule_holds (tenant_id, booking_id, type_id, starts_at, ends_at, state,
+                  source, caller_kind, caller_key, created_at, updated_at)
+           values ($1::uuid, $2::uuid, $3::uuid, $4::timestamptz, $4::timestamptz + interval '1 hour',
+                   'confirmed', 'ai', 'inbox_lead', $5, now() - interval '1 hour',
+                   now() - interval '1 hour')`,
+          [tx.tenantId, booking, type, start.toISOString(), ids.lead],
+        );
+        if (state === null) return;
+        await tx.query(
+          `insert into tenant.inbox_messages (tenant_id, message_id, type_id, conversation_id,
+                  channel_id, direction, state, command_id, names_bookings, names_cancelled)
+           values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, 'out', $6, $7::uuid,
+                   array[$8::uuid], '{}')`,
+          [tx.tenantId, ids.message, type, ids.conversation, newId(), state, newId(), booking],
+        );
+        await tx.query(
+          `insert into tenant.inbox_ai_turns (tenant_id, id, conversation_id, seq, task, outcome,
+                  message_id)
+           values ($1::uuid, $2::uuid, $3::uuid, 1, 'inbox.reply', 'replied', $4::uuid)`,
+          [tx.tenantId, newId(), ids.conversation, ids.message],
+        );
+      });
+    /** The conversation in which the time was offered; the tenants' rows have the same ids. */
+    const offered = (db: TenantDb) =>
+      inChange(db, async (tx) => {
+        const type = bindings.inbox_message.typeId;
+        await tx.query(
+          `insert into tenant.inbox_identities (tenant_id, id, channel_id, external_id, lead_id,
+                  lead_type_id)
+           values ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6::uuid)`,
+          [tx.tenantId, ids.identity, newId(), ids.identity, ids.lead, type],
+        );
+        await tx.query(
+          `insert into tenant.inbox_threads (tenant_id, conversation_id, type_id, channel_id,
+                  identity_id)
+           values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid)`,
+          [tx.tenantId, ids.conversation, type, newId(), ids.identity],
+        );
+        await tx.query(
+          `insert into tenant.schedule_offers (tenant_id, caller_kind, caller_key, slot_id, expires_at)
+           values ($1::uuid, 'inbox_lead', $2, $3, now() + interval '1 day')`,
+          [tx.tenantId, ids.conversation, `${start.toISOString().slice(0, 16)}Z`],
+        );
+      });
+    const left = async (db: TenantDb) =>
+      (await leftConversations(db, 1_000)).filter((id) => id === ids.conversation);
+    const untold = async (db: TenantDb) => (await openMeetings(db, ids.conversation)).untold;
+
+    // A's meeting was told to nobody; B's rows of the same ids say that it was.
+    await offered(a.db);
+    await booked(a.db, ids.booking, null);
+    await offered(b.db);
+    await booked(b.db, ids.booking, 'sent');
+    expect(await left(a.db)).toEqual([ids.conversation]);
+    expect(await untold(a.db)).toEqual([ids.booking]);
+    expect(await left(b.db)).toEqual([]);
+    expect(await untold(b.db)).toEqual([]);
+
+    // A's message of another meeting failed. B's of the same id arrived: it says nothing of A's, and
+    // A's nothing of B's.
+    const second = newId();
+    await booked(a.db, second, 'failed');
+    const { conversation: conversationId, message: messageId } = ids;
+    expect(await unsentMessages(a.db, { messageId })).toEqual([
+      { conversationId, names: [second], off: [] },
+    ]);
+    expect(await unsentMessages(b.db, { messageId })).toEqual([]);
   });
 });

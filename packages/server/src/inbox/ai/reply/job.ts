@@ -63,6 +63,10 @@
 // take-back that fails is told to staff, and so is a meeting the turn cancelled at the customer's word
 // without its text reaching them. A run that is repeated finds both in what is stored (`openMeetings`
 // of `meeting.ts`), also when its gate does not hold any more (`leftOver`).
+// TINB4S08i: whoever holds the lease decides about the lead's meetings. `leftOver` takes it, also for the
+// sweep, which calls it when no run comes any more; a turn that outlived its lease leaves them to the next
+// holder and writes no text that tells of one (`TurnLost` `overtaken`). What a text tells of is kept on its
+// message (`names`), so that staff hear of a meeting whose message never arrives (`unsent.ts`).
 // Bundle 4: a conversation the AI leaves alone only because a waiting message is marked `automated` (a
 // forged sender) is told to staff too (`toldOfMarked`).
 // TINB4S08f: what somebody else than the thread's person wrote into an email thread (`strangerMailSql`
@@ -92,6 +96,7 @@ import { type CannotAnswerCause, NoticeNotDue, withNotice, withoutWord } from '.
 import {
   claimTurn,
   debounceSeconds,
+  holdLease,
   leftByStopWord,
   markedOnly,
   optedOutWaiting,
@@ -113,7 +118,7 @@ import {
   stayedSilent,
   TurnLost,
   tellEmergency,
-  tellMeeting,
+  tellNews,
   tellStranger,
   tellUnanswered,
   turnOutcome,
@@ -122,8 +127,6 @@ import { decideTurn, plainDecision, readContext, type TurnDecision } from './gen
 import {
   type HandoffNotice,
   handoffRecipients,
-  type MeetingNews,
-  meetingRecipients,
   staffTold,
   type UnansweredCause,
 } from './handoff.ts';
@@ -131,7 +134,6 @@ import {
   type LiveMeeting,
   liveMeeting,
   meetingForCustomer,
-  type OpenMeetings,
   openMeetings,
   runMeetings,
   takeBack,
@@ -231,12 +233,11 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   const claimed = await claimTurn(ctx, conversationId);
   if (claimed.kind === 'held') return { again: { afterSeconds: claimed.afterSeconds } };
   if (claimed.kind === 'gone') return leftOver(ctx, conversationId, features);
-  const claim = claimed.claim;
+  const { claim, handledThroughSeq } = claimed;
 
   // Who wrote what waits. Outside the turn's own failure handling below, which hands over.
   let strangers: WaitingStrangers;
   try {
-    const { handledThroughSeq } = gate;
     strangers = await waitingStrangers(ctx.db, conversationId, handledThroughSeq, claim.seq);
     if (strangers.only) {
       await leaveToStaff(ctx, gate, claim, settings, features, strangers);
@@ -265,7 +266,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       const context = await readContext(ctx.db, records, {
         conversationId,
         channelKind: gate.channelKind as ChannelKind,
-        unanswered: claim.seq - gate.handledThroughSeq - strangers.ids.size,
+        unanswered: claim.seq - handledThroughSeq - strangers.ids.size,
         strangers,
         settings,
         // Knowledge in replies (TKNW2S01): on or off by the same runtime row as the route.
@@ -327,12 +328,18 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   // first, with no transaction open.
   let turnId = newId();
   let notice: HandoffNotice | null = null;
-  /** The live bookings the customer hears of by the text, or staff by the notice. */
-  const heard = new Set(decision.namedMeetings);
   const { cancelled } = meetings;
+  /** What the text tells the customer: the live bookings, and, when it is the model's, the cancelled. */
+  const names = {
+    live: new Set(decision.namedMeetings),
+    off: decision.namedMeetings === undefined ? new Set<string>() : cancelled,
+  };
+  /** The live bookings the customer hears of by the text, or staff by the notice. */
+  const heard = new Set(names.live);
   const settle = (rest: { heard?: ReadonlySet<string>; made?: ReadonlySet<string> } = {}) =>
     settleMeetings(ctx, records, conversationId, features, {
       ...rest,
+      lease: claim.lease,
       // The model's own text says what it cancelled: while that text is on its way, nobody is told.
       // Its turn row is not written yet, so what is stored still reads as a cancel without a word.
       ...(decision.namedMeetings === undefined || rest.made ? { cancelled } : { said: cancelled }),
@@ -361,15 +368,24 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
         }
         notice = await noticeOf(ctx, records, conversationId, told ? null : meeting);
         if (meeting && (told || (notice && notice.userIds.length > 0))) {
-          for (const { bookingId } of [meeting, ...(meeting.others ?? [])]) heard.add(bookingId);
+          for (const { bookingId } of [meeting, ...(meeting.others ?? [])]) {
+            heard.add(bookingId);
+            if (told) names.live.add(bookingId);
+          }
         }
       }
       await settle({ heard });
-      await commitTurn(ctx, records, claim, decision, notice, turnId);
+      await commitTurn(ctx, records, claim, decision, notice, turnId, names);
     }
     // A notice may have been held back, or gone to nobody.
     if (notice?.bookingId) await settle();
   } catch (error) {
+    if (error instanceof TurnLost && error.reason === 'overtaken') {
+      // The other turn, or the sweep, sees to what this one booked; what it cancelled it alone knows.
+      if (emergency) await emergencyNow(ctx, records, claim, features);
+      await cancelledNow(ctx, records, conversationId, cancelled);
+      return leftOver(ctx, conversationId, features);
+    }
     if (error instanceof TurnLost) {
       // Lost the race (a member paused it, the customer opted out, another turn answered):
       // nothing of the turn is written, so what it booked is taken back; the lease is given back for
@@ -384,7 +400,11 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       if (error.reason === 'paused') await mirrorAiState(records, conversationId, 'paused');
       if (error.reason === 'opted_out') {
         if (emergency) await emergencyNow(ctx, records, claim, features);
-        else if (cause !== null) await tellUnanswered(ctx, conversationId, cause, notice);
+        else if (cause !== null) {
+          // Read anew: the booking of the first notice may be the one that was just taken back.
+          notice = await unansweredNotice(ctx, records, conversationId, cause, features);
+          await tellUnanswered(ctx, conversationId, cause, notice);
+        }
       }
       // A meeting nobody could be told of: the run is repeated for it.
       if (left !== undefined) throw left;
@@ -404,8 +424,9 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
  * AI cancelled they are told. `heard`: the bookings this run's text or notice tells of. `made`: what
  * this run booked, when its turn was lost: a turn that was faster did not know of it unless its row or
  * a notice says so. `cancelled`: what this run cancelled. `said`: what this run cancelled and its own
- * text, which is written next, tells the customer of. Throws when a meeting stands that could neither
- * be taken back nor told.
+ * text, which is written next, tells the customer of. `lease`: the run's own; while another run holds
+ * the conversation, what became of the lead's meetings is that one's to see to, and only what this run
+ * cancelled is told. Throws when a meeting stands that could neither be taken back nor told.
  */
 async function settleMeetings(
   ctx: JobContext,
@@ -417,13 +438,14 @@ async function settleMeetings(
     made?: ReadonlySet<string>;
     cancelled?: ReadonlySet<string>;
     said?: ReadonlySet<string>;
-    open?: OpenMeetings;
+    lease?: string;
   } = {},
 ): Promise<void> {
   const { db } = ctx;
-  const open = run.open ?? (await openMeetings(db, conversationId));
+  const open = await openMeetings(db, conversationId);
+  const theirs = open.lease !== null && open.lease !== run.lease;
   const lost = [...(run.made ?? [])].filter((id) => !open.known.has(id));
-  for (const bookingId of new Set([...open.untold, ...lost])) {
+  for (const bookingId of theirs ? [] : new Set([...open.untold, ...lost])) {
     if (run.heard?.has(bookingId)) continue;
     let failure: unknown = new Error('inbox.reply: the schedule is not available');
     try {
@@ -436,29 +458,19 @@ async function settleMeetings(
       throw failure;
     }
   }
-  for (const bookingId of new Set([...open.off, ...(run.cancelled ?? [])])) {
+  for (const bookingId of new Set([...(theirs ? [] : open.off), ...(run.cancelled ?? [])])) {
     if (run.said?.has(bookingId)) continue;
     await tellNews(ctx, records, conversationId, { bookingId, state: 'cancelled' });
   }
 }
 
-/** Staff are told what became of a meeting; false when nobody could be. */
-async function tellNews(
-  ctx: JobContext,
-  records: InboxRecords,
-  conversationId: string,
-  news: MeetingNews,
-): Promise<boolean> {
-  const { requestId } = ctx.actor;
-  const notice = await meetingRecipients(ctx.db, records, conversationId, requestId);
-  return tellMeeting(ctx, conversationId, news, notice);
-}
-
 /**
- * What an earlier attempt left behind that was cut off, for a run that makes no turn any more. While
- * the lease of a turn is live it may still be under way: the run comes back when that ends.
+ * What an earlier attempt left behind that was cut off, for a run that makes no turn any more, and for
+ * the sweep (`../../sweep.ts`), when no run comes. While the lease of a turn is live it may still be
+ * under way: the run comes back when that ends. Else it takes the lease, so that no turn starts and
+ * names a meeting that is being taken back, and reads anew.
  */
-async function leftOver(
+export async function leftOver(
   ctx: JobContext,
   conversationId: string,
   features: readonly string[],
@@ -466,7 +478,14 @@ async function leftOver(
   const open = await openMeetings(ctx.db, conversationId);
   if (open.untold.length + open.off.length === 0) return;
   if (open.leaseSeconds !== null) return { again: { afterSeconds: open.leaseSeconds } };
-  await settleMeetings(ctx, await ownRecords(ctx), conversationId, features, { open });
+  const records = await ownRecords(ctx);
+  const lease = await holdLease(ctx, conversationId);
+  if (lease === null) return { again: { afterSeconds: REPLY_LEASE_SECONDS } };
+  try {
+    await settleMeetings(ctx, records, conversationId, features, lease);
+  } finally {
+    await releaseLease(ctx, lease);
+  }
 }
 
 /** Staff are told at once of a meeting an attempt cancelled that then failed. */

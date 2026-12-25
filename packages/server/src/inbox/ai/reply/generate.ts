@@ -27,6 +27,7 @@
 // tools: a meeting it booked would be one the customer never heard of (TINB4's merge with TSCH2).
 import type { TenantDb } from '@erp/db';
 import { type PlaybookSnapshot, tradeSegment } from '@erp/knowledge/playbooks';
+import type { RecordRow } from '@erp/records';
 import type { AiRoute } from '../../../adapters/model.ts';
 import {
   coreFacts,
@@ -137,6 +138,49 @@ async function messageStates(
   return new Map(rows.map(({ id, ...state }) => [id, state]));
 }
 
+/**
+ * The customer's waiting messages that are not among `seen`, the lead's newest hundred, as records,
+ * newest first: the time of an email is its sender's to choose, so a hundred of a stranger's in the
+ * thread that say they are later push the one the turn answers off that page.
+ */
+async function waitingBeside(
+  db: TenantDb,
+  { store, bindings: b }: InboxRecords,
+  conversationId: string,
+  seen: ReadonlySet<string>,
+  strangers: WaitingStrangers | undefined,
+): Promise<RecordRow[]> {
+  const waiting = await db.read((tx) =>
+    tx.query<{ id: string }>(
+      `select m.message_id as id from tenant.inbox_messages m
+         join tenant.inbox_threads t
+           on t.tenant_id = m.tenant_id and t.conversation_id = m.conversation_id
+        where m.tenant_id = $1::uuid and m.conversation_id = $2::uuid and m.direction = 'in'
+          and m.state = 'stored' and m.automated is null and m.seq > t.handled_through_seq
+          and ($3::int is null or m.seq <= $3) and m.message_id <> all($4::uuid[])
+        order by m.seq desc limit $5`,
+      [
+        tx.tenantId,
+        conversationId,
+        strangers?.through ?? null,
+        [...seen, ...(strangers?.ids ?? [])],
+        TIMELINE_LIMIT_MAX,
+      ],
+    ),
+  );
+  if (waiting.length === 0) return [];
+  const { typeId, fields } = b.inbox_message;
+  const at = (row: RecordRow) => Date.parse(str(row.values[fields.sent_at]) ?? row.createdAt);
+  return (
+    await store.getMany(
+      typeId,
+      waiting.map((m) => m.id),
+    )
+  )
+    .filter((row) => row.values[fields.conversation] === conversationId)
+    .sort((x, y) => at(y) - at(x));
+}
+
 /** One message the turn may be told of. */
 interface KeptMessage {
   item: TurnHistoryItem;
@@ -199,7 +243,8 @@ function toldOf(
  * the lead's messages across the conversations of this one's scope (`leadScope`: those a proven
  * key joins to it, so a lead joined by what a website visitor typed gives nothing of the other
  * person, in either direction, no name, channel or key either), keeping customer messages and outbound ones that are queued or sent (no draft, skipped
- * or failed one); this conversation's `unanswered` newest customer messages; the channel's kind
+ * or failed one), at most the newest hundred, and beside them what waits for this turn and is not among
+ * them (`waitingBeside`); this conversation's `unanswered` newest customer messages; the channel's kind
  * and capabilities. Null when the conversation or its lead cannot be read.
  */
 export async function readContext(
@@ -238,15 +283,22 @@ export async function readContext(
     among: scope.conversationIds,
   });
   const conversationField = b.inbox_message.fields.conversation;
+  const entries: Parameters<typeof historyItem>[1][] = [...page.items];
+  if (page.nextCursor !== null) {
+    const seen = new Set(page.items.map((entry) => entry.row.id));
+    for (const row of await waitingBeside(db, records, conversation.id, seen, input.strangers)) {
+      entries.push({ row, channel: input.channelKind, deliveryState: null });
+    }
+  }
   const states = await messageStates(
     db,
-    page.items.map((entry) => entry.row.id),
+    entries.map((entry) => entry.row.id),
   );
   /** Newest first, as the timeline gives them. */
   const all: KeptMessage[] = [];
   /** `all` without what strangers wrote into the person's threads: no turn answers or repeats them. */
   const heard: KeptMessage[] = [];
-  for (const entry of page.items) {
+  for (const entry of entries) {
     const state = states.get(entry.row.id);
     // What bears a forged sender is no word of this person, also once a member dealt with it; what is
     // half taken in is the next turn's.

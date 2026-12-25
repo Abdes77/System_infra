@@ -139,20 +139,28 @@ export interface OpenMeetings {
   known: Set<string>;
   /** The seconds a turn of this conversation may still be under way (its lease); null for none. */
   leaseSeconds: number | null;
+  /** That lease, to tell the run's own from another's (`ReplyClaim.lease`). */
+  lease: string | null;
 }
 
 /** How far back a booking or a cancel is looked at: the attempts of a run are long over by then. */
 const OPEN_FOR = '1 day';
 
+/** The turn rows `a` whose text the model or a handover wrote: the fixed texts name nothing. */
+const SAID = `a.task = 'inbox.reply' and a.message_id is not null
+            and a.outcome in ('replied', 'drafted', 'ended', 'not_a_fit', 'handoff')`;
+
 /**
  * Read from what is stored: the AI's holds of the lead (`tenant.schedule_holds`), the times offered in
  * its conversations, its reply turns whose text went out or waits as a draft, and the notices staff got.
- * - The customer knows of a booking when a turn of a conversation its time was offered in answered with a
- *   text after it: `job.ts` takes back what such a text does not name before that turn is written. The
- *   fixed texts (after hours, the daily limit, a failure) name nothing.
+ * - The customer knows of a booking when the message of a turn, in whichever conversation of the lead,
+ *   names it (`inbox_messages.names_bookings`), and of a cancel when one says so (`names_cancelled`). Of a
+ *   message from before 3638, which bears neither, it is taken from the text's place and time: a text
+ *   after the booking in a conversation its time was offered in, or after the cancel.
  * - Staff know of it when a notice that was not held back names it.
  * - A booking of a turn under way in another conversation of the lead is that turn's.
- * - What a member cancelled is theirs to tell: only a record the system cancelled counts.
+ * - What a member cancelled is theirs to tell, and what a member changed they know of: only a record the
+ *   system wrote last counts, for either.
  */
 export async function openMeetings(db: TenantDb, conversationId: string): Promise<OpenMeetings> {
   const { holds, lease } = await db.read(async (tx) => {
@@ -163,6 +171,7 @@ export async function openMeetings(db: TenantDb, conversationId: string): Promis
       elsewhere: boolean;
       told_at: Date | null;
       named: boolean;
+      off_said: boolean;
       last_text_at: Date | null;
       staff: boolean;
       off_told: boolean;
@@ -177,10 +186,12 @@ export async function openMeetings(db: TenantDb, conversationId: string): Promis
                 on i0.tenant_id = t0.tenant_id and i0.id = t0.identity_id
              where t0.tenant_id = $1::uuid and t0.conversation_id = $2::uuid)),
        said as (
-         select a.conversation_id, a.created_at, $3 = any(a.guard_codes) as named
+         select a.conversation_id, a.created_at, $3 = any(a.guard_codes) as named,
+                m.names_bookings as live, m.names_cancelled as off
            from tenant.inbox_ai_turns a join own on own.conversation_id = a.conversation_id
-          where a.tenant_id = $1::uuid and a.task = 'inbox.reply' and a.message_id is not null
-            and a.outcome in ('replied', 'drafted', 'ended', 'not_a_fit', 'handoff')),
+           left join tenant.inbox_messages m
+             on m.tenant_id = a.tenant_id and m.message_id = a.message_id
+          where a.tenant_id = $1::uuid and ${SAID}),
        notices as (
          select n.subject from tenant.notifications n join own on own.conversation_id = n.record_id
           where n.tenant_id = $1::uuid and not n.subject ? 'window'),
@@ -200,10 +211,15 @@ export async function openMeetings(db: TenantDb, conversationId: string): Promis
               exists (select 1 from own where own.busy and own.conversation_id <> $2::uuid
                        and own.conversation_id::text = any(h.offered_in)) as elsewhere,
               (select min(s.created_at) from said s
-                where s.created_at >= h.created_at
-                  and s.conversation_id::text = any(h.offered_in)) as told_at,
-              exists (select 1 from said s where s.named and s.created_at >= h.created_at) as named,
-              (select max(s.created_at) from said s) as last_text_at,
+                where case when s.live is null
+                           then s.created_at >= h.created_at
+                                and s.conversation_id::text = any(h.offered_in)
+                           else h.booking_id = any(s.live) end) as told_at,
+              exists (select 1 from said s
+                       where case when s.live is null then s.named and s.created_at >= h.created_at
+                                  else h.booking_id = any(s.live) end) as named,
+              exists (select 1 from said s where h.booking_id = any(s.off)) as off_said,
+              (select max(s.created_at) from said s where s.off is null) as last_text_at,
               exists (select 1 from notices n
                        where n.subject->>'bookingId' = h.booking_id::text) as staff,
               exists (select 1 from notices n
@@ -211,25 +227,27 @@ export async function openMeetings(db: TenantDb, conversationId: string): Promis
          from holds h order by h.created_at, h.booking_id`,
       [tx.tenantId, conversationId, MEETING_NAMED, OPEN_FOR],
     );
-    if (found.length === 0) return { holds: found, lease: 0 };
-    const [thread] = await tx.query<{ left: number | null }>(
-      `select extract(epoch from (reply_lease_until - now()))::float8 as left
+    if (found.length === 0) return { holds: found, lease: undefined };
+    const [thread] = await tx.query<{ left: number; until: string }>(
+      `select extract(epoch from (reply_lease_until - now()))::float8 as left,
+              reply_lease_until::text as until
          from tenant.inbox_threads
-        where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+        where tenant_id = $1::uuid and conversation_id = $2::uuid and reply_lease_until > now()`,
       [tx.tenantId, conversationId],
     );
-    return { holds: found, lease: Number(thread?.left ?? 0) };
+    return { holds: found, lease: thread };
   });
   const mine = holds.filter((h) => !h.elsewhere);
-  const off = mine.filter((h) => h.cancelled && !h.off_told && (h.staff || h.told_at !== null));
-  const cancelledAt = await cancelledBySystem(
+  const off = mine.filter(
+    (h) => h.cancelled && !h.off_told && !h.off_said && (h.staff || h.told_at !== null),
+  );
+  const untold = mine.filter((h) => !h.cancelled && h.here && !h.staff && h.told_at === null);
+  const { cancelledAt, byMember } = await bookingRecords(
     db.tenantId,
-    off.map((h) => h.id),
+    [...off, ...untold].map((h) => h.id),
   );
   return {
-    untold: mine
-      .filter((h) => !h.cancelled && h.here && !h.staff && h.told_at === null)
-      .map((h) => h.id),
+    untold: untold.map((h) => h.id).filter((id) => !byMember.has(id)),
     off: off
       .filter((h) => {
         const at = cancelledAt.get(h.id);
@@ -239,32 +257,89 @@ export async function openMeetings(db: TenantDb, conversationId: string): Promis
       })
       .map((h) => h.id),
     known: new Set(holds.filter((h) => !h.cancelled && (h.staff || h.named)).map((h) => h.id)),
-    leaseSeconds: lease > 0 ? Math.max(1, Math.ceil(lease)) : null,
+    leaseSeconds: lease ? Math.max(1, Math.ceil(Number(lease.left))) : null,
+    lease: lease?.until ?? null,
   };
 }
 
-/** When the system cancelled each of the bookings, by its record; without those a member changed. */
-async function cancelledBySystem(
+/** A booking or a cancel this old is no matter of a run at work: its last attempt is over by then. */
+const LEFT_AFTER = '10 minutes';
+
+/**
+ * The conversations in which `openMeetings` may find something that no run sees to any more, at most
+ * `limit`: a booking or a cancel of the AI of the last day, older than `LEFT_AFTER`, after which no text
+ * of a turn was written there and no notice of it raised; of a cancelled one, somebody must have known.
+ * Not while the lead has a younger one. Which of them have something is for `openMeetings` to say, and
+ * whether a turn is under way for `leftOver` of `./job.ts`.
+ */
+export async function leftConversations(db: TenantDb, limit: number): Promise<string[]> {
+  const found = await db.read((tx) =>
+    tx.query<{ id: string }>(
+      `with recent as (
+         select h.booking_id, h.caller_key::uuid as lead_id, h.starts_at, h.state = 'cancelled' as off,
+                greatest(h.created_at, h.updated_at) as changed_at
+           from tenant.schedule_holds h
+          where h.tenant_id = $1::uuid and h.source = 'ai' and h.caller_kind = 'inbox_lead'
+            and h.ends_at > now()
+            and greatest(h.created_at, h.updated_at) > now() - $2::interval)
+       select t.conversation_id as id
+         from recent h
+         join tenant.inbox_identities i on i.tenant_id = $1::uuid and i.lead_id = h.lead_id
+         join tenant.inbox_threads t on t.tenant_id = i.tenant_id and t.identity_id = i.id
+        where exists (select 1 from tenant.schedule_offers o
+                       where o.tenant_id = $1::uuid and o.caller_kind = 'inbox_lead'
+                         and o.caller_key = t.conversation_id::text
+                         and o.slot_id = to_char(h.starts_at at time zone 'utc',
+                                                 'YYYY-MM-DD"T"HH24:MI"Z"'))
+          and not exists (select 1 from recent young
+                           where young.lead_id = h.lead_id
+                             and young.changed_at > now() - $3::interval)
+          and not exists (select 1 from tenant.inbox_ai_turns a
+                           where a.tenant_id = $1::uuid and a.conversation_id = t.conversation_id
+                             and a.created_at >= h.changed_at and ${SAID})
+          and not exists (select 1 from tenant.notifications n
+                           where n.tenant_id = $1::uuid and n.record_id = t.conversation_id
+                             and not n.subject ? 'window'
+                             and n.subject->>(case when h.off then 'cancelledBookingId'
+                                                   else 'bookingId' end) = h.booking_id::text)
+          and (not h.off
+               or exists (select 1 from tenant.inbox_messages m
+                           where m.tenant_id = $1::uuid and m.conversation_id = t.conversation_id
+                             and h.booking_id = any(m.names_bookings))
+               or exists (select 1 from tenant.notifications n
+                           where n.tenant_id = $1::uuid
+                             and n.subject->>'bookingId' = h.booking_id::text))
+        group by t.conversation_id
+        -- Those that stay (a member's own cancel) never hold the places of the others for long.
+        order by hashtextextended(t.conversation_id::text, extract(epoch from now())::bigint)
+        limit $4`,
+      [tx.tenantId, OPEN_FOR, LEFT_AFTER, limit],
+    ),
+  );
+  return found.map((row) => row.id);
+}
+
+/** Of the bookings' records: when the system cancelled one, and which a member was the last to write. */
+async function bookingRecords(
   tenantId: string,
   ids: readonly string[],
-): Promise<Map<string, number>> {
-  if (ids.length === 0) return new Map();
+): Promise<{ cancelledAt: Map<string, number>; byMember: Set<string> }> {
+  const found = { cancelledAt: new Map<string, number>(), byMember: new Set<string>() };
+  if (ids.length === 0) return found;
   try {
     const { store, bindings } = await scheduleRecords(tenantId);
     const { typeId, fields } = bindings.schedule_booking;
-    const records = await store.getMany(typeId, [...ids]);
-    return new Map(
-      records.flatMap((r) =>
-        r.values[fields.status] === 'cancelled' && r.updatedBy === null
-          ? [[r.id, Date.parse(r.updatedAt)] as const]
-          : [],
-      ),
-    );
+    for (const record of await store.getMany(typeId, [...ids])) {
+      if (record.updatedBy !== null) found.byMember.add(record.id);
+      else if (record.values[fields.status] === 'cancelled') {
+        found.cancelledAt.set(record.id, Date.parse(record.updatedAt));
+      }
+    }
   } catch (error) {
     // Without a bound schedule there is no booking to speak of.
-    if (error instanceof ScheduleBindingError) return new Map();
-    throw error;
+    if (!(error instanceof ScheduleBindingError)) throw error;
   }
+  return found;
 }
 
 /** What the customer's text of a handover says of their live meeting, or of each when they have several. */
@@ -282,8 +357,8 @@ export function meetingForCustomer({
 
 /**
  * What the notification `inbox.handoff` says of `subject.bookingId`, or of `subject.cancelledBookingId`
- * (a meeting the AI cancelled), to the member whose store is `store`, as the booking is now; null when
- * there is nothing to say.
+ * (a meeting the AI cancelled), or of both (one it moved), to the member whose store is `store`, as the
+ * bookings are now; null when there is nothing to say.
  */
 export async function meetingForMember(
   subject: unknown,
@@ -291,8 +366,20 @@ export async function meetingForMember(
   store: RecordStore,
 ): Promise<string | null> {
   const named = subject as { bookingId?: unknown; cancelledBookingId?: unknown } | null;
-  const off = typeof named?.cancelledBookingId === 'string';
-  const bookingId = off ? named?.cancelledBookingId : named?.bookingId;
+  const said = [
+    await oneForMember(named?.bookingId, false, tenantId, store),
+    await oneForMember(named?.cancelledBookingId, true, tenantId, store),
+  ].filter((text) => text !== null);
+  return said.length === 0 ? null : said.join(' ');
+}
+
+/** What `meetingForMember` says of one of the two; `off`: the one that is cancelled. */
+async function oneForMember(
+  bookingId: unknown,
+  off: boolean,
+  tenantId: string,
+  store: RecordStore,
+): Promise<string | null> {
   if (typeof bookingId !== 'string') return null;
   try {
     const booking = await bookingSeenBy(getTenantDb(tenantId), store, bookingId, new Date(), off);

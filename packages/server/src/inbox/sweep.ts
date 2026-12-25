@@ -44,6 +44,11 @@
 // type. Otherwise the stored write is dropped, or confirmed when its record version exists already
 // (`settleWrite`), and the next assessment starts anew.
 //
+// TINB4S08i, the meetings of the reply turns (`sweepMeetings`), after the change below and each in one of
+// its own: a meeting whose message never reached the customer is told to staff (`ai/reply/unsent.ts`),
+// and one a run booked or cancelled that died for good is seen to as a repeated run would (`leftOver` of
+// `ai/reply/job.ts`): at most `SWEEP_MEETINGS` of each.
+//
 // Every row the run acts on gets `updated_at` now (or is gone), so it is acted on again at the
 // earliest one sweep later. The record check runs before any write, with no transaction open;
 // the writes are the run's one `ctx.commit`, each slice re-checked there by state and age, so a
@@ -56,6 +61,9 @@ import type { SchemaView } from '@erp/records';
 import { stepsModelReady } from '../adapters/model.ts';
 import { routeOf } from '../ai/route.ts';
 import { repairEvents, repairLostTurns } from './ai/reply/commit.ts';
+import { leftOver } from './ai/reply/job.ts';
+import { leftConversations } from './ai/reply/meeting.ts';
+import { tellUnsentMeetings } from './ai/reply/unsent.ts';
 import { readLeadBinding } from './leads/binding.ts';
 import { ASSESS_FEATURE } from './leads/job.ts';
 import { autoMergeableSql, INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB } from './leads/match.ts';
@@ -81,6 +89,8 @@ export const MERGE_AGAIN_MAX_SECONDS = 86_400;
 export const LEAD_WRITE_AFTER_SECONDS = 300;
 /** The most rows of one slice in one run. */
 export const SWEEP_BATCH = 200;
+/** The most messages whose meeting staff are told of in one run, and conversations looked at for one. */
+export const SWEEP_MEETINGS = 25;
 /** The event of a run that acted on rows: `{ staged, queued, deleted, resent, merges, leadWrites, leadDrops }` (counts). */
 export const INBOX_SWEPT = 'inbox.swept';
 /** When a run that left rows waiting runs again. */
@@ -128,6 +138,51 @@ interface Candidate {
 
 /** The handler of the schedule `inbox.sweep`. */
 export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): Promise<JobResult> {
+  const result = await sweepRows(ctx, options);
+  await sweepMeetings(ctx, options);
+  return result;
+}
+
+/**
+ * The meetings nobody was told the truth of (TINB4S08i), at most `SWEEP_MEETINGS` messages: staff are
+ * told of a meeting whose message never reached the customer (`tellUnsentMeetings`). And what the reply
+ * job does with a meeting of a run that was cut off (`leftOver`) is done for one whose last attempt
+ * died, in at most as many conversations: without `featuresOf` it is not known whether the tenant has a
+ * schedule, so nothing is done then.
+ */
+async function sweepMeetings(ctx: JobContext, options: SweepOptions): Promise<void> {
+  const { schemaOf } = options;
+  const records = () =>
+    inboxRecords(ctx.tenantId, {
+      requestId: ctx.idempotencyKey,
+      ...(schemaOf ? { schemaOf } : {}),
+    });
+  try {
+    await tellUnsentMeetings(ctx, records, { limit: SWEEP_MEETINGS });
+  } catch (error) {
+    // Without the inbox's own binding no conversation can be read.
+    if (!(error instanceof InboxBindingError)) throw error;
+    return;
+  }
+  const left = await leftConversations(ctx.db, SWEEP_MEETINGS);
+  if (left.length === 0) return;
+  const features = await options.featuresOf?.(ctx.tenantId);
+  if (features === undefined) return;
+  let failure: unknown;
+  for (const conversationId of left) {
+    if (ctx.signal.aborted) break;
+    try {
+      await leftOver(ctx, conversationId, features);
+    } catch (error) {
+      // One that can be neither taken back nor told of keeps no other from being seen to.
+      failure ??= error;
+    }
+  }
+  if (failure !== undefined) throw failure;
+}
+
+/** The four rules on the message rows, the merges and the lead writes, in one change. */
+async function sweepRows(ctx: JobContext, options: SweepOptions): Promise<JobResult> {
   const staged = await candidates(ctx.db, 'staged');
   const queued = await queuedSlice(ctx, options);
   const sending = await candidates(ctx.db, 'sending');

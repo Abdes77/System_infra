@@ -135,9 +135,11 @@ export async function meetingRecipients(
 export interface MeetingNews {
   bookingId: string;
   state: 'stands' | 'cancelled';
+  /** Of one that stands: the meeting it took the place of, which the same text told was cancelled. */
+  was?: string;
 }
 /** The subject of its notice; a booking that is off is no live one, so it has a key of its own. */
-const newsOf = ({ bookingId, state }: MeetingNews): Record<string, string> =>
+const newsOf = ({ bookingId, state }: Omit<MeetingNews, 'was'>): Record<string, string> =>
   state === 'stands' ? { bookingId } : { cancelledBookingId: bookingId };
 
 /**
@@ -164,7 +166,7 @@ export async function notifyMeeting(
     userIds: notice.userIds,
     typeId: notice.typeId,
     recordId: conversationId,
-    subject,
+    subject: { ...subject, ...(news.was ? { cancelledBookingId: news.was } : {}) },
   });
   return created > 0;
 }

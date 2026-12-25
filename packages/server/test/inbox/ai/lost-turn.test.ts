@@ -14,16 +14,18 @@ import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { modelHooks } from '../../../src/adapters/model.ts';
 import { publishedSchema } from '../../../src/binding/by-keys.ts';
-import { inboxModelHooks } from '../../../src/inbox/ai/model.ts';
+import { InboxAiLimitError, inboxModelHooks } from '../../../src/inbox/ai/model.ts';
 import { replyHooks } from '../../../src/inbox/ai/reply/claim.ts';
 import { commitTurn } from '../../../src/inbox/ai/reply/commit.ts';
 import { plainDecision } from '../../../src/inbox/ai/reply/generate.ts';
-import { INBOX_REPLY_JOB, runReply } from '../../../src/inbox/ai/reply/job.ts';
+import { INBOX_REPLY_JOB, leftOver, runReply } from '../../../src/inbox/ai/reply/job.ts';
 import { bindInbox } from '../../../src/inbox/binding.ts';
 import { INBOX_MESSAGE_STORED, ingestStaged } from '../../../src/inbox/ingest.ts';
 import { inboxRecords } from '../../../src/inbox/records.ts';
 import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
 import type { TenantState } from '../../../src/middleware/tenant-state.ts';
+import { recipientAccess } from '../../../src/notifications/recipient.ts';
+import { type RenderRow, renderMany } from '../../../src/notifications/render.ts';
 import { bindSchedule } from '../../../src/schedule/binding.ts';
 import {
   SCHEDULE_CALENDARS_SYNC_JOB,
@@ -56,11 +58,15 @@ import { TEST_BUSINESS } from './fixtures.ts';
 // The real code; the next cancel of a booking in `cancels`, and the next notification about a
 // conversation in `notices`, loses the connection first.
 const lost = vi.hoisted(() => ({ cancels: new Set<string>(), notices: new Set<string>() }));
+/** Called when the cancel of the booking is done, before its caller goes on. */
+const cancelled = vi.hoisted(() => new Map<string, () => Promise<void>>());
 vi.mock('../../../src/schedule/book.ts', async (original) => {
   const real = await original<typeof import('../../../src/schedule/book.ts')>();
   const cancelBooking: typeof real.cancelBooking = async (input) => {
     if (lost.cancels.delete(input.bookingId)) throw new Error('connection lost');
-    return real.cancelBooking(input);
+    const record = await real.cancelBooking(input);
+    await cancelled.get(input.bookingId)?.();
+    return record;
   };
   return { ...real, cancelBooking };
 });
@@ -136,7 +142,10 @@ beforeAll(async () => {
   modelHooks.languageModel = new MockLanguageModelV4({
     doGenerate: async (options) => {
       const prompt = JSON.stringify(options.prompt);
-      const mark = [...scripts.keys()].find((from) => prompt.includes(from));
+      // Of a lead in two conversations a prompt has both marks: the one with steps left is asked.
+      const mark = [...scripts.keys()].find(
+        (from) => prompt.includes(from) && (scripts.get(from)?.at(-1)?.length ?? 0) > 0,
+      );
       const step = scripts
         .get(mark ?? '')
         ?.at(-1)
@@ -315,14 +324,21 @@ async function bookings(c: Customer) {
   const records = await store.getMany(typeId, ids);
   return ids.map((id) => records.find((r) => r.id === id)?.values[fields.status]);
 }
-/** What `as` reads of the AI's notices about the conversation. */
-async function told(c: Customer, as?: Member): Promise<string[]> {
-  const { items } = (await api('notifications.list', {}, as)) as unknown as {
-    items: { kind: string; recordId: string | null; body: string | null }[];
-  };
-  return items
-    .filter((n) => n.recordId === c.conversationId && n.kind !== 'inbox.message.received')
-    .map((n) => n.body ?? '');
+/** What `as` reads of the AI's notices about the conversation, through their own store. */
+async function told(c: Customer, { userId }: Member = ws.members.admin): Promise<string[]> {
+  const found = await rows<RenderRow>(
+    t,
+    `select id, kind, actor_user_id as "actorUserId", type_id as "typeId", record_id as "recordId",
+            subject, text from tenant.notifications
+      where tenant_id = $1::uuid and record_id = $2::uuid and user_id = $3::uuid and inbox
+        and kind <> 'inbox.message.received'
+      order by created_at desc, id desc`,
+    [c.conversationId, userId],
+  );
+  if (found.length === 0) return [];
+  const reader = await recipientAccess(ws.db, t.tenantId, userId, 'lost-turn-test');
+  if (!reader) throw new Error('no member of the workspace');
+  return (await renderMany(found, reader.store, 'en', t.tenantId)).map((n) => n.body ?? '');
 }
 const turns = async (c: Customer) =>
   (
@@ -675,4 +691,180 @@ it.concurrent('the last attempt failed after a member had answered: it is taken 
   await expect(reply(c, steps, { lastAttempt: true })).rejects.toThrow('cut off');
   expect(await bookings(c)).toEqual(['cancelled']);
   expect(await told(c)).toEqual([]);
+});
+
+// ---------- two conversations, two turns, and a model that cannot answer (TINB4S08i) ----------
+
+const bodiesOf = async (c: Customer): Promise<string[]> => {
+  const { items } = (await api('inbox.messages.list', {
+    leadId: c.leadId,
+    conversationId: c.conversationId,
+  })) as { items: { row: { values: Record<string, unknown> } }[] };
+  return items.map((m) => String(m.row.values[t.bindings.inbox_message.fields.body]));
+};
+const book = (slot: ScheduleSlot, last: Step): Step[] => {
+  free.unshift(slot);
+  return booking({ label: '' }, last);
+};
+/** One lead in two conversations, in both of which the same free time was offered. */
+async function twoConversations() {
+  const email = `${newId()}@example.test`;
+  const [c, other] = [await customer(email), await customer(email)];
+  expect(other.leadId).toBe(c.leadId);
+  const slot = free.shift() as ScheduleSlot;
+  const at = new Date(slot.startsAt);
+  await reply(other, [offer(`${DAY.format(at)} from ${TIME.format(at)}`), DONE]);
+  await writes(other.from, 'Let me think.', email);
+  return { c, other, slot };
+}
+
+it.concurrent('a text in another conversation does not tell of the meeting because its time was offered there too', async () => {
+  const { c, other, slot } = await twoConversations();
+  await expect(reply(c, book(slot, cut))).rejects.toThrow('cut off');
+  await lease(c, `now() + interval '40 seconds'`);
+  await reply(other, [DONE]);
+  expect(await turns(other)).toEqual(['replied', 'replied']);
+  expect(await live(c)).toHaveLength(1);
+  await lease(c, 'null');
+  await reply(c, [DONE]);
+  expect(await bookings(c)).toEqual(['cancelled']);
+});
+
+it.concurrent('the meeting of a turn under way in another conversation is left to that turn', async () => {
+  const { c, other, slot } = await twoConversations();
+  await reply(
+    c,
+    book(slot, async () => {
+      await reply(other, [DONE]);
+      return DONE;
+    }),
+  );
+  expect(await turns(other)).toEqual(['replied', 'replied']);
+  expect(await turns(c)).toEqual(['replied']);
+  expect(await bookings(c)).toEqual(['confirmed']);
+});
+
+it.concurrent('a turn that outlived its lease does not tell of the meeting the next turn has just taken back', async () => {
+  const c = await customer();
+  let second: Promise<unknown> = Promise.resolve();
+  let over = () => {};
+  const first = new Promise<void>((resolve) => {
+    over = resolve;
+  });
+  await reply(
+    c,
+    booking({ label: '' }, async () => {
+      await lease(c, `now() - interval '1 second'`);
+      const id = (await live(c))[0]?.booking_id ?? '';
+      // The second turn waits right after the take-back until this one is over.
+      await new Promise<void>((resolve) => {
+        cancelled.set(id, async () => {
+          cancelled.delete(id);
+          resolve();
+          await first;
+        });
+        second = reply(c, [say('Hello, how can we help?')]);
+      });
+      return say('Your meeting is booked.');
+    }),
+  ).finally(() => over());
+  await second;
+  const said = (await bodiesOf(c)).join(' ');
+  expect(said).toContain('Hello, how can we help?');
+  expect(said).not.toContain('Your meeting is booked.');
+  expect(await turns(c)).toEqual(['replied']);
+  expect(await bookings(c)).toEqual(['cancelled']);
+});
+
+it.concurrent('a turn that outlived its lease leaves alone what the turn under way has booked', async () => {
+  const c = await customer();
+  let third: Promise<unknown> = Promise.resolve();
+  let over = () => {};
+  const first = new Promise<void>((resolve) => {
+    over = resolve;
+  });
+  await reply(c, [
+    async () => {
+      await anotherTurn(hello)(c);
+      await writes(c.from, 'Please book me in.');
+      await new Promise<void>((booked) => {
+        const waits = async () => {
+          booked();
+          await first;
+          return say('Your meeting is booked.');
+        };
+        third = reply(c, booking({ label: '' }, waits));
+      });
+      return DONE;
+    },
+  ]).finally(() => over());
+  await third;
+  expect((await bodiesOf(c)).join(' ')).toContain('Your meeting is booked.');
+  expect(await bookings(c)).toEqual(['confirmed']);
+});
+
+it.concurrent('while a meeting nobody was told of is taken back, no turn starts that could tell of it', async () => {
+  const c = await customer();
+  await expect(reply(c, booking({ label: '' }, cut))).rejects.toThrow('cut off');
+  const id = (await live(c))[0]?.booking_id ?? '';
+  let meanwhile: unknown;
+  cancelled.set(id, async () => {
+    cancelled.delete(id);
+    meanwhile = await reply(c, []);
+  });
+  await leftOver(jobContext(t, newId()), c.conversationId, ['schedule.core', 'inbox.ai.reply']);
+  expect(meanwhile).toEqual({ again: { afterSeconds: expect.any(Number) } });
+  expect(await bookings(c)).toEqual(['cancelled']);
+  await reply(c, [hello]);
+  expect(await turns(c)).toEqual(['replied']);
+});
+
+const atLimit = () => {
+  throw new InboxAiLimitError(t.tenantId, 0);
+};
+const LIMIT = "Today's AI limit";
+
+it.concurrent('the AI cannot answer and the customer opts out: the notice names no meeting that was just taken back', async () => {
+  const c = await customer();
+  await expect(reply(c, booking({ label: '' }, cut))).rejects.toThrow('cut off');
+  await reply(c, [
+    async () => {
+      await optsOut(c);
+      return atLimit();
+    },
+  ]);
+  expect(await bookings(c)).toEqual(['cancelled']);
+  expect(await told(c)).toHaveLength(1);
+  // A later run does not take the meeting for one staff knew of and the customer had cancelled.
+  await reply(c, []);
+  expect(await told(c)).toEqual([expect.not.stringMatching(/cancel/)]);
+});
+
+it.concurrent('the AI cannot answer and staff heard so within the hour: the meeting of the attempt before is taken back', async () => {
+  const c = await customer();
+  await reply(c, [atLimit]);
+  expect(await told(c)).toEqual([expect.stringContaining(LIMIT)]);
+  await writes(c.from, 'One more thing.');
+  await expect(reply(c, booking({ label: '' }, cut))).rejects.toThrow('cut off');
+  await reply(c, [atLimit]);
+  expect(await told(c)).toHaveLength(1);
+  expect(await bookings(c)).toEqual(['cancelled']);
+});
+
+it('the AI cannot answer and the notice that names the meeting is held back: the meeting is taken back', async () => {
+  const c = await customer();
+  await expect(reply(c, booking({ label: '' }, cut))).rejects.toThrow('cut off');
+  // The notices of the hour are used up by other conversations.
+  await inChange(ws.db, (tx) =>
+    tx.query(
+      `insert into tenant.notifications (tenant_id, id, user_id, kind, type_id, record_id, subject)
+       select $1::uuid, gen_random_uuid(), $2::uuid, 'inbox.unanswered', $3::uuid, r.id,
+              jsonb_build_object('conversationId', r.id, 'cause', 'limit')
+         from (select gen_random_uuid() as id from generate_series(1, 30)) r`,
+      [tx.tenantId, ws.members.admin.userId, t.bindings.inbox_conversation.typeId],
+    ),
+  );
+  await reply(c, [atLimit]);
+  expect(await told(c)).toEqual([]);
+  expect(await bookings(c)).toEqual(['cancelled']);
 });

@@ -534,6 +534,54 @@ describe.concurrent('nobody proved anything', () => {
   });
 });
 
+/** The last thing the model was asked to answer. */
+const waitingIn = (asked: readonly { prompt: string }[]) =>
+  JSON.stringify((JSON.parse(asked.at(-1)?.prompt ?? '[]') as unknown[]).at(-1));
+
+it('a hundred mails of a stranger that say they are later do not hide the waiting one of the customer', async () => {
+  const v = await customer();
+  await mail({ ...v.own, text: 'Do you work on Fridays? OWN-WORDS' });
+  // As the poll and the ingest store them, without the mails themselves: a hundred take too long.
+  const { store, bindings } = await inboxRecords(t.tenantId);
+  const { typeId, fields } = bindings.inbox_message;
+  const at = new Date(Date.now() + 60_000).toISOString();
+  const ids = await Promise.all(
+    Array.from({ length: 100 }, async () => {
+      const values = {
+        [fields.conversation]: v.conversationId,
+        [fields.direction]: 'in',
+        [fields.author]: 'customer',
+        [fields.body]: `Hello. PLANTED-WORDS (${v.mark})`,
+        [fields.kind]: 'text',
+        [fields.sent_at]: at,
+      };
+      return (await store.create(typeId, { values } as Parameters<typeof store.create>[1])).id;
+    }),
+  );
+  await inChange(t.db, async (tx) => {
+    await tx.query(
+      `insert into tenant.inbox_messages (tenant_id, message_id, type_id, conversation_id, channel_id,
+              direction, state, command_id, received_at, sender_proven, other_sender, seq)
+       select $1::uuid, m.id, $2::uuid, $3::uuid, $4::uuid, 'in', 'stored', gen_random_uuid(), now(),
+              false, true, th.message_seq + m.n
+         from unnest($5::uuid[]) with ordinality m(id, n)
+         join tenant.inbox_threads th on th.tenant_id = $1::uuid and th.conversation_id = $3::uuid`,
+      [tx.tenantId, typeId, v.conversationId, gmail.id, ids],
+    );
+    await tx.query(
+      `update tenant.inbox_threads set message_seq = message_seq + 100
+        where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+      [tx.tenantId, v.conversationId],
+    );
+  });
+  const asked = await reply(v, [say('Yes, we do.')]);
+  expect(asked).toHaveLength(1);
+  expect(waitingIn(asked)).toContain('OWN-WORDS');
+  expect(asked[0]?.prompt).not.toContain('PLANTED-WORDS');
+  expect((await sent(v.conversationId)).at(-1)).toContain('Yes, we do.');
+  expect(await threadOf(v.conversationId)).toEqual(UNTOUCHED);
+});
+
 it('a flood of strangers holds back their own notices, and no notice of a customer', async () => {
   const [ann] = await rows<{ id: string }>(
     t,
@@ -572,4 +620,41 @@ it('a flood of strangers holds back their own notices, and no notice of a custom
     { cause: 'opted_out', shown: true },
     { cause: 'other_sender', shown: false },
   ]);
+});
+
+it('what another run answered between the gate and the claim is not answered again', async () => {
+  const v = await customer();
+  await mail({ ...v.own, text: 'Do you work on Fridays? FIRST-WORDS' });
+  await mail({ ...v.own, text: 'And on Sundays? SECOND-WORDS' });
+  const { now } = replyHooks;
+  let run: ReturnType<typeof reply> = Promise.resolve([]);
+  try {
+    // The claim waits for the thread's row; the gate, which was read before, does not.
+    await inChange(t.db, async (tx) => {
+      const thread = [tx.tenantId, v.conversationId];
+      await tx.query(
+        'select 1 from tenant.inbox_threads where tenant_id = $1::uuid and conversation_id = $2::uuid for update',
+        thread,
+      );
+      await new Promise<void>((gateRead) => {
+        replyHooks.now = () => {
+          gateRead();
+          return now();
+        };
+        run = reply(v, [say('No, we do not.')]);
+      });
+      // The other run answered the first of the two.
+      await tx.query(
+        `update tenant.inbox_threads set handled_through_seq = message_seq - 1
+          where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+        thread,
+      );
+    });
+  } finally {
+    replyHooks.now = now;
+  }
+  const waiting = waitingIn(await run);
+  expect(waiting).toContain('SECOND-WORDS');
+  expect(waiting).not.toContain('FIRST-WORDS');
+  expect(await threadOf(v.conversationId)).toEqual(UNTOUCHED);
 });

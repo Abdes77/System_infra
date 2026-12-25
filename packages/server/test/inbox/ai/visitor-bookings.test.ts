@@ -347,4 +347,18 @@ describe('who only opened a chat', () => {
     );
     expect(await meetings(...(await atOnce(numbers, 'chat')))).toHaveLength(1);
   });
+
+  it('an address with what people paste around it is that address, for the limit and in the booking', async () => {
+    const email = `mail${newId().slice(-12)}@web.test`;
+    const around = [`<${email}>`, `mailto:${email}`, `${email},;`, `<mailto:${email}>:`];
+    const [first, ...others] = around.map((typed) => ({ name: 'Mail', email: typed }));
+    const [own] = await meetings(...(await atOnce([first as Details], 'chat')));
+    const { store, bindings } = await scheduleRecords(t.tenantId);
+    const { typeId, fields } = bindings.schedule_booking;
+    const record = await store.get(typeId, own?.booking_id as string);
+    expect(record?.values[fields.customer_email]).toBe(email);
+    // On another day, so that the limit of the day is not what holds these three back.
+    await nextDay();
+    expect(await meetings(...(await atOnce(others, 'chat')))).toEqual([]);
+  });
 });

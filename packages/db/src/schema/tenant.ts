@@ -1561,6 +1561,9 @@ export const inboxMessages = tenantSchema.table(
     sentAgain: integer('sent_again').notNull().default(0),
     // Inbound email only (3637): it came from another address than the person of its conversation.
     otherSender: boolean('other_sender'),
+    // Of a text a reply turn wrote (3638): the live bookings it names, and those it says are off.
+    namesBookings: uuid('names_bookings').array(),
+    namesCancelled: uuid('names_cancelled').array(),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.messageId] }),

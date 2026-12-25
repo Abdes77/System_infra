@@ -273,8 +273,12 @@ export interface ReplyClaim {
   aiMode: 'draft' | 'auto';
 }
 
+/** What gives a claim's lease back. */
+export type Lease = Pick<ReplyClaim, 'conversationId' | 'seq' | 'lease'>;
+
 export type ClaimResult =
-  | { kind: 'claimed'; claim: ReplyClaim }
+  /** `handledThroughSeq`: how far the thread was answered then: what is after it is the turn's. */
+  | { kind: 'claimed'; claim: ReplyClaim; handledThroughSeq: number }
   | { kind: 'held'; afterSeconds: number }
   | { kind: 'gone' };
 
@@ -289,11 +293,13 @@ class NoClaim extends Error {
 /**
  * Step 3, the claim: one `commitChange` that locks the thread row, checks the gates again and
  * sets `reply_lease_until = now() + REPLY_LEASE_SECONDS` only where no live lease is held; it
- * reads `message_seq` as the turn's `S`. A live lease answers `held` with the seconds to its end;
+ * reads `message_seq` as the turn's `S`, and `handled_through_seq` beside it: the gate's own reading may be
+ * from before another run answered. A live lease answers `held` with the seconds to its end;
  * a gate that failed meanwhile answers `gone`. Either way nothing is written.
  */
 export async function claimTurn(ctx: JobContext, conversationId: string): Promise<ClaimResult> {
   try {
+    let handledThroughSeq = 0;
     const claim = await commitChange(ctx.db, {
       actor: ctx.actor,
       action: 'inbox.reply.claim',
@@ -329,6 +335,7 @@ export async function claimTurn(ctx: JobContext, conversationId: string): Promis
           [tx.tenantId, conversationId, REPLY_LEASE_SECONDS],
         );
         if (!taken) throw new NoClaim({ kind: 'gone' });
+        handledThroughSeq = Number(row.handled_through_seq);
         return {
           conversationId,
           seq: Number(taken.seq),
@@ -339,7 +346,7 @@ export async function claimTurn(ctx: JobContext, conversationId: string): Promis
       audit: (c) => ({ conversationId, seq: c.seq }),
       events: (c) => [{ topic: INBOX_REPLY_CLAIMED, payload: { conversationId, seq: c.seq } }],
     });
-    return { kind: 'claimed', claim };
+    return { kind: 'claimed', claim, handledThroughSeq };
   } catch (error) {
     if (error instanceof NoClaim) return error.result;
     throw error;
@@ -347,10 +354,43 @@ export async function claimTurn(ctx: JobContext, conversationId: string): Promis
 }
 
 /**
+ * Takes the lease of `conversationId` for a run that makes no turn, to see to what one left behind
+ * (`leftOver` of `./job.ts`): no turn starts meanwhile, and one that outlived its own lease writes
+ * nothing of a meeting any more. Null when a turn holds it, or there is no such thread.
+ */
+export async function holdLease(ctx: JobContext, conversationId: string): Promise<Lease | null> {
+  const held = await commitChange(ctx.db, {
+    actor: ctx.actor,
+    action: 'inbox.reply.claim',
+    object: { kind: 'inbox_conversation', id: conversationId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx): Promise<Lease> => {
+      const [taken] = await tx.query<{ lease: string; seq: number }>(
+        `update tenant.inbox_threads
+            set reply_lease_until = now() + make_interval(secs => $3), updated_at = now()
+          where tenant_id = $1::uuid and conversation_id = $2::uuid
+            and (reply_lease_until is null or reply_lease_until <= now())
+          returning reply_lease_until::text as lease, message_seq as seq`,
+        [tx.tenantId, conversationId, REPLY_LEASE_SECONDS],
+      );
+      if (!taken) throw new NoClaim({ kind: 'gone' });
+      return { conversationId, seq: Number(taken.seq), lease: taken.lease };
+    },
+    audit: (c) => ({ conversationId, seq: c.seq }),
+    events: (c) => [{ topic: INBOX_REPLY_CLAIMED, payload: { conversationId, seq: c.seq } }],
+  }).catch((error: unknown) => {
+    if (error instanceof NoClaim) return null;
+    throw error;
+  });
+  return held;
+}
+
+/**
  * Gives the lease back when it is still this claim's (another run may hold a newer one after
  * this one ran out); nothing else is written. Used when the turn ends without a commit.
  */
-export async function releaseLease(ctx: JobContext, claim: ReplyClaim): Promise<void> {
+export async function releaseLease(ctx: JobContext, claim: Lease): Promise<void> {
   await commitChange(ctx.db, {
     actor: ctx.actor,
     action: 'inbox.reply.release',

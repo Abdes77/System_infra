@@ -51,6 +51,7 @@ import {
   emergencyTold,
   type HandoffNotice,
   type MeetingNews,
+  meetingRecipients,
   notifyHandoff,
   notifyMeeting,
   notifyUnanswered,
@@ -120,9 +121,12 @@ export async function handOver(
   };
 }
 
-/** Thrown by the turn's check inside its change: nothing is written. */
+/**
+ * Thrown by the turn's check inside its change: nothing is written. `overtaken`: the turn outlived its
+ * lease and another holds the conversation, which may have taken back what this one's text tells of.
+ */
 export class TurnLost extends Error {
-  constructor(readonly reason: 'paused' | 'opted_out' | 'answered' | 'gone') {
+  constructor(readonly reason: 'paused' | 'opted_out' | 'answered' | 'gone' | 'overtaken') {
     super(`turn_lost:${reason}`);
     this.name = 'TurnLost';
   }
@@ -194,6 +198,17 @@ export async function checkTurn(
   }
 }
 
+/** Whether the thread, locked by the caller's change, still bears the claim's lease, over or not. */
+async function holdsLease(tx: TenantWriteTx, claim: ReplyClaim): Promise<boolean> {
+  const [row] = await tx.query(
+    `select 1 from tenant.inbox_threads
+      where tenant_id = $1::uuid and conversation_id = $2::uuid
+        and reply_lease_until = $3::timestamptz`,
+    [tx.tenantId, claim.conversationId, claim.lease],
+  );
+  return row !== undefined;
+}
+
 export interface CommittedTurn {
   turnId: string;
   messageId: string | null;
@@ -202,12 +217,21 @@ export interface CommittedTurn {
   paused: boolean;
 }
 
+/** The bookings a text tells the customer of: the live ones, and those it says are cancelled. */
+export interface NamedMeetings {
+  live: ReadonlySet<string>;
+  off: ReadonlySet<string>;
+}
+const NAMES_NONE: NamedMeetings = { live: new Set(), off: new Set() };
+
 /**
  * Step 7: commits `decision` for `claim` in one transaction (through `queueOutbound`'s `within`
  * when there is a text). Throws `TurnLost` when the check fails, and `NoticeNotDue` when the text
  * is a safety notice that is not due any more (nothing written). `notice`: who hears of a handover
  * (`inbox.handoff`) or of an unanswered message, worked out before. `turnId`: the
- * turn row's id, the caller's (`newId()`) so a failed commit can repair its own turn only.
+ * turn row's id, the caller's (`newId()`) so a failed commit can repair its own turn only. `names`: the
+ * meetings the text tells of, kept on its message, also when there are none (`openMeetings` of
+ * `./meeting.ts`, `./unsent.ts`).
  */
 export async function commitTurn(
   ctx: { db: JobContext['db']; actor: Actor },
@@ -216,6 +240,7 @@ export async function commitTurn(
   decision: TurnDecision,
   notice: HandoffNotice | null = null,
   turnId: string = newId(),
+  names: NamedMeetings = NAMES_NONE,
 ): Promise<CommittedTurn> {
   const { conversationId, seq } = claim;
   const discarded: string[] = [];
@@ -224,6 +249,10 @@ export async function commitTurn(
   const draft = claim.aiMode === 'draft' && (decision.author === 'ai' || cannotAnswer !== null);
   const check = async (tx: TenantWriteTx) => {
     await checkTurn(tx, conversationId, seq, !decision.advance, decision.model !== null);
+    // Whoever holds the conversation decides what becomes of its meetings (`settleMeetings`).
+    if (names.live.size + names.off.size > 0 && !(await holdsLease(tx, claim))) {
+      throw new TurnLost('overtaken');
+    }
     if (decision.safetyNotice && !(await noticeState(tx, conversationId)).due) {
       throw new NoticeNotDue();
     }
@@ -254,6 +283,13 @@ export async function commitTurn(
         [tx.tenantId, conversationId, messageId],
       );
       discarded.push(...older.map((r) => r.message_id));
+    }
+    if (messageId !== null) {
+      await tx.query(
+        `update tenant.inbox_messages set names_bookings = $3::uuid[], names_cancelled = $4::uuid[]
+          where tenant_id = $1::uuid and message_id = $2::uuid`,
+        [tx.tenantId, messageId, [...names.live], [...names.off]],
+      );
     }
     await tx.query(
       `insert into tenant.inbox_ai_turns
@@ -589,10 +625,13 @@ export async function tellStranger(
   });
 }
 
+/** Thrown inside the change of `tellMeeting` to write nothing: there is nobody to tell. */
+class NobodyTold extends Error {}
+
 /**
  * Staff are told, in a change of its own, what became of a meeting whose turn did not reach the
- * customer (`notifyMeeting`), also while a member holds the lead: they are who has to know. False when
- * nobody could be told.
+ * customer (`notifyMeeting`), also while a member holds the lead: they are who has to know. False, and
+ * nothing written, when nobody could be told: the sweep asks again and again.
  */
 export async function tellMeeting(
   ctx: { db: JobContext['db']; actor: Actor },
@@ -612,10 +651,28 @@ export async function tellMeeting(
         [tx.tenantId, conversationId],
       );
     },
-    apply: (tx) => notifyMeeting(tx, notice, conversationId, news),
+    apply: async (tx) => {
+      if (!(await notifyMeeting(tx, notice, conversationId, news))) throw new NobodyTold();
+      return true;
+    },
     audit: (told) => ({ conversationId, ...news, told }),
     events: () => [{ topic: INBOX_AI_MEETING, payload: { conversationId, ...news } }],
+  }).catch((error: unknown) => {
+    if (error instanceof NobodyTold) return false;
+    throw error;
   });
+}
+
+/** `tellMeeting` for whom it concerns (`meetingRecipients`); false when nobody could be told. */
+export async function tellNews(
+  ctx: { db: JobContext['db']; actor: Actor },
+  records: InboxRecords,
+  conversationId: string,
+  news: MeetingNews,
+): Promise<boolean> {
+  const { requestId } = ctx.actor;
+  const notice = await meetingRecipients(ctx.db, records, conversationId, requestId);
+  return tellMeeting(ctx, conversationId, news, notice);
 }
 
 /** The change of `tellUnanswered`, `tellEmergency` and `tellStranger`, under the thread's row lock. */
