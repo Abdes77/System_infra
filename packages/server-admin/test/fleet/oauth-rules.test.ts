@@ -65,9 +65,9 @@ describe('oauth_client_refused', () => {
     await sql(
       `insert into platform.oauth_refresh_outcomes values ('google_calendar', 'refreshed', $1::timestamptz)
        on conflict (connector, outcome) do update set seen_at = excluded.seen_at`,
-      [later(119).toISOString()],
+      [later(118).toISOString()],
     );
-    expect(await run(later(120))).toMatchObject({ opened: 0, resolved: 1 });
+    expect(await run(later(119))).toMatchObject({ opened: 0, resolved: 1 });
     await sql(`delete from platform.oauth_refresh_outcomes where seen_at > '2900-01-01'`);
     expect(await run(later(121))).toMatchObject({ opened: 0, resolved: 1 });
 

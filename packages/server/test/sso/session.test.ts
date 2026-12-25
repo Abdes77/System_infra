@@ -540,6 +540,52 @@ describe('membership (design 2.19)', () => {
     }
   });
 
+  it.each([
+    ['with a seat limit', 1_000],
+    ['without one', null],
+  ])('an invited person who signs on takes one seat, not two (%s)', async (_, seats) => {
+    const c = await connect(ws);
+    const email = `${unique('invited')}@example.test`;
+    const other = `${unique('other')}@example.test`;
+    const { userId } = await findOrCreatePerson({ email });
+    const ids = [newId(), newId()];
+    for (const [i, address] of [email.toUpperCase(), other].entries()) {
+      await sql(
+        `insert into auth.invitation (id, organization_id, email, role, status, expires_at, inviter_id)
+         values ($1::uuid, $2::uuid, $3, 'member', 'pending', now() + interval '1 day', $4::uuid)`,
+        [ids[i], ws.tenantId, address, ws.members.admin.userId],
+      );
+    }
+    try {
+      await override('limits', seats === null ? {} : { seats });
+      expect(await ensureMembership(ws.tenantId, userId, c)).toEqual({ added: true });
+    } finally {
+      await override('limits', {});
+    }
+    const left = await sql(
+      'select id::text, status from auth.invitation where id = any($1::uuid[])',
+      [ids],
+    );
+    expect(new Map(left.map((r) => [r.id, r.status]))).toEqual(
+      new Map([
+        [ids[0], 'canceled'],
+        [ids[1], 'pending'],
+      ]),
+    );
+    const audit = await withConn('migrator', 'tenant', async (conn) => {
+      await conn.query('begin');
+      await conn.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      const rows = await conn.query(
+        `select object_id, detail from tenant.audit_log where action = 'invitation.cancel'
+            and object_id = any($1::text[])`,
+        [ids],
+      );
+      await conn.query('commit');
+      return rows;
+    });
+    expect(audit).toMatchObject([{ object_id: ids[0], detail: { reason: 'joined' } }]);
+  });
+
   it('an invitation taken back while its person signs on holds no seat for them any more', async () => {
     const c = await connect(ws);
     const [used] = await sql(

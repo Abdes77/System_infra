@@ -28,7 +28,7 @@ import {
 } from 'better-auth/adapters';
 import { FIELD_COLUMNS, keyUuid, snakeCase, UUID_COLUMNS } from './adapter.ts';
 import { type AuthKey, type AuthModelKeys, authModel, recordAuthCall } from './keys.ts';
-import { holdSeats, seatRuleOf } from './seats.ts';
+import { closeInvitations, holdSeats, seatRuleOf } from './seats.ts';
 
 type Clause = {
   field: string;
@@ -627,8 +627,11 @@ export function functionAdapter(db: AuthDb = authDb(), opts: FunctionAdapterOpti
             // library's own transaction when it opened one.
             const rule = seatRuleOf(model, (data as Data).organizationId);
             const held = async (tx: SqlRunner) => {
-              if (rule) await holdSeats(tx, rule);
-              return insert(tx);
+              if (!rule) return insert(tx);
+              await holdSeats(tx, rule);
+              const rows = await insert(tx);
+              await closeInvitations(tx, rule);
+              return rows;
             };
             const [made] = await (rule && !inTransaction ? db.transaction(held) : held(sql));
             return (made ? rowOut(typed(model, [made])[0] as Row) : null) as typeof data;
