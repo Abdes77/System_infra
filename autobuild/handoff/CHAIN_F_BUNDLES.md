@@ -95,3 +95,10 @@ Deploy lines so far:
 - T15I: S06 reviewed at 757f40282 (16 of 28), merges main 67c333883b now. invoicing.documents.post takes expectedTotal; on stale_version a screen loads the draft again (T15N, T15U).
 - 19:10: T15N parked at fbb02dbe4d (5 of 13; waits for T15U S05, S07, S09 and T15I S06, S09; its PAUSED.md) and archived. T15U took its place on claude/final-build-t15u-f (copy of chain C's 1019bdf877), minute 49.
 - Repairs 25's join is approved at 2f78692aa3 (R24, fifth look).
+
+## 25 December, 19:20 UTC
+
+- Lane: 260 (TAS8, 4daf8cf57, GitHub runs; its second reading and "ready" are owed), 267 (T15D, draft opened by the chain session; static red only until T15Dmerge8.review.md is committed), 268 (repairs 23 + 25, head 9ad63bf89d, all parts reviewed, GitHub runs, deploy nothing). The later ones merge main once more.
+- Repairs 26: be3e38494b in /home/user/repair26, review R27 runs. TWS9-F1 step 1 is being built in /home/user/tws9f1.
+- Bundle 4: 266 (TIMPVJ), 264 (TIMPVA when ready).
+- Decided: lifecycle.auto_delete to no account before T15D and TWS9-F1 are in main.
