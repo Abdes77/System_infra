@@ -21,6 +21,10 @@ the full git history).
 3. Read section 6 of `steps/TADL2-contract.md` (note to the session): side by side only in a separate worktree, and the Fable readings of S18 and S19 are started by the session.
 4. Briefs, plan and `SPEC.md` are changed only between steps: `pause`, close the step, change, `replan`, `resume`. A change while a step is open makes its gate fail.
 
+5. First step of part 2, before S05's successors and before a binding is registered: a small step for two older low points of the advertising transport, LinkedIn (agreed with the chain
+   session, 25 December; it has the text of all six by message; one is TADS's, order 515; three stay as they are). Red tests first, Fable review.
+6. The hourly check-in (`trig_01FpsggM1cqB1oJDf6SttMmc`) is switched off while the track waits: the chain session writes when TADS, TADM and TADR are in `main`. Switch it on again then.
+
 **Conditions that must not be lost.** `owned` looks each id of a tie up by its kind before a binding is registered; a pause of a group or a LinkedIn campaign is read back
 with `readState`; managed campaigns name places in the United States only; TADS holds back a reserve for surcharges abroad, else S13 ends `BLOCKED`.
 
