@@ -354,7 +354,64 @@ session became F4.
 
 Each file alone, under the lock. All passed unless the table says otherwise.
 
-TESTS_TABLE
+"Run" in section 1 means that at least one test that exercises the line ran and passed, not that
+every test of the track ran. 45 files, 1 576 tests, 0 failed.
+
+| For | Test file | Passed |
+| --- | --- | --- |
+| Offline on a device | `packages/runtime/test/offline-app/wipe.test.ts` | 61 |
+| | `packages/runtime/test/offline-app/grant.test.ts` | 31 |
+| | `packages/runtime/test/offline-app/binding-session.test.ts` | 22 |
+| | `packages/runtime/test/offline-app/idb-queue.test.ts` | 19 |
+| | `packages/runtime/test/offline-app/identity.test.ts` | 8 |
+| | `packages/runtime/test/offline-app/window.test.ts` | 5 |
+| | `packages/runtime/test/offline-app/at-rest.test.ts` | 2 |
+| | `packages/runtime/test/device/boot-offline.test.tsx` | 35 |
+| | `packages/runtime/test/device/wipe-fails.test.tsx` | 20 |
+| | `packages/runtime/test/device/wipe.test.tsx` | 12 |
+| | `packages/runtime/test/device/store-session.test.ts` | 3 |
+| | `apps/client/test/offline-start.test.ts` | 48 |
+| | `apps/client/test/sign-out.test.ts` | 19 |
+| | `apps/client/test/refuses-user.test.ts` | 18 |
+| T21B | `packages/server/test/isolation/offline.test.ts` | 9 |
+| T10A | `packages/permissions/test/matrix/part-10a.test.ts` | 145 |
+| | `packages/server/test/isolation/print.test.ts` | 17 |
+| | `packages/server/test/print/email.test.ts` | 10 |
+| | `packages/server/test/print/outputs.test.ts` | 9 |
+| | `packages/server/test/print/cleanup.test.ts` | 9 |
+| | `packages/server/test/print/render.test.ts` | 8 |
+| T10B | `packages/permissions/test/matrix/part-10b.test.ts` | 353 |
+| | `packages/server/test/reports/export.test.ts` | 12 |
+| | `packages/server/test/reports/as-person.test.ts` | 9 |
+| | `packages/server/test/isolation/reports.test.ts` | 5 |
+| T10D | `packages/server/test/crm-template.test.ts` | 6 |
+| | `packages/server/test/print/crm-quote.test.ts` | 6 |
+| | `packages/server/test/crm-template-reach.test.ts` | 5 |
+| T19W | `packages/server/test/workspace/host.test.ts` | 19 |
+| | `packages/server/test/workspace/session.test.ts` | 13 |
+| TDEP | `packages/server/test/tenant-domain/deploy-mode.test.ts` | 65 |
+| | `packages/server/test/tenant-domain/deploy-mode-review.test.ts` | 52 |
+| | `packages/server/test/tenant-domain/production.test.ts` | 37 |
+| TDSN | `packages/server/test/design/settings.test.ts` | 13 |
+| | `packages/server/test/isolation/theme-public.test.ts` | 10 |
+| | `packages/server/test/design/review.test.ts` | 5 |
+| TPERF | `packages/server/test/isolation/client-functions.test.ts` | 22 |
+| | `packages/records/test/scope-index-review/agreement.test.ts` | 6 |
+| | `packages/records/test/scope-index-review/implies.test.ts` | 3 |
+| TOBX | `packages/server/test/adapters/scrub.test.ts` | 26 |
+| | `packages/server/test/request-path/route-limiter.test.ts` | 19 |
+| | `packages/server/test/isolation/health-ready.test.ts` | 1 |
+| TIMPFB | `packages/server/test/isolation/kept-files.test.ts` | 199 |
+| TIMPV1 | `packages/server/test/intake/sources/pipedrive-connector.test.ts` | 99 |
+| | `packages/server/test/intake/sources/harden.test.ts` | 81 |
+
+The three T10D tests pass and do not cover finding F3: none has one seller write on another
+seller's quote.
+
+Not run, although they exist: the tests of the egress gate, the script sandbox, the file
+procedures, the CSV procedures and the import job. The lock was shared with five other reviewers
+and one full `pnpm verify`, and a queue of mine was stopped twice at its time limit; these tests
+cover lines that are not owed in this review.
 
 ## 7. Not looked at
 
