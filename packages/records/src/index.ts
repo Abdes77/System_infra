@@ -82,7 +82,16 @@ export {
   lockParents,
   lockWithParents,
 } from './store/document-locks.ts';
-export { type DocumentStatus, documentStatus } from './store/document-state.ts';
+export {
+  allNumbersPrinted,
+  countPostedDocuments,
+  type DaySpan,
+  type DocumentScope,
+  type DocumentStatus,
+  documentStatus,
+  hasPostedDocument,
+  PRINTED_SLICE_MAX,
+} from './store/document-state.ts';
 export { filterIssue } from './store/filter-check.ts';
 export {
   COUNT_CAP,
@@ -97,10 +106,12 @@ export {
 export {
   type AuditBackfillPage,
   backfillVersionsFromAudit,
+  type CommandWrite,
   commandIdOf,
   hasAuditAfter,
   typesWrittenByOthers,
   versionActorOf,
+  versionOfCommand,
 } from './store/history.ts';
 export { createRecordStore } from './store/index.ts';
 export {
@@ -136,11 +147,14 @@ export {
   NUMBER_FILL_JOB,
   NUMBER_PAGE_MAX,
   nextPatternNumber,
+  numberedAtPosting,
   type PatternRow,
+  periodDays,
   withoutNumberedRequired,
 } from './store/numbering.ts';
 export { checkOrgUnitValues, fillDefaultOrgUnit } from './store/org-units.ts';
-export { mayWrite } from './store/rights.ts';
+export { type SetOwnerInput, setRecordOwner } from './store/owner.ts';
+export { checkWrite, type DryWrite, mayWrite } from './store/rights.ts';
 export {
   matchesQuery,
   QUERY_WORDS_MAX,
@@ -151,7 +165,12 @@ export {
   syncSearchIndex,
   tsQueryText,
 } from './store/search.ts';
-export { databaseRefusal, dropSystem } from './store/system-fields.ts';
+export {
+  databaseRefusal,
+  dropSystem,
+  refuseSystemRows,
+  withoutSystemFields,
+} from './store/system-fields.ts';
 export {
   createTotalsMemory,
   TOTALS_MEMORY_MAX,

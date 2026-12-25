@@ -43,6 +43,14 @@ describe('catalogs', () => {
       'money',
     ]);
   });
+  it('has a text for each refusal of a write on a document, beside `id_taken`', () => {
+    const codes = ['document_posted', 'document_parent', 'number_taken', 'period_locked'];
+    for (const code of ['id_taken', ...codes, 'system_column']) {
+      for (const catalog of [en, xb]) {
+        expect(flat(catalog)[`records.list.csv.issue.${code}`]?.trim(), code).toBeTruthy();
+      }
+    }
+  });
   it('ar-XB is up to date (run pnpm i18n:test-language)', () => {
     expect(load('ar-XB')).toBe(renderTestLanguage(en));
   });

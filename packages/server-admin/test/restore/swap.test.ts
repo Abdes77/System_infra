@@ -16,7 +16,7 @@
 //   storage_state` at the swap, after the rows were replaced and rolled back);
 // - S (TSCH2S07b): a bound schedule with one hold; bookings written with the real `writeHold`
 //   while the swap runs, three real runs of one dry run.
-// - V: a posted invoice from before the point; another posted, or it paid, after the check, before
+// - V: two posted invoices from before the point; another posted, or one paid, after the check, before
 //   and while the swap runs (`changed_since:rt_invoice` at the swap).
 // Captures and copies are dropped in `afterAll`.
 import {
@@ -148,8 +148,9 @@ const R_IMPORT = newId();
 
 /** S's one hold at the restore point. */
 let sHold = '';
-/** V's posted invoice, there at the restore point. */
+/** V's posted invoice, there at the restore point, and one before it by id. */
 let vInvoice = '';
+let vFirst = '';
 
 /** A's prepared rows and what the configuration looked like. */
 const A = {
@@ -490,9 +491,11 @@ beforeAll(async () => {
   });
   sHold = await seedSchedule(s.tenantId);
 
-  vInvoice = await onTenant(v.tenantId, async (query) => {
+  [vFirst, vInvoice] = await onTenant(v.tenantId, async (query) => {
     const entity = await newEntity({ query }, v.tenantId);
-    return (await closedInvoice({ query }, v.tenantId, entity)).invoice;
+    const one = await closedInvoice({ query }, v.tenantId, entity);
+    const two = await closedInvoice({ query }, v.tenantId, entity);
+    return [one.invoice, two.invoice].sort() as [string, string];
   });
 
   captures = await kit.capture(takenAt);
@@ -632,11 +635,31 @@ describe('A real run of A', () => {
         if (!KEEP_TABLES.includes(table)) continue;
         // Events set aside got their `processed_at`, in whichever of the two outbox tables.
         if (table.startsWith('outbox') && ids.some((id) => key.includes(id))) continue;
+        // The built-in step `records.totals.rebuild` replaces the rows of this one: checked below.
+        if (table === 'totals_rollups') continue;
         expect([key, after.get(key)?.print]).toEqual([key, row.print]);
       }
       for (const table of KEEP_TABLES.filter((x) => !['audit_log', 'outbox'].includes(x))) {
         const rows = [...keepBefore.keys()].filter((k) => k.startsWith(`${table}|`));
         expect([table, rows.length >= 1]).toEqual([table, true]);
+      }
+
+      // Every stored total kept its definition, in a new row: the old ones held no data.
+      const totalsIn = (state: typeof after) =>
+        [...state].filter(([key]) => key.startsWith('totals_rollups|'));
+      const kept = totalsIn(keepBefore);
+      const made = totalsIn(after);
+      expect(made).toHaveLength(kept.length);
+      expect(config.totals).toEqual({ marked: kept.length });
+      for (const [key] of kept) expect(after.has(key)).toBe(false);
+      const hashes = await onTenant(a.tenantId, (qa) =>
+        qa(`select def_hash, state from tenant.totals_rollups where tenant_id = $1::uuid`, [
+          a.tenantId,
+        ]),
+      );
+      for (const { def_hash: hash, state } of hashes) {
+        expect(state).toBe('building');
+        expect(kept.filter(([, row]) => row.text.includes(String(hash)))).toHaveLength(1);
       }
 
       // One applied entry: per-table counts, the set-aside totals and the undo point.
@@ -1036,7 +1059,11 @@ describe('the built-in import step', () => {
     }));
     expect(details).toHaveLength(1);
     const detail = details[0]?.detail as JsonObject;
-    expect(detail.replays).toEqual(['config.republish', 'records.imports.stop']);
+    expect(detail.replays).toEqual([
+      'config.republish',
+      'records.imports.stop',
+      'records.totals.rebuild',
+    ]);
     expect(Number((detail.imports as JsonObject).stopped)).toBeGreaterThanOrEqual(2);
     // The one of the point the test wrote, and the one of the fill (`queued`): both failed.
     expect(imports.map((i) => i.id)).toContain(R_IMPORT);
@@ -1220,6 +1247,19 @@ describe('an invoice written between the check and the end of the swap', () => {
       return Number(row?.n) > 0;
     }, 60_000);
   };
+  /** Writes V's first invoice again, unchanged, until it is stored behind the second one. */
+  const storeFirstLast = () =>
+    onTenant(v.tenantId, async (qv) => {
+      for (let tries = 0; tries < 10; tries += 1) {
+        await qv('update tenant.rt_invoice set note = note where id = $1::uuid', [vFirst]);
+        const rows = await qv(
+          'select id::text as id from tenant.rt_invoice where id = any($1::uuid[]) order by ctid',
+          [[vFirst, vInvoice]],
+        );
+        if (rows[1]?.id === vFirst) return;
+      }
+      throw new Error('the first invoice is still stored before the second one');
+    });
   const invoicesOf = (state: Awaited<ReturnType<typeof tenantState>>) =>
     [...state].filter(([key]) => /^(rt_invoice|document_renders)/.test(key));
 
@@ -1239,6 +1279,26 @@ describe('an invoice written between the check and the end of the swap', () => {
           ended = runToEnd(runId);
           await swapWaits(c);
         });
+        return ended as Promise<RestoreRun>;
+      },
+    },
+    {
+      // A writer of several documents locks them by id, whatever place their rows have.
+      what: 'paid by a transaction that locks a second one while the swap waits',
+      start: async (runId: string) => {
+        let ended: Promise<RestoreRun> | undefined;
+        await asClient(
+          async (c) => {
+            await c.query('select 1 from tenant.rt_invoice where id = $1::uuid for update', [
+              vFirst,
+            ]);
+          },
+          async (c) => {
+            ended = runToEnd(runId);
+            await swapWaits(c);
+            await pay(c);
+          },
+        );
         return ended as Promise<RestoreRun>;
       },
     },
@@ -1266,6 +1326,7 @@ describe('an invoice written between the check and the end of the swap', () => {
     async ({ start }) => {
       const runId = await realRun(v);
       await stepUntil(runId, (x) => x.state === 'swapping');
+      await storeFirstLast();
       const before = await tenantState(v.tenantId);
       try {
         const ended = await start(runId);

@@ -11,7 +11,7 @@
 //   node autobuild/steps/t15d-checks.mjs owed <step id>        the track's one row of autobuild/FABLE_OWED.md names each step and commit a Fable review must read
 //   node autobuild/steps/t15d-checks.mjs waits <T14F or T14N step>[+review]...   those steps are merged into this branch
 //   node autobuild/steps/t15d-checks.mjs titles <step id> <test file>   the step lost no case title and no expect of that file
-//   node autobuild/steps/t15d-checks.mjs k1 <step id>            K1 through accept:run; over its cap only, a complete run
+//   node autobuild/steps/t15d-checks.mjs k1|k2 <step id>         K1 or K2 through accept:run; over its cap only, a complete run, reported as missed
 //   node autobuild/steps/t15d-checks.mjs measure <step id> <K3|K6>   the reading against the start, a second one when it is over
 //   node autobuild/steps/t15d-checks.mjs acceptance            the fresh readings of the acceptance gate
 //   node autobuild/steps/t15d-checks.mjs docs                  the documents of T15DS14
@@ -421,32 +421,33 @@ const run = (command, env = {}) => {
   const r = spawnSync('bash', ['-c', command], { cwd: root, stdio: 'inherit', env: { ...process.env, ...env } });
   return { exit: r.status ?? 1, seconds: Math.round((Date.now() - started) / 1000) };
 };
-const k1Cap = () => JSON.parse(read('tools/accept/suites.json')).suites.find((x) => x.id === 'kpi:k1').timeout;
-const k1Line = (r) => `K1 over its cap: ${r.seconds} s of ${k1Cap()} s, 0 failed`;
-/**
- * K1 through `accept:run`, whose cap stays. Stopped by the cap and by nothing else, one complete run with 0 failed counts
- * for the gate, and the report says on a fixed line that the cap was missed. No other suite has this rule.
- */
-async function k1() {
+const capOf = (kpi) => JSON.parse(read('tools/accept/suites.json')).suites.find((x) => x.id === `kpi:${kpi.toLowerCase()}`).timeout;
+const capLine = (kpi, r) => `${kpi} over its cap: ${r.seconds} s of ${capOf(kpi)} s, 0 failed`;
+
+/** K1 or K2 through accept:run; only when its cap alone stopped it, one complete run. The cap stays: such a reading is "missed". */
+async function capped(kpi) {
+  const suite = `kpi:${kpi.toLowerCase()}`;
   const id = stepArg(args[0]);
-  let r = recordOf(`${id}-k1`);
+  let r = recordOf(`${id}-${kpi.toLowerCase()}`);
   if (!r) {
-    if (!(await settle((line) => console.log(line)))) stop('another test run is still on: K1 was not started');
-    const capped = run('pnpm accept:run --only kpi:k1 --strict');
-    const entry = JSON.parse(read('docs/acceptance/suites.json')).find((x) => x.id === 'kpi:k1');
-    if (capped.exit === 0) r = { overCap: false, seconds: Math.round(entry.seconds) };
-    else if (entry?.timedOut !== true) stop('K1 failed, and not on its cap: see the output above');
+    if (!(await settle((line) => console.log(line)))) stop(`another test run is still on: ${kpi} was not started`);
+    const first = run(`pnpm accept:run --only ${suite} --strict`);
+    const entry = JSON.parse(read('docs/acceptance/suites.json')).find((x) => x.id === suite);
+    if (first.exit === 0) r = { overCap: false, seconds: Math.round(entry.seconds) };
+    else if (entry?.timedOut !== true) stop(`${kpi} failed, and not on its cap: see the output above`);
     else {
-      const full = run('pnpm kpi:k1 --gate');
-      if (full.exit !== 0) stop(`the complete K1 run exited ${full.exit}`);
+      const full = run(`pnpm ${suite} --gate`);
+      if (full.exit !== 0) stop(`the complete ${kpi} run exited ${full.exit}`);
       r = { overCap: true, seconds: full.seconds };
     }
-    keep(`${id}-k1`, r);
+    keep(`${id}-${kpi.toLowerCase()}`, r);
   }
-  if (!r.overCap) return finish(`K1 passed within its cap: ${r.seconds} s of ${k1Cap()} s`);
-  if (!read(`autobuild/reports/${id}.md`).split('\n').includes(k1Line(r))) fail(`the report needs this line of its own: "${k1Line(r)}"`);
-  finish(`${k1Line(r)}; the cap is missed, the complete run counts for the gate`);
+  if (!r.overCap) return finish(`${kpi} passed within its cap: ${r.seconds} s of ${capOf(kpi)} s`);
+  if (!read(`autobuild/reports/${id}.md`).split('\n').includes(capLine(kpi, r))) fail(`the report needs this line of its own: "${capLine(kpi, r)}"`);
+  finish(`${capLine(kpi, r)}; the cap is MISSED (not met); every case ran and passed`);
 }
+const k1 = () => capped('K1');
+const k2 = () => capped('K2');
 
 const suiteIds = (list) => (Array.isArray(list) ? list : list.suites).filter((s) => s.extras !== true).map((s) => s.id);
 
@@ -499,15 +500,19 @@ function measure() {
 async function acceptance() {
   const now = JSON.parse(read('docs/acceptance/suites.json'));
   const fresh = (at) => Date.now() - Date.parse(at) < FRESH_MS;
-  for (const id of ['test:e2e', 'test:a11y', 'check:selftest', 'frozen:reviewed', 'e2e-gate:reviewed', 'kpi:k2', 'kpi:k4', 'kpi:k5', 'kpi:k6', 'kpi:k7']) {
+  for (const id of ['test:e2e', 'test:a11y', 'check:selftest', 'frozen:reviewed', 'e2e-gate:reviewed', 'kpi:k4', 'kpi:k5', 'kpi:k6', 'kpi:k7']) {
     const e = now.find((x) => x.id === id);
     if (!e || e.result !== 'pass' || !fresh(e.at)) fail(`${id}: no fresh pass in docs/acceptance/suites.json`);
   }
-  const e1 = now.find((x) => x.id === 'kpi:k1');
-  const complete = recordOf(`${ACCEPT}-k1`);
-  const passed = e1?.result === 'pass' && fresh(e1.at);
-  const capped = e1?.timedOut === true && fresh(e1.at) && complete?.overCap === true && read(`autobuild/reports/${ACCEPT}.md`).split('\n').includes(k1Line(complete));
-  if (!passed && !capped) fail('kpi:k1: neither a fresh pass nor, stopped by its cap only, a fresh complete run with its report line');
+  const over = new Set();
+  for (const kpi of ['K1', 'K2']) {
+    const suite = `kpi:${kpi.toLowerCase()}`;
+    const e = now.find((x) => x.id === suite);
+    const complete = recordOf(`${ACCEPT}-${kpi.toLowerCase()}`);
+    if (e?.result === 'pass' && fresh(e.at)) continue;
+    if (e?.timedOut === true && fresh(e.at) && complete?.overCap === true && read(`autobuild/reports/${ACCEPT}.md`).split('\n').includes(capLine(kpi, complete))) over.add(suite);
+    else fail(`${suite}: neither a fresh pass nor, stopped by its cap only, a fresh complete run with its report line`);
+  }
   const kpi = JSON.parse(read('autobuild/kpi.json'));
   for (const k of ['K1', 'K2', 'K3', 'K4', 'K5', 'K6', 'K7']) if (kpi[k]?.pass !== true) fail(`${k} does not pass in autobuild/kpi.json`);
   const log = read('docs/KPI_LOG.md').split('\n');
@@ -526,7 +531,7 @@ async function acceptance() {
   const problems = `${r.stdout}${r.stderr}`.split('\n').filter((l) => l.startsWith('  ')).map((l) => l.trim());
   if (r.status !== 0 && problems.length === 0) fail('accept --check failed without naming a problem');
   for (const p of problems) {
-    if (capped && p.includes('kpi:k1')) continue;
+    if ([...over].some((s) => p.includes(s))) continue;
     const id = /^no entry for suite (.+)$/.exec(p)?.[1];
     if (id === undefined || !missingThen.has(id)) fail(`accept --check: ${p} (not so at the start or on main)`);
   }
@@ -586,7 +591,7 @@ function docs() {
   finish('documents of T15D');
 }
 
-const commands = { verify, verified, quick, lines, record, cases, surface, owed, waits, titles, k1, measure, acceptance, docs };
+const commands = { verify, verified, quick, lines, record, cases, surface, owed, waits, titles, k1, k2, measure, acceptance, docs };
 if (!commands[cmd]) {
   console.error(`usage: node autobuild/steps/t15d-checks.mjs <${Object.keys(commands).join('|')}>`);
   process.exit(2);

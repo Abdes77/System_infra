@@ -1,0 +1,470 @@
+[
+  {
+    "name": "the header alone",
+    "request": {
+      "method": "POST",
+      "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns/QueryByIds",
+      "headers": {
+        "CustomerId": "9000000201",
+        "CustomerAccountId": "9000000101"
+      },
+      "json": {
+        "CampaignIds": ["9000000301"]
+      },
+      "secrets": []
+    },
+    "account": "9000000101"
+  },
+  {
+    "name": "the header in lower case",
+    "request": {
+      "method": "POST",
+      "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns/QueryByIds",
+      "headers": {
+        "CustomerId": "9000000201",
+        "customeraccountid": "9000000101"
+      },
+      "json": {
+        "CampaignIds": ["9000000301"]
+      },
+      "secrets": []
+    },
+    "account": "9000000101"
+  },
+  {
+    "name": "the header and the body agree",
+    "request": {
+      "method": "POST",
+      "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns/QueryByAccountId",
+      "headers": {
+        "CustomerId": "9000000201",
+        "CustomerAccountId": "9000000101"
+      },
+      "json": {
+        "AccountId": "9000000101"
+      },
+      "secrets": []
+    },
+    "account": "9000000101"
+  },
+  {
+    "name": "a number in the body is read like its text",
+    "request": {
+      "method": "POST",
+      "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns/QueryByAccountId",
+      "headers": {
+        "CustomerId": "9000000201",
+        "CustomerAccountId": "9000000101"
+      },
+      "json": {
+        "AccountId": 9000000101
+      },
+      "secrets": []
+    },
+    "account": "9000000101"
+  },
+  {
+    "name": "the header and the scope of a report agree",
+    "request": {
+      "method": "POST",
+      "url": "https://reporting.api.bingads.microsoft.com/Reporting/v13/GenerateReport/Submit",
+      "headers": {
+        "CustomerId": "9000000201",
+        "CustomerAccountId": "9000000101"
+      },
+      "json": {
+        "ReportRequest": {
+          "Type": "CampaignPerformanceReportRequest",
+          "Scope": {
+            "AccountIds": ["9000000101"]
+          }
+        }
+      },
+      "secrets": []
+    },
+    "account": "9000000101"
+  },
+  {
+    "name": "the scope of a report alone",
+    "request": {
+      "method": "POST",
+      "url": "https://reporting.api.bingads.microsoft.com/Reporting/v13/GenerateReport/Submit",
+      "headers": {
+        "CustomerId": "9000000201"
+      },
+      "json": {
+        "ReportRequest": {
+          "Type": "CampaignPerformanceReportRequest",
+          "Scope": {
+            "AccountIds": ["9000000101"]
+          }
+        }
+      },
+      "secrets": []
+    },
+    "account": "9000000101"
+  },
+  {
+    "name": "an empty scope names no account",
+    "request": {
+      "method": "POST",
+      "url": "https://reporting.api.bingads.microsoft.com/Reporting/v13/GenerateReport/Submit",
+      "headers": {
+        "CustomerId": "9000000201",
+        "CustomerAccountId": "9000000101"
+      },
+      "json": {
+        "ReportRequest": {
+          "Type": "CampaignPerformanceReportRequest",
+          "Scope": {
+            "AccountIds": []
+          }
+        }
+      },
+      "secrets": []
+    },
+    "account": "9000000101"
+  },
+  {
+    "name": "clientcenter: AccountId in the body",
+    "request": {
+      "method": "POST",
+      "url": "https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Account/Query",
+      "headers": {},
+      "json": {
+        "AccountId": "9000000101",
+        "ReturnAdditionalFields": "AccountMode"
+      },
+      "secrets": []
+    },
+    "account": "9000000101"
+  },
+  {
+    "name": "clientcenter: ParentCustomerId where no account is named",
+    "request": {
+      "method": "POST",
+      "url": "https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Customer/Signup",
+      "headers": {},
+      "json": {
+        "ParentCustomerId": "9000000201",
+        "Customer": {
+          "Name": "Example"
+        },
+        "Account": {
+          "Name": "Example",
+          "ParentCustomerId": "9000000201"
+        }
+      },
+      "secrets": []
+    },
+    "account": "9000000201"
+  },
+  {
+    "name": "clientcenter: an account goes before ParentCustomerId",
+    "request": {
+      "method": "PUT",
+      "url": "https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Account",
+      "headers": {},
+      "json": {
+        "AccountId": "9000000101",
+        "ParentCustomerId": "9000000201"
+      },
+      "secrets": []
+    },
+    "account": "9000000101"
+  },
+  {
+    "name": "clientcenter: neither",
+    "request": {
+      "method": "POST",
+      "url": "https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/User/Query",
+      "headers": {},
+      "json": {
+        "UserId": null
+      },
+      "secrets": []
+    },
+    "account": null
+  },
+  {
+    "name": "clientcenter: a search names no account",
+    "request": {
+      "method": "POST",
+      "url": "https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Accounts/Search",
+      "headers": {},
+      "json": {
+        "Predicates": [
+          {
+            "Field": "CustomerId",
+            "Operator": "Equals",
+            "Value": "9000000201"
+          }
+        ],
+        "Ordering": [
+          {
+            "Field": "Id",
+            "Order": "Ascending"
+          }
+        ],
+        "PageInfo": {
+          "Index": 0,
+          "Size": 100
+        },
+        "ReturnAdditionalFields": "AccountMode"
+      },
+      "secrets": []
+    },
+    "account": null
+  },
+  {
+    "name": "ParentCustomerId counts only for clientcenter",
+    "request": {
+      "method": "POST",
+      "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns/QueryByAccountId",
+      "headers": {
+        "CustomerId": "9000000201"
+      },
+      "json": {
+        "ParentCustomerId": "9000000201"
+      },
+      "secrets": []
+    },
+    "account": null
+  },
+  {
+    "name": "a download",
+    "request": {
+      "method": "GET",
+      "url": "https://example.blob.core.windows.net/reports/1.zip?sig=invented",
+      "headers": {},
+      "body": null,
+      "secrets": []
+    },
+    "account": null
+  },
+  {
+    "name": "header and AccountId in the body",
+    "request": {
+      "method": "POST",
+      "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns/QueryByAccountId",
+      "headers": {
+        "CustomerId": "9000000201",
+        "CustomerAccountId": "9000000101"
+      },
+      "json": {
+        "AccountId": "9000000102"
+      },
+      "secrets": []
+    },
+    "throws": true
+  },
+  {
+    "name": "header and AccountId deep in the body",
+    "request": {
+      "method": "POST",
+      "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns/QueryByAccountId",
+      "headers": {
+        "CustomerId": "9000000201",
+        "CustomerAccountId": "9000000101"
+      },
+      "json": {
+        "Items": [
+          {
+            "Deep": {
+              "AccountId": "9000000102"
+            }
+          }
+        ]
+      },
+      "secrets": []
+    },
+    "throws": true
+  },
+  {
+    "name": "header and the scope of a report",
+    "request": {
+      "method": "POST",
+      "url": "https://reporting.api.bingads.microsoft.com/Reporting/v13/GenerateReport/Submit",
+      "headers": {
+        "CustomerId": "9000000201",
+        "CustomerAccountId": "9000000101"
+      },
+      "json": {
+        "ReportRequest": {
+          "Type": "CampaignPerformanceReportRequest",
+          "Scope": {
+            "AccountIds": ["9000000102"]
+          }
+        }
+      },
+      "secrets": []
+    },
+    "throws": true
+  },
+  {
+    "name": "AccountId in the body and the scope of a report",
+    "request": {
+      "method": "POST",
+      "url": "https://reporting.api.bingads.microsoft.com/Reporting/v13/GenerateReport/Submit",
+      "headers": {
+        "CustomerId": "9000000201"
+      },
+      "json": {
+        "AccountId": "9000000101",
+        "ReportRequest": {
+          "Scope": {
+            "AccountIds": ["9000000102"]
+          }
+        }
+      },
+      "secrets": []
+    },
+    "throws": true
+  },
+  {
+    "name": "header and body agree, the scope of a report does not",
+    "request": {
+      "method": "POST",
+      "url": "https://reporting.api.bingads.microsoft.com/Reporting/v13/GenerateReport/Submit",
+      "headers": {
+        "CustomerId": "9000000201",
+        "CustomerAccountId": "9000000101"
+      },
+      "json": {
+        "AccountId": "9000000101",
+        "ReportRequest": {
+          "Scope": {
+            "AccountIds": ["9000000102"]
+          }
+        }
+      },
+      "secrets": []
+    },
+    "throws": true
+  },
+  {
+    "name": "two accounts in one scope",
+    "request": {
+      "method": "POST",
+      "url": "https://reporting.api.bingads.microsoft.com/Reporting/v13/GenerateReport/Submit",
+      "headers": {
+        "CustomerId": "9000000201",
+        "CustomerAccountId": "9000000101"
+      },
+      "json": {
+        "ReportRequest": {
+          "Type": "CampaignPerformanceReportRequest",
+          "Scope": {
+            "AccountIds": ["9000000101", "9000000102"]
+          }
+        }
+      },
+      "secrets": []
+    },
+    "throws": true
+  },
+  {
+    "name": "two accounts inside the scope, one below Campaigns",
+    "request": {
+      "method": "POST",
+      "url": "https://reporting.api.bingads.microsoft.com/Reporting/v13/GenerateReport/Submit",
+      "headers": {
+        "CustomerId": "9000000201",
+        "CustomerAccountId": "9000000101"
+      },
+      "json": {
+        "ReportRequest": {
+          "Type": "CampaignPerformanceReportRequest",
+          "Scope": {
+            "AccountIds": ["9000000101"],
+            "Campaigns": [
+              {
+                "AccountId": "9000000102",
+                "CampaignId": "9000000301"
+              }
+            ]
+          }
+        }
+      },
+      "secrets": []
+    },
+    "throws": true
+  },
+  {
+    "name": "two AccountId in one body",
+    "request": {
+      "method": "POST",
+      "url": "https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Account/Query",
+      "headers": {},
+      "json": {
+        "AccountId": "9000000101",
+        "Account": {
+          "AccountId": "9000000102"
+        }
+      },
+      "secrets": []
+    },
+    "throws": true
+  },
+  {
+    "name": "the header twice, in two spellings",
+    "request": {
+      "method": "POST",
+      "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns/QueryByAccountId",
+      "headers": {
+        "CustomerId": "9000000201",
+        "CustomerAccountId": "9000000101",
+        "customeraccountid": "9000000102"
+      },
+      "json": {
+        "AccountId": "9000000101"
+      },
+      "secrets": []
+    },
+    "throws": true
+  },
+  {
+    "name": "clientcenter: two ParentCustomerId",
+    "request": {
+      "method": "POST",
+      "url": "https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Customer/Signup",
+      "headers": {},
+      "json": {
+        "ParentCustomerId": "9000000201",
+        "Account": {
+          "ParentCustomerId": "9000000202"
+        }
+      },
+      "secrets": []
+    },
+    "throws": true
+  },
+  {
+    "name": "a body that is no JSON",
+    "request": {
+      "method": "POST",
+      "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns/QueryByAccountId",
+      "headers": {
+        "CustomerId": "9000000201",
+        "CustomerAccountId": "9000000101"
+      },
+      "body": "AccountId=9000000102",
+      "secrets": []
+    },
+    "throws": true
+  },
+  {
+    "name": "a cut body",
+    "request": {
+      "method": "POST",
+      "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns/QueryByAccountId",
+      "headers": {
+        "CustomerId": "9000000201",
+        "CustomerAccountId": "9000000101"
+      },
+      "body": "{\"AccountId\":\"9000000102\"",
+      "secrets": []
+    },
+    "throws": true
+  }
+]

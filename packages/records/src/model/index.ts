@@ -44,6 +44,8 @@ export {
   formulaReadsHidden,
   withComputedTags,
 } from '../formula/classify.ts';
+export { computedModes } from '../formula/modes.ts';
+export { formatPattern, parsePattern } from './pattern.ts';
 export { schemaChangeIssues, schemaIssues } from './schema.ts';
 export {
   columnKindOf,
@@ -54,6 +56,8 @@ export {
   type TypedColumnDef,
   type TypedTableDef,
   typedTable,
+  typedTableOf,
+  withDefaults,
 } from './typed-tables.ts';
 export { normalizeValue, validateValues } from './values.ts';
 

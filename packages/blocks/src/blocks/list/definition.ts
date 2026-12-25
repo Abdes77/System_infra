@@ -8,6 +8,7 @@ export const listBlock = defineBlock<ListSettings>({
   type: 'list',
   version: 1,
   feature: 'core',
+  audiences: ['members', 'portal'],
   settings: listSettings,
   migrate: (settings) => listSettings.parse(settings),
   data: listNeeds,

@@ -14,6 +14,8 @@
 // recalculation of a page (`recalcComputed`) holds up to 500 documents in that order. Any other
 // order ends in a deadlock (40P01), which nothing retries. So do two changes that write lines of one
 // draft and then its header without `lockDocument`: each holds the document `for share` by then.
+// A change that posts several documents takes their numbers in that same id order: each number may
+// lock a counter of its own, and the first one taken is held until the change ends.
 // The fill of the record index locks a page of lines in id order without their documents, so a
 // change that writes several lines calls `readChildren` before it writes the first one; the order
 // in which it writes them is then free. `writeSystemRows` locks the rows of its list the same way.
@@ -23,7 +25,8 @@
 // the caller's change must
 //   - emit the event of write.ts, `record.created`, `record.updated` or `record.deleted` with
 //     `{ typeId, id, version }`, or the stored rollups of other types and the workflows never hear of
-//     it;
+//     it, and the stored totals of the type (store/rollup), which follow the change log these events
+//     fill, stay wrong;
 //   - be audited as the other record writes are (object kind `record`, the detail
 //     `{ typeId, version, changes }`), or hidden fields are not cut for a reader of the log;
 //   - pass a `ValidationError` that goes to a person through `forCaller` of system-fields.ts: these
@@ -134,6 +137,9 @@ function storedForm(type: RecordTypeDef, values: StoredValues): StoredValues {
   }
   return withDefaults(type, out);
 }
+
+/** The documents each transaction took a number for (`takePostingNumber`). */
+const numbered = new WeakMap<TenantWriteTx, Set<string>>();
 
 /** The transactions in which a system write runs. */
 const running = new WeakSet<TenantWriteTx>();
@@ -481,6 +487,14 @@ function checkSent(type: RecordTypeDef, table: TypedTableDef, row: SentRow, fill
   return { given, filled };
 }
 
+/** Refuses a number on a draft: it can be deleted, and its number with it, a gap in the series. */
+function refuseDraftNumber(type: RecordTypeDef, given: StoredValues, status = 'draft'): void {
+  const sent = (column: string) => given[fieldOfColumn(type, column)?.id ?? ''] ?? null;
+  if (sent('number') !== null && (sent('status') ?? status) === 'draft') {
+    throw invalid(`${type.key}: the number is written in the call that posts the document`);
+  }
+}
+
 /** What `sent` changes on the locked row `before`, whose document has the state `status`. */
 function changesOn(
   type: RecordTypeDef,
@@ -504,6 +518,7 @@ function changesOn(
       throw invalid(`${type.key}.${field.key} is filled on a draft, when it is empty`);
     }
   }
+  if (table.document) refuseDraftNumber(type, given, status);
   return changedComputed(before.vals ?? {}, given);
 }
 
@@ -563,6 +578,12 @@ async function updateRows(
 
 const ROWS_SAVEPOINT = 'erp_system_rows';
 
+/** Whether the database refused a value of a row, not its document: a check, or a number too large. */
+const refusesValue = (error: unknown): boolean =>
+  error instanceof ValidationError
+    ? error.issues.some((i) => i.path !== 'id')
+    : (error as { code?: unknown } | null)?.code === '22003';
+
 /** Runs `write` in a savepoint: when it fails, nothing of it is left and a statement can follow. */
 async function whole<R>(c: SystemCtx, write: () => Promise<R>): Promise<R> {
   await c.tx.query(`savepoint ${ROWS_SAVEPOINT}`);
@@ -595,7 +616,7 @@ async function refusedOf(
       await asSystem(c, type, () => updateRows(c, type, half, at));
       throw passed;
     }).catch((error: unknown) => {
-      if (error !== passed && !(error instanceof ValidationError)) throw error;
+      if (error !== passed && !refusesValue(error)) throw error;
       return error === passed;
     });
     left = passes ? left.slice(half.length) : half;
@@ -686,8 +707,7 @@ async function writeRows(
   };
   const after = await (batch ? whole(c, write) : write()).catch(async (error: unknown) => {
     // A refusal at `id` is that of the document, the same for every row.
-    const ofValue = error instanceof ValidationError && error.issues.some((i) => i.path !== 'id');
-    if (!batch || error !== refused || !ofValue) throw error;
+    if (!batch || error !== refused || !refusesValue(error)) throw error;
     throw ofRow(error, await refusedOf(c, type, writes, at));
   });
   const written = new Map(after.map((raw) => [raw.id, raw]));
@@ -737,10 +757,11 @@ export async function writeSystemColumns(
  * the refusal; what the database itself refused fails the whole change at its commit. No rows: `[]`.
  * More than 1,000 rows, an id named twice and rows of several documents: `InvalidChangeError`.
  *
- * WHICH ROW: the refusal of one row is the error of `writeSystemColumns` with one property more,
- * `rowId`, the id as the caller gave it. A refusal without `rowId` is not of one row: the list itself,
- * or the document (`document_posted` and the other codes at the path `id`). For an id of another
- * tenant it is the `NotFoundError` of an id that does not exist.
+ * WHICH ROW: the refusal of one row is the error of `writeSystemColumns` (the database's own for a
+ * number too large for its column, SQLSTATE 22003) with one property more, `rowId`, the id as the
+ * caller gave it. A refusal without `rowId` is not of one row: the list itself, or the document
+ * (`document_posted` and the other codes at the path `id`). For an id of another tenant it is the
+ * `NotFoundError` of an id that does not exist.
  *
  * The caller must emit `record.updated` with `{ typeId, id, version }` for each row whose version
  * rose, and audit the writes as record writes (the head of this file).
@@ -789,6 +810,7 @@ export async function insertSystemRows(
     if (status !== undefined && given.some((v) => (v[status] ?? 'draft') !== 'draft')) {
       throw invalid(`a new ${type.key} is a draft`);
     }
+    if (table.document) for (const values of given) refuseDraftNumber(type, values);
     if (table.parent) {
       // The documents before the lines, all at once: the guard would lock them row by row.
       const parent = fieldOfColumn(type, table.parent.column)?.id ?? '';
@@ -918,9 +940,11 @@ export async function replaceSystemRows(
  *
  * The number is taken for the document as it is stored: it is locked and read here again, so a row
  * the caller read earlier neither counts by an old date nor takes a second number. A type without
- * such a field, and a document that has its number: `InvalidChangeError`. No live document:
- * `NotFoundError`. No company when the pattern counts per company, and no date when it has a period:
- * `ValidationError` `required` at the field; nothing is taken, and no other day stands in.
+ * such a field, a document that has its number and one the change took a number for already:
+ * `InvalidChangeError`. No live document: `NotFoundError`. No company when the pattern counts per
+ * company, and no date when it has a period: `ValidationError` `required` at the field; nothing is
+ * taken, and no other day stands in. The number is written in the call that posts the document: the
+ * system writes refuse one on a row that stays a draft, which could be deleted with it.
  */
 export async function takePostingNumber(
   c: SystemCtx,
@@ -947,8 +971,15 @@ export async function takePostingNumber(
   const required = (ids: string[]) =>
     new ValidationError(ids.map((path) => ({ path, code: 'required' })));
   if (missing.length > 0) throw required(missing);
+  // The number of a first call that is not written yet would be lost: a gap.
+  const taken = numbered.get(c.tx) ?? new Set();
+  if (taken.has(stored.id)) throw invalid(`a number was taken for the ${type.key} in this change`);
+  numbered.set(c.tx, taken);
+  // Noted before the wait for the counter, or a second call at once (`Promise.all`) takes one too.
+  taken.add(stored.id);
   const createdAt = stored.created_at;
   const value = await numberOf(c.tx, type, field, { values, createdAt }).catch((error: unknown) => {
+    taken.delete(stored.id);
     throw error instanceof NoEntity ? required([perFieldId ?? '']) : error;
   });
   return { fieldId: field.id, value };

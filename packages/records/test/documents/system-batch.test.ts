@@ -416,14 +416,22 @@ describe('refused lists', () => {
     return [rows.map((r, i) => (i === 3 ? bad : r)), bad];
   };
 
-  it('batch refusals: a row that does not exist, a deleted one, one of another type, no id', async () => {
-    const { w, invoice, ids, rows } = await six();
-    const [gone] = await plantLines(w, invoice, 1);
-    await w.store.remove(w.line.id, gone as string, { expectedVersion: 1 });
-    for (const id of [newId(), gone as string, invoice, 'no-id', '']) {
-      const refusal = await likeSingle(w, w.line, ...withBad(rows(), { id }), {}, ids);
-      expect(refusal).toBeInstanceOf(NotFoundError);
-    }
+  /** Six lines and a deleted one of the same draft. */
+  type WithGone = Awaited<ReturnType<typeof six>> & { gone: string };
+  it.each<[string, (s: WithGone) => string]>([
+    ['a row that does not exist', () => newId()],
+    ['a deleted row', ({ gone }) => gone],
+    ['a row of another type', ({ invoice }) => invoice],
+    ['no id', () => 'no-id'],
+    ['an empty id', () => ''],
+  ])('batch refusals: %s', async (_name, idOf) => {
+    const lines = await six();
+    const { w, invoice, ids, rows } = lines;
+    const [gone] = (await plantLines(w, invoice, 1)) as [string];
+    await w.store.remove(w.line.id, gone, { expectedVersion: 1 });
+    const id = idOf({ ...lines, gone });
+    const refusal = await likeSingle(w, w.line, ...withBad(rows(), { id }), {}, ids);
+    expect(refusal).toBeInstanceOf(NotFoundError);
   });
 
   it('batch refusals: another version than the expected one, with the current row', async () => {
@@ -453,17 +461,19 @@ describe('refused lists', () => {
     }
   });
 
-  it('batch refusals: a value that does not fit its field', async () => {
+  it.each<[string, Sent]>([
+    ['a number for money', { net_amount: 5 }],
+    ['part of a minor unit', { net_amount: { amount: 1.5, currency: 'EUR' } }],
+    ['undefined', { net_amount: undefined }],
+    ['a text that is too long', { tax_category: 'x'.repeat(501) }],
+  ])('batch refusals: a value that does not fit its field, %s', async (_name, values) => {
     const { w, rows } = await six();
-    for (const values of [
-      { net_amount: 5 },
-      { net_amount: { amount: 1.5, currency: 'EUR' } },
-      { net_amount: undefined },
-      { tax_category: 'x'.repeat(501) },
-    ]) {
-      const refusal = await likeSingle(w, w.line, ...withBad(rows(), { values }));
-      expect(refusal).toBeInstanceOf(InvalidChangeError);
-    }
+    const refusal = await likeSingle(w, w.line, ...withBad(rows(), { values }));
+    expect(refusal).toBeInstanceOf(InvalidChangeError);
+  });
+
+  it('batch refusals: a value of a field the type does not have', async () => {
+    const { w, rows } = await six();
     const unknown = sent(w.line, rows()).map((r, i) => (i === 3 ? { ...r, values: { x: 1 } } : r));
     await expect(asSystem(w, (c) => writeSystemRows(c, w.line.id, unknown))).rejects.toMatchObject({
       name: 'InvalidChangeError',
@@ -490,6 +500,17 @@ describe('refused lists', () => {
       expect(await likeSingle(w, w.line, list, bad, FILL, ids, true)).toMatchObject({
         issues: [{ path: fieldOf(w.line, 'unit').id, code: 'unknown_option' }],
       });
+    }
+  });
+
+  it('batch refusals: a number too large for its column, wherever it stands', async () => {
+    const { w, ids, rows } = await six();
+    for (const at of [0, 3, 5]) {
+      const list = rows();
+      const bad: Row = { ...(list[at] as Row), values: { net_amount: eur(5), tax_rate: 99_999 } };
+      list[at] = bad;
+      const refusal = await likeSingle(w, w.line, list, bad, {}, ids, true);
+      expect(refusal).toMatchObject({ code: '22003', rowId: bad.id });
     }
   });
 

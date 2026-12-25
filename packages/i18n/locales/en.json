@@ -476,6 +476,11 @@
           "too_many_cells": "The row has more cells than the header.",
           "invalid_id": "The id is not valid.",
           "id_taken": "The id is already used.",
+          "document_posted": "The document is posted and can no longer be changed.",
+          "document_parent": "Choose a document you may open. The one given was not found.",
+          "number_taken": "Another document already has this number.",
+          "period_locked": "The period of this date is closed.",
+          "system_column": "The system sets this value; it cannot be changed here.",
           "forbidden": "You may not save this record.",
           "not_found": "The record was not found.",
           "conflict": "The record was changed meanwhile."
@@ -605,6 +610,32 @@
       "history": {
         "closed": "This conversation ended because your access changed. Start a new one.",
         "full": "This conversation is full. Start a new one."
+      },
+      "proposal": {
+        "create": "Create {{type}}",
+        "update": "Update {{type}}",
+        "workflow": "Start {{name}}",
+        "confirm": "Confirm",
+        "dismiss": "Dismiss",
+        "current": "Current value",
+        "proposed": "Proposed value",
+        "state": {
+          "proposed": "Waiting for you to confirm.",
+          "confirmed": "Confirmed.",
+          "dismissed": "Dismissed. Nothing was changed.",
+          "failed": "Failed.",
+          "expired": "Expired. Ask again."
+        },
+        "error": {
+          "conflict": "The record changed in the meantime. Ask again.",
+          "forbidden": "You may not make this change, or what it is about no longer exists.",
+          "invalid": "This change is not valid, so it was not made. Ask again.",
+          "limit": "A limit of this workspace is reached, so this cannot be done now.",
+          "expired": "This proposal expired. Ask again.",
+          "notOpen": "This proposal can no longer be confirmed or dismissed.",
+          "withheld": "This answer uses records you may no longer read. Ask again.",
+          "failed": "This did not work. Try again."
+        }
       },
       "settings": {
         "title": "Title",
@@ -1653,18 +1684,24 @@
     },
     "export": {
       "open": "Export",
-      "failed": "The export failed."
+      "failed": "The export failed.",
+      "refused": {
+        "no_store": "The export was not made: the storage for export files is not set up. Ask the platform's owner to set it up, then export again."
+      }
     },
     "delete": {
       "open": "Delete",
       "title": "Delete {{name}}?",
-      "description": "All data of this tenant, its sign-in rows and its platform rows are removed for good. Export it first. Nothing is cancelled at Stripe: cancel the subscription there.",
+      "description": "All data of this tenant, its sign-in rows and its platform rows are removed for good. Export it first. Its Stripe subscriptions are cancelled first; when Stripe does not cancel one, nothing is deleted.",
       "closedFirst": "Close the tenant before it can be deleted.",
       "confirmLabel": "Type the subdomain {{subdomain}} to confirm",
       "cancel": "Cancel",
       "confirm": "Delete tenant",
       "mismatch": "The subdomain does not match.",
-      "failed": "The tenant was not deleted."
+      "failed": "The tenant was not deleted.",
+      "refused": {
+        "no_store": "The tenant was not deleted: the storage that keeps its audit log is not set up. Ask the platform's owner to set it up, then delete the tenant again."
+      }
     },
     "members": {
       "none": "This tenant has no members.",
@@ -2101,9 +2138,37 @@
         "label": "Manage alerts",
         "description": "Acknowledge alerts and run the isolation check now."
       },
+      "experiments.read": {
+        "label": "View tests",
+        "description": "See the tests with real visitors, companies or cases. The first look at a tenant's own tests each day is recorded, and its administrators are told."
+      },
+      "experiments.manage": {
+        "label": "Manage tests",
+        "description": "Create, start, grow and stop tests, and switch testing off for all, for one kind or for one tenant."
+      },
+      "experiments.limits": {
+        "label": "Set limits for tests",
+        "description": "Set what tests may do and how far they may go."
+      },
       "staff.manage": {
         "label": "Manage staff",
         "description": "Create and change staff roles and staff users."
+      },
+      "advertising.read": {
+        "label": "Read advertising",
+        "description": "See manager accounts, advertising funds and fees."
+      },
+      "advertising.manage": {
+        "label": "Manage advertising",
+        "description": "Change how advertising and lead finding run."
+      },
+      "totals.manage": {
+        "label": "Manage pre-computed totals",
+        "description": "Add, rebuild and switch on or off the pre-computed totals of a tenant."
+      },
+      "advertising.money": {
+        "label": "Manage advertising money",
+        "description": "Set manager credentials, fees and refunds."
       }
     },
     "usersPage": {
@@ -2534,6 +2599,64 @@
         }
       }
     },
+    "pipedrive": {
+      "name": "Pipedrive",
+      "secrets": {
+        "token": "Personal API token"
+      },
+      "operations": {
+        "import_page": {
+          "label": "Read a page of a list"
+        },
+        "import_page_v1": {
+          "label": "Read a page of leads or notes"
+        },
+        "import_fields": {
+          "label": "Read the fields of a list"
+        },
+        "import_pipelines": {
+          "label": "Read pipelines or stages"
+        },
+        "import_users": {
+          "label": "Read the users"
+        },
+        "import_files": {
+          "label": "Read the list of files"
+        },
+        "import_account": {
+          "label": "Read the account for an import"
+        },
+        "current_user": {
+          "label": "Read the connected account"
+        },
+        "fields": {
+          "list": "List",
+          "object": "Fields of",
+          "limit": "Rows per page",
+          "start": "First row",
+          "cursor": "Next page mark",
+          "updated_since": "Changed since",
+          "deal_ids": "Deal ids",
+          "pipeline_id": "Pipeline id"
+        }
+      }
+    },
+    "google_ads": {
+      "name": "Google Ads"
+    },
+    "meta_ads": {
+      "name": "Meta Ads"
+    },
+    "microsoft_ads": {
+      "name": "Microsoft Advertising",
+      "secondFactor": "Microsoft asks you for a second sign-in factor when you connect. You give it on Microsoft's page."
+    },
+    "tiktok_ads": {
+      "name": "TikTok Ads"
+    },
+    "linkedin_ads": {
+      "name": "LinkedIn Ads"
+    },
     "menu": "Connections",
     "title": "Connections",
     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",
@@ -2699,7 +2822,8 @@
       "relation_too_deep": "The name follows more than two relations, which is not allowed.",
       "not_allowed_here": "This field, variable, function or WHERE condition cannot be used in this place.",
       "money_needs_round": "A money result must be rounded with ROUND, ROUNDUP or ROUNDDOWN.",
-      "where_not_filterable": "The WHERE condition is too complex to run as a filter on the related records."
+      "where_not_filterable": "The WHERE condition is too complex to run as a filter on the related records.",
+      "invalid_setting": "This formula cannot be used with these settings."
     },
     "error": {
       "div_zero": "The formula divides by zero.",
@@ -2772,6 +2896,41 @@
       "VALUE": "Returns the number that a text writes.",
       "WEEKDAY": "Returns the day of the week of a date, 1 for Monday to 7 for Sunday.",
       "YEAR": "Returns the year of a date."
+    },
+    "editor": {
+      "hint": "Type a field or a function. Press Ctrl+Space for suggestions.",
+      "suggestions": "Suggestions",
+      "count_one": "{{count}} suggestion",
+      "count_other": "{{count}} suggestions",
+      "kind": {
+        "field": "Field",
+        "system": "System field",
+        "relation": "Related record",
+        "reverse": "Related records",
+        "variable": "Variable",
+        "function": "Function",
+        "option": "Option"
+      },
+      "checking": "Checking…",
+      "correct": "Correct. Result: {{type}}",
+      "place": "Line {{line}}, character {{column}}",
+      "goTo": "Go to the error",
+      "checkFailed": "The formula could not be checked.",
+      "retry": "Check again",
+      "otherIssue": "The formula is not accepted here.",
+      "type": {
+        "text": "Text",
+        "number": "Number",
+        "money": "Money",
+        "boolean": "Yes or no",
+        "date": "Date",
+        "dateTime": "Date and time",
+        "duration": "Duration",
+        "user": "User",
+        "record": "Record",
+        "choice": "Option",
+        "list": "List"
+      }
     }
   },
   "email": {

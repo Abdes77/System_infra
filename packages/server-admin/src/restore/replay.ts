@@ -3,8 +3,8 @@
 // - `registerRestoreGuard(name, check)`: a guard that may refuse a run at the check phase (T11F
 //   adds "an open deletion or export");
 // - `registerRestoreReplay({ name, run })`: a hook the swap runs inside its transaction after the
-//   rows are loaded and the built-in steps `config.republish` and `records.imports.stop` have run
-//   (T12I registers `privacy.erasures`);
+//   rows are loaded and the built-in steps `config.republish`, `records.imports.stop` and
+//   `records.totals.rebuild` have run (T12I registers `privacy.erasures`);
 // - `registerRestoreExcludedUsers(provider)`: users the auth phase never adds back;
 // - `REPLAY_REQUIRED`: a live table that needs a hook of that name, else the run is refused.
 // Each register function answers a function that removes what it registered.
@@ -82,8 +82,18 @@ export const CONFIG_REPUBLISH = 'config.republish';
  * commands were claimed after the restore point. Its name cannot be registered.
  */
 export const IMPORTS_STOP = 'records.imports.stop';
+/**
+ * The replay step built into the swap (swap.ts) for stored totals (track TS9B): they are copies of
+ * record data and no copy is restored, so every one kept up to date is replaced by a new one that is
+ * built from the restored records. Its name cannot be registered.
+ */
+export const TOTALS_REBUILD = 'records.totals.rebuild';
 /** The names of the swap's built-in replay steps, in the order the swap runs them. */
-export const BUILT_IN_REPLAYS: ReadonlySet<string> = new Set([CONFIG_REPUBLISH, IMPORTS_STOP]);
+export const BUILT_IN_REPLAYS: ReadonlySet<string> = new Set([
+  CONFIG_REPUBLISH,
+  IMPORTS_STOP,
+  TOTALS_REBUILD,
+]);
 
 /** A live table of schema `tenant` that needs the replay hook of that name (design 2.10). */
 export const REPLAY_REQUIRED: Readonly<Record<string, string>> = Object.freeze({
@@ -241,8 +251,10 @@ async function guardTableChanged(ctx: RestoreGuardContext, table: string): Promi
 
 /**
  * The rows of the `guard` tables as the swap finds them, each table's rows locked first so that no
- * change of them commits until the swap ends. A table the role may not update has no lock: no
- * app role changes its rows.
+ * change of them commits until the swap ends. They are locked by id, the order in which every
+ * writer of several documents or lines locks them (records/src/store/documents.ts); any other order
+ * ends in a deadlock with one. A table the role may not update has no lock: no app role changes its
+ * rows.
  */
 export async function lockedGuardPrints(
   query: Query,
@@ -257,10 +269,11 @@ export async function lockedGuardPrints(
       [table],
     );
     if (may?.lock === true) {
+      const order = (await columnsOf(query, table))?.includes('id') ? 'id' : 'ctid';
       await query(
         `select count(*)::int as n
            from (select 1 from tenant."${table}" t where t.tenant_id = $1::uuid
-                  order by t.ctid for update) l`,
+                  order by t.${order} for update) l`,
         [tenantId],
       );
     }

@@ -1,0 +1,43 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/customer",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The refusal of `build-refused-not_supported`, whatever came back (Q41.606). Code, field and message are the wire's own.",
+  "context": {},
+  "input": {
+    "kind": "ad_group",
+    "id": "222",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": 180
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00196"
+  },
+  "body": {
+    "results": [
+      {
+        "customer": {
+          "resourceName": "customers/1234567890",
+          "id": "1234567890"
+        }
+      }
+    ],
+    "fieldMask": "customer.id"
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "not_supported",
+      "message": "The bid stands on the campaign, not on the ad group.",
+      "retryAfterMs": null,
+      "field": "kind",
+      "outcome": "not_applied"
+    }
+  }
+}

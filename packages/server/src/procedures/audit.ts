@@ -69,13 +69,16 @@ const RELEASE_ACTION = 'inbox.conversation.release';
 /**
  * By object kind, the members that count records of every type: the stages of the records' split
  * storage (`records-split.ts` of @erp/db), a restore of the workspace (`restore/` of the staff
- * app), whose totals are per table and per event topic, and an exchange with the assistant
- * (`ai/conversations.ts`), whose tools found records of any type for the member who asked.
+ * app), whose totals are per table and per event topic, an exchange with the assistant
+ * (`ai/conversations.ts`), whose tools found records of any type for the member who asked, and the
+ * upkeep of stored totals (`jobs/totals-sync.ts`, `jobs/totals-check.ts`), whose types the row does
+ * not name; its other members count stored totals.
  */
 const COUNTS_OF_ALL: ReadonlyMap<string, readonly string[]> = new Map([
   ['tenant_storage', ['rows', 'removed', 'index_rows']],
   ['tenant_restore_run', ['tables', 'outbox', 'totals']],
   ['ai_conversation', ['groundsCount']],
+  ['totals', ['applied', 'built', 'deleted']],
 ]);
 /**
  * The object kinds whose `before` and `after` only a reader with the grant `customize` sees: module

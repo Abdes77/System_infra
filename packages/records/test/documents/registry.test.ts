@@ -12,7 +12,7 @@ import {
   must,
   newEntity,
 } from '../../../db/test/documents/support.ts';
-import { documentStatus } from '../../src/index.ts';
+import { countPostedDocuments, documentStatus } from '../../src/index.ts';
 import {
   columnKindOf,
   documentTypeOf,
@@ -460,5 +460,61 @@ describe('documentStatus', () => {
       expect(await statusOf(a, b[state].typeId, b[state].id)).toBeNull();
       expect(await statusOf(b, b[state].typeId, b[state].id)).toBe(state);
     }
+  });
+
+  describe('countPostedDocuments', () => {
+    it('registry count: asks every document table of the registry and adds them up', async () => {
+      const texts: string[] = [];
+      const query = async (text: string) => {
+        texts.push(text);
+        return [{ n: '12' }];
+      };
+      expect(await countPostedDocuments({ tenantId: newId(), query } as never)).toBe(12);
+      expect(texts).toHaveLength(1);
+      const asked = [...(texts[0] ?? '').matchAll(/from tenant\."(\w+)" where tenant_id = \$1/g)];
+      const tables = TYPED_TABLES.filter((t) => t.document).map((t) => t.table);
+      expect(asked.map((m) => m[1])).toEqual(tables);
+    });
+
+    /** The count as the app and as the staff role see it; both must agree. */
+    const countOf = async (tenant: TestTenant): Promise<number> => {
+      const counts = [];
+      for (const role of ['client', 'admin'] as const) {
+        counts.push(await getTenantDb(tenant.tenantId, role).read(countPostedDocuments));
+      }
+      expect(counts[0]).toBe(counts[1]);
+      return counts[0] as number;
+    };
+
+    it('registry count: none in a tenant without documents or with drafts only', async () => {
+      const tenant = await createTestTenant();
+      made.push(tenant.tenantId);
+      expect(await countOf(tenant)).toBe(0);
+      await inTenant(
+        'client',
+        tenant.target,
+        tenant.tenantId,
+        async (c) => draftInvoice(c, tenant.tenantId, await newEntity(c, tenant.tenantId)),
+        true,
+      );
+      expect(await countOf(tenant)).toBe(0);
+    });
+
+    it("registry count: posted and reversed ones of every type, never another tenant's", async () => {
+      const [a, b] = [await world(), await world()];
+      // Each invoice of `world` has a type of its own, as a tenant's own type on the table has.
+      expect(a.posted.typeId).not.toBe(a.reversed.typeId);
+      expect(await countOf(a.tenant)).toBe(2);
+      const { tenantId, target } = b.tenant;
+      await inTenant(
+        'client',
+        target,
+        tenantId,
+        async (c) => closedInvoice(c, tenantId, await newEntity(c, tenantId)),
+        true,
+      );
+      expect(await countOf(b.tenant)).toBe(3);
+      expect(await countOf(a.tenant)).toBe(2);
+    });
   });
 });
