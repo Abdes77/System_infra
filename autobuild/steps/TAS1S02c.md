@@ -57,6 +57,20 @@ The spec's limits are "no new step after 14 seconds, a step at most 20, never pa
 - A test in the gate (`packages/db/test/assistant-turns-table.test.ts`, which this step may extend) that reads the migration files: `4611` holds no `validate constraint`, `4613` holds all of them. Today only the slow upgrade test, which `pnpm verify` does not run, would notice a scan under the exclusive lock.
 - The comments and texts that say the turns are "never in an archive" (4610 is unmerged but already ran: leave the SQL, correct `packages/db/src/tenant-tables.ts` and `docs/HOWTO.md`): true for the tenant export; a backup of the whole database holds them as long as the backup lives. One DECISIONS line says so.
 
+## A draft to start from, and what a hostile reading found in it
+
+`autobuild/wip/TAS1-draft-s02c/` holds a patch (made at commit 6262b36fa; `git apply --3way`) and `NOTES.md`, by an agent that did not see S02b. It passed its own 140 tests, not `pnpm verify`. Read every line before you take it: you answer for it. Delete the folder at the end. **Where it differs from this list, the list is right:**
+
+1. **30 tool calls are allowed, the 31st is not.** `overLimit` says `limit_calls` only for **more** than 30 (a turn with exactly 30 still gets its step to answer); steps, tokens and cost stay "at the limit". The refusal of the 31st is S02e's.
+2. **A cancel does not make room at once**: its model call may run for up to 20 seconds more. The count of rule 1 is live leases **plus** the user's `cancelled` turns whose `updated_at` is less than `STEP_MS` ago. Test: three leased, all cancelled, a fourth insert gets no lease; after that time it does.
+3. **A turn used again a moment ago is not "left alone"**: `LeftTurn` gets an optional `freeForMs`; with it `lockLeft` looks at the age again under the lock for a `working` turn (unless it is past `expires_at`) and throws `TurnLostError` when it is too young. `endLeft` and the job pass it; the caller that ends its own refused turn does not.
+4. **`takeLease` never waits for a turn's row while it holds the lock of the user**: after the lock take the row with `for update skip locked`; a working turn whose row another transaction holds is `held`. Else one slow write makes every `send` of that user wait up to 5 seconds. Test with an open `addCalls`: a second turn of the user gets its lease meanwhile.
+5. **A cancelled turn that owed its end and no longer does** (its open proposal was dismissed before the end came) keeps its text today. `leftTurns` also finds cancelled turns that are not emptied yet, and `lockLeft` takes them; the end then only empties them (S26). `owesEnd` itself, which guards the deletion, stays as it is. Test it.
+6. **Errors of the database carry the caller's values**: `findTurn`, `takeLease`, `owes`, every statement goes through the same wrapper as the insert (test: an id that is no uuid, with a marker). The wrapper renames only refusals of the data (SQLSTATE classes 22 and 23); a lost connection, a deadlock, a timeout or a cancelled statement keeps its class and meaning, without the parameters, so that S02e can tell busy from broken.
+7. `insertTurn` with first `calls` and `saveTurn` with `calls` or `parts` ask `hasRoom` too: always `calls_full`, never the constraint's error.
+8. A test for each guard that no test sees today: `state` and `lease_id` in the `update` itself; `owes` asked in a statement of its own after the lock (two enders at once on a cancelled turn that owes, one held open).
+9. `insertTurn` stores `conversationId` unchecked: say in its comment that the caller has checked whose it is.
+
 ## Read
 
 - `packages/server/src/ai/proposals.ts` (`decide`, `lockProposal`), `ai/conversations.ts` (`createConversation`), `ai/{prices,usage,grounds}.ts`; `assistant/files/store.ts`; `packages/db/src/contract.ts` (`Change`); migration `4610`
@@ -64,7 +78,7 @@ The spec's limits are "no new step after 14 seconds, a step at most 20, never pa
 
 ## Owns
 
-- `packages/server/src/assistant/turns/{store,budget}.ts`; new `packages/server/test/assistant/{turns-support.ts,turn-store.test.ts,turn-budget.test.ts}`
+- `packages/server/src/assistant/turns/{store,budget}.ts`; the deletion of `autobuild/wip/TAS1-draft-s02c/`; new `packages/server/test/assistant/{turns-support.ts,turn-store.test.ts,turn-budget.test.ts}`
 
 ## Do not change
 

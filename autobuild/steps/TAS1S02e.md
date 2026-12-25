@@ -33,6 +33,9 @@ export function runCall(ctx: TenantContext, of: { lease: Lease; row: TurnRow; me
 - **Declined** (S23, P10): when `calls` is empty and time is left, once more with `attempt: 'fallback'`; otherwise `working`/`declined`, the row gets `code = 'declined'` (`last.declined`, also when the second run of the same call is cut or busy), which stays for the rest of the turn: every later call asks with `attempt: 'fallback'`. Declined again, or no fallback model: `answer` with `stopped: 'declined'`.
 - `countModelUsage(ctx.usage, 'assistant', turn)` for every step, also after a lost lease and for a `ModelUnavailableError` that carries usage.
 
+- **Thirty tool calls a turn, the 31st is refused** and runs nothing: the tool answers with the code `limit_calls` and is not counted. The turn is not over by that alone: the model may answer with what it has, and the limit of steps ends it if it goes on asking (`overLimit` is true only past 30).
+- **Names of S02c**: `commitTurn` is the `commitChange` for the write between two steps; `TurnFullError` from `releaseTurn` means that nothing was written and the lease is still held: the outcome is then `stopped`, `calls_full`, with `last`. `cutSteps` is a value, counters are differences.
+
 ## Read
 
 - `packages/server/src/adapters/model.ts`: `runModelSteps`, `ModelUnavailableError`, `modelHooks`, `setMockFixtures`; `packages/server/src/assistant/turns/{store,budget,tools,prompt}.ts`; `ai/builder-help.ts` near its `runModelSteps`; `ai/{usage,route}.ts`
@@ -57,7 +60,7 @@ export function runCall(ctx: TenantContext, of: { lease: Lease; row: TurnRow; me
 - **Lost lease, cancel, `off`, busy, each found in a tool, between tool and step, and before the first step: the model is asked 0 more times and nothing is written after it**
 - A 429 with `retry-after: 30` leaves the turn `working` with `retryAfterMs`, after one request; provider down; refused route; **a 400 "prompt is too long" in the first and in the third step: `failed`, `ai_request`, saves told, nothing thrown; 150,000 tokens used and a result of 60 kB waiting behind a prompt of 45,000: no further request, `limit_tokens`**
 - Declined with an empty turn, after a tool, twice; **declined, then slow, then an answer from the fallback model; slow, then declined, then slow: `stopped`**; each of the four limits; a model without a price; `max_tokens`
-- Thirty tool calls in one step run one after the other and the 31st is refused by the limit
+- Thirty tool calls in one step run one after the other and the 31st is refused by the limit; the model is asked once more and its answer is `done`
 - While the model runs no transaction is open (a test that looks at the pool or `pg_stat_activity`)
 - The commands below pass and the report has its `Verify: exit 0` line
 

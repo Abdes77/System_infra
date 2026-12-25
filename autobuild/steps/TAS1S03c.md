@@ -34,6 +34,9 @@ export function showTurn(ctx, row: TurnRow, written?: WrittenAnswer): Promise<As
 - **The call that ended the turn shows its answer at once**: with `written` (state `done` only: an answer made in this very call, whose access was checked at its start), `showTurn` passes the parts through `showParts` only, as `ai.converse` does with a fresh exchange (`shownAnswer`). `answerShown` is false whenever the grounds overflowed (a `totals` over more than 200 records), so without this such an answer would never be seen at all.
 - **Every later look** (S18): `showTurn` without `written` reads an ended turn through `findAsked`, `closedFor`, `answerShown` and `showParts`, exactly as `replay` in `procedures/ai.ts`: withheld or closed answers have only `savedParts` and no `statement`. An end without a model's answer (`cancel`, `endLeft`, the job, `stopped`, `access_changed`) has no `written` and is read this way from the first time on. `working` gives `progress` (keys `assistant:progress.<tool>`, with the type id where the user may read it) and `retryAfterMs` while another call holds it. It starts nothing.
 
+- **Order inside `also`** (names of `store.ts`): first `saveTurn`, then the proposals get their `conversation_id`. The other way round a cancelled turn owes nothing any more, `lockLeft` refuses it and the whole end rolls back. The `commitChange` of the end puts `turnEvent` among its events.
+- **`endLeft` passes `freeForMs`** (2 minutes) in its `LeftTurn`, so a turn that was used again since the list was read is not ended. A cancelled turn that is not emptied but owes nothing any more (its open proposal was dismissed) only gets its text emptied, no message.
+
 ## Read
 
 - `packages/server/src/ai/conversations.ts` from `findAsked` on; `procedures/ai.ts` (`converse`, `replay`); `ai/parts.ts`; `ai/proposals.ts` (`showParts`, `partOf`); `packages/server/src/assistant/turns/**`
@@ -55,6 +58,7 @@ export function showTurn(ctx, row: TurnRow, written?: WrittenAnswer): Promise<As
 - Cancel in an **existing** and in a new conversation, killed between the cancel and the end: the next `send` tells what was saved
 - **A save, then a role taken, a field hidden, a record out of reach, or an overflow, ended by going on, by `cancel` and by the next `send`: `turn`, the same `send` and `conversationGet` say that it was saved, in a closed conversation too; a marker value copied from that record or field is in none of them, nor is an open card**; without a save, or when the user removes the conversation after the end: nothing of it
 - Cancelled, stopped, failed, each with a save, with an open proposal and with nothing; a `running` save that lands after the cancel is in the answer
+- **Listed by `endLeft`, then taken and given back by the browser before its turn comes: not ended.** Cancelled with an open proposal that is dismissed before the end: no message, no text left
 - Left after a save: the next `send` of the user shows it; after every end the row holds no text, call, permit or place
 - The commands below pass and the report has its `Verify: exit 0` line
 

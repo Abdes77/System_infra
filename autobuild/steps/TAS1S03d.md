@@ -19,6 +19,8 @@ Turns that nobody ends are ended, and rows go after a day. Built after TAS8 beca
 - One bad row is logged by its id and passed over; the rest goes on (P8).
 - Statements use `(tenant_id, expires_at)`; no work for a tenant without due rows beyond one small read.
 
+- **`owesEnd` is asked in a statement of its own after the row lock**: in one statement with the lock it reads `ai_proposals` as they were before the wait. The form for one turn passes `freeForMs` in its `LeftTurn`; for a turn past its day it plays no part.
+
 ## From the second review of the tables
 
 - `ai_proposals` is exported and readable by `erp_admin`, also a row that has no conversation yet and only a `turn_id`. Leave rows with `conversation_id is null` out of the tenant export (`packages/server-admin/src/lifecycle/export.ts`; this step owns the change and its test beside "export-delete"), with the least possible code. If the export has no place for a condition on a table and one would need a new mechanism, change nothing and accept it in one DECISIONS line with the reason.
