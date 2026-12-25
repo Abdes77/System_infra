@@ -1,0 +1,570 @@
+diff --git a/e2e/a11y/formulas.spec.ts b/e2e/a11y/formulas.spec.ts
+index 7ff9ca3e6..3d8f3539c 100644
+--- a/e2e/a11y/formulas.spec.ts
++++ b/e2e/a11y/formulas.spec.ts
+@@ -664,6 +664,8 @@ test('QU05.28: without the feature the builder on acme has no formula section',
+   await expect(section(page, 'Theme')).toBeVisible();
+   // Nor is there a way into the AI help.
+   await expect(page.locator('[data-slot="assist-open"]')).toHaveCount(0);
++  // Nor a tab for saved views.
++  await expect(section(page, 'Views')).toHaveCount(0);
+   await section(page, 'Data').click();
+   await page.locator('[data-slot="type-list"] [data-type-key="company"]').click();
+   await page.getByRole('button', { name: 'Add a field' }).click();
+diff --git a/e2e/a11y/views.spec.ts b/e2e/a11y/views.spec.ts
+new file mode 100644
+index 000000000..987b980d9
+--- /dev/null
++++ b/e2e/a11y/views.spec.ts
+@@ -0,0 +1,415 @@
++// The way of a saved view from the builder to the blocks of a page (track TUI05), on globex, whose
++// seed has the feature `views.core`: one journey with one sign-in in the builder and one publish,
++// scanned as it goes (`scanState`). An administrator builds "Open deals" in the tab "Views" and
++// sees it in the preview. A second view, with a field hidden from viewers, and a page of the test's
++// own come through the API. On that page the rows and numbers of the list, the board, the chart and
++// the figure are those of the API, and a viewer learns nothing of the hidden field.
++// Afterwards globex is back at the version it had. That acme has no tab "Views" is seen in
++// formulas.spec.ts.
++import { randomUUID } from 'node:crypto';
++import { expect, type Page, test } from '@playwright/test';
++import { api, signIn, tenantHost, unique } from '../helpers';
++import { DESKTOP, scanState } from './state';
++
++const GLOBEX = tenantHost('globex');
++const DEAL = '0190f200-0000-7000-8000-000000000103';
++const NAME = '0190f200-0000-7000-8000-000000011301';
++/** The money field `amount`, hidden from the role `viewer`. */
++const AMOUNT = '0190f200-0000-7000-8000-000000011304';
++const STAGE = '0190f200-0000-7000-8000-000000011305';
++const OPEN = ['lead', 'qualified'];
++
++test.use({ viewport: DESKTOP });
++test.describe.configure({ mode: 'serial', timeout: 60_000 });
++
++type ConfigObject = { id: string; kind: string; key: string; body?: Record<string, unknown> };
++type Draft = { open: boolean; rev: number; baseVersion: number; doc: { objects: ConfigObject[] } };
++type Money = { amount: number; currency: string };
++type Row = { id: string; version: number; values: Record<string, unknown> };
++type Group = { key: string; values: (number | Money[])[] };
++type Session = (procedure: string, input?: unknown) => ReturnType<typeof ask>;
++
++const openDeals = unique('Open deals');
++const amounts = { id: randomUUID(), name: unique('Amounts'), key: `x_${unique('v').slice(2)}` };
++const PAGE = randomUUID();
++/** The blocks of the page: the first four show "Open deals", the last one the second view. */
++const block = {
++  list: randomUUID(),
++  board: randomUUID(),
++  chart: randomUUID(),
++  figure: randomUUID(),
++  amounts: randomUUID(),
++};
++/** Two amounts that nothing else on globex has. */
++const money = [7_654_321, 8_765_432].map((amount) => ({ amount, currency: 'EUR' }));
++const euros = (m: Money) =>
++  new Intl.NumberFormat('en', { style: 'currency', currency: m.currency }).format(m.amount / 100);
++/** What tells a person of the hidden field: the view that names it, the field, and its values. */
++const secrets = [
++  amounts.name,
++  amounts.key,
++  AMOUNT,
++  ...money.flatMap((m) => [String(m.amount), euros(m)]),
++];
++
++/** The administrator's builder and page, and the viewer's page. */
++let page: Page;
++let shown: Page;
++let viewer: Page;
++/** The API as the two people signed in on the pages see it, from Node. */
++let admin: Session | undefined;
++let asViewer: Session;
++/** The requests for the code of the view editor (requirement KU5c). */
++const code: string[] = [];
++let publishedBefore = 0;
++/** The records of the test. */
++const made: Row[] = [];
++/** "Open deals", made in the builder. */
++let view: ConfigObject;
++/** What the calls to the API said, both ways, by page. */
++const wire = new Map<Page, Promise<string>[]>();
++
++async function ask(
++  cookie: string,
++  procedure: string,
++  input: unknown = {},
++  // biome-ignore lint/suspicious/noExplicitAny: the shape of the answer depends on the procedure
++): Promise<any> {
++  const res = await api(GLOBEX, `/api/rpc/${procedure.replaceAll('.', '/')}`, {
++    method: 'POST',
++    headers: { 'content-type': 'application/json', cookie },
++    body: JSON.stringify({ json: input }),
++  });
++  const text = await res.text();
++  expect(res.status, `${procedure} ${text}`).toBe(200);
++  return JSON.parse(text).json;
++}
++
++/** Signs in on a page of its own, and calls the API with the same session. */
++async function session(on: Page, email: string): Promise<Session> {
++  await signIn(on, email, GLOBEX);
++  const cookie = (await on.context().cookies(`http://${GLOBEX}`))
++    .map((c) => `${c.name}=${c.value}`)
++    .join('; ');
++  return (procedure, input) => ask(cookie, procedure, input);
++}
++
++/** Keeps every request to the API and its whole answer, from now on. */
++function listen(on: Page) {
++  const heard: Promise<string>[] = [];
++  wire.set(on, heard);
++  on.on('requestfinished', (r) => {
++    if (!new URL(r.url()).pathname.startsWith('/api/')) return;
++    const answer = async () => (await r.response())?.text();
++    heard.push(answer().then((text) => [r.url(), r.postData(), text].join('\n')));
++  });
++}
++/** Which of the secrets the page itself or its calls to the API hold. */
++async function told(on: Page): Promise<string[]> {
++  const all = [await on.content(), ...(await Promise.all(wire.get(on) ?? []))].join('\n');
++  return secrets.filter((s) => all.includes(s));
++}
++
++/**
++ * Waits until all of it is over, also when a part fails: nothing may still write to the workspace
++ * while it is put back.
++ */
++async function together(...work: Promise<unknown>[]): Promise<void> {
++  const failed = (await Promise.allSettled(work)).find((w) => w.status === 'rejected');
++  if (failed) throw failed.reason;
++}
++
++const discard = async (call: Session) => {
++  const { draft } = (await call('builder.draftGet')) as { draft: Draft };
++  if (draft.open) await call('builder.draftDiscard', { expectedRev: draft.rev });
++};
++const version = async (call: Session): Promise<number> =>
++  (await call('builder.versions')).versions[0].version;
++
++/** The records and totals of "Open deals" as the API gives them to this person. */
++async function expected(call: Session) {
++  const query = { typeId: DEAL, filter: view.body?.filter };
++  const [list, byStage, all] = await Promise.all([
++    call('records.list', { ...query, sort: view.body?.sort, limit: 100 }),
++    call('records.totals', { ...query, groupBy: { field: STAGE }, measures: [{ fn: 'count' }] }),
++    call('records.totals', { ...query, measures: [{ fn: 'count' }] }),
++  ]);
++  return {
++    rows: list.rows as Row[],
++    byStage: byStage.groups as Group[],
++    count: String(all.groups[0].values[0]),
++  };
++}
++
++const at = (on: Page, id: string) => on.locator(`[data-block-id="${id}"]`);
++const cells = (on: Page, id: string, field: string) =>
++  at(on, id).locator(`tbody td[data-column="${field}"]`);
++const columns = (heads: ReturnType<Page['locator']>) =>
++  heads.evaluateAll((all) => all.map((th) => th.getAttribute('data-column')));
++const texts = (rows: readonly Row[], field: string) => rows.map((r) => String(r.values[field]));
++const label = (stage: string) => stage.charAt(0).toUpperCase() + stage.slice(1);
++
++// What need not wait for each other goes side by side, here and in the tests: the pages of two people
++// load, and one is scanned, while the API is asked.
++test.beforeAll(async ({ browser }) => {
++  const newPage = async () => (await browser.newContext()).newPage();
++  [page, viewer] = await Promise.all([newPage(), newPage()]);
++  code.length = 0;
++  page.on('request', (r) => {
++    if (new URL(r.url()).pathname.includes('/views-editor/')) code.push(r.url());
++  });
++  const people = session(viewer, 'viewer@globex.test');
++  const call = await session(page, 'admin@globex.test');
++  admin = call;
++  await discard(call);
++  // A fresh server compiles the builder's code when it is first asked for: meanwhile the rest is
++  // made ready.
++  await page.goto(`http://${GLOBEX}/builder`, { waitUntil: 'commit' });
++  const create = async (amount: Money, i: number) => {
++    const values = { [NAME]: unique('A deal'), [STAGE]: OPEN[i], [AMOUNT]: amount };
++    made.push(await call('records.create', { typeId: DEAL, values }));
++  };
++  const before = async () => {
++    publishedBefore = await version(call);
++  };
++  await together(before(), people, ...money.map(create));
++  asViewer = await people;
++});
++
++// Also after a failure: no open draft, the version from before, and no record of the test.
++test.afterAll(async () => {
++  // The pages first: a write of their own that is still on its way must not come after the discard.
++  await Promise.all([page?.context().close(), viewer?.context().close()]);
++  if (!admin) return;
++  const call = admin;
++  await discard(call);
++  if (publishedBefore > 0 && (await version(call)) > publishedBefore) {
++    await call('builder.rollback', { toVersion: publishedBefore });
++  }
++  await Promise.all(
++    made
++      .splice(0)
++      .map((row) =>
++        call('records.remove', { typeId: DEAL, id: row.id, expectedVersion: row.version }),
++      ),
++  );
++});
++
++test('QU05.66: a view is built in its tab, a column moved by keys, and the preview shows its records and totals', async () => {
++  const call = admin as Session;
++  const tab = page
++    .getByRole('navigation', { name: 'Sections' })
++    .getByRole('button', { name: 'Views', exact: true });
++  await tab.waitFor();
++  expect(code).toEqual([]);
++  await tab.click();
++  await page.getByRole('button', { name: 'New view' }).press('Enter');
++  expect(code.length).toBeGreaterThan(0);
++
++  const form = page.locator('[data-slot="view-form"]');
++  await form.getByLabel('Text in en').fill(openDeals);
++  await form.getByLabel('Record type').selectOption(DEAL);
++  await form.getByRole('button', { name: 'Create view' }).press('Enter');
++  const work = page.locator('[data-slot="view-work"]');
++  await work.waitFor();
++  await expect(work.getByRole('heading', { level: 3, name: openDeals })).toBeFocused();
++  const part = (name: string) => work.locator(`[data-part="${name}"]`);
++
++  // Stage, then name; the name is moved up by keys.
++  const list = part('columns');
++  const field = list.getByRole('combobox');
++  await list.getByRole('button', { name: 'Add' }).press('Enter');
++  await field.selectOption(STAGE);
++  await list.getByRole('button', { name: 'Add' }).press('Enter');
++  await field.last().selectOption(NAME);
++  await list.getByRole('button', { name: 'Move item 2 up' }).press('Enter');
++  await expect(field.first()).toHaveValue(NAME);
++
++  const filter = part('filter');
++  await filter.getByRole('button', { name: 'Add condition' }).press('Enter');
++  await filter.getByLabel('Field').selectOption(STAGE);
++  await filter.getByLabel('Operator').selectOption('in');
++  for (const stage of OPEN) await filter.getByRole('checkbox', { name: label(stage) }).press(' ');
++  await part('sort').getByRole('button', { name: 'Add' }).press('Enter');
++  await part('sort').getByLabel('Field').selectOption(NAME);
++  await part('groupBy').getByRole('combobox', { name: 'Group by' }).selectOption(STAGE);
++  await expect(part('measures').getByLabel('Measure', { exact: true })).toHaveValue('count');
++
++  // By keys, which need not wait until the page has scrolled there.
++  await work.getByRole('button', { name: 'Save' }).press('Enter');
++  await work.locator('[data-slot="view-status"]', { hasText: /^Saved$/ }).waitFor();
++  const { draft } = (await call('builder.draftGet')) as { draft: Draft };
++  view = draft.doc.objects.find(
++    (o) => o.kind === 'view' && (o.body?.name as { en?: string })?.en === openDeals,
++  ) as ConfigObject;
++  expect(view.body).toEqual({
++    name: { en: openDeals },
++    typeId: DEAL,
++    columns: [NAME, STAGE],
++    filter: {
++      v: 1,
++      root: { op: 'in', left: { field: STAGE }, right: OPEN.map((value) => ({ value })) },
++    },
++    sort: [{ field: NAME, dir: 'asc' }],
++    groupBy: { field: STAGE },
++    measures: [{ fn: 'count' }],
++  });
++
++  const preview = work.locator('[data-slot="view-preview"]');
++  const { rows, byStage } = await expected(call);
++  const records = preview.locator('[data-slot="view-preview-records"]');
++  await records.locator('tbody td').nth(1).waitFor();
++  await expect(records.locator(`tbody td[data-column="${NAME}"]`)).toHaveText(
++    texts(rows.slice(0, 10), NAME),
++  );
++  expect(await columns(records.locator('thead th'))).toEqual([NAME, STAGE]);
++  await expect(preview.locator('[data-slot="view-totals"] tbody tr')).toHaveText(
++    byStage.map((g) => `${label(g.key)}${g.values[0]}`),
++  );
++});
++
++/** Publishes the second view and the page with the blocks, and opens the page for both people. */
++async function publishPage(call: Session): Promise<void> {
++  const { draft } = (await call('builder.draftGet')) as { draft: Draft };
++  const node = (id: string, type: string, settings: Record<string, unknown>) => ({
++    id,
++    type,
++    v: 2,
++    settings: { typeId: DEAL, viewId: view.id, ...settings },
++  });
++  const added = (id: string, kind: string, key: string, body: Record<string, unknown>) => ({
++    op: 'add',
++    object: { id, kind, key, body },
++  });
++  const now = await call('builder.draftApply', {
++    expectedRev: draft.rev,
++    ops: [
++      added(amounts.id, 'view', amounts.key, {
++        name: { en: amounts.name },
++        typeId: DEAL,
++        columns: [NAME, AMOUNT],
++        filter: view.body?.filter,
++        sort: view.body?.sort,
++      }),
++      added(PAGE, 'page', `x_page_${amounts.key.slice(2)}`, {
++        title: { en: openDeals },
++        params: [],
++        vars: [],
++        root: {
++          id: randomUUID(),
++          type: 'text',
++          v: 1,
++          settings: { text: { en: 'Deals that are open' } },
++          children: [
++            node(block.list, 'list', {}),
++            node(block.board, 'board', {
++              columnFieldId: STAGE,
++              titleFieldId: NAME,
++              sumFieldId: AMOUNT,
++            }),
++            node(block.chart, 'chart', {}),
++            node(block.figure, 'figure', {}),
++            node(block.amounts, 'list', { viewId: amounts.id }),
++          ],
++        },
++      }),
++      // Without an item of the navigation the page does not open.
++      added(randomUUID(), 'nav_item', `x_nav_${amounts.key.slice(2)}`, {
++        label: { en: openDeals },
++        order: 900,
++        pageId: PAGE,
++      }),
++    ],
++  });
++  await call('builder.publish', { baseVersion: now.baseVersion, expectedRev: now.rev });
++
++  shown = await page.context().newPage();
++  await Promise.all(
++    [shown, viewer].map((on) => {
++      listen(on);
++      return on.goto(`http://${GLOBEX}/p/${PAGE}`, { waitUntil: 'commit' });
++    }),
++  );
++}
++
++/** The rows and numbers of the blocks are those the API gives, the hidden field's values too. */
++async function administratorSees(call: Session): Promise<void> {
++  const { rows, byStage, count } = await expected(call);
++  // The first rows: a list shows 25, and other spec files may have made more deals.
++  const first = rows.slice(0, 25);
++  await cells(shown, block.list, NAME).first().waitFor();
++  await expect(cells(shown, block.list, NAME)).toHaveText(texts(first, NAME));
++  await expect(cells(shown, block.list, STAGE)).toHaveText(texts(first, STAGE).map(label));
++  expect(await columns(at(shown, block.list).locator('thead th'))).toEqual([NAME, STAGE]);
++
++  const board = at(shown, block.board);
++  const sums = await call('records.totals', {
++    typeId: DEAL,
++    filter: view.body?.filter,
++    groupBy: { field: STAGE },
++    measures: [{ fn: 'sum', field: AMOUNT }],
++  });
++  for (const { key, values } of sums.groups as Group[]) {
++    const column = board.locator(`[data-column-id="${key}"]`);
++    await expect(column.locator('[data-slot="board-card-title"]')).toHaveText(
++      texts(
++        rows.filter((r) => r.values[STAGE] === key),
++        NAME,
++      ),
++    );
++    await expect(column.locator('[data-slot="board-column-total"]')).toHaveText(
++      (values[0] as Money[]).map(euros).join(', '),
++    );
++  }
++  await expect(board.locator('[data-slot="board-card"]')).toHaveCount(rows.length);
++  await expect(at(shown, block.chart).locator('[data-slot="chart-table"] tbody tr')).toHaveText(
++    byStage.map((g) => `${label(g.key)}${g.values[0]}`),
++  );
++  await expect(at(shown, block.figure).locator('[data-slot="figure-value"]')).toHaveText(count);
++
++  // The second view gives the amounts to somebody who may see them.
++  await expect(cells(shown, block.amounts, NAME)).toHaveText(texts(first, NAME));
++  await expect(cells(shown, block.amounts, AMOUNT)).toHaveText(
++    first.map((r) => (r.values[AMOUNT] ? euros(r.values[AMOUNT] as Money) : '—')),
++  );
++  // So `told` looks for the right words, in the right places.
++  expect(await told(shown)).toEqual(secrets);
++}
++
++/** The first view with its rows and numbers, and of the second one only that it is not available. */
++async function viewerSees(): Promise<void> {
++  const { rows, byStage, count } = await expected(asViewer);
++  const first = rows.slice(0, 25);
++  await cells(viewer, block.list, NAME).first().waitFor();
++  await expect(cells(viewer, block.list, NAME)).toHaveText(texts(first, NAME));
++  const gone = at(viewer, block.amounts);
++  await expect(gone).toHaveText('This view is not available to you');
++  await expect(gone).toHaveAttribute('data-view-state', 'unavailable');
++  await expect(at(viewer, block.chart).locator('[data-slot="chart-table"] tbody tr')).toHaveText(
++    byStage.map((g) => `${label(g.key)}${g.values[0]}`),
++  );
++  await expect(at(viewer, block.figure).locator('[data-slot="figure-value"]')).toHaveText(count);
++  // The two deals with an amount are among the rows: only the amount is missing.
++  expect(rows.map((r) => r.id)).toEqual(expect.arrayContaining(made.map((r) => r.id)));
++
++  const { config } = await asViewer('config.resolved');
++  const ids = config.views.map((v: { id: string }) => v.id);
++  expect(ids).toContain(view.id);
++  expect(ids).not.toContain(amounts.id);
++  await scanState(viewer, 'page with a view that is not available');
++  await expect(viewer.locator('body')).not.toContainText('Amount');
++  expect(await told(viewer)).toEqual([]);
++}
++
++test('QU05.65, .66 and .67: on a page the four blocks show what the API gives, and a viewer is told that the view with the hidden field is not available, and nothing of the field', async () => {
++  const call = admin as Session;
++  await together(
++    scanState(page, 'full view with grouping, measures and preview'),
++    publishPage(call).then(() =>
++      together(
++        test.step('what an administrator sees', () => administratorSees(call)),
++        test.step('what a viewer sees', viewerSees),
++      ),
++    ),
++  );
++});
+diff --git a/packages/blocks/src/blocks/board/Component.tsx b/packages/blocks/src/blocks/board/Component.tsx
+index d30f59007..cc3cc35a9 100644
+--- a/packages/blocks/src/blocks/board/Component.tsx
++++ b/packages/blocks/src/blocks/board/Component.tsx
+@@ -237,7 +237,11 @@ function Board({ id, settings, emit, type, column }: ViewProps) {
+         onDragEnd={onDragEnd}
+         onDragCancel={() => setActiveId(null)}
+       >
+-        <div data-slot="board-columns" className="flex items-start gap-3 overflow-x-auto pb-2">
++        {/* Its columns scroll in here: their width together must not widen the page beside a sidebar. */}
++        <div
++          data-slot="board-columns"
++          className="flex items-start gap-3 overflow-x-auto pb-2 contain-inline-size"
++        >
+           {columns.map((col, at) => (
+             <Column
+               key={col.id}
+diff --git a/packages/blocks/src/blocks/list/Component.tsx b/packages/blocks/src/blocks/list/Component.tsx
+index bea70b180..2043810b3 100644
+--- a/packages/blocks/src/blocks/list/Component.tsx
++++ b/packages/blocks/src/blocks/list/Component.tsx
+@@ -269,7 +269,12 @@ function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter
+   const filterFields = useMemo(() => filterableFields(type, modes), [type, modes]);
+ 
+   return (
+-    <section data-slot="list-block" data-block-id={id} className="flex flex-col gap-2">
++    // The table scrolls in its own box: its width must not widen the page beside a sidebar.
++    <section
++      data-slot="list-block"
++      data-block-id={id}
++      className="flex flex-col gap-2 [&_[data-slot=table-container]]:contain-inline-size"
++    >
+       {settings.userFilter || canCreate || csv ? (
+         <div data-slot="list-toolbar" className="flex flex-wrap items-center gap-2">
+           {settings.userFilter ? (
+diff --git a/packages/blocks/test/board/component.test.tsx b/packages/blocks/test/board/component.test.tsx
+index 72ec9d071..52b87cf51 100644
+--- a/packages/blocks/test/board/component.test.tsx
++++ b/packages/blocks/test/board/component.test.tsx
+@@ -112,6 +112,14 @@ async function drop(cardId: string, overId: string | null) {
+ }
+ 
+ describe('board block', () => {
++  it('scrolls its columns in their own box, whose width does not come from them', async () => {
++    await show();
++    // Without the containment the columns widen a page with a sidebar (e2e/a11y/views.spec.ts).
++    const box = q('[data-slot="board-columns"]');
++    expect(box?.classList.contains('overflow-x-auto')).toBe(true);
++    expect(box?.classList.contains('contain-inline-size')).toBe(true);
++  });
++
+   it('shows a column per option with the cards of that value and their fields', async () => {
+     await show();
+     expect(texts('[data-slot="board-column"] h3')).toEqual(['Open', 'Closed']);
+diff --git a/packages/blocks/test/list/component.test.tsx b/packages/blocks/test/list/component.test.tsx
+index 658b90826..37052947d 100644
+--- a/packages/blocks/test/list/component.test.tsx
++++ b/packages/blocks/test/list/component.test.tsx
+@@ -82,6 +82,15 @@ const button = (name: string) =>
+ const lastRecords = () => rt.records.at(-1);
+ 
+ describe('list block', () => {
++  it('scrolls its table in its own box, whose width does not come from the columns', async () => {
++    await show();
++    // Without the containment a wide table widens a page with a sidebar.
++    expect(q('[data-slot="table-container"]')).not.toBeNull();
++    expect(q('[data-slot="list-block"]')?.className).toContain(
++      '[&_[data-slot=table-container]]:contain-inline-size',
++    );
++  });
++
+   it('shows the visible columns with their labels and a row per record', async () => {
+     await show();
+     expect(texts('thead th')).toEqual(['Title', 'Quantity↑', 'Price', 'Status']);
+diff --git a/packages/builder/src/forms/parts.tsx b/packages/builder/src/forms/parts.tsx
+index f56a0fe9e..825930f6f 100644
+--- a/packages/builder/src/forms/parts.tsx
++++ b/packages/builder/src/forms/parts.tsx
+@@ -21,16 +21,19 @@ export function useLabelOf(): (schema: Schema, name: string) => string {
+ export function ErrorList({ id, errors }: { id?: string; errors: readonly string[] }) {
+   if (errors.length === 0) return null;
+   return (
+-    <ul
++    // The alert stands around the list: with the role on it, it would be no list any more.
++    <div
+       {...(id ? { id } : {})}
+       data-slot="field-errors"
+       role="alert"
+       className="text-sm text-destructive"
+     >
+-      {errors.map((e) => (
+-        <li key={e}>{e}</li>
+-      ))}
+-    </ul>
++      <ul>
++        {errors.map((e) => (
++          <li key={e}>{e}</li>
++        ))}
++      </ul>
++    </div>
+   );
+ }
+ 
+diff --git a/packages/builder/test/forms/parts.test.tsx b/packages/builder/test/forms/parts.test.tsx
+new file mode 100644
+index 000000000..da68179ba
+--- /dev/null
++++ b/packages/builder/test/forms/parts.test.tsx
+@@ -0,0 +1,27 @@
++// The errors of a control: an alert around a list. The role on the list itself takes the list away
++// from a screen reader, and its items then stand in none (a serious finding of the axe scan).
++import { afterEach, expect, it } from 'vitest';
++import { ErrorList } from '../../src/forms/parts.tsx';
++import { type Mounted, mount } from './helpers.tsx';
++
++let mounted: Mounted | undefined;
++afterEach(() => {
++  mounted?.unmount();
++  mounted = undefined;
++});
++
++it('says each error as an item of a list inside the alert, which has the id a control names', async () => {
++  mounted = mount();
++  await mounted.render(<ErrorList id="name-error" errors={['Too long', 'Not a word']} />);
++  const alert = mounted.host.querySelector('[role="alert"]');
++  expect(alert?.id).toBe('name-error');
++  expect(alert?.tagName).not.toBe('UL');
++  const list = alert?.querySelector('ul');
++  expect(list?.getAttribute('role')).toBeNull();
++  expect([...(list?.children ?? [])].map((li) => `${li.tagName} ${li.textContent}`)).toEqual([
++    'LI Too long',
++    'LI Not a word',
++  ]);
++  await mounted.render(<ErrorList id="name-error" errors={[]} />);
++  expect(mounted.host.querySelector('[role="alert"]')).toBeNull();
++});

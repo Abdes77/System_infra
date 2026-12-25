@@ -86,3 +86,4 @@
 - wt-S27 (S27a, F4/F5) to be laid over S18 for S27. Plan: S17+S18 joined into one step for one verify; V13 = S16+S31.
 - FINDINGS (S31): record page shows Edit though its event has no action; a numbered field on a form is an ordinary empty text box (TUI09's blocks, code only).
 - FINDINGS (R17): the server has no limit on the roles of a view, only the picker has.
+- S27 must do (from R27a, wt-base HEAD~1..HEAD = S27a and its review): O1 decision: with records.formulas off, a record type the resolved configuration does not know offers its fields in the view filter to a holder of config.publish (as for new fields of known types), names are a recorded residual; DECISIONS line. O3: columns, sort, grouping, measures of the Views tab still offer hidden fields: one place, the lookups in ViewsSection.tsx, use formulas/shown.ts. O2 stays with TUI05-F2.

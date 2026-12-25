@@ -1,0 +1,1724 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 6d8d68812..e1de3b084 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -13160,3 +13160,12 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+ - TUI05S27: the formula editor brings the chosen suggestion into sight when the list opens, after a key and after typing (`scrollIntoView`, `block: 'nearest'`, TUI05-F5); what is visible already does not move, and the pointer chooses nothing, so it scrolls nothing.
+ - TUI05S27, review of F4 and F5: when `formulas.check` gives no answer, a published calculated field stays in the lists (its name is no secret from this person); a new one is left out as before. When neither `config.resolved` nor the check answers for the record type, the filter of a view says so with "Try again" and no longer offers the system fields alone; a later question without an answer keeps the list that was there.
+ - TUI05S27, review of F4 and F5: a list of fields that changes while a line of the view filter is unfinished (somebody publishes) waits until the line is finished, so the line is not lost and the view editor's Save does not stay off. The chosen suggestion of the formula editor stops above the navigation bar the shell may have at the bottom (the same room as the inbox conversation leaves).
++- TUI05S27: the columns, the sort, the grouping and the measures of the tab "Views" offer the fields the filter offers (`useShown`, asked once per open view, TUI05-F4 review O3). A stored hidden field keeps its name in its own line and is offered in no other; a new line starts with the first field that is offered. While the answer is on its way, and without one, only system fields and stored ones stand in the lists.
++- TUI05S27: replaces the end of the line above that a field of a record type only the draft has is offered "to nobody before it is published": with `records.formulas` off, a holder of `config.publish` is offered the fields of a type `config.resolved` does not list, as new fields of known types already are (decided at the review, O1). What is left: a published type hidden from that person cannot be told from a new one, so its field names, never a value, are offered to somebody who may publish the whole configuration.
++- TUI05S27: when the code of the visual editor cannot be loaded, the page editor says so in its place and the builder stays; switching to the visual mode again asks anew (`lazy-section.tsx`). The default export of `PuckEditor.tsx`, which only the bare `lazy` used, is gone.
++- TUI05S27: the preview of a view offers "Try again" when `config.resolved` failed, with the text `builder:condition.tryAgain` that exists; the focus goes to the heading of the preview, because the button leaves. After "Try again" in the filter of a view the focus goes to the filter's first control.
++- TUI05S27: the suggestions of the formula editor close when a press beside them is over, not when it begins: closing at once moved what was pressed away from under the pointer, and the press was lost.
++- TUI05S27: a field of a type this build does not know can be asked in a condition whether it is empty, and nothing else; before, the editor of a role's rights failed as a whole.
++- TUI05S27: an edit of a page typed while the draft is loaded after a refusal is dropped when somebody else changed that page meanwhile, as the refused edit itself is, and the refusal stays on screen; sent under the new revision it undid the other person's change without a word (S20 review, 3). An edit of a page nobody else changed is kept and sent.
++- TUI05S27: when the code of the proposal view cannot be loaded, the focus goes to "Discard", the only thing left to press. The classes that turned the shared dialog and switch round in the builder are gone: `packages/ui` does it now.
++- TUI05S27: the texts `views:json.*`, `builder:forms.valueKind.label`, `.value` and `.pageName` are out of the catalog (SPEC B3.6). `.page` has no caller either, but SPEC does not name it, so it stays.
+diff --git a/packages/blocks/test/form-block-formula.test.tsx b/packages/blocks/test/form-block-formula.test.tsx
+index f442c0792..c1bddc62e 100644
+--- a/packages/blocks/test/form-block-formula.test.tsx
++++ b/packages/blocks/test/form-block-formula.test.tsx
+@@ -1128,3 +1128,72 @@ it('a field of a type the form does not know breaks nothing beside the formulas'
+   await save();
+   expect(sent()).toEqual({ a: 2 });
+ });
++
++describe('a record type with 100 formulas', () => {
++  // A chain of 60, 20 defaults and 20 conditions, with the 50 rules a type may have.
++  const fields: Record<string, Field> = {
++    base: { type: 'number' },
++    other: { type: 'number' },
++  };
++  for (let n = 1; n <= 60; n += 1) {
++    const before = n === 1 ? 'base' : `c${n - 1}`;
++    fields[`c${n}`] = { type: 'number', computed: formula(`${before} + ${n}`) };
++  }
++  for (let n = 1; n <= 20; n += 1) {
++    fields[`d${n}`] = { type: 'number', defaultValue: formula(`base * ${n}`) };
++    fields[`s${n}`] = { type: 'text', showWhen: formula(`c60 > ${1830 + n}`) };
++  }
++  const rules = Object.fromEntries(
++    Array.from({ length: 50 }, (_, n) => [`c60 > ${n}`, `Rule ${n}`]),
++  );
++
++  it('follows every key, and the browser and the store come to the same', async () => {
++    const w = world(fields, rules);
++    await show(w);
++    const times: number[] = [];
++    for (const typed of ['1', '10', '100', '-3000']) {
++      const from = performance.now();
++      await type('base', typed);
++      times.push(performance.now() - from);
++      expect(output('c60')).toBe((Number(typed) + 1830).toLocaleString('en'));
++      expect(input('d20').value).toBe(String(Number(typed) * 20));
++      expect(input('s20') === null).toBe(Number(typed) <= 20);
++    }
++    // Far above what it takes, and far below what a formula running out of its time would cost.
++    expect(Math.max(...times)).toBeLessThan(1_500);
++    await save();
++    expect(saves()).toBe(0);
++    expect(top()).toHaveLength(50);
++    await type('base', '100');
++    expect(top()).toEqual([]);
++    await save();
++    expect(sent()).toMatchObject({ base: 100, d20: 2000 });
++    expect(stores(w, w.values(sent()) as ValuesPatch).computed.c60).toBe(1930);
++  });
++});
++
++describe('text that looks like something else', () => {
++  const HTML = '<img src=x onerror="alert(1)"><b>no</b>';
++  const HEBREW = 'הסכום חייב להיות חיובי';
++  const w = world(
++    {
++      amount: { type: 'number' },
++      note: { type: 'text', showWhen: formula('amount > 5') },
++      label: { type: 'text', computed: formula(`"${HTML.replaceAll('"', '\\"')}" & amount`) },
++    },
++    { 'amount > 0': HTML, 'amount > 1': HEBREW },
++  );
++  w.type.fields = w.type.fields.map((f) => (f.key === 'note' ? { ...f, name: { en: HTML } } : f));
++
++  it('is shown as it is written, in a value, a name and the message of a rule', async () => {
++    await show(w);
++    await type('amount', '9');
++    // The name of a field that appears is announced.
++    expect(q('[data-slot="form-changes"]')?.textContent).toContain(HTML);
++    expect(output('label')).toContain('<b>no</b>');
++    await type('amount', '0');
++    await save();
++    expect(top()).toEqual([HTML, HEBREW]);
++    expect(view.host.querySelector('img, b')).toBeNull();
++  });
++});
+diff --git a/packages/builder/src/assist/entry.tsx b/packages/builder/src/assist/entry.tsx
+index 5fd9df43c..af63f9cf8 100644
+--- a/packages/builder/src/assist/entry.tsx
++++ b/packages/builder/src/assist/entry.tsx
+@@ -54,10 +54,13 @@ let View = loadView();
+ /** The builder is locked while a proposal is open: without its view it can still be dropped. */
+ function ViewNotLoaded({ onDiscard }: ProposalViewProps) {
+   const { t } = useTranslation('builder');
++  // The drawer that had the focus is gone, and this is the only thing left to press.
++  const discard = useRef<HTMLButtonElement>(null);
++  useEffect(() => discard.current?.focus(), []);
+   return (
+     <div className="flex flex-col items-start gap-2">
+       <NotLoaded />
+-      <Button type="button" variant="outline" onClick={onDiscard}>
++      <Button ref={discard} type="button" variant="outline" onClick={onDiscard}>
+         {t('assist.proposal.discard')}
+       </Button>
+     </div>
+diff --git a/packages/builder/src/forms/context.tsx b/packages/builder/src/forms/context.tsx
+index 34bb96903..d5e9cc381 100644
+--- a/packages/builder/src/forms/context.tsx
++++ b/packages/builder/src/forms/context.tsx
+@@ -16,6 +16,8 @@ export interface PickerField {
+   mode?: 'save' | 'read' | 'job' | undefined;
+   /** Whether the field has an index of its own. */
+   indexed?: boolean | undefined;
++  /** Not offered: hidden from the person, or not known to be shown. A stored one keeps its name. */
++  hidden?: boolean | undefined;
+ }
+ /** A record type with its fields (a `ResolvedRecordType` fits). */
+ export interface PickerRecordType {
+diff --git a/packages/builder/src/forms/expr-rules.ts b/packages/builder/src/forms/expr-rules.ts
+index ad79f3898..5ef84e3c1 100644
+--- a/packages/builder/src/forms/expr-rules.ts
++++ b/packages/builder/src/forms/expr-rules.ts
+@@ -43,7 +43,9 @@ export type RuleOp =
+   | 'notEmpty';
+ 
+ export function operatorsOf(type: FieldTypeKey): RuleOp[] {
+-  const ops = FIELD_TYPES[type].ops.filter((op) => op !== 'in') as RuleOp[];
++  // A type this build does not know has no flags: whether it is empty can be asked of every field.
++  const known = Object.hasOwn(FIELD_TYPES, type) ? FIELD_TYPES[type].ops : [];
++  const ops = known.filter((op) => op !== 'in') as RuleOp[];
+   return [...ops, 'empty', 'notEmpty'];
+ }
+ 
+diff --git a/packages/builder/src/forms/pickers.tsx b/packages/builder/src/forms/pickers.tsx
+index 13d0c8834..ad8d6d9ac 100644
+--- a/packages/builder/src/forms/pickers.tsx
++++ b/packages/builder/src/forms/pickers.tsx
+@@ -183,6 +183,8 @@ export function FieldPicker({
+     : [];
+   const known = fields.some((f) => f.id === value) || systems.some((s) => s === value);
+   const taken = (ref: string) => ref !== value && exclude.includes(ref);
++  const offered = (f: PickerField) =>
++    f.id === value || (!f.hidden && !taken(f.id) && (!queryable || f.mode !== 'read'));
+   return (
+     <>
+       <select
+@@ -198,13 +200,11 @@ export function FieldPicker({
+           <option value="">{t('forms.choose')}</option>
+         ) : null}
+         <Unknown value={value} known={known} />
+-        {fields
+-          .filter((f) => !taken(f.id) && (!queryable || f.mode !== 'read' || f.id === value))
+-          .map((f) => (
+-            <option key={f.id} value={f.id}>
+-              {text(f.name, i18n.language) || f.id}
+-            </option>
+-          ))}
++        {fields.filter(offered).map((f) => (
++          <option key={f.id} value={f.id}>
++            {text(f.name, i18n.language) || f.id}
++          </option>
++        ))}
+         {systems
+           .filter((s) => !taken(s))
+           .map((s) => (
+@@ -241,7 +241,10 @@ export function FieldListPicker({
+   const scope = useTypeScope();
+   const type = recordTypes.find((r) => r.id === (pick.typeId ?? scope));
+   const offered = (type?.fields ?? []).filter(
+-    (f) => (!pick.types || pick.types.includes(f.type)) && (!pick.queryable || f.mode !== 'read'),
++    (f) =>
++      !f.hidden &&
++      (!pick.types || pick.types.includes(f.type)) &&
++      (!pick.queryable || f.mode !== 'read'),
+   );
+   return (
+     <ListEditor
+diff --git a/packages/builder/src/formulas/shown.ts b/packages/builder/src/formulas/shown.ts
+index 79aba7dd7..bf44b6fb7 100644
+--- a/packages/builder/src/formulas/shown.ts
++++ b/packages/builder/src/formulas/shown.ts
+@@ -101,7 +101,11 @@ export interface ShownInput {
+   resolved(): Promise<{ config: Resolved }>;
+   /** Without it (no formula tools) only `previewed` can prove a field of the draft. */
+   check?: FormulaTools['check'] | undefined;
+-  /** The preview of a holder of `config.publish`: it marks the fields only the draft has. */
++  /**
++   * The preview of a holder of `config.publish`: it marks the fields only the draft has. Such a
++   * person is also offered the fields of a record type `resolved` does not know: that is one only
++   * the draft has, or one hidden from them, whose names the draft in their browser holds anyway.
++   */
+   previewed?: (() => Promise<{ config: Resolved }>) | undefined;
+ }
+ 
+@@ -109,10 +113,11 @@ export interface ShownInput {
+ export async function shownIn(input: ShownInput): Promise<Shown> {
+   const { types, typeId, cross, open, check, previewed } = input;
+   const readable = (config: Resolved) => config.recordTypes.filter((t) => t.access.read.allow);
+-  const published = await input
++  const answered = await input
+     .resolved()
+-    .then(({ config }) => readable(config))
++    .then(({ config }) => config)
+     .catch(() => null);
++  const published = answered && readable(answered);
+   const shown = {
+     types: new Set(published?.map((t) => t.id)),
+     fields: new Set(published?.flatMap((t) => t.fields.map((f) => f.id))),
+@@ -142,6 +147,10 @@ export async function shownIn(input: ShownInput): Promise<Shown> {
+     for (const type of drawn) {
+       for (const f of type.fields) if (f.unpublished) shown.fields.add(f.id);
+     }
++    if (answered && !answered.recordTypes.some((t) => t.id === typeId)) {
++      shown.types.add(typeId);
++      for (const f of types.find((t) => t.id === typeId)?.fields ?? []) shown.fields.add(f.id);
++    }
+   }
+   return published || shown.types.has(typeId) ? shown : { ...shown, failed: true };
+ }
+diff --git a/packages/builder/src/page-editor/PageEditor.tsx b/packages/builder/src/page-editor/PageEditor.tsx
+index 45093c843..5d94ea655 100644
+--- a/packages/builder/src/page-editor/PageEditor.tsx
++++ b/packages/builder/src/page-editor/PageEditor.tsx
+@@ -6,9 +6,10 @@ import type { Action, BlockNode, JsonObject, PageBody } from '@erp/config';
+ import { newId } from '@erp/db/id';
+ import { text, useTranslation } from '@erp/i18n';
+ import { Button } from '@erp/ui';
+-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
++import { Suspense, useEffect, useMemo, useState } from 'react';
+ import { useBuilder } from '../context.tsx';
+ import { emptySettings } from '../forms/index.ts';
++import { lazySection } from '../lazy-section.tsx';
+ import { rolesOf } from '../roles-editor/model.ts';
+ import { limitsOf } from '../source.ts';
+ import { AddBlock } from './AddBlock.tsx';
+@@ -36,8 +37,9 @@ import {
+ } from './tree.ts';
+ 
+ // The visual mode is a chunk of its own, fetched only when a tenant that has `editor.visual`
+-// switches to it; a tenant without the feature never loads it.
+-const PuckEditor = lazy(() => import('../puck/PuckEditor.tsx'));
++// switches to it; a tenant without the feature never loads it. When it cannot be loaded the page
++// says so in its place, and switching to it again asks anew.
++const PuckEditor = lazySection(() => import('../puck/PuckEditor.tsx').then((m) => m.PuckEditor));
+ 
+ /** The feature that switches on the visual (drag-and-drop) mode of the page editor. */
+ export const VISUAL_FEATURE = 'editor.visual';
+diff --git a/packages/builder/src/puck/PuckEditor.tsx b/packages/builder/src/puck/PuckEditor.tsx
+index 262a9365c..312e8d00b 100644
+--- a/packages/builder/src/puck/PuckEditor.tsx
++++ b/packages/builder/src/puck/PuckEditor.tsx
+@@ -162,7 +162,5 @@ function Canvas({ pageId }: { pageId: string }) {
+   );
+ }
+ 
+-export default PuckEditor;
+-
+ // Kept for tests that convert without the editor.
+ export { fromPuck, toPuck };
+diff --git a/packages/builder/src/schema-editor/FormulaSection.tsx b/packages/builder/src/schema-editor/FormulaSection.tsx
+index 6126c4994..f18618b57 100644
+--- a/packages/builder/src/schema-editor/FormulaSection.tsx
++++ b/packages/builder/src/schema-editor/FormulaSection.tsx
+@@ -186,10 +186,6 @@ function Section({
+   );
+ }
+ 
+-/** The thumb of `Switch` moves to the right only; from right to left it must move the other way. */
+-const switchClass =
+-  'rtl:[&>[data-slot=switch-thumb][data-state=checked]]:-translate-x-[calc(100%-2px)]';
+-
+ function OnSwitch({
+   label,
+   checked,
+@@ -208,7 +204,6 @@ function OnSwitch({
+     <div className="flex items-center gap-2">
+       <Switch
+         id={id}
+-        className={switchClass}
+         checked={checked}
+         disabled={disabled}
+         aria-describedby={describedBy}
+@@ -337,7 +332,6 @@ export function ComputedSection({
+                 <Switch
+                   ref={storedRef}
+                   id={storedId}
+-                  className={switchClass}
+                   checked={stored}
+                   aria-describedby={`${storedId}-hint`}
+                   onCheckedChange={(on) => (on ? setAsking(true) : store(false))}
+@@ -360,8 +354,6 @@ export function ComputedSection({
+         <DialogContent
+           showCloseButton={false}
+           data-slot="formula-store"
+-          // `DialogContent` is centred for left to right only.
+-          className="rtl:translate-x-[50%]"
+           onCloseAutoFocus={(e) => {
+             // No trigger element: the focus goes back to the switch that asked.
+             e.preventDefault();
+diff --git a/packages/builder/src/schema-editor/RulesEditor.tsx b/packages/builder/src/schema-editor/RulesEditor.tsx
+index 5cd00d04c..2afa8013f 100644
+--- a/packages/builder/src/schema-editor/RulesEditor.tsx
++++ b/packages/builder/src/schema-editor/RulesEditor.tsx
+@@ -210,8 +210,6 @@ export function RulesEditor({ type }: { type: TypeView }) {
+           <DialogContent
+             showCloseButton={false}
+             data-slot="rule-remove"
+-            // `DialogContent` is centred for left to right only.
+-            className="rtl:translate-x-[50%]"
+             onCloseAutoFocus={(e) => {
+               e.preventDefault();
+               if (opener.current) opener.current.focus();
+diff --git a/packages/builder/src/store.ts b/packages/builder/src/store.ts
+index 5f1975d7a..5ce50c44e 100644
+--- a/packages/builder/src/store.ts
++++ b/packages/builder/src/store.ts
+@@ -14,6 +14,7 @@ import {
+   type LiveObject,
+   type PageBody,
+ } from '@erp/config';
++import { canonicalJson } from '@erp/workflow/canonical';
+ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import {
+   type DraftSource,
+@@ -206,6 +207,25 @@ export function useDraftStore(source: DraftSource): DraftStore {
+     setHeld(new Set());
+   }, []);
+ 
++  /**
++   * Takes in the draft that was loaded after a refusal. An edit that is not sent yet, typed while it
++   * loaded or held back as invalid, stands on its page as it was before. When that page is another
++   * one now, the edit would go out under the new revision and undo what somebody else wrote: it goes,
++   * as what the server refused goes, and the refusal is said.
++   */
++  const takeIn = useCallback(
++    (loaded: DraftState) => {
++      const next = pageBodies(liveObjects(loaded));
++      const moved = [...workingRef.current.keys()].some(
++        (id) =>
++          canonicalJson(baseRef.current.get(id) ?? null) !== canonicalJson(next.get(id) ?? null),
++      );
++      if (moved) dropEdits();
++      adopt(loaded);
++    },
++    [adopt, dropEdits],
++  );
++
+   const reload = useCallback(async () => {
+     try {
+       const loaded = await sourceRef.current.load();
+@@ -257,7 +277,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
+           dropEdits();
+           setError(describeError(e));
+           try {
+-            adopt(await sourceRef.current.load());
++            takeIn(await sourceRef.current.load());
+           } catch {
+             /* the error above stays */
+           }
+@@ -268,7 +288,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
+     });
+     chain.current = run.catch(() => undefined);
+     return run;
+-  }, [adopt, dropEdits]);
++  }, [adopt, dropEdits, takeIn]);
+ 
+   const applyOps = useCallback(
+     async (ops: DraftOp[]): Promise<boolean> => {
+@@ -285,7 +305,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
+         } catch (e) {
+           setError(describeError(e));
+           try {
+-            adopt(await sourceRef.current.load());
++            takeIn(await sourceRef.current.load());
+           } catch {
+             /* the error above stays */
+           }
+@@ -297,7 +317,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
+       chain.current = run.catch(() => undefined);
+       return run;
+     },
+-    [adopt, flush],
++    [adopt, flush, takeIn],
+   );
+ 
+   /** Runs `work` after every write asked for before it, and before every later one. */
+diff --git a/packages/builder/src/views-editor/MeasuresEditor.tsx b/packages/builder/src/views-editor/MeasuresEditor.tsx
+index 434661298..219024c00 100644
+--- a/packages/builder/src/views-editor/MeasuresEditor.tsx
++++ b/packages/builder/src/views-editor/MeasuresEditor.tsx
+@@ -41,7 +41,8 @@ export function MeasuresEditor({
+   ];
+   /** The field a new sum or average starts with; '' is reported as "Choose a field". */
+   const firstTotal = () =>
+-    type?.fields.find((f) => f.mode !== 'read' && TOTALABLE.includes(f.type))?.id ?? '';
++    type?.fields.find((f) => !f.hidden && f.mode !== 'read' && TOTALABLE.includes(f.type))?.id ??
++    '';
+ 
+   return (
+     <fieldset data-part="measures" className={partClass} aria-describedby={errorId}>
+diff --git a/packages/builder/src/views-editor/ViewEditor.tsx b/packages/builder/src/views-editor/ViewEditor.tsx
+index a56892287..b29a71dd4 100644
+--- a/packages/builder/src/views-editor/ViewEditor.tsx
++++ b/packages/builder/src/views-editor/ViewEditor.tsx
+@@ -14,6 +14,7 @@ import { ListEditor } from '../forms/ListEditor.tsx';
+ import { LocalizedTextEditor } from '../forms/LocalizedTextEditor.tsx';
+ import { ErrorList, selectClass } from '../forms/parts.tsx';
+ import { FieldListPicker, FieldPicker } from '../forms/pickers.tsx';
++import type { ShownTypes } from '../formulas/shown.ts';
+ import { GroupingEditor } from './GroupingEditor.tsx';
+ import { MeasuresEditor, ViewRoles } from './MeasuresEditor.tsx';
+ import {
+@@ -44,6 +45,7 @@ export function ViewEditor({
+   view,
+   type,
+   known,
++  shown,
+   focusHeading,
+   onDirty,
+   onRemoved,
+@@ -52,6 +54,8 @@ export function ViewEditor({
+   /** The view's record type as the draft has it. */
+   type: RecordTypeDef | undefined;
+   known: KnownIds;
++  /** The fields the person may be offered (`useShown` of the view's record type). */
++  shown: ShownTypes;
+   /** The view was just created: the focus goes to its heading. */
+   focusHeading: boolean;
+   onDirty(dirty: boolean): void;
+@@ -165,7 +169,7 @@ export function ViewEditor({
+   /** A field a new sort key starts with: the first one that can be sorted and is not used. */
+   const nextSort = (): ViewSort | undefined => {
+     const own = picker?.fields.find(
+-      (f) => f.mode !== 'read' && SORTABLE.includes(f.type) && !sortBy.includes(f.id),
++      (f) => !f.hidden && f.mode !== 'read' && SORTABLE.includes(f.type) && !sortBy.includes(f.id),
+     )?.id;
+     const system = Object.entries(SYSTEM_FIELDS).find(
+       ([id, f]) => SORTABLE.includes(f.type) && !sortBy.includes(id),
+@@ -240,6 +244,7 @@ export function ViewEditor({
+       <div data-part="filter" className="flex min-w-0 flex-col gap-1.5">
+         <ViewFilter
+           key={round}
++          shown={shown}
+           typeId={body.typeId}
+           value={body.filter}
+           onChange={filterChanged}
+diff --git a/packages/builder/src/views-editor/ViewFilter.tsx b/packages/builder/src/views-editor/ViewFilter.tsx
+index d7431a7cc..80e01a297 100644
+--- a/packages/builder/src/views-editor/ViewFilter.tsx
++++ b/packages/builder/src/views-editor/ViewFilter.tsx
+@@ -6,11 +6,19 @@ import { BlockRuntimeContext, useMoney } from '@erp/blocks';
+ import { useTranslation } from '@erp/i18n';
+ import type { Expr } from '@erp/records/expr';
+ import { Button } from '@erp/ui';
+-import { type ReactNode, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
++import {
++  type ReactNode,
++  useContext,
++  useEffect,
++  useLayoutEffect,
++  useMemo,
++  useRef,
++  useState,
++} from 'react';
+ import { ConditionEditor } from '../condition/ConditionEditor.tsx';
+ import type { ConditionChange } from '../condition/types.ts';
+ import { useBuilder } from '../context.tsx';
+-import { useShown } from '../formulas/shown.ts';
++import type { ShownTypes } from '../formulas/shown.ts';
+ import { draftModes, lookupsOf } from '../page-editor/lookups.ts';
+ import {
+   pageParamsIn,
+@@ -22,6 +30,8 @@ import {
+ export interface ViewFilterProps {
+   typeId: string;
+   value: Expr | undefined;
++  /** The fields the person may be offered (`useShown` of the record type). */
++  shown: ShownTypes;
+   onChange(change: ConditionChange): void;
+   errors?: readonly string[] | undefined;
+ }
+@@ -39,7 +49,17 @@ function MoneyWatch({ report }: { report(currency: string | undefined): void })
+ 
+ export function ViewFilter(props: ViewFilterProps): ReactNode {
+   const { t } = useTranslation(['common', 'builder']);
+-  const { types, failed, again } = useShown(props.typeId, false);
++  const { types, failed, again } = props.shown;
++  const box = useRef<HTMLDivElement>(null);
++  // "Try again" is gone once there is an answer: the focus goes to what came in its place, unless
++  // the person has gone on elsewhere meanwhile.
++  const pressed = useRef(false);
++  useEffect(() => {
++    if (failed || !types || !pressed.current) return;
++    pressed.current = false;
++    if (document.activeElement && document.activeElement !== document.body) return;
++    box.current?.querySelector<HTMLElement>('button, select, input, textarea')?.focus();
++  }, [failed, types]);
+   // Another list makes the editor start again, without the lines only begun, and the caller would
+   // not hear of it: it waits until no line is unfinished.
+   const [held] = useState(() => ({ begun: false, fields: new Set<string>() }));
+@@ -51,7 +71,15 @@ export function ViewFilter(props: ViewFilterProps): ReactNode {
+         <p role="alert" className="m-0 text-destructive">
+           {t('serviceUnavailable')}
+         </p>
+-        <Button type="button" size="sm" variant="outline" onClick={again}>
++        <Button
++          type="button"
++          size="sm"
++          variant="outline"
++          onClick={() => {
++            pressed.current = true;
++            again();
++          }}
++        >
+           {t('builder:condition.tryAgain')}
+         </Button>
+       </div>
+@@ -61,14 +89,16 @@ export function ViewFilter(props: ViewFilterProps): ReactNode {
+     held.fields = new Set(types.find((x) => x.id === props.typeId)?.fields.map((f) => f.id));
+   }
+   return (
+-    <Filter
+-      {...props}
+-      offered={held.fields}
+-      onChange={(change) => {
+-        held.begun = change.status === 'incomplete';
+-        props.onChange(change);
+-      }}
+-    />
++    <div ref={box} className="contents">
++      <Filter
++        {...props}
++        offered={held.fields}
++        onChange={(change) => {
++          held.begun = change.status === 'incomplete';
++          props.onChange(change);
++        }}
++      />
++    </div>
+   );
+ }
+ 
+@@ -78,7 +108,7 @@ function Filter({
+   onChange,
+   errors,
+   offered,
+-}: ViewFilterProps & { offered: ReadonlySet<string> }) {
++}: Omit<ViewFilterProps, 'shown'> & { offered: ReadonlySet<string> }) {
+   const { t, i18n } = useTranslation('builder');
+   const { t: tr } = useTranslation('records');
+   const { store } = useBuilder();
+diff --git a/packages/builder/src/views-editor/ViewPreview.tsx b/packages/builder/src/views-editor/ViewPreview.tsx
+index 2a7439cea..82017df86 100644
+--- a/packages/builder/src/views-editor/ViewPreview.tsx
++++ b/packages/builder/src/views-editor/ViewPreview.tsx
+@@ -22,8 +22,9 @@ import {
+   PageView,
+   pageHref,
+ } from '@erp/runtime';
++import { Button } from '@erp/ui';
+ import { canonicalJson } from '@erp/workflow/canonical';
+-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
++import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+ import { useBuilder } from '../context.tsx';
+ import type { PreviewApi } from '../preview/Preview.tsx';
+ import { pageParamsIn } from './condition.ts';
+@@ -91,11 +92,14 @@ export interface ViewPreviewProps {
+ export function ViewPreview({ view, body, ready }: ViewPreviewProps) {
+   const { t } = useTranslation('views');
+   const { previewApi } = useBuilder();
++  const heading = useRef<HTMLHeadingElement>(null);
+   return (
+     <div data-slot="view-preview" className="flex min-w-0 flex-col gap-2 border-t pt-4">
+-      <h4 className="m-0 text-sm font-medium">{t('preview.title')}</h4>
++      <h4 ref={heading} tabIndex={-1} className="m-0 text-sm font-medium">
++        {t('preview.title')}
++      </h4>
+       {previewApi ? (
+-        <LivePreview api={previewApi} view={view} body={body} ready={ready} />
++        <LivePreview api={previewApi} view={view} body={body} ready={ready} heading={heading} />
+       ) : (
+         <Note>{t('preview.none')}</Note>
+       )}
+@@ -119,8 +123,14 @@ function Refused({ children }: { children: ReactNode }) {
+   );
+ }
+ 
+-function LivePreview({ api, view, body, ready }: ViewPreviewProps & { api: PreviewApi }) {
+-  const { t } = useTranslation('views');
++interface LiveProps extends ViewPreviewProps {
++  api: PreviewApi;
++  /** Takes the focus of the button "Try again", which goes when it is pressed. */
++  heading: RefObject<HTMLHeadingElement | null>;
++}
++
++function LivePreview({ api, view, body, ready, heading }: LiveProps) {
++  const { t } = useTranslation(['views', 'builder']);
+   const { store, registry } = useBuilder();
+   const [ids] = useState(() => ({ page: newId(), node: newId() }));
+   // The runtime waits for the person's `me.get` and does not say when it is refused.
+@@ -146,6 +156,8 @@ function LivePreview({ api, view, body, ready }: ViewPreviewProps & { api: Previ
+   const [answer, setAnswer] = useState<
+     { version: number; config: ResolvedConfig } | 'failed' | null
+   >(null);
++  /** Rises when the person asks again. */
++  const [round, setRound] = useState(0);
+   useEffect(() => {
+     let current = true;
+     api.config
+@@ -155,7 +167,7 @@ function LivePreview({ api, view, body, ready }: ViewPreviewProps & { api: Previ
+     return () => {
+       current = false;
+     };
+-  }, [api, draft]);
++  }, [api, draft, round]);
+ 
+   const listVersion = registry.get('list')?.version ?? 1;
+   const config = useMemo(
+@@ -168,8 +180,26 @@ function LivePreview({ api, view, body, ready }: ViewPreviewProps & { api: Previ
+ 
+   let content: ReactNode = null;
+   const failed = <Refused>{t('preview.failed')}</Refused>;
+-  if (answer === 'failed') content = failed;
+-  else if (!shown) content = null;
++  if (answer === 'failed') {
++    content = (
++      <>
++        {failed}
++        <Button
++          type="button"
++          size="sm"
++          variant="outline"
++          className="self-start"
++          onClick={() => {
++            heading.current?.focus();
++            setAnswer(null);
++            setRound((n) => n + 1);
++          }}
++        >
++          {t('builder:condition.tryAgain')}
++        </Button>
++      </>
++    );
++  } else if (!shown) content = null;
+   else if (!answer || !config) content = <Note>{t('preview.loading')}</Note>;
+   else if ('problem' in config) content = <Refused>{t(`preview.${config.problem}`)}</Refused>;
+   else {
+diff --git a/packages/builder/src/views-editor/ViewsSection.tsx b/packages/builder/src/views-editor/ViewsSection.tsx
+index 762baca39..06d8e66d1 100644
+--- a/packages/builder/src/views-editor/ViewsSection.tsx
++++ b/packages/builder/src/views-editor/ViewsSection.tsx
+@@ -5,14 +5,43 @@ import { newId } from '@erp/db/id';
+ import { text, useTranslation } from '@erp/i18n';
+ import type { RecordTypeDef } from '@erp/records/model';
+ import { Button } from '@erp/ui';
+-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import { useBuilder, useKeyPrefix } from '../context.tsx';
+-import { FormLookupsProvider } from '../forms/context.tsx';
++import { FormLookupsProvider, useLookups } from '../forms/context.tsx';
++import { useShown } from '../formulas/shown.ts';
+ import { draftModes, lookupsOf, useSame } from '../page-editor/lookups.ts';
+ import { addViewOps, type KnownIds, viewsOf } from './model.ts';
+ import { ViewEditor } from './ViewEditor.tsx';
+ import { type NewView, ViewForm } from './ViewForm.tsx';
+ 
++/**
++ * The editor of a view with what its lists may offer: the draft holds the fields hidden from the
++ * person too. A field not known to be shown keeps its name where the view has it stored, and is
++ * offered in no list (TUI05-F4).
++ */
++function OfferedView(props: Omit<ComponentProps<typeof ViewEditor>, 'shown'>) {
++  const lookups = useLookups();
++  const { typeId } = props.view.body;
++  const shown = useShown(typeId, false);
++  const offered = useMemo(() => {
++    const fields = shown.types?.find((x) => x.id === typeId)?.fields;
++    const ids = new Set(fields?.map((f) => f.id));
++    return {
++      ...lookups,
++      recordTypes: lookups.recordTypes.map((r) =>
++        r.id === typeId
++          ? { ...r, fields: r.fields.map((f) => (ids.has(f.id) ? f : { ...f, hidden: true })) }
++          : r,
++      ),
++    };
++  }, [lookups, shown.types, typeId]);
++  return (
++    <FormLookupsProvider lookups={offered}>
++      <ViewEditor {...props} shown={shown} />
++    </FormLookupsProvider>
++  );
++}
++
+ export function ViewsSection() {
+   const { t, i18n } = useTranslation('views');
+   const { store, viewsNote } = useBuilder();
+@@ -134,7 +163,7 @@ export function ViewsSection() {
+                 }}
+               />
+             ) : view ? (
+-              <ViewEditor
++              <OfferedView
+                 key={view.id}
+                 view={view}
+                 type={types.find((x) => x.id === view.body.typeId)}
+diff --git a/packages/builder/test/assist/proposal.test.tsx b/packages/builder/test/assist/proposal.test.tsx
+index 20c7f573e..3b171dcaf 100644
+--- a/packages/builder/test/assist/proposal.test.tsx
++++ b/packages/builder/test/assist/proposal.test.tsx
+@@ -345,6 +345,8 @@ describe('the proposal view', () => {
+         .slice(1)
+         .map((b) => b.disabled),
+     ).toEqual([true, true]);
++    // The drawer that had the focus is gone: it is on the only thing left to press.
++    expect(document.activeElement).toBe(get('button', o.t('assist.proposal.discard')));
+     await press(get('button', o.t('assist.proposal.discard')));
+     expect(slot('assist-not-loaded')).toBeNull();
+     expect(editorShown()).toBe(true);
+diff --git a/packages/builder/test/forms/expr-unknown-type.test.tsx b/packages/builder/test/forms/expr-unknown-type.test.tsx
+new file mode 100644
+index 000000000..61aac8851
+--- /dev/null
++++ b/packages/builder/test/forms/expr-unknown-type.test.tsx
+@@ -0,0 +1,51 @@
++// A field of a type this build does not know, as after a rollback to an older build: whoever
++// edits a condition (the role editor hands over every field) must still get the editor.
++import type { Expr } from '@erp/records/expr';
++import type { FieldTypeKey } from '@erp/records/model';
++import { afterEach, expect, it } from 'vitest';
++import { ExprEditor, FormLookupsProvider, queryToExpr, type RuleField } from '../../src';
++import { operatorsOf } from '../../src/forms/expr-rules.ts';
++import { lookups, type Mounted, mount, QTY, setValue } from './helpers.tsx';
++
++const NEWER = '0190a2c4-0000-7000-8000-000000000033';
++const type = 'constructor' as FieldTypeKey;
++const fields: RuleField[] = [
++  { id: QTY, type: 'number' },
++  { id: NEWER, type },
++];
++
++let view: Mounted | undefined;
++afterEach(() => {
++  view?.unmount();
++  view = undefined;
++});
++
++it('can only be asked whether it is empty', () => {
++  expect(operatorsOf(type)).toEqual(['empty', 'notEmpty']);
++  const line = (operator: string) => ({
++    combinator: 'and',
++    rules: [{ field: NEWER, operator, value: 'x' }],
++  });
++  expect(queryToExpr(line('eq'), fields)).toBeUndefined();
++  expect(queryToExpr(line('empty'), fields)?.root).toEqual({ op: 'empty', arg: { field: NEWER } });
++});
++
++it('does not take the condition editor off the screen', async () => {
++  view = mount();
++  const value: Expr = {
++    v: 1,
++    root: { op: 'gt', left: { field: QTY }, right: { value: 2 } },
++  };
++  await view.render(
++    <FormLookupsProvider lookups={lookups}>
++      <ExprEditor value={value} onChange={() => {}} fields={fields} />
++    </FormLookupsProvider>,
++  );
++  const field = [...view.host.querySelectorAll('select')].find((s) =>
++    [...s.options].some((o) => o.value === NEWER),
++  );
++  expect(field).toBeTruthy();
++  await setValue(field as HTMLSelectElement, NEWER);
++  const operators = [...view.host.querySelectorAll('select')].at(-1);
++  expect([...(operators?.options ?? [])].map((o) => o.value)).toEqual(['empty', 'notEmpty']);
++});
+diff --git a/packages/builder/test/formulas/shown.test.tsx b/packages/builder/test/formulas/shown.test.tsx
+index 348038b15..d2583c58c 100644
+--- a/packages/builder/test/formulas/shown.test.tsx
++++ b/packages/builder/test/formulas/shown.test.tsx
+@@ -9,12 +9,12 @@ import { type DraftOp, effectiveConfig, type FieldBody, toSchemaView } from '@er
+ import type { Expr } from '@erp/records/expr';
+ import { planFormula } from '@erp/records/formula/server';
+ import type { SchemaView } from '@erp/records/model';
+-import { act, useState } from 'react';
++import { act, type ComponentProps, useState } from 'react';
+ import { afterEach, describe, expect, it, vi } from 'vitest';
+ import { useBuilder } from '../../src/context.tsx';
+ import { FormLookupsProvider } from '../../src/forms/context.tsx';
+ import { ExprWithFormula } from '../../src/forms/ExprWithFormula.tsx';
+-import { knownFields, shownIn } from '../../src/formulas/shown.ts';
++import { knownFields, shownIn, useShown } from '../../src/formulas/shown.ts';
+ import type { FormulaTools } from '../../src/formulas/tools.tsx';
+ import {
+   allGrants,
+@@ -28,7 +28,7 @@ import { ComputedSection, PatternSection } from '../../src/schema-editor/Formula
+ import { emptyDraft, type TypeView, typesOf } from '../../src/schema-editor/model.ts';
+ import { RulesEditor } from '../../src/schema-editor/RulesEditor.tsx';
+ import type { DraftStore } from '../../src/store.ts';
+-import { ViewFilter } from '../../src/views-editor/ViewFilter.tsx';
++import { ViewFilter as FilterOf } from '../../src/views-editor/ViewFilter.tsx';
+ import { ViewsSection } from '../../src/views-editor/ViewsSection.tsx';
+ import { type Mounted, mount } from '../forms/helpers.tsx';
+ import {
+@@ -203,6 +203,10 @@ async function open(
+   return { host: view.host, source, at };
+ }
+ 
++/** The filter under its caller, which asks what may be offered. */
++const ViewFilter = (props: Omit<ComponentProps<typeof FilterOf>, 'shown'>) => (
++  <FilterOf {...props} shown={useShown(props.typeId, false)} />
++);
+ const areaOf = (host: HTMLElement) => host.querySelector('textarea[aria-autocomplete="list"]');
+ /** The names the editor offers for what is typed. */
+ async function offered(host: HTMLElement, typed: string) {
+@@ -467,6 +471,169 @@ describe('TUI05-F4 what is stored on a field the list does not offer', () => {
+   });
+ });
+ 
++describe('TUI05-F4 the lists of the tab "Views"', () => {
++  const VIEW = id(98);
++  const [SECRET_DAY, DAY] = [63, 64].map(id) as [string, string];
++  const viewOp = (body: object): DraftOp =>
++    ({ op: 'add', object: { id: VIEW, kind: 'view', key: 'x_stored', body } }) as DraftOp;
++  const listsIn = (host: HTMLElement, part: string) => [
++    ...(host.querySelector(`[data-part="${part}"]`)?.querySelectorAll('select') ?? []),
++  ];
++  const own = (select: Element | undefined) => values(select).filter((v) => v?.includes('-'));
++  const DAYS = [
++    field(DAY, 'x_day', COMPANY, { type: 'date' }),
++    field(SECRET_DAY, 'x_secret_day', COMPANY, { type: 'date' }),
++  ];
++  const openView = async (body: object, given: Parameters<typeof open>[1] = {}) => {
++    const { prepare } = given;
++    const opened = await open(ViewsSection, {
++      ...given,
++      draft: [
++        ...DRAFT,
++        ...DAYS,
++        ...(given.draft ?? []),
++        viewOp({ name: { en: 'Stored' }, ...body }),
++      ],
++      prepare: (at) => {
++        at.hidden.add(SECRET_DAY);
++        prepare?.(at);
++      },
++    });
++    await press(button(opened.host, 'Stored'));
++    await settle(80);
++    return opened;
++  };
++  const HIDDEN = [SECRET, SECRET_KIND, SECRET_DAY];
++
++  it('columns, sort, grouping and measures offer no hidden field', async () => {
++    const { host } = await openView({
++      typeId: COMPANY,
++      columns: [OPEN],
++      sort: [{ field: OPEN, dir: 'asc' }],
++      groupBy: { field: KIND },
++      thenBy: { field: DAY },
++      measures: [{ fn: 'sum', field: OPEN }],
++    });
++    for (const part of ['columns', 'sort', 'groupBy', 'measures']) {
++      const lists = listsIn(host, part).filter((s) => own(s).length > 0);
++      expect(lists.length, part).toBeGreaterThan(0);
++      for (const list of lists) {
++        for (const gone of HIDDEN) expect(own(list), part).not.toContain(gone);
++      }
++    }
++    // What is shown and what is new are there: the lists are not merely empty.
++    expect(own(listsIn(host, 'columns')[0])).toEqual(expect.arrayContaining([OPEN, KIND, NEW]));
++    expect(own(listsIn(host, 'measures')[1])).toEqual([OPEN, TOTAL, NEW]);
++  });
++
++  it('a new line starts with a field the person may see', async () => {
++    // The hidden fields stand first in the record type.
++    const first = [SECRET, SECRET_DAY].map((fieldId, n) => ({
++      op: 'update',
++      id: fieldId,
++      body: {
++        typeId: COMPANY,
++        type: fieldId === SECRET ? 'number' : 'date',
++        name: { en: fieldId === SECRET ? 'x_secret' : 'x_secret_day' },
++        order: n - 9,
++      },
++    })) as DraftOp[];
++    const { host } = await openView({ typeId: COMPANY }, { draft: first });
++    for (const part of ['columns', 'sort', 'measures']) {
++      await press(
++        [...(host.querySelectorAll(`[data-part="${part}"] button`) as NodeListOf<HTMLElement>)].at(
++          -1,
++        ),
++      );
++    }
++    const fn = listsIn(host, 'measures')[0] as HTMLSelectElement;
++    await act(async () => {
++      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(fn, 'sum');
++      fn.dispatchEvent(new Event('change', { bubbles: true }));
++    });
++    const chosen = ['columns', 'sort', 'measures'].map((part) =>
++      listsIn(host, part)
++        .map((s) => s.value)
++        .find((v) => v.includes('-')),
++    );
++    for (const value of chosen) {
++      expect(value).toBeTruthy();
++      expect(HIDDEN).not.toContain(value);
++    }
++  });
++
++  it('a stored hidden field keeps its name in each of them, and nothing is changed', async () => {
++    const body = {
++      typeId: COMPANY,
++      columns: [SECRET, OPEN],
++      sort: [{ field: SECRET, dir: 'desc' }],
++      groupBy: { field: SECRET_KIND },
++      thenBy: { field: SECRET_DAY, period: 'year' },
++      measures: [{ fn: 'sum', field: SECRET }],
++    };
++    const { host, source } = await openView(body);
++    const said = (part: string) =>
++      listsIn(host, part).map((s) => s.selectedOptions[0]?.textContent ?? '');
++    expect(said('columns')).toEqual(['x_secret', 'x_open']);
++    expect(said('sort')[0]).toBe('x_secret');
++    expect(said('groupBy')).toEqual(['x_secret_kind', 'x_secret_day', 'Year']);
++    expect(said('measures')[1]).toBe('x_secret');
++    // Beside another field it is offered to nobody.
++    expect(own(listsIn(host, 'columns')[1])).not.toContain(SECRET);
++    expect(host.querySelector('[data-slot="view-status"]')?.textContent).toBe('Saved');
++    expect(live(source).find((o) => o.id === VIEW)?.body).toEqual({
++      name: { en: 'Stored' },
++      ...body,
++    });
++  });
++
++  it('without an answer only what is stored and the system fields are offered', async () => {
++    const { host, at } = await openView(
++      { typeId: COMPANY, columns: [OPEN] },
++      {
++        publisher: false,
++        prepare: (server) => {
++          server.features.splice(2);
++          server.refuse = true;
++        },
++      },
++    );
++    expect(own(listsIn(host, 'columns')[0])).toEqual([OPEN]);
++    at.refuse = false;
++    await press(button(host, 'Try again'));
++    expect(own(listsIn(host, 'columns')[0])).toEqual(expect.arrayContaining([OPEN, KIND]));
++    expect(own(listsIn(host, 'columns')[0])).not.toContain(SECRET);
++    // One question for the filter and the lists together.
++    expect(at.asked.filter((name) => name === 'config.resolved').length).toBeLessThanOrEqual(2);
++  });
++
++  it('without the formula tools the fields of a type only the draft has are offered to who publishes', async () => {
++    const off = (server: Server) => {
++      server.features.splice(2);
++      // The server names no type a person has no right on, as `resolveRecordTypes` leaves it.
++      const { resolved } = server;
++      server.resolved = () => {
++        const answer = resolved();
++        answer.config.recordTypes = answer.config.recordTypes.filter((r) => r.access.read.allow);
++        return answer;
++      };
++    };
++    const body = { typeId: FRESH, columns: [FRESH_NAME] };
++    const publisher = (await openView(body, { prepare: off })).host;
++    expect(own(listsIn(publisher, 'columns')[0])).toEqual([FRESH_NAME, FRESH_REF]);
++    await press(
++      [...publisher.querySelectorAll<HTMLElement>('[data-part="filter"] button')].find((b) =>
++        /rule|condition/i.test(b.textContent ?? ''),
++      ),
++    );
++    expect(own(publisher.querySelector('select.rule-fields') ?? undefined)).toContain(FRESH_NAME);
++    view?.unmount();
++    // Who may not publish has no preview that would show it either: only what is stored.
++    const other = (await openView(body, { prepare: off, publisher: false })).host;
++    expect(own(listsIn(other, 'columns')[0])).toEqual([FRESH_NAME]);
++  });
++});
++
+ describe('TUI05-F4 a slow answer, one that fails and one that comes late', () => {
+   const addLine = (host: HTMLElement) =>
+     press([...host.querySelectorAll('button')].find((b) => /rule|condition/i.test(b.textContent)));
+@@ -512,9 +679,17 @@ describe('TUI05-F4 a slow answer, one that fails and one that comes late', () =>
+     });
+     expect(host.querySelector('[role="alert"]')?.textContent).toContain('unavailable');
+     expect(host.querySelector('[data-slot="condition-editor"]')).toBeNull();
++    // Refused again: the button is still there, and the focus on it.
++    button(host, 'Try again')?.focus();
++    await press(button(host, 'Try again'));
++    expect(document.activeElement).toBe(button(host, 'Try again'));
+     at.refuse = false;
+     await press(button(host, 'Try again'));
+     expect(host.querySelector('[role="alert"]')).toBeNull();
++    // The button is gone: the focus is in what came in its place.
++    expect(host.querySelector('[data-slot="view-filter"]')?.contains(document.activeElement)).toBe(
++      true,
++    );
+     await addLine(host);
+     expect(fieldsIn(host)).toContain(OPEN);
+   });
+diff --git a/packages/builder/test/harden/probes.test.tsx b/packages/builder/test/harden/probes.test.tsx
+new file mode 100644
+index 000000000..03b758da8
+--- /dev/null
++++ b/packages/builder/test/harden/probes.test.tsx
+@@ -0,0 +1,293 @@
++// What the steps of the track could not see alone (TUI05S27): text that looks like something else
++// in every place of the builder that shows a formula, a name or a message; the feature switched off
++// on the server while its editor is open; a request that gets no answer. The API is the app's own
++// oRPC client with only its link faked.
++import { createRequire } from 'node:module';
++import { join } from 'node:path';
++import { createRegistry, registerStandardBlocks } from '@erp/blocks';
++import type { DraftOp, FieldBody } from '@erp/config';
++import { act } from 'react';
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import { Builder, type BuilderApi, type DraftIssue } from '../../src/index.tsx';
++import { type Mounted, mount } from '../forms/helpers.tsx';
++import { COMPANY, id, live, memorySource, settle } from '../schema-editor/helpers.tsx';
++
++const HTML = '<img src=x onerror="alert(1)"><b>no</b>';
++const HEBREW = 'סכום החשבון';
++const [ODD, RIGHT, VIEW, RULE] = [id(50), id(51), id(52), id(53)] as [
++  string,
++  string,
++  string,
++  string,
++];
++
++const registry = createRegistry();
++registerStandardBlocks(registry);
++
++const field = (fieldId: string, key: string, name: string): DraftOp => ({
++  op: 'add',
++  object: {
++    id: fieldId,
++    kind: 'field',
++    key,
++    body: { typeId: COMPANY, type: 'number', name: { en: name }, order: 20 } as FieldBody,
++  },
++});
++const SEED: DraftOp[] = [
++  field(ODD, 'x_odd', HTML),
++  field(RIGHT, 'x_right', HEBREW),
++  {
++    op: 'update',
++    id: COMPANY,
++    body: {
++      name: { en: HTML },
++      pluralName: { en: HEBREW },
++      storage: 'json',
++      rules: [{ id: RULE, check: `x_odd > 1 AND "${HTML}" <> ""`, message: { en: HTML } }],
++    },
++  } as unknown as DraftOp,
++  {
++    op: 'add',
++    object: {
++      id: VIEW,
++      kind: 'view',
++      key: 'x_view',
++      body: {
++        name: { en: HTML },
++        typeId: COMPANY,
++        columns: [ODD, RIGHT],
++        groupBy: { field: ODD },
++        measures: [{ fn: 'sum', field: RIGHT }],
++      },
++    },
++  } as unknown as DraftOp,
++];
++
++let view: Mounted | undefined;
++afterEach(() => {
++  view?.unmount();
++  view = undefined;
++  vi.unstubAllGlobals();
++});
++
++type Answer = (input: { formula?: string }) => unknown;
++
++async function open(answers: Record<string, Answer> = {}, issues: DraftIssue[] = []) {
++  const source = memorySource();
++  await source.apply(source.state(), SEED);
++  const { load } = source;
++  source.load = async () => ({ ...(await load()), issues });
++  source.calls.length = 0;
++  const known: Record<string, Answer> = {
++    'me.get': () => ({ features: ['core', 'builder', 'records.formulas', 'views.core'] }),
++    'formulas.functions': () => ({ functions: [] }),
++    'formulas.status': () => ({ fields: [] }),
++    'formulas.check': () => ({ ok: true, resultType: 'boolean', issues: [] }),
++    'config.resolved': () => ({
++      version: 1,
++      config: {
++        recordTypes: [
++          {
++            id: COMPANY,
++            access: { read: { allow: true } },
++            fields: [{ id: ODD }, { id: RIGHT }],
++          },
++        ],
++      },
++    }),
++    ...answers,
++  };
++  const app = createRequire(join(import.meta.dirname, '../../../../apps/client/package.json'));
++  const { createORPCClient } = app('@orpc/client') as {
++    createORPCClient(link: {
++      call(path: readonly string[], input: unknown): Promise<unknown>;
++    }): unknown;
++  };
++  const asked: string[] = [];
++  const api = createORPCClient({
++    call: async (path, input) => {
++      const name = path.join('.');
++      asked.push(name);
++      const answer = known[name];
++      if (!answer) throw new Error(`unexpected call ${name}`);
++      return answer(input as { formula?: string });
++    },
++  }) as BuilderApi;
++  view = mount();
++  await view.render(<Builder api={api} registry={registry} source={source} />);
++  await settle(40);
++  return { host: view.host, source, asked, known };
++}
++
++const button = (host: ParentNode, name: string | RegExp) =>
++  [...host.querySelectorAll('button')].find((b) => {
++    const own = b.getAttribute('aria-label') ?? b.textContent ?? '';
++    return typeof name === 'string' ? own === name || b.textContent === name : name.test(own);
++  });
++const press = async (el: HTMLElement | null | undefined) => {
++  if (!el) throw new Error('press: no element');
++  await act(async () => {
++    el.focus();
++    el.click();
++  });
++  await settle(40);
++};
++const until = (selector: string) =>
++  vi.waitFor(async () => {
++    await settle(20);
++    const found = view?.host.querySelector<HTMLElement>(selector);
++    expect(found, selector).toBeTruthy();
++    return found as HTMLElement;
++  });
++const fill = (el: HTMLInputElement | HTMLTextAreaElement, value: string) =>
++  act(async () => {
++    const proto = Object.getPrototypeOf(el);
++    Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, value);
++    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
++  });
++/** Opens the data tab at the record type, with its first rule in the form. */
++async function openRule(host: HTMLElement) {
++  await press(button(host, 'Data'));
++  await press(host.querySelector<HTMLElement>('[data-type-key="company"]'));
++  await press(button(host, /^Edit rule 1/) ?? button(host, 'Edit'));
++  return (await until(
++    '[data-slot="rule-form"] textarea[aria-autocomplete]',
++  )) as HTMLTextAreaElement;
++}
++const nothingBuilt = (host: HTMLElement) => {
++  expect(host.querySelector('img, b')).toBeNull();
++  expect(document.body.querySelector('img, b')).toBeNull();
++};
++
++describe('names, formulas and messages with HTML and right-to-left text', () => {
++  it('stay text in the rules, the formula editor and its suggestions', async () => {
++    const { host, source } = await open();
++    const area = await openRule(host);
++    expect(host.querySelector('[data-slot="rule"]')?.textContent).toContain(HTML);
++    expect(area.value).toContain(HTML);
++    // A formula reads from left to right whatever stands in it.
++    expect(area.getAttribute('dir')).toBe('ltr');
++    await fill(area, 'x_');
++    await settle(40);
++    const options = [...host.querySelectorAll('[role="option"]')].map((o) => o.textContent);
++    expect(options.some((o) => o?.includes(HTML))).toBe(true);
++    expect(options.some((o) => o?.includes(HEBREW))).toBe(true);
++    nothingBuilt(host);
++    expect(source.calls).toEqual([]);
++  });
++
++  it('stay text in a formula the check refuses, at its place', async () => {
++    const { host } = await open({
++      'formulas.check': ({ formula = '' }) => ({
++        ok: false,
++        issues: [{ code: 'unknown_name', name: HTML, from: 0, to: formula.length }],
++      }),
++    });
++    const area = await openRule(host);
++    await fill(area, `${HTML} + ${HEBREW}`);
++    await settle(400);
++    const said = host.querySelector('[data-slot="formula-editor"] [aria-live]');
++    expect(said?.textContent).toContain(HTML);
++    expect(said?.querySelector('code')?.getAttribute('dir')).toBe('ltr');
++    expect(button(host, 'Save rule')?.disabled).toBe(true);
++    nothingBuilt(host);
++  });
++
++  it('stay text in the list of views, the editor and the question before a removal', async () => {
++    const asked: string[] = [];
++    const confirm = vi.fn((question?: string) => {
++      asked.push(question ?? '');
++      return false;
++    });
++    vi.stubGlobal('confirm', confirm);
++    window.confirm = confirm;
++    const { host, source } = await open();
++    await press(button(host, 'Views'));
++    await until('[data-slot="view-list"]');
++    await press(button(host, HTML));
++    const work = await until('[data-slot="view-work"]');
++    expect(work.querySelector('h3')?.textContent).toBe(HTML);
++    const first = work.querySelector<HTMLSelectElement>('[data-part="columns"] select');
++    expect(first?.selectedOptions[0]?.textContent).toBe(HTML);
++    expect(work.querySelector('[data-slot="view-index-note"]')?.textContent).toContain(HTML);
++    await press(button(work, 'Remove'));
++    expect(asked[0]).toContain(HTML);
++    nothingBuilt(host);
++    expect(source.calls).toEqual([]);
++  });
++});
++
++describe('the feature is switched off, or nobody answers, while the editor is open', () => {
++  const gone = () => Promise.reject(Object.assign(new Error('Not found'), { code: 'NOT_FOUND' }));
++
++  it('a check that is refused keeps the text, keeps Save off and can be asked again', async () => {
++    const { host, source, known } = await open();
++    const area = await openRule(host);
++    const { 'formulas.check': works } = known;
++    known['formulas.check'] = gone;
++    await fill(area, 'x_odd > 2');
++    await settle(400);
++    expect(area.value).toBe('x_odd > 2');
++    expect(button(host, 'Save rule')?.disabled).toBe(true);
++    const again = host.querySelector<HTMLElement>(
++      '[data-slot="formula-editor"] > button:last-of-type',
++    );
++    expect(again).toBeTruthy();
++    if (works) known['formulas.check'] = works;
++    await press(again);
++    await settle(400);
++    expect(document.activeElement).toBe(area);
++    expect(button(host, 'Save rule')?.disabled).toBe(false);
++    expect(source.calls).toEqual([]);
++  });
++
++  it('a save the server refuses says so and keeps the form with what was typed', async () => {
++    const { host, source } = await open();
++    const area = await openRule(host);
++    await fill(area, 'x_odd > 3');
++    await settle(400);
++    source.apply = () =>
++      Promise.reject(
++        Object.assign(new Error('invalid'), {
++          code: 'VALIDATION',
++          data: { issues: [{ path: 'ops.0.object.body.rules', code: 'feature_off' }] },
++        }),
++      );
++    await press(button(host, 'Save rule'));
++    expect(host.querySelector('[data-slot="builder-error"]')?.textContent).toContain('feature_off');
++    expect(host.querySelector<HTMLTextAreaElement>('[data-slot="rule-form"] textarea')?.value).toBe(
++      'x_odd > 3',
++    );
++    const stored = live(source).find((o) => o.id === COMPANY)?.body as {
++      rules: { check: string }[];
++    };
++    expect(stored.rules[0]?.check).toContain('x_odd > 1');
++  });
++
++  it('a field the server no longer shows is named in a stored view and offered in no list', async () => {
++    const { host } = await open({
++      'config.resolved': () => ({
++        version: 2,
++        config: {
++          recordTypes: [
++            { id: COMPANY, access: { read: { allow: true } }, fields: [{ id: RIGHT }] },
++          ],
++        },
++      }),
++      'formulas.check': ({ formula = '' }) =>
++        formula.includes('x_odd')
++          ? {
++              ok: false,
++              issues: [{ code: 'unknown_name', name: 'x_odd', from: formula.indexOf('x_odd') }],
++            }
++          : { ok: true, issues: [] },
++    });
++    await press(button(host, 'Views'));
++    await until('[data-slot="view-list"]');
++    await press(button(host, HTML));
++    const work = await until('[data-slot="view-work"]');
++    const [own, other] = work.querySelectorAll<HTMLSelectElement>('[data-part="columns"] select');
++    expect(own?.selectedOptions[0]?.textContent).toBe(HTML);
++    expect([...(other?.options ?? [])].map((o) => o.value)).not.toContain(ODD);
++  });
++});
+diff --git a/packages/builder/test/puck/not-loaded.test.tsx b/packages/builder/test/puck/not-loaded.test.tsx
+new file mode 100644
+index 000000000..371ae3ee4
+--- /dev/null
++++ b/packages/builder/test/puck/not-loaded.test.tsx
+@@ -0,0 +1,64 @@
++// The code of the visual editor cannot be loaded: the page says so in its place, the builder stays,
++// and switching to the visual mode again asks anew.
++import { act } from 'react';
++import { expect, it, vi } from 'vitest';
++import { Builder, type BuilderApi } from '../../src/index.tsx';
++import { click, i18n, mount } from '../forms/helpers.tsx';
++import { memorySource, registry } from './session.tsx';
++
++const loads = vi.hoisted(() => ({ count: 0 }));
++vi.mock('../../src/puck/PuckEditor.tsx', () => {
++  loads.count += 1;
++  if (loads.count === 1) throw new TypeError('Failed to fetch dynamically imported module');
++  return { PuckEditor: () => <p data-slot="visual-editor">visual</p> };
++});
++
++it('the page editor stays when the visual mode cannot be loaded, and loads it the next time', async () => {
++  const body = {
++    title: { en: 'Sample' },
++    params: [],
++    vars: [],
++    root: {
++      id: '0190f200-0000-7000-8000-000000000001',
++      type: 'text',
++      v: 1,
++      settings: { text: { en: 'Top' } },
++    },
++  };
++  const api = {
++    me: { get: async () => ({ features: ['core', 'builder', 'editor.visual'] }) },
++    builder: {},
++  } as unknown as BuilderApi;
++  const shown = mount();
++  await shown.render(<Builder api={api} registry={registry} source={memorySource(body)} />);
++  const find = (selector: string) => shown.host.querySelector(selector);
++  const until = (selector: string) =>
++    vi.waitFor(async () => {
++      await act(async () => {
++        await new Promise((r) => setTimeout(r, 10));
++      });
++      expect(find(selector)).not.toBeNull();
++    });
++  await until('[data-slot="page-list"] button');
++  await click(find('[data-slot="page-list"] button'));
++  await until('[data-mode="visual"]');
++
++  await click(find('[data-mode="visual"]'));
++  await until('[data-slot="section-not-loaded"]');
++  expect(find('[data-slot="section-not-loaded"]')?.textContent).toBe(
++    String(i18n.t('common:serviceUnavailable')),
++  );
++  // The builder, the switch and the page's own settings are still there.
++  for (const slot of ['builder', 'editor-mode', 'page-settings']) {
++    expect(find(`[data-slot="${slot}"]`), slot).not.toBeNull();
++  }
++  expect(loads.count).toBe(1);
++
++  await click(find('[data-mode="tree"]'));
++  expect(find('[data-slot="block-tree"]')).not.toBeNull();
++  await click(find('[data-mode="visual"]'));
++  await until('[data-slot="visual-editor"]');
++  expect(find('[data-slot="section-not-loaded"]')).toBeNull();
++  expect(loads.count).toBe(2);
++  shown.unmount();
++});
+diff --git a/packages/builder/test/store/typed-during-refusal.test.tsx b/packages/builder/test/store/typed-during-refusal.test.tsx
+new file mode 100644
+index 000000000..c7eeb658e
+--- /dev/null
++++ b/packages/builder/test/store/typed-during-refusal.test.tsx
+@@ -0,0 +1,116 @@
++// An edit typed while the draft is loaded after a refusal. Somebody else changed the same page: the
++// edit stands on the page before that, and sent under the new revision it would undo their change
++// without a word. An edit of a page nobody else touched is kept and sent.
++import type { PageBody } from '@erp/config';
++import { act } from 'react';
++import { afterEach, describe, expect, it } from 'vitest';
++import type { DraftSource, DraftState, DraftStore } from '../../src';
++import { useDraftStore } from '../../src';
++import { type Mounted, mount } from '../forms/helpers.tsx';
++import { memorySource, PAGE_ID } from '../puck/session.tsx';
++
++const OTHER_ID = '0190f200-0000-7000-8000-0000000000d1';
++const page = (title: string, block: string): PageBody => ({
++  title: { en: title },
++  params: [],
++  vars: [],
++  root: { id: block, type: 'text', v: 1, settings: { text: { en: 'Hello' } } },
++});
++const titled = (en: string) => (b: PageBody) => ({ ...b, title: { en } });
++
++function Probe({ source, out }: { source: DraftSource; out: { store?: DraftStore } }) {
++  out.store = useDraftStore(source);
++  return null;
++}
++
++let view: Mounted | undefined;
++afterEach(() => {
++  view?.unmount();
++  view = undefined;
++});
++
++/** A store whose next load waits for `answer`, with the title of the page already changed elsewhere. */
++async function opened() {
++  const source = memorySource(page('Hello', '0190f200-0000-7000-8000-0000000000c1'), [
++    {
++      id: OTHER_ID,
++      kind: 'page',
++      key: 'other',
++      rev: 1,
++      body: page('Other', '0190f200-0000-7000-8000-0000000000c2'),
++    },
++  ]);
++  const out: { store?: DraftStore } = {};
++  view = mount();
++  await view.render(<Probe source={source} out={out} />);
++  const store = () => out.store as DraftStore;
++  const mine = store().state as DraftState;
++  await source.apply(mine, [{ op: 'update', id: PAGE_ID, body: { title: { en: 'Theirs' } } }]);
++  const { load } = source;
++  let answer = () => {};
++  const asked = new Promise<void>((loading) => {
++    source.load = async () => {
++      loading();
++      await new Promise<void>((done) => {
++        answer = done;
++      });
++      return load();
++    };
++  });
++  return { source, store, asked, answer: () => answer() };
++}
++
++const titleOf = (store: DraftStore, id: string) =>
++  store.pages.find((p) => p.id === id)?.body.title.en;
++
++describe('draft store: typed while the draft is loaded after a refusal', () => {
++  it('does not undo what somebody else changed on that page, after a refused save', async () => {
++    const { source, store, asked, answer } = await opened();
++    await act(async () => {
++      store().editPage(PAGE_ID, titled('Mine'));
++      const saved = store().flush();
++      await asked;
++      store().editPage(PAGE_ID, titled('Mine, later'), { delayMs: 60_000 });
++      answer();
++      await saved;
++      await store().flush();
++    });
++    expect(source.stored().title).toEqual({ en: 'Theirs' });
++    expect(titleOf(store(), PAGE_ID)).toBe('Theirs');
++    expect(store().error).not.toBeNull();
++    expect(store().dirty).toBe(false);
++  });
++
++  it('does not undo it after a refused change of something else either', async () => {
++    const { source, store, asked, answer } = await opened();
++    await act(async () => {
++      const applied = store().applyOps([
++        { op: 'update', id: OTHER_ID, body: { title: { en: 'Renamed' } } },
++      ]);
++      await asked;
++      store().editPage(PAGE_ID, titled('Mine, later'), { delayMs: 60_000 });
++      answer();
++      expect(await applied).toBe(false);
++      await store().flush();
++    });
++    expect(source.stored().title).toEqual({ en: 'Theirs' });
++    expect(titleOf(store(), PAGE_ID)).toBe('Theirs');
++  });
++
++  it('keeps and sends an edit of a page nobody else changed', async () => {
++    const { source, store, asked, answer } = await opened();
++    await act(async () => {
++      const applied = store().applyOps([
++        { op: 'update', id: PAGE_ID, body: { title: { en: 'Refused' } } },
++      ]);
++      await asked;
++      store().editPage(OTHER_ID, titled('Kept'), { delayMs: 60_000 });
++      answer();
++      expect(await applied).toBe(false);
++      await store().flush();
++    });
++    expect(source.stored().title).toEqual({ en: 'Theirs' });
++    expect(titleOf(store(), OTHER_ID)).toBe('Kept');
++    expect(store().dirty).toBe(false);
++  });
++});
+diff --git a/packages/builder/test/views-editor/preview.test.tsx b/packages/builder/test/views-editor/preview.test.tsx
+index 1791b8c4d..d207855ad 100644
+--- a/packages/builder/test/views-editor/preview.test.tsx
++++ b/packages/builder/test/views-editor/preview.test.tsx
+@@ -387,6 +387,32 @@ describe('QU05.61 the live preview shows the view as it is edited', () => {
+     expect(rows()).toEqual([]);
+   });
+ 
++  it('asks for the configuration again when the person says so, and keeps the focus', async () => {
++    const s = server();
++    const { 'config.resolved': resolved } = s.answers;
++    s.answers['config.resolved'] = () => Promise.reject(refusal('SERVICE_UNAVAILABLE'));
++    await preview(s);
++    expect(refused()).toEqual([t('views:preview.failed')]);
++    const again = () =>
++      [...host().querySelectorAll('button')].find(
++        (b) => b.textContent === t('builder:condition.tryAgain'),
++      );
++    again()?.focus();
++    await click(again());
++    await settle();
++    // Refused once more: it is said again, and nothing asks by itself.
++    expect(refused()).toEqual([t('views:preview.failed')]);
++    expect(s.of('config.resolved')).toHaveLength(2);
++    expect(host().querySelector('h4')).toBe(document.activeElement);
++    if (resolved) s.answers['config.resolved'] = resolved;
++    await click(again());
++    await settle();
++    expect(again()).toBeUndefined();
++    expect(refused()).toEqual([]);
++    expect(rows()).toEqual(['by none1']);
++    expect(host().querySelector('h4')).toBe(document.activeElement);
++  });
++
+   it('says that it could not be loaded while the person is not known, and draws it then', async () => {
+     const s = server({ 'me.get': () => Promise.reject(refusal('SERVICE_UNAVAILABLE')) });
+     await previewOnFakeTime(s);
+diff --git a/packages/builder/test/views-editor/view-filter.test.tsx b/packages/builder/test/views-editor/view-filter.test.tsx
+index 6ccf68024..d7174a91d 100644
+--- a/packages/builder/test/views-editor/view-filter.test.tsx
++++ b/packages/builder/test/views-editor/view-filter.test.tsx
+@@ -7,6 +7,7 @@ import { act, useState } from 'react';
+ import { afterEach, describe, expect, it } from 'vitest';
+ import type { ConditionChange } from '../../src/condition/types.ts';
+ import { type BuilderContextValue, BuilderProvider } from '../../src/context.tsx';
++import { useShown } from '../../src/formulas/shown.ts';
+ import { ViewFilter } from '../../src/views-editor/ViewFilter.tsx';
+ import { click, i18n, type Mounted, mount, PRICE, setValue, TYPE } from '../forms/helpers.tsx';
+ 
+@@ -70,8 +71,10 @@ async function show({ value, money: answer }: Options = {}) {
+   let asked = 0;
+   function Caller() {
+     const [filter, setFilter] = useState(value);
++    const offered = useShown(TYPE, false);
+     return (
+       <ViewFilter
++        shown={offered}
+         typeId={TYPE}
+         value={filter}
+         onChange={(change) => {
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 68de8d8f7..34273010d 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -1146,13 +1146,10 @@
+       "amountWaits": "⟦Ţĥíš çĥáñĝé íš ñöţ šáṽéð ýéţ. Ŵŕíţé ţĥé çüŕŕéñçý áƒţéŕ éáçĥ áɱöüñţ, ƒöŕ éẋáɱþļé 100.00 ÉÛŔ.⟧",
+       "amountNeedsCurrency": "⟦Ŵŕíţé ţĥé çüŕŕéñçý áƒţéŕ éáçĥ áɱöüñţ, ƒöŕ éẋáɱþļé 100.00 ÉÛŔ.⟧",
+       "valueKind": {
+-        "label": "⟦Ṽáļüé ķíñð⟧",
+-        "value": "⟦Ṽáļüé⟧",
+         "page": "⟦Þáĝé þáŕáɱéţéŕ⟧",
+         "user": "⟦Ţĥé çüŕŕéñţ üšéŕ⟧",
+         "today": "⟦Ţöðáý⟧",
+         "now": "⟦Ñöŵ⟧",
+-        "pageName": "⟦Ñáɱé öƒ ţĥé þáĝé þáŕáɱéţéŕ⟧",
+         "pageNamed": "⟦Þáĝé þáŕáɱéţéŕ: {{name}}⟧"
+       }
+     },
+@@ -3926,11 +3923,6 @@
+     "count": "⟦Ñüɱƀéŕ öƒ ŕéçöŕðš⟧",
+     "roles": "⟦Öñļý ƒöŕ ţĥéšé ŕöļéš⟧",
+     "rolesHint": "⟦Ñö ŕöļé çĥöšéñ: éṽéŕýöñé ŵĥö ɱáý šéé íţš ƒíéļðš ĝéţš ţĥé ṽíéŵ.⟧",
+-    "json": {
+-      "open": "⟦Éðíţ áš ĴŠÖÑ⟧",
+-      "close": "⟦Šĥöŵ áš ŕöŵš⟧",
+-      "label": "⟦Ƒíļţéŕ áš ĴŠÖÑ⟧"
+-    },
+     "preview": {
+       "title": "⟦Þŕéṽíéŵ⟧",
+       "loading": "⟦Ļöáðíñĝ ţĥé þŕéṽíéŵ…⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 8da3ce20c..4f4a19c4e 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -1146,13 +1146,10 @@
+       "amountWaits": "This change is not saved yet. Write the currency after each amount, for example 100.00 EUR.",
+       "amountNeedsCurrency": "Write the currency after each amount, for example 100.00 EUR.",
+       "valueKind": {
+-        "label": "Value kind",
+-        "value": "Value",
+         "page": "Page parameter",
+         "user": "The current user",
+         "today": "Today",
+         "now": "Now",
+-        "pageName": "Name of the page parameter",
+         "pageNamed": "Page parameter: {{name}}"
+       }
+     },
+@@ -3926,11 +3923,6 @@
+     "count": "Number of records",
+     "roles": "Only for these roles",
+     "rolesHint": "No role chosen: everyone who may see its fields gets the view.",
+-    "json": {
+-      "open": "Edit as JSON",
+-      "close": "Show as rows",
+-      "label": "Filter as JSON"
+-    },
+     "preview": {
+       "title": "Preview",
+       "loading": "Loading the preview…",
+diff --git a/packages/ui/src/formula-editor/FormulaEditor.tsx b/packages/ui/src/formula-editor/FormulaEditor.tsx
+index 0de41bf02..47f6e61f4 100644
+--- a/packages/ui/src/formula-editor/FormulaEditor.tsx
++++ b/packages/ui/src/formula-editor/FormulaEditor.tsx
+@@ -166,6 +166,35 @@ export function FormulaEditor(props: FormulaEditorProps) {
+     return () => window.removeEventListener('keydown', stop, true);
+   }, [shown, close]);
+ 
++  // The list stands in the page: were it gone as soon as something under it is pressed, that would
++  // move from under the pointer and the press would be lost. So it closes once the press is over;
++  // a touch leaves the text only after the finger is up, just before its click.
++  const pressing = useRef(false);
++  const leave = useCallback(() => {
++    setTimeout(() => {
++      if (!pressing.current && document.activeElement !== area.current) close();
++    });
++  }, [close]);
++  useEffect(() => {
++    if (!shown) return;
++    const down = () => {
++      pressing.current = true;
++    };
++    const up = () => {
++      pressing.current = false;
++      leave();
++    };
++    window.addEventListener('pointerdown', down, true);
++    window.addEventListener('pointerup', up, true);
++    window.addEventListener('pointercancel', up, true);
++    return () => {
++      pressing.current = false;
++      window.removeEventListener('pointerdown', down, true);
++      window.removeEventListener('pointerup', up, true);
++      window.removeEventListener('pointercancel', up, true);
++    };
++  }, [shown, leave]);
++
+   /** After an edit: a letter, `.` or `"` opens the list; other edits keep or close it. */
+   const follow = (text: string, at: number, typed: boolean) => {
+     const before = typed ? (Array.from(text.slice(0, at)).at(-1) ?? '') : '';
+@@ -281,7 +310,7 @@ export function FormulaEditor(props: FormulaEditorProps) {
+         }}
+         onKeyDown={onKeyDown}
+         onClick={close}
+-        onBlur={close}
++        onBlur={leave}
+       />
+       <div
+         id={listId}
+diff --git a/packages/ui/test/formula-editor/formula-editor.test.tsx b/packages/ui/test/formula-editor/formula-editor.test.tsx
+index 6b4082a3c..2fddae480 100644
+--- a/packages/ui/test/formula-editor/formula-editor.test.tsx
++++ b/packages/ui/test/formula-editor/formula-editor.test.tsx
+@@ -426,6 +426,48 @@ describe('keyboard and screen reader', () => {
+     expect(onOpenChange).toHaveBeenCalledWith(false);
+   });
+ 
++  it('QU05.21 stays until a press beside it is over, so that press is not lost', async () => {
++    render(
++      <>
++        <Held initial="" />
++        <button type="button">Save</button>
++      </>,
++    );
++    const save = button('Save') as HTMLButtonElement;
++    const point = (name: string) =>
++      act(() => {
++        save.dispatchEvent(new Event(name, { bubbles: true }));
++      });
++    act(() => area().focus());
++    type('s');
++    // A mouse: the text loses the focus while the button is held down.
++    point('pointerdown');
++    act(() => save.focus());
++    await wait(400);
++    expect(options().length).toBeGreaterThan(0);
++    point('pointerup');
++    expect(options().length).toBeGreaterThan(0);
++    await wait(0);
++    expect(options()).toHaveLength(0);
++    // A finger: it is up again before the text loses the focus, and the click follows at once.
++    act(() => area().focus());
++    type('st');
++    point('pointerdown');
++    point('pointerup');
++    await wait(0);
++    expect(options().length).toBeGreaterThan(0);
++    act(() => save.focus());
++    expect(options().length).toBeGreaterThan(0);
++    await wait(0);
++    expect(options()).toHaveLength(0);
++    // Nobody presses: the focus alone goes on.
++    act(() => area().focus());
++    type('s');
++    act(() => save.focus());
++    await wait(0);
++    expect(options()).toHaveLength(0);
++  });
++
+   it('QU05.21 is a labelled text area with dir ltr, described by its error, politely', async () => {
+     document.documentElement.dir = 'rtl';
+     mount({ check: async () => ({ ok: false, issues: [{ code: 'syntax', from: 0, to: 1 }] }) });

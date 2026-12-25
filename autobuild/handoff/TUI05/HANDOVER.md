@@ -9,6 +9,8 @@ Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/f
 - Main 0f415bde3 is merged and Fable-reviewed. S16, S17, S18 are joined to one step S16. Built and reviewed, not gated: S31 (wt-R31), S16 with S17 (wt-R17). S18 being built on it (wt-S18). S27a (F4, F5): in review (wt-base).\n- 28 of 35 closed.
 - Next: main merged, S31 and S16 closed on one full verify; S17 with S18; S19; S26; S27; S29; S28.
 
+- 12:35: V13 = shared full verify of S31 and S16 (wt-V13) runs; S19, S26, S27 (wt-H27, holds S27a) being built.
+
 ## Where the unfinished work lies: autobuild/ahead/
 See its README. The scripts of chain D's session are in the tools.tar.gz of commit 85ebd97cd.
 
