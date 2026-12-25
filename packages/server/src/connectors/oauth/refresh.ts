@@ -194,6 +194,8 @@ export async function refreshConnection(
   if (flow === 'code' && status?.connected !== true) return refusal('oauth_not_connected');
   let early: OAuthClient | null;
   try {
+    // A box that does not open stays so too: no lease, and no token asked for that nothing can hold.
+    openTokens(connection, def);
     early = clientOf(connection, def);
   } catch (error) {
     if (error instanceof SecretsUnavailableError) return refusal('secrets_unavailable');

@@ -329,8 +329,12 @@ function pathWithPlaceholders(url: string): string {
   );
 }
 
-/** A `.` or `..` of a path as the URL parser knows them: with `%2e` for a dot and `\` for a slash. */
-const DOT_SEGMENT = /[\\/](?:\.|%2e){1,2}(?:[\\/]|$)/i;
+/**
+ * A `.` or `..` of a path as the URL parser knows them: with `%2e` for a dot and `\` for a slash, also
+ * before the spaces and control characters it drops at the end of a URL. One straight after a
+ * placeholder counts too, for the value may end with a `/`.
+ */
+const DOT_SEGMENT = /(?:[\\/]|\}\})(?:\.|%2e){1,2}(?:[\\/]|[^!-\uffff]*$)/i;
 
 /**
  * Whether a built URL would make the vendor see a part of a value: a `%`, alone or with one hex digit,

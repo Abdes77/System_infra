@@ -228,19 +228,22 @@ export function splitSecrets(
 
 /** The `.` and `..` of a path, which a URL takes out together with what stands before them. */
 const DOT_SEGMENT = /(?:^|\/)\.{1,2}(?:\/|$)/;
+/** A JSON escape of a printable ASCII character without its backslash. */
+const BARE_ESCAPE = /u00[2-7][0-9a-f]/i;
 
 /**
  * Whether `platformCleaner` can look for a value: 8 to 200 printable ASCII characters without a space
  * or one of `\ # ? % &`, without a dot segment, whose first 4 do not stand a second time in it, in
  * either case. A shorter one stands in texts by chance, and a beginning that comes again lets a hostile
  * answer keep the search busy at every place for as long as it repeats. So does a `%` or a `&`: with
- * one a value can hold its own first character once more, encoded (`A%41%41`). In a URL a `#` or a `?`
+ * one a value can hold its own first character once more, encoded (`A%41%41`), and so it can with
+ * `u00` and two hex digits, which a backslash in the answer makes an escape. In a URL a `#` or a `?`
  * ends the path in the middle of the value, a `&` the member of a query, and a dot segment shortens it:
  * what is left of the value there is found by nobody. Every other sign stays, or is percent-encoded.
  */
 function cleanable(value: string): boolean {
   if (!/^[\x21\x22\x24\x27-\x3E\x40-\x5B\x5D-\x7E]{8,200}$/.test(value)) return false;
-  if (DOT_SEGMENT.test(value)) return false;
+  if (DOT_SEGMENT.test(value) || BARE_ESCAPE.test(value)) return false;
   const small = value.toLowerCase();
   return !small.includes(small.slice(0, 4), 1);
 }

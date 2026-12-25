@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:45:07Z",
   "runner": "016RdqYmk1GTFEK8bqcYL78Y",
   "lean": true,
-  "current": {
-    "id": "TIMPVHS07",
-    "phase": "review",
-    "attempt": 1,
-    "base": "2f141580765b20a04ed36b2b6a5c7298cc911701",
-    "issued": false,
-    "issued_at": "2026-12-25T12:42:29Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVHS01": {
       "status": "done",
@@ -72,8 +63,12 @@
       "review": "applied"
     },
     "TIMPVHS07": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T15:36:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVHS07b": {
       "status": "todo",
@@ -111,5 +106,6 @@
     "TIMPVHS09"
   ],
   "watchdog": "trig_01W7mXM3Bh8gxVVkKa3Mepns",
-  "runner_started_at": "2026-12-24T23:45:11Z"
+  "runner_started_at": "2026-12-24T23:45:11Z",
+  "reason": "the independent review and the rulings of S07b go in"
 }

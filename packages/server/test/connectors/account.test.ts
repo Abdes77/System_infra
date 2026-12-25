@@ -1633,6 +1633,8 @@ describe("the platform's values for the gate", () => {
       'abcd#efgh',
       // Its own first character once more, encoded: a body of `%41` kept the search busy for 19 s.
       ...[`A${'%41'.repeat(65)}Z!Z!`, 'abcd%efgh', 'abcd&efgh', `&${'&amp;'.repeat(39)}Z!Z`],
+      // The same as a JSON escape whose backslash is in the answer alone: `\u0041` for 17 s and more.
+      ...[`A${'u0041'.repeat(39)}Z!Z!`, `abcd${'abcu0064'.repeat(24)}Z!Z!`, 'abcdU006Defgh'],
       // A URL ends its path at the `?`, and takes a dot segment out with what stands before it.
       ...['abcd?efgh', 'abcdefgh?', 'abcd/../efgh', 'abcd/./efgh', '../abcdefgh', './abcdefgh'],
       ...['abcdefgh/..', 'abcdefgh/.'],
@@ -1658,6 +1660,8 @@ describe("the platform's values for the gate", () => {
     for (const value of [
       ...['abcdefgh', `abcd${'e'.repeat(196)}`, 'abcxabcyabcz', '~!{}|[]^', 'abcd/..efgh'],
       ...['abcd//efgh', 'abcd../efgh.', '..abcdefgh', '.a/b.c/.de'],
+      // No escape of a sign a value may have.
+      ...['abcdu00zz', 'abcdu0014', 'abcdu004'],
     ]) {
       vi.stubEnv(APP_ENV, value);
       expect(await call(plainId), value).toMatchObject({ ok: true });
@@ -2064,6 +2068,9 @@ describe("the platform's values for the gate", () => {
       operation('after', null, (at, { text: t }) => ({
         url: `${at}/of/${PLACEHOLDER}/${text(t)}`,
       })),
+      operation('straight', null, (at, { text: t }) => ({
+        url: `${at}/of/${PLACEHOLDER}${text(t)}`,
+      })),
       operation('query', null, (at, { text: t }) => ({
         url: `${at}/of/${PLACEHOLDER}?q=/${text(t)}/`,
       })),
@@ -2084,6 +2091,11 @@ describe("the platform's values for the gate", () => {
       '.%2e/',
       '..\\x',
       '.\t.',
+      // The URL parser drops spaces and control characters at the end of a URL.
+      '.. ',
+      '.\u0001',
+      'x/%2e%2e \u0000\u001f ',
+      '..\t ',
       '..?q=1',
       '..#x',
     ];
@@ -2094,10 +2106,22 @@ describe("the platform's values for the gate", () => {
         code: 'invalid_input',
       });
     }
+    // Straight after the placeholder: a value may end with a slash.
+    vi.stubEnv(APP_ENV, 'abcdefg/hijk/');
+    for (const typedText of ['..', '.', '../x', '%2e. ']) {
+      expect(await call(id, 'straight', { text: typedText }), typedText).toMatchObject({
+        ok: false,
+        code: 'invalid_input',
+      });
+    }
+    vi.stubEnv(APP_ENV, APP_KEY);
     expect(titans.asked).toEqual([]);
     // Positive controls: dots that are no such part, or not in the path of a placeholder.
     for (const [op, typedText] of [
-      ...['...', 'a..b', '..a', '.a', 'a.', '%2e%2e%2e'].map((t) => ['after', t] as const),
+      ...['...', 'a..b', '..a', '.a', 'a.', '%2e%2e%2e', 'a. ', ' '].map(
+        (t) => ['after', t] as const,
+      ),
+      ...['..a', '-..', ''].map((t) => ['straight', t] as const),
       ...['..', '.'].map((t) => ['query', t] as const),
       ...['..', 'x/../y'].map((t) => ['none', t] as const),
     ]) {

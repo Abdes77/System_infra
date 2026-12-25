@@ -1364,6 +1364,48 @@ describe('the refresh and the revoke', () => {
     expect(await auditOf()).toEqual([]);
   }, 60_000);
 
+  it('O06: a box that does not open claims no lease, asks no vendor and writes nothing', async () => {
+    const written = async (id: string) => {
+      const [row] = await ws.asMigrator(
+        `select (select count(*)::int from tenant.audit_log
+                  where tenant_id = $1::uuid and object_id = $2) as audit,
+                (select count(*)::int from tenant.outbox
+                  where tenant_id = $1::uuid and payload->>'connectionId' = $2) as outbox`,
+        [ws.tenantId, id],
+      );
+      return row;
+    };
+    const setBox = (id: string, box: unknown) =>
+      ws.asMigrator(
+        `update tenant.integration_connections set secret_box = $3::text::jsonb
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [ws.tenantId, id, JSON.stringify(box)],
+      );
+    const cc = async () => {
+      const id = await make({ def: secondCcDef, settings: {} });
+      expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+      return id;
+    };
+    const other = (await rowOf(await signedIn(region('eu')))).secretBox;
+    for (const [what, id] of [
+      ['account hosts', await signedIn(region('eu'))],
+      ['fixed hosts', await signedIn({ def: firstDef, settings: {} })],
+      ['client credentials', await cc()],
+    ] as const) {
+      await expire(id);
+      const { secretBox } = await rowOf(id);
+      await setBox(id, other);
+      const before = { rows: await written(id), oauth: await ws.oauthRow(id) };
+      forget();
+      // The job gives such a row no place of its 20, so each try has to cost nothing.
+      expect(await refresh(id), what).toEqual(SECRETS_UNAVAILABLE);
+      expect({ rows: await written(id), oauth: await ws.oauthRow(id) }, what).toEqual(before);
+      expect(asked(), what).toEqual([]);
+      await setBox(id, secretBox);
+      expect(await refresh(id), what).toEqual({ ok: true, refreshed: true });
+    }
+  });
+
   it('O06: the host changed between the first read and the claim: no host is asked for a token', async () => {
     const [, before, after] = MOVES[0] as (typeof MOVES)[number];
     const changes: [string, (id: string) => Promise<void>, object][] = [
