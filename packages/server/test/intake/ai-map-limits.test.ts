@@ -2,9 +2,9 @@
 // Q40.61 to Q40.64): each limit one below, at and one above; two calls at once; what a call leaves
 // behind; the work of each part for the largest file. On a model that says what the test tells it.
 //
-// The work of the largest inputs is counted, not timed: the characters of the packages' own code that
-// run (`tools/test/work.ts`), the same on every machine and beside every load. Each has room for twice
-// today's figure, which stands beside it.
+// The work of the largest inputs is counted, not timed (`tools/test/work.ts`: the packages' own code
+// that ran, steps of matching, what built-in methods ran over, memory), so a busy machine does not
+// decide. Each count has room for twice today's figure, which stands beside it.
 import { getEventListeners } from 'node:events';
 import { withConn } from '@erp/db/testing';
 import {
@@ -21,7 +21,7 @@ import {
 } from '@erp/intake';
 import { APICallError } from 'ai';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WorkCounter } from '../../../../tools/test/work.ts';
+import { overTwice, type Room, WorkCounter } from '../../../../tools/test/work.ts';
 import type { AskModelInput, ModelTurn } from '../../src/adapters/model.ts';
 import {
   DATABASE_GRACE_MS,
@@ -1049,12 +1049,8 @@ describe('calls that do not disturb each other', () => {
 
 describe('the work of the largest file', () => {
   const counter = new WorkCounter();
-  let counted: {
-    openOf: typeof openOf;
-    buildMapRequest: typeof buildMapRequest;
-    mergeProposal: typeof mergeProposal;
-    settleTypes: typeof settleTypes;
-  };
+  const plain = { openOf, buildMapRequest, mergeProposal, settleTypes };
+  let counted: typeof plain;
   beforeAll(async () => {
     counter.start();
     vi.resetModules();
@@ -1065,12 +1061,15 @@ describe('the work of the largest file', () => {
     counted = { openOf, buildMapRequest, mergeProposal, settleTypes };
   }, 60_000);
   afterAll(() => counter.stop());
-  /** Runs `run`, which may take twice `today` million characters of the packages' own code. */
-  const work = <T>(name: string, today: number, run: () => T): T => {
-    const { result, code } = counter.codeOf(run);
-    const millions = code / 1_000_000;
-    process.stdout.write(`work, largest file: ${name} ${millions.toFixed(1)} million\n`);
-    expect(millions, name).toBeLessThan(2 * today);
+  /** Runs `run` with at most twice the work of `today` (in millions, all four counts). */
+  const work = <T>(name: string, today: Room, run: (parts: typeof plain) => T): T => {
+    const { result, ...done } = counter.countLarge(
+      () => run(counted),
+      () => run(plain),
+      1e9,
+    );
+    process.stdout.write(`work, largest file: ${name} ${JSON.stringify(done)}\n`);
+    expect(overTwice(done, today), name).toEqual({});
     return result;
   };
 
@@ -1087,8 +1086,10 @@ describe('the work of the largest file', () => {
     const options = { asked: [askedAll(one)], dictionary, hints: HINTS };
     const said = answer(about('T', items));
     const [plan, open] = [planOf(object('T')), unmatched(one)];
-    const merged = work('12 columns of 100,000 amounts', 798, () =>
-      counted.mergeProposal(plan, open, said, targets, [one], options),
+    const merged = work(
+      '12 columns of 100,000 amounts',
+      { code: 798, matching: 13.3, builtIn: 25, memory: 491 },
+      (parts) => parts.mergeProposal(plan, open, said, targets, [one], options),
     );
     expect(merged.taken).toEqual(names.map((name) => ({ table: 'T', column: name })));
   }, 30_000);
@@ -1140,11 +1141,15 @@ describe('the work of the largest file', () => {
     const plan = planFor();
     const bytes = new TextEncoder().encode(JSON.stringify(plan)).length;
     expect(bytes).toBeGreaterThan(300_000);
-    const open = work('openOf', 344, () => counted.openOf({ tables, targets, plan, dictionary }));
+    const open = work('openOf', { code: 344, matching: 5.5, builtIn: 12.8, memory: 296 }, (parts) =>
+      parts.openOf({ tables, targets, plan, dictionary }),
+    );
     expect(open).toHaveLength(TABLES * (COLUMNS - FILLED));
     const input = { tables, targets, dictionary, samples: 'rows', allowNewFields: true } as const;
-    const request = work('buildMapRequest', 50, () =>
-      counted.buildMapRequest({ ...input, plan, open }),
+    const request = work(
+      'buildMapRequest',
+      { code: 50, matching: 0.53, builtIn: 0.81, memory: 29.1 },
+      (parts) => parts.buildMapRequest({ ...input, plan, open }),
     );
     const [asked] = request.asked;
     expect(asked?.columns).toHaveLength(MAX_COLUMNS_ASKED);
@@ -1157,24 +1162,31 @@ describe('the work of the largest file', () => {
     );
     const said = answer(about(asked?.source ?? '', items));
     const options = { asked: request.asked, dictionary, hints: NEW_FIELDS };
-    const after = work('mergeProposal', 229, () =>
-      counted.mergeProposal(plan, open, said, targets, tables, options),
+    const after = work(
+      'mergeProposal',
+      { code: 229, matching: 0.006, builtIn: 2.8, memory: 312 },
+      (parts) => parts.mergeProposal(plan, open, said, targets, tables, options),
     );
     expect(after.taken).toHaveLength(MAX_COLUMNS_ASKED);
 
     const last = `Table ${TABLES - 1}`;
     const partly = planFor(last);
     const unknown = openOf({ tables, targets, plan: partly, dictionary });
-    const byType = work('buildMapRequest, a type open', 324, () =>
-      counted.buildMapRequest({ ...input, plan: partly, open: unknown }),
+    const byType = work(
+      'buildMapRequest, a type open',
+      { code: 324, matching: 12.5, builtIn: 17.7, memory: 326 },
+      (parts) => parts.buildMapRequest({ ...input, plan: partly, open: unknown }),
     );
     expect(byType.asked.map(({ source, typeOpen: is }) => [source, is])).toEqual([[last, true]]);
     const typeSaid = answer(about(last, [], { typeKey: `type_${TABLES - 1}` }));
-    const typed = work('settleTypes', 49, () =>
-      counted.settleTypes(partly, unknown, typeSaid, targets, tables, {
-        ...options,
-        asked: byType.asked,
-      }),
+    const typed = work(
+      'settleTypes',
+      { code: 49, matching: 0.61, builtIn: 1.7, memory: 57.6 },
+      (parts) =>
+        parts.settleTypes(partly, unknown, typeSaid, targets, tables, {
+          ...options,
+          asked: byType.asked,
+        }),
     );
     expect(typed.taken).toEqual([{ table: last, column: null }]);
     expect(typed.plan.objects).toHaveLength(TABLES);

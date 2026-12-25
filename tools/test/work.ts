@@ -14,7 +14,7 @@
 //
 // The methods are wrapped only while the function runs. The counts are the same on every machine
 // and beside every load. Not seen: a built-in that is not wrapped, runs over much and makes
-// nothing, such as `===` of two long strings or a search in a typed array. The parser uses none.
+// nothing, such as `===` of two long strings or a search in a typed array, and `structuredClone`.
 import { Session } from 'node:inspector';
 import { setFlagsFromString } from 'node:v8';
 
@@ -33,6 +33,17 @@ type Step =
   | { op: 'look'; side: -1 | 1; negative: boolean; test: (char: string) => boolean };
 
 const programs = new Map<string, Step[]>();
+/** The steps and the probe of an expression, by the expression itself. */
+const known = new WeakMap<RegExp, { steps: Step[]; probe: RegExp }>();
+function partsOf(re: RegExp): { steps: Step[]; probe: RegExp } {
+  let parts = known.get(re);
+  if (!parts) {
+    const flags = `${re.flags.replace(/[gy]/g, '')}${re.sticky ? 'y' : 'g'}`;
+    parts = { steps: compile(re), probe: new RegExp(re.source, flags) };
+    known.set(re, parts);
+  }
+  return parts;
+}
 
 /** `re` as steps; throws for a part of the language that is not here. */
 function compile(re: RegExp): Step[] {
@@ -191,7 +202,7 @@ function matchOf(
   from: number,
   spend: (steps: number) => void,
 ): { index: number; end: number } | null {
-  const steps = compile(re);
+  const { steps } = partsOf(re);
   const wide = re.unicode;
   const next = (i: number): string =>
     wide ? String.fromCodePoint(text.codePointAt(i) as number) : (text[i] as string);
@@ -201,10 +212,12 @@ function matchOf(
   };
   /** Where a match that starts at `start` ends; -1 for none. */
   const tryAt = (start: number): number => {
+    // Written by hand: `push` and `pop` are wrapped while the counter runs, and that takes longer.
     const waiting: number[] = [0, start];
-    while (waiting.length > 0) {
-      let at = waiting.pop() as number;
-      let pc = waiting.pop() as number;
+    for (let held = 2; held > 0; ) {
+      held -= 2;
+      let pc = waiting[held] as number;
+      let at = waiting[held + 1] as number;
       for (let on = true; on; ) {
         spend(1);
         const step = steps[pc] as Step;
@@ -217,7 +230,9 @@ function matchOf(
             break;
           }
           case 'split':
-            waiting.push(step.second, at);
+            waiting[held] = step.second;
+            waiting[held + 1] = at;
+            held += 2;
             pc = step.first;
             break;
           case 'jump':
@@ -323,6 +338,19 @@ interface Script {
 const FLAGS = ['compilation-cache', 'turbofan', 'maglev'];
 const COUNTED = /\/packages\/[^/]+\/src\//;
 
+/** What a piece of work may take of each count, in millions. */
+export type Room = Record<'code' | 'matching' | 'builtIn' | 'memory', number>;
+
+/** The counts of a work in millions, as far as they are at or over twice `today`: `{}` when none. */
+export function overTwice(counted: Room, today: Room): Partial<Room> {
+  const over: Partial<Room> = {};
+  for (const kind of ['code', 'matching', 'builtIn', 'memory'] as const) {
+    const millions = counted[kind] / 1_000_000;
+    if (!(millions < 2 * today[kind])) over[kind] = millions;
+  }
+  return over;
+}
+
 export class WorkCounter {
   readonly #session = new Session();
 
@@ -389,22 +417,10 @@ export class WorkCounter {
     return run;
   }
 
-  /**
-   * Runs `work` once and counts only its own code (the first of the four), at a few times the cost of
-   * the plain run: for large inputs, where the other three would take minutes. What built-in methods
-   * and regular expressions run over is not in it.
-   */
-  codeOf<T>(work: () => T): { result: T; code: number } {
-    // Forgets what ran before.
-    this.#post('Profiler.takePreciseCoverage');
-    const result = work();
-    return { result, code: this.#codeRun() };
-  }
-
-  /** The bytes `work` takes, each object by itself (a sampling interval of 1). */
-  #memoryOf(work: () => unknown): number {
+  /** The bytes `work` takes: each object by itself with `every` 1, else a sample every so many bytes. */
+  #memoryOf(work: () => unknown, every: number): number {
     this.#post('HeapProfiler.startSampling', {
-      samplingInterval: 1,
+      samplingInterval: every,
       stackDepth: 1,
       includeObjectsCollectedByMajorGC: true,
       includeObjectsCollectedByMinorGC: true,
@@ -426,6 +442,36 @@ export class WorkCounter {
    * of hanging.
    */
   count<T>(work: () => T, limit: number): Counted<T> {
+    // Forgets what ran before.
+    this.#post('Profiler.takePreciseCoverage');
+    const steps = this.#stepsOf(work, limit);
+    const code = this.#codeRun();
+    return { ...steps, code, memory: this.#memoryOf(work, 1) };
+  }
+
+  /**
+   * The four counts for a large input, where `count` takes a minute: its matcher runs on V8's slow
+   * compiler. Here `work` runs for its code and its memory (a sample every 32 kB, true to about a
+   * hundredth), and `same` for the other two with the fast compilers on. `same` must do the same
+   * on a copy of the modules loaded before `start()`: V8 no longer counts what they have optimized.
+   */
+  countLarge<T>(work: () => T, same: () => unknown, limit: number): Counted<T> {
+    this.#post('Profiler.takePreciseCoverage');
+    const result = work();
+    const code = this.#codeRun();
+    setFlagsFromString('--turbofan');
+    let steps: { matching: number; builtIn: number };
+    try {
+      steps = this.#stepsOf(same, limit);
+    } finally {
+      setFlagsFromString('--no-turbofan');
+    }
+    const { matching, builtIn } = steps;
+    return { result, code, matching, builtIn, memory: this.#memoryOf(work, 32_768) };
+  }
+
+  /** Runs `work` and counts its steps of matching and what the built-in methods run over. */
+  #stepsOf<T>(work: () => T, limit: number): { result: T; matching: number; builtIn: number } {
     let matching = 0;
     let builtIn = 0;
     // True while the counter itself or the inside of a built-in runs.
@@ -441,10 +487,7 @@ export class WorkCounter {
     /** Counts one search of `re`, as the engine is about to do it. */
     const countSearch = (re: RegExp, text: string, from: number) => {
       const mine = matchOf(re, text, from, spend);
-      const probe = new RegExp(
-        re.source,
-        `${re.flags.replace(/[gy]/g, '')}${re.sticky ? 'y' : 'g'}`,
-      );
+      const { probe } = partsOf(re);
       probe.lastIndex = from;
       const real = native.call(probe, text);
       const same = real ? mine?.index === real.index && mine.end === probe.lastIndex : !mine;
@@ -494,7 +537,10 @@ export class WorkCounter {
         if (inside) return method.apply(this, args);
         return aside(() => {
           ahead?.(this as never, args);
-          const result = method.apply(this, handedOver(args));
+          const result = method.apply(
+            this,
+            args.some((arg) => typeof arg === 'function') ? handedOver(args) : args,
+          );
           builtIn += cost(this as never, args, result);
           guard();
           return result;
@@ -510,8 +556,6 @@ export class WorkCounter {
           typeof Object.getOwnPropertyDescriptor(home, name)?.value === 'function',
       );
 
-    // Forgets what ran before.
-    this.#post('Profiler.takePreciseCoverage');
     let result: T;
     try {
       const names = methodsOf(String.prototype);
@@ -550,7 +594,6 @@ export class WorkCounter {
       inside = true;
       for (const back of undo.reverse()) back();
     }
-    const code = this.#codeRun();
-    return { result, code, matching, builtIn, memory: this.#memoryOf(work) };
+    return { result, matching, builtIn };
   }
 }
