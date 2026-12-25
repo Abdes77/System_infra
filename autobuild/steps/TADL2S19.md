@@ -43,6 +43,8 @@ wrongly, and what was found is repaired.
 
 Also read S09a (money): is there a path from `currencyDigits` to an amount sent or read that misses the wire's check, and can the check ever stop a pause.
 
+Also read: "United States only" for managed rows (S10): can a place abroad be created or changed to.
+
 ## Done when
 
 - the report has `Exception:`, `Findings:`, `Planted:`

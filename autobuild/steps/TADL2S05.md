@@ -64,6 +64,13 @@ the speaker runs in TADR's frame.
 From the review of S09 (isolation): the door compares ids without their kind. Check that the core's `owned` answers by kind and id, as the lines "for `TADL2S05`" in
 docs/DECISIONS.md, track TADL2, say; if it does not, that goes to the chain session, and no `tie:` step is built before it does.
 
+Read TADK's "Ready message" (`autobuild/archive/TADK/reports/TADKS19.md`, 25 points for callers) and say for each point that concerns a binding where the merged code keeps it:
+before a raise is sent `watchSpend` is asked once more with the raise in `inFlight`; a refused cut becomes a pause; a change leaves within 60 minutes of its verdict; the 10 %
+margin of the rates. Settle where the proof of a US place (S10) comes from in the merged code: LinkedIn's answer, never the plan's label.
+
+Reserve for surcharges abroad (chain session, 25 December 2026, board orders 534 and 545; money): at LinkedIn TADS must hold back the dearest rate of its table, whatever places the
+plan names, because a member with an American profile is served abroad too. If the merged TADS holds back nothing, say so to the chain session; S13 then ends `BLOCKED`.
+
 ## Done when
 
 - the report has `Names:`, `Q41.1519:` (member by member), `Exception:`, `Plan changes needed:` (step, old sentence, new

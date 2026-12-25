@@ -38,6 +38,8 @@ binding, and what was found is repaired.
 - Each finding: MUST or SHOULD, file and line, the way in. The builder's test fails before the repair; a finding it
   cannot prove is written down with the reason. A finding in another track's file goes to the chain session.
 
+Also read the tests of the door as they stand after S09 (`autobuild/reports/TADL2S09.fable.md`, `.review.md`, `.fable2.md`).
+
 ## Done when
 
 - the report has `Read:` (every file), `Findings:` (or "none") and what was repaired

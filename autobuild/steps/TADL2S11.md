@@ -56,6 +56,13 @@ From the review of S06a (money): a LinkedIn campaign that says `DRAFT` while its
 `changed_outside`, nothing sent, with a case. What a later end alone does to a `COMPLETED` LinkedIn campaign that somebody paused is on no vendor page: it stays as
 the cases have it, `setRun` counts as raising, and the question goes to "Not verified" and into `TADL2-2`.
 
+The rule "United States only" of S10 holds for every change of a managed row that names places too.
+From TADK's ready message, point 24: neither budget nor end day is changed while the LinkedIn campaign is still to be made.
+
+**Reading a pause back** (reviews of S09a; money): with a currency and digits that do not fit, the wire refuses `getObject` for a group and a LinkedIn campaign. So a pause, and a
+`set_status` to `removed`, of these two is read back with `readState` (an ad with `getObject`), by a `readBack` of the step with the `expect` and `keep` of the lines "TADL2S09a" in
+docs/DECISIONS.md. A case with a wrong pair: the pause goes out, is read back and is confirmed.
+
 ## Done when
 
 - `casesFor('TADL2S11')` and `casesOf('start')` pass through the real journal, wire, speaker and simulated platform

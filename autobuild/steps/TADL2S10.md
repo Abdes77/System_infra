@@ -48,6 +48,12 @@ with pictures uploaded and rules tied.
 From S06a: `endsBefore` does not catch a change that waited until both its recorded start day and its end day have passed (the wire's create then throws). Compare the
 end day with today in UTC as well: such a change ends as `end_day_over`, with a case.
 
+**United States only, for a managed row** (chain session, 25 December 2026, board orders 513 and 529; money): until TADS holds a table of rates, a managed campaign
+names places in the United States only. A place is taken only when its id is `103644278` (the United States) or LinkedIn's own answer (`findTargets`) for exactly that id gives
+a name whose last part, after the last comma, is `United States`. The plan's text or label is never the proof; no answer, another id or another name: refused with
+a code of its own, nothing sent. Excluded places are held to nothing. A connected row is not touched. A radius is refused by the wire already; a test keeps that.
+Cases: a US city; the country; "Georgia" the state and Georgia the country; a name with "United States" in the middle; a label of the plan that lies; the second of two places abroad.
+
 ## Done when
 
 - `casesFor('TADL2S10')` pass with the real wire, speaker and simulated platform

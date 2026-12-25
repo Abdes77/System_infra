@@ -40,6 +40,8 @@ the binding can send.
 - `raising.ts` against TADS: `isRaising` and our list agree for every operation; the named difference is `open_group`.
 - Readiness: `registered`, `liveCheck: 'never'`, every point open, `hardLimit: false`.
 
+The binding is not registered for managed accounts without the rule "United States only" of S10 (board order 513): until S10 is built, creates of a managed row are refused. A test holds it.
+
 ## Done when
 
 - each value of Q41.1501 compared with the wire, the features and `LEAD_RULES` when it is there

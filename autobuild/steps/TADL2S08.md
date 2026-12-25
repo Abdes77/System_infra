@@ -48,6 +48,11 @@ judged with its group's budget; a cut that LinkedIn refuses becomes a pause, who
   item without cost for a start alone.
 - Our lines stand beside those of TADT2 in `guard-input.ts` when they are there: keep both, run its cases.
 
+**Reading a pause back** (reviews of S09a; money): with a currency and digits that do not fit, the wire refuses `getObject` for a group and a LinkedIn campaign. So a pause, and a
+`set_status` to `removed`, of these two is read back with `readState` (an ad with `getObject`), by a `readBack` of the step with the `expect` and `keep` of the lines "TADL2S09a" in
+docs/DECISIONS.md. A case with a wrong pair: the pause goes out, is read back and is confirmed.
+It holds for the read-back in `pause-job.ts` too.
+
 ## Done when
 
 - `casesFor('TADL2S08')` pass, the case of Q41.1590, 3 (made, found empty, filled, start over the limit: refused) among

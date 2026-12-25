@@ -41,6 +41,8 @@ the last minor unit.
 From S09a (money, board orders 477, 494 and 508): a case through the binding with a currency and digits that do not fit, and one with a currency the wire does not know:
 no request with money leaves, the change ends with a clear code, and a pause of the same account still goes out.
 
+The reserve of TADS (S05): a case that a managed LinkedIn campaign that names the United States alone still has the dearest rate held back. TADS holds back nothing: `STATUS: BLOCKED`.
+
 ## Done when
 
 - KAD26 passes with 200 histories, and with every plant found
