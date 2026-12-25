@@ -1819,6 +1819,12 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   test ends (looked at every hour).
   For a test of a tenant there is no alert: the error reports hold a line with the same code and the kind of
   test, once per test and day, and no tenant. Look for a fault in the source of that kind's results.
+- `experiment_waits`, `experiment_applied`, `experiment_returned`, `experiment_worse`,
+  `experiment_undo_blocked` (warning) and `experiment_none_allowed`, `experiment_watch_silent` (critical):
+  about tests of the platform and of tenants. Each says in its text what happened; the test is named by
+  its id, a tenant by the detail `tenantId`. Nothing has to be answered to stay safe, and each closes by
+  itself. A tenant's silent watch has no alert: after 3 hours the old version is given, and failing jobs
+  raise `jobs_failing` from 20 open failures on.
 - `finder_canary_missing` (warning): the file `t/finder-canary` is not in the bucket, so the import of the catalogue
   of businesses cannot prove that its key reaches no tenant's file. Start no import or clean; put it back with the
   app's key (`docs/HUMAN_TODO.md`, 39.TLFC-1, step 1) and find out who removed it. It resolves at the next look

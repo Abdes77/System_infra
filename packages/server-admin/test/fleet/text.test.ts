@@ -17,6 +17,14 @@ const RULES: Record<string, Record<string, string | number>> = {
   isolation_defect: { databaseId: 'main', defects: 3, checkId: CHECK },
   credits_pending: { month: '2026-11' },
   experiment_figures_missing: { test: TENANT, count: 21, percent: 2.1 },
+  experiment_waits: { test: TENANT },
+  experiment_applied: { test: TENANT },
+  experiment_returned: { test: TENANT, at: '2026-12-17T10:00:00.000Z' },
+  experiment_worse: { test: TENANT, at: '2026-12-17T10:00:00.000Z' },
+  experiment_undo_blocked: { test: TENANT, at: '2026-12-17T10:00:00.000Z' },
+  experiment_undo_blocked_no_test: { apply: CHECK, at: '2026-12-17T10:00:00.000Z' },
+  experiment_none_allowed: { test: TENANT, count: 4, at: '2026-12-17T10:00:00.000Z' },
+  experiment_watch_silent: { test: TENANT, at: '2026-12-17T10:00:00.000Z' },
   finder_canary_missing: {},
 };
 

@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T07:50:19Z",
   "runner": "01LiNewyYEAuadggz98x8ksH",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAB3S10b",
+    "phase": "review",
+    "attempt": 2,
+    "base": "91a288c444bc96cacff10dfe3351bcc299d8d6b4",
+    "issued": false,
+    "issued_at": "2026-12-25T06:20:14Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAB3S02a": {
       "status": "done",
@@ -132,7 +141,7 @@
     },
     "TAB3S10b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TAB3S11": {
       "status": "todo",
@@ -214,5 +223,13 @@
   "watchdog": "trig_01UhDjh9gxTABYf1LNH7fato",
   "runner_started_at": "2026-12-23T07:50:22Z",
   "taken_over_at": "2026-12-24T21:19:15Z",
-  "reason": "after the review of TAB3S09d"
+  "last_failure": {
+    "id": "TAB3S10b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab3-checks.mjs passed 21 packages/server-admin/test/fleet/experiment-alerts.test.ts\" exited with code 1 (twice in a row). Last output:\ntab3-checks: 10 tests passed, at least 21 asked",
+    "log": "autobuild/logs/TAB3S10b.build.1.log",
+    "at": "2026-12-25T06:20:08Z"
+  },
+  "reason": "after the gate of TAB3S10b: hand-over, and whether TAB3S10a can end before the account's pause"
 }

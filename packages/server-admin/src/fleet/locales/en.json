@@ -28,6 +28,38 @@
       "title": "A test is missing {{percent}} % of its results",
       "body": "For {{count}} visitors or customers of test {{test}} the result that decides the test never came. That is {{percent}} % of those whose time is over, and above 2 % the test names no winner. Find out why the results are missing and check the source they come from. The alert closes by itself when the share is 2 % or less again, or when the test ends."
     },
+    "experiment_waits": {
+      "title": "A test winner waits for you",
+      "body": "Test {{test}} found a winner that only staff may put into use. Until then the test goes on giving out its versions as before, and nothing has to be done to stay safe. Look up the test by this id and put the winner into use or decline it. The alert closes when the test no longer waits."
+    },
+    "experiment_applied": {
+      "title": "A test winner is in use and watched",
+      "body": "The winner of test {{test}} is in use and is watched for 14 days, while some go on getting the previous version. Nothing has to be done. A limit that refuses the winner brings the previous version back, and you are told when the winner does worse or cannot be taken back. The alert closes when the watch ends."
+    },
+    "experiment_returned": {
+      "title": "A test winner was taken back",
+      "body": "The winner of test {{test}} was taken back at {{at}}: the previous version is in use again. Nothing has to be done. Look up the test by this id to see why. The alert closes by itself after 7 days."
+    },
+    "experiment_worse": {
+      "title": "A watched winner turned worse",
+      "body": "The watch of test {{test}} noted at {{at}} that the winner in use does worse than it should. It stays in use and is still limited as before, so nothing has to be done to stay safe. Look up the test by this id and take the winner back if you want the previous version. The alert closes when the watch ends, or for a tenant's test one day after the note."
+    },
+    "experiment_undo_blocked": {
+      "title": "A test winner could not be changed back or put into use",
+      "body": "For test {{test}} something else was found in use at {{at}}: somebody had changed it since. That change stays: the winner was not taken back, or not put into use. Nothing has to be done to stay safe. Look up the test by this id, look at what is in use now and set by hand what you want. The alert closes by itself after 7 days."
+    },
+    "experiment_undo_blocked_no_test": {
+      "title": "An undo was refused",
+      "body": "At {{at}} the undo of apply {{apply}}, which belongs to no test, was refused, because something else is in use by now. That stays, and nothing has to be done to stay safe. Look at what is in use and set by hand what you want. The alert closes by itself after 7 days."
+    },
+    "experiment_none_allowed": {
+      "title": "A limit refused the version in use before",
+      "body": "A limit refused the old version of test {{test}}: {{count}} refusals were counted that day, the last at {{at}}. Without an open test, while one runs or waits, and while a test is paused, nothing was given out then. While a winner is watched, the winner stands in: people are served, but there is nothing to go back to, and a return would leave them with nothing. Change the list of limits, or put a version into use that keeps it. Without a test the id above is the tenant's, or all zeros for the platform. The alert closes after an hour without a refusal."
+    },
+    "experiment_watch_silent": {
+      "title": "The watch of a test is silent",
+      "body": "No watch has confirmed test {{test}} in time (since {{at}}). Either the watch does not run, or it cannot get past this one test, for example when a limit stops its winner at the moment it would be put into use. Meanwhile everybody has the old version, so nothing has to be done to stay safe. Check that the platform's tick runs and look at its error reports for this test. The alert closes when the test is confirmed again or ends."
+    },
     "finder_canary_missing": {
       "title": "The test file of the place catalogue is missing",
       "body": "The file t/finder-canary is not in the file store. The monthly import of the place catalogue needs it to prove that its key cannot read the files of tenants. Do not run the import until the file is there again: put it back as item 39.TLFC-1 of docs/HUMAN_TODO.md says, and find out who removed it."
