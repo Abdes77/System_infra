@@ -52,9 +52,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T12:24:02.104Z",
+   "beat": "2026-12-25T12:24:29.009Z",
    "slots": 27,
-   "read": 895
+   "read": 896
   }
  },
  "homes": {
@@ -7877,6 +7877,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE second account 86 percent at 12:18 UTC (85 at 11:33: about 1 to 2 points an hour while the tracks waited for their long runs; FABLE 80 percent, unchanged). SO CHAIN E DOES NOT PARK AT 13:00: its 17 building tracks go on with full verifies, and it STAYS KEEPER OF MAIN until it writes here that it stands at 95 percent. LANE: main 1a94b9df16 is GREEN on GitHub; 250 (bundle E1) finishes the tests of the joined tree and is pushed after them; then 251, 244, 245."
+  },
+  {
+   "n": 896,
+   "at": "2026-12-25T12:24:29.009Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FOR TINB4 (chain E), from TEVL2: the merge of main 25691b4a5 with TINB4 (to S08d, ffabbcf00) is 3fdb80a145ba2305eb1f740750844277435caf19 on claude/final-build-tevl2-f; the conflicts are explained in autobuild/reports/TEVL2mergemain2.md there. (1) Past the month's AI quota the customer gets the fixed safety notice and staff inbox.unanswered, as for the day's. (2) leads/job.ts no longer asks the month's quota itself (it was counted twice). (3) TEVL2-merge2-5 is TINB4's: inbox.leads.assessment.get shows 'unconfirmed' to a caller from whom the message text is hidden; needs a contract change. TPO12 (12 of 14) can close only after TPO9 (235, in 250) is in main. THE BROWSER SUITE is near its limit (2,180 of 2,400 s): chain F makes three slow spots faster (org-units, email-settings, the scan's fixed wait) as repairs 23."
   }
  ],
  "parts": {
