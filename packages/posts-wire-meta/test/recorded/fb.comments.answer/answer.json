@@ -1,0 +1,17 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/object/comments",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "id": "9001_9102"
+    }
+  },
+  "value": {
+    "externalId": "9001_9102",
+    "url": null
+  }
+}

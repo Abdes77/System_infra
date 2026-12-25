@@ -5,6 +5,7 @@ import { accounts, granted, readAccounts, readGranted } from '../accounts.ts';
 import { HOST, UPLOAD_HOST } from '../constants.ts';
 import { errorOf } from '../errors.ts';
 import { edit, remove } from './change.ts';
+import { comments } from './comments.ts';
 import { lookPost, lookReel, readLookPost, readLookReel } from './look.ts';
 import { preparePost, publishPost, readPreparePost, readPublishPost } from './post.ts';
 import { prepareReel, publishReel, readPrepareReel, readPublishReel } from './reel.ts';
@@ -29,6 +30,7 @@ export const facebook: PostWire = {
     isReel(t) ? readLookReel(r, t, done, step) : readLookPost(r, t, step),
   edit,
   remove,
+  comments,
   accountOf: accountOfFacebook,
   errorOf,
 };

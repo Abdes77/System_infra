@@ -415,12 +415,15 @@ describe('fields', () => {
   });
 
   it.each(EDGES)('$wire "$edge": its list at no other edge', ({ wire, edge, list }) => {
+    // Two edges may hold the same text: the list passes where the wire's entry holds it, nowhere else.
+    const holds = (at: keyof typeof WIRES, where: string) =>
+      at === wire && EDGES.some((e) => e.wire === at && e.edge === where && e.list === list);
     for (const other of EDGES) {
-      const isOwn = other.wire === wire && other.edge === edge;
-      expect(asked(other.wire, other.edge, list)).toBe(isOwn ? OWN : null);
+      const expected = holds(other.wire, other.edge) ? OWN : null;
+      expect(asked(other.wire, other.edge, list)).toBe(expected);
     }
     for (const other of ['insights', 'comments', 'constructor', 'subscribed_apps']) {
-      expect(asked(wire, other, list)).toBeNull();
+      if (!holds(wire, other)) expect(asked(wire, other, list)).toBeNull();
     }
     expect(asked(wire, edge, FIELDS.me.accounts)).toBeNull();
   });
@@ -1037,6 +1040,8 @@ const anyMember = (method: string, edge: string) =>
       'limit=50',
       'after=QQ%3D%3D',
       'hide=true',
+      'filter=toplevel',
+      'order=reverse_chronological',
     ],
     [
       ...OUR_LISTS,
@@ -1153,7 +1158,7 @@ function checkGiven(wire: keyof typeof WIRES, r: WireRequest, found: string): vo
   expect(names.at(-1)).toBe('appsecret_proof');
   expect(new Set(names).size).toBe(names.length);
   for (const name of names.slice(0, -1))
-    expect(['fields', 'limit', 'after', 'hide']).toContain(name);
+    expect(['fields', 'filter', 'order', 'limit', 'after', 'hide']).toContain(name);
   expect(searchParams.get('appsecret_proof')).toBe('{{secret:appSecretProof}}');
   expect(r.url.split('{{')).toHaveLength(2);
   const fields = searchParams.get('fields');

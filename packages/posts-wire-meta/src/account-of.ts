@@ -31,13 +31,19 @@ export function objectAccount(
 export const FIELDS = {
   me: { accounts: 'id,name,username,tasks,instagram_business_account{id,username,name}' },
   facebook: {
-    '': { reel: 'status' },
+    '': { reel: 'status', comment: 'id,message,created_time,from{id,name},parent{id}' },
+    comments: { comments: 'id,message,created_time,from{id,name},parent{id}' },
     feed: {
       look: 'id,message,created_time,is_published,from{id},application{id},attachments{unshimmed_url,url}',
     },
   },
   instagram: {
-    '': { container: 'status_code,status' },
+    '': {
+      container: 'status_code,status',
+      comment: 'id,text,timestamp,username,from{id,username},user,hidden,parent_id,media{id}',
+    },
+    comments: { comments: 'id,text,timestamp,username,from{id,username},user,hidden,parent_id' },
+    replies: { replies: 'id,text,timestamp,username,from{id,username},user,hidden,parent_id' },
     media: { look: 'id,caption,permalink,timestamp' },
     content_publishing_limit: { limit: 'config,quota_usage' },
   },
@@ -56,7 +62,14 @@ const FORBIDDEN: ReadonlySet<string> = new Set([
   'method',
 ]);
 /** The names a query of ours has, before the proof. */
-const IN_QUERY: ReadonlySet<string> = new Set(['fields', 'limit', 'after', 'hide']);
+const IN_QUERY: ReadonlySet<string> = new Set([
+  'fields',
+  'filter',
+  'order',
+  'limit',
+  'after',
+  'hide',
+]);
 const START = `https://${HOST}/${API_VERSION}/`;
 /** Signs that a reader of addresses drops or changes, or reads as the end of a member. */
 const UNSAFE = /[\s\p{Cc}\\#;]/u;

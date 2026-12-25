@@ -1,0 +1,18 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/comment",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "request": {
+    "method": "POST",
+    "path": "/9001_9101",
+    "query": {},
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "is_hidden": true
+    },
+    "account": "3001"
+  }
+}

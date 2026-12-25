@@ -22,6 +22,7 @@ import {
 } from '../../src/accounts.ts';
 import { errorOf } from '../../src/errors.ts';
 import { edit, remove } from '../../src/facebook/change.ts';
+import { comments as onFacebook } from '../../src/facebook/comments.ts';
 import { lookPost, lookReel, readLookPost, readLookReel } from '../../src/facebook/look.ts';
 import {
   preparePost,
@@ -36,6 +37,7 @@ import {
   readPublishReel,
 } from '../../src/facebook/reel.ts';
 import { errorOfInstagram, remove as removeMedia } from '../../src/instagram/change.ts';
+import { comments as underMedia } from '../../src/instagram/comments.ts';
 import { look, readLook } from '../../src/instagram/look.ts';
 import { prepare, publish, readPrepare, readPublish } from '../../src/instagram/post.ts';
 import { readFacebookNotice, readInstagramNotice } from '../../src/notice.ts';
@@ -141,6 +143,12 @@ const FACEBOOK = REEL.account;
 const EDIT = edit(FACEBOOK, '3001_9001', 'Open on Sunday.');
 const REMOVE = remove(FACEBOOK, '3001_9001');
 const REMOVE_MEDIA = removeMedia(INSTAGRAM, '17920238422000001');
+const POST = '3001_9001';
+const COMMENT = '9001_9101';
+const MEDIUM = '17920238422000001';
+const IG_COMMENT = '17870000000000001';
+const HIDE = onFacebook.hide(FACEBOOK, COMMENT, true);
+const HIDE_IG = underMedia.hide(INSTAGRAM, IG_COMMENT, true);
 /** A request without a reader of its own. */
 const answered = (error: WireError | null): WireAnswer<null> =>
   error === null ? { ok: true, value: null } : { ok: false, error };
@@ -289,5 +297,61 @@ export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
     build: () => null,
     read: (r) => noticed(readInstagramNotice(r.body)),
     needs: ['entry.0.id', 'entry.0.changes.0.value.comment_id'],
+  },
+  'fb.comments.list': {
+    wire: 'facebook',
+    build: () => onFacebook.list.request(FACEBOOK, POST, null, null),
+    read: (r) => onFacebook.list.read(r, FACEBOOK, POST, null, null),
+    needs: ['data', 'data.0.id', 'data.0.created_time'],
+  },
+  'fb.comments.one': {
+    wire: 'facebook',
+    build: () => onFacebook.one.request(FACEBOOK, COMMENT),
+    read: (r) => onFacebook.one.read(r, FACEBOOK, COMMENT),
+    needs: ['id', 'created_time', 'from.id'],
+  },
+  'fb.comments.answer': {
+    wire: 'facebook',
+    build: () =>
+      onFacebook.answer.request(FACEBOOK, { post: POST, comment: COMMENT }, 'Yes, from ten.'),
+    read: (r) => onFacebook.answer.read(r),
+    needs: ['id'],
+  },
+  'fb.comments.hide': {
+    wire: 'facebook',
+    build: () => HIDE,
+    read: (r) => answered(errorOf(r, HIDE)),
+    needs: ['success'],
+  },
+  'ig.comments.list': {
+    wire: 'instagram',
+    build: () => underMedia.list.request(INSTAGRAM, MEDIUM, null, null),
+    read: (r) => underMedia.list.read(r, INSTAGRAM, MEDIUM, null, null),
+    needs: ['data', 'data.0.id', 'data.0.timestamp'],
+  },
+  'ig.comments.replies': {
+    wire: 'instagram',
+    build: () => underMedia.list.request(INSTAGRAM, MEDIUM, IG_COMMENT, null),
+    read: (r) => underMedia.list.read(r, INSTAGRAM, MEDIUM, IG_COMMENT, null),
+    needs: ['data', 'data.0.id', 'data.0.timestamp'],
+  },
+  'ig.comments.one': {
+    wire: 'instagram',
+    build: () => underMedia.one.request(INSTAGRAM, IG_COMMENT),
+    read: (r) => underMedia.one.read(r, INSTAGRAM, IG_COMMENT),
+    needs: ['id', 'timestamp', 'media.id', 'from.id'],
+  },
+  'ig.comments.answer': {
+    wire: 'instagram',
+    build: () =>
+      underMedia.answer.request(INSTAGRAM, { post: MEDIUM, comment: IG_COMMENT }, 'Yes, from ten.'),
+    read: (r) => underMedia.answer.read(r),
+    needs: ['id'],
+  },
+  'ig.comments.hide': {
+    wire: 'instagram',
+    build: () => HIDE_IG,
+    read: (r) => answered(errorOfInstagram(r, HIDE_IG)),
+    needs: ['success'],
   },
 };

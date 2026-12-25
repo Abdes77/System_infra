@@ -1,0 +1,15 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/comment",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page lists neither message, created_time nor from for this node and shows no sample; no field names the post.",
+  "request": {
+    "method": "GET",
+    "path": "/9001_9101",
+    "query": {
+      "fields": "id,message,created_time,from{id,name},parent{id}"
+    },
+    "headers": {},
+    "account": "3001"
+  }
+}

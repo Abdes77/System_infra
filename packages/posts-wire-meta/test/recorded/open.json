@@ -1,16 +1,1 @@
-[
-  "fb.comments.list",
-  "fb.comments.one",
-  "fb.comments.answer",
-  "fb.comments.hide",
-  "fb.fields.read",
-  "fb.fields.write",
-  "ig.comments.list",
-  "ig.comments.replies",
-  "ig.comments.one",
-  "ig.comments.answer",
-  "ig.comments.hide",
-  "fb.figures.post",
-  "fb.figures.reel",
-  "ig.figures"
-]
+["fb.fields.read", "fb.fields.write", "fb.figures.post", "fb.figures.reel", "ig.figures"]
