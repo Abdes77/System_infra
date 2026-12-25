@@ -1558,4 +1558,3 @@ Stored totals are built and off. In this order:
     characters; whether a personal token works at `api.pipedrive.com` for every account.
   - Confirm: each point is ticked in the head of `intake/sources/pipedrive.ts` or
     `connectors/types/pipedrive.ts`, or the code is corrected.
-- [ ] Autobuild could not build step TUI17S20 "Acceptance: every KPI, the floors, the full verify": its builder reported BLOCKED again after a rescue. # TUI17S20: acceptance, every KPI, the floors, the full verify Left out because they depend on it: TUI17S21. Brief: autobuild/steps/TUI17S20.md. Its partial work is saved as autobuild/failed/TUI17S20.patch (apply with "git apply").

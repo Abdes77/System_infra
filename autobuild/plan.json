@@ -63,21 +63,21 @@
       "name": "Isolation",
       "target": "0 leaks, replyOptions covered",
       "how": "pnpm kpi:k1 --gate",
-      "step": "TUI17S20"
+      "step": "TUI17S20a"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %, replyOptions in it",
       "how": "pnpm kpi:k2 --gate",
-      "step": "TUI17S20"
+      "step": "TUI17S20a"
     },
     {
       "id": "K6",
       "name": "First load and navigation",
       "target": "at most 350 kB gzip, p95 at most 150 ms, the shell at most 4 kB over main at the commit of main the branch holds, measured with pnpm bundle:report on that main alone (319.62 kB at 1a4435b2d, so at most 323.62 kB; measured again at every merge of main)",
       "how": "pnpm kpi:k6; pnpm bundle:report",
-      "step": "TUI17S20"
+      "step": "TUI17S20a"
     },
     {
       "id": "KU17.1",
@@ -2173,6 +2173,187 @@
       "why": "Added sections whose content the brief lists and greps check; sonnet at medium, with an opus review at medium that compares them with the code; all code is protected. Kind accept because the run ends on it.",
       "depends_on": [
         "TUI17S20"
+      ],
+      "covers": [
+        "QU17.1",
+        "QU17.21",
+        "QU17.25"
+      ],
+      "checks": [
+        "grep -q '^## Inbox, conversation and meetings screens (track TUI17)' docs/ARCHITECTURE.md && grep -q '^## Final build, track TUI17' docs/BUILD_REPORT.md && grep -q 'inboxConversation' docs/BLOCKS.md",
+        "test $(grep -c 'by TUI17' autobuild/UI_DEFERRED.md) -eq 10",
+        "for f in docs/DECISIONS.md docs/OPEN_QUESTIONS.md autobuild/FINDINGS.md; do grep -q TUI17 $f || { echo \"no TUI17 in $f\"; exit 1; }; done",
+        "grep TUI17 autobuild/FINDINGS.md | grep -q 'report.mjs --extras'",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md | awk '$2 != 0 {bad=1} END {exit bad}'",
+        "node tools/checks/owner-docs.mjs",
+        "node tools/checks/findings.mjs --report",
+        "pnpm check:licences",
+        {
+          "cmd": "pnpm test packages/api-contract/test/contract.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages",
+        "apps",
+        "tools",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S20a",
+      "title": "Acceptance: every KPI, the floors, the full verify",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Running, reading and recording by a list of commands; sonnet at medium without a review, because the checks read the dates and results the programs wrote and run the full verify, and all code and tests are protected, so a defect stops the step.",
+      "depends_on": [
+        "TUI17S19b"
+      ],
+      "covers": [
+        "QU17.1",
+        "QU17.2",
+        "QU17.3",
+        "QU17.4",
+        "QU17.4b",
+        "QU17.5",
+        "QU17.6",
+        "QU17.7",
+        "QU17.8",
+        "QU17.9",
+        "QU17.10",
+        "QU17.11",
+        "QU17.12",
+        "QU17.13",
+        "QU17.14",
+        "QU17.15",
+        "QU17.16",
+        "QU17.17",
+        "QU17.18",
+        "QU17.19",
+        "QU17.20",
+        "QU17.21",
+        "QU17.22",
+        "QU17.23",
+        "QU17.24",
+        "QU17.25",
+        "QU17.26",
+        "QU17.27",
+        "QU17.28"
+      ],
+      "checks": [
+        {
+          "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false || { echo 'the clone is shallow: the frozen check needs the full history'; exit 1; }",
+          "timeout_s": 60
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI17S20a.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        "node -e \"const since=Date.parse(require('node:child_process').execSync('git log -1 --format=%cI -- packages apps templates e2e tools/seed',{encoding:'utf8'}).trim());const j=JSON.parse(require('node:fs').readFileSync('.tmp/verify/vitest.json','utf8'));const bad=j.testResults.filter((f)=>f.status!=='passed').map((f)=>f.name);if(j.success!==true||j.numFailedTests!==0||bad.length){console.error(j.numFailedTests+' failed tests '+bad.join(', '));process.exit(1)}if(!(j.startTime>since)){console.error('the full verify ran before the last code commit');process.exit(1)}console.log(j.testResults.length+' files, '+j.numPassedTests+' passed, 0 failed, '+j.numPendingTests+' skipped')\"",
+        "node -e \"const {execSync}=require('node:child_process');const runs=JSON.parse(require('node:fs').readFileSync('docs/acceptance/suites.json','utf8'));const since=Date.parse(execSync('git log -1 --format=%cI -- packages apps templates e2e tools/seed',{encoding:'utf8'}).trim());const bad=[];for(const id of ['test:e2e','test:a11y','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k6']){const r=runs.find((x)=>x.id===id);const cut=id==='kpi:k1'&&!!r&&r.result==='fail'&&r.timedOut===true&&r.exitCode===null&&r.seconds>=240&&r.command==='pnpm kpi:k1'&&/\\ntimed out after 240 s$/.test(r.tail)&&r.tail.split('\\n').every((x)=>!x||/^(\\(node:\\d+\\) MaxListenersExceededWarning: |\\(Use .node --trace-warnings |<claude-code-hint |> |db ok$|migrate: (ok, |parts |applied |generated ok, \\d+ applied, 0 failed$)|global setup: ok |JSON report written to |\\s*ELIFECYCLE\\s+Command failed\\.$|timed out after 240 s$)/.test(x));if(!r||(r.result!=='pass'&&!cut))bad.push(id+' has no passing reading');else if(!(Date.parse(r.at)>since))bad.push(id+' was read before the last code commit');else console.log(id+(cut?' not met on time':' pass')+' at '+r.at+', '+r.seconds+' s')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+        {
+          "cmd": "mkdir -p .tmp; pnpm kpi:k1 --gate > .tmp/k1-s20.log 2>&1; rc=$?; grep -a '^K1' .tmp/k1-s20.log; test $rc -eq 0 || { echo \"K1 to its end: exit $rc\"; exit 1; }; node -e \"const k=JSON.parse(require('node:fs').readFileSync('autobuild/kpi.json','utf8')).K1;const l=require('node:fs').readFileSync('.tmp/k1-s20.log','utf8').split('\\n').filter((x)=>x.startsWith('K1:'));const m=l.length===1&&l[0].match(/^K1: 0 leaks \\((\\d+) cases, 0 failed; tenant tables covered (\\d+) of (\\d+); tenant procedures covered (\\d+) of (\\d+); tenant jobs covered (\\d+) of (\\d+)\\)$/);const ok=m&&+m[1]>=3620&&+m[2]>=130&&m[2]===m[3]&&+m[4]>=307&&m[4]===m[5]&&+m[6]>=69&&m[6]===m[7]&&k.pass===true&&k.value===0&&l[0]==='K1: 0 leaks ('+k.detail+')';if(!ok){console.error('K1 to its end: not 0 leaks with the full counts');process.exit(1)}\"",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/inbox packages/runtime/test/meetings",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/reply-options-kpi.test.ts",
+          "timeout_s": 900
+        },
+        "node tools/accept/run.mjs --floor",
+        "node -e \"const s=require('./tools/accept/suites.json').suites;const m=i=>s.find(x=>x.id===i).minPassed;process.exit(m('test:e2e')>190&&m('test:a11y')>29?0:1)\"",
+        "node tools/checks/findings.mjs --schema",
+        "grep -qiE '^Reviewer: .*fable' autobuild/reports/TUI17S01.review.md || grep -q '| TUI17 | TUI17S01 |' autobuild/FABLE_OWED.md || { echo 'S01 has neither a review on Fable nor its row in FABLE_OWED.md'; exit 1; }",
+        "for i in 01 02a 02b 03a 03b 04 05 06 07 08 09 10 11 12 13 14 15a 15b 16a 16 17a 17b 19 19b; do test -s autobuild/reports/TUI17S$i.review.md || grep -q \"^Not reviewed: TUI17S$i\" autobuild/reports/TUI17S20a.md || { echo \"TUI17S$i has no review report and no line Not reviewed\"; exit 1; }; done",
+        "for k in K1 K2 K6 KU17.1 KU17.2 KU17.3 KU17.4 KE2E; do grep -F TUI17S20 docs/KPI_LOG.md | grep -qF \"| $k |\" || { echo \"no row $k of TUI17S20 in docs/KPI_LOG.md\"; exit 1; }; done"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages",
+        "apps",
+        "e2e",
+        "templates",
+        "tools/kpi",
+        "tools/checks",
+        "tools/seed",
+        "tools/accept/run.mjs"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S21a",
+      "title": "Documents",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections whose content the brief lists and greps check; sonnet at medium, with an opus review at medium that compares them with the code; all code is protected. Kind accept because the run ends on it.",
+      "depends_on": [
+        "TUI17S20a"
       ],
       "covers": [
         "QU17.1",
