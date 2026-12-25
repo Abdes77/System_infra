@@ -87,7 +87,7 @@ export interface Enrolled {
 /** Sets an authenticator up through the API, signed in on `host`; signed out afterwards. */
 export async function enrolThroughApi(page: Page, host: string, email: string): Promise<Enrolled> {
   await signInOnPage(page, host, email);
-  await expect(page).toHaveURL(`http://${host}/`);
+  await inside(page, host);
   const made = await browserFetch(page, host, '/api/auth/two-factor/enable', { issuer: 'E2E' });
   expect(made.status).toBe(200);
   const { totpURI, backupCodes } = made.body as { totpURI: string; backupCodes: string[] };
@@ -121,4 +121,15 @@ export async function setPassword(page: Page, email: string, password: string): 
     password,
   });
   expect(set.status).toBe(200);
+}
+
+/** Today, the page of the CRM template that `/` opens (templates/crm, `today`). */
+const TODAY = '0190f200-0000-7000-8000-000000003050';
+
+/**
+ * Signed in and inside the workspace: at `/`, or already on Today, to which `/` goes on by itself.
+ * How soon it goes on is the machine's matter, so both are the same answer.
+ */
+export async function inside(page: Page, host: string): Promise<void> {
+  await expect(page).toHaveURL(new RegExp(`^http://${host.replaceAll('.', '\\.')}/(p/${TODAY})?$`));
 }

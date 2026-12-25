@@ -125,6 +125,12 @@ export interface CardTools {
     beside?: Record<string, unknown>,
     otherwise?: string,
   ): Promise<string>;
+  /**
+   * The rows of a module setting: its label, the value now and the value after `change`, or after a
+   * reset without one. Ends the card for a caller who may not read the module's settings, for a
+   * setting no workspace changes and for a value it does not take.
+   */
+  setting(module: unknown, key: unknown, change?: { value: unknown }): Promise<CardRow[]>;
   /** The text of a language map in the caller's language. */
   text(map: Record<string, string>): string;
   /** A text of the server's catalog, `assistant.card.<key>`, in the caller's language. */

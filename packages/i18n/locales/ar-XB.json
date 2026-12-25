@@ -4624,7 +4624,44 @@
       "logoId": "⟦Ļöĝö⟧",
       "picture": "⟦Þíçţüŕé⟧",
       "social": "⟦Šöçíáļ ɱéðíá áððŕéššéš⟧",
-      "fields": "⟦Ƒíéļðš⟧"
+      "fields": "⟦Ƒíéļðš⟧",
+      "part": "⟦{{label}}: {{text}}⟧",
+      "settingModules": {
+        "assistant": "⟦Ṽöíçé⟧",
+        "knowledge": "⟦Ķñöŵļéðĝé ƀášé⟧",
+        "shell": "⟦Ñáṽíĝáţíöñ⟧"
+      },
+      "settingTexts": {
+        "assistant": {
+          "voice": {
+            "keepRecordings": "⟦Ķééþ ṽöíçé ŕéçöŕðíñĝš⟧"
+          }
+        },
+        "knowledge": {
+          "settings": {
+            "aiSends": "⟦Ŵĥáţ ţĥé ÅÍ ɱáý ƀé šéñţ⟧",
+            "aiSendsModes": {
+              "off": "⟦Öƒƒ⟧",
+              "public": "⟦Ƒáçţš ƒöŕ éṽéŕýöñé⟧",
+              "all": "⟦Íñţéŕñáļ ƒáçţš ţöö⟧"
+            }
+          }
+        },
+        "shell": {
+          "navigation": {
+            "desktop": "⟦Ðéšķţöþ⟧",
+            "mobile": "⟦Þĥöñé⟧",
+            "modes": {
+              "side": "⟦Šíðé ɱéñü⟧",
+              "bottom": "⟦Ɓöţţöɱ ƀáŕ⟧",
+              "both": "⟦Šíðé ɱéñü áñð ƀöţţöɱ ƀáŕ⟧"
+            },
+            "workspaceDefault": "⟦Ŵöŕķšþáçé ðéƒáüļţ⟧",
+            "members": "⟦Ṁéɱƀéŕš ŵíţĥ ţĥéíŕ öŵñ çĥöíçé⟧",
+            "member": "⟦Ṁéɱƀéŕ⟧"
+          }
+        }
+      }
     },
     "statement": {
       "create": "⟦Ţö ƀé çŕéáţéð: {{what}}.⟧",

@@ -4624,7 +4624,44 @@
       "logoId": "Logo",
       "picture": "Picture",
       "social": "Social media addresses",
-      "fields": "Fields"
+      "fields": "Fields",
+      "part": "{{label}}: {{text}}",
+      "settingModules": {
+        "assistant": "Voice",
+        "knowledge": "Knowledge base",
+        "shell": "Navigation"
+      },
+      "settingTexts": {
+        "assistant": {
+          "voice": {
+            "keepRecordings": "Keep voice recordings"
+          }
+        },
+        "knowledge": {
+          "settings": {
+            "aiSends": "What the AI may be sent",
+            "aiSendsModes": {
+              "off": "Off",
+              "public": "Facts for everyone",
+              "all": "Internal facts too"
+            }
+          }
+        },
+        "shell": {
+          "navigation": {
+            "desktop": "Desktop",
+            "mobile": "Phone",
+            "modes": {
+              "side": "Side menu",
+              "bottom": "Bottom bar",
+              "both": "Side menu and bottom bar"
+            },
+            "workspaceDefault": "Workspace default",
+            "members": "Members with their own choice",
+            "member": "Member"
+          }
+        }
+      }
     },
     "statement": {
       "create": "To be created: {{what}}.",
