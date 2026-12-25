@@ -766,6 +766,7 @@ function standardOf(object: string): { items: SourceField[]; notices: SourceNoti
  * twice, and a value would then stand in the column of another definition of its name. A sum that is
  * not that of the page before is therefore `cursor_expired`: the list is asked anew. A kind that ends
  * short of its own sum is a notice, `rows_fewer`, since asked anew it may end short for ever.
+ * One that goes and one that joins between the same two pages keep the sum: no number shows it.
  */
 async function fields(
   ctx: SourceContext,

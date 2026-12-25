@@ -494,6 +494,40 @@ describe('J2', () => {
     expect(s.handed).toHaveLength(from);
   });
 
+  it('a cursor of a list, of users or of fields changed by hand is refused without a call', async () => {
+    const page = await goodPage('clients');
+    const asked = await question('users');
+    // The first page of a kind that goes on.
+    for (let n = 1; n < 60; n += 1) world.addField('jobs');
+    const fields = await question('fields');
+    if (!asked.ok || !fields.ok) throw new Error('no first page');
+    const from = s.handed.length;
+    const written: [string | null, (cursor: string) => Promise<unknown>][] = [
+      [page.cursor, (cursor) => pageAt('clients', { cursor })],
+      [asked.value.cursor, (cursor) => question('users', cursor)],
+      [fields.value.cursor, (cursor) => question('fields', cursor)],
+    ];
+    for (const [cursor, again] of written) {
+      const place = JSON.parse(cursor as string) as JsonObject;
+      expect(Object.keys(place)).toEqual(expect.arrayContaining(['next', 'total', 'seen']));
+      const wrong = ['total', 'seen'].flatMap((name): JsonObject[] =>
+        [-1, 1e300, 2 ** 53, 0.5, '50', null, [50]].map((value) => ({ ...place, [name]: value })),
+      );
+      // One member taken out: the others do not go together without it.
+      for (const name of ['next', 'total', 'seen', 'last']) {
+        if (!Object.hasOwn(place, name)) continue;
+        const { [name]: _, ...others } = place;
+        wrong.push(others);
+      }
+      if (Object.hasOwn(place, 'last')) wrong.push({ ...place, seen: 0 });
+      for (const one of wrong) {
+        const text = JSON.stringify(one);
+        expect(await again(text), text).toEqual(EXPIRED);
+      }
+    }
+    expect(s.handed).toHaveLength(from);
+  });
+
   it('names of the prototype in a cursor, and the cursors of other sources, are refused', async () => {
     const written: Record<string, string> = {};
     for (const object of ['clients', NOTES]) {
@@ -1093,6 +1127,23 @@ describe('J6', () => {
       expect(lost(noticesOf(pages))).toEqual([]);
     },
   );
+
+  it('one definition that goes and one that joins in one gap hide another (known limit)', async () => {
+    define();
+    world.shift();
+    const before = new Set(names(await s.all('fields', 'jobs')));
+    const answer = await s.tryAll('fields', 'jobs', (pages) => {
+      if (pages.length !== 1) return;
+      world.deleteField('jobs', 'Added 3');
+      world.addField('jobs');
+    });
+    if (!answer.ok) throw new Error(answer.code);
+    const got = new Set(names(answer.value));
+    // The first one behind our place, which nobody touched. The next question has it.
+    expect([...before].filter((name) => !got.has(name))).toEqual(['Added 50']);
+    expect(lost(noticesOf(answer.value))).toEqual([]);
+    expect(names(await s.all('fields', 'jobs'))).toContain('Added 50');
+  });
 
   it('a kind that ends short of its sum is said, and never begins anew', async () => {
     define();
