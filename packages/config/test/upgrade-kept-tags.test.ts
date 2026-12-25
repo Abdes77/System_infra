@@ -199,6 +199,28 @@ describe('what goes as the template says', () => {
     expect(plan.doc.objects.map((o) => o.id)).toEqual([AGENT]);
   });
 
+  it('of two lost tags only the one a rule of the tenant names is kept', () => {
+    const from = layer(1, { subject: ['pii', 'vip'], phone: ['vip'] });
+    const { plan } = upgrade(from, V2, docOf(hides()));
+    expect(plan.doc.objects.map((o) => o.id).sort()).toEqual([SUBJECT, AGENT].sort());
+    expect(plan.doc.objects.find((o) => o.id === SUBJECT)).toMatchObject({
+      patch: { set: { '/tags': ['pii'] } },
+    });
+  });
+
+  it('a tag whose rule staff gives up at the same upgrade', () => {
+    // The template sets the same unit, so the upgrade asks; the template's rules name no `pii`.
+    const to = layer(2, {}, { tagRules: { other: 'hidden' } });
+    const doc = docOf(hides());
+    expect(upgrade(V1, to, doc).plan.doc.objects.map((o) => o.id)).toContain(SUBJECT);
+    const units = upgrade(V1, to, doc).plan.items.find((i) => i.id === AGENT);
+    const given = {
+      [AGENT]: Object.fromEntries((units?.units ?? []).map((u) => [u.unit, 'template'])),
+    };
+    const { plan } = upgrade(V1, to, doc, given as unknown as UpgradeChoices);
+    expect(plan.doc.objects.map((o) => o.id)).not.toContain(SUBJECT);
+  });
+
   it("a tag that only the template's own role names", () => {
     const rule = { tagRules: { pii: 'hidden' } };
     const doc = docOf(patch(AGENT, 'role', 'agent', { '/order': 3 }));
