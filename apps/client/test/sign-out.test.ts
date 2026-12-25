@@ -15,7 +15,7 @@ import {
   openDeviceStore,
   wipeOnSignOut,
 } from '@erp/runtime';
-import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -27,6 +27,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rawKey, rawStores } from '../../../packages/runtime/test/device/fake-idb.ts';
 import { idle, watchCrypto } from '../../../packages/runtime/test/tabs-fakes.ts';
+import { otherTab } from './session-channel.ts';
 
 watchCrypto();
 
@@ -574,4 +575,46 @@ describe('the other ends of offline use in the app', () => {
     expect(await filled()).toEqual(['offline', 'queue']);
     expect(app.offlineView().held).toBeNull();
   });
+
+  it.each([
+    ['somebody else', async () => OTHER],
+    [
+      'nobody',
+      async () => {
+        app.emitAppEvent('unauthenticated');
+        throw apiError('UNAUTHENTICATED', 401);
+      },
+    ],
+  ])(
+    'another tab’s message ends it the same way: %s is here, and the unsent work stays its owner’s',
+    async (_name, answer) => {
+      const tabs = otherTab();
+      await started(1);
+      const binding = bindingOf();
+      const { followSession } = await import('../src/session-signal.ts');
+      const stop = followSession(() => '/p/1');
+      // The shell reads it.
+      const shell = new QueryObserver(app.queryClient, app.meQuery()).subscribe(() => {});
+      // A false message first: the server still names the same user, and nothing ends.
+      tabs.tell('u2');
+      await vi.advanceTimersByTimeAsync(100);
+      await quiet();
+      expect(app.offlineView().held).not.toBeNull();
+      expect(waiting()).toBe(1);
+
+      fake.api.me.get.mockImplementation(answer);
+      fake.api.records.create.mockClear();
+      tabs.tell();
+      await vi.advanceTimersByTimeAsync(100);
+      await until(async () => (await loadGrant(PROFILE))?.wrap === null, 'the wrap went');
+      await quiet();
+      expect(await filled()).toEqual(['offline', 'queue']);
+      expect(app.offlineView().held).toBeNull();
+      expect(binding?.writes?.active()).toBe(false);
+      // Nothing of it was sent under the session of the next.
+      expect(fake.api.records.create).not.toHaveBeenCalled();
+      shell();
+      stop();
+    },
+  );
 });

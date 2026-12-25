@@ -13,7 +13,8 @@ import {
 } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter } from '@tanstack/react-router';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   brandingQuery,
   designDefaultQuery,
@@ -21,6 +22,7 @@ import {
   limitsTextKey,
   onAppEvent,
   queryClient,
+  sessionSignal,
 } from '../api';
 import { isAppHost } from '../host';
 import { SECOND_FACTOR_PATH } from '../next-path';
@@ -70,6 +72,9 @@ export function Root() {
   const router = useRouter();
   const phone = useIsMobile();
   const appHost = isAppHost();
+  /** Grows when all below is drawn anew, at once: what was on screen is another person's. */
+  const [drawn, setDrawn] = useState(0);
+  const drawAnew = () => flushSync(() => setDrawn((n) => n + 1));
   const branding = useQuery({ ...brandingQuery(), enabled: !appHost });
   // The app host shows no workspace's branding: its design pack is the platform default. So does
   // a workspace whose branding cannot be read (a shut workspace's payment page, where
@@ -104,6 +109,35 @@ export function Root() {
         const { pathname } = router.state.location;
         if (pathname === '/login' || pathname === SECOND_FACTOR_PATH) return;
         void router.navigate({ to: '/login' });
+        if (appHost) drawAnew();
+      }),
+    [router, appHost],
+  );
+
+  // Another tab told of a sign-in or sign-out, or the user came back to the window.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let gone = false;
+    // A chunk that cannot be loaded raises the refresh prompt by itself (`vite:preloadError`).
+    void sessionSignal().then(
+      ({ followSession }) => {
+        if (!gone) stop = followSession(() => router.state.location.pathname);
+      },
+      () => {},
+    );
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, [router]);
+
+  // On the platform address nothing below keeps to its person by itself, as `TenantShell` does.
+  useEffect(
+    () =>
+      onAppEvent('other-person', () => {
+        drawAnew();
+        // The guards and loaders of the open page, for the person now signed in.
+        void router.invalidate();
       }),
     [router],
   );
@@ -145,7 +179,9 @@ export function Root() {
     <ThemeProvider colors={branding.data?.colors} design={design} lang={i18n.language}>
       <RefreshPrompt />
       <Toaster {...toastPlacement(i18n.language, phone)} />
-      <Outlet />
+      <Fragment key={drawn}>
+        <Outlet />
+      </Fragment>
     </ThemeProvider>
   );
 }

@@ -1,16 +1,21 @@
 // `/` on `app.<domain>`: the workspaces of the signed-in user; picking one hands the session over.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
+import { ownCache } from '@erp/runtime';
 import { AuthLayout, Button } from '@erp/ui';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, myTenantsQuery, needsSecondFactor, signOut } from '../api';
 import { redeemUrl } from '../host';
+import { ownerQuery } from '../session-signal';
 import { showSwitch } from './login';
 
 export function TenantPicker() {
   const { t } = useTranslation(['shell', 'auth']);
   const router = useRouter();
+  const client = useQueryClient();
+  // Whose workspaces these are: read before the page shows, and another person's page is a new one.
+  const owner = client.getQueryData(ownerQuery().queryKey);
   const mine = useQuery(myTenantsQuery());
   const [failed, setFailed] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
@@ -18,10 +23,14 @@ export function TenantPicker() {
   async function open(tenantId: string, host: string) {
     setOpening(tenantId);
     setFailed(false);
+    // The way into a workspace is for the person who asked, never for the next one in this tab.
+    const own = ownCache(client);
     try {
       const { url } = await api.tenants.handoff({ tenantId });
+      if (!own.mine()) return;
       window.location.assign(redeemUrl(url));
     } catch (error) {
+      if (!own.mine()) return;
       // No hand-off carries a sign-in without the second factor the workspace, or the person's own
       // authenticator, asks for: they sign in on the workspace's own address.
       if (needsSecondFactor(error)) {
@@ -56,14 +65,25 @@ export function TenantPicker() {
             {t('shell:workspaceOpenFailed')}
           </p>
         ) : null}
-        <Button
-          variant="link"
-          onClick={async () => {
-            if (await signOut()) await router.navigate({ to: '/login' });
-          }}
-        >
-          {t('auth:signOut')}
-        </Button>
+        <div className="flex flex-wrap items-center justify-center gap-x-2">
+          {owner?.email ? (
+            <span
+              data-slot="picker-owner"
+              dir="ltr"
+              className="min-w-0 break-all text-xs text-muted-foreground"
+            >
+              {owner.email}
+            </span>
+          ) : null}
+          <Button
+            variant="link"
+            onClick={async () => {
+              if (await signOut()) await router.navigate({ to: '/login' });
+            }}
+          >
+            {t('auth:signOut')}
+          </Button>
+        </div>
         <LanguageSwitch appEnv={showSwitch} />
       </div>
     </AuthLayout>

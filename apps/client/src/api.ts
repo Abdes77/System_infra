@@ -25,6 +25,8 @@ export type AppEventName =
   /** `device.open` refused the user while the app is open (device.ts). */
   | 'user-refused'
   | 'signed-out'
+  /** The platform address learned that somebody else is signed in; the client is emptied. */
+  | 'other-person'
   | 'read-only-refused'
   | 'service-unavailable'
   | 'limits-refused';
@@ -268,6 +270,15 @@ followOwner(queryClient, {
 // before stands beside the records of the next.
 onOtherUser((now) => leaveTo(queryClient, now));
 
+/** What tells the tabs of a sign-in and a sign-out, and who is signed in on the platform (K6). */
+export const sessionSignal = () => import('./session-signal');
+
+/** Tells the other tabs of a sign-in (nothing) or a sign-out (`null`). */
+const announce = (user?: null) =>
+  void sessionSignal()
+    .then((m) => m.announceSession(user))
+    .catch(() => {});
+
 // A chunk that fails to load means the build changed under the open page.
 window.addEventListener('vite:preloadError', () => emitAppEvent('refresh-required'));
 
@@ -411,7 +422,9 @@ export async function signInWithCode(
   if (!res.ok) return 'refused';
   try {
     const { twoFactorRedirect } = await res.json();
-    return twoFactorRedirect === true ? 'challenge' : 'session';
+    if (twoFactorRedirect === true) return 'challenge';
+    announce();
+    return 'session';
   } catch {
     return 'refused';
   }
@@ -436,6 +449,7 @@ export async function signOut({ before }: { before?: () => Promise<void> } = {})
     await post('/api/auth/sign-out', {}, late.signal);
     // Not without an answer: the user stays on the page then, perhaps still signed in.
     endOwnWork();
+    announce(null);
   } finally {
     clearTimeout(limit);
     queryClient.clear();

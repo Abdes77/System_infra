@@ -3,9 +3,79 @@
   "status": "running",
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016RdqYhPNveq7C5s6uKTR7F",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TUI01S10",
+    "phase": "review",
+    "attempt": 1,
+    "base": "8a3858c3ec8fc215d7a6725e92f0c363c7d440b8",
+    "issued": false,
+    "issued_at": "2026-12-25T19:30:25Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TUI01S10": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TUI01S11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI01S11b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI01S12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI01S13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI01S14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI01S14b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI01S15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI01S17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI01S18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI01S19": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI01S20": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI01S21": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI01S22": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI01S23": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TUI01S10",
     "TUI01S11",

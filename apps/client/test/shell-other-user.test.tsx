@@ -8,6 +8,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { otherTab } from './session-channel.ts';
 
 // No `act`: the point is what React has drawn by itself when the task ends.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
@@ -15,12 +16,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const fake = vi.hoisted(() => {
   const fn = () => vi.fn<(input?: unknown) => Promise<unknown>>();
   return {
+    /** The platform address instead of a workspace. */
+    platform: false,
     api: {
       me: { get: fn() },
       config: { resolved: fn() },
       branding: { get: fn() },
       device: { open: fn() },
-      tenants: { mine: fn() },
+      tenants: { mine: fn(), handoff: fn() },
       changes: { since: fn() },
     },
   };
@@ -29,7 +32,7 @@ const fake = vi.hoisted(() => {
 vi.mock('@orpc/client', () => ({ createORPCClient: () => fake.api }));
 vi.mock('../src/host.ts', async (original) => ({
   ...(await original<typeof import('../src/host.ts')>()),
-  isAppHost: () => false,
+  isAppHost: () => fake.platform,
 }));
 
 const PAGE = '0190f200-0000-7000-8000-00000000aaaa';
@@ -62,6 +65,7 @@ const configOf = (user: string) => ({
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
 let mounted: { root: Root; host: HTMLElement } | null = null;
 let app: { queryClient: QueryClient };
+let tabs: ReturnType<typeof otherTab>;
 
 async function mountApp(): Promise<HTMLElement> {
   window.history.replaceState(null, '', '/');
@@ -71,6 +75,8 @@ async function mountApp(): Promise<HTMLElement> {
   const { createRoot } = await import('react-dom/client');
   app = await import('../src/api.ts');
   const { router } = await import('../src/router.tsx');
+  // `Root` loads it once it is there.
+  await import('../src/session-signal.ts');
   const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
   const host = document.createElement('div');
   document.body.append(host);
@@ -95,6 +101,8 @@ const endOfTask = async () => {
 
 beforeEach(() => {
   vi.resetModules();
+  tabs = otherTab();
+  fake.platform = false;
   fake.api.me.get.mockReset().mockResolvedValue(meOf('first'));
   fake.api.config.resolved.mockReset().mockResolvedValue(configOf('first'));
   fake.api.branding.get.mockReset().mockResolvedValue({ name: 'Acme', logoUrl: null });
@@ -212,5 +220,148 @@ describe('the shell learns first', () => {
     await endOfTask();
     expect(host.textContent).not.toContain('first');
     await vi.waitFor(() => expect(menu(host)).toContain('Name of second'));
+  });
+});
+
+describe('another tab tells of a sign-in or sign-out', () => {
+  it('of somebody else: the shell is theirs, and names nobody of before', async () => {
+    const host = await mountApp();
+    await vi.waitFor(() => expect(menu(host)).toContain('Name of first'));
+    fake.api.me.get.mockResolvedValue(meOf('second'));
+    fake.api.config.resolved.mockResolvedValue(configOf('second'));
+    tabs.tell();
+    await vi.waitFor(() => expect(menu(host)).toContain('Name of second'), { timeout: 1000 });
+    expect(host.textContent).not.toContain('first');
+  });
+
+  it('of the same person: no request, and nothing is drawn anew', async () => {
+    const host = await mountApp();
+    await vi.waitFor(() => expect(host.textContent).toContain('Menu of first'));
+    const drawn = host.querySelector('[data-slot="user-menu"]');
+    fake.api.me.get.mockClear();
+    tabs.tell('first');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(fake.api.me.get).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-slot="user-menu"]')).toBe(drawn);
+  });
+
+  it('of a sign-out: the sign-in page', async () => {
+    const host = await mountApp();
+    await vi.waitFor(() => expect(menu(host)).toContain('Name of first'));
+    const { emitAppEvent } = await import('../src/api.ts');
+    fake.api.me.get.mockImplementation(async () => {
+      emitAppEvent('unauthenticated');
+      throw Object.assign(new Error('x'), { code: 'UNAUTHENTICATED' });
+    });
+    tabs.tell(null);
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/login'), { timeout: 1000 });
+    await vi.waitFor(() => expect(host.querySelector('#email')).not.toBeNull());
+    expect(host.textContent).not.toContain('first');
+  });
+});
+
+describe('the platform address', () => {
+  /** Who `get-session` names; null for nobody. */
+  let person: string | null;
+  const listOf = (user: string) => ({
+    tenants: [{ id: `t-${user}`, name: `Company of ${user}`, host: `${user}.ws.localhost` }],
+  });
+  const address = (host: HTMLElement) =>
+    host.querySelector('[data-slot="picker-owner"]')?.textContent;
+
+  beforeEach(() => {
+    fake.platform = true;
+    person = 'first';
+    fake.api.tenants.mine.mockImplementation(async () => listOf(person ?? 'nobody'));
+    fake.api.tenants.handoff.mockReset();
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      if (url !== '/api/auth/get-session') return Response.json({ colors: {} });
+      return Response.json(person && { session: {}, user: { id: person, email: `${person}@b.c` } });
+    });
+  });
+  const picker = async () => {
+    const host = await mountApp();
+    await vi.waitFor(() => expect(host.textContent).toContain('Company of first'));
+    return host;
+  };
+  /** From now on, whether anything of the first stood beside the second's address. */
+  function mixed(host: HTMLElement): () => boolean {
+    let seen = false;
+    const look = () => {
+      if (address(host) === 'second@b.c' && host.textContent?.includes('of first')) seen = true;
+    };
+    new MutationObserver(look).observe(host, { subtree: true, childList: true });
+    return () => seen;
+  }
+
+  it('the picker shows whose workspaces it lists', async () => {
+    const host = await picker();
+    expect(address(host)).toBe('first@b.c');
+    // The page keeps the state it has when the same person is told of.
+    const drawn = host.querySelector('[data-slot="picker-owner"]');
+    tabs.tell('first');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(host.querySelector('[data-slot="picker-owner"]')).toBe(drawn);
+  });
+
+  it('is drawn anew in the tick in which another person is known', async () => {
+    const host = await picker();
+    const drawn = host.querySelector('[data-slot="picker-owner"]');
+    const wrong = mixed(host);
+    person = 'second';
+    app.queryClient.setQueryData(['owner'], { id: 'second', email: 'second@b.c' });
+    expect(drawn?.isConnected).toBe(false);
+    expect(host.textContent).not.toContain('first');
+    expect(app.queryClient.getQueryData(['tenants'])).toBeUndefined();
+    await vi.waitFor(() => expect(host.textContent).toContain('Company of second'));
+    expect(address(host)).toBe('second@b.c');
+    expect(wrong()).toBe(false);
+  });
+
+  it('is the second’s when another tab tells of them, and leads on for nobody', async () => {
+    const host = await picker();
+    const wrong = mixed(host);
+    person = 'second';
+    tabs.tell();
+    await vi.waitFor(() => expect(host.textContent).toContain('Company of second'));
+    expect(wrong()).toBe(false);
+
+    person = null;
+    fake.api.tenants.mine.mockClear();
+    vi.mocked(fetch).mockClear();
+    const { onAppEvent } = await import('../src/api.ts');
+    // The tick in which it is known: nothing of theirs is on screen while the sign-in page comes.
+    let after: string | null | undefined;
+    onAppEvent('unauthenticated', () => {
+      after ??= host.textContent;
+    });
+    tabs.tell(null);
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/login'));
+    expect(after).not.toContain('second');
+    await vi.waitFor(() => expect(host.querySelector('#email')).not.toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    // A handful of questions, no going round and round.
+    expect(fake.api.tenants.mine.mock.calls.length).toBeLessThanOrEqual(1);
+    const who = vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/auth/get-session');
+    expect(who.length).toBeLessThanOrEqual(3);
+  });
+
+  it('takes nobody into a workspace the person before had pressed', async () => {
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const host = await picker();
+    let answer: (a: unknown) => void = () => {};
+    fake.api.tenants.handoff.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const press = [...host.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Company of first'),
+    );
+    press?.click();
+    await vi.waitFor(() => expect(fake.api.tenants.handoff).toHaveBeenCalled());
+    person = 'second';
+    tabs.tell();
+    await vi.waitFor(() => expect(host.textContent).toContain('Company of second'));
+    answer({ url: 'https://first.ws.localhost/x' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(assign).not.toHaveBeenCalled();
+    assign.mockRestore();
   });
 });

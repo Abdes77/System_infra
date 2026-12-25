@@ -18,6 +18,7 @@ import {
   myTenantsQuery,
   needsSecondFactor,
   queryClient,
+  sessionSignal,
 } from './api';
 import { currentDeviceBoot } from './device';
 import { lockedModuleOf } from './gate';
@@ -34,7 +35,6 @@ import { ErrorView } from './views/error';
 import { Home } from './views/home';
 import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
-import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
 import { DevicePage, DevicePending, loadDevicePage } from './views/settings/device';
@@ -69,6 +69,12 @@ const LazyGroups = pageChunk(
   (m) => m.GroupsPage,
 );
 
+// On the platform address only, so a workspace's first load does not carry it.
+const TenantPicker = pageChunk(
+  () => import('./views/picker'),
+  (m) => m.TenantPicker,
+);
+
 const MembersPending = chunkPending('shell', 'members.loading');
 const GroupsPending = chunkPending('shell', 'userGroups.loading');
 const DomainPending = chunkPending('shell', 'domain.loading');
@@ -93,8 +99,13 @@ const read = <T, K extends QueryKey>(query: FetchQueryOptions<T, Error, T, K>): 
 /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
 async function hasSession(): Promise<boolean> {
   try {
-    if (isAppHost()) await queryClient.fetchQuery(myTenantsQuery());
-    else await read(meQuery());
+    if (isAppHost()) {
+      const { ownerQuery } = await sessionSignal();
+      // One after the other: when somebody else signs in between the two, their list stands under
+      // the name of the person before until the change is heard, never the other way round.
+      await queryClient.fetchQuery(ownerQuery());
+      await queryClient.fetchQuery(myTenantsQuery());
+    } else await read(meQuery());
     return true;
   } catch (error) {
     if (errorCode(error) === 'UNAUTHENTICATED') return false;
@@ -161,7 +172,8 @@ const indexRoute = createRoute({
   // Without a page (or on the app host) it goes on to `Home`, whose effect stays the
   // fallback. No loop: only `/` goes anywhere. Every visit runs it again.
   gcTime: 0,
-  loader: () => {
+  loader: async () => {
+    if (isAppHost()) return TenantPicker.load();
     dropNavigation();
     const pageId = homePageId();
     if (pageId !== undefined) {
