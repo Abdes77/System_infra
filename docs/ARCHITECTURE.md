@@ -11551,7 +11551,7 @@ confirmed" in `autobuild/reports/TIMPVGS01.md`.
 | The one scope | `spreadsheets.readonly` | `contacts.readonly` |
 | Operations of an import | `import_spreadsheet`, `import_heads`, `import_page` | `import_page`, `import_groups`, `import_account`, `import_count` |
 | Connection test (`check_access`) | asks for a constant spreadsheet that does not exist; 404 or 2xx passes | the count of the address book |
-| Pace | 1 s between pages, 2 calls a page, 6 s a call | 700 ms, 200 people a page, 1 call, 10 s |
+| Pace | 2 calls a page and 1 s for each, so 2 s between pages; at most 6 s a call | 1 call a page, so 700 ms between pages; 200 people a page, at most 10 s a call |
 
 Both connectors are in `packages/server/src/connectors/types/google.ts`; the sources are `google_sheets.ts` (with the pure
 part in `google-sheets-cells.ts`) and `google_contacts.ts` in `packages/server/src/intake/sources/`. Every operation is a
@@ -11568,14 +11568,15 @@ Google gives a sheet's connection no account id or name with this scope.
 
 - The parameter `spreadsheets` holds 1 to 20 links or ids; a link is reduced to the id by a pattern. A tab is an object
   with the key `<spreadsheet id>:<tab id>`. The list comes a spreadsheet at a time, at most 20 tabs a page.
-- The **header** is the first of rows 1 to 20 with two filled cells, else the first with one. A tab whose first 20 rows
+- The **header** is the first of rows 1 to 20 with two or more filled cells, else the first with one. A tab whose first 20 rows
   are empty is no object. The columns take the header's texts as names (`column_<n>` where empty), their keys are the
   column letters, and the last column is `row_number`, which is the row's id.
 - Values and number formats come in **one call** (`spreadsheets.get` with a field mask), never the text of a formula.
 - **A tab is found by its id.** Every later page asks `import_spreadsheet` first, then `import_page` for the header row,
   the last row handed on and the next rows. The cursor holds ids, numbers and hashes: of the spreadsheet, tab, title and
   time zone, of the header and of that last row. Another hash, or fewer rows or columns than before, is `cursor_expired`:
-  the tab is read anew. Renaming a column between `fields` and the first page is `cursor_expired` too.
+  the read stops, and whoever called it starts the tab again. A column renamed between `fields` and the first page is
+  `cursor_expired` too; there only asking `fields` again helps, for with the old columns every new read stops the same way.
 - No cursor holds a text of the customer's, and no range goes past the grid.
 - A page holds at most 20,000 cells and 1,000 rows. After a page without a filled row the next asks for twice as many,
   up to 64 pages (64,000 rows of a narrow tab), because blank rows are expected to be left out of an answer. A long
@@ -11633,12 +11634,13 @@ A read stops with a code; these are no notices.
 | `signed_out` | the sign-in ended or was taken back | connect again |
 | `not_allowed` | the connected account may not read this; possibly also a refusal for overuse | share the sheet with that account, or connect another |
 | `not_found` | the sheet or tab is gone, or no header is in the first 20 rows | check the link or the tab |
-| `rate_limited`, `quota_spent` | too many reads at Google | wait; a read goes on by itself, a list is asked again |
-| `cursor_expired` | the sheet was changed while it was read, or Google takes a token or mark no longer | read the object again |
+| `rate_limited`, `quota_spent` | too many reads at Google | wait; a read tries again by itself for up to a day and then stops with `quota_spent`: start it again later; a list is asked again |
+| `cursor_expired` | the sheet was changed while it was read, or Google takes a token or mark no longer | read the object again; for a sheet that stops at its first page, read its columns again first |
 | `too_large` | still over the limit at one row or one person | shorten the row |
 | `unavailable`, `bad_answer` | Google did not answer, or answered something unreadable | try again; report a repeated `bad_answer` |
 | `refused` | more than 20 links, or no link could be used | correct the links |
-| `too_many_rows` | over 250,000 rows | split the sheet |
+| `too_many_rows`, `too_many_bytes` | over 250,000 rows, or over 500 MiB of cells | split the sheet |
+| `connection_off` | the connection was removed or switched off, or the feature is off | switch it on or connect again |
 
 What a sheet or address book lost or changed is said in **notices** (a code, the column or object, and a count, never a
 cell's text), with a sentence for each under `connectors:importNotices.<code>`. When a screen shows them and what the
@@ -11656,7 +11658,8 @@ person should do is in `autobuild/handoff/TIMPVG/NOTICES.md`.
 - A page size lowered in the middle of a read of contacts may be refused by Google (`cursor_expired`); the object is then
   started again with the size of the stopped read (`read.size`), or it stops at the same page every time.
 - One Google project is one quota for all workspaces together, and the platform has no pace of its own over them.
-- Removing a connection leaves the grant at Google standing.
+- Removing a connection leaves the grant at Google standing. The other way round, removing a `google_calendar` connection
+  does revoke at Google and, as far as is known, ends the same person's Sheets and Contacts connections (`signed_out`).
 - The pages of `objects` and `fields` are asked by the caller without a pace; a 429 there is `rate_limited`, and the same
   cursor can be asked later.
 - Until TIMPVH, a workflow step can call an `import_*` operation of a colleague's connection (`docs/THREAT_MODEL.md`,

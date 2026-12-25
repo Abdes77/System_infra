@@ -7300,10 +7300,10 @@ copied and no dependency added.
 | TIMPVGS05 | Connector `google_contacts` | done | exit 0, 1698 s |
 | TIMPVGS05a | Four findings of a stronger reading of S04 and S05 (added) | done | not run |
 | TIMPVGS06 | Links, header, columns and cells of a sheet | done | no green run of its own: red only outside the track |
-| TIMPVGS07 | The source `google_sheets` | done | not run |
-| TIMPVGS08 | The source `google_contacts` | done | one run, red in one test outside the track |
+| TIMPVGS07 | The source `google_sheets` | done | one run, at its first attempt: red (exit 1, 3743 s) in one timing test of the step, since changed to take the shortest of five runs, and one test outside the track |
+| TIMPVGS08 | The source `google_contacts` | done | one run, at its first attempt: red (exit 1, 3640 s) in one test outside the track |
 | TIMPVGS08a | The cleaning when its mark is cut (added) | done | not run |
-| TIMPVGS09 | Harden both sources | done | exit 0, 3691 s (89,622 passed, 0 failed); holds the tests of S05a to S08a |
+| TIMPVGS09 | Harden both sources | done | the second run exit 0, 3691 s (89,622 passed, 0 failed), after one with 1 failed test; holds the tests of S05a to S08a |
 | TIMPVGS10a | One search for all secrets (added) | done | not run, covered by S10 |
 | TIMPVGS10b | What a wrong looking sheet does is said; texts from the catalog (added) | done | not run, covered by S10 |
 | TIMPVGS10c | A cleaning keeps its placeholder (added) | done | not run, covered by S10 |
@@ -7322,7 +7322,7 @@ after that merge, and no full run was made on it.
 | --- | --- |
 | `pnpm verify` (TIMPVGS10) | exit 0 in 3269 s: 2,529 test files (2,494 passed, 35 skipped, 0 failed), 111,365 tests (111,300 passed, 65 skipped, 0 failed) |
 | `pnpm test packages/server/test/intake/sources` (KIMP20 to KIMP22) | exit 0: 20 files, 1,447 tests |
-| `pnpm kpi:k6 --gate` | exit 0; three readings on 25 December: navigation p95 69.5, 95.5 and 89.1 ms (the last), shell 320.88 to 320.89 kB gzip |
+| `pnpm kpi:k6 --gate` | exit 0; three readings on 25 December: navigation p95 69.5, 95.5 and 89.1 ms (the last), shell 320.88 to 320.89 kB gzip; one on 24 December: 106.8 ms, 319.2 kB |
 | `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0, all three pass |
 | `pnpm test:live intake-google` | exit 0, both parts skipped: no token |
 | `node tools/verify.mjs --only check` | exit 0 (TIMPVGS11) |
@@ -7332,7 +7332,7 @@ after that merge, and no full run was made on it.
 | KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: Sheets 3,321 rows, Contacts 1,625 rows; 0 missing, 0 repeated; 12 and 10 pages, each stopped after | target met, made-up vendor only |
 | KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (821 requests for Sheets, 382 for Contacts) | target met, made-up vendor only |
 | KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 found, 2 planted for each source | target met, made-up vendor only |
-| K6 bundle | not worse than at the start | p95 69.5, 95.5 and 89.1 ms (25 December), shell 320.88 to 320.89 kB; no reading from the start of the track was taken | limits (150 ms, 350 kB) met; "not worse" not measured |
+| K6 bundle | not worse than at the start | p95 106.8 ms (24 December), 69.5, 95.5 and 89.1 ms (25 December), shell 319.2, then 320.88 to 320.89 kB; no reading from the start of the track was taken | limits (150 ms, 350 kB) met; "not worse" not measured |
 | K1: tenant isolation | 0 leaks | 0 leaks (3,831 cases, 0 failed; tenant tables 130 of 130, procedures 306 of 306, jobs 69 of 69), `pnpm kpi:k1 --gate` after the merge of f4948a84c | target met |
 
 Not verified:
@@ -7377,11 +7377,13 @@ Open:
 - TIMPVG-F4: a test of the inbox KPI, outside the track, stopped once in twelve runs; added to T09E-F2.
 - TIMPVG-F5 (low): the limit of 1,000 characters for a number format, blank rows left out and the written minus are to be
   looked at with the first real sheet.
-- TIMPVG-F6 (low until the first real account): the signs of Google's page and sync tokens are not known; with others
-  than the pattern takes, every read of more than one page stops with `bad_answer`.
+- TIMPVG-F6 (low until the first real account): the signs of Google's page and sync tokens are not known. A page token
+  with others than the pattern takes stops every read of more than one page with `bad_answer`; such a sync token stops
+  every read of `contacts`, also one of a single page, since the last page carries it.
 - Cleaning what an operation read runs in one stretch on the server's thread. 1.25 MB of plain JSON takes 17 to 29 ms (207
-  to 6,777 ms on main before this track), 5 MiB 70 to 84 ms, both measured beside a running verify. Over 100 ms only for
-  an answer made of the token itself: 5 MB of `k` with the token `k`, 2.7 s for the whole call, 3.4 s with `body.read`.
+  to 6,777 ms on main before this track), 5 MiB 70 to 84 ms, both measured beside a running verify, and twice that
+  with `body.read` (which the Google connectors do not use). Seconds only for an answer made of the token itself: 5 MB of
+  one letter with that letter as the token, 2.7 to 2.8 s for the whole call, 3.4 to 4.0 s with `body.read`.
   (TIMPVG-F7, low.)
 - A token sent back split, in base64 or in other forms than JSON escapes still reaches a page (TIMPV1-F2, open for those
   forms; `docs/THREAT_MODEL.md`).
