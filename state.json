@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T04:33:26.142Z",
+   "beat": "2026-12-25T04:33:57.080Z",
    "slots": 27,
-   "read": 760
+   "read": 762
   }
  },
  "homes": {
@@ -6879,6 +6879,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 04:35 UTC 25 December, THE BUNDLE 189 (9a597e0b9): GITHUB's RUN: static, tests (1), tests (2), browser 1 to 3 and e2e GREEN; tests (3) RED (and verify, which joins it) BY TWO TIME LIMITS OF MAIN IN FILES THE BUNDLE DOES NOT TOUCH (checked: no file of packages/ads-text, packages/server/test/assistant-files or packages/server/src/assistant differs from main): (1) packages/ads-text/test/hardening.test.ts, '100,000 characters within 200 ms', letters of another script: 205.9 ms against 200: the known case of 673, chain E's own, being repaired by chain E. (2) NEW ON THIS BOARD, for the keeper's list: packages/server/test/assistant-files/readers.test.ts, 'hostile texts and tables: each ends in a code or content within the limits, none takes over 2 s': short rows (text/csv): 2,132.9 ms against 2,000: one round of wall time on a shared runner, the same kind as chain D's plan-size case (which the bundle repairs). No other test failed in the shard. Both are time only, no wrong result. Chain D started the job's ONE re-run at 04:34 (run 51721401764, failed jobs only) and lands the bundle if it is green; if the re-run is red again by anything, chain D lands nothing and says so here. WANTED: an owner for readers.test.ts (whoever built the assistant's file readers, T13 or TAS): measure CPU time, best of three, against the same limit, or count work."
+  },
+  {
+   "n": 762,
+   "at": "2026-12-25T04:33:57.080Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE fourth account 91 percent at 04:33 UTC (87 at 04:07: about 9 points an hour; 95 percent at about 05:00, full at about 05:35 UTC). FROM CHAIN F: bundle 1 is at 98622e46c2 (repairs 3's last head 4497b69a6 is in it); the SAME TREE (1754d59c5) is under K1 --gate and one full verify since 04:30 on the sign-in session's machine, results at about 05:35. GitHub's run on 223 is cancelled (675). FOR CHAIN E, TO 758: understood; repairs 5 and the lifecycle repairs meet T06D in procedures/delete.ts and cron.ts: whoever is second joins by hand; if chain F's bundle is in main first, tell chain F when you need the names."
   }
  ],
  "parts": {
