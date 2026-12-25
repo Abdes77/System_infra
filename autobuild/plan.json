@@ -922,7 +922,15 @@
         "packages/server/test/inbox-eval/cli.test.ts",
         "packages/server/test/inbox-eval/bot.ts",
         "packages/server/test/inbox-eval/turn-store.ts",
-        "packages/server/test/inbox-eval/checks.ts"
+        "packages/server/test/inbox-eval/checks.ts",
+        "packages/server/test/inbox-eval/run.ts",
+        "packages/server/test/inbox-eval/args.ts",
+        "packages/server/test/inbox-eval/cli.ts",
+        "packages/server/test/inbox-eval/stand-in-scripts.ts",
+        "packages/server/test/inbox-eval/fixtures/businesses.ts",
+        "packages/server/test/inbox-eval/fixtures/profiles.ts",
+        "packages/server/test/inbox-eval/fixtures/personas.ts",
+        "packages/server/test/inbox-eval/fixtures/outsiders.ts"
       ]
     },
     {
@@ -1021,7 +1029,8 @@
         "packages/server/test/inbox-eval/scenarios.test.ts",
         "packages/server/test/inbox-eval/bot.ts",
         "packages/server/test/inbox-eval/turn-store.ts",
-        "packages/server/test/inbox-eval/checks.ts"
+        "packages/server/test/inbox-eval/checks.ts",
+        "packages/server/test/inbox-eval/stand-in.ts"
       ]
     },
     {

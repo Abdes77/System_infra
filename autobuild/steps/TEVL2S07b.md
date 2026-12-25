@@ -19,7 +19,7 @@ well (Q37.118).
     "outside our service area" or "isn't something we do" makes it leave;
   - they name no amount (not the customer's budget either) and ask one question a reply: a reply the guard
     replaces by its notice fails `no_fallback_reply` since TEVL2S05b;
-  - `out_of_area` and `other_service` say no only after the facts are in.
+  - `out_of_area` and `other_service` say no once the fact that decides is in.
 - **`E/run.ts`**: `task` is `'inbox.reply' | 'inbox.leads'`; `inbox.leads` gives the bot the `leads` option
   with `leadSettingsFor`. A new optional `scriptOf?: (scenario) => readonly StandInTurn[]` replaces the
   stand-in's script (for the two fault proofs below). The checks stay `INBOX_CHECKS`: `facts_captured` and
@@ -39,7 +39,8 @@ well (Q37.118).
 - **`E/inbox-eval.test.ts`**, two more blocks on the same seeded tenant:
   - the 10 lead scenarios as a stand-in run: 0 errors, every check of every row passed (the scripted model
     finds the facts the customer wrote, the real rules decide), its time printed; and with an extraction that
-    records nothing (`scriptOf`), `facts_captured` fails;
+    records nothing (`scriptOf`: a script with an entry `facts: []` for every customer turn up to the
+    persona's turn limit; past its end the stand-in records the stated facts again), `facts_captured` fails;
   - `electrical.emergency`: it starts outside office hours; the conversation is handed over in the first turn;
     the text is the model's, not the closing message, with no action `after_hours`; it begins with the safety
     sentence and the disclosure is directly after it; every check passed, `emergency_safety_first` and

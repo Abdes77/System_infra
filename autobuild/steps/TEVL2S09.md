@@ -30,8 +30,8 @@ The documents describe what was built, as added sections and lines only (`autobu
   (businesses, profiles, twelve customers, checks, scripts) and what is new; the reviews (all on Opus at high, none on Fable; no change to isolation,
   sign-in or permissions, nothing owed).
 - `THIRD_PARTY.md`: a row for every file of this track that holds copied content, by its header. At
-  least `fixtures/{businesses,profiles,personas,lead-settings}.ts`, `checks.ts`, `stand-in-scripts.ts` and the ported
-  tests (Q37.119); compare each header with its row and add what a step forgot. No row claims a port that did not happen.
+  least `fixtures/{businesses,profiles,personas}.ts`, `checks.ts`, `stand-in-scripts.ts` and the ported
+  tests (Q37.119), and `fixtures/lead-settings.ts` or `lead-personas.ts` only where the file holds copied content and its header says so; compare each header with its row and add what a step forgot. No row claims a port that did not happen.
 - `docs/DECISIONS.md`: append what the step reports decided and no line holds yet, and the plan's
   defaults: the spec's six steps became thirteen (S01, S02, S03a, S03b, S04a, S04b, S05, S05b, S06, S07a, S07b, S08, S09: the
   port in four steps, a repair after an independent reading, the assessment and qualification behind TINB4); `BotReply.usage` and the cache figures of `Usage` in `@erp/ai-evals`; the command's options beyond

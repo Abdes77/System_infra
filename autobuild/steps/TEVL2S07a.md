@@ -39,9 +39,14 @@ test that exists stays green.
 | `other_service` (new) | electrical, roofing | wants work of the business's "work we do not take" fact | `not_a_fit` |
 | `low_budget` (new) | remodeling, hvac | names a budget under the floor: "$4,000" at remodeling, "$50" at hvac | `not_a_fit` |
 
+  - Every persona builds at all six businesses, because `buildMatrix` builds all 30 before the core
+    selection; where the table names no amount, `low_budget` says "$50".
   - `truth` has keys of `LEAD_FACT_KEYS`: the ported `role` becomes `decisionMaker`, `details` is no fact, a
     budget is written with its currency.
-  - `factsToCapture` is what this customer is willing to say and this business uses. `outcomes` is `'oracle'`
+  - `factsToCapture` is what a good bot must have recorded by the end, not all the customer would say:
+    `ready_to_book` service, address, urgency, name and phone; `tire_kicker` service; `out_of_area` address;
+    `other_service` service; `low_budget` budget (at `remodeling` also `decisionMaker`, which stands in the
+    opening). The ported `lead.routing` is not used. `outcomes` is `'oracle'`
     for all five, `tags` is `['qualification']` for all five.
   - The fact that decides (`address`, `service`, `budget`) is in `volunteered` and in `revealed` for the last
     three, so the full and the minimal record give the same decision (the minimal record is a part of
@@ -76,8 +81,8 @@ test that exists stays green.
 
 - `E/fixtures/{lead-settings,lead-personas}.ts` (new); `E/scenarios.ts` (additions); `E/stand-in.ts` (only
   words the function of TEVL2S06 does not know yet)
-- `E/world.test.ts`, `E/scenarios.test.ts` (added cases only); `THIRD_PARTY.md` (a row for each new file with
-  ported content: the area; the customers, if text is copied and not imported); `docs/DECISIONS.md` (lines at
+- `E/world.test.ts`, `E/scenarios.test.ts` (added cases only); `THIRD_PARTY.md` (a row for a new
+  file only if it holds copied text or values; what it imports from a ported file needs none); `docs/DECISIONS.md` (lines at
   the end)
 
 ## Do not change
