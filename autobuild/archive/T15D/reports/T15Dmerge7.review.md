@@ -4,13 +4,17 @@ Reviewed on 25 December 2026 by an agent that did not see the work: commit 78f24
 
 ## Verdict
 
-**Not approved as it stands: one MUST, a test of main that the join turns red. Everything else joins rightly.** Nothing of either side is lost, doubled or altered; no new code of main writes, deletes, counts, exports, moves or serves a row this track protects; the contract record is true.
+**Approved, after the repair of the one MUST (commit cc67fe767, see "Second look").** At the merge commit itself a test of main was turned red by the join; everything else joined rightly. Nothing of either side is lost, doubled or altered; no new code of main writes, deletes, counts, exports, moves or serves a row this track protects; the contract record is true.
 
 ## Findings
 
 1. **MUST. `apps/client/src/views/settings/imports/reasons.ts:80` (group `row_data`) lacks `document_posted` and `document_parent`.** Main's new test `apps/client/test/import-reasons.test.ts:82` ("has an entry for every code of the sources") reads `packages/server/src/procedures/csv-import.ts` and wants an entry in `REASONS` for every quoted code in it. This track's dry run of document tables has both codes there (lines 710 and 731). Each side passes alone; together the case fails with `['document_posted', 'document_parent']`. Proven by a script that applies the test's own patterns to the sources of the three commits: main none missing, the merge these two. The test itself was not run. Repair: add both to `row_data`, and with them `number_taken`, `period_locked` and `system_column`, which come from `packages/records/src/store/system-fields.ts`, a file the test does not read; without them a schedule that stops on one shows the general text. The row texts themselves join well: main's `ImportDialog.tsx:500` and `Runs.tsx:78` read `records:list.csv.issue.<code>`, where this track's five texts are.
 2. **SHOULD. `autobuild/kpi.json` is main's file, byte for byte.** K1 says "tenant tables covered 133 of 133"; the merged manifest has 138. K2 says 23864 cases; the track's reading (23857 over a base of 23830) is gone. `docs/DECISIONS.md` says so ("until this track's runs replace them"); the runs are owed before the track closes.
 3. **Note for the later step (point 4, no defect of the merge).** `packages/server-admin/src/lifecycle/delete.ts:610` holds main's place for the question about posted documents, inside `if (automatic)` only: a deletion staff ask for (`tenants.delete`) passes `mayDelete` without it.
+
+## Second look
+
+Commit cc67fe767 on the track's branch (parent 9c48f4ca7), read only, no test run. It adds the five codes to `row_data` in `apps/client/src/views/settings/imports/reasons.ts` (`document_parent`, `document_posted`, `number_taken`, `period_locked`, `system_column`), in alphabetical order, and changes no other product file. The repair is right. The script of finding 1, now with the list read exactly as the file builds it: at 78f24dd26 two codes without an entry, at cc67fe767 none (77 codes found, 83 entries, none listed twice). The other cases of `apps/client/test/import-reasons.test.ts` hold by reading: `imports:reason.row_data.text` and `.next` are in both catalogs, and none of the five has a text under `datasources:reason`, so none must point there. No other test names `row_data` or counts the entries. Finding 1 is closed; finding 2 (the readings in `autobuild/kpi.json`) and the note 3 stand.
 
 ## What was checked
 
