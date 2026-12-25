@@ -32,7 +32,7 @@ Not checked by it: nothing was run; parts 48, 49 and 52 to 55 have no code in `m
 
 Read: design 2.4, 3, 4.6 to 4.9, 5, 6, specs of TSHO6, TSHO7, TSHO14 to TSHO18, the track file; four claims tried on PostgreSQL 16. Verdict: the core holds, but it is not ready to be cut into tracks. 11 MUST, 17 SHOULD, 6 NOTE.
 
-**State of this round: open.** All findings are accepted. The design has been changed for the decisions; the specs are being repaired by their writers and have not been checked yet.
+**State of this round:** all findings are accepted and their writers report the repairs in the specs as made; no fresh reviewer had read them when this was written. Three were repaired in another way than proposed: 9 (news rows are written without a number and numbered last), 20 (part 52 refuses the whole change), 31 (a site-wide count only marked enquiries as suspect; the limits are now per listing and per company).
 
 | No. | Finding | What was decided |
 | --- | --- | --- |
