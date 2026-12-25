@@ -1,0 +1,335 @@
+// @vitest-environment node
+// The JSON of Google, its times, days, names and page tokens: `src/json.ts`, `src/time.ts`, `src/read.ts`.
+import { describe, expect, it } from 'vitest';
+import { hasHalfCharacter, readJson, wellFormed } from '../src/json.ts';
+import {
+  accountName,
+  at,
+  isId,
+  pageToken,
+  placeName,
+  postName,
+  textOf,
+  webAddress,
+} from '../src/read.ts';
+import { dayOf, googleInstant, instantOf, isOver, msOf } from '../src/time.ts';
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+const read = (text: string) => readJson(bytes(text));
+
+describe('readJson', () => {
+  it('reads JSON, null among it', () => {
+    expect(read('{"a":[1,"x",true,null,1.5]}')).toEqual({ a: [1, 'x', true, null, 1.5] });
+    expect(read('null')).toBeNull();
+  });
+
+  it('keeps every digit of a whole number beyond the safe ones', () => {
+    expect(read('{"id":17841400000000001,"n":[12345678901234567890,-9007199254740993]}')).toEqual({
+      id: '17841400000000001',
+      n: ['12345678901234567890', '-9007199254740993'],
+    });
+    expect(read('[9007199254740991,9007199254740992]')).toEqual([
+      9007199254740991,
+      '9007199254740992',
+    ]);
+  });
+
+  it.each([
+    ['nothing', ''],
+    ['half a body', '{"id":"1'],
+    ['a page of HTML', '<html></html>'],
+    ['two values', '{} {}'],
+    ['a nesting without an end', '['.repeat(100_000)],
+  ])('is undefined for %s', (_name, text) => {
+    expect(read(text)).toBeUndefined();
+  });
+
+  it('never throws on 100,000 whole nestings', () => {
+    expect(() => read('['.repeat(100_000) + ']'.repeat(100_000))).not.toThrow();
+  });
+
+  it('is undefined for bytes that are no UTF-8', () => {
+    expect(readJson(Uint8Array.of(0x22, 0xff, 0x22))).toBeUndefined();
+    expect(readJson(bytes('"\u{1f600}"').slice(0, 3))).toBeUndefined();
+  });
+
+  it('a member named __proto__ changes no object', () => {
+    const json = read('{"__proto__":{"id":"1"}}');
+    expect(at(json, 'id')).toBeUndefined();
+    expect(at(json, '__proto__', 'id')).toBe('1');
+  });
+});
+
+describe('half a character', () => {
+  it('is found and replaced; a whole one stays', () => {
+    expect(hasHalfCharacter('a\ud83d')).toBe(true);
+    expect(hasHalfCharacter('\u{1f600}')).toBe(false);
+    expect(wellFormed('a\ud83db \ude00 \u{1f600}')).toBe('a\ufffdb \ufffd \u{1f600}');
+  });
+});
+
+describe('msOf and instantOf', () => {
+  it('go back and forth', () => {
+    expect(msOf('1970-01-01T00:00:01Z')).toBe(1000);
+    expect(msOf('2026-12-24T18:31:28.250Z')).toBe(Date.UTC(2026, 11, 24, 18, 31, 28, 250));
+    expect(instantOf(msOf('2026-12-24T18:31:28Z'))).toBe('2026-12-24T18:31:28.000Z');
+  });
+
+  it.each([
+    '',
+    '2026-12-24',
+    '2026-02-30T00:00:00Z',
+    '2026-12-24T24:00:00Z',
+    '2026-12-24T18:31:28',
+  ])('msOf refuses "%s" without repeating it', (text) => {
+    expect(() => msOf(text)).toThrow(new TypeError('not a UTC instant'));
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 253_402_300_800_000])(
+    'instantOf refuses %s',
+    (ms) => {
+      expect(() => instantOf(ms)).toThrow(TypeError);
+    },
+  );
+});
+
+describe('googleInstant', () => {
+  it.each([
+    ['2026-12-24T18:31:28Z', '2026-12-24T18:31:28.000Z'],
+    ['2026-12-24T18:31:28.123Z', '2026-12-24T18:31:28.123Z'],
+    ['2026-12-24T18:31:28.123456Z', '2026-12-24T18:31:28.123Z'],
+    ['2026-12-24T18:31:28.999999999Z', '2026-12-24T18:31:28.999Z'],
+    ['2026-12-24T18:31:28.5Z', '2026-12-24T18:31:28.500Z'],
+    ['2026-12-24T18:31:28+01:00', '2026-12-24T17:31:28.000Z'],
+    ['2026-12-24T18:31:28.25-08:30', '2026-12-25T03:01:28.250Z'],
+  ])('reads %s', (value, instant) => {
+    expect(googleInstant(value)).toBe(instant);
+  });
+
+  it.each([
+    ['nothing', ''],
+    ['null', null],
+    ['a number', 1_798_137_088],
+    ['no distance from UTC', '2026-12-24T18:31:28'],
+    ['a distance without a colon', '2026-12-24T18:31:28+0100'],
+    ['a distance that does not exist', '2026-12-24T18:31:28+24:00'],
+    ['a point without digits', '2026-12-24T18:31:28.Z'],
+    ['ten digits of a second', '2026-12-24T18:31:28.1234567890Z'],
+    ['a day', '2026-12-24'],
+    ['a day that does not exist', '2026-02-30T18:31:28Z'],
+    ['an hour that does not exist', '2026-12-24T24:00:00Z'],
+    ['words behind it', '2026-12-24T18:31:28Z x'],
+    ['a line break behind it', '2026-12-24T18:31:28Z\n'],
+    ['a time before the year 0000', '0000-01-01T00:00:00+01:00'],
+    ['a time after the year 9999', '9999-12-31T23:59:59-01:00'],
+  ])('is null for %s', (_name, value) => {
+    expect(googleInstant(value)).toBeNull();
+  });
+});
+
+describe('dayOf', () => {
+  it('gives the parts of a real day', () => {
+    expect(dayOf('2026-12-24')).toStrictEqual({ year: 2026, month: 12, day: 24 });
+    expect(dayOf('2028-02-29')).toStrictEqual({ year: 2028, month: 2, day: 29 });
+  });
+
+  it.each([
+    '',
+    '2026-02-29',
+    '2026-13-01',
+    '2026-12-00',
+    '2026-1-1',
+    '24-12-2026',
+    '2026-12-24T00:00:00Z',
+    '2026-12-24\n',
+    undefined as unknown as string,
+  ])('refuses %j without repeating it', (text) => {
+    expect(() => dayOf(text)).toThrow(new TypeError('not a day'));
+  });
+});
+
+describe('isOver', () => {
+  it('a day has ended everywhere at 12:00 UTC of the day after it', () => {
+    expect(isOver('2026-12-24', '2026-12-25T11:59:59Z')).toBe(false);
+    expect(isOver('2026-12-24', '2026-12-25T11:59:59.999Z')).toBe(false);
+    expect(isOver('2026-12-24', '2026-12-25T12:00:00Z')).toBe(true);
+    expect(isOver('2026-12-24', '2026-12-24T23:00:00Z')).toBe(false);
+    expect(isOver('2026-12-31', '2027-01-01T12:00:00Z')).toBe(true);
+  });
+
+  it('refuses what is no day or no instant', () => {
+    expect(() => isOver('2026-02-30', '2026-12-25T12:00:00Z')).toThrow(TypeError);
+    expect(() => isOver('2026-12-24', '2026-12-25')).toThrow(TypeError);
+  });
+});
+
+describe('at', () => {
+  it('follows members and places in lists', () => {
+    const json = { data: [{ id: '1', from: null }] };
+    expect(at(json, 'data', 0, 'id')).toBe('1');
+    expect(at(json, 'data', '0', 'id')).toBe('1');
+    expect(at(json, 'data', 0, 'from')).toBeNull();
+    expect(at(json)).toBe(json);
+  });
+
+  it.each([
+    ['a missing member', { a: {} }, ['a', 'b']],
+    ['a member of null', { a: null }, ['a', 'b']],
+    ['a member of a text', { a: 'xyz' }, ['a', 0]],
+    ['a place behind the end', { a: [] }, ['a', 0]],
+    ['what every object has', {}, ['constructor']],
+    ['what every list has', [], ['map']],
+    ['nothing at all', undefined, ['a']],
+  ])('is undefined for %s', (_name, json, path) => {
+    expect(at(json, ...(path as (string | number)[]))).toBeUndefined();
+  });
+});
+
+describe('textOf', () => {
+  it('is the text, with half a character replaced', () => {
+    expect(textOf(' a ')).toBe(' a ');
+    expect(textOf('a\ud83d')).toBe('a\ufffd');
+  });
+
+  it('holds no U+0000, which PostgreSQL refuses in text and in jsonb', () => {
+    expect(textOf(read('"a\\u0000b\\u0000"'))).toBe('a\ufffdb\ufffd');
+  });
+
+  it.each([['', null, undefined, 1, true, ['a'], {}]])('is null for %j', (...values) => {
+    for (const value of values) expect(textOf(value)).toBeNull();
+  });
+});
+
+describe('webAddress', () => {
+  it.each([
+    'https://local.google.com/place?id=1&lpsid=2',
+    'https://example.com',
+    'HTTPS://example.com/a@b?c#d',
+  ])('takes %s as it is written', (address) => {
+    expect(webAddress(address)).toBe(address);
+  });
+
+  it.each([
+    ['nothing', ''],
+    ['null', null],
+    ['a list', ['https://example.com']],
+    ['http', 'http://example.com'],
+    ['another scheme', 'javascript:alert(1)'],
+    ['no slashes', 'https:example.com'],
+    ['no host', 'https:///a'],
+    ['a user', 'https://user@example.com'],
+    ['a user and a password', 'https://user:word@example.com/a'],
+    ['an empty user', 'https://@example.com'],
+    ['a backslash', 'https://example.com\\@evil.example'],
+    ['a blank', 'https://exa mple.com'],
+    ['a line break', 'https://example.com\n'],
+    ['U+0000', 'https://example.com/\0'],
+    ['half a character', 'https://example.com/\ud83d'],
+    ['a port that is none', 'https://example.com:x'],
+  ])('is null for %s', (_name, value) => {
+    expect(webAddress(value)).toBeNull();
+  });
+});
+
+const BAD_IDS = [
+  ['nothing', ''],
+  ['two dots', '..'],
+  ['an encoded slash', 'a%2Fb'],
+  ['a question mark', '1?x=1'],
+  ['a hash', '1#x'],
+  ['a colon', '1:x'],
+  ["Google's sign for all", '-'],
+  ['a sign in front', '_1'],
+  ['a slash', 'accounts/1/locations/2'],
+  ['a dot', '1.2'],
+  ['a line break', '1\n'],
+  ['a blank', '1 '],
+  ['129 signs', 'a'.repeat(129)],
+  ['letters of another script', '\u00e9'],
+] as const;
+
+describe('ids and names', () => {
+  it.each(['1', 'a', 'A-b_9', '9'.repeat(128)])('takes the id %s', (id) => {
+    expect(isId(id)).toBe(true);
+    expect(accountName(`accounts/${id}`)).toBe(`accounts/${id}`);
+    expect(placeName(`locations/${id}`)).toBe(`locations/${id}`);
+    expect(postName(`accounts/${id}/locations/${id}/localPosts/${id}`)).toStrictEqual({
+      account: `accounts/${id}`,
+      place: `locations/${id}`,
+      post: id,
+    });
+  });
+
+  it('keeps the three ids of a post apart', () => {
+    expect(postName('accounts/1/locations/2/localPosts/3')).toStrictEqual({
+      account: 'accounts/1',
+      place: 'locations/2',
+      post: '3',
+    });
+  });
+
+  it.each(BAD_IDS)('refuses %s as an id in every name', (_name, id) => {
+    expect(isId(id)).toBe(false);
+    expect(accountName(`accounts/${id}`)).toBeNull();
+    expect(placeName(`locations/${id}`)).toBeNull();
+    expect(postName(`accounts/${id}/locations/2/localPosts/3`)).toBeNull();
+    expect(postName(`accounts/1/locations/${id}/localPosts/3`)).toBeNull();
+    expect(postName(`accounts/1/locations/2/localPosts/${id}`)).toBeNull();
+  });
+
+  it.each([
+    null,
+    undefined,
+    1,
+    ['accounts/1'],
+    '1',
+    'accounts/1/',
+    '/accounts/1',
+    'x/accounts/1',
+    'Accounts/1',
+    'accounts/1/locations/2',
+  ])('accountName and placeName are null for %j', (value) => {
+    expect(accountName(value)).toBeNull();
+    expect(placeName(value)).toBeNull();
+    expect(postName(value)).toBeNull();
+  });
+
+  it.each([
+    'x/accounts/1/locations/2/localPosts/3',
+    'accounts/1/locations/2/localPosts/3/x',
+    'accounts/1/locations/2/localPosts/3\n',
+    'accounts/1/locations/2/posts/3',
+    'locations/2/localPosts/3',
+    ['accounts/1/locations/2/localPosts/3'],
+  ])('postName is anchored at both ends: null for %j', (value) => {
+    expect(postName(value)).toBeNull();
+  });
+});
+
+describe('pageToken', () => {
+  it('is the token of the next page', () => {
+    expect(pageToken('t2', null)).toBe('t2');
+    expect(pageToken('t3', 't2')).toBe('t3');
+    expect(pageToken('a'.repeat(2048), null)).toHaveLength(2048);
+    expect(pageToken('a{b}', null)).toBe('a{b}');
+  });
+
+  it.each([undefined, null, ''])('null when there is none: %j', (value) => {
+    expect(pageToken(value, null)).toBeNull();
+    expect(pageToken(value, 't2')).toBeNull();
+  });
+
+  it.each([
+    ['a number', 2],
+    ['an object', {}],
+    ['a list', ['t']],
+    ['false', false],
+    ['2,049 signs', 'a'.repeat(2049)],
+    ['half a character', 't\ud83d'],
+    ['a placeholder', '{{secret:oauthAccessToken}}'],
+    ['the beginning of one', 't{{'],
+    ['the token just asked with', 't2'],
+  ])('undefined for %s', (_name, value) => {
+    expect(pageToken(value, 't2')).toBeUndefined();
+  });
+});

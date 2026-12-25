@@ -35,6 +35,7 @@ const folders = [
   'packages/ledger',
   'packages/money',
   'packages/permissions',
+  'packages/posts-wire-google',
   'packages/posts',
   'packages/print',
   'packages/purchasing',
@@ -112,6 +113,8 @@ const allowed = {
   // workspace imports: it is allowed below records, and below config, which records may not reach.
   'packages/records': [T('db'), T('formula'), T('money'), T('workflow')],
   'packages/regions': [T('db', { subs: idOnly })],
+  // Requests to Google Business Profile for a post (TPO12): pure, only the contract of posts.
+  'packages/posts-wire-google': [T('posts')],
   // Posts on channels (TPO9): pure types, rules and wires' contract; imports no folder.
   'packages/posts': [],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
@@ -291,6 +294,8 @@ for (const f of folders) {
   if (f === 'packages/intake-files') continue;
   // @erp/intake imports @erp/money and nothing else of the workspace (Q40.1).
   if (f === 'packages/intake') continue;
+  // @erp/posts-wire-google imports @erp/posts and nothing else of the workspace (TPO12).
+  if (f === 'packages/posts-wire-google') continue;
   // @erp/posts imports no workspace package (TPO9).
   if (f === 'packages/posts') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
@@ -467,6 +472,15 @@ forbidden.push({
   comment: 'packages/workflow/src is browser code (design part 8, 4.2a): no Node built-in',
   severity: 'error',
   from: { path: '^packages/workflow/src/' },
+  to: { dependencyTypes: ['core'] },
+});
+
+// The wire for Google Business Profile is as pure as the posts package (TPO12): no Node built-in.
+forbidden.push({
+  name: 'posts-wire-google-core',
+  comment: 'packages/posts-wire-google/src is pure (TPO12): no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/posts-wire-google/src/' },
   to: { dependencyTypes: ['core'] },
 });
 

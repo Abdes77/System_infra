@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-24T23:47:22Z",
   "runner": "016RdqYiPTR5jn1bhv3vzDAE",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TPO12S02",
+    "phase": "review",
+    "attempt": 1,
+    "base": "0eef356547995e64067b649bc48f8fe45539e8dd",
+    "issued": false,
+    "issued_at": "2026-12-25T00:39:32Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TPO12S01": {
       "status": "done",
@@ -24,7 +33,7 @@
     },
     "TPO12S02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TPO12S02b": {
       "status": "todo",
@@ -72,6 +81,5 @@
     "TPO12S08"
   ],
   "watchdog": "trig_01QNN7TUn2juyvE9Nr8HRwtM",
-  "runner_started_at": "2026-12-24T23:47:24Z",
-  "reason": "facts.patch goes in at the next step boundary"
+  "runner_started_at": "2026-12-24T23:47:24Z"
 }
