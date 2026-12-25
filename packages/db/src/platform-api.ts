@@ -6,6 +6,7 @@ import { markInTransaction } from './connection-failure.ts';
 import type {
   AdsManager,
   BillingAdvance,
+  BillingEventClaim,
   BillingNotice,
   BillingNoticeKind,
   BillingStage,
@@ -605,6 +606,27 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async billing_event_once(eventId) {
       const r = await first('select platform_api.billing_event_once($1::text) as first', [eventId]);
       return (r as Row).first as boolean;
+    },
+    async billing_event_begin(eventId, token) {
+      const r = await first(
+        'select platform_api.billing_event_begin($1::text, $2::uuid) as claim',
+        [eventId, token],
+      );
+      return (r as Row).claim as BillingEventClaim;
+    },
+    async billing_event_finish(eventId, token) {
+      const r = await first('select platform_api.billing_event_finish($1::text, $2::uuid) as ok', [
+        eventId,
+        token,
+      ]);
+      return (r as Row).ok as boolean;
+    },
+    async billing_event_release(eventId, token) {
+      const r = await first('select platform_api.billing_event_release($1::text, $2::uuid) as ok', [
+        eventId,
+        token,
+      ]);
+      return (r as Row).ok as boolean;
     },
     async handoff_create(userId, tenantId) {
       const r = (await first('select * from platform_api.handoff_create($1::uuid, $2::uuid)', [

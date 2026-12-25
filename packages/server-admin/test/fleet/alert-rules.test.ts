@@ -246,6 +246,7 @@ describe('the rules', () => {
         { databaseId: 'databaseId', reason: ['tenants', 'bytes'], percent: 'count' },
       ],
       ['finder_canary_missing', 'warning', 'platform', 3600, {}],
+      ['billing_event_open', 'warning', 'platform', 3600, { open: 'count' }],
       [
         'oauth_client_refused',
         'critical',
@@ -449,7 +450,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 10 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 11 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

@@ -120,6 +120,9 @@ const SURFACE: Record<string, Surface> = {
   // CF-7: billing, signup and provisioning state of any tenant.
   billing_set_past_due: at('CF-7', 'recommended'),
   billing_event_once: at('CF-7', 'recommended'),
+  billing_event_begin: at('CF-7', 'recommended'),
+  billing_event_finish: at('CF-7', 'recommended'),
+  billing_event_release: at('CF-7', 'recommended'),
   signup_create: at('CF-7'),
   signup_get: at('CF-7'),
   signup_mark_paid: at('CF-7', 'recommended'),
