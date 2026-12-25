@@ -45,6 +45,10 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
   keep one export line at the merge.
 - Reported, not ours: calls through Stripe's own library do not pass `@erp/egress`, and the check does not look at them.
 
+- T06D (chain E, order 643) adds triggers on `platform.tenants`, `plans`, `tenant_overrides`, `tenant_billing` and `auth.subscription` and changes
+  `server-admin/src/procedures/trials.ts` and `server/src/billing/change.ts`: this track writes ALL of these tables and both files.
+- Chain F's repairs 3 add `staffId` to staff inputs with a typed reason: `credits.waive` (`routes/credits/month.tsx`) has only the page's own check here.
+
 ## The pull request's Deploy line (the numbered steps: docs/RUNBOOK.md, "The whole release of track TUI08 in its order")
 Before: the check 9.TUI08-1 (10) in Stripe's test mode (needs a key). Then: migrations 5980 to 5989 first (without 5989 nobody gets from the list of
 workspaces into one); add `invoice.voided` to the events of the Stripe endpoint; new code everywhere; no price change at Stripe until one day
