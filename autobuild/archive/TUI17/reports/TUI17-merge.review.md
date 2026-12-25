@@ -162,3 +162,113 @@ The faults ran against the suites that belong to them, not the whole set: C, I, 
 - `data/inbox/*`, `data/meetings/*`, `data/live/*`, `ahead.ts`, `nav/*`, `optimistic.ts` (`replaceRow`), the client's `page-data.ts` (part).
 - The minimum counts in `tools/accept/suites.json` (199 and 30): higher than main's, not checked against a browser run.
 - Not run: `pnpm verify`, the browser suites, anything that needs a server or a database.
+
+# Second reading
+
+Of the repair commit 3a1ed0a9c (against c815f068d) and of the second merge c815f068d (main 2e056ed73).
+
+**Verdict: approved with findings.** Findings 1 to 7 hold no more. No write of the inbox or the meetings that goes out in the next
+user's name was found any more, and no answer that lands in what the next user holds. What is open is low.
+
+## The seven findings
+
+| Finding | Now |
+|---|---|
+| 1 late row in the `records` cache | gone; `replaceRow` and the setters go through `ownCache`, the conflict too |
+| 2 three repeated writes | gone; `repeated` has no default any more, so every caller must say whether to go on |
+| 3 booking made anew | gone; it answers "unknown" |
+| 4 `once` shared between users | gone; the name holds the tenure, for every caller |
+| 5 `stack.mjs` not tested | gone; the check reads the text of the file, so a rewrite with the same effect turns it red too |
+| 6 tap on a touch device not tested | gone |
+| 7 a listener that throws | gone in the code; no test holds it (finding 9) |
+
+All eight probes of the first reading, unchanged, pass now.
+
+## Open findings
+
+### 8. Low: a chain of reads of the user before goes on in the next user's session
+- `packages/runtime/src/data/inbox/access.ts:317`: the pages of a lead's conversations are read one after the other without a look at
+  the `signal` or the owner. The other paged reads look at it.
+- `packages/runtime/src/data/inbox/layer.ts:106` (`search`, called from `sending.ts:118`, `:205` and `drafts.ts:49`) likewise.
+
+Scenario: Ada's send had no answer, the repeat is refused, and Ben signs in before that refusal. The timeline of Ada's lead is
+then read in Ben's session, page after page, to find her message. Reproduced for the conversations (one further page) and for the
+search after a send (one read). The server decides by Ben's rights, it is no write, and the answer is put nowhere. It costs
+requests, and a refusal is logged under Ben. The calls from `drafts.ts:49` and `sending.ts:205` were only read.
+
+### 9. Low: five lines of the repair are held by no test
+- `cache.ts`: the `try` around the `onClientLeft` listeners.
+- `inbox.ts:43` and `meetings.ts:41`: handing `cache.mine` to `later`. `later` itself is tested, with a stand-in for `mine`.
+- `inbox.ts:28` and `meetings.ts:28`: the check after the layer was loaded for a read ahead.
+
+Scenario: somebody passes `() => true` in `inbox.ts`; a press made by the user before while the chunk was loading goes out as the
+next user again, and all tests stay green. My probe saw the wiring work for the inbox today: the calls of an old `inbox` object are
+refused after the change of user and send nothing.
+
+### 10. Note: two marks are still set on the raw client
+`inbox/changes.ts:44` and `meetings/access.ts:197` call `markFresh`, and the invalidation beside it, also after the change of user;
+main's `rereadType` stops first. The effect is one more read of what the next user has on screen, and totals asked fresh for 5 s.
+No data of the user before is in it. Read only.
+
+## The same kind of hole elsewhere in `inbox`, `meetings`, `live` and `ahead.ts`
+
+Apart from findings 8 and 10, none found.
+- **Writes:** every call goes through `later`, which asks `mine` when the call is made and again after the chunk was loaded. The
+  only writes made later than that are repeats and `book` in `meetings/access.ts`; all of them ask first.
+- **Answers:** `changePages`, `takeNewest`, the free times and the reads in pages still use the raw client. Their keys name the user, and they
+  change only what is there or stop with their aborted query. If the first user comes back, a late answer of their first stay can
+  touch their own list; it is nobody else's.
+- **The moment of sign-out:** between a sign-out and the next `me`, `mine` still says yes. That is main's own rule for its writes
+  ("once the new `me` is known"), so it is no difference. `send` and `book` are stricter, since the emptied memory stops them.
+
+## One user alone
+
+Nothing broken. Probes: after a new `me` answer, after new rights, and after a sign-out and in again as the same user, a repeat goes on,
+its row lands, typing and sending work. Somebody who comes back after another user can write again. After `leaveTo` from another
+client of the page the next user can send. A preview was only read: its `me` names the same user, so its tenure does not change.
+
+## The second merge
+
+- Every line main added or took away between 3ba862cac and 2e056ed73 in `packages`, `apps`, `tools`, `.dependency-cruiser.cjs`,
+  `package.json` and `pnpm-lock.yaml` is in the merge, and no line beyond them (compared as sorted lists of changed lines: 0 lost, 0 extra).
+- `git diff 2e056ed73 c815f068d --stat -- packages apps tools` holds 225 files, by their names all of the inbox, the meetings, the scheduling page and
+  what they use on the server and in the seed; no file is deleted.
+- No file under `packages`, `apps` or `tools` was changed by both sides. Of the rest, `.dependency-cruiser.cjs` and `pnpm-lock.yaml`
+  were: both hold main's lines and the track's (`dates` for the formula package; two dependencies). The documents and
+  `autobuild` files both sides changed were not looked at.
+
+## Planted faults
+
+Each restored with `git checkout`. R1 to R4, R7 and L ran against runtime `inbox`, `meetings`, `live`, `nav`, `data` and
+`render/prefetch`; R5 against `tools/dev` and `tools/test/ads-manager-key`; R6 against `nav` and `render/prefetch`.
+
+| Fault | Red |
+|---|---|
+| R1a answer's row put on the raw client | inbox/another-user (2) |
+| R1b conflict's row put on the raw client | inbox/another-user (2) |
+| R1c the lead's own entry put on the raw client | inbox/another-user |
+| R2a, R2b, R2c `assignLead`, `retry`, `markRead` repeated whoever is signed in | inbox/another-user, one each |
+| R3 booking made anew whoever is signed in | meetings/book-once |
+| R4 `once` without the tenure | inbox/another-user |
+| R5a, R5d `start` and `step` without `secretsEnv` | secrets-env, one each |
+| R5b, R5c admin API and staff worker without `NO_CLIENT_KEYS` | secrets-env, one each |
+| R6 `loadPage` follows the touch rule | nav/ahead |
+| R7 no `try` around the listeners | **none** (finding 9) |
+| L1 `later` does not ask `mine` | live/later |
+| L2, L3 `inbox.ts`, `meetings.ts` hand over "always mine" | **none** (finding 9) |
+| L4, L5 no check after loading in the two reads ahead | **none** (finding 9) |
+
+## What I ran
+
+- `pnpm test packages/runtime apps/client tools/dev`: 2773 of 2773 passed, on the clean tree after the faults.
+- `pnpm typecheck`: exit 0, all 51 results from the cache.
+- The 19 faults above.
+- The eight old probes, and ten new ones: eight passed, the two others are finding 8. A first run of the new file hung because my probes left
+  their pages mounted, with stand-in servers that named different users; with each page unmounted it ended normally.
+- All probes are removed from the worktree.
+
+## What I only read
+
+- The diff of the repair with its tests; `drafts.ts`, `pages.ts`, `checking.ts`, `newest-page.ts`, `leaving.ts` and `ahead.ts` for the question above.
+- The file list of the second merge, and the diff of the two shared configuration files.
+- Not run: `pnpm verify`, the browser suites, anything that needs a server or a database.
