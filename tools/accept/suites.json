@@ -223,7 +223,7 @@
       "id": "egress:attacks",
       "command": "pnpm test packages/egress/test/attacks.test.ts",
       "step": "T08AS03",
-      "timeout": 22
+      "timeout": 25
     },
     {
       "id": "connectors:leak",
@@ -656,7 +656,7 @@
       "id": "blocks:chat",
       "command": "pnpm test packages/blocks/test/chat",
       "step": "T13DS07",
-      "timeout": 18
+      "timeout": 15
     },
     {
       "id": "test:replica",

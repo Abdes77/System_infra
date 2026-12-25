@@ -112,14 +112,18 @@ Decisions: the `- T20C merge (24 December 2026):` lines at the end of `docs/DECI
 
 ## Acceptance time budget, final (track session, 25 December 2026)
 
-It replaces the limits named above. Readings of 25 December: 02:10 to 02:15 UTC, on the tree with main fccd63fb6
-merged, 4 CPUs, nothing else running.
+It replaces the limits named above. The slowest recorded run counts (keeper, orders 645 and 651). Readings of 25
+December: 02:10 to 02:15 UTC, on the tree with main fccd63fb6 merged, 4 CPUs, nothing else running.
 
-| Suite | Main | Now | All known readings (s) | Limit over the slowest |
-| --- | --- | --- | --- | --- |
-| `portal:rate` (new) | - | 41 | 16.9, 26.8 (23 December, `accept:run`), 22.5 (24 December) | 1.53 |
-| `egress:attacks` | 40 | 22 | 14.6 (18 December); 9.6, 10.3, 9.8, 8.5, 9.2 (24 December); 10.5, 10.2, 10.0 (25 December) | 1.51 |
-| `blocks:chat` | 30 | 18 | 4.1 (recorded); 7.0, 4.9, 4.7 (25 December) | 2.6 |
-| `regions-messages` | 20 | 15 | 1.3 (recorded); 2.9, 2.6, 2.9 (25 December) | 5.2 |
+| Suite | Main | Now | Slowest (s) | Limit over it | All known readings |
+| --- | --- | --- | --- | --- | --- |
+| `portal:rate` (new) | - | 41 | 26.8 | 1.53 | 16.9, 26.8 s (23 December, `accept:run`), 22.5 s (24 December) |
+| `egress:attacks` | 40 | 25 | 16.6 | 1.51 | recorded in `docs/acceptance/suites.json` on any branch: 16.6 (22 December, the slowest), 14.6 (18 December), 7.8, 7.4, 6.8, 6.2, 2.8, 2.6 s; in reports: 3.5 s (T11DS05b), 3.4 (TKNWS12), 3.0 (T11DS05b review), 2.6 (TINBS15); T20C's merge and its review: 9.6, 10.3, 9.8, 8.5, 9.2 s; 25 December: 10.5, 10.2, 10.0 s |
+| `blocks:chat` | 30 | 15 | 7.0 | 2.1 | recorded: 4.9 (24 December), 4.1, 3.6 s; in reports and here: 3.6 and 3.7 s (T13DS10), 3.8 (T13BS09), for the same folder as `S096` 4.3 (TS9A-MERGE), 4.2, 3.8, 3.7 (T09ES08), 4.2 (T11FS15b); 25 December: 7.0 (the slowest), 4.9, 4.7 s |
+| `regions-messages` | 20 | 15 | 2.9 | 5.2 | recorded: 2.5 (24 December), 1.8, 1.3 s; in reports: 2.4 and 1.5 (TS7DS02), 1.6 (TS7DS03); 25 December: 2.9 (the slowest), 2.6, 2.9 s |
 
 `check:selftest` is back at main's 70 s. Core 12,600 of 12,600 s, all 15,855 of 16,200 s.
+
+What 0 means for the keys T20C adds (order 630, J-2): `portal.users` and `portal.links` read a 0 as their default,
+1,000, like API keys and rates; `rate.portal` (T06C's) likewise as 120. No third meaning, and 0 never switches a
+limit off; but staff who enter 0 to allow nobody get 1,000. Not repaired here.
