@@ -21,6 +21,7 @@ import { portalApp, seedPortalUser, seedTenant, signInAs, testApp } from '../../
 import type { UsageItem } from '../../src/usage.ts';
 import { unique } from '../request-path/support.ts';
 import { setLimits } from './limits-support.ts';
+import { seedLink } from './link-rows.ts';
 
 const tenants: string[] = [];
 afterEach(() => {
@@ -233,14 +234,18 @@ describe('the ceiling of portal users, observed', () => {
 });
 
 describe('limits.status and the ceilings of the portal', () => {
-  it('lists portal.users with the count and portal.links as not measured, each with its limit', async () => {
+  it('lists portal.users and portal.links with their count, ended links left out, each with its limit', async () => {
     const w = await workspace({ 'portal.users': 3, 'portal.links': 7 }, 2);
+    await seedLink(w.tenantId, newId());
+    await seedLink(w.tenantId, newId());
+    await seedLink(w.tenantId, newId(), { expiresAt: 'now()' });
+    await seedLink(w.tenantId, newId(), { revokedAt: 'now()' });
     const res = await w.api.call('limits.status');
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     const { items } = res.data as { items: { key: string }[] };
     expect(items.slice(-2)).toEqual([
       { key: 'portal.users', used: 2, limit: 3, period: 'now' },
-      { key: 'portal.links', used: null, limit: 7, period: 'now' },
+      { key: 'portal.links', used: 2, limit: 7, period: 'now' },
     ]);
   });
 });

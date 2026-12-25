@@ -52,6 +52,7 @@ import {
   testApp,
 } from '../../src/testing.ts';
 import type { IdKind, ProcedureEntry } from '../isolation-inputs/types.ts';
+import { revokedOf, seedLink } from '../portal/link-rows.ts';
 import { type Answer, callAs, sentIds } from './api.ts';
 import {
   entryOf,
@@ -571,6 +572,87 @@ describe("portalUsers.* of A never reaches B's portal users or records", () => {
     await expectBUnchanged();
   });
 
+  it("tenant portal: A's owner lists and counts A's links only, whatever of B's is named, and ends none of B's", async () => {
+    type Listed = { links: { id: string }[]; nextCursor: string | null };
+    const listed = async (input: Record<string, unknown>) => {
+      const answer = await asOwner('portalLinks.list', {
+        includeEnded: true,
+        limit: 100,
+        ...input,
+      });
+      expect(answer.status, JSON.stringify(answer.data)).toBe(200);
+      expect(leaksOf(answer.data, w.b)).toEqual([]);
+      return (answer.data as Listed).links.map((l) => l.id);
+    };
+    const ofA = await onWorld<{ id: string; live: boolean }>(
+      w.a,
+      `select id::text as id, revoked_at is null and expires_at > now() as live
+         from tenant.portal_links where tenant_id = $1::uuid order by id desc`,
+    );
+    const ids = ofA.map((l) => l.id);
+    expect(ids).toContain(w.a.ids.portalLinkId);
+    expect(await listed({})).toEqual(ids);
+    expect(await listed({ typeId: w.b.ids.sharedTypeId })).toEqual(ids);
+    expect(await listed({ recordId: w.b.ids.portalRecordId })).toEqual([]);
+    // B's link as the cursor stands for its place only.
+    const cursor = w.b.ids.portalLinkId;
+    expect(await listed({ cursor })).toEqual(ids.filter((id) => id < cursor));
+
+    const status = await asOwner('limits.status');
+    const { items } = status.data as { items: { key: string; used: number | null }[] };
+    expect(items.find((i) => i.key === 'portal.links')?.used).toBe(
+      ofA.filter((l) => l.live).length,
+    );
+
+    const answer = await asOwner('portalLinks.revoke', { id: cursor });
+    expect([answer.status, codeOf(answer.data)]).toEqual([404, 'NOT_FOUND']);
+    expect(leaksOf(answer.data, w.b, [cursor])).toEqual([]);
+    expect(await revokedOf(w.b.ids.tenantId, [cursor])).toEqual([false]);
+    await expectBUnchanged();
+  });
+
+  it('tenant portal: a member of A removed in A leaves the links the same person made in B', async () => {
+    const tag = newId().slice(-10);
+    const both = `links.both.${tag}@example.test`;
+    const made: SeededTenant[] = [];
+    try {
+      for (const name of ['a', 'b']) {
+        const users = [`links.${name}.${tag}@example.test`, both];
+        const subdomain = `links${name}${tag}`;
+        made.push(await seedTenant({ subdomain, plan: 'standard', users }));
+      }
+      const [a, b] = made as [SeededTenant, SeededTenant];
+      const userId = a.users[both] as string;
+      expect(b.users[both]).toBe(userId);
+      const manager = newId();
+      const role = {
+        id: manager,
+        kind: 'role',
+        key: 'x_manager',
+        rev: 1,
+        body: { name: { en: 'Manager' }, grants: { manageMembers: true }, rules: {} },
+      } as unknown as ConfigObject;
+      const seedActor = { userId: null, staffId: null, requestId: 'portal-isolation' };
+      const db = getTenantDb(a.tenantId);
+      await commitVersion(db, seedActor, {
+        source: 'provision',
+        expectedVersion: null,
+        pins: [],
+        doc: { schemaVersion: 1, objects: [role] },
+      });
+      const owner = `links.a.${tag}@example.test`;
+      await setUserRoles(db, seedActor, a.users[owner] as string, [manager]);
+      const [inA, inB] = [await seedLink(a.tenantId, userId), await seedLink(b.tenantId, userId)];
+      const { cookie } = await signInAs(owner, a.host);
+      const res = await callAs(app, { host: a.host, cookie }, 'members.remove', { userId });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(await revokedOf(a.tenantId, [inA])).toEqual([true]);
+      expect(await revokedOf(b.tenantId, [inB])).toEqual([false]);
+    } finally {
+      for (const t of made) await purgeTenant(t.tenantId);
+    }
+  });
+
   it("tenant portal: an invitation in A linking B's record: unknown_record, no portal user made", async () => {
     const entry = entryOf('portalUsers.invite');
     if (!entry) throw new Error('no isolation input for portalUsers.invite');
@@ -966,6 +1048,8 @@ describe("B's rows of the portal tables never reach A", () => {
     }
     const record = { typeId: w.a.ids.sharedTypeId, recordId: w.a.ids.portalRecordId };
     out.push(['portalLinks.options', await asOwner('portalLinks.options', record)]);
+    out.push(['portalLinks.list', await asOwner('portalLinks.list', { includeEnded: true })]);
+    out.push(['limits.status', await asOwner('limits.status')]);
     return out;
   }
   const portalProcedureList = () =>
@@ -1011,7 +1095,7 @@ describe("B's rows of the portal tables never reach A", () => {
     const entries = procedureInputs.filter(([path]) =>
       ['portalSettings', 'portalUsers', 'portalLinks'].includes(path.split('.')[0] as string),
     );
-    expect(entries.length).toBe(12);
+    expect(entries.length).toBe(14);
     const answers: [string, Answer][] = [];
     for (const [path, entry] of entries) {
       await refresh(w.a);

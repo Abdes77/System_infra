@@ -107,11 +107,16 @@ function designRows(): DesignRow[] {
 
 /**
  * Procedures of the contract that ARCHITECTURE section 10 does not name yet, each by its exact
- * path: steps that may not change `docs/ARCHITECTURE.md` (T14ES06, T20DS03a) list theirs here, and each
+ * path: steps that may not change `docs/ARCHITECTURE.md` (T14ES06, T20DS03a, T20DS03b) list theirs here, and each
  * must be a row of a design table (whose feature, grant and effect the case below checks). The
  * track's documentation step adds them to section 10 and empties this list.
  */
-const AWAITING_SECTION_10: readonly string[] = ['portalLinks.options', 'portalLinks.create'];
+const AWAITING_SECTION_10: readonly string[] = [
+  'portalLinks.options',
+  'portalLinks.create',
+  'portalLinks.list',
+  'portalLinks.revoke',
+];
 
 const metas = new Map<string, ProcedureMeta>();
 const errorMaps = new Map<string, Record<string, { status?: number } | undefined>>();

@@ -1,0 +1,86 @@
+// Rows of `tenant.portal_links` for the suites of what ends a link (T20DS03b): written and read as the
+// table's owner, inside the tenant's setting. A link made here need not open: only its creator, its
+// end and whether it is revoked count.
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import { newPortalToken, portalTokenHash } from '../../src/portal/session.ts';
+
+async function onTenant<T>(tenantId: string, sql: string, params: unknown[]): Promise<T[]> {
+  return withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    const rows = (await c.query(sql, [tenantId, ...params])) as T[];
+    await c.query('commit');
+    return rows;
+  });
+}
+
+export interface LinkRow {
+  id: string;
+  typeId: string;
+  recordId: string;
+  roleId: string;
+  pageId: string;
+  paramName: string;
+  note: string | null;
+  /** SQL of the end and of the revocation. */
+  expiresAt: string;
+  revokedAt: string;
+  createdAt: string;
+}
+
+/** Writes a link `createdBy` made, for a day unless `over` says else; its id. */
+export async function seedLink(
+  tenantId: string,
+  createdBy: string,
+  over: Partial<LinkRow> = {},
+): Promise<string> {
+  const id = over.id ?? newId();
+  await onTenant(
+    tenantId,
+    `insert into tenant.portal_links
+       (tenant_id, id, token_hash, record_type_id, record_id, role_id, page_id, param_name, note,
+        expires_at, revoked_at, created_by, created_at)
+     values ($1::uuid, $2::uuid, $3, $4::uuid, $5::uuid, $6::uuid, $7::uuid, $8, $9,
+             ${over.expiresAt ?? "now() + interval '1 day'"}, ${over.revokedAt ?? 'null'}, $10::uuid,
+             ${over.createdAt ?? 'now()'})`,
+    [
+      id,
+      portalTokenHash(newPortalToken()),
+      over.typeId ?? newId(),
+      over.recordId ?? newId(),
+      over.roleId ?? newId(),
+      over.pageId ?? newId(),
+      over.paramName ?? 'id',
+      over.note ?? null,
+      createdBy,
+    ],
+  );
+  return id;
+}
+
+/** Whether each of these links is revoked, in the order given. */
+export async function revokedOf(tenantId: string, ids: readonly string[]): Promise<boolean[]> {
+  const rows = await onTenant<{ id: string; revoked: boolean }>(
+    tenantId,
+    `select id::text as id, revoked_at is not null as revoked from tenant.portal_links
+      where tenant_id = $1::uuid and id = any($2::uuid[])`,
+    [ids],
+  );
+  const found = new Map(rows.map((r) => [r.id, r.revoked]));
+  return ids.map((id) => {
+    const revoked = found.get(id);
+    if (revoked === undefined) throw new Error(`no link ${id}`);
+    return revoked;
+  });
+}
+
+/** The audit rows of links that ended with their creator's removal. */
+export const removalAudit = (tenantId: string, userId: string) =>
+  onTenant<{ actor: string | null; request: string; detail: unknown }>(
+    tenantId,
+    `select actor_user_id::text as actor, request_id as request, detail from tenant.audit_log
+      where tenant_id = $1::uuid and action = 'portal.link.revoke' and object_kind = 'user'
+        and object_id = $2 order by at, id`,
+    [userId],
+  );

@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "T20DS03b",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "e093537a93555095af62c23d6645189f2799ea2a",
-    "issued": true,
-    "issued_at": "2026-12-25T10:32:30Z"
+    "issued": false,
+    "issued_at": "2026-12-25T10:32:30Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T20DS01": {

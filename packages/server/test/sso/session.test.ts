@@ -10,6 +10,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { samlTestCredentials } from '../../../../tools/idp-mock/saml.mjs';
 import {
   type AuthDeps,
+  addOrganizationMember,
   authRouter,
   createAuth,
   createHandoffSession,
@@ -27,6 +28,7 @@ import { type SsoConnection, saveSsoConnection } from '../../src/sso/connections
 import { findOrCreatePerson } from '../../src/sso/identity.ts';
 import { ensureMembership, scimTokensActive } from '../../src/sso/membership.ts';
 import { post, sql, unique } from '../auth/support.ts';
+import { removalAudit, revokedOf, seedLink } from '../portal/link-rows.ts';
 import { crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
 
 const SSO = 'signin.sso';
@@ -396,6 +398,63 @@ describe('membership (design 2.19)', () => {
     await ensureMembership(ws.tenantId, plain, await connect(ws));
     expect(await isMember(ws.tenantId, plain)).toBe(true);
     expect(await getUserRoleIds(db, plain)).toEqual([]);
+  });
+
+  // T20DS03b: what a removal cut short left open belongs to nobody who comes back (design part 20, 4.6).
+  it.each([
+    ['with default roles', [ROLE_IDS.sales]],
+    ['with default roles that are all gone', [newId()]],
+    ['without default roles', []],
+  ])('joining again by single sign-on revives no link (%s)', async (_, defaultRoleIds) => {
+    const c = await connect(ws, { defaultRoleIds });
+    const userId = await person();
+    await setUserRoles(db, actor, userId, [ROLE_IDS.sales]);
+    const links = [await seedLink(ws.tenantId, userId), await seedLink(ws.tenantId, userId)];
+    const others = await seedLink(ws.tenantId, ws.members.sales.userId);
+    expect(await ensureMembership(ws.tenantId, userId, c)).toEqual({ added: true });
+    expect(await isMember(ws.tenantId, userId)).toBe(true);
+    expect(await revokedOf(ws.tenantId, [...links, others])).toEqual([true, true, false]);
+    expect(await removalAudit(ws.tenantId, userId)).toEqual([
+      { actor: userId, request: expect.any(String), detail: { userId, links: 2 } },
+    ]);
+
+    // A member's own link stays, whenever they sign on.
+    const mine = await seedLink(ws.tenantId, userId);
+    expect(await ensureMembership(ws.tenantId, userId, c)).toEqual({ added: false });
+    expect(await revokedOf(ws.tenantId, [mine])).toEqual([false]);
+  });
+
+  it('a sign-on beside the one that made them a member ends no link of the member', async () => {
+    const c = await connect(ws, { defaultRoleIds: [ROLE_IDS.sales] });
+    const userId = await person();
+    // Both have seen no member; the second waits for the lock while the first one's member shares.
+    const links: string[] = [];
+    await withConn('admin', 'tenant', async (held) => {
+      await held.query('begin');
+      await held.query(
+        `select pg_advisory_xact_lock(hashtextextended('tenant.user_roles:' || $1, 0))`,
+        [ws.tenantId],
+      );
+      const late = ensureMembership(ws.tenantId, userId, c);
+      await vi.waitFor(
+        async () => {
+          const [row] = await held.query<{ n: number }>(
+            `select count(*)::int as n from pg_locks w join pg_locks h
+               on h.locktype = 'advisory' and h.granted and h.pid = pg_backend_pid()
+              and (w.database, w.classid, w.objid, w.objsubid)
+                = (h.database, h.classid, h.objid, h.objsubid)
+             where w.locktype = 'advisory' and not w.granted`,
+          );
+          expect(Number(row?.n)).toBe(1);
+        },
+        { timeout: 10_000, interval: 20 },
+      );
+      await addOrganizationMember(ws.tenantId, userId);
+      links.push(await seedLink(ws.tenantId, userId));
+      await held.query('rollback');
+      expect(await late).toEqual({ added: false });
+    });
+    expect(await revokedOf(ws.tenantId, links)).toEqual([false]);
   });
 
   it('two sign-ins of one new person at once: one membership, the roles given', async () => {

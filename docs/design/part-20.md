@@ -546,14 +546,17 @@ it).
 | `portalUsers.sessionsEnd` | T20A | same | `{ id }` | `{ ended: number }` |
 | `portalLinks.options` | T20D | `portal.links`, member, read | `{ typeId, recordId }` | `{ roles: { id, name, shownTypeIds, leftOutTypeIds, pages: { id, title, paramNames, home }[] }[], unusable: { id, name, fault }[], minHours: 1, maxDays, portalOn }`: what `create` accepts for this caller and record, and why each other portal role that reads the type cannot be used; `unknown_record` and `FORBIDDEN` as `create` |
 | `portalLinks.create` | T20D | `portal.links`, member, change | `{ typeId, recordId, roleId, pageId?, paramName?, expiresAt, note? }` | `{ link: PortalLinkRow, url, shownTypeIds, leftOutTypeIds }` (the token only here). Rules 2.20; `VALIDATION` codes `portal_off`, `unknown_record`, `not_portal_role`, `role_cannot_read`, `exceeds_own_rights`, `unknown_page`, `page_has_no_record_param`, `expiry_out_of_range`, `note` `invalid`, `too_long`; `FORBIDDEN` without `export`, in a support session and in a preview; `QUOTA_EXCEEDED` at `portal.links` |
-| `portalLinks.list` | T20D | `portal.links`, member, read | `{ typeId?, recordId?, includeEnded?, cursor? }` | `{ links: PortalLinkRow[], nextCursor }`: all links for `manageMembers`, else the caller's own |
-| `portalLinks.revoke` | T20D | `portal.links`, member, change | `{ id }` | the row; creator or `manageMembers`, else `NOT_FOUND` |
+| `portalLinks.list` | T20D | `portal.links`, member, read | `{ typeId?, recordId?, includeEnded?, cursor?, limit? (1-100, default 50) }` | `{ links: PortalLinkRow[], nextCursor }`: all links for `manageMembers`, else the caller's own; expired and revoked ones only with `includeEnded`; newest first by `id`, `cursor` the last id (one that is no id: `VALIDATION` `cursor` `invalid_cursor`). Expired is what the database's clock says |
+| `portalLinks.revoke` | T20D | `core`, member, change | `{ id }` | the row, `state` `revoked`; creator or `manageMembers`, else `NOT_FOUND`; a second time the row and no write. `lockExempt`: it answers in every payment stage, with `portal` and `portal.links` off, in a support session and in a preview. Action `portal.link.revoke`, event `portal.link.revoked` `{ linkId }` |
 | `portalDomains.list`, `.request`, `.verify`, `.remove` | T20E | `portal.domains`, `customize`, as `domains.*` | as `domains.*` | as `domains.*`, on `portal_domain_*` and the portal hosting project |
 
 `PortalLinkRow = { id, typeId, recordId, label: string | null, roleId, roleName: LocalizedText |
 null, pageId, pageTitle: LocalizedText | null, paramName, note, expiresAt, revokedAt, createdBy,
 createdAt, state: 'active' | 'expired' | 'revoked' | 'suspended', suspendedBy: LinkFault |
-'record_gone' | 'portal_off' | null }` (`label` as in `PortalUserRow`). A tenant with `portal.links`
+'record_gone' | 'portal_off' | null }` (`label` as in `PortalUserRow`). `state` is `revoked`, else
+`expired`, else `suspended` when the link does not open now, else `active`; `suspendedBy` is the
+first cause: `portal_off` (not switched on, or no portal domain), the fault of `loadLinkAccess` with
+the roles the creator holds now, `record_gone` (not readable through the link's own access). A tenant with `portal.links`
 but without `portal` gets `NOT_FOUND` from `portalLinks.options`, `.create` and `.list`.
 
 T20B also changes `members.setRoles` and the member invitation (`members.invite`): a portal role
@@ -609,6 +612,16 @@ the writes): `portal.settings.changed`, `portal.user.invited`, `portal.user.upda
 `portal.signin.verified`, `portal.session.ended`, `portal.link.created`, `portal.link.revoked`,
 `portal.domain.removed`. Expired codes and sessions are deleted on the next sign-in of the same
 portal user (2.5); expired links stay listed as `expired`.
+
+What ends a link for good besides its expiry: `portalLinks.revoke`, and the removal of its creator
+from the workspace. `revokeLinksOf` (`packages/server/src/auth/left-roles.ts`) revokes the links of
+the person that are neither revoked nor expired, under the lock of role assignments and once they are
+seen to be no member: in `clearLeftRoles` (`members.remove`, the directory feed, an accepted
+invitation, a single sign-on without default roles) and in the role write of a single sign-on with
+default roles, so a removal cut short gives nobody a link back. Their number is in one audit row
+`portal.link.revoke` on the person, `{ userId, links }`; the event is the `roles.assigned` of that
+write. Everything else only suspends: a role changed or taken, a publish, the record deleted, the
+portal or a feature switched off. The link opens again once its ground is back.
 
 ### 4.7 Client: `apps/portal` (new)
 
@@ -1005,6 +1018,10 @@ check (part 4, part 12), `packages/blocks/src/contract.ts` (one optional member)
   route for links. `portalLinks.options` is added, because a member's own configuration names no page
   of the portal and the form of 4.8 could offer neither pages nor the longest expiry; the row says
   what a list shows.
+- **4.4, 4.6 (T20DS03b):** `portalLinks.revoke` stood under the feature `portal.links`: with the
+  feature off or in a read-only workspace, whose portal still answers reads, a leaked address could
+  not have been closed. It is `core` and `lockExempt`. A link ends with its creator's membership, and
+  the portal switched off only suspends; neither was said.
 - **Later, in no track:** passkeys for portal users; uploads and public forms in the portal; a
   record's PDF through a link; a portal user's own language; portal content in the CRM template.
 

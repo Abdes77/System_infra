@@ -14,6 +14,7 @@ import { provisioningHooks } from '../../src/scim/provision.ts';
 import { createScimToken } from '../../src/scim/tokens.ts';
 import { createUser, deleteUser, patchUser, type ScimContext } from '../../src/scim/users.ts';
 import { seedTenant, signInAs, type TestApp, testApp } from '../../src/testing.ts';
+import { removalAudit, revokedOf, seedLink } from '../portal/link-rows.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
 import { rows, sql, userOf, verifyDomain } from '../sso/support.ts';
 
@@ -366,6 +367,71 @@ describe('a user the directory takes away', () => {
     expect(await statusOf('PATCH', `/${id}`, activeOp(false))).toBe(200);
     expect(await accessOf(userId)).toEqual(NOTHING);
     expect((await rowOf(id))?.version).toBe(version);
+  });
+});
+
+// T20DS03b: a public link does not outlive its creator's membership (design part 20, 4.6).
+describe('the public links of a person the directory takes away', () => {
+  const linksOf = async (userId: string) => [
+    await seedLink(a.tenantId, userId),
+    await seedLink(a.tenantId, userId),
+  ];
+  const revoked = (ids: string[]) => revokedOf(a.tenantId, ids);
+
+  it.each(REMOVALS)(
+    'a removal by the directory revokes the links: %s',
+    async (_, request, status) => {
+      const { id, userId } = await busyUser();
+      const links = await linksOf(userId);
+      const others = await seedLink(a.tenantId, newId());
+      const elsewhere = await seedLink(b.tenantId, userId);
+      expect(await statusOf(...request(id, await nameOf(id)))).toBe(status);
+      expect(await revoked([...links, others])).toEqual([true, true, false]);
+      expect(await revokedOf(b.tenantId, [elsewhere])).toEqual([false]);
+      expect(await removalAudit(a.tenantId, userId)).toEqual([
+        { actor: null, request: via, detail: { userId, links: 2 } },
+      ]);
+    },
+  );
+
+  it('also of a person without roles', async () => {
+    const { id, userId } = await create();
+    const links = await linksOf(userId);
+    expect(await statusOf('PATCH', `/${id}`, activeOp(false))).toBe(200);
+    expect(await revoked(links)).toEqual([true, true]);
+  });
+
+  it('a removal cut short is finished by the next try, links included', async () => {
+    const { id, userId } = await busyUser();
+    const links = await linksOf(userId);
+    failOn(0);
+    expect(await statusOf('PATCH', `/${id}`, activeOp(false), failing)).toBe(500);
+    expect(await isMember(a.tenantId, userId)).toBe(false);
+    expect(await revoked(links)).toEqual([false, false]);
+    failOn();
+    expect(await statusOf('PATCH', `/${id}`, activeOp(false), failing)).toBe(200);
+    expect(await revoked(links)).toEqual([true, true]);
+    expect(await removalAudit(a.tenantId, userId)).toHaveLength(1);
+  });
+
+  it('a person the directory gives back has none of the links that were left open', async () => {
+    const { id, userId } = await create();
+    expect(await statusOf('PATCH', `/${id}`, activeOp(false))).toBe(200);
+    // Left behind by something else than this server.
+    const links = await linksOf(userId);
+    expect(await statusOf('PATCH', `/${id}`, activeOp(true))).toBe(200);
+    expect(await isMember(a.tenantId, userId)).toBe(true);
+    expect(await revoked(links)).toEqual([true, true]);
+  });
+
+  it('a member the directory keeps keeps their links', async () => {
+    const { id, userId } = await create();
+    const links = await linksOf(userId);
+    const renamed = { op: 'replace', path: 'displayName', value: 'Anna Berg' };
+    const patch = { schemas: [PATCH_OP], Operations: [renamed] };
+    expect(await statusOf('PATCH', `/${id}`, patch)).toBe(200);
+    expect(await statusOf('PATCH', `/${id}`, activeOp(true))).toBe(200);
+    expect(await revoked(links)).toEqual([false, false]);
   });
 });
 

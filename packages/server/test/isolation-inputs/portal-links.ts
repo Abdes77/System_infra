@@ -1,5 +1,6 @@
 // Isolation inputs of `portalLinks.*` (T20DS03a): B's record, B's portal role and B's page in place
-// of A's. The world seeds one active link per tenant (`portalLinkId`).
+// of A's. The world seeds one active link per tenant (`portalLinkId`); T20DS03b: B's record as the
+// filter of the list and B's link as the one to end, which comes last.
 import type { ProcedureInputs } from './types.ts';
 
 export const procedures: ProcedureInputs = {
@@ -21,5 +22,13 @@ export const procedures: ProcedureInputs = {
       portalRoleId: 'portalRoleId',
       portalLinkPageId: 'portalLinkPageId',
     },
+  },
+  'portalLinks.list': {
+    input: (t) => ({ recordId: t.portalRecordId, includeEnded: true, limit: 100 }),
+    swap: { portalRecordId: 'portalRecordId' },
+  },
+  'portalLinks.revoke': {
+    input: (t) => ({ id: t.portalLinkId }),
+    swap: { portalLinkId: 'portalLinkId' },
   },
 };

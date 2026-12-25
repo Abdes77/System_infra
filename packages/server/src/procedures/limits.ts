@@ -12,6 +12,7 @@ import { definedQuotas, quotaLimit, usageNow, usedOf } from '../limits/quota.ts'
 import { rateKey, rateStore } from '../limits/rate.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
+import { countLiveLinks } from './portal-links.ts';
 import { countPortalUsers } from './portal-users.ts';
 
 export const limits = {
@@ -67,8 +68,12 @@ export const limits = {
         limit: fair.portalUsers,
         period: 'now',
       },
-      // Not measured: the table of the public links comes with T20D.
-      { key: FAIR_USE.portalLinks.key, used: null, limit: fair.portalLinks, period: 'now' },
+      {
+        key: FAIR_USE.portalLinks.key,
+        used: await t.db.read(countLiveLinks),
+        limit: fair.portalLinks,
+        period: 'now',
+      },
     );
     return { mode: limitsMode(t.limits), items };
   }),

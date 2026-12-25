@@ -1,12 +1,15 @@
 // `portalLinks`: public links of the customer portal. A member shares one record they may export,
 // through a portal role they cover, and gets an address that is shown once
 // (docs/design/part-20.md 2.19 to 2.21, 4.4; T20D). A tenant with the feature `portal.links` but
-// without `portal` gets `NOT_FOUND`.
+// without `portal` gets `NOT_FOUND`, except from `revoke`: a link can be ended always.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { localizedTextSchema } from '../schemas/config.ts';
 
 const member = { feature: 'portal.links', scope: 'tenant' } as const;
+
+/** The most links one page of `list` answers. */
+export const PORTAL_LINKS_LIMIT_MAX = 100;
 
 /** Why a link shows nothing (`LinkFault` of `@erp/config/server`; permissions.md §5.7). */
 export const PORTAL_LINK_FAULTS = [
@@ -23,7 +26,9 @@ export const PORTAL_LINK_STATES = ['active', 'expired', 'revoked', 'suspended'] 
  * One public link; never its token or address. `label` is read through the caller's own record
  * store: null when they cannot read the record (or it is gone). `roleName` and `pageTitle` are those
  * of the published configuration, null when the object is gone. `suspendedBy` says why a
- * `suspended` link does not open, and is null in every other state.
+ * `suspended` link does not open, the first cause that holds, and is null in every other state:
+ * `portal_off` (the portal is not switched on), a `PORTAL_LINK_FAULTS` (judged by the roles the
+ * creator holds now), `record_gone` (deleted, or outside what the link's role reads).
  */
 export const portalLinkRowSchema = z.object({
   id: z.string(),
@@ -117,4 +122,32 @@ export const portalLinks = {
       }),
     )
     .output(z.object({ link: portalLinkRowSchema, url: z.string(), ...shownSchema })),
+  /**
+   * The links of the workspace for a holder of `manageMembers`, else the caller's own; newest first.
+   * Expired and revoked ones only with `includeEnded`. `cursor` is the `nextCursor` of the page
+   * before (null on the last page); one that is no id is `VALIDATION` `cursor` `invalid_cursor`.
+   * `limit` 1 to 100, default 50.
+   */
+  list: procedure({ ...member, effect: 'read' })
+    .input(
+      z
+        .object({
+          typeId: z.string().max(100).optional(),
+          recordId: z.string().max(100).optional(),
+          includeEnded: z.boolean().optional(),
+          cursor: z.string().max(100).optional(),
+          limit: z.number().int().min(1).max(PORTAL_LINKS_LIMIT_MAX).optional(),
+        })
+        .optional(),
+    )
+    .output(z.object({ links: z.array(portalLinkRowSchema), nextCursor: z.string().nullable() })),
+  /**
+   * Ends a link for good and answers its row; ending it again answers the row and changes nothing.
+   * Its creator and a holder of `manageMembers` may; for anybody else, as for an unknown id,
+   * `NOT_FOUND`. It answers in every payment stage and with `portal` or `portal.links` off, so an
+   * address that got into wrong hands can always be closed.
+   */
+  revoke: procedure({ feature: 'core', scope: 'tenant', lockExempt: true, effect: 'change' })
+    .input(z.object({ id: z.string().max(100) }))
+    .output(portalLinkRowSchema),
 };
