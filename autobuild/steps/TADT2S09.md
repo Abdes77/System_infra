@@ -21,7 +21,7 @@ campaign is paused, has its budget and its end.
 
 ## Owns
 
-- `packages/server/src/advertising/platforms/tiktok/{steps,media,checks,index}.ts`
+- `packages/server/src/advertising/platforms/tiktok/{steps,media,checks,places,index}.ts`
 - `packages/server/test/advertising/platforms/tiktok/{steps,steps-ad,starts,places}.test.ts`
 - `packages/server/test/advertising/platforms/tiktok/order/change.json` (one added case, named below)
 
@@ -63,11 +63,9 @@ campaign is paused, has its budget and its end.
   `removed`: one step, no read in front. `set_end_day`: every ad group that is **now** not removed, ours or added by a person, one request each, our
   id in the key. `set_bid`: one request, the ad group with the lowest id.
 - Four kinds TikTok cannot do: `refuse('not_supported')`, before any read.
-- **Managed: places in the United States only** (contract 5.27), as a pure function `placesAllowed` in `steps.ts`, asked before the first step. Whether
-  the account is managed comes from the facts, by the name the report of TADT2S05 gives; when the facts do not say it, or do not hold the places of
-  every ad group for a start: `STATUS: BLOCKED` with the exact need, never a guess. The id of a place in `facts.assets` is taken for a managed row only
-  when the lookup that found it says `US` by TikTok's own `region_code`; where the core keeps that (or our own `findPlace` of Q41.1519 can refuse the
-  rest) is in the report of TADT2S05.
+- **`isUsPlace(place)`** in `places.ts` (contract 5.27), handed to TADR's `platforms/managed-places.ts` by the member of the binding or of the entry that
+  TADT2S05 names. Pure, and nothing else: the refusal, and which changes it holds for, are TADR's. No place for it, or no country of TikTok's in what
+  the core keeps: `STATUS: BLOCKED` with the exact need.
 
 ## Done when
 
@@ -77,10 +75,9 @@ campaign is paused, has its budget and its end.
 - `steps-ad.test.ts`: the whole of a create with two videos, stopped after each step and gone on with; 60 waits; the end of each wait
 - `starts.test.ts`: every way a check can fail, one by one; a budget that raises itself: 0 `setBudget` requests over 500 generated states with a
   raising, a missing and an unknown strategy; a stop has nothing in front of it
-- `places.test.ts`: a managed row with US, with CA, with US and CA in one group, with CA in the second ad group, `PR`, `us`, no country, no place, a
-  radius in Texas, a plan that says US whose place TikTok lists under `CA`: only
-  the first passes, the others with 0 requests; a stop, a removal and a cut pass for each; a connected row with CA passes; with the rule taken out
-  `startAdsBindings()` fails
+- `places.test.ts`: `isUsPlace` for a country, a state, a city and a DMA of the United States as TikTok lists them: true; for `CA`, `PR`, `us`, no code,
+  two codes, a city called "Us", a name that holds ", US)" while its code is `CA`, a radius in Texas: false. Through TADR's wrapper with the real wire:
+  a managed row with a place in Canada sends 0 requests, a stop passes, a connected row passes
 - `assertOrder` of the core accepts every sequence; the planted `createAd`, a raise in the middle and a step without `raises` are each found
 - these pass: `node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr`, `node autobuild/steps/tadt2-checks.mjs contract`, `node
   autobuild/steps/tadt2-checks.mjs types`, `node autobuild/steps/tadt2-checks.mjs tests

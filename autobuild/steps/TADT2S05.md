@@ -62,8 +62,12 @@ corrected where a name differs, and whatever is missing is known before a line i
        file, and `owned` says yes to a task only when the reader's own state holds it for the same tenant, account and form. TADI and TADS build it. Say
        whether it is in `main`, with file and line.
      - **`owned`** answers by kind and id for every platform (order 456): the shape in the code, and that a video's id is no answer for a form's.
-     - **For contract 5.27**: where `nextStep` learns that a row is managed, and whether the facts of a `set_status` hold the places of every ad group;
-       and what the core keeps of a found place: its id alone, or TikTok's country too (order 529).
+     - **What TADS and TADM promised us on 25 December 2026** (their step ids; names may have moved): the kind of the account, managed or connected, in
+       every fact (TADSS07b, 09b); the places of every ad group, also for a raise and a later end day (07b, 09b, 15d); the platform's own country of a
+       place, `placeFound` (04b, 07b, 09b); `owned` by kind and id and `LeadTaskPort`, which says no until TADI fills it (10d); judged again after
+       waits, bound 55 minutes (10c); a failed read is not "no budget" (10b, 14, 14b, 22b). TADM: the row and the closed path for `/identity/get/`
+       (TADMS07b), `linkedIdentity(db, accountId)` (16a), no transfer while the wire takes a wrong pair of currency and digits (19b). TADR:
+       `platforms/managed-places.ts` and where it takes `isUsPlace`. Each: there, there under another name, or missing.
      - **From the board, order 545** (name each under `For the chain session:` when it is so): two account caps proposed on one day with the same
        `moreMinor` get the same change key (TikTok has no such cap, so our run does not meet it); and a fee or a tax is booked as our cost, never through
        `bookSpend` against the customer's prepaid money (contract 5.26: TADT2S13 proves it).

@@ -256,18 +256,16 @@ No other pair: every later step uses the database, or needs the one before. At m
     TADM and TADY. TADT2S13 ends `STATUS: BLOCKED` when the funds hold nothing back for it.
     Default until the owner answers (orders 513, 515 and 517): prepaid money bears no surcharge and no platform tax. They are our cost; TADY books what
     prepaid money does not cover as `absorbed`, never as a debt of the customer.
-27. **A managed campaign names places in the United States only**, until TADS holds a table of rates (orders 513, 515 and 517; for every platform).
-    For a managed row our binding refuses before the first request, in `create_campaign`, `create_ad_group`, `create_ad` and a `set_status` to active,
-    when any place of any ad group of the campaign has a `country` other than exactly `US`, or has none, or when there is no place:
-    `refuse('place_not_allowed')`. Pausing, removing and lowering always pass. A connected row is not touched.
-    Order 529 adds: **a place's id must be one of the United States by TikTok's own data**, not only by our plan: `findTargets` is asked with `country`
-    `US`, and its answer counts only when TikTok's `region_code`, the last word of the label (`…, US)`), is `US`. A radius is refused in every
-    case: TikTok has none (`place_radius` in the wire). An interest, a language or an age names no country and adds no place. Anything else is refused. `index.ts` does not register the wire
-    without this rule: a test takes the rule out and the start fails. TADT2S09 builds it, TADT2S13 proves it with the money.
+27. **A managed campaign names places in the United States only**, until TADS holds a table of rates (orders 513, 515, 517 and 529). **The rule stands
+    once, in TADR's shared ground**: `platforms/managed-places.ts` wraps the `nextStep` of every binding and refuses with `place_not_allowed`. We build
+    no check of our own. We supply only **`isUsPlace(place)`** for TikTok, pure: true only when TikTok's own `region_code` for the found place is
+    exactly `US` (TADS keeps it as `placeFound`; in our wire it is the last word of the label, `…, US)`). A radius is always false: TikTok has none. No
+    country, a territory (`PR`), small letters, two codes, an unreadable label: false. TADT2S09 builds it; TADT2S13 proves the whole with the money.
+    The names are planned, not merged: TADT2S05 checks them.
 28. **What the spend guard asks of us** (TADK, `autobuild/archive/TADK/reports/TADKS19.md`, "Ready message"). Point 8 names TADT2: amounts in HUF,
     IDR and TWD. TikTok takes no decimals there; TWD has 2 digits with us, so an amount with cents is refused by the wire and never rounded. TADS asks
-    `watchSpend` once more with the raise in `inFlight` before it sends one; a change leaves within 60 minutes of its verdict or is judged
-    anew, and our waits (a video, an approval) can be longer: the raising step is judged after the wait, not before it. Over a limit even a cut can be
+    `watchSpend` once more with the raise in `inFlight` before it sends one; a change leaves within 60 minutes of its verdict (TADS
+    takes 55) or is judged anew, and our waits (a video, an approval) can be longer: the raising step is judged after the wait, not before it. Over a limit even a cut can be
     refused; then the campaign is paused.
 29. **Spending by country** (order 529): `tiktokAds.readSpendByCountry` (TADT2S02b), a read beside the wire. It is on the same path as the figures.
     TADT2S06 looks whether `transport/reach.ts` lets it through for a managed row, adds what is missing with an attack test, and TADT2S08 lists it as
