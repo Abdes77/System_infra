@@ -43,7 +43,7 @@ In types/airtable.ts the two **entries** are closed as well: `oauth`, scopes, ho
 
 ## Interfaces
 
-H10, H11, H13 and H15 are TIMPVAS04a. Try each of the others and give the report a table `| H1 | what was tried | the test |`. Each row has a describe that starts with its name and a space (`H1 hosts`). Where an end is named, another end is a finding, and so is any test that cannot go red:
+H10, H11, H13 and H15 are TIMPVAS04a. Try each of the others and give the report a table `| H1 | what was tried | the test |`. Each row has a describe that starts with its name and a space (`H1 hosts`). Where an end is named, another end is a finding, and so is any test that cannot go red. A `known gap:` test turns red when its gap is closed: its name ends `(turn round when repaired)`, its comment says who is to do it and what it must then expect, and no ordinary test rests on it. Two faults of call.ts are repaired on `claude/chain-f-repairs-7` (TIMPVAS04a, G1 and G7): nothing here expects `signed_out` after a refresh during a call, or compares the time of the two entries:
 
 - H1 hosts: whatever the input or the answer, a request goes only to `api.airtable.com`; an address, a host with a port or a user name as offset, base or table
 - H2 paths: base and table ids with `/`, `..`, `%2F`, `?`, `meta`, `{{secret:token}}`, letters of other scripts, 100,000 characters; the same out of an answer, then used
