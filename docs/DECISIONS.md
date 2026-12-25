@@ -12234,3 +12234,9 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TADMS16d: whether a need is "open for more than a day" (`lookAgainAt`) is reckoned at the last look the customer asked for.
 - TADMS16d (review): an owner who agrees to our request proves nothing; `accessStep` says `use` only with a proof or staff's `allow` for a Page that was never withdrawn.
 - TADMS16d (review): a Page that was looked at and never was ours has `identity_state` `asked`, whether or not we asked; `none` with `identity_looked_at` means withdrawn.
+- TADMS14a: `notFound` after making an account is in doubt although the wire says `not_applied`: Q41.1223 gives it no line, and the search by marker costs a day while a second account wastes a place for good. After a transfer it is `failed` by `answer`, because Q41.1241 covers every answer that is certain.
+- TADMS14a: `conflict` after a transfer is in doubt whatever the outcome says: "it exists already" can be this very transfer. After a closing `conflict` and `notFound` are read with `getAccount`: the account may be closed already.
+- TADMS14a: `billing` without a portfolio after a transfer means that our Business Center has too little (Q41.1244): `ready`, task `center_empty`, again after an hour.
+- TADMS14a: a time the platform or the door names counts after `rate`, `transient` and `not_sent` only, at most 24 hours; 0, a negative or a broken number counts as not named. Without one: 5 minutes after `rate`, `transient` and `platform_stopped`, 1 minute after `paced`, 1 hour after the other reasons of `not_sent`.
+- TADMS14a: a closing that a build refused or that answers `not_supported` is `by_hand` at once, not after ten days: no later try can work.
+- TADMS14a: a code with a line counts whatever its class, but never where the class or the outcome is in doubt.

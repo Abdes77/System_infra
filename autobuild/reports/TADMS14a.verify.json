@@ -1,0 +1,15 @@
+{
+ "step": "TADMS14a",
+ "at": "2026-12-25T16:15:10.039Z",
+ "exit": 0,
+ "seconds": 3038,
+ "files": 2560,
+ "tests": 112859,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "0f33505214c7d5a6168f028eb0667408313519d97f1f8a7b2a1ed5b4af8bb759",
+ "code": {
+  "packages/server/src/advertising/managed/answers.ts": "21ba399e54e521c8263103c3fcacc055c108a8b00dbc0473a8d35c445b084283",
+  "packages/server/test/advertising/managed/answers.test.ts": "6a30658d04b364d434d8d749a80d7b17b0f72b0fdc95d9dc42023c3f7bf5c3ce"
+ }
+}
