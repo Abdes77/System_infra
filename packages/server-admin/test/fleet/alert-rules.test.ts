@@ -238,6 +238,7 @@ describe('the rules', () => {
       ],
       ['credits_pending', 'info', 'platform', 3600, { month: 'month' }],
       ['finder_canary_missing', 'warning', 'platform', 3600, {}],
+      ['billing_event_open', 'warning', 'platform', 3600, { open: 'count' }],
       [
         'ads_wrong_account',
         'critical',
@@ -398,7 +399,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 7 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 8 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

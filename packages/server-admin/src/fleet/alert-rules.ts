@@ -7,7 +7,8 @@
 //   isolation_defect  critical, database  300 s   the newest isolation check names a defect
 //   credits_pending   info, platform     3600 s   a computed month not applied 6 days after its end
 //
-// and `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s).
+// and `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s) and
+// `billing_event_open` of chain F repairs 14 (`billing-events.ts`, warning, platform, 3600 s).
 //
 // The rules read platform tables only (`tenant_health` joined to the active tenants,
 // `isolation_checks`, `uptime_months`) and, through the staff process's queue opener (as
@@ -33,6 +34,7 @@ import {
   evaluateRules,
   fitsParamKind,
 } from './alerts.ts';
+import { BILLING_EVENT_OPEN_RULE } from './billing-events.ts';
 import { claimSlot } from './cursors.ts';
 import { FINDER_CANARY_RULE } from './finder-canary.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
@@ -283,6 +285,7 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   ISOLATION_DEFECT_RULE,
   CREDITS_PENDING_RULE,
   FINDER_CANARY_RULE,
+  BILLING_EVENT_OPEN_RULE,
   ADS_WRONG_ACCOUNT_RULE,
 ]);
 

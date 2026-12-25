@@ -106,7 +106,8 @@ async function unless<T>(codes: string[], run: () => Promise<T>): Promise<T | nu
 
 /** The tenant of a signup, once provisioning has made it. */
 async function tenantOfSignup(api: PlatformApi, signupId: string | null): Promise<string | null> {
-  if (!signupId) return null;
+  // A reference that is no id of ours names no signup (a failure here would repeat for ever).
+  if (!signupId || !UUID.test(signupId)) return null;
   return (await api.signup_get(signupId))?.tenantId ?? null;
 }
 
@@ -158,7 +159,8 @@ async function keepSubscription(
 ): Promise<boolean> {
   if (!(await organizationExists(tenantId, deps.db))) return false;
   const signup = signupOf(sub.metadata);
-  const planKey = (signup && (await api.signup_get(signup))?.planKey) || DEFAULT_PLAN;
+  const planKey =
+    (signup && UUID.test(signup) && (await api.signup_get(signup))?.planKey) || DEFAULT_PLAN;
   // The seat limit comes from the subscription: the request path reads it afresh, and the plan's
   // features with it.
   if (!(await save(tenantId, planKey, subscriptionFields(sub), deps.db))) return false;
@@ -246,7 +248,8 @@ async function checkoutCompleted(
     return;
   }
   const signupId = session.client_reference_id ?? signupOf(session.metadata);
-  if (!signupId) return;
+  // No signup, or a reference that is no id of ours: an unknown signup, nothing to do.
+  if (!signupId || !UUID.test(signupId)) return;
   const marked = await unless(['SIGNUP_NOT_FOUND'], () => api.signup_mark_paid(signupId));
   if (!marked) return;
   await (deps.onPaid ?? defaultOnPaid)(signupId);

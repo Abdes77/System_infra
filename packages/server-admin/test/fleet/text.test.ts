@@ -17,6 +17,7 @@ const RULES: Record<string, Record<string, string | number>> = {
   isolation_defect: { databaseId: 'main', defects: 3, checkId: CHECK },
   credits_pending: { month: '2026-11' },
   finder_canary_missing: {},
+  billing_event_open: { open: 4 },
 };
 
 describe('alertText', () => {
