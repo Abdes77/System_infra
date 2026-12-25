@@ -5,7 +5,7 @@
 import type { BlockRegistry } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { holdsAny, canPublish as mayPublish } from './access.ts';
 import type { AssistTexts } from './assist/AssistPanel.tsx';
 import { useAssist } from './assist/entry.tsx';
@@ -268,7 +268,9 @@ export function Builder({
               inert={proposed}
               className={proposed ? 'invisible relative h-0 overflow-hidden' : 'contents'}
             >
-              <section.Component key={assist.written} />
+              <Suspense fallback={<p className="text-sm text-muted-foreground">{t('loading')}</p>}>
+                <section.Component key={assist.written} />
+              </Suspense>
             </div>
           ) : null}
           {assist.drawer}

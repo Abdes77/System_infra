@@ -3908,6 +3908,7 @@
       "type": "Choose a record type.",
       "field": "Choose a field.",
       "missing_ref": "A field of this view no longer exists.",
+      "missing_role": "A role of this view no longer exists.",
       "invalid_condition": "The filter does not fit the fields.",
       "field_of_other_type": "A field belongs to another record type.",
       "measure_needs_number": "Sum and average need a number or money field.",

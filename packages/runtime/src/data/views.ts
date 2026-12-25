@@ -66,11 +66,12 @@ export function expandView(
       ...(limit !== undefined ? { limit } : {}),
     };
   }
-  // `records.totals` groups by one field: a view's `thenBy` is not sent.
+  // A second grouping stands only beside a first one (`records.totals` refuses it alone).
   return {
     typeId: view.typeId,
     ...(filter ? { filter } : {}),
     ...(view.groupBy ? { groupBy: { ...view.groupBy } } : {}),
+    ...(view.groupBy && view.thenBy ? { thenBy: { ...view.thenBy } } : {}),
     measures: view.measures ? view.measures.map((m) => ({ ...m })) : [{ fn: 'count' }],
   };
 }

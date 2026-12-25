@@ -55,7 +55,7 @@ describe('expandView', () => {
     });
   });
 
-  it('turns a totals view into its records.totals query, without thenBy', () => {
+  it('turns a totals view into its records.totals query, with both groupings', () => {
     const v = view({
       filter: VIEW_FILTER,
       sort: [{ field: 'title', dir: 'asc' }],
@@ -68,9 +68,30 @@ describe('expandView', () => {
       typeId: 'task',
       filter: VIEW_FILTER,
       groupBy: { field: 'due', period: 'month' },
+      thenBy: { field: 'status' },
       measures: [{ fn: 'sum', field: 'amount' }, { fn: 'count' }],
     });
-    expect(out).not.toHaveProperty('thenBy');
+  });
+
+  it('sends thenBy only beside groupBy, and never in a list', () => {
+    const one = view({ groupBy: { field: 'status' }, measures: [{ fn: 'count' }] });
+    expect(expandView({ views: [one] }, { viewId: 'v1' }, 'totals')).toEqual({
+      typeId: 'task',
+      groupBy: { field: 'status' },
+      measures: [{ fn: 'count' }],
+    });
+    // The store refuses a second grouping without a first; the format does not take such a view.
+    const alone = view({ thenBy: { field: 'status' }, measures: [{ fn: 'count' }] });
+    expect(expandView({ views: [alone] }, { viewId: 'v1' }, 'totals')).toEqual({
+      typeId: 'task',
+      measures: [{ fn: 'count' }],
+    });
+    const both = view({
+      groupBy: { field: 'status' },
+      thenBy: { field: 'owner' },
+      measures: [{ fn: 'count' }],
+    });
+    expect(expandView({ views: [both] }, { viewId: 'v1' }, 'list')).toEqual({ typeId: 'task' });
   });
 
   it('counts when the view has no measures', () => {
@@ -260,6 +281,7 @@ describe('expandView', () => {
     // Changing the answers leaves the view alone too.
     list.sort?.push({ field: 'x', dir: 'asc' });
     totals.measures.push({ fn: 'count' });
+    if (totals.thenBy) totals.thenBy.field = 'x';
     expect({ config, listQuery, totalsQuery, scope }).toEqual(before);
   });
 });
@@ -276,6 +298,9 @@ describe('the view parts are the query parts', () => {
     expectTypeOf<ResolvedView['typeId']>().toExtend<RecordsQuery['typeId']>();
     expectTypeOf<NonNullable<ResolvedView['groupBy']>>().toExtend<
       NonNullable<TotalsQuery['groupBy']>
+    >();
+    expectTypeOf<NonNullable<ResolvedView['thenBy']>>().toExtend<
+      NonNullable<TotalsQuery['thenBy']>
     >();
     expectTypeOf<NonNullable<ResolvedView['measures']>>().toExtend<TotalsQuery['measures']>();
     expectTypeOf<NonNullable<ResolvedView['filter']>>().toExtend<
