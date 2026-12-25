@@ -50,6 +50,10 @@ function pathOf(code: string, idPath: string): string {
       return 'confirmSubdomain';
     case 'access_review_required':
       return 'confirmAccessChanges';
+    case 'deleted_review_required':
+      return 'confirmDeleted';
+    case 'keep_deleted_unknown':
+      return 'keepDeleted';
     default:
       return idPath;
   }
@@ -131,6 +135,8 @@ export const tenantRestoreStart = impl.tenantRestore.start.handler(
           confirmSubdomain: input.confirmSubdomain,
           restoreRemovedAccess: input.restoreRemovedAccess,
           confirmAccessChanges: input.confirmAccessChanges,
+          keepDeleted: input.keepDeleted,
+          confirmDeleted: input.confirmDeleted,
         },
         actorOf(context),
         { source: restoreRuntimeSource(), events: jobEventsOf },

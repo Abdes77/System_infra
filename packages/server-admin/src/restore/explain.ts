@@ -10,6 +10,10 @@ const WORDS: Readonly<Record<string, string>> = {
   access_review_required: `The restore would give rights back that the preview did not show or that nobody confirmed. ${NOTHING} ${PREVIEW}`,
   no_owner_after: `After the restore the company would have no owner. ${NOTHING} Make a new preview and start with --restore-removed-access, or give the company an owner first.`,
   feature_off: `Restores are switched off for this company. ${NOTHING} Switch the feature tenant_restore on for it, then begin again.`,
+  deleted_review_required:
+    'Records deleted since that moment would come back; the preview names them (report, "deleted"). Ask the company which of them a person asked to have deleted. Start again with --keep-deleted <ids or all>, and with --confirm-deleted when the others may come back.',
+  keep_deleted_unknown:
+    'An id of --keep-deleted is not among the deleted records of the preview. Copy the ids from the report of the preview.',
   preview_required:
     'A restore starts from a finished preview of the same company. Make a preview first.',
   preview_expired: `The preview is more than 24 hours old. ${PREVIEW}`,

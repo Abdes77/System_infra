@@ -9,6 +9,9 @@
 //   the layout live and in the snapshot again and refuses the run as the check phase would
 //   (`records_copying`, `changed_since:storage_state`) when they no longer agree, so a layout
 //   that changes after the check never gives a report counted per type in two tables;
+// - `deleted`: the records deleted since the restore point that a restore would bring back, per type,
+//   with up to 10,000 ids; `changedRecords`: per type, how many go back to an earlier content
+//   (`kept` above counts keys only);
 // - `keepLive`: the live row count of every `keep` table;
 // - `outbox`: the unprocessed events made after the restore point (point.ts) that the swap sets
 //   aside (topic not `job.staff.*`): `setAside`, `byTopic`, up to 10,000 `ids`;
@@ -42,6 +45,7 @@ import {
 } from '@erp/db';
 import type { ObjectStore } from '@erp/server/adapters';
 import { accessLists, accessPlan, keepAccessPoint, wouldGiveBack } from './access.ts';
+import { countDeleted } from './deleted.ts';
 import type { PhaseContext, RestorePhase } from './engine.ts';
 import { RestoreRefusal } from './errors.ts';
 import { afterPoint, eventsAtPoint } from './point.ts';
@@ -68,7 +72,7 @@ const SCHEMA = /^[a-z_][a-z0-9_]{0,62}$/;
 const MISSING_RELATION = new Set(['42P01', '3F000']);
 
 type Query = (text: string, params?: readonly unknown[]) => Promise<Row[]>;
-type Step = 'tables' | 'keep' | 'outbox' | 'access' | 'objects' | 'schema' | 'done';
+type Step = 'tables' | 'deleted' | 'keep' | 'outbox' | 'access' | 'objects' | 'schema' | 'done';
 
 interface Cursor {
   step: Step;
@@ -255,6 +259,8 @@ function emptyCount(): JsonObject {
   return {
     tables: {},
     records: {},
+    deleted: { total: 0, byType: {}, ids: [], complete: true },
+    changedRecords: {},
     keepLive: {},
     outbox: { setAside: 0, byTopic: {}, ids: [] },
     access: {
@@ -278,7 +284,16 @@ function setPart(ctx: PhaseContext, part: string, value: JsonObject): void {
 const part = (ctx: PhaseContext, name: string): JsonObject => asObject(ctx.run.report[name]);
 
 function readCursor(value: JsonObject): Cursor | null {
-  const steps: Step[] = ['tables', 'keep', 'outbox', 'access', 'objects', 'schema', 'done'];
+  const steps: Step[] = [
+    'tables',
+    'deleted',
+    'keep',
+    'outbox',
+    'access',
+    'objects',
+    'schema',
+    'done',
+  ];
   if (typeof value.step !== 'string' || !steps.includes(value.step as Step)) return null;
   const cursor: Cursor = { step: value.step as Step };
   if (typeof value.table === 'string') cursor.table = value.table;
@@ -307,7 +322,8 @@ function countedTables(ctx: PhaseContext): string[] {
 async function tablesStep(ctx: PhaseContext, cursor: Cursor, budget: number): Promise<StepResult> {
   const names = countedTables(ctx);
   const table = cursor.table ?? names[0];
-  if (table === undefined || !names.includes(table)) return { used: 0, cursor: { step: 'keep' } };
+  if (table === undefined || !names.includes(table))
+    return { used: 0, cursor: { step: 'deleted' } };
   const info = ctx.manifest[table];
   const after = cursor.after ?? null;
   const limit = Math.max(1, budget);
@@ -412,8 +428,23 @@ async function tablesStep(ctx: PhaseContext, cursor: Cursor, budget: number): Pr
   const next = names[names.indexOf(table) + 1];
   return {
     used,
-    cursor: next === undefined ? { step: 'keep' } : { step: 'tables', table: next, after: null },
+    cursor: next === undefined ? { step: 'deleted' } : { step: 'tables', table: next, after: null },
   };
+}
+
+// ---- deleted records ----
+
+/** One page of the records deleted, or changed, since the restore point (deleted.ts). */
+async function deletedStep(ctx: PhaseContext, cursor: Cursor, budget: number): Promise<StepResult> {
+  const page = await countDeleted(
+    ctx,
+    await typedTable(ctx),
+    cursor.after?.[0] ?? null,
+    Math.max(1, budget),
+  );
+  const next: Cursor =
+    page.after === null ? { step: 'keep' } : { step: 'deleted', after: [page.after] };
+  return { used: Math.max(1, page.used), cursor: next };
 }
 
 // ---- keep, outbox, access ----
@@ -598,6 +629,8 @@ async function runStep(ctx: PhaseContext, cursor: Cursor, budget: number): Promi
   switch (cursor.step) {
     case 'tables':
       return tablesStep(ctx, cursor, budget);
+    case 'deleted':
+      return deletedStep(ctx, cursor, budget);
     case 'keep':
       return keepStep(ctx);
     case 'outbox':

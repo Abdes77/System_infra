@@ -4,7 +4,7 @@
 //
 //   preview --tenant <id> --at <ISO> --reason <text> --staff <email>
 //   start --preview <run id> --confirm <subdomain> [--restore-removed-access]
-//         [--confirm-access-changes] --staff <email>
+//         [--confirm-access-changes] [--keep-deleted <id,id|all>] [--confirm-deleted] --staff <email>
 //   resume --run <id> --staff <email>      cancel --run <id> --staff <email>
 //   status --run <id>      list [--tenant <id>]      sweep      capture      (all: [--target <t>])
 //
@@ -69,7 +69,7 @@ const MAX_STEPS = 1_000_000;
 
 export const USAGE = `usage: pnpm tenant:restore <sub-command> [--target dev|test|split|e2e|perf]
   preview --tenant <id> --at <ISO> --reason <text> --staff <email>
-  start --preview <run id> --confirm <subdomain> [--restore-removed-access] [--confirm-access-changes] --staff <email>
+  start --preview <run id> --confirm <subdomain> [--restore-removed-access] [--confirm-access-changes] [--keep-deleted <ids|all>] [--confirm-deleted] --staff <email>
   resume --run <id> --staff <email>
   cancel --run <id> --staff <email>
   status --run <id>
@@ -118,6 +118,8 @@ const OPTIONS = {
   run: { type: 'string' },
   'restore-removed-access': { type: 'boolean' },
   'confirm-access-changes': { type: 'boolean' },
+  'keep-deleted': { type: 'string' },
+  'confirm-deleted': { type: 'boolean' },
 } as const;
 
 /** The options each sub-command takes and the ones it needs. */
@@ -127,7 +129,15 @@ const COMMANDS: Record<string, { takes: string[]; needs: string[] }> = {
     needs: ['tenant', 'at', 'reason', 'staff'],
   },
   start: {
-    takes: ['preview', 'confirm', 'restore-removed-access', 'confirm-access-changes', 'staff'],
+    takes: [
+      'preview',
+      'confirm',
+      'restore-removed-access',
+      'confirm-access-changes',
+      'keep-deleted',
+      'confirm-deleted',
+      'staff',
+    ],
     needs: ['preview', 'confirm', 'staff'],
   },
   resume: { takes: ['run', 'staff'], needs: ['run', 'staff'] },
@@ -330,12 +340,22 @@ async function start(p: ParsedCommand, source: RestoreSource, io: Output): Promi
     confirmSubdomain: text(p, 'confirm'),
     restoreRemovedAccess: p.values['restore-removed-access'] === true,
     confirmAccessChanges: p.values['confirm-access-changes'] === true,
+    keepDeleted: keepDeletedOf(p),
+    confirmDeleted: p.values['confirm-deleted'] === true,
   };
   await audit('tenantRestore.start', actor, dry?.tenantId ?? null, request, {
     previewRunId: previewId,
   });
   const { runId } = await requestRun(request, actor, { source });
   return drive(runId, source, io);
+}
+
+/** `--keep-deleted`: `all`, or ids with commas between them. */
+function keepDeletedOf(p: ParsedCommand): 'all' | string[] | undefined {
+  if (typeof p.values['keep-deleted'] !== 'string') return undefined;
+  const given = text(p, 'keep-deleted').trim();
+  if (given === 'all') return 'all';
+  return given.split(',').flatMap((id) => (id.trim() === '' ? [] : [id.trim()]));
 }
 
 async function resume(p: ParsedCommand, source: RestoreSource, io: Output): Promise<number> {
@@ -422,6 +442,8 @@ async function list(p: ParsedCommand, io: Output): Promise<number> {
 
 async function sweep(source: RestoreSource, io: Output): Promise<number> {
   const removed = await source.sweep(new Date(Date.now() - SWEEP_AGE_MS));
+  const pages = await clearEndedStages(new Date(Date.now() - SWEEP_STAGES_MS));
+  if (pages > 0) io.out(`tenant:restore: cleared ${pages} staged page(s) of ended runs`);
   io.out(`tenant:restore: swept ${removed} snapshot(s)`);
   return 0;
 }
@@ -442,8 +464,6 @@ async function capture(
  * Runs one command line (without `node` and the script) and answers the exit code. The
  * environment is set before any connection opens: the target's URLs and `TENANT_TX_LIMIT_MS=0`
  * unless set (as `rebuildEnv` of tools/jobs/rebuild.ts does).
-  const pages = await clearEndedStages(new Date(Date.now() - SWEEP_STAGES_MS));
-  if (pages > 0) io.out(`tenant:restore: cleared ${pages} staged page(s) of ended runs`);
  */
 export async function main(argv: readonly string[], deps: CommandDeps = {}): Promise<number> {
   const io: Output = deps.io ?? {

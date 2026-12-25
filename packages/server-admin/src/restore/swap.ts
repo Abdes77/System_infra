@@ -23,6 +23,7 @@
 //    `records_copying` when the tenant's records are being moved, and `changed_since:
 //    storage_state` when the layout after the rows were replaced is not the one before (the
 //    check phase's guard could not see a change made after it);
+//    Records that stay deleted (deleted.ts) are deleted again before anything counts them;
 // 4. the built-in replay step `records.versions.raise` (versions.ts): every replaced row that carries
 //    a version a client can hold gets one above all the tenant ever had, so a save based on what
 //    was read before the swap is refused;
@@ -82,6 +83,7 @@ import {
 } from '@erp/records/rollup-maintenance';
 import { checkAccessBeforeSwap, keepAccessPoint } from './access.ts';
 import { OUTBOX_IDS_MAX } from './count.ts';
+import { deletedToKeep, keepDeleted } from './deleted.ts';
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
 import { failureCode, RestoreRefusal } from './errors.ts';
 import { afterPoint, eventsAtPoint } from './point.ts';
@@ -575,6 +577,8 @@ function swapChange(
         kind: RUN_OBJECT,
         action: APPLIED_ACTION,
       });
+      const records = tx.storage.records === 'split' ? 'records_v2' : 'records';
+      const deletions = await deletedToKeep(q, run, records, prepared.confirmed.preview);
       const keys = await fixedKeys(q, tx.tenantId, versioned);
       const hooks = restoreReplays();
       const hookContext = () => ({ runId: run.id, tenantId: tx.tenantId, at: new Date(run.at) });
@@ -599,6 +603,8 @@ function swapChange(
       if (layout?.value !== tx.storage.records) {
         throw new RestoreRefusal('changed_since:storage_state');
       }
+      // The records that stay deleted, before anything counts the restored ones.
+      const keptDeleted = await keepDeleted(q, tx.tenantId, records, deletions);
       // 4. records.versions.raise, before any step that reads a version.
       await leaveEmptyForms(q, tx.tenantId, keys);
       const versions = await raiseVersions(q, tx.tenantId, held);
@@ -626,6 +632,7 @@ function swapChange(
         totals: { marked: totals },
       };
       if (config !== null) detail.config = config;
+      if (keptDeleted > 0) detail.keptDeleted = keptDeleted;
       return { detail, ids: outbox.ids, config };
     },
     audit: (o: SwapOutcome): Json => o.detail,
@@ -688,6 +695,7 @@ function reportSwap(ctx: PhaseContext, detail: JsonObject, ids: string[]): void 
     ...ctx.run.report,
     swap: { ms: Number(detail.ms) || 0, tables: asObject(detail.tables) },
     undoAt: typeof detail.undoAt === 'string' ? detail.undoAt : null,
+    keptDeleted: Number(detail.keptDeleted) || 0,
     outbox: {
       setAside: Number(outbox.setAside) || 0,
       byTopic: asObject(outbox.byTopic),

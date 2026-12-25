@@ -118,7 +118,12 @@ async function restoreTo(tenant: RestoreTestTenant, at: Date): Promise<Record<st
   );
   await runToEnd(dry.runId);
   const real = await requestRun(
-    { previewRunId: dry.runId, confirmSubdomain: tenant.subdomain, confirmAccessChanges: true },
+    {
+      previewRunId: dry.runId,
+      confirmSubdomain: tenant.subdomain,
+      confirmAccessChanges: true,
+      confirmDeleted: true,
+    },
     staff.actor(),
     { source: kit.source },
   );

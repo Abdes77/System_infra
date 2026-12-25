@@ -1239,6 +1239,13 @@ const tenantRestore = {
         restoreRemovedAccess: z.boolean().optional(),
         /** Required when the dry run found sign-in access that changes. */
         confirmAccessChanges: z.boolean().optional(),
+        /**
+         * Records deleted since the restore point that stay deleted: ids of the dry run's
+         * `deleted.ids`, or `all`. Those a person asked to have deleted belong here.
+         */
+        keepDeleted: z.union([z.literal('all'), z.array(z.string()).max(10_000)]).optional(),
+        /** Required when a deleted record comes back: the others of `deleted` may. */
+        confirmDeleted: z.boolean().optional(),
       }),
     )
     .output(restoreRunId),

@@ -49,6 +49,7 @@ import { staffAudit } from '../audit.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import { authPhase, noOwnerAfter } from './access.ts';
 import { COUNT_PAGE_KEYS, countingPhase } from './count.ts';
+import { type DeletedChoice, deletedChoice, dropDeletedIndex } from './deleted.ts';
 import { failureCode, REFUSAL_CODE, RestoreError, RestoreRefusal } from './errors.ts';
 import { checkRestoreGuards } from './replay.ts';
 import { accessToReview } from './review.ts';
@@ -124,7 +125,7 @@ export interface DryRunRequest {
 }
 
 /** A real run of a finished dry run (`tenantRestore.start`). */
-export interface RealRunRequest {
+export interface RealRunRequest extends DeletedChoice {
   previewRunId: string;
   confirmSubdomain: string;
   restoreRemovedAccess?: boolean;
@@ -216,7 +217,7 @@ export async function loadRestoreRun(runId: string): Promise<RestoreRun | null> 
 
 /** The totals of a run's report the audit rows carry: counts only. */
 export function reportTotals(report: JsonObject): JsonObject {
-  const totals = {
+  const totals: Record<string, number> & JsonObject = {
     tables: 0,
     removed: 0,
     added: 0,
@@ -230,14 +231,16 @@ export function reportTotals(report: JsonObject): JsonObject {
   const tables = asObject(report.tables);
   for (const value of Object.values(tables)) {
     const t = asObject(value);
-    totals.tables += 1;
+    totals.tables = Number(totals.tables) + 1;
     for (const key of ['removed', 'added', 'kept'] as const) {
       const n = Number(t[key]);
-      if (Number.isFinite(n)) totals[key] += n;
+      if (Number.isFinite(n)) totals[key] = Number(totals[key]) + n;
     }
   }
   const setAside = Number(asObject(report.outbox).setAside);
   if (Number.isFinite(setAside)) totals.setAside = setAside;
+  const deleted = Number(asObject(report.deleted).total);
+  if (deleted > 0) totals.deletedBack = deleted;
   const objects = asObject(report.objects);
   for (const [key, field] of [
     ['objectsMissing', 'missing'],
@@ -421,7 +424,10 @@ export async function requestRun(
     at = preview.at;
     reason = preview.reason;
     previewId = preview.id;
+    const choice = deletedChoice(preview.report, input);
+    if ('refuse' in choice) throw refuse(choice.refuse);
     options = {
+      ...choice.options,
       restoreRemovedAccess: input.restoreRemovedAccess === true,
       confirmAccessChanges: input.confirmAccessChanges === true,
     };
@@ -646,6 +652,7 @@ const finishingPhase: RestorePhase = async (ctx) => {
   }
   // The swap deleted the run's pages; a stage left by a stop is cleared all the same.
   if (!run.dryRun) await restoreStageClear(run.tenantId, run.id);
+  if (Number(run.report.keptDeleted) > 0) await dropDeletedIndex(run);
   if (run.dryRun) {
     await tenantEntry(
       run,
@@ -1061,6 +1068,28 @@ export async function failRun(
   return { state: worker.run.state, done: TERMINAL.has(worker.run.state) };
 }
 
+// ---- stages left behind ----
+
+/**
+ * Clears the staged copies of record data of runs that have ended (docs/DECISIONS.md F12-12): a
+ * worker that wrote a page just as its run was cancelled, or a clear that failed, leaves them until
+ * the tenant's next real restore. `sweep` calls it; answers how many pages it removed.
+ */
+export async function clearEndedStages(since: Date): Promise<number> {
+  const rows = await platform().query(
+    `select r.id::text as id, r.tenant_id::text as tenant_id
+       from platform.tenant_restore_runs r join platform.tenants t on t.id = r.tenant_id
+      where not r.dry_run and r.state in ('done', 'failed', 'cancelled')
+        and r.finished_at > $1::timestamptz
+        and r.finished_at < now() - make_interval(secs => 2 * ${LEASE_SECONDS})
+      order by r.finished_at`,
+    [since.toISOString()],
+  );
+  let cleared = 0;
+  for (const row of rows) cleared += await restoreStageClear(String(row.tenant_id), String(row.id));
+  return cleared;
+}
+
 // ---- cancelRun ----
 
 /** The rest of a cancel, repeatable: snapshot closed, stage cleared, audit rows. */
@@ -1086,28 +1115,6 @@ async function finishCancel(run: RestoreRun, source: RestoreSource): Promise<voi
 
 /**
  * Cancels a run before its swap: it ends `cancelled` at once (a worker holding its lease stops at
-// ---- stages left behind ----
-
-/**
- * Clears the staged copies of record data of runs that have ended (docs/DECISIONS.md F12-12): a
- * worker that wrote a page just as its run was cancelled, or a clear that failed, leaves them until
- * the tenant's next real restore. `sweep` calls it; answers how many pages it removed.
- */
-export async function clearEndedStages(since: Date): Promise<number> {
-  const rows = await platform().query(
-    `select r.id::text as id, r.tenant_id::text as tenant_id
-       from platform.tenant_restore_runs r join platform.tenants t on t.id = r.tenant_id
-      where not r.dry_run and r.state in ('done', 'failed', 'cancelled')
-        and r.finished_at > $1::timestamptz
-        and r.finished_at < now() - make_interval(secs => 2 * ${LEASE_SECONDS})
-      order by r.finished_at`,
-    [since.toISOString()],
-  );
-  let cleared = 0;
-  for (const row of rows) cleared += await restoreStageClear(String(row.tenant_id), String(row.id));
-  return cleared;
-}
-
  * its next save), then its snapshot is closed, its stage cleared and its audit rows written.
  * From `swapping` on, and for an ended run, `not_cancellable`. Cancelling a cancelled run again
  * finishes what a stop may have left undone.
