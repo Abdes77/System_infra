@@ -33,7 +33,7 @@
       "name": "Money model: histories that break an invariant (model half)",
       "target": "0 of 100,000",
       "how": "node tools/kpi/finder-money.mjs --only model",
-      "step": "TLFKS14"
+      "step": "TLFKS14a"
     },
     {
       "id": "KLF2",
@@ -47,7 +47,7 @@
       "name": "Same input, same output in node and happy-dom",
       "target": "100 %",
       "how": "pnpm test packages/finder (same-answer.test.ts, same-answer.node.test.ts)",
-      "step": "TLFKS14"
+      "step": "TLFKS14a"
     }
   ],
   "milestones": [
@@ -1012,13 +1012,13 @@
       ]
     },
     {
-      "id": "TLFKS14",
+      "id": "TLFKS14a",
       "title": "Measures and acceptance",
       "milestone": "M3",
       "kind": "accept",
       "model": "opus",
       "effort": "high",
-      "why": "Joins all parts, measures, and brings the documents in line; the full verify and the browser suite run here.",
+      "why": "Joins all parts, measures, and brings the documents in line; the full verify and the browser suite run here. The full pnpm verify takes about 3,200 s on this machine against the gate's 1,000 s, so, as in every other track (CHAIN_C.md difference 8), the builder runs it to its end and the gate checks the proof of that run.",
       "depends_on": [
         "TLFKS03",
         "TLFKS04b",
@@ -1061,6 +1061,22 @@
           "timeout_s": 60
         },
         {
+          "cmd": "node -e 'const fs=require(\"fs\");const bad=[];const r=fs.readFileSync(\"autobuild/reports/TLFKS14a.md\",\"utf8\");if(!/^Verify: exit 0 in [0-9.,]+ s$/m.test(r))bad.push(\"the report lacks the line Verify: exit 0 in <n> s\");const j=JSON.parse(fs.readFileSync(\".tmp/tlfk/verify.json\",\"utf8\"));if(!/^VERIFY-END exit 0$/m.test(fs.readFileSync(\".tmp/tlfk/verify.log\",\"utf8\")))bad.push(\"the log lacks VERIFY-END exit 0\");if(!j.success||j.numFailedTests||j.numFailedTestSuites)bad.push(\"failed tests: \"+j.numFailedTests);if(j.numPassedTests<90000)bad.push(\"not a full run: \"+j.numPassedTests);if(!j.testResults.some(x=>x.name.endsWith(\"packages/finder/test/complete.test.ts\")))bad.push(\"complete.test.ts did not run\");if(!fs.existsSync(\"autobuild/reports/TLFKS14a.review.md\")){let last=0;const w=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){if(e.name===\"node_modules\")continue;const p=d+\"/\"+e.name;e.isDirectory()?w(p):last=Math.max(last,fs.statSync(p).mtimeMs)}};w(\"packages/finder\");if(j.startTime<last)bad.push(\"the package changed after the full run started: run it again\")}if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
           "cmd": "pnpm test:e2e",
           "timeout_s": 5400
         }
@@ -1077,7 +1093,8 @@
         "packages/finder/test/money.cases.ts",
         "packages/finder/test/money-cases.test.ts",
         "packages/finder/test/key-vectors-1.json"
-      ]
+      ],
+      "skip_verify": true
     }
   ]
 }

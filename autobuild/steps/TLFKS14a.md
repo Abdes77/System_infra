@@ -1,4 +1,4 @@
-# TLFKS14 · Measures and acceptance
+# TLFKS14a · Measures and acceptance
 
 ## Outcome
 
@@ -45,7 +45,7 @@ The package is whole, measured and described: 100,000 histories of money without
 - `node packages/finder/test/gate.mjs purity surface complete same-answer same-answer.node guard` exits 0
 - `node tools/kpi/finder-money.mjs --only model --gate` exits 0; the test passes a faulty `step` (a grant as an addition) to `runHistories` and finds it named
 - `node tools/checks/kpi-log.mjs KLF1` and `… KLF2` exit 0
-- `pnpm test:e2e` exits 0 (over ten minutes: in the background), then `pnpm verify` exits 0 with nothing else running. The calling session has merged the present `main` before this step; a test outside the track that fails now and then is written to autobuild/FINDINGS.md with an id that carries TLFK, and the run is made again
+- `pnpm test:e2e` exits 0 (over ten minutes: in the background), then `pnpm verify` exits 0 with nothing else running, written to `.tmp/tlfk/verify.log` with a last line `VERIFY-END exit <code>`; `.tmp/verify/vitest.json` of that run is copied to `.tmp/tlfk/verify.json`, and the report has the line `Verify: exit 0 in <n> s`. The gate reads these: a full run takes about 3,200 s here and does not fit its own limit of 1,000 s, which is not raised. No file of the package changes after the run started. The calling session has merged the present `main` before this step; a test outside the track that fails now and then is written to autobuild/FINDINGS.md with an id that carries TLFK, and the run is made again
 - docs/HUMAN_TODO.md still holds 39-1; the combined diff of the track was read once for names, words and doubled helpers
 
 ## Out of scope

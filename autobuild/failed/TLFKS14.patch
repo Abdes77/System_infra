@@ -1,0 +1,1647 @@
+diff --git a/autobuild/FINDINGS.md b/autobuild/FINDINGS.md
+index 5afd5eb20..3fb1f4e23 100644
+--- a/autobuild/FINDINGS.md
++++ b/autobuild/FINDINGS.md
+@@ -432,3 +432,4 @@ that touches the code named, which repairs the cause with a test and never loose
+ - 2026-12-24 (track TLFC, review of TLFCS21; TLFC-F9): three low points left as they are. A release that names no country can still be put in use (it has no file to compare); a removal by dataset and record alone shows the business again when an undo brings back an older release (the screen asks for the place id); `platform.finder_import_grants()` took nothing back from a role that was given more powers later (repaired by TLFCS23: it takes its grants back first, and the import refuses such a role).
+ - 2026-12-24 (track TLFC, TLFCS23; TLFC-F10): the reader hands on a place's `site` as it stands in the file and does not look at it again. The import only writes `http(s)` with a host that has a dot, without user name, query or fragment (`siteOf` in `tools/finder/place.mjs`), and the reader takes a file only with the hash of its index, so another value needs somebody who can write both the bucket and the row. Not repaired in the reader because it opens no address and shows none: whoever shows a `site` as a link or fetches it (the finder's screens, the reading of websites) must check the scheme there, and for a fetch use the outgoing-call gate.
+ - 2026-12-24 (track TLFC, review of TLFCS23; TLFC-F11): three low points left as they are. Nine countries, each at the theoretical extreme of names, would exceed the 512 KiB of `measured` in `finder_catalogue_put`; a real release uses about 1 %. Whoever holds the import's address can fill the 120 rows of `platform.finder_catalogues` and so block new releases (never the one in use; the owner of the database removes the rows). The alert `finder_canary_missing` opens and closes by turns when only one of the admin app and the staff worker has the `FILES_S3_*` settings: give them to both.
++- 2026-12-24 (track TLFK, TLFKS14; TLFK-F1): `packages/server/test/intake/ai-map-limits.test.ts`, "limit: 12 columns of 100,000 different amounts are merged in under 2 s", red in the first full `pnpm verify` of TLFKS14 (3,376 ms beside `pnpm typecheck` and the other workers; 1 failed, 98,850 passed). Alone it takes 1,290 to 1,581 ms (5 of 5 passed), so its own limit of 2 s leaves little room on this machine. Nothing of the track is imported there. Not repaired and the limit not raised; for the next track that touches `packages/server/src/intake`: make `mergeProposal` faster, or count its steps instead of its time.
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 10f66cc28..1640aa1c6 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -418,5 +418,23 @@
+     "target": "for each system: 100 % of the tables recognised and 0 wrongly, 100 % of the rows end as values or a coded issue, at least 95 % of the columns right; every file read, every export with a profile",
+     "pass": true,
+     "detail": "hubspot: recognised 100 % (10 of 10), wrong 0, rows 100 % (387 of 387), columns 100 % (123 of 123), limits: ids-joined 4, missing required: 18 rows (last_name 6, name 6, stage 2, title 4); pipedrive: recognised 100 % (5 of 5), wrong 0, rows 100 % (220 of 220), columns 100 % (47 of 47), limits: none, missing required: 8 rows (last_name 2, name 3, title 2, body 1); salesforce: recognised 100 % (9 of 9), wrong 0, rows 100 % (259 of 259), columns 100 % (131 of 131), limits: none, missing required: 11 rows (name 5, last_name 2, stage 1, title 2, body 1); zoho-crm: recognised 100 % (7 of 7), wrong 0, rows 100 % (256 of 256), columns 100 % (131 of 131), limits: none, missing required: 11 rows (name 5, last_name 2, stage 1, title 2, body 1); jobber: recognised 100 % (1 of 1), wrong 0, rows 100 % (47 of 47), columns 100 % (30 of 30), limits: client-rows 2, missing required: 3 rows (last_name 3); google-contacts: recognised 100 % (2 of 2), wrong 0, rows 100 % (92 of 92), columns 100 % (106 of 106), limits: none, missing required: 8 rows (last_name 8); outlook-contacts: recognised 100 % (5 of 5), wrong 0, rows 100 % (230 of 230), columns 100 % (338 of 338), limits: none, missing required: 20 rows (last_name 20); vcard: recognised 100 % (1 of 1), wrong 0, rows 100 % (46 of 46), columns 100 % (20 of 20), limits: none, missing required: 3 rows (last_name 3); unread: none; no profile: none"
++  },
++  "KLF1": {
++    "value": 0,
++    "target": "0 of 100000 histories of the model break a rule",
++    "pass": true,
++    "detail": "model half: 0 of 100000 histories broken; 2841580 events, 261367 of them refused; seed 39109; 8.1 s; accounts outside UTC and killed jobs come with TLFM"
++  },
++  "KLF2": {
++    "value": 0,
++    "target": "0 of 100000 generated cases allowed that the second table refuses",
++    "pass": true,
++    "detail": "pure half: 0 wrong answers in 100000 generated cases against the second table of the test, seed 39107, in node and in happy-dom; the table of the cases: 34,778 allowed, 25,913 country_closed, 14,045 legal_form, 9,388 no_evidence, 7,108 address_kind, 4,966 said_no, 3,802 country_unknown; the table that ships: the same counts; approvals, stops, switches and the 14 days come with TLFG"
++  },
++  "KLF-same": {
++    "value": 100,
++    "target": "100 % of the stored answers the same in node and in happy-dom",
++    "pass": true,
++    "detail": "100 %: 340 of 340 stored answers over all 27 functions of @erp/finder are the same text in node and in happy-dom"
+   }
+ }
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 8b7b8a82e..179a6c3e9 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -11133,3 +11133,73 @@ country has an entry in it only while its files are whole; `ready` is written on
+ country was checked in the store. A release in use, or one that was and has its files, is refused. So a killed run is
+ started again with the same command. `--clean` marks a release before it removes its files and keeps the one in
+ use, the one in use before it and imports newer than the one in use.
++
++## Lead finding: the kernel (`@erp/finder`)
++
++The sources are `docs/design/part-39.md` (the contract) and `autobuild/SPEC.md` of track TLFK (Q39.101 to Q39.113).
++`packages/finder` holds the rules of lead finding and nothing that acts: whom one may approach, what a letter may say,
++how much of a budget it gets and how that money is held and booked. It is pure: no clock, network, randomness, database
++or `process` (`test/purity.test.ts`), and the same answer in node and in the browser (`test/same-answer.jsonl`). It
++imports **two packages and no third**, `tldts` and `libphonenumber-js`; so its hashes are FNV-1a, which find a change
++and stop nobody who looks for a collision. One entry (`src/index.ts`); `test/surface.test.ts` holds the list of its
++values. No app or package imports it yet. Every word list and every text for people stands in `src/data/*.json`.
++
++| Module | What it answers |
++| --- | --- |
++| `plan.ts` | `checkFinderPlan`: every fault of a plan, by code and path; `finderPlanHash` |
++| `same.ts` | `keysOf`, `allKeysOf`: one equal key means one business; `KEY_RULES`, the numbered rules |
++| `form.ts`, `address.ts` | whether a business is a legal person, and whether an address is a general one; in doubt `unknown` and `personal`, which close |
++| `law.ts` | `LAW`, `lawRowOf`, `openCountries`: per country and channel what is open, for whom, with which duties, and where it was read |
++| `guard.ts` | `mayApproach`: the first no, or the duties; approval, switches, stops and "recent" are the database's (TLFG) |
++| `score.ts` | `scoreOf` a business against the plan's questions, `orderOf` equal scores |
++| `share.ts` | `shareOf`: the part of a month's budget, by the table of design 4.2; `SHARE_RULE`, its numbers |
++| `money.ts` | `emptyShare`, `shareStep`, `guardView`: the money of a share, below |
++| `letter.ts` | `checkLetter`: every problem of a letter a model wrote (`src/internal/letter-claims.ts`: numbers, prices and claims without a fact) |
++| `fixed.ts` | `finishLetter`, `stopPage`, `callerText`, `fixedTexts`, `fixedLanguageOf`: the texts nobody writes anew; `ruleHash`, what a lawyer approves |
++| `days.ts` | `sendAt` (hours and holidays), `mailboxAllowance`, `brakeOf`; the one file with `Intl` |
++| `answer.ts` | `newTextOf` a message without its quote, and `answerMeans`: stop, refusal or other |
++
++**The money.** A `ShareState` is one tenant's share in one UTC month. Always, after every event: booked ≤ charged,
++reserved + charged ≤ granted ≤ wanted ≤ planned, and room for a new hold comes through `grant` alone, which gives the
++largest whole amount that the budget and the money leave beside advertising. A refused event returns the same object.
++
++| Phase | When | What it takes | Its amounts |
++| --- | --- | --- | --- |
++| `open` | from the first event | everything | as decided and granted |
++| `stopped` | after `stop` | `plan` above 0 opens it again; holds end, bookings go on | planned = wanted = granted = held and charged |
++| `closing` | after `close`, while a hold is open or a charge is not booked | holds end, bookings go on | the same |
++| `closed` | with the last hold and the last booking | nothing new | all charged and booked; `guardView` counts 0 |
++
++**What changes, and what follows.**
++
++- *A rule of the keys.* A "no" is kept for ever as a hash of keys, so a version that was used never changes, nor do the
++  versions of the two libraries it reads with. Add a version; the steps stand over `KEY_RULES` in `src/same.ts`.
++  Version 1 is not in use yet: until then its list, `test/key-vectors-1.json` and the hash in it change together.
++- *A law row* (`src/data/law.json`), with the page, section and day it was read, or *a fixed text*
++  (`src/data/fixed-texts.json`), or how `fixed.ts` joins them: `ruleHash` of each country that uses it changes, the new
++  value goes into `src/data/rule-hashes.json`, and **the country is closed until a lawyer's approval of the new hash is
++  entered** (`docs/HUMAN_TODO.md`, 39-1). A new country also needs its languages (`src/internal/languages.ts`), a
++  complaint line, holidays, zones and legal forms.
++- *Any answer that changes on purpose*: `same-answer` fails and prints the new line for `test/same-answer.jsonl`.
++
++**For whoever calls it.**
++
++- The money (TLFM): send the present `plan` before each `grant`; `paidDays` holds every month with a row that is not
++  closed and the present and next month, `othersOpenMinor` leaves the row's own month out; make the new month's row in
++  the transaction that closes the old one; switching lead finding off sends `stop` to every open row in the same
++  transaction, else a grant from before outlives it. The 24 hours of a pending share come on top.
++- `share_rule` of staff: check that `minApproaches` is a whole number before it is stored; `shareOf` throws otherwise.
++- A law table of one's own (TLFG): of several open rows of a country and channel `lawRowOf` takes the first, and a
++  closed one wins. Tighten by an extra row with `open: false`, never by a second open one.
++- The stop page and the caller's text (TLFG, TLFL, TLFS): `stopPage` takes the recipient's country, for the authority to complain to;
++  where the data was found is a page or open data.
++- Languages (TLFW): the fixed part is in `fixedLanguageOf(country, plan.language)`; the checker wants the letter's own
++  language, the first part of the plan's tag (`toFinderLanguage`, not exported yet).
++- Answers (TLFN): take the sentences of the letter that was sent out of an answer before `answerMeans`: a quote without
++  marks may stay, and the letter itself speaks of stopping.
++- Servers: British Columbia and Alberta stopped changing their clocks in 2026, so `sendAt` needs the time zone data
++  2026e or later (`process.versions.tz`); Node 22.24 has it.
++
++**Measured** (`docs/KPI_LOG.md`): KLF1, `node tools/kpi/finder-money.mjs --only model`, plays 100,000 random histories of
++one tenant beside an advertising side that wants the same money (`test/histories.ts` names the rules); KLF2,
++`pnpm test packages/finder`, asks the guard 100,000 cases against a second table. The halves with a database follow.
+diff --git a/docs/BUILD_REPORT.md b/docs/BUILD_REPORT.md
+index e9610229e..f3e5f0903 100644
+--- a/docs/BUILD_REPORT.md
++++ b/docs/BUILD_REPORT.md
+@@ -6824,3 +6824,23 @@ Left to the chain session: the merge into `main` and its gate; the line for
+ `docs/HUMAN_TODO.md` (39.TLFC-1 to 39.TLFC-4). For TLFM and TLFP: a search by region alone does not find places
+ without a region, and of two cities of one name the second can be hidden (`docs/DECISIONS.md`, TLFCS08). Only a
+ GitHub environment limited to `main` keeps the repository's secrets from somebody who can write to it.
++
++## Final build, track TLFK
++
++The kernel of lead finding was built: `packages/finder` (`docs/ARCHITECTURE.md`, "Lead finding: the kernel"), rules
++without a database, network or clock. Nothing changes for people using the app: nobody imports the package yet, and
++no table, procedure, feature key or screen was made. No country is open: that takes a lawyer (`docs/HUMAN_TODO.md`,
++39-1).
++
++| Measure | Reading of 24 December 2026 |
++| --- | --- |
++| KLF1, model half: histories of money that break a rule | 0 of 100,000 (2,841,580 events, 261,367 refused; seed 39109) |
++| KLF2, pure half: approaches allowed that a second table refuses | 0 of 100,000 (34,778 allowed; seed 39107) |
++| Stored answers that are the same in node and in happy-dom | 340 of 340, over all 27 functions |
++
++The runs of `pnpm verify` and `pnpm test:e2e` are in `autobuild/reports/TLFKS14.md`; the steps and their reviews in
++`autobuild/reports/`.
++
++Not verified: accounts outside UTC, killed jobs and the 24 hours of a pending share (the database half of KLF1, TLFM);
++approvals, stops, switches and the 14 days (KLF2, TLFG); the law rows and the fixed texts by a lawyer; the texts in
++Finnish, Norwegian, Swedish and French by a native reader.
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 731e41469..92a0b982f 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -2568,3 +2568,6 @@ fails unless this table has a row for that KPI.
+ | 2026-12-24 | manual | KLF13 | places with a website / a telephone number (release 2026-12-16.0, no target): SE 58.1% / 68.3%, FI 71.2% / 80.9%, NO 70.0% / 81.0%, FR 61.2% / 90.9%, IE 63.3% / 85.5%, GB 66.0% / 91.5%, US 71.9% / 87.0%, CA 66.9% / 88.8% | no target; node tools/kpi/finder-catalogue.mjs |
+ | 2026-12-24 | manual | KLF13b | 0: 0 of 70 files differ after 20 kills with SIGKILL; 0 times in use or ready too early; the last run ended ready, its row the same; last point before each kill: marked 9, entry-removed 2, square-before 8, country 1; 0 runs ended before their signal and do not count; 1 unfinished .part files left behind; an undisturbed run took 2.1 s; seed 3917; invented release, folder in place of the bucket | target met; node tools/kpi/finder-catalogue.mjs |
+ | 2026-12-24 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 2876 ms, p95 6779 ms; queue empty after 29 s | target met; taken on befc10767; pnpm rehearse:upgrade |
++| 2026-12-24 | TLFKS14 | KLF1 | model half: 0 of 100000 histories broken; 2841580 events, 261367 of them refused; seed 39109; 8.1 s; accounts outside UTC and killed jobs come with TLFM | target met; node tools/kpi/finder-money.mjs --only model |
++| 2026-12-24 | TLFKS14 | KLF2 | pure half: 0 wrong answers in 100000 generated cases against the second table of the test, seed 39107, in node and in happy-dom; the table of the cases: 34,778 allowed, 25,913 country_closed, 14,045 legal_form, 9,388 no_evidence, 7,108 address_kind, 4,966 said_no, 3,802 country_unknown; the table that ships: the same counts; approvals, stops, switches and the 14 days come with TLFG | target met; pnpm test packages/finder/test/guard |
++| 2026-12-24 | TLFKS14 | KLF-same | 100 %: 340 of 340 stored answers over all 27 functions of @erp/finder are the same text in node and in happy-dom | target met; pnpm test packages/finder/test/same-answer |
+diff --git a/packages/finder/src/fixed.ts b/packages/finder/src/fixed.ts
+index 84e54d896..e25640ac4 100644
+--- a/packages/finder/src/fixed.ts
++++ b/packages/finder/src/fixed.ts
+@@ -3,7 +3,8 @@
+ // approves, so a change of it changes the hash of the countries that use it.
+ import raw from './data/fixed-texts.json' with { type: 'json' };
+ import { dayNumber } from './internal/dates.ts';
+-import { languagesOf } from './internal/languages.ts';
++import { ALWAYS, DUTIES } from './internal/duties.ts';
++import { languagesOf, toFinderLanguage } from './internal/languages.ts';
+ import { hashOfRule, ruleParts } from './internal/rule.ts';
+ import { lawRowOf } from './law.ts';
+ import type {
+@@ -18,15 +19,6 @@ import type {
+   StopPage,
+ } from './types.ts';
+ 
+-/** The duties in the order of the type, which is the order of their lines. */
+-const DUTIES = [
+-  'who',
+-  'postal_address',
+-  'where_found',
+-  'stop_link',
+-  'is_advertising',
+-] as const satisfies readonly Duty[];
+-const ALWAYS = DUTIES.slice(0, 4);
+ const RIGHTS = [
+   'right_see',
+   'right_correct',
+@@ -45,10 +37,15 @@ export function fixedTexts(language: FinderLanguage) {
+   return { letter: { ...letter }, stopPage: { ...stopPage }, caller: { ...caller } };
+ }
+ 
+-/** `wanted` when the country writes it, else the country's first language, else English. */
++/**
++ * `wanted`, also as the tag a plan has (`sv-FI`), when the country writes it, else the country's
++ * first language, else English.
++ */
+ export function fixedLanguageOf(country: string, wanted: string): FinderLanguage {
+   const languages = languagesOf(country);
+-  return languages.find((language) => language === wanted) ?? languages[0] ?? 'en';
++  // `String`: the stop page never throws, whatever language it is given.
++  const asked = toFinderLanguage(String(wanted));
++  return languages.find((language) => language === asked) ?? languages[0] ?? 'en';
+ }
+ 
+ /** Puts the values into the places of a text, once: a place inside a value stays as it is. */
+diff --git a/packages/finder/src/guard.ts b/packages/finder/src/guard.ts
+index 792fc5982..a454f2ca0 100644
+--- a/packages/finder/src/guard.ts
++++ b/packages/finder/src/guard.ts
+@@ -2,13 +2,10 @@
+ // approached, and with which duties. Approval, switches, stops, known and recent are the
+ // database's. Whatever is missing or not of its type is a no, and nothing is thrown.
+ import { dayNumber } from './internal/dates.ts';
++import { ALWAYS, DUTIES } from './internal/duties.ts';
+ import { LAW, lawRowOf } from './law.ts';
+ import type { ApproachCase, ApproachNo, Duty, LawRow, LawTable } from './types.ts';
+ 
+-/** The duties of every approach, calls too. */
+-const ALWAYS: readonly Duty[] = ['who', 'postal_address', 'where_found', 'stop_link'];
+-/** Every duty, in the order of the type `Duty`. */
+-const DUTIES: readonly Duty[] = [...ALWAYS, 'is_advertising'];
+ /** So many days after it was seen, a published address still counts. */
+ const EVIDENCE_DAYS = 30;
+ 
+diff --git a/packages/finder/src/internal/duties.ts b/packages/finder/src/internal/duties.ts
+new file mode 100644
+index 000000000..f9b7bd7cb
+--- /dev/null
++++ b/packages/finder/src/internal/duties.ts
+@@ -0,0 +1,7 @@
++// The duties of an approach, once for the guard, the law table, the fixed texts and their hash.
++import type { Duty } from '../types.ts';
++
++/** The duties of every approach, calls too. */
++export const ALWAYS = ['who', 'postal_address', 'where_found', 'stop_link'] as const;
++/** Every duty in the order of the type `Duty`, which is the order of their lines in a letter. */
++export const DUTIES = [...ALWAYS, 'is_advertising'] as const satisfies readonly Duty[];
+diff --git a/packages/finder/src/internal/rule.ts b/packages/finder/src/internal/rule.ts
+index 67d5ea99e..3fc7c0f27 100644
+--- a/packages/finder/src/internal/rule.ts
++++ b/packages/finder/src/internal/rule.ts
+@@ -12,6 +12,7 @@ import type {
+   StopPage,
+ } from '../types.ts';
+ import { canonicalJson } from './canonical.ts';
++import { DUTIES } from './duties.ts';
+ import { fnv1a128Hex } from './hash.ts';
+ import { languagesOf } from './languages.ts';
+ 
+@@ -39,7 +40,6 @@ const DATA: StopFacts['data'] = [
+   { kind: 'email', value: 'info@sample.example' },
+   { kind: 'website', value: 'https://sample.example' },
+ ];
+-const DUTIES: Duty[] = ['who', 'postal_address', 'where_found', 'stop_link', 'is_advertising'];
+ 
+ /** The second and third argument of the hash; `row` is the law row as it is. */
+ export function ruleParts(country: string, channel: FinderChannel, render: RuleRender) {
+@@ -57,13 +57,17 @@ export function ruleParts(country: string, channel: FinderChannel, render: RuleR
+     rendered[language] = {
+       // Alone, and below a text: how the lines are joined to the letter is approved too.
+       letter: [[], ['Sample text one.', 'Sample text two.']].map((paragraphs) =>
+-        render.finishLetter({ subject: '', paragraphs, usedFacts: [], usedQuote: null }, DUTIES, {
+-          country,
+-          language,
+-          sender: SENDER,
+-          found: { url: 'https://sample.example/about', on: '2026-01-02' },
+-          stopUrl: 'https://sample.example/stop',
+-        }),
++        render.finishLetter(
++          { subject: '', paragraphs, usedFacts: [], usedQuote: null },
++          [...DUTIES],
++          {
++            country,
++            language,
++            sender: SENDER,
++            found: { url: 'https://sample.example/about', on: '2026-01-02' },
++            stopUrl: 'https://sample.example/stop',
++          },
++        ),
+       ),
+       stopPage: [...FOUND.map((found) => ({ sender: SENDER, data: DATA, found })), null].map(
+         (facts) => render.stopPage(facts, language, country),
+diff --git a/packages/finder/src/law.ts b/packages/finder/src/law.ts
+index 1572c2718..2ede17b5d 100644
+--- a/packages/finder/src/law.ts
++++ b/packages/finder/src/law.ts
+@@ -2,17 +2,12 @@
+ // which duties, and where that was read. Reading, not legal advice: a lawyer approves each country
+ // before the first letter. A country without a row is closed.
+ import raw from './data/law.json' with { type: 'json' };
+-import type { Duty, FinderChannel, LawRow, LawSource, LawTable, LegalForm } from './types.ts';
++import { dayNumber } from './internal/dates.ts';
++import { DUTIES } from './internal/duties.ts';
++import type { FinderChannel, LawRow, LawSource, LawTable, LegalForm } from './types.ts';
+ 
+ const CHANNELS = ['email', 'call'] satisfies FinderChannel[];
+ const FORMS = ['legal_person', 'sole_trader', 'unknown'] satisfies LegalForm[];
+-const DUTIES = [
+-  'who',
+-  'postal_address',
+-  'where_found',
+-  'stop_link',
+-  'is_advertising',
+-] satisfies Duty[];
+ const HOW = ['official', 'copy', 'search'] satisfies LawSource['how'][];
+ 
+ /** Reads one value of the JSON, or throws with the place where the table is wrong. */
+@@ -48,9 +43,7 @@ const country: Reader<string> = (value, at) => {
+ /** A day of the calendar: 30 February is none. */
+ const day: Reader<string> = (value, at) => {
+   const written = text(value, at);
+-  const ms = /^\d{4}-\d{2}-\d{2}$/.test(written) ? Date.parse(`${written}T00:00:00Z`) : Number.NaN;
+-  const real = !Number.isNaN(ms) && new Date(ms).toISOString().startsWith(written);
+-  return real ? written : wrong(at, 'a day');
++  return dayNumber(written) === null ? wrong(at, 'a day') : written;
+ };
+ 
+ const source: Reader<LawSource> = (value, at) => {
+diff --git a/packages/finder/src/plan.ts b/packages/finder/src/plan.ts
+index 7663c6893..63b6db3ab 100644
+--- a/packages/finder/src/plan.ts
++++ b/packages/finder/src/plan.ts
+@@ -6,11 +6,10 @@ import { sameOwnDomain } from './internal/domain.ts';
+ import { fnv1a128Hex } from './internal/hash.ts';
+ import { toFinderLanguage } from './internal/languages.ts';
+ import { findPhrases, phraseList, wordsOf } from './internal/words.ts';
++import { SHARE_RULE } from './share.ts';
+ import type { FinderPlan, FinderPlanContext, FinderPlanProblem } from './types.ts';
+ 
+ const MAX_BYTES = 64 * 1024;
+-/** Fewer matching places give no share (design 4.2, rule 5). */
+-const MIN_PLACES = 200;
+ const KEY = /^[a-z][a-z0-9_]{0,39}$/;
+ const COUNTRY = /^[A-Z]{2}$/;
+ const TAG = /^[A-Za-z]{2}(?:-[A-Za-z0-9]{1,8})*$/;
+@@ -171,7 +170,7 @@ export function checkFinderPlan(
+           list(entries, p, 1, 50, (entry, q, j) => place(entry, q, ctx.knownPlaces?.[i]?.[j])),
+       }),
+     );
+-    if (ctx.matching !== null && ctx.matching < MIN_PLACES) {
++    if (ctx.matching !== null && ctx.matching < SHARE_RULE.minPlaces) {
+       add('too_few_places', path, 'warning');
+     }
+   };
+diff --git a/packages/finder/test/complete.test.ts b/packages/finder/test/complete.test.ts
+new file mode 100644
+index 000000000..b404b563d
+--- /dev/null
++++ b/packages/finder/test/complete.test.ts
+@@ -0,0 +1,182 @@
++// The package as one piece: every value on the list of `surface.test.ts` is there and works once,
++// through the index and in the order in which it is used, from the plan to the answer.
++import { readFileSync } from 'node:fs';
++import { join } from 'node:path';
++import { describe, expect, it } from 'vitest';
++import type { FinderPlan, FinderPlanContext, FixedPart, GrantFacts } from '../src/index.ts';
++import * as index from '../src/index.ts';
++import { CASES_LAW } from './law.cases.ts';
++import { GOOD_LETTERS } from './letters-good.ts';
++
++/** The names on the list: rows like `  form: 'legalFormOf',`. */
++const LISTED = [
++  ...readFileSync(join(import.meta.dirname, 'surface.test.ts'), 'utf8').matchAll(
++    /^ {2}\w+: '([\w ]+)',$/gm,
++  ),
++].flatMap(([, names = '']) => names.split(' '));
++
++const used = new Set<string>();
++/** The package, noting which of its values were taken. */
++const finder = new Proxy(index, {
++  get: (all, name, self) => {
++    used.add(String(name));
++    return Reflect.get(all, name, self);
++  },
++});
++
++const plan: FinderPlan = {
++  version: 1,
++  language: 'sv-SE',
++  sellsTo: 'businesses',
++  searches: [
++    {
++      key: 'cafes',
++      categories: ['cafe'],
++      places: [{ country: 'SE', region: null, city: 'Lund', postalPrefix: null, radiusKm: 10 }],
++    },
++  ],
++  exclude: { categories: [], names: [], domains: [] },
++  questions: [{ key: 'windows', ask: 'Har ni skyltfönster?', wants: 'yes', weight: 3, must: true }],
++  line: 500,
++  offer: {
++    what: 'Fönsterputs för kaféer',
++    whyThem: 'Ni har stora fönster',
++    facts: ['team', 'price', 'promise'],
++    url: 'https://www.klarputs.example.com/kafe',
++  },
++};
++const TODAY = '2026-12-01';
++
++describe('one approach from end to end', () => {
++  it('a plan is checked and has a hash', () => {
++    const openCountries = finder.openCountries(['email'], CASES_LAW);
++    expect(openCountries).toContain('SE');
++    const ctx: FinderPlanContext = {
++      categories: ['cafe'],
++      openCountries,
++      domains: ['klarputs.example.com'],
++      facts: ['team', 'price', 'promise'],
++      knownPlaces: [[true]],
++      matching: finder.SHARE_RULE.minPlaces,
++    };
++    expect(finder.checkFinderPlan(plan, ctx)).toEqual({ plan, problems: [] });
++    expect(finder.finderPlanHash(plan)).toMatch(/^[0-9a-f]{32}$/);
++  });
++
++  it('a business gets keys, form, address kind, score, and a letter that may leave', () => {
++    const site = 'https://www.exempel-ett.se/om';
++    const facts = { site, phone: null, name: 'Kafé Linden AB', postalCode: '222 22' };
++    const business = { ...facts, country: 'SE', email: 'info@exempel-ett.se' };
++    const keys = finder.keysOf(business);
++    expect(keys[0]).toBe(`${finder.KEY_RULES[0]?.version}:d:exempel-ett.se`);
++    expect(finder.allKeysOf(business)).toEqual(expect.arrayContaining(keys));
++    expect(finder.orderOf('plan-1', keys[0] ?? '')).toBeGreaterThan(0);
++    expect(finder.scoreOf(plan, { windows: 'yes' })).toMatchObject({ score: 1000, fit: true });
++
++    const register = { registerForm: null, numbers: [] };
++    const legalForm = finder.legalFormOf({ name: business.name, country: 'SE', ...register });
++    const kind = finder.addressKindOf(business.email, site);
++    const case_ = {
++      channel: 'email' as const,
++      countries: ['SE'],
++      legalForm,
++      address: { kind, domainIsSite: true },
++      evidence: { url: site, seenOn: TODAY },
++      siteSaysNo: false,
++      today: TODAY,
++    };
++    const answer = finder.mayApproach(case_, CASES_LAW);
++    if (!answer.ok) throw new Error(answer.because);
++    expect(finder.mayApproach({ ...case_, siteSaysNo: true }, CASES_LAW).ok).toBe(false);
++    // The table that ships says the same of this row, and has a text for every duty.
++    expect(finder.lawRowOf('SE', 'email')?.duties).toEqual(answer.duties);
++    expect(finder.LAW).toContain(finder.lawRowOf('SE', 'email'));
++
++    const { draft, ctx } = GOOD_LETTERS.sv;
++    expect(finder.checkLetter(draft, ctx)).toEqual([]);
++    const language = finder.fixedLanguageOf('SE', plan.language);
++    const sender = { legalName: 'Klarputs AB', postalAddress: 'Provgatan 1, 111 22 Provstad' };
++    const found = { url: site, on: TODAY };
++    const stopUrl = 'https://stop.example/a/1';
++    const fixed: FixedPart = { country: 'SE', language, sender, found, stopUrl };
++    const letter = finder.finishLetter(draft, answer.duties, fixed);
++    expect(letter.subject).toBe(draft.subject);
++    for (const part of [...draft.paragraphs, sender.postalAddress, site, stopUrl]) {
++      expect(letter.text).toContain(part);
++    }
++    expect(finder.ruleHash('SE', 'email')).toMatch(/^[0-9a-f]{32}$/);
++
++    const where = { kind: 'page' as const, ...found };
++    const data = [{ kind: 'email' as const, value: business.email }];
++    const page = finder.stopPage({ sender, data, found: where }, language, 'SE');
++    const texts = finder.fixedTexts(language);
++    expect(page.button).toBe(texts.stopPage.button);
++    expect(page.data.join()).toContain(business.email);
++    expect(finder.callerText(language, { sender, found: where })).toContain(texts.caller.no);
++  });
++
++  it('a mailbox sends it in its hours, and brakes', () => {
++    expect(finder.mailboxAllowance(0)).toBe(5);
++    expect(finder.brakeOf({ letters: 10, returned: [1, 2, 3], stopped: [] })).toBe('returned');
++    const at = finder.sendAt('SE', null, `${TODAY}T03:00:00Z`, 'approach-1');
++    expect(at).toMatch(/^2026-12-01T07:\d\d:\d\d\.000Z$/);
++  });
++
++  it('a share is decided, granted, held, charged and booked', () => {
++    const share = finder.shareOf(
++      {
++        staffBp: null,
++        measuredBp: null,
++        running: true,
++        sellsTo: plan.sellsTo,
++        confirmedByStaff: true,
++        channels: ['email'],
++        openCountries: 8,
++        matching: 5_000,
++        monthBudgetMinor: 100_000,
++        priceMinor: 900,
++        monthCapacity: 200,
++      },
++      finder.SHARE_RULE,
++    );
++    expect(share).toEqual({ shareBp: 4_000, minor: 40_000, rule: 6 });
++
++    let row = finder.emptyShare('2026-12');
++    const send = (event: Parameters<typeof finder.shareStep>[1]) => {
++      const { state, refused } = finder.shareStep(row, event);
++      expect(refused).toBeNull();
++      row = state;
++    };
++    const facts: GrantFacts = {
++      paidDays: 31,
++      budgetMinor: 100_000,
++      ceilingMinor: null,
++      accountsMinor: 60_000,
++      receivedMinor: 100_000,
++      committedMinor: 60_000,
++      othersOpenMinor: 0,
++    };
++    send({ type: 'paid', paidDays: 31, plannedMinor: share.minor, wantedMinor: share.minor });
++    send({ type: 'grant', facts });
++    expect(row.grantedMinor).toBe(share.minor);
++    send({ type: 'hold', approachId: 'a1', priceMinor: 900, paidDays: 31 });
++    send({ type: 'charge', approachId: 'a1' });
++    send({ type: 'book', minor: 900 });
++    expect(finder.guardView([row], ['2026-12'], { '2026-12': 31 }, true)).toEqual({
++      claimedMinor: 40_000,
++      openMinor: 39_100,
++    });
++  });
++
++  it('an answer is read without what it quotes', () => {
++    const text = finder.newTextOf('Nej tack.\n\n> Svara stopp om ni inte vill ha brev.');
++    expect(text).toBe('Nej tack.');
++    expect(finder.answerMeans(text, 'sv')).toBe('refusal');
++  });
++
++  it('nothing on the list is missing or was left out above', () => {
++    expect(LISTED).toHaveLength(30);
++    expect(Object.keys(index).sort()).toEqual([...LISTED].sort());
++    expect([...used].sort()).toEqual([...LISTED].sort());
++  });
++});
+diff --git a/packages/finder/test/fixed-run.ts b/packages/finder/test/fixed-run.ts
+index 6f8ba1e65..1926fcf9f 100644
+--- a/packages/finder/test/fixed-run.ts
++++ b/packages/finder/test/fixed-run.ts
+@@ -111,6 +111,9 @@ export function registerFixedTests(windowType: 'object' | 'undefined'): void {
+     it.each([
+       ['FI', 'sv', 'sv'],
+       ['FI', 'en', 'fi'],
++      // The language of a plan is a tag.
++      ['FI', 'sv-SE', 'sv'],
++      ['CA', 'fr-CA', 'fr'],
+       ['CA', 'fr', 'fr'],
+       ['SE', 'nb', 'sv'],
+       ['DE', 'sv', 'en'],
+@@ -118,6 +121,10 @@ export function registerFixedTests(windowType: 'object' | 'undefined'): void {
+     ])('%s wanting %s: %s', (country, wanted, got) => {
+       expect(fixedLanguageOf(country, wanted)).toBe(got);
+     });
++
++    it('does not throw for a language that is no text', () => {
++      expect(fixedLanguageOf('FI', null as unknown as string)).toBe('fi');
++    });
+   });
+ 
+   describe('finishLetter', () => {
+diff --git a/packages/finder/test/histories.ts b/packages/finder/test/histories.ts
+new file mode 100644
+index 000000000..e32361e3c
+--- /dev/null
++++ b/packages/finder/test/histories.ts
+@@ -0,0 +1,398 @@
++// KLF1, model half: random histories of one tenant's money over three months. The caller around the
++// rows is played as design 4.3 has it: a ledger, a budget, an advertising side that spends and
++// raises its limits by what `guardView` leaves it, and the facts of a grant made from the three.
++// What must hold is worked out here from the events and the ledger, not through `money.ts`.
++// Accounts outside UTC and killed jobs are the database's half (TLFM).
++import { emptyShare, guardView, shareStep } from '../src/money.ts';
++import type { GrantFacts, ShareEvent, ShareHold, ShareState } from '../src/types.ts';
++import { mulberry32, picker } from './random.ts';
++
++export type Step = typeof shareStep;
++export interface BrokenHistory {
++  /** The rule that does not hold. */
++  name: string;
++  /** `runHistories(seed, 1)` plays this history again. */
++  seed: number;
++  /** Events with the month of their row, and as a text what happened around them. */
++  events: ([month: string, event: ShareEvent] | string)[];
++  why: string;
++}
++/** What the accepted events of one row add up to. */
++interface Ledger {
++  holds: Map<string, { minor: number; state: ShareHold['state'] }>;
++  reserved: number;
++  charged: number;
++  booked: number;
++}
++
++const MONTHS = ['2026-01', '2026-02', '2026-03'] as const;
++const MOST_EVENTS = 40;
++/** The most events of one action, repeated ones included. */
++const ROOM = 8;
++const ENDS = { charge: 'charged', release: 'released', lose: 'lost' } as const;
++
++class Broken extends Error {}
++function broken(name: string, why: string): never {
++  const error = new Broken(why);
++  error.name = name;
++  throw error;
++}
++const total = (list: readonly number[]) => list.reduce((sum, n) => sum + n, 0);
++const usedOf = (row: ShareState) => row.reservedMinor + row.chargedMinor;
++const roomOf = (row: ShareState) => row.grantedMinor - usedOf(row);
++
++/** One history; `events` and `counts` are filled while it runs, so a broken one can be shown. */
++function play(
++  seed: number,
++  step: Step,
++  events: BrokenHistory['events'],
++  counts: { events: number; refused: number },
++): void {
++  const { below, pick, chance } = picker(mulberry32(seed));
++  const between = (from: number, to: number) => from + below(to - from + 1);
++
++  const rows: (ShareState | undefined)[] = [];
++  const ledgers: Ledger[] = MONTHS.map(() => ({
++    holds: new Map(),
++    reserved: 0,
++    charged: 0,
++    booked: 0,
++  }));
++  let sent = 0;
++  let now = 0;
++  /** Between midnight and noon of the first the old month is not closed yet. */
++  let turned = true;
++  let isOn = true;
++  let budget = between(300, 1200);
++  let ceiling = chance(0.3) ? between(300, 1200) : null;
++  let share = Math.floor((budget * between(5, 100)) / 100);
++  const price = between(5, 60);
++  const days = MONTHS.map(() => 0);
++  /** Money received for each month, less what went back. */
++  const money = MONTHS.map(() => 0);
++  /** Advertising: what it may spend in each month, what it has spent and what of that is booked. */
++  const limits = MONTHS.map(() => 0);
++  const spent = MONTHS.map(() => 0);
++  let spentBooked = 0;
++  /** What a dispute or a fall of the budget took away of what was used already. */
++  const gaps = { money: 0, budget: MONTHS.map(() => 0) };
++
++  const note = (text: string) => events.push(text);
++  const limitOfMonth = () => Math.min(budget, ceiling ?? budget);
++  const isLive = (at: number) => rows[at] !== undefined && rows[at]?.phase !== 'closed';
++  const live = () => MONTHS.flatMap((_, at) => (isLive(at) ? [at] : []));
++  const isNear = (at: number) => at === now || at === now + 1;
++
++  // ---------- what the caller reads ----------
++
++  const received = () => total(money) - total(ledgers.map((l) => l.booked)) - spentBooked;
++  const committed = () => total(limits) - spentBooked;
++  /** The view of all rows, or of all but one. */
++  function view(without?: number) {
++    const others = MONTHS.map((month, at) => ({ month, at })).filter(({ at }) => at !== without);
++    const asked = others.filter(({ at }) => isLive(at) || isNear(at));
++    return guardView(
++      others.flatMap(({ at }) => rows[at] ?? []),
++      asked.map(({ month }) => month),
++      Object.fromEntries(asked.map(({ month, at }) => [month, days[at] ?? 0])),
++      isOn,
++    );
++  }
++  const factsOf = (at: number): GrantFacts => ({
++    paidDays: days[at] ?? 0,
++    budgetMinor: budget,
++    ceilingMinor: ceiling,
++    accountsMinor: chance(0.03) ? null : (limits[at] ?? 0),
++    receivedMinor: received(),
++    committedMinor: chance(0.03) ? null : committed(),
++    othersOpenMinor: view(at).openMinor,
++  });
++
++  // ---------- what must hold ----------
++
++  /** Neither side together takes more than there is, but for what was taken away afterwards. */
++  function checkTotals(tookAway = false): void {
++    const used = ledgers.map((l) => l.reserved + l.charged);
++    const over = total(used) + total(limits) - total(money);
++    if (over > gaps.money && !tookAway) {
++      broken('money', `${total(used)} used and ${total(limits)} advertising of ${total(money)}`);
++    }
++    gaps.money = Math.max(0, over);
++    for (const [at, month] of MONTHS.entries()) {
++      const above = (used[at] ?? 0) + (limits[at] ?? 0) - limitOfMonth();
++      if (above > (gaps.budget[at] ?? 0) && !tookAway) {
++        broken('budget', `${month}: ${used[at]} used and ${limits[at]} of ${limitOfMonth()}`);
++      }
++      gaps.budget[at] = Math.max(0, above);
++    }
++  }
++
++  function checkRow(before: ShareState, after: ShareState, ledger: Ledger, event: ShareEvent) {
++    const { plannedMinor: P, wantedMinor: W, grantedMinor: G } = after;
++    const { reservedMinor: R, chargedMinor: C, bookedMinor: B, phase } = after;
++    const amounts = [P, W, G, R, C, B];
++    const shown = `${phase} ${amounts.join(' ')} after ${event.type}`;
++    if (!amounts.every((n) => Number.isSafeInteger(n) && n >= 0)) broken('amounts', shown);
++    if (!(B <= C && R + C <= G && G <= W && W <= P)) broken('order', shown);
++    let [reserved, charged] = [0, 0];
++    for (const hold of after.holds) {
++      if (hold.state === 'reserved') reserved += hold.minor;
++      if (hold.state === 'charged') charged += hold.minor;
++    }
++    if (R !== reserved || C !== charged) broken('holds', `${shown}: not the sums of the holds`);
++    if (R !== ledger.reserved || C !== ledger.charged || B !== ledger.booked) {
++      broken('holds', `${shown}, but ${ledger.reserved} ${ledger.charged} ${ledger.booked}`);
++    }
++    if (phase !== 'open' && P !== R + C) broken('phase', `${shown}: keeps more than is used`);
++    if (phase === 'closed' && B !== P) broken('phase', `${shown}: closed with something open`);
++    if (phase === 'closing' && R === 0 && B === C) broken('phase', `${shown}: not closed`);
++    if (event.type !== 'grant' && roomOf(after) > roomOf(before)) broken('room', shown);
++  }
++
++  function checkGrant(before: ShareState, after: ShareState, facts: GrantFacts): void {
++    const { accountsMinor, committedMinor, paidDays, budgetMinor, ceilingMinor } = facts;
++    if (paidDays === 0 || accountsMinor === null || committedMinor === null) {
++      broken('grant', 'granted without money or without a figure');
++    }
++    const byBudget = Math.min(budgetMinor, ceilingMinor ?? budgetMinor) - accountsMinor;
++    const there = before.bookedMinor + facts.receivedMinor;
++    const byMoney = there - committedMinor - facts.othersOpenMinor;
++    const right = Math.max(usedOf(before), Math.min(before.wantedMinor, byBudget, byMoney));
++    if (after.grantedMinor !== right) broken('grant', `${after.grantedMinor}, not ${right}`);
++  }
++
++  // ---------- one event ----------
++
++  function count(ledger: Ledger, event: ShareEvent): void {
++    if (event.type === 'book') ledger.booked += event.minor;
++    if (event.type === 'hold') {
++      if (ledger.holds.get(event.approachId)?.state === 'reserved') return;
++      ledger.holds.set(event.approachId, { minor: event.priceMinor, state: 'reserved' });
++      ledger.reserved += event.priceMinor;
++    }
++    if (event.type === 'charge' || event.type === 'release' || event.type === 'lose') {
++      const hold = ledger.holds.get(event.approachId);
++      if (hold?.state !== 'reserved') return;
++      hold.state = ENDS[event.type];
++      ledger.reserved -= hold.minor;
++      if (event.type === 'charge') ledger.charged += hold.minor;
++    }
++  }
++
++  function send(at: number, event: ShareEvent): void {
++    const month = MONTHS[at] as string;
++    const before = rows[at] ?? emptyShare(month);
++    const ledger = ledgers[at] as Ledger;
++    events.push([month, event]);
++    sent += 1;
++    counts.events += 1;
++    const { state, refused } = step(before, event);
++    if (refused) {
++      counts.refused += 1;
++      if (state !== before) broken('refused', `${refused} to ${event.type} and changed`);
++    } else count(ledger, event);
++    rows[at] = state;
++    checkRow(before, state, ledger, event);
++    if (event.type === 'grant' && !refused) checkGrant(before, state, event.facts);
++    checkTotals();
++    // A crash: the job runs again. A booking reads anew what is not booked, so it is not repeated.
++    if (event.type === 'book' || sent >= MOST_EVENTS - ROOM || !chance(0.08)) return;
++    note('crash, once more');
++    events.push([month, event]);
++    sent += 1;
++    counts.events += 1;
++    const again = step(state, event);
++    if (again.refused) counts.refused += 1;
++    if (JSON.stringify(again.state) !== JSON.stringify(state)) {
++      broken('repeat', `${event.type} twice is not once`);
++    }
++  }
++
++  // ---------- advertising ----------
++
++  /** Advertising splits its limits again: never above what the view leaves, never below the spent. */
++  function split(at: number, wish: number): void {
++    const { claimedMinor, openMinor } = view();
++    const own = limits[at] ?? 0;
++    const free = received() - openMinor - committed();
++    const most = Math.min(wish, limitOfMonth() - claimedMinor, own + free);
++    limits[at] = Math.max(spent[at] ?? 0, most);
++    note(`advertising ${MONTHS[at]}: ${own} to ${limits[at]}`);
++    checkTotals();
++  }
++  /** Room for a share that rises: nothing is raised. */
++  const makeRoom = () => {
++    for (const at of [now, now + 1]) if (limits[at]) split(at, limits[at] ?? 0);
++  };
++  function advertise(): void {
++    const at = days[now + 1] && chance(0.3) ? now + 1 : now;
++    if (days[at]) split(at, between(0, budget));
++    const left = (limits[now] ?? 0) - (spent[now] ?? 0);
++    spent[now] = (spent[now] ?? 0) + below(left + 1);
++    if (chance(0.3)) spentBooked = total(spent);
++  }
++
++  // ---------- lead finding ----------
++
++  /** The daily run: the present plan first, the wish, room for it, then the grant. */
++  function grant(at: number): void {
++    const row = rows[at];
++    if (!row || !isOn || (!days[at] && chance(0.9))) return;
++    if (row.phase !== 'open' || row.plannedMinor !== share || chance(0.1)) {
++      send(at, { type: 'plan', plannedMinor: share });
++    }
++    if ((rows[at]?.wantedMinor ?? 0) < share || chance(0.1)) {
++      send(at, { type: 'want', wantedMinor: share });
++    }
++    if (chance(0.7)) makeRoom();
++    if (chance(0.9)) send(at, { type: 'grant', facts: factsOf(at) });
++  }
++  function pay(at: number, paidDays: number): void {
++    const amount = Math.ceil((budget * paidDays) / 31);
++    money[at] = (money[at] ?? 0) + amount;
++    days[at] = paidDays;
++    note(`${amount} received for ${MONTHS[at]}, ${paidDays} days`);
++    const plannedMinor = isOn ? share : 0;
++    const newest = rows.findLast((row) => row !== undefined)?.wantedMinor ?? plannedMinor;
++    const wantedMinor = at > now ? Math.min(newest, plannedMinor) : plannedMinor;
++    send(at, { type: 'paid', paidDays, plannedMinor, wantedMinor });
++    if (at <= now && chance(0.5)) advertise();
++    grant(at);
++  }
++  function endHold(): void {
++    const at = pick(live());
++    const held = [...(ledgers[at]?.holds ?? [])].filter(([, hold]) => hold.state === 'reserved');
++    const type = pick(['charge', 'charge', 'charge', 'charge', 'release', 'lose'] as const);
++    if (held.length > 0) send(at, { type, approachId: pick(held)[0] });
++  }
++  function approach(): void {
++    if (!isLive(now) || ((!isOn || !days[now]) && chance(0.9))) return;
++    const approachId = `a${sent}`;
++    send(now, { type: 'hold', approachId, priceMinor: price, paidDays: days[now] ?? 0 });
++    const isHeld = ledgers[now]?.holds.has(approachId);
++    if (isHeld && chance(0.5)) send(now, { type: 'charge', approachId });
++  }
++  const book = () => {
++    const at = pick(live());
++    const ledger = ledgers[at] as Ledger;
++    send(at, { type: 'book', minor: ledger.charged - ledger.booked });
++  };
++  function fallTo(type: 'funds_fell' | 'budget_fell' | 'ceiling_fell'): void {
++    checkTotals(true);
++    for (const at of live()) send(at, { type, facts: factsOf(at) });
++  }
++  function dispute(): void {
++    const at = pick(MONTHS.flatMap((_, i) => (money[i] ? [i] : [])));
++    if (at === undefined) return;
++    const had = money[at] ?? 0;
++    const back = chance(0.5) ? had : between(1, had);
++    money[at] = had - back;
++    if (back === had) days[at] = 0;
++    note(`a dispute takes ${back} of ${MONTHS[at]}`);
++    fallTo('funds_fell');
++  }
++  function newLimit(): void {
++    if (chance(0.5)) {
++      budget = between(200, 1200);
++      note(`budget ${budget}`);
++      fallTo('budget_fell');
++    } else {
++      ceiling = chance(0.2) ? null : between(200, 1200);
++      note(`ceiling ${ceiling}`);
++      fallTo('ceiling_fell');
++    }
++  }
++  function decide(): void {
++    share = below(limitOfMonth() + 1);
++    for (const at of live()) if (at >= now) grant(at);
++  }
++  function stopOrStart(): void {
++    isOn = !isOn;
++    note(isOn ? 'a new start' : 'lead finding stops');
++    if (isOn) decide();
++    else for (const at of live()) send(at, { type: 'stop' });
++  }
++  /** Midnight of the first, and noon: the new month is decided anew, the old one closes. */
++  function clock(): void {
++    if (turned) {
++      now += 1;
++      turned = false;
++      note(`${MONTHS[now]} begins`);
++      return;
++    }
++    turned = true;
++    limits[now - 1] = spent[now - 1] ?? 0;
++    note(`noon, advertising is out of ${MONTHS[now - 1]}`);
++    send(now, { type: 'month_turned', plannedMinor: isOn ? share : 0 });
++    if (rows[now - 1]) send(now - 1, { type: 'close' });
++    if (chance(0.8)) grant(now);
++  }
++  function payNext(): void {
++    const at = MONTHS.findIndex((_, i) => i <= now + 1 && i >= now && !days[i]);
++    if (at >= 0) pay(at, at > now ? 28 : between(1, 28));
++  }
++  /** What a late or a mistaken job may send to any row that is there. */
++  function oddEvent(): void {
++    const at = pick(MONTHS.flatMap((_, i) => (rows[i] ? [i] : [])));
++    const approachId = pick([...(ledgers[at]?.holds.keys() ?? []), 'nobody']);
++    const paidDays = days[at] ?? 0;
++    send(
++      at,
++      pick<() => ShareEvent>([
++        () => ({ type: 'hold', approachId, priceMinor: price, paidDays }),
++        () => ({ type: 'hold', approachId: 'free', priceMinor: 0, paidDays }),
++        () => ({ type: pick(['charge', 'release', 'lose']), approachId }),
++        () => ({ type: 'book', minor: between(1, 50) }),
++        () => ({ type: 'want', wantedMinor: pick([-1, 0.5, budget * 2]) }),
++        () => ({ type: 'grant', facts: factsOf(at) }),
++      ])(),
++    );
++  }
++
++  const actions: [number, () => void][] = [
++    [40, approach],
++    [16, endHold],
++    [8, book],
++    [16, advertise],
++    [12, () => grant(now)],
++    [4, decide],
++    [5, newLimit],
++    [4, dispute],
++    [3, stopOrStart],
++    [16, payNext],
++    [5, oddEvent],
++  ];
++  const often = actions.flatMap(([weight, action]) => Array<() => void>(weight).fill(action));
++
++  pay(0, between(1, 31));
++  const last = between(3 * ROOM, MOST_EVENTS - ROOM);
++  // The clock moves at the same places of every history, so that each sees all three months.
++  const moves = [0.3, 0.4, 0.65, 0.75].map((part) => part * last);
++  while (sent < last) {
++    if (sent >= (moves[0] ?? last)) {
++      moves.shift();
++      clock();
++    } else pick(often)();
++  }
++}
++
++/** Plays `count` histories, the first with `seed`, each next one with the next number. */
++export function runHistories(
++  seed: number,
++  count: number,
++  step: Step = shareStep,
++): { histories: number; events: number; refused: number; broken: BrokenHistory[] } {
++  const counts = { events: 0, refused: 0 };
++  const found: BrokenHistory[] = [];
++  for (let own = seed; own < seed + count; own += 1) {
++    const events: BrokenHistory['events'] = [];
++    try {
++      play(own, step, events, counts);
++    } catch (error) {
++      const isRule = error instanceof Broken;
++      const why = isRule ? error.message : String(error);
++      found.push({ name: isRule ? error.name : 'thrown', seed: own, events, why });
++    }
++  }
++  return { histories: count, events: counts.events, refused: counts.refused, broken: found };
++}
+diff --git a/packages/finder/test/same-answer-run.ts b/packages/finder/test/same-answer-run.ts
+new file mode 100644
+index 000000000..eb6ca85d1
+--- /dev/null
++++ b/packages/finder/test/same-answer-run.ts
+@@ -0,0 +1,55 @@
++// Registers the comparison with `same-answer.jsonl`: calls of every function of the package with the
++// answers they gave when the file was made, `[function, arguments, answer]` as JSON, one a line;
++// `{"throws": …}` for an error. `same-answer.test.ts` (happy-dom) and `same-answer.node.test.ts`
++// (node) both call it, so both give the same text, member by member in the same order. An answer
++// that is changed on purpose: the failing test prints the new line, which takes the place of the old.
++import { readFileSync } from 'node:fs';
++import { join } from 'node:path';
++import { beforeEach, describe, expect, it } from 'vitest';
++import * as finder from '../src/index.ts';
++
++type AnyFunction = (...args: unknown[]) => unknown;
++
++const LINES = readFileSync(join(import.meta.dirname, 'same-answer.jsonl'), 'utf8')
++  .trim()
++  .split('\n');
++const functions = new Map(
++  Object.entries(finder).filter((entry): entry is [string, AnyFunction] => {
++    return typeof entry[1] === 'function';
++  }),
++);
++
++/** The line as it is today: the same call, and what it answers now. */
++function lineToday(line: string): string {
++  const [name, args] = JSON.parse(line) as [string, unknown[]];
++  let answer: unknown;
++  try {
++    answer = functions.get(name)?.(...args);
++  } catch (error) {
++    answer = { throws: String(error) };
++  }
++  return JSON.stringify([name, args, answer]);
++}
++
++export function registerSameAnswerTests(windowType: 'object' | 'undefined'): void {
++  beforeEach(() => {
++    expect(typeof window).toBe(windowType);
++  });
++
++  describe(`${LINES.length} stored answers`, () => {
++    it('are of every function, about 300 in all', () => {
++      const asked = new Set(LINES.map((line) => JSON.parse(line)[0]));
++      expect([...asked].sort()).toEqual([...functions.keys()].sort());
++      expect(LINES.length).toBeGreaterThanOrEqual(300);
++      expect(new Set(LINES).size).toBe(LINES.length);
++    });
++
++    it.each([...functions.keys()])('%s answers the same', (name) => {
++      const stored = LINES.filter((line) => line.startsWith(`["${name}",`));
++      expect(stored.length).toBeGreaterThan(0);
++      expect(stored.map(lineToday)).toEqual(stored);
++      // Once more, the last first: no answer hangs on the calls before it.
++      expect([...stored].reverse().map(lineToday).reverse()).toEqual(stored);
++    });
++  });
++}
+diff --git a/packages/finder/test/same-answer.jsonl b/packages/finder/test/same-answer.jsonl
+new file mode 100644
+index 000000000..1db98d1b2
+--- /dev/null
++++ b/packages/finder/test/same-answer.jsonl
+@@ -0,0 +1,340 @@
++["keysOf",[{"site":"https://www.blocket.se/butik/norrlykta","phone":null,"name":"Norrlykta","postalCode":null,"country":null,"email":null}],[]]
++["keysOf",[{"site":null,"phone":null,"name":"Kvarnudden Bygg AB","postalCode":"503 32","country":null,"email":null}],["1:n:50332|kvarnudden bygg"]]
++["keysOf",[{"site":null,"phone":null,"name":"Rosengården","postalCode":null,"country":null,"email":"info@hotmail.se"}],["1:e:info@hotmail.se"]]
++["keysOf",[{"site":"http://www.solrosen-blommor.se/kontakt?x=1","phone":null,"name":null,"postalCode":null,"country":null,"email":null}],["1:d:solrosen-blommor.se"]]
++["keysOf",[{"site":"lillsjon.se","phone":null,"name":null,"postalCode":null,"country":null,"email":null}],["1:d:lillsjon.se"]]
++["keysOf",[{"site":null,"phone":null,"name":"Lehtosen Putki Oy","postalCode":"00100","country":null,"email":null}],["1:n:00100|lehtosen putki"]]
++["keysOf",[{"site":null,"phone":null,"name":"Salmen Saha","postalCode":"70100","country":null,"email":null}],["1:n:70100|salmen saha"]]
++["keysOf",[{"site":"https://kauppa.puolukka-tila.fi/tuotteet","phone":null,"name":null,"postalCode":null,"country":null,"email":null}],["1:d:puolukka-tila.fi"]]
++["keysOf",[{"site":null,"phone":null,"name":"Pöllön Pesä","postalCode":"15110","country":null,"email":null}],["1:n:15110|pöllön pesä"]]
++["keysOf",[{"site":"skogheim-bygg.no","phone":"22 00 41 13","name":null,"postalCode":null,"country":"NO","email":null}],["1:d:skogheim-bygg.no","1:p:+4722004113"]]
++["keysOf",[{"site":null,"phone":null,"name":"Kaikanten Kafé","postalCode":"60 02","country":null,"email":null}],["1:n:6002|kaikanten kafé"]]
++["keysOf",[{"site":"booking.reinrosa.no","phone":null,"name":null,"postalCode":null,"country":null,"email":null}],["1:d:reinrosa.no"]]
++["keysOf",[{"site":null,"phone":null,"name":"Granli Hage","postalCode":null,"country":null,"email":"granlihage@gmail.com"}],["1:e:granlihage@gmail.com"]]
++["keysOf",[{"site":null,"phone":"+33 (0)4 65 71 12 12","name":null,"postalCode":null,"country":null,"email":null}],["1:p:+33465711212"]]
++["keysOf",[{"site":null,"phone":null,"name":"Fleurs de Lisandre","postalCode":"13001","country":"FR","email":null}],["1:n:13001|fleurs de lisandre"]]
++["keysOf",[{"site":"www.hautes-ramures.fr","phone":null,"name":null,"postalCode":null,"country":null,"email":null}],["1:d:hautes-ramures.fr"]]
++["keysOf",[{"site":null,"phone":null,"name":"Crêperie Liséa","postalCode":"29000","country":null,"email":null}],["1:n:29000|crêperie liséa"]]
++["keysOf",[{"site":null,"phone":"020 910 0011","name":null,"postalCode":null,"country":"IE","email":null}],["1:p:+353209100011"]]
++["keysOf",[{"site":null,"phone":null,"name":"Heatherfield Ltd","postalCode":"V94 T2X1","country":null,"email":null}],["1:n:V94T2X1|heatherfield"]]
++["keysOf",[{"site":null,"phone":null,"name":null,"postalCode":null,"country":null,"email":"anna@rowanhill.ie"}],["1:d:rowanhill.ie","1:e:anna@rowanhill.ie"]]
++["keysOf",[{"site":null,"phone":"020 910 0020","name":null,"postalCode":null,"country":null,"email":null}],[]]
++["keysOf",[{"site":"https://www.tiktok.com/@brambleandbun","phone":null,"name":null,"postalCode":null,"country":null,"email":null}],[]]
++["keysOf",[{"site":null,"phone":null,"name":"Cobblestone Cakes Ltd","postalCode":"YO1 7HH","country":null,"email":null}],["1:n:YO17HH|cobblestone cakes"]]
++["keysOf",[{"site":null,"phone":null,"name":null,"postalCode":null,"country":null,"email":"dave.roofing@btinternet.com"}],["1:e:dave.roofing@btinternet.com"]]
++["keysOf",[{"site":"https://www.yell.com/biz/a-1","phone":null,"name":null,"postalCode":null,"country":null,"email":null}],[]]
++["keysOf",[{"site":"https://www.etsy.com/shop/MapleLoomCo","phone":null,"name":null,"postalCode":null,"country":null,"email":null}],[]]
++["keysOf",[{"site":null,"phone":null,"name":"Juniper Outfitters, Inc.","postalCode":"80202","country":null,"email":null}],["1:n:80202|juniper outfitters"]]
++["keysOf",[{"site":null,"phone":null,"name":null,"postalCode":null,"country":null,"email":"info@aol.com"}],["1:e:info@aol.com"]]
++["keysOf",[{"site":"https://www.yelp.com/biz/a-barber","phone":null,"name":null,"postalCode":null,"country":null,"email":null}],[]]
++["keysOf",[{"site":"thistledown-tack.com","phone":"206-555-0124","name":"Thistledown Tack LLC","postalCode":"98101","country":"US","email":null}],["1:d:thistledown-tack.com","1:p:+12065550124","1:n:98101|thistledown tack"]]
++["keysOf",[{"site":null,"phone":null,"name":"Lakeview Physio Inc","postalCode":"K1A 0B1","country":null,"email":null}],["1:n:K1A0B1|lakeview physio"]]
++["keysOf",[{"site":null,"phone":null,"name":"Birchmount Paving","postalCode":"M4B 1B3","country":null,"email":null}],["1:n:M4B1B3|birchmount paving"]]
++["keysOf",[{"site":"http://wolfwillow.ca/en/home","phone":null,"name":null,"postalCode":null,"country":null,"email":null}],["1:d:wolfwillow.ca"]]
++["keysOf",[{"site":"moosefest.on.ca","phone":null,"name":null,"postalCode":null,"country":null,"email":null}],["1:d:moosefest.on.ca"]]
++["allKeysOf",[{"site":"https://www.blocket.se/butik/sjovik-antik","phone":null,"name":"Sjövik Antik","postalCode":null,"country":null,"email":null}],[]]
++["allKeysOf",[{"site":"havtorn.se","phone":null,"name":null,"postalCode":null,"country":null,"email":null}],["1:d:havtorn.se"]]
++["allKeysOf",[{"site":null,"phone":null,"name":"NIITYN KUKKA","postalCode":"90100","country":null,"email":null}],["1:n:90100|niityn kukka"]]
++["allKeysOf",[{"site":"https://www.linkedin.com/company/sorvik-gulv","phone":null,"name":null,"postalCode":null,"country":null,"email":null}],[]]
++["allKeysOf",[{"site":"https://www.gulesider.no/firma/b2","phone":null,"name":null,"postalCode":null,"country":null,"email":null}],[]]
++["allKeysOf",[{"site":null,"phone":null,"name":"Cave Montclar","postalCode":"75011","country":null,"email":null}],["1:n:75011|cave montclar"]]
++["allKeysOf",[{"site":null,"phone":"+353 20 910 0011","name":null,"postalCode":null,"country":null,"email":null}],["1:p:+353209100011"]]
++["allKeysOf",[{"site":"moorland.weebly.com","phone":null,"name":null,"postalCode":null,"country":null,"email":null}],[]]
++["allKeysOf",[{"site":null,"phone":null,"name":"Hadley Tyre","postalCode":"NE1 4ST","country":null,"email":null}],["1:n:NE14ST|hadley tyre"]]
++["allKeysOf",[{"site":null,"phone":"312.555.0112","name":null,"postalCode":null,"country":"US","email":null}],["1:p:+13125550112"]]
++["allKeysOf",[{"site":"sites.google.com/view/goldfinch","phone":null,"name":null,"postalCode":null,"country":null,"email":null}],[]]
++["allKeysOf",[{"site":null,"phone":null,"name":null,"postalCode":null,"country":null,"email":"bonjour@hotmail.ca"}],["1:e:bonjour@hotmail.ca"]]
++["answerMeans",["Please remove us from your list.","en"],"stop"]
++["answerMeans",["Delete my email address","en"],"stop"]
++["answerMeans",["Do not send any further emails.","en"],"stop"]
++["answerMeans",["This is not for us.","en"],"refusal"]
++["answerMeans",["We are all set, thanks.","en"],"refusal"]
++["answerMeans",["We are interested, when can you come?","en"],"other"]
++["answerMeans",["Call 0701 234 567 after lunch.","en"],"other"]
++["answerMeans",["Skicka inget mer till oss.","sv"],"stop"]
++["answerMeans",["Please remove us.","sv"],"stop"]
++["answerMeans",["Det är inte aktuellt för oss.","sv"],"refusal"]
++["answerMeans",["Tyvärr inget för oss.","sv"],"refusal"]
++["answerMeans",["Var har ni fått adressen ifrån?","sv"],"other"]
++["answerMeans",["Vi har inget emot det.","sv"],"other"]
++["answerMeans",["Lopeta postitus.","fi"],"stop"]
++["answerMeans",["Ei suoramarkkinointia, kiitos.","fi"],"stop"]
++["answerMeans",["En ole kiinnostunut.","fi"],"refusal"]
++["answerMeans",["Jätämme väliin.","fi"],"refusal"]
++["answerMeans",["Ei mitään ongelmaa, perjantai sopii.","fi"],"other"]
++["answerMeans",["Tiistai ei sovi, keskiviikko käy.","fi"],"other"]
++["answerMeans",["Meld oss av listen.","nb"],"stop"]
++["answerMeans",["Stopp!","nb"],"stop"]
++["answerMeans",["nei","nb"],"refusal"]
++["answerMeans",["Vi har ikke behov for dette.","nb"],"refusal"]
++["answerMeans",["Høres bra ut, ring meg på tirsdag.","nb"],"other"]
++["answerMeans",["Har dere referanser?","nb"],"other"]
++["answerMeans",["Retirez-nous de votre liste.","fr"],"stop"]
++["answerMeans",["Ne m'envoyez plus rien.","fr"],"stop"]
++["answerMeans",["Veuillez ne plus nous envoyer de messages.","fr"],"stop"]
++["answerMeans",["Nous ne donnerons pas suite.","fr"],"refusal"]
++["answerMeans",["Malheureusement non.","fr"],"refusal"]
++["answerMeans",["Envoyez-nous plus d'informations.","fr"],"other"]
++["answerMeans",["Fixons un rendez-vous.","fr"],"other"]
++["answerMeans",["Nej tack, vi har redan en",null],"refusal"]
++["answerMeans",["",null],"other"]
++["newTextOf",["Hej!\n\nGärna på tisdag.\n\n> Vill ni ha ett förslag?\n> Svara stopp"],"Hej!\n\nGärna på tisdag."]
++["newTextOf",["No\r\n\r\nOn 3 Mar 2026 at 10:12, Clearpane <info@clearpane.example> wrote:\r\n> Hello"],"No"]
++["newTextOf",["Merci\n\nLe 3 mars 2026 à 10:12, Vitre Claire a écrit :\n> Bonjour"],"Merci"]
++["newTextOf",["Ok\n\n-----Original Message-----\nFrom: a@b.example\nSent: Monday\nTo: c@d.example\nSubject: x\n\nHello"],"Ok"]
++["newTextOf",["My boss wrote:\nyes"],"My boss wrote:\nyes"]
++["newTextOf",[""],""]
++["sendAt",["SE",null,"2026-12-23T15:58:00Z","approach-86"],"2026-12-28T07:11:49.000Z"]
++["sendAt",["SE",null,"2026-12-31T10:00:00Z","approach-87"],"2027-01-04T07:07:41.000Z"]
++["sendAt",["SE",null,"2027-03-26T09:00:00+01:00","approach-88"],"2027-03-30T06:09:34.000Z"]
++["sendAt",["FI",null,"2027-03-27T23:59:59Z","approach-89"],"2027-03-30T05:05:26.000Z"]
++["sendAt",["FI",null,"2026-10-23T14:00:00Z","approach-90"],"2026-10-26T06:07:21.000Z"]
++["sendAt",["NO",null,"2027-05-14T15:10:00Z","approach-91"],"2027-05-18T06:11:29.000Z"]
++["sendAt",["FR",null,"2027-07-13T14:55:00Z","approach-92"],"2027-07-15T06:06:36.000Z"]
++["sendAt",["IE",null,"2027-03-16T17:00:00Z","approach-93"],"2027-03-18T08:10:44.000Z"]
++["sendAt",["GB",null,"2027-03-28T00:30:00Z","approach-94"],"2027-03-30T07:05:51.000Z"]
++["sendAt",["GB",null,"2027-05-28T15:59:00Z","approach-95"],"2027-06-01T07:09:59.000Z"]
++["sendAt",["US",null,"2027-01-15T18:00:00Z","approach-96"],"2027-01-15T18:05:06.000Z"]
++["sendAt",["US",-74,"2027-01-15T18:00:00Z","approach-97"],"2027-01-15T18:09:14.000Z"]
++["sendAt",["US",-87.6,"2027-03-14T06:59:00Z","approach-98"],"2027-03-15T13:04:21.000Z"]
++["sendAt",["US",-105,"2027-06-18T22:30:00Z","approach-99"],"2027-06-21T14:08:29.000Z"]
++["sendAt",["US",-118.2,"2027-11-07T08:30:00Z","approach-100"],"2027-11-08T16:10:25.000Z"]
++["sendAt",["US",-149.9,"2027-06-01T10:00:00Z","approach-101"],"2027-06-01T18:05:32.000Z"]
++["sendAt",["US",-157.8,"2027-06-01T10:00:00Z","approach-102"],"2027-06-01T18:11:10.000Z"]
++["sendAt",["CA",null,"2027-06-30T20:00:00Z","approach-103"],"2027-07-02T15:06:17.000Z"]
++["sendAt",["CA",-52.7,"2027-02-01T11:00:00Z","approach-104"],"2027-02-01T11:38:55.000Z"]
++["sendAt",["CA",-123.1,"2027-11-08T15:00:00Z","approach-105"],"2027-11-08T15:04:02.000Z"]
++["sendAt",["CA",-63.6,"2027-11-08T15:00:00Z","approach-106"],"2027-11-08T15:09:40.000Z"]
++["sendAt",["DE",null,"2027-01-15T18:00:00Z","approach-107"],null]
++["sendAt",["SE",null,"2027-02-30T10:00:00Z","approach-108"],null]
++["sendAt",["SE",null,"2027-01-15T18:00:00","approach-109"],null]
++["sendAt",["SE",null,"soon","approach-110"],null]
++["mailboxAllowance",[0],5]
++["mailboxAllowance",[4],5]
++["mailboxAllowance",[5],10]
++["mailboxAllowance",[14],15]
++["mailboxAllowance",[25],30]
++["mailboxAllowance",[200],30]
++["mailboxAllowance",[-1],5]
++["mailboxAllowance",[2.5],5]
++["brakeOf",[{"letters":0,"returned":[],"stopped":[]}],null]
++["brakeOf",[{"letters":40,"returned":[1,20,40],"stopped":[]}],"returned"]
++["brakeOf",[{"letters":41,"returned":[1,20,41],"stopped":[]}],null]
++["brakeOf",[{"letters":100,"returned":[1,14,27,40,53,66,79,92],"stopped":[]}],"returned"]
++["brakeOf",[{"letters":101,"returned":[1,14,27,40,53,66,79,92],"stopped":[]}],null]
++["brakeOf",[{"letters":300,"returned":[],"stopped":[101,120,140,160,180,200,220,240,260,300]}],"stopped"]
++["brakeOf",[{"letters":300,"returned":[],"stopped":[100,120,140,160,180,200,220,240,260,300]}],null]
++["fixedTexts",["sv"],{"letter":{"who":"Det här är ett kommersiellt brev (marknadsföring) från {legalName}","postal_address":"Postadress: {postalAddress}","where_found":"Vi skriver eftersom ert företag kan ha nytta av vårt erbjudande. Vi hittade er e-postadress den {on} på den här sidan: {url}","stop_link":"På den här sidan stoppar ni alla brev med ett enda tryck på en knapp. Där står också vilka uppgifter vi har om er och vilka rättigheter ni har: {stopUrl}","is_advertising":"Det här är en annons."},"stopPage":{"title":"Inga fler brev","who":"Ansvarig för uppgifterna är avsändaren: {legalName}","reach":"Ni når avsändaren på postadressen {postalAddress} eller genom att svara på brevet.","data":"Vi har de uppgifter om er som står i listan.","data_name":"Namn","data_address":"Adress","data_phone":"Telefon","data_email":"E-post","data_website":"Webbplats","source_page":"Uppgifterna kommer från den här sidan, läst den {on}: {url}","source_open_data":"Uppgifterna kommer från öppna data: {name}, hämtade den {on}.","purpose":"Ändamålet är att erbjuda företaget något det kan behöva: ett brev och högst en påminnelse, och inget mer från den här avsändaren under de närmaste 12 månaderna.","basis":"Den rättsliga grunden är ett berättigat intresse av direktmarknadsföring.","recipients":"Uppgifterna tas emot av avsändaren och av de tjänster som arbetar åt avsändaren: den här plattformen, dess driftleverantör, e-postleverantören och en språkmodell.","transfer":"Dessa tjänster kan behandla uppgifter i andra länder, med de avtal som lagen kräver. Ni kan be avsändaren om en kopia av avtalen.","kept":"Uppgifterna sparas i 28 dagar om inget brev har skickats, annars i 25 månader efter det senaste brevet. Ett stopp sparas för alltid, bara som en kod som inte visar något namn.","scored":"Ett program rangordnar företag efter vad som står på deras offentliga webbplats. Inget beslut med rättslig verkan följer av det.","right_see":"Ni har rätt att få se uppgifterna.","right_correct":"Ni har rätt att få dem rättade.","right_erase":"Ni har rätt att få dem raderade.","right_restrict":"Ni har rätt att få behandlingen begränsad.","right_object":"Ni har rätt att när som helst invända mot behandlingen, utan att ange skäl.","complain_general":"Ni kan klaga hos dataskyddsmyndigheten i ert land.","button":"Stoppa alla brev","done":"Sparat. Ingen skriver till er via den här plattformen igen.","gone":"Uppgifterna om det här brevet finns inte längre. Knappen stoppar ändå alla brev."},"caller":{"who":"Du ringer för {legalName}","source_page":"Numret kommer från den här sidan, läst den {on}: {url}","source_open_data":"Numret kommer från öppna data: {name}, hämtade den {on}.","no":"Säger de nej, för in det som stopp direkt."}}]
++["fixedTexts",["fi"],{"letter":{"who":"Tämä on kaupallinen viesti (markkinointia), jonka lähettäjä on {legalName}","postal_address":"Postiosoite: {postalAddress}","where_found":"Kirjoitamme, koska tarjouksestamme voi olla hyötyä yrityksellenne. Löysimme sähköpostiosoitteenne {on} tältä sivulta: {url}","stop_link":"Tällä sivulla lopetatte kaikki viestit yhdellä painikkeen painalluksella. Sivulla kerrotaan myös, mitä tietoja meillä on teistä ja mitä oikeuksia teillä on: {stopUrl}","is_advertising":"Tämä on mainos."},"stopPage":{"title":"Ei enää viestejä","who":"Tiedoista vastaa lähettäjä: {legalName}","reach":"Tavoitatte lähettäjän postiosoitteesta {postalAddress} tai vastaamalla viestiin.","data":"Meillä on teistä luettelossa näkyvät tiedot.","data_name":"Nimi","data_address":"Osoite","data_phone":"Puhelin","data_email":"Sähköposti","data_website":"Verkkosivusto","source_page":"Tiedot ovat peräisin tältä sivulta, luettu {on}: {url}","source_open_data":"Tiedot ovat peräisin avoimesta datasta: {name}, haettu {on}.","purpose":"Tarkoitus on tarjota yritykselle jotakin, mitä se voi tarvita: yksi viesti ja enintään yksi muistutus, eikä mitään muuta tältä lähettäjältä seuraavien 12 kuukauden aikana.","basis":"Oikeusperuste on oikeutettu etu suoramarkkinointiin.","recipients":"Tiedot saavat lähettäjä ja sen lukuun toimivat palvelut: tämä alusta, sen palvelintilan tarjoaja, sähköpostipalvelu ja kielimalli.","transfer":"Nämä palvelut voivat käsitellä tietoja muissa maissa lain vaatimien sopimusten nojalla. Voitte pyytää lähettäjältä kopion sopimuksista.","kept":"Tietoja säilytetään 28 päivää, jos viestiä ei ole lähetetty, muuten 25 kuukautta viimeisen viestin jälkeen. Kielto säilytetään pysyvästi, vain koodina, josta ei näy nimeä.","scored":"Ohjelma asettaa yritykset järjestykseen sen perusteella, mitä niiden julkisella verkkosivustolla kerrotaan. Siitä ei seuraa päätöstä, jolla olisi oikeusvaikutuksia.","right_see":"Teillä on oikeus saada nähdä tiedot.","right_correct":"Teillä on oikeus saada ne oikaistuiksi.","right_erase":"Teillä on oikeus saada ne poistetuiksi.","right_restrict":"Teillä on oikeus rajoittaa niiden käsittelyä.","right_object":"Teillä on oikeus vastustaa käsittelyä milloin tahansa, syytä ilmoittamatta.","complain_general":"Voitte tehdä valituksen oman maanne tietosuojaviranomaiselle.","button":"Lopeta kaikki viestit","done":"Tallennettu. Kukaan ei enää kirjoita teille tämän alustan kautta.","gone":"Tähän viestiin liittyviä tietoja ei enää ole. Painike lopettaa silti kaikki viestit."},"caller":{"who":"Soitat yrityksen {legalName} puolesta.","source_page":"Numero on peräisin tältä sivulta, luettu {on}: {url}","source_open_data":"Numero on peräisin avoimesta datasta: {name}, haettu {on}.","no":"Jos vastaus on ei, kirjaa se heti kielloksi."}}]
++["fixedTexts",["nb"],{"letter":{"who":"Dette er et kommersielt brev (markedsføring) fra {legalName}","postal_address":"Postadresse: {postalAddress}","where_found":"Vi skriver fordi virksomheten deres kan ha nytte av tilbudet vårt. Vi fant e-postadressen deres {on} på denne siden: {url}","stop_link":"På denne siden stopper dere alle brev med ett trykk på en knapp. Der står det også hvilke opplysninger vi har om dere, og hvilke rettigheter dere har: {stopUrl}","is_advertising":"Dette er en annonse."},"stopPage":{"title":"Ingen flere brev","who":"Ansvarlig for opplysningene er avsenderen: {legalName}","reach":"Dere når avsenderen på postadressen {postalAddress} eller ved å svare på brevet.","data":"Vi har de opplysningene om dere som står i listen.","data_name":"Navn","data_address":"Adresse","data_phone":"Telefon","data_email":"E-post","data_website":"Nettsted","source_page":"Opplysningene er hentet fra denne siden, lest {on}: {url}","source_open_data":"Opplysningene kommer fra åpne data: {name}, hentet {on}.","purpose":"Formålet er å tilby virksomheten noe den kan ha behov for: ett brev og høyst én påminnelse, og ikke noe mer fra denne avsenderen de neste 12 månedene.","basis":"Det rettslige grunnlaget er berettiget interesse i direkte markedsføring.","recipients":"Opplysningene mottas av avsenderen og av tjenestene som arbeider for avsenderen: denne plattformen, driftsleverandøren, e-postleverandøren og en språkmodell.","transfer":"Disse tjenestene kan behandle opplysninger i andre land, med de avtalene loven krever. Dere kan be avsenderen om en kopi av avtalene.","kept":"Opplysningene lagres i 28 dager når det ikke er sendt brev, ellers i 25 måneder etter det siste brevet. En stopp lagres for alltid, bare som en kode som ikke viser noe navn.","scored":"Et program rangerer virksomheter etter hva som står på virksomhetenes offentlige nettsteder. Det følger ingen avgjørelse med rettsvirkning av dette.","right_see":"Dere har rett til å få se opplysningene.","right_correct":"Dere har rett til å få dem rettet.","right_erase":"Dere har rett til å få dem slettet.","right_restrict":"Dere har rett til å få behandlingen begrenset.","right_object":"Dere har rett til å protestere mot behandlingen når som helst, uten å oppgi grunn.","complain_general":"Dere kan klage til personvernmyndigheten i landet deres.","button":"Stopp alle brev","done":"Lagret. Ingen skriver til dere gjennom denne plattformen igjen.","gone":"Opplysningene om dette brevet finnes ikke lenger. Knappen stopper likevel alle brev."},"caller":{"who":"Du ringer for {legalName}","source_page":"Nummeret er hentet fra denne siden, lest {on}: {url}","source_open_data":"Nummeret kommer fra åpne data: {name}, hentet {on}.","no":"Sier de nei, før det inn som stopp med en gang."}}]
++["fixedTexts",["fr"],{"letter":{"who":"Ceci est un message commercial (publicité) envoyé par {legalName}","postal_address":"Adresse postale : {postalAddress}","where_found":"Nous vous écrivons parce que notre offre peut être utile à votre entreprise. Nous avons trouvé votre adresse électronique le {on} sur cette page : {url}","stop_link":"Sur cette page, un seul clic sur un bouton arrête tous les messages. Elle indique aussi les données que nous avons sur vous et vos droits : {stopUrl}","is_advertising":"Ceci est une publicité."},"stopPage":{"title":"Plus aucun message","who":"Le responsable du traitement est l'expéditeur : {legalName}","reach":"Vous pouvez joindre l'expéditeur à son adresse postale {postalAddress} ou en répondant au message.","data":"La liste montre les données que nous avons sur vous.","data_name":"Nom","data_address":"Adresse","data_phone":"Téléphone","data_email":"Adresse électronique","data_website":"Site web","source_page":"Ces données viennent de cette page, consultée le {on} : {url}","source_open_data":"Ces données viennent de données ouvertes : {name}, consultées le {on}.","purpose":"La finalité est de proposer à l'entreprise quelque chose dont elle peut avoir besoin : un message et au plus un rappel, et rien de plus de cet expéditeur pendant les 12 prochains mois.","basis":"La base légale est l'intérêt légitime à la prospection directe.","recipients":"Les destinataires sont l'expéditeur et les services qui travaillent pour lui : cette plateforme, son hébergeur, le fournisseur de messagerie et un modèle de langage.","transfer":"Ces services peuvent traiter des données dans d'autres pays, avec les contrats que la loi exige. Vous pouvez demander à l'expéditeur une copie de ces contrats.","kept":"Les données sont conservées 28 jours lorsqu'aucun message n'a été envoyé, sinon 25 mois après le dernier. Une opposition est conservée sans limite de durée, seulement sous la forme d'un code qui ne montre aucun nom.","scored":"Un programme classe les entreprises d'après ce que dit leur site web public. Aucune décision produisant des effets juridiques n'en découle.","right_see":"Vous avez le droit d'accéder à vos données.","right_correct":"Vous avez le droit de les faire rectifier.","right_erase":"Vous avez le droit de les faire effacer.","right_restrict":"Vous avez le droit de faire limiter leur traitement.","right_object":"Vous avez le droit de vous opposer à leur traitement à tout moment, sans donner de raison.","complain_general":"Vous pouvez saisir l'autorité de protection des données de votre pays.","button":"Arrêter tous les messages","done":"C'est enregistré. Plus personne ne vous écrira par cette plateforme.","gone":"Les informations sur ce message ne sont plus conservées. Le bouton arrête tout de même tous les messages."},"caller":{"who":"Vous appelez pour {legalName}","source_page":"Le numéro vient de cette page, consultée le {on} : {url}","source_open_data":"Le numéro vient de données ouvertes : {name}, consultées le {on}.","no":"Si la personne dit non, enregistrez tout de suite une opposition."}}]
++["fixedTexts",["en"],{"letter":{"who":"This is a commercial letter (marketing) from {legalName}","postal_address":"Postal address: {postalAddress}","where_found":"We are writing because our offer may be useful to your business. We found your e-mail address on {on} on this page: {url}","stop_link":"On this page one press of a button stops all letters. It also says which data we have about you and which rights you have: {stopUrl}","is_advertising":"This is an advertisement."},"stopPage":{"title":"No more letters","who":"The sender is responsible for your data: {legalName}","reach":"You can reach the sender at its postal address, {postalAddress}, or by answering the letter.","data":"The list shows the data we have about you.","data_name":"Name","data_address":"Address","data_phone":"Telephone","data_email":"E-mail","data_website":"Website","source_page":"The data comes from this page, read on {on}: {url}","source_open_data":"The data comes from open data: {name}, read on {on}.","purpose":"The purpose is to offer the business something it may need: one letter and at most one reminder, and nothing more from this sender for the next 12 months.","basis":"The legal basis is legitimate interest in direct marketing.","recipients":"The data is received by the sender and by the services that work for it: this platform, its hosting, the mail provider and a language model.","transfer":"These services may process data in other countries, under the contracts the law requires. You can ask the sender for a copy of these contracts.","kept":"The data is kept for 28 days when no letter was sent, otherwise for 25 months after the last letter. A stop is kept for ever, only as a code that shows no name.","scored":"A program ranks businesses by what their public website says. No decision with a legal effect follows from it.","right_see":"You have the right to see your data.","right_correct":"You have the right to have it corrected.","right_erase":"You have the right to have it erased.","right_restrict":"You have the right to have its use restricted.","right_object":"You have the right to object to the use of your data at any time, without giving a reason.","complain_general":"You can complain to the data protection authority of your country.","button":"Stop all letters","done":"Stored. Nobody will write to you through this platform again.","gone":"The details of this letter are no longer on record. The button still stops all letters."},"caller":{"who":"You are calling for {legalName}","source_page":"The number comes from this page, read on {on}: {url}","source_open_data":"The number comes from open data: {name}, read on {on}.","no":"If they say no, enter it as a stop at once."}}]
++["fixedLanguageOf",["SE","sv"],"sv"]
++["fixedLanguageOf",["FI","sv-FI"],"sv"]
++["fixedLanguageOf",["FI","en"],"fi"]
++["fixedLanguageOf",["CA","fr-CA"],"fr"]
++["fixedLanguageOf",["CA","fr"],"fr"]
++["fixedLanguageOf",["CA","de"],"en"]
++["fixedLanguageOf",["NO","nn"],"nb"]
++["fixedLanguageOf",["US","en-GB"],"en"]
++["fixedLanguageOf",["DE","sv"],"en"]
++["finishLetter",[{"subject":"Fönsterputs för ert kafé","paragraphs":["Hej,","Vi såg att Kafé Linden har stora fönster mot torget. Vi putsar fönster åt 1 200 butiker och kaféer i Mälardalen.","Ett besök kostar 450 kr och tar ungefär tjugo minuter. Ni får alltid samma person, och vi kommer innan ni öppnar.","Vill ni veta mer finns allt här: https://www.klarputs.example.com/kafe","Svara gärna på det här brevet om ni vill ha ett förslag."],"usedFacts":["team","price","promise"],"usedQuote":null},["who","postal_address","where_found","stop_link"],{"country":"SE","language":"sv","sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"found":{"url":"https://firm.example/om","on":"2026-12-01"},"stopUrl":"https://stop.example/a/1"}],{"subject":"Fönsterputs för ert kafé","text":"Hej,\n\nVi såg att Kafé Linden har stora fönster mot torget. Vi putsar fönster åt 1 200 butiker och kaféer i Mälardalen.\n\nEtt besök kostar 450 kr och tar ungefär tjugo minuter. Ni får alltid samma person, och vi kommer innan ni öppnar.\n\nVill ni veta mer finns allt här: https://www.klarputs.example.com/kafe\n\nSvara gärna på det här brevet om ni vill ha ett förslag.\n\nDet här är ett kommersiellt brev (marknadsföring) från Exempel AB\nPostadress: Provgatan 1, 111 22 Provstad\nVi skriver eftersom ert företag kan ha nytta av vårt erbjudande. Vi hittade er e-postadress den 2026-12-01 på den här sidan: https://firm.example/om\nPå den här sidan stoppar ni alla brev med ett enda tryck på en knapp. Där står också vilka uppgifter vi har om er och vilka rättigheter ni har: https://stop.example/a/1"}]
++["finishLetter",[{"subject":"Ikkunanpesu kahvilallenne","paragraphs":["Hei,","Huomasimme, että teillä on suuret ikkunat torille päin. Me pesemme ikkunat 1 200 liikkeelle ja kahvilalle Uudellamaalla.","Yksi käynti maksaa 45 euroa ja kestää noin kaksikymmentä minuuttia. Teillä käy aina sama henkilö, ja tulemme ennen kuin avaatte.","Lisää tietoa on täällä: https://www.kirkaspesu.example.com/kahvila","Vastatkaa tähän kirjeeseen, jos haluatte ehdotuksen."],"usedFacts":["team","price","promise"],"usedQuote":null},["who","postal_address","where_found","stop_link"],{"country":"FI","language":"fi","sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"found":{"url":"https://firm.example/om","on":"2026-12-01"},"stopUrl":"https://stop.example/a/1"}],{"subject":"Ikkunanpesu kahvilallenne","text":"Hei,\n\nHuomasimme, että teillä on suuret ikkunat torille päin. Me pesemme ikkunat 1 200 liikkeelle ja kahvilalle Uudellamaalla.\n\nYksi käynti maksaa 45 euroa ja kestää noin kaksikymmentä minuuttia. Teillä käy aina sama henkilö, ja tulemme ennen kuin avaatte.\n\nLisää tietoa on täällä: https://www.kirkaspesu.example.com/kahvila\n\nVastatkaa tähän kirjeeseen, jos haluatte ehdotuksen.\n\nTämä on kaupallinen viesti (markkinointia), jonka lähettäjä on Exempel AB\nPostiosoite: Provgatan 1, 111 22 Provstad\nKirjoitamme, koska tarjouksestamme voi olla hyötyä yrityksellenne. Löysimme sähköpostiosoitteenne 2026-12-01 tältä sivulta: https://firm.example/om\nTällä sivulla lopetatte kaikki viestit yhdellä painikkeen painalluksella. Sivulla kerrotaan myös, mitä tietoja meillä on teistä ja mitä oikeuksia teillä on: https://stop.example/a/1"}]
++["finishLetter",[{"subject":"Fönsterputs för ert kafé","paragraphs":["Hej,","Vi såg att Kafé Linden har stora fönster mot torget. Vi putsar fönster åt 1 200 butiker och kaféer i Mälardalen.","Ett besök kostar 450 kr och tar ungefär tjugo minuter. Ni får alltid samma person, och vi kommer innan ni öppnar.","Vill ni veta mer finns allt här: https://www.klarputs.example.com/kafe","Svara gärna på det här brevet om ni vill ha ett förslag."],"usedFacts":["team","price","promise"],"usedQuote":null},["who","postal_address","where_found","stop_link"],{"country":"FI","language":"sv","sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"found":{"url":"https://firm.example/om","on":"2026-12-01"},"stopUrl":"https://stop.example/a/1"}],{"subject":"Fönsterputs för ert kafé","text":"Hej,\n\nVi såg att Kafé Linden har stora fönster mot torget. Vi putsar fönster åt 1 200 butiker och kaféer i Mälardalen.\n\nEtt besök kostar 450 kr och tar ungefär tjugo minuter. Ni får alltid samma person, och vi kommer innan ni öppnar.\n\nVill ni veta mer finns allt här: https://www.klarputs.example.com/kafe\n\nSvara gärna på det här brevet om ni vill ha ett förslag.\n\nDet här är ett kommersiellt brev (marknadsföring) från Exempel AB\nPostadress: Provgatan 1, 111 22 Provstad\nVi skriver eftersom ert företag kan ha nytta av vårt erbjudande. Vi hittade er e-postadress den 2026-12-01 på den här sidan: https://firm.example/om\nPå den här sidan stoppar ni alla brev med ett enda tryck på en knapp. Där står också vilka uppgifter vi har om er och vilka rättigheter ni har: https://stop.example/a/1"}]
++["finishLetter",[{"subject":"Vindusvask for kafeen deres","paragraphs":["Hei,","Vi så at dere har store vinduer mot torget. Vi vasker vinduer for 1 200 butikker og kafeer på Østlandet.","Et besøk koster 450 kr og tar omtrent tjue minutter. Dere får alltid den samme personen, og vi kommer før dere åpner.","Her står det mer om hva vi gjør: https://www.blankrute.example.com/kafe","Svar gjerne på dette brevet hvis dere vil ha et forslag."],"usedFacts":["team","price","promise"],"usedQuote":null},["who","postal_address","where_found","stop_link"],{"country":"NO","language":"nb","sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"found":{"url":"https://firm.example/om","on":"2026-12-01"},"stopUrl":"https://stop.example/a/1"}],{"subject":"Vindusvask for kafeen deres","text":"Hei,\n\nVi så at dere har store vinduer mot torget. Vi vasker vinduer for 1 200 butikker og kafeer på Østlandet.\n\nEt besøk koster 450 kr og tar omtrent tjue minutter. Dere får alltid den samme personen, og vi kommer før dere åpner.\n\nHer står det mer om hva vi gjør: https://www.blankrute.example.com/kafe\n\nSvar gjerne på dette brevet hvis dere vil ha et forslag.\n\nDette er et kommersielt brev (markedsføring) fra Exempel AB\nPostadresse: Provgatan 1, 111 22 Provstad\nVi skriver fordi virksomheten deres kan ha nytte av tilbudet vårt. Vi fant e-postadressen deres 2026-12-01 på denne siden: https://firm.example/om\nPå denne siden stopper dere alle brev med ett trykk på en knapp. Der står det også hvilke opplysninger vi har om dere, og hvilke rettigheter dere har: https://stop.example/a/1"}]
++["finishLetter",[{"subject":"Le lavage des vitres de votre café","paragraphs":["Bonjour,","Nous avons vu que votre café a de grandes vitres sur la place. Nous lavons les vitres de 1 200 boutiques et cafés de la région.","Une visite coûte 45 € et dure environ vingt minutes. C'est toujours la même personne qui vient, avant votre ouverture.","Vous trouverez plus de détails ici : https://www.vitreclaire.example.com/cafe","Répondez simplement à cette lettre si vous souhaitez une proposition."],"usedFacts":["team","price","promise"],"usedQuote":null},["who","postal_address","where_found","stop_link"],{"country":"FR","language":"fr","sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"found":{"url":"https://firm.example/om","on":"2026-12-01"},"stopUrl":"https://stop.example/a/1"}],{"subject":"Le lavage des vitres de votre café","text":"Bonjour,\n\nNous avons vu que votre café a de grandes vitres sur la place. Nous lavons les vitres de 1 200 boutiques et cafés de la région.\n\nUne visite coûte 45 € et dure environ vingt minutes. C'est toujours la même personne qui vient, avant votre ouverture.\n\nVous trouverez plus de détails ici : https://www.vitreclaire.example.com/cafe\n\nRépondez simplement à cette lettre si vous souhaitez une proposition.\n\nCeci est un message commercial (publicité) envoyé par Exempel AB\nAdresse postale : Provgatan 1, 111 22 Provstad\nNous vous écrivons parce que notre offre peut être utile à votre entreprise. Nous avons trouvé votre adresse électronique le 2026-12-01 sur cette page : https://firm.example/om\nSur cette page, un seul clic sur un bouton arrête tous les messages. Elle indique aussi les données que nous avons sur vous et vos droits : https://stop.example/a/1"}]
++["finishLetter",[{"subject":"Window cleaning for your café","paragraphs":["Hello,","We saw that your café has large windows facing the square. We clean windows for 1,200 shops and cafés in the county.","A visit costs £45 and takes about twenty minutes. You always get the same person, and we come before you open.","There is more about how we work here: https://www.clearpane.example.com/cafe","Just answer this letter if you would like a proposal."],"usedFacts":["team","price","promise"],"usedQuote":null},["who","postal_address","where_found","stop_link"],{"country":"IE","language":"en","sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"found":{"url":"https://firm.example/om","on":"2026-12-01"},"stopUrl":"https://stop.example/a/1"}],{"subject":"Window cleaning for your café","text":"Hello,\n\nWe saw that your café has large windows facing the square. We clean windows for 1,200 shops and cafés in the county.\n\nA visit costs £45 and takes about twenty minutes. You always get the same person, and we come before you open.\n\nThere is more about how we work here: https://www.clearpane.example.com/cafe\n\nJust answer this letter if you would like a proposal.\n\nThis is a commercial letter (marketing) from Exempel AB\nPostal address: Provgatan 1, 111 22 Provstad\nWe are writing because our offer may be useful to your business. We found your e-mail address on 2026-12-01 on this page: https://firm.example/om\nOn this page one press of a button stops all letters. It also says which data we have about you and which rights you have: https://stop.example/a/1"}]
++["finishLetter",[{"subject":"Window cleaning for your café","paragraphs":["Hello,","We saw that your café has large windows facing the square. We clean windows for 1,200 shops and cafés in the county.","A visit costs £45 and takes about twenty minutes. You always get the same person, and we come before you open.","There is more about how we work here: https://www.clearpane.example.com/cafe","Just answer this letter if you would like a proposal."],"usedFacts":["team","price","promise"],"usedQuote":null},["who","postal_address","where_found","stop_link","is_advertising"],{"country":"US","language":"en","sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"found":{"url":"https://firm.example/om","on":"2026-12-01"},"stopUrl":"https://stop.example/a/1"}],{"subject":"Window cleaning for your café","text":"Hello,\n\nWe saw that your café has large windows facing the square. We clean windows for 1,200 shops and cafés in the county.\n\nA visit costs £45 and takes about twenty minutes. You always get the same person, and we come before you open.\n\nThere is more about how we work here: https://www.clearpane.example.com/cafe\n\nJust answer this letter if you would like a proposal.\n\nThis is a commercial letter (marketing) from Exempel AB\nPostal address: Provgatan 1, 111 22 Provstad\nWe are writing because our offer may be useful to your business. We found your e-mail address on 2026-12-01 on this page: https://firm.example/om\nOn this page one press of a button stops all letters. It also says which data we have about you and which rights you have: https://stop.example/a/1\nThis is an advertisement."}]
++["finishLetter",[{"subject":"Le lavage des vitres de votre café","paragraphs":["Bonjour,","Nous avons vu que votre café a de grandes vitres sur la place. Nous lavons les vitres de 1 200 boutiques et cafés de la région.","Une visite coûte 45 € et dure environ vingt minutes. C'est toujours la même personne qui vient, avant votre ouverture.","Vous trouverez plus de détails ici : https://www.vitreclaire.example.com/cafe","Répondez simplement à cette lettre si vous souhaitez une proposition."],"usedFacts":["team","price","promise"],"usedQuote":null},["who","postal_address","where_found","stop_link"],{"country":"CA","language":"fr","sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"found":{"url":"https://firm.example/om","on":"2026-12-01"},"stopUrl":"https://stop.example/a/1"}],{"subject":"Le lavage des vitres de votre café","text":"Bonjour,\n\nNous avons vu que votre café a de grandes vitres sur la place. Nous lavons les vitres de 1 200 boutiques et cafés de la région.\n\nUne visite coûte 45 € et dure environ vingt minutes. C'est toujours la même personne qui vient, avant votre ouverture.\n\nVous trouverez plus de détails ici : https://www.vitreclaire.example.com/cafe\n\nRépondez simplement à cette lettre si vous souhaitez une proposition.\n\nCeci est un message commercial (publicité) envoyé par Exempel AB\nAdresse postale : Provgatan 1, 111 22 Provstad\nNous vous écrivons parce que notre offre peut être utile à votre entreprise. Nous avons trouvé votre adresse électronique le 2026-12-01 sur cette page : https://firm.example/om\nSur cette page, un seul clic sur un bouton arrête tous les messages. Elle indique aussi les données que nous avons sur vous et vos droits : https://stop.example/a/1"}]
++["finishLetter",[{"subject":"Window cleaning for your café","paragraphs":["Hello,","We saw that your café has large windows facing the square. We clean windows for 1,200 shops and cafés in the county.","A visit costs £45 and takes about twenty minutes. You always get the same person, and we come before you open.","There is more about how we work here: https://www.clearpane.example.com/cafe","Just answer this letter if you would like a proposal."],"usedFacts":["team","price","promise"],"usedQuote":null},["who","postal_address","where_found","stop_link"],{"country":"SE","language":"en","sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"found":{"url":"https://firm.example/om","on":"2026-12-01"},"stopUrl":"https://stop.example/a/1"}],{"throws":"TypeError: finishLetter: SE does not write en"}]
++["finishLetter",[{"subject":"Fönsterputs för ert kafé","paragraphs":["Hej,","Vi såg att Kafé Linden har stora fönster mot torget. Vi putsar fönster åt 1 200 butiker och kaféer i Mälardalen.","Ett besök kostar 450 kr och tar ungefär tjugo minuter. Ni får alltid samma person, och vi kommer innan ni öppnar.","Vill ni veta mer finns allt här: https://www.klarputs.example.com/kafe","Svara gärna på det här brevet om ni vill ha ett förslag."],"usedFacts":["team","price","promise"],"usedQuote":null},["postal_address","where_found","stop_link"],{"country":"SE","language":"sv","sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"found":{"url":"https://firm.example/om","on":"2026-12-01"},"stopUrl":"https://stop.example/a/1"}],{"throws":"TypeError: finishLetter: the duty who is missing"}]
++["finishLetter",[{"subject":"Window cleaning for your café","paragraphs":["Hello,","We saw that your café has large windows facing the square. We clean windows for 1,200 shops and cafés in the county.","A visit costs £45 and takes about twenty minutes. You always get the same person, and we come before you open.","There is more about how we work here: https://www.clearpane.example.com/cafe","Just answer this letter if you would like a proposal."],"usedFacts":["team","price","promise"],"usedQuote":null},["who","postal_address","where_found","stop_link"],{"country":"GB","language":"en","sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"found":{"url":"https://firm.example/om","on":"2026-12-01"},"stopUrl":"javascript:1"}],{"throws":"TypeError: finishLetter: stopUrl is no web address"}]
++["finishLetter",[{"subject":"Window cleaning for your café","paragraphs":["Hello,","We saw that your café has large windows facing the square. We clean windows for 1,200 shops and cafés in the county.","A visit costs £45 and takes about twenty minutes. You always get the same person, and we come before you open.","There is more about how we work here: https://www.clearpane.example.com/cafe","Just answer this letter if you would like a proposal."],"usedFacts":["team","price","promise"],"usedQuote":null},["who","postal_address","where_found","stop_link"],{"country":"GB","language":"en","sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"found":{"url":"https://firm.example/","on":"2026-02-30"},"stopUrl":"https://stop.example/a/1"}],{"throws":"TypeError: finishLetter: found.on is no day"}]
++["stopPage",[{"sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"data":[{"kind":"name","value":"Provfirman"},{"kind":"email","value":"info@firm.example"},{"kind":"phone","value":"+46 8 465 004 12"}],"found":{"kind":"page","url":"https://firm.example/om","on":"2026-12-01"}},"sv","SE"],{"title":"Inga fler brev","paragraphs":["Ansvarig för uppgifterna är avsändaren: Exempel AB","Ni når avsändaren på postadressen Provgatan 1, 111 22 Provstad eller genom att svara på brevet.","Vi har de uppgifter om er som står i listan.","Uppgifterna kommer från den här sidan, läst den 2026-12-01: https://firm.example/om","Ändamålet är att erbjuda företaget något det kan behöva: ett brev och högst en påminnelse, och inget mer från den här avsändaren under de närmaste 12 månaderna.","Den rättsliga grunden är ett berättigat intresse av direktmarknadsföring.","Uppgifterna tas emot av avsändaren och av de tjänster som arbetar åt avsändaren: den här plattformen, dess driftleverantör, e-postleverantören och en språkmodell.","Dessa tjänster kan behandla uppgifter i andra länder, med de avtal som lagen kräver. Ni kan be avsändaren om en kopia av avtalen.","Uppgifterna sparas i 28 dagar om inget brev har skickats, annars i 25 månader efter det senaste brevet. Ett stopp sparas för alltid, bara som en kod som inte visar något namn.","Ett program rangordnar företag efter vad som står på deras offentliga webbplats. Inget beslut med rättslig verkan följer av det."],"data":["Namn: Provfirman","E-post: info@firm.example","Telefon: +46 8 465 004 12"],"rights":["Ni har rätt att få se uppgifterna.","Ni har rätt att få dem rättade.","Ni har rätt att få dem raderade.","Ni har rätt att få behandlingen begränsad.","Ni har rätt att när som helst invända mot behandlingen, utan att ange skäl."],"complaint":"Klagomål om personuppgifter: Integritetsskyddsmyndigheten (IMY), https://www.imy.se","button":"Stoppa alla brev","done":"Sparat. Ingen skriver till er via den här plattformen igen."}]
++["stopPage",[{"sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"data":[{"kind":"name","value":"Provfirman"},{"kind":"email","value":"info@firm.example"},{"kind":"phone","value":"+46 8 465 004 12"}],"found":{"kind":"open_data","name":"Överblick {url}","on":"2026-12-01"}},"fi","FI"],{"title":"Ei enää viestejä","paragraphs":["Tiedoista vastaa lähettäjä: Exempel AB","Tavoitatte lähettäjän postiosoitteesta Provgatan 1, 111 22 Provstad tai vastaamalla viestiin.","Meillä on teistä luettelossa näkyvät tiedot.","Tiedot ovat peräisin avoimesta datasta: Överblick {url}, haettu 2026-12-01.","Tarkoitus on tarjota yritykselle jotakin, mitä se voi tarvita: yksi viesti ja enintään yksi muistutus, eikä mitään muuta tältä lähettäjältä seuraavien 12 kuukauden aikana.","Oikeusperuste on oikeutettu etu suoramarkkinointiin.","Tiedot saavat lähettäjä ja sen lukuun toimivat palvelut: tämä alusta, sen palvelintilan tarjoaja, sähköpostipalvelu ja kielimalli.","Nämä palvelut voivat käsitellä tietoja muissa maissa lain vaatimien sopimusten nojalla. Voitte pyytää lähettäjältä kopion sopimuksista.","Tietoja säilytetään 28 päivää, jos viestiä ei ole lähetetty, muuten 25 kuukautta viimeisen viestin jälkeen. Kielto säilytetään pysyvästi, vain koodina, josta ei näy nimeä.","Ohjelma asettaa yritykset järjestykseen sen perusteella, mitä niiden julkisella verkkosivustolla kerrotaan. Siitä ei seuraa päätöstä, jolla olisi oikeusvaikutuksia."],"data":["Nimi: Provfirman","Sähköposti: info@firm.example","Puhelin: +46 8 465 004 12"],"rights":["Teillä on oikeus saada nähdä tiedot.","Teillä on oikeus saada ne oikaistuiksi.","Teillä on oikeus saada ne poistetuiksi.","Teillä on oikeus rajoittaa niiden käsittelyä.","Teillä on oikeus vastustaa käsittelyä milloin tahansa, syytä ilmoittamatta."],"complaint":"Valitukset henkilötietojen käsittelystä: Tietosuojavaltuutetun toimisto, https://tietosuoja.fi","button":"Lopeta kaikki viestit","done":"Tallennettu. Kukaan ei enää kirjoita teille tämän alustan kautta."}]
++["stopPage",[{"sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"data":[{"kind":"name","value":"Provfirman"},{"kind":"email","value":"info@firm.example"},{"kind":"phone","value":"+46 8 465 004 12"}],"found":{"kind":"page","url":"https://firm.example/om","on":"2026-12-01"}},"en","NO"],{"title":"Ingen flere brev","paragraphs":["Ansvarlig for opplysningene er avsenderen: Exempel AB","Dere når avsenderen på postadressen Provgatan 1, 111 22 Provstad eller ved å svare på brevet.","Vi har de opplysningene om dere som står i listen.","Opplysningene er hentet fra denne siden, lest 2026-12-01: https://firm.example/om","Formålet er å tilby virksomheten noe den kan ha behov for: ett brev og høyst én påminnelse, og ikke noe mer fra denne avsenderen de neste 12 månedene.","Det rettslige grunnlaget er berettiget interesse i direkte markedsføring.","Opplysningene mottas av avsenderen og av tjenestene som arbeider for avsenderen: denne plattformen, driftsleverandøren, e-postleverandøren og en språkmodell.","Disse tjenestene kan behandle opplysninger i andre land, med de avtalene loven krever. Dere kan be avsenderen om en kopi av avtalene.","Opplysningene lagres i 28 dager når det ikke er sendt brev, ellers i 25 måneder etter det siste brevet. En stopp lagres for alltid, bare som en kode som ikke viser noe navn.","Et program rangerer virksomheter etter hva som står på virksomhetenes offentlige nettsteder. Det følger ingen avgjørelse med rettsvirkning av dette."],"data":["Navn: Provfirman","E-post: info@firm.example","Telefon: +46 8 465 004 12"],"rights":["Dere har rett til å få se opplysningene.","Dere har rett til å få dem rettet.","Dere har rett til å få dem slettet.","Dere har rett til å få behandlingen begrenset.","Dere har rett til å protestere mot behandlingen når som helst, uten å oppgi grunn."],"complaint":"Klage om personopplysninger: Datatilsynet, https://www.datatilsynet.no","button":"Stopp alle brev","done":"Lagret. Ingen skriver til dere gjennom denne plattformen igjen."}]
++["stopPage",[{"sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"data":[{"kind":"name","value":"Provfirman"},{"kind":"email","value":"info@firm.example"},{"kind":"phone","value":"+46 8 465 004 12"}],"found":{"kind":"open_data","name":"Överblick {url}","on":"2026-12-01"}},"fr","CA"],{"title":"Plus aucun message","paragraphs":["Le responsable du traitement est l'expéditeur : Exempel AB","Vous pouvez joindre l'expéditeur à son adresse postale Provgatan 1, 111 22 Provstad ou en répondant au message.","La liste montre les données que nous avons sur vous.","Ces données viennent de données ouvertes : Överblick {url}, consultées le 2026-12-01.","La finalité est de proposer à l'entreprise quelque chose dont elle peut avoir besoin : un message et au plus un rappel, et rien de plus de cet expéditeur pendant les 12 prochains mois.","La base légale est l'intérêt légitime à la prospection directe.","Les destinataires sont l'expéditeur et les services qui travaillent pour lui : cette plateforme, son hébergeur, le fournisseur de messagerie et un modèle de langage.","Ces services peuvent traiter des données dans d'autres pays, avec les contrats que la loi exige. Vous pouvez demander à l'expéditeur une copie de ces contrats.","Les données sont conservées 28 jours lorsqu'aucun message n'a été envoyé, sinon 25 mois après le dernier. Une opposition est conservée sans limite de durée, seulement sous la forme d'un code qui ne montre aucun nom.","Un programme classe les entreprises d'après ce que dit leur site web public. Aucune décision produisant des effets juridiques n'en découle."],"data":["Nom: Provfirman","Adresse électronique: info@firm.example","Téléphone: +46 8 465 004 12"],"rights":["Vous avez le droit d'accéder à vos données.","Vous avez le droit de les faire rectifier.","Vous avez le droit de les faire effacer.","Vous avez le droit de faire limiter leur traitement.","Vous avez le droit de vous opposer à leur traitement à tout moment, sans donner de raison."],"complaint":"Plaintes concernant la vie privée : Commissariat à la protection de la vie privée du Canada, https://www.priv.gc.ca/fr/signaler-des-preoccupations/","button":"Arrêter tous les messages","done":"C'est enregistré. Plus personne ne vous écrira par cette plateforme."}]
++["stopPage",[{"sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"data":[{"kind":"name","value":"Provfirman"},{"kind":"email","value":"info@firm.example"},{"kind":"phone","value":"+46 8 465 004 12"}],"found":{"kind":"page","url":"https://firm.example/om","on":"2026-12-01"}},"en","US"],{"title":"No more letters","paragraphs":["The sender is responsible for your data: Exempel AB","You can reach the sender at its postal address, Provgatan 1, 111 22 Provstad, or by answering the letter.","The list shows the data we have about you.","The data comes from this page, read on 2026-12-01: https://firm.example/om","The purpose is to offer the business something it may need: one letter and at most one reminder, and nothing more from this sender for the next 12 months.","The legal basis is legitimate interest in direct marketing.","The data is received by the sender and by the services that work for it: this platform, its hosting, the mail provider and a language model.","These services may process data in other countries, under the contracts the law requires. You can ask the sender for a copy of these contracts.","The data is kept for 28 days when no letter was sent, otherwise for 25 months after the last letter. A stop is kept for ever, only as a code that shows no name.","A program ranks businesses by what their public website says. No decision with a legal effect follows from it."],"data":["Name: Provfirman","E-mail: info@firm.example","Telephone: +46 8 465 004 12"],"rights":["You have the right to see your data.","You have the right to have it corrected.","You have the right to have it erased.","You have the right to have its use restricted.","You have the right to object to the use of your data at any time, without giving a reason."],"complaint":"Complaints about commercial e-mail (CAN-SPAM): Federal Trade Commission, https://reportfraud.ftc.gov","button":"Stop all letters","done":"Stored. Nobody will write to you through this platform again."}]
++["stopPage",[{"sender":{"legalName":"Exempel AB","postalAddress":"Provgatan 1, 111 22 Provstad"},"data":[{"kind":"name","value":"Provfirman"},{"kind":"email","value":"info@firm.example"},{"kind":"phone","value":"+46 8 465 004 12"}],"found":{"kind":"page","url":"https://firm.example/om","on":"2026-12-01"}},"en",null],{"title":"No more letters","paragraphs":["The sender is responsible for your data: Exempel AB","You can reach the sender at its postal address, Provgatan 1, 111 22 Provstad, or by answering the letter.","The list shows the data we have about you.","The data comes from this page, read on 2026-12-01: https://firm.example/om","The purpose is to offer the business something it may need: one letter and at most one reminder, and nothing more from this sender for the next 12 months.","The legal basis is legitimate interest in direct marketing.","The data is received by the sender and by the services that work for it: this platform, its hosting, the mail provider and a language model.","These services may process data in other countries, under the contracts the law requires. You can ask the sender for a copy of these contracts.","The data is kept for 28 days when no letter was sent, otherwise for 25 months after the last letter. A stop is kept for ever, only as a code that shows no name.","A program ranks businesses by what their public website says. No decision with a legal effect follows from it."],"data":["Name: Provfirman","E-mail: info@firm.example","Telephone: +46 8 465 004 12"],"rights":["You have the right to see your data.","You have the right to have it corrected.","You have the right to have it erased.","You have the right to have its use restricted.","You have the right to object to the use of your data at any time, without giving a reason."],"complaint":"You can complain to the data protection authority of your country.","button":"Stop all letters","done":"Stored. Nobody will write to you through this platform again."}]
++["stopPage",[null,"fr","FR"],{"title":"Plus aucun message","paragraphs":["Les informations sur ce message ne sont plus conservées. Le bouton arrête tout de même tous les messages."],"data":[],"rights":["Vous avez le droit d'accéder à vos données.","Vous avez le droit de les faire rectifier.","Vous avez le droit de les faire effacer.","Vous avez le droit de faire limiter leur traitement.","Vous avez le droit de vous opposer à leur traitement à tout moment, sans donner de raison."],"complaint":"Plaintes concernant les données personnelles : CNIL, https://www.cnil.fr/fr/plaintes","button":"Arrêter tous les messages","done":"C'est enregistré. Plus personne ne vous écrira par cette plateforme."}]
++["stopPage",[null,"en","GB"],{"title":"No more letters","paragraphs":["The details of this letter are no longer on record. The button still stops all letters."],"data":[],"rights":["You have the right to see your data.","You have the right to have it corrected.","You have the right to have it erased.","You have the right to have its use restricted.","You have the right to object to the use of your data at any time, without giving a reason."],"complaint":"Complaints about data protection: Information Commission (ICO), https://ico.org.uk/make-a-complaint","button":"Stop all letters","done":"Stored. Nobody will write to you through this platform again."}]
++["callerText",["sv",{"sender":{"legalName":"Exempel AB"},"found":{"kind":"page","url":"https://firm.example/om","on":"2026-12-01"}}],["Du ringer för Exempel AB","Numret kommer från den här sidan, läst den 2026-12-01: https://firm.example/om","Säger de nej, för in det som stopp direkt."]]
++["callerText",["fi",{"sender":{"legalName":"Exempel AB"},"found":{"kind":"open_data","name":"Överblick {url}","on":"2026-12-01"}}],["Soitat yrityksen Exempel AB puolesta.","Numero on peräisin avoimesta datasta: Överblick {url}, haettu 2026-12-01.","Jos vastaus on ei, kirjaa se heti kielloksi."]]
++["callerText",["nb",{"sender":{"legalName":"Exempel AB"},"found":{"kind":"page","url":"https://firm.example/om","on":"2026-12-01"}}],["Du ringer for Exempel AB","Nummeret er hentet fra denne siden, lest 2026-12-01: https://firm.example/om","Sier de nei, før det inn som stopp med en gang."]]
++["callerText",["fr",{"sender":{"legalName":"Exempel AB"},"found":{"kind":"open_data","name":"Överblick {url}","on":"2026-12-01"}}],["Vous appelez pour Exempel AB","Le numéro vient de données ouvertes : Överblick {url}, consultées le 2026-12-01.","Si la personne dit non, enregistrez tout de suite une opposition."]]
++["callerText",["en",{"sender":{"legalName":"Exempel AB"},"found":{"kind":"page","url":"https://firm.example/om","on":"2026-12-01"}}],["You are calling for Exempel AB","The number comes from this page, read on 2026-12-01: https://firm.example/om","If they say no, enter it as a stop at once."]]
++["ruleHash",["SE","email"],"6c1d97f0e5da98f5bd6710176192adb9"]
++["ruleHash",["FI","email"],"444dd4e35a50077e3a00bdedfa708488"]
++["ruleHash",["NO","email"],"47da8eaca15dffcba7ee9f89dfa3ad66"]
++["ruleHash",["FR","email"],"65303b38265172987f9c12d3a8e0797b"]
++["ruleHash",["IE","email"],"a346b692013d549144fa44d28526098b"]
++["ruleHash",["GB","email"],"12a332ee0f903a3171a3e0b89053fdf6"]
++["ruleHash",["US","email"],"10f7b2a90fc88f9b0dc5a5329a4e2da3"]
++["ruleHash",["CA","email"],"6366927370b89e21453d0f335c83b377"]
++["ruleHash",["SE","call"],"42e2f57b4bbebec009865280d1c5c64b"]
++["ruleHash",["FI","call"],"06a1e1a9fadfe2b4ae9756a0f9cfbfbc"]
++["ruleHash",["NO","call"],"5ac0f2376c75cc9f191ababecc4d6046"]
++["ruleHash",["FR","call"],"ad675194575e500c7e515a5a9d683cf2"]
++["ruleHash",["DE","email"],"c1f8e548599115d8dc8d08fb21205bd5"]
++["legalFormOf",[{"name":"Klarputs AB","country":"SE","registerForm":null,"numbers":[]}],"legal_person"]
++["legalFormOf",[{"name":"Klarputs","country":"SE","registerForm":null,"numbers":["559999-0008"]}],"legal_person"]
++["legalFormOf",[{"name":"Klarputs","country":"SE","registerForm":null,"numbers":["SE559999000801"]}],"legal_person"]
++["legalFormOf",[{"name":"Klarputs","country":"SE","registerForm":null,"numbers":["811218-9876"]}],"sole_trader"]
++["legalFormOf",[{"name":"Klarputs AB","country":"SE","registerForm":null,"numbers":["811218-9876"]}],"unknown"]
++["legalFormOf",[{"name":"HB Linden","country":"SE","registerForm":null,"numbers":[]}],"unknown"]
++["legalFormOf",[{"name":"Kirkaspesu Oy","country":"FI","registerForm":null,"numbers":[]}],"legal_person"]
++["legalFormOf",[{"name":"Lehmus tmi","country":"FI","registerForm":null,"numbers":[]}],"sole_trader"]
++["legalFormOf",[{"name":"Tre-As","country":"NO","registerForm":null,"numbers":[]}],"unknown"]
++["legalFormOf",[{"name":"Blankrute AS","country":"NO","registerForm":"AS","numbers":[]}],"legal_person"]
++["legalFormOf",[{"name":"Blankrute","country":"NO","registerForm":"ENK","numbers":[]}],"sole_trader"]
++["legalFormOf",[{"name":"Blankrute AS","country":"NO","registerForm":"ENK","numbers":[]}],"unknown"]
++["legalFormOf",[{"name":"SARL Vitre Claire","country":"FR","registerForm":null,"numbers":[]}],"legal_person"]
++["legalFormOf",[{"name":"Vitre Claire EI","country":"FR","registerForm":null,"numbers":[]}],"sole_trader"]
++["legalFormOf",[{"name":"Clearpane Ltd","country":"GB","registerForm":null,"numbers":[]}],"legal_person"]
++["legalFormOf",[{"name":"Smith & Co","country":"GB","registerForm":null,"numbers":[]}],"unknown"]
++["legalFormOf",[{"name":"Smith T/A Clearpane Ltd","country":"GB","registerForm":null,"numbers":[]}],"unknown"]
++["legalFormOf",[{"name":"Clearpane d.b.a. Shine Inc","country":"US","registerForm":null,"numbers":[]}],"unknown"]
++["legalFormOf",[{"name":"Shine Inc.","country":"US","registerForm":null,"numbers":[]}],"legal_person"]
++["legalFormOf",[{"name":"Limited Edition Prints","country":"IE","registerForm":null,"numbers":[]}],"unknown"]
++["legalFormOf",[{"name":"Lumière inc","country":"CA","registerForm":null,"numbers":[]}],"legal_person"]
++["legalFormOf",[{"name":"Klar GmbH","country":"DE","registerForm":null,"numbers":[]}],"unknown"]
++["addressKindOf",["info@exempel-ett.se","https://www.exempel-ett.se/om"],"general"]
++["addressKindOf",["INFO@Exempel-Ett.se","exempel-ett.se"],"general"]
++["addressKindOf",["anna@exempel-ett.se","exempel-ett.se"],"personal"]
++["addressKindOf",["info@butik.exempel-ett.se","exempel-ett.se"],"general"]
++["addressKindOf",["info@gmail.com","gmail.com"],"personal"]
++["addressKindOf",["info@exempel-tva.se","exempel-ett.se"],"personal"]
++["addressKindOf",["kontakt@räksmörgås.se","xn--rksmrgs-5wao1o.se"],"general"]
++["addressKindOf",["info@exempel-ett.se",null],"personal"]
++["addressKindOf",["info@exempel-ett.se, b@c.se","exempel-ett.se"],"personal"]
++["addressKindOf",["post@eksempel-to.no","eksempel-to.no"],"general"]
++["mayApproach",[{"channel":"email","countries":["SE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":true,"duties":["who","postal_address","where_found","stop_link"]}]
++["mayApproach",[{"channel":"email","countries":["NO"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":true,"duties":["who","postal_address","where_found","stop_link"]}]
++["mayApproach",[{"channel":"email","countries":["IE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":true,"duties":["who","postal_address","where_found","stop_link"]}]
++["mayApproach",[{"channel":"email","countries":["US"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":true,"duties":["who","postal_address","where_found","stop_link","is_advertising"]}]
++["mayApproach",[{"channel":"call","countries":["SE"],"legalForm":"legal_person","address":null,"evidence":null,"siteSaysNo":false,"today":"2026-06-15"}],{"ok":true,"duties":["who","postal_address","where_found","stop_link"]}]
++["mayApproach",[{"channel":"call","countries":["NO"],"legalForm":"legal_person","address":null,"evidence":null,"siteSaysNo":false,"today":"2026-06-15"}],{"ok":true,"duties":["who","postal_address","where_found","stop_link"]}]
++["mayApproach",[{"channel":"email","countries":["DE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":false,"because":"country_closed"}]
++["mayApproach",[{"channel":"call","countries":["GB"],"legalForm":"legal_person","address":null,"evidence":null,"siteSaysNo":false,"today":"2026-06-15"}],{"ok":false,"because":"country_closed"}]
++["mayApproach",[{"channel":"email","countries":["BE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":false,"because":"country_closed"}]
++["mayApproach",[{"channel":"email","countries":["Us"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":false,"because":"country_closed"}]
++["mayApproach",[{"channel":"email","countries":["SE FI"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":false,"because":"country_closed"}]
++["mayApproach",[{"channel":"email","countries":["US","SE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":true,"duties":["who","postal_address","where_found","stop_link","is_advertising"]}]
++["mayApproach",[{"channel":"email","countries":["CA","GB"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":true,"duties":["who","postal_address","where_found","stop_link"]}]
++["mayApproach",[{"channel":"email","countries":["DE","US"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":false,"because":"country_closed"}]
++["mayApproach",[{"channel":"email","countries":["SE","SE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":true,"duties":["who","postal_address","where_found","stop_link"]}]
++["mayApproach",[{"channel":"email","countries":["FR","IE","XX"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":false,"because":"country_closed"}]
++["mayApproach",[{"channel":"email","countries":["SE"],"legalForm":"legal_person","address":null,"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":false,"because":"address_kind"}]
++["mayApproach",[{"channel":"call","countries":["SE"],"legalForm":"legal_person","address":{"kind":"personal","domainIsSite":true},"evidence":null,"siteSaysNo":false,"today":"2026-06-15"}],{"ok":true,"duties":["who","postal_address","where_found","stop_link"]}]
++["mayApproach",[{"channel":"email","countries":["SE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":" \t\n","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":false,"because":"no_evidence"}]
++["mayApproach",[{"channel":"email","countries":["SE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-16"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":false,"because":"no_evidence"}]
++["mayApproach",[{"channel":"email","countries":["SE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-02-13"},"siteSaysNo":false,"today":"2026-03-15"}],{"ok":true,"duties":["who","postal_address","where_found","stop_link"]}]
++["mayApproach",[{"channel":"email","countries":["SE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2028-01-30"},"siteSaysNo":false,"today":"2028-02-29"}],{"ok":true,"duties":["who","postal_address","where_found","stop_link"]}]
++["mayApproach",[{"channel":"email","countries":["SE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-03-11"},"siteSaysNo":false,"today":"2026-04-10"}],{"ok":true,"duties":["who","postal_address","where_found","stop_link"]}]
++["mayApproach",[{"channel":"email","countries":["SE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2100-02-29"},"siteSaysNo":false,"today":"2100-03-05"}],{"ok":false,"because":"no_evidence"}]
++["mayApproach",[{"channel":"email","countries":["SE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-6-1"},"siteSaysNo":false,"today":"2026-06-05"}],{"ok":false,"because":"no_evidence"}]
++["mayApproach",[{"channel":"email","countries":["SE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":true,"today":"2026-06-15"}],{"ok":false,"because":"said_no"}]
++["mayApproach",[{"channel":"email","countries":[],"legalForm":"unknown","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":false,"because":"country_unknown"}]
++["mayApproach",[{"channel":"email","countries":["SE","DE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":false,"because":"country_closed"}]
++["mayApproach",[{"channel":"email","countries":["DE"],"legalForm":"legal_person","address":{"kind":"personal","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"}],{"ok":false,"because":"country_closed"}]
++["mayApproach",[{"channel":"email","countries":["DE"],"legalForm":"unknown","address":null,"evidence":null,"siteSaysNo":false,"today":"2026-06-15"}],{"ok":false,"because":"country_closed"}]
++["mayApproach",[{"channel":"email","countries":["SE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"},[]],{"ok":false,"because":"country_closed"}]
++["mayApproach",[{"channel":"email","countries":["SE"],"legalForm":"legal_person","address":{"kind":"general","domainIsSite":true},"evidence":{"url":"https://firm.example/about","seenOn":"2026-06-10"},"siteSaysNo":false,"today":"2026-06-15"},[{"country":"SE","channel":"email","open":true,"forms":["legal_person"],"duties":["who","postal_address","where_found","stop_link"],"sources":[{"page":"https://law.example/SE","section":"1","read":"2026-12-22","how":"official"}]}]],{"ok":true,"duties":["who","postal_address","where_found","stop_link"]}]
++["lawRowOf",["SE","email"],{"country":"SE","channel":"email","open":true,"forms":["legal_person"],"duties":["who","postal_address","where_found","stop_link"],"sources":[{"page":"https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/marknadsforingslag-2008486_sfs-2008-486/","section":"Marknadsföringslag (2008:486), 19 § första stycket och 20 §","read":"2026-12-23","how":"official"}]}]
++["lawRowOf",["US","call"],{"country":"US","channel":"call","open":false,"forms":[],"duties":["who","postal_address","where_found","stop_link","is_advertising"],"sources":[{"page":"https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xml/CFR-2025-title47-vol3-sec64-1200.xml","section":"47 CFR 64.1200(a)(1)","read":"2026-12-23","how":"official"}]}]
++["lawRowOf",["BE","email"],{"country":"BE","channel":"email","open":false,"forms":[],"duties":["who","postal_address","where_found","stop_link"],"sources":[]}]
++["lawRowOf",["XX","email"],null]
++["openCountries",[["email"]],["CA","FI","FR","GB","IE","NO","SE","US"]]
++["openCountries",[["call"]],["FI","FR","NO","SE"]]
++["openCountries",[["email","call"]],["CA","FI","FR","GB","IE","NO","SE","US"]]
++["openCountries",[[]],[]]
++["checkLetter",[{"subject":"Fönsterputs för ert kafé","paragraphs":["Hej,","Vi såg att Kafé Linden har stora fönster mot torget. Vi putsar fönster åt 1 200 butiker och kaféer i Mälardalen.","Ett besök kostar 450 kr och tar ungefär tjugo minuter. Ni får alltid samma person, och vi kommer innan ni öppnar.","Vill ni veta mer finns allt här: https://www.klarputs.example.com/kafe","Svara gärna på det här brevet om ni vill ha ett förslag."],"usedFacts":["team","price","promise"],"usedQuote":null},{"language":"sv","number":1,"domains":["klarputs.example.com"],"facts":{"team":"Vi putsar fönster åt 1 200 kunder i Mälardalen.","price":"Ett besök kostar 450 kr och tar 20 minuter.","promise":"Kunden får alltid samma person vid varje besök.","spare":"Vi är certifierade och bäst i test 2024. Första besöket är gratis."},"quote":"Vi har bakat bröd vid torget i 35 år och kostar 95 kr","prospectName":"Kafé Linden","senderName":"Klarputs AB"}],[]]
++["checkLetter",[{"subject":"Re: Fönsterputs för ert kafé","paragraphs":["Hej,","Vi såg att Kafé Linden har stora fönster mot torget. Vi putsar fönster åt 1 200 butiker och kaféer i Mälardalen.","Ett besök kostar 450 kr och tar ungefär tjugo minuter. Ni får alltid samma person, och vi kommer innan ni öppnar.","Vill ni veta mer finns allt här: https://www.klarputs.example.com/kafe","Svara gärna på det här brevet om ni vill ha ett förslag.","100 % gratis!! [namn] 77 kr"],"usedFacts":["team","price","promise"],"usedQuote":null},{"language":"sv","number":1,"domains":["klarputs.example.com"],"facts":{"team":"Vi putsar fönster åt 1 200 kunder i Mälardalen.","price":"Ett besök kostar 450 kr och tar 20 minuter.","promise":"Kunden får alltid samma person vid varje besök.","spare":"Vi är certifierade och bäst i test 2024. Första besöket är gratis."},"quote":"Vi har bakat bröd vid torget i 35 år och kostar 95 kr","prospectName":"Kafé Linden","senderName":"Klarputs AB"}],["subject_false_reply","claim_without_fact","price","pressure","placeholder"]]
++["checkLetter",[{"subject":"Fönsterputs för ert kafé","paragraphs":["Hej,","Vi såg att Kafé Linden har stora fönster mot torget. Vi putsar fönster åt 1 200 butiker och kaféer i Mälardalen.","Ett besök kostar 450 kr och tar ungefär tjugo minuter. Ni får alltid samma person, och vi kommer innan ni öppnar.","Vill ni veta mer finns allt här: https://www.klarputs.example.com/kafe","Svara gärna på det här brevet om ni vill ha ett förslag."],"usedFacts":[],"usedQuote":null},{"language":"en","number":2,"domains":["klarputs.example.com"],"facts":{"team":"Vi putsar fönster åt 1 200 kunder i Mälardalen.","price":"Ett besök kostar 450 kr och tar 20 minuter.","promise":"Kunden får alltid samma person vid varje besök.","spare":"Vi är certifierade och bäst i test 2024. Första besöket är gratis."},"quote":"Vi har bakat bröd vid torget i 35 år och kostar 95 kr","prospectName":"Kafé Linden","senderName":"Klarputs AB"}],["length","claim_without_fact","price","language"]]
++["checkLetter",[{"subject":"Ikkunanpesu kahvilallenne","paragraphs":["Hei,","Huomasimme, että teillä on suuret ikkunat torille päin. Me pesemme ikkunat 1 200 liikkeelle ja kahvilalle Uudellamaalla.","Yksi käynti maksaa 45 euroa ja kestää noin kaksikymmentä minuuttia. Teillä käy aina sama henkilö, ja tulemme ennen kuin avaatte.","Lisää tietoa on täällä: https://www.kirkaspesu.example.com/kahvila","Vastatkaa tähän kirjeeseen, jos haluatte ehdotuksen."],"usedFacts":["team","price","promise"],"usedQuote":null},{"language":"fi","number":1,"domains":["kirkaspesu.example.com"],"facts":{"team":"Pesemme ikkunat 1 200 asiakkaalle Uudellamaalla.","price":"Käynti maksaa 45 € ja kestää 20 minuuttia.","promise":"Asiakkaalla käy aina sama henkilö.","spare":"Olemme sertifioitu ja paras testissä 2024. Ensimmäinen käynti on ilmainen."},"quote":"Olemme leiponeet leipää torin laidalla 35 vuotta ja leipä maksaa 9 €","prospectName":"Kahvila Lehmus","senderName":"Kirkaspesu Oy"}],[]]
++["checkLetter",[{"subject":"Re: Ikkunanpesu kahvilallenne","paragraphs":["Hei,","Huomasimme, että teillä on suuret ikkunat torille päin. Me pesemme ikkunat 1 200 liikkeelle ja kahvilalle Uudellamaalla.","Yksi käynti maksaa 45 euroa ja kestää noin kaksikymmentä minuuttia. Teillä käy aina sama henkilö, ja tulemme ennen kuin avaatte.","Lisää tietoa on täällä: https://www.kirkaspesu.example.com/kahvila","Vastatkaa tähän kirjeeseen, jos haluatte ehdotuksen.","100 % gratis!! [namn] 77 kr"],"usedFacts":["team","price","promise"],"usedQuote":null},{"language":"fi","number":1,"domains":["kirkaspesu.example.com"],"facts":{"team":"Pesemme ikkunat 1 200 asiakkaalle Uudellamaalla.","price":"Käynti maksaa 45 € ja kestää 20 minuuttia.","promise":"Asiakkaalla käy aina sama henkilö.","spare":"Olemme sertifioitu ja paras testissä 2024. Ensimmäinen käynti on ilmainen."},"quote":"Olemme leiponeet leipää torin laidalla 35 vuotta ja leipä maksaa 9 €","prospectName":"Kahvila Lehmus","senderName":"Kirkaspesu Oy"}],["subject_false_reply","claim_without_fact","price","pressure","placeholder"]]
++["checkLetter",[{"subject":"Ikkunanpesu kahvilallenne","paragraphs":["Hei,","Huomasimme, että teillä on suuret ikkunat torille päin. Me pesemme ikkunat 1 200 liikkeelle ja kahvilalle Uudellamaalla.","Yksi käynti maksaa 45 euroa ja kestää noin kaksikymmentä minuuttia. Teillä käy aina sama henkilö, ja tulemme ennen kuin avaatte.","Lisää tietoa on täällä: https://www.kirkaspesu.example.com/kahvila","Vastatkaa tähän kirjeeseen, jos haluatte ehdotuksen."],"usedFacts":[],"usedQuote":null},{"language":"en","number":2,"domains":["kirkaspesu.example.com"],"facts":{"team":"Pesemme ikkunat 1 200 asiakkaalle Uudellamaalla.","price":"Käynti maksaa 45 € ja kestää 20 minuuttia.","promise":"Asiakkaalla käy aina sama henkilö.","spare":"Olemme sertifioitu ja paras testissä 2024. Ensimmäinen käynti on ilmainen."},"quote":"Olemme leiponeet leipää torin laidalla 35 vuotta ja leipä maksaa 9 €","prospectName":"Kahvila Lehmus","senderName":"Kirkaspesu Oy"}],["claim_without_fact","price","language"]]
++["checkLetter",[{"subject":"Vindusvask for kafeen deres","paragraphs":["Hei,","Vi så at dere har store vinduer mot torget. Vi vasker vinduer for 1 200 butikker og kafeer på Østlandet.","Et besøk koster 450 kr og tar omtrent tjue minutter. Dere får alltid den samme personen, og vi kommer før dere åpner.","Her står det mer om hva vi gjør: https://www.blankrute.example.com/kafe","Svar gjerne på dette brevet hvis dere vil ha et forslag."],"usedFacts":["team","price","promise"],"usedQuote":null},{"language":"nb","number":1,"domains":["blankrute.example.com"],"facts":{"team":"Vi vasker vinduer for 1 200 kunder på Østlandet.","price":"Et besøk koster 450 kr og tar 20 minutter.","promise":"Kunden får alltid den samme personen hver gang.","spare":"Vi er sertifisert og best i test 2024. Det første besøket er gratis."},"quote":"Vi har bakt brød ved torget i 35 år og det koster 95 kr","prospectName":"Kafé Linden","senderName":"Blankrute AS"}],[]]
++["checkLetter",[{"subject":"Re: Vindusvask for kafeen deres","paragraphs":["Hei,","Vi så at dere har store vinduer mot torget. Vi vasker vinduer for 1 200 butikker og kafeer på Østlandet.","Et besøk koster 450 kr og tar omtrent tjue minutter. Dere får alltid den samme personen, og vi kommer før dere åpner.","Her står det mer om hva vi gjør: https://www.blankrute.example.com/kafe","Svar gjerne på dette brevet hvis dere vil ha et forslag.","100 % gratis!! [namn] 77 kr"],"usedFacts":["team","price","promise"],"usedQuote":null},{"language":"nb","number":1,"domains":["blankrute.example.com"],"facts":{"team":"Vi vasker vinduer for 1 200 kunder på Østlandet.","price":"Et besøk koster 450 kr og tar 20 minutter.","promise":"Kunden får alltid den samme personen hver gang.","spare":"Vi er sertifisert og best i test 2024. Det første besøket er gratis."},"quote":"Vi har bakt brød ved torget i 35 år og det koster 95 kr","prospectName":"Kafé Linden","senderName":"Blankrute AS"}],["subject_false_reply","claim_without_fact","price","pressure","placeholder"]]
++["checkLetter",[{"subject":"Vindusvask for kafeen deres","paragraphs":["Hei,","Vi så at dere har store vinduer mot torget. Vi vasker vinduer for 1 200 butikker og kafeer på Østlandet.","Et besøk koster 450 kr og tar omtrent tjue minutter. Dere får alltid den samme personen, og vi kommer før dere åpner.","Her står det mer om hva vi gjør: https://www.blankrute.example.com/kafe","Svar gjerne på dette brevet hvis dere vil ha et forslag."],"usedFacts":[],"usedQuote":null},{"language":"en","number":2,"domains":["blankrute.example.com"],"facts":{"team":"Vi vasker vinduer for 1 200 kunder på Østlandet.","price":"Et besøk koster 450 kr og tar 20 minutter.","promise":"Kunden får alltid den samme personen hver gang.","spare":"Vi er sertifisert og best i test 2024. Det første besøket er gratis."},"quote":"Vi har bakt brød ved torget i 35 år og det koster 95 kr","prospectName":"Kafé Linden","senderName":"Blankrute AS"}],["length","claim_without_fact","price","language"]]
++["checkLetter",[{"subject":"Le lavage des vitres de votre café","paragraphs":["Bonjour,","Nous avons vu que votre café a de grandes vitres sur la place. Nous lavons les vitres de 1 200 boutiques et cafés de la région.","Une visite coûte 45 € et dure environ vingt minutes. C'est toujours la même personne qui vient, avant votre ouverture.","Vous trouverez plus de détails ici : https://www.vitreclaire.example.com/cafe","Répondez simplement à cette lettre si vous souhaitez une proposition."],"usedFacts":["team","price","promise"],"usedQuote":null},{"language":"fr","number":1,"domains":["vitreclaire.example.com"],"facts":{"team":"Nous lavons les vitres de 1 200 clients dans la région.","price":"Une visite coûte 45 euros et dure 20 minutes.","promise":"Le client a toujours la même personne.","spare":"Nous sommes certifiés et le meilleur du test 2024. La première visite est gratuite."},"quote":"Nous faisons du pain sur la place depuis 35 ans et il coûte 9 €","prospectName":"Café du Tilleul","senderName":"Vitre Claire SARL"}],[]]
++["checkLetter",[{"subject":"Re: Le lavage des vitres de votre café","paragraphs":["Bonjour,","Nous avons vu que votre café a de grandes vitres sur la place. Nous lavons les vitres de 1 200 boutiques et cafés de la région.","Une visite coûte 45 € et dure environ vingt minutes. C'est toujours la même personne qui vient, avant votre ouverture.","Vous trouverez plus de détails ici : https://www.vitreclaire.example.com/cafe","Répondez simplement à cette lettre si vous souhaitez une proposition.","100 % gratis!! [namn] 77 kr"],"usedFacts":["team","price","promise"],"usedQuote":null},{"language":"fr","number":1,"domains":["vitreclaire.example.com"],"facts":{"team":"Nous lavons les vitres de 1 200 clients dans la région.","price":"Une visite coûte 45 euros et dure 20 minutes.","promise":"Le client a toujours la même personne.","spare":"Nous sommes certifiés et le meilleur du test 2024. La première visite est gratuite."},"quote":"Nous faisons du pain sur la place depuis 35 ans et il coûte 9 €","prospectName":"Café du Tilleul","senderName":"Vitre Claire SARL"}],["subject_false_reply","claim_without_fact","price","pressure","placeholder"]]
++["checkLetter",[{"subject":"Le lavage des vitres de votre café","paragraphs":["Bonjour,","Nous avons vu que votre café a de grandes vitres sur la place. Nous lavons les vitres de 1 200 boutiques et cafés de la région.","Une visite coûte 45 € et dure environ vingt minutes. C'est toujours la même personne qui vient, avant votre ouverture.","Vous trouverez plus de détails ici : https://www.vitreclaire.example.com/cafe","Répondez simplement à cette lettre si vous souhaitez une proposition."],"usedFacts":[],"usedQuote":null},{"language":"en","number":2,"domains":["vitreclaire.example.com"],"facts":{"team":"Nous lavons les vitres de 1 200 clients dans la région.","price":"Une visite coûte 45 euros et dure 20 minutes.","promise":"Le client a toujours la même personne.","spare":"Nous sommes certifiés et le meilleur du test 2024. La première visite est gratuite."},"quote":"Nous faisons du pain sur la place depuis 35 ans et il coûte 9 €","prospectName":"Café du Tilleul","senderName":"Vitre Claire SARL"}],["length","claim_without_fact","price","language"]]
++["checkLetter",[{"subject":"Window cleaning for your café","paragraphs":["Hello,","We saw that your café has large windows facing the square. We clean windows for 1,200 shops and cafés in the county.","A visit costs £45 and takes about twenty minutes. You always get the same person, and we come before you open.","There is more about how we work here: https://www.clearpane.example.com/cafe","Just answer this letter if you would like a proposal."],"usedFacts":["team","price","promise"],"usedQuote":null},{"language":"en","number":1,"domains":["clearpane.example.com"],"facts":{"team":"We clean windows for 1200 customers in the county.","price":"A visit costs 45 pounds and takes 20 minutes.","promise":"The customer always gets the same person.","spare":"We are certified and were best in the 2024 test. The first visit is free."},"quote":"We have baked bread on the square for 35 years and it costs £9","prospectName":"The Linden Café","senderName":"Clearpane Ltd"}],[]]
++["checkLetter",[{"subject":"Re: Window cleaning for your café","paragraphs":["Hello,","We saw that your café has large windows facing the square. We clean windows for 1,200 shops and cafés in the county.","A visit costs £45 and takes about twenty minutes. You always get the same person, and we come before you open.","There is more about how we work here: https://www.clearpane.example.com/cafe","Just answer this letter if you would like a proposal.","100 % gratis!! [namn] 77 kr"],"usedFacts":["team","price","promise"],"usedQuote":null},{"language":"en","number":1,"domains":["clearpane.example.com"],"facts":{"team":"We clean windows for 1200 customers in the county.","price":"A visit costs 45 pounds and takes 20 minutes.","promise":"The customer always gets the same person.","spare":"We are certified and were best in the 2024 test. The first visit is free."},"quote":"We have baked bread on the square for 35 years and it costs £9","prospectName":"The Linden Café","senderName":"Clearpane Ltd"}],["subject_false_reply","claim_without_fact","price","pressure","placeholder"]]
++["checkLetter",[{"subject":"Window cleaning for your café","paragraphs":["Hello,","We saw that your café has large windows facing the square. We clean windows for 1,200 shops and cafés in the county.","A visit costs £45 and takes about twenty minutes. You always get the same person, and we come before you open.","There is more about how we work here: https://www.clearpane.example.com/cafe","Just answer this letter if you would like a proposal."],"usedFacts":[],"usedQuote":null},{"language":"sv","number":2,"domains":["clearpane.example.com"],"facts":{"team":"We clean windows for 1200 customers in the county.","price":"A visit costs 45 pounds and takes 20 minutes.","promise":"The customer always gets the same person.","spare":"We are certified and were best in the 2024 test. The first visit is free."},"quote":"We have baked bread on the square for 35 years and it costs £9","prospectName":"The Linden Café","senderName":"Clearpane Ltd"}],["length","claim_without_fact","price","language"]]
++["emptyShare",["2026-12"],{"month":"2026-12","phase":"open","plannedMinor":0,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]}]
++["shareStep",[{"month":"2026-01","phase":"open","plannedMinor":0,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"paid","paidDays":3,"plannedMinor":239,"wantedMinor":239}],{"state":{"month":"2026-01","phase":"open","plannedMinor":239,"wantedMinor":239,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},"refused":null}]
++["shareStep",[{"month":"2026-01","phase":"open","plannedMinor":239,"wantedMinor":239,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"grant","facts":{"paidDays":3,"budgetMinor":921,"ceilingMinor":null,"accountsMinor":0,"receivedMinor":90,"committedMinor":0,"othersOpenMinor":0}}],{"state":{"month":"2026-01","phase":"open","plannedMinor":239,"wantedMinor":239,"grantedMinor":90,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},"refused":null}]
++["shareStep",[{"month":"2026-01","phase":"open","plannedMinor":239,"wantedMinor":239,"grantedMinor":90,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"grant","facts":{"paidDays":3,"budgetMinor":921,"ceilingMinor":null,"accountsMinor":0,"receivedMinor":90,"committedMinor":0,"othersOpenMinor":0}}],{"state":{"month":"2026-01","phase":"open","plannedMinor":239,"wantedMinor":239,"grantedMinor":90,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},"refused":null}]
++["shareStep",[{"month":"2026-01","phase":"open","plannedMinor":239,"wantedMinor":239,"grantedMinor":90,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"hold","approachId":"a3","priceMinor":39,"paidDays":3}],{"state":{"month":"2026-01","phase":"open","plannedMinor":239,"wantedMinor":239,"grantedMinor":90,"reservedMinor":39,"chargedMinor":0,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"reserved"}]},"refused":null}]
++["shareStep",[{"month":"2026-01","phase":"open","plannedMinor":239,"wantedMinor":239,"grantedMinor":90,"reservedMinor":39,"chargedMinor":0,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"reserved"}]},{"type":"charge","approachId":"a3"}],{"state":{"month":"2026-01","phase":"open","plannedMinor":239,"wantedMinor":239,"grantedMinor":90,"reservedMinor":0,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"}]},"refused":null}]
++["shareStep",[{"month":"2026-01","phase":"open","plannedMinor":239,"wantedMinor":239,"grantedMinor":90,"reservedMinor":0,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"}]},{"type":"plan","plannedMinor":233}],{"state":{"month":"2026-01","phase":"open","plannedMinor":233,"wantedMinor":233,"grantedMinor":90,"reservedMinor":0,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"}]},"refused":null}]
++["shareStep",[{"month":"2026-01","phase":"open","plannedMinor":233,"wantedMinor":233,"grantedMinor":90,"reservedMinor":0,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"}]},{"type":"plan","plannedMinor":233}],{"state":{"month":"2026-01","phase":"open","plannedMinor":233,"wantedMinor":233,"grantedMinor":90,"reservedMinor":0,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"}]},"refused":null}]
++["shareStep",[{"month":"2026-01","phase":"open","plannedMinor":233,"wantedMinor":233,"grantedMinor":90,"reservedMinor":0,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"}]},{"type":"hold","approachId":"a8","priceMinor":39,"paidDays":3}],{"state":{"month":"2026-01","phase":"open","plannedMinor":233,"wantedMinor":233,"grantedMinor":90,"reservedMinor":39,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"},{"approachId":"a8","minor":39,"state":"reserved"}]},"refused":null}]
++["shareStep",[{"month":"2026-01","phase":"open","plannedMinor":233,"wantedMinor":233,"grantedMinor":90,"reservedMinor":39,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"},{"approachId":"a8","minor":39,"state":"reserved"}]},{"type":"lose","approachId":"a8"}],{"state":{"month":"2026-01","phase":"open","plannedMinor":233,"wantedMinor":233,"grantedMinor":51,"reservedMinor":0,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"},{"approachId":"a8","minor":39,"state":"lost"}]},"refused":null}]
++["shareStep",[{"month":"2026-02","phase":"open","plannedMinor":0,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"paid","paidDays":21,"plannedMinor":233,"wantedMinor":233}],{"state":{"month":"2026-02","phase":"open","plannedMinor":233,"wantedMinor":233,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},"refused":null}]
++["shareStep",[{"month":"2026-02","phase":"open","plannedMinor":233,"wantedMinor":233,"grantedMinor":233,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"month_turned","plannedMinor":233}],{"state":{"month":"2026-02","phase":"open","plannedMinor":233,"wantedMinor":233,"grantedMinor":233,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},"refused":null}]
++["shareStep",[{"month":"2026-01","phase":"open","plannedMinor":233,"wantedMinor":233,"grantedMinor":51,"reservedMinor":0,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"},{"approachId":"a8","minor":39,"state":"lost"}]},{"type":"close"}],{"state":{"month":"2026-01","phase":"closing","plannedMinor":39,"wantedMinor":39,"grantedMinor":39,"reservedMinor":0,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"},{"approachId":"a8","minor":39,"state":"lost"}]},"refused":null}]
++["shareStep",[{"month":"2026-01","phase":"closing","plannedMinor":39,"wantedMinor":39,"grantedMinor":39,"reservedMinor":0,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"},{"approachId":"a8","minor":39,"state":"lost"}]},{"type":"close"}],{"state":{"month":"2026-01","phase":"closing","plannedMinor":39,"wantedMinor":39,"grantedMinor":39,"reservedMinor":0,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"},{"approachId":"a8","minor":39,"state":"lost"}]},"refused":null}]
++["shareStep",[{"month":"2026-02","phase":"open","plannedMinor":233,"wantedMinor":233,"grantedMinor":233,"reservedMinor":78,"chargedMinor":0,"bookedMinor":0,"holds":[{"approachId":"a15","minor":39,"state":"reserved"},{"approachId":"a16","minor":39,"state":"reserved"}]},{"type":"charge","approachId":"a16"}],{"state":{"month":"2026-02","phase":"open","plannedMinor":233,"wantedMinor":233,"grantedMinor":233,"reservedMinor":39,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a15","minor":39,"state":"reserved"},{"approachId":"a16","minor":39,"state":"charged"}]},"refused":null}]
++["shareStep",[{"month":"2026-01","phase":"closing","plannedMinor":39,"wantedMinor":39,"grantedMinor":39,"reservedMinor":0,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"},{"approachId":"a8","minor":39,"state":"lost"}]},{"type":"budget_fell","facts":{"paidDays":3,"budgetMinor":861,"ceilingMinor":null,"accountsMinor":0,"receivedMinor":714,"committedMinor":0,"othersOpenMinor":233}}],{"state":{"month":"2026-01","phase":"closing","plannedMinor":39,"wantedMinor":39,"grantedMinor":39,"reservedMinor":0,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"},{"approachId":"a8","minor":39,"state":"lost"}]},"refused":null}]
++["shareStep",[{"month":"2026-02","phase":"open","plannedMinor":233,"wantedMinor":233,"grantedMinor":233,"reservedMinor":39,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a15","minor":39,"state":"reserved"},{"approachId":"a16","minor":39,"state":"charged"}]},{"type":"budget_fell","facts":{"paidDays":21,"budgetMinor":861,"ceilingMinor":null,"accountsMinor":0,"receivedMinor":714,"committedMinor":0,"othersOpenMinor":39}}],{"state":{"month":"2026-02","phase":"open","plannedMinor":233,"wantedMinor":233,"grantedMinor":233,"reservedMinor":39,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a15","minor":39,"state":"reserved"},{"approachId":"a16","minor":39,"state":"charged"}]},"refused":null}]
++["shareStep",[{"month":"2026-03","phase":"open","plannedMinor":0,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"month_turned","plannedMinor":822}],{"state":{"month":"2026-03","phase":"open","plannedMinor":822,"wantedMinor":822,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},"refused":null}]
++["shareStep",[{"month":"2026-01","phase":"closing","plannedMinor":39,"wantedMinor":39,"grantedMinor":39,"reservedMinor":0,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"},{"approachId":"a8","minor":39,"state":"lost"}]},{"type":"stop"}],{"state":{"month":"2026-01","phase":"closing","plannedMinor":39,"wantedMinor":39,"grantedMinor":39,"reservedMinor":0,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a3","minor":39,"state":"charged"},{"approachId":"a8","minor":39,"state":"lost"}]},"refused":null}]
++["shareStep",[{"month":"2026-02","phase":"closing","plannedMinor":78,"wantedMinor":78,"grantedMinor":78,"reservedMinor":39,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a15","minor":39,"state":"reserved"},{"approachId":"a16","minor":39,"state":"charged"}]},{"type":"stop"}],{"state":{"month":"2026-02","phase":"closing","plannedMinor":78,"wantedMinor":78,"grantedMinor":78,"reservedMinor":39,"chargedMinor":39,"bookedMinor":0,"holds":[{"approachId":"a15","minor":39,"state":"reserved"},{"approachId":"a16","minor":39,"state":"charged"}]},"refused":null}]
++["shareStep",[{"month":"2026-01","phase":"open","plannedMinor":182,"wantedMinor":182,"grantedMinor":182,"reservedMinor":9,"chargedMinor":18,"bookedMinor":0,"holds":[{"approachId":"a2","minor":9,"state":"charged"},{"approachId":"a6","minor":9,"state":"charged"},{"approachId":"a8","minor":9,"state":"reserved"}]},{"type":"funds_fell","facts":{"paidDays":24,"budgetMinor":1012,"ceilingMinor":778,"accountsMinor":0,"receivedMinor":616,"committedMinor":0,"othersOpenMinor":0}}],{"state":{"month":"2026-01","phase":"open","plannedMinor":182,"wantedMinor":182,"grantedMinor":182,"reservedMinor":9,"chargedMinor":18,"bookedMinor":0,"holds":[{"approachId":"a2","minor":9,"state":"charged"},{"approachId":"a6","minor":9,"state":"charged"},{"approachId":"a8","minor":9,"state":"reserved"}]},"refused":null}]
++["shareStep",[{"month":"2026-01","phase":"closing","plannedMinor":27,"wantedMinor":27,"grantedMinor":27,"reservedMinor":9,"chargedMinor":18,"bookedMinor":0,"holds":[{"approachId":"a2","minor":9,"state":"charged"},{"approachId":"a6","minor":9,"state":"charged"},{"approachId":"a8","minor":9,"state":"reserved"}]},{"type":"ceiling_fell","facts":{"paidDays":24,"budgetMinor":1012,"ceilingMinor":867,"accountsMinor":0,"receivedMinor":616,"committedMinor":0,"othersOpenMinor":0}}],{"state":{"month":"2026-01","phase":"closing","plannedMinor":27,"wantedMinor":27,"grantedMinor":27,"reservedMinor":9,"chargedMinor":18,"bookedMinor":0,"holds":[{"approachId":"a2","minor":9,"state":"charged"},{"approachId":"a6","minor":9,"state":"charged"},{"approachId":"a8","minor":9,"state":"reserved"}]},"refused":null}]
++["shareStep",[{"month":"2026-02","phase":"open","plannedMinor":0,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"ceiling_fell","facts":{"paidDays":0,"budgetMinor":1012,"ceilingMinor":867,"accountsMinor":0,"receivedMinor":616,"committedMinor":0,"othersOpenMinor":27}}],{"state":{"month":"2026-02","phase":"open","plannedMinor":0,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},"refused":null}]
++["shareStep",[{"month":"2026-02","phase":"open","plannedMinor":0,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"hold","approachId":"a16","priceMinor":9,"paidDays":0}],{"state":{"month":"2026-02","phase":"open","plannedMinor":0,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},"refused":"not_paid"}]
++["shareStep",[{"month":"2026-02","phase":"open","plannedMinor":0,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"book","minor":0}],{"state":{"month":"2026-02","phase":"open","plannedMinor":0,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},"refused":null}]
++["shareStep",[{"month":"2026-01","phase":"closing","plannedMinor":27,"wantedMinor":27,"grantedMinor":27,"reservedMinor":9,"chargedMinor":18,"bookedMinor":0,"holds":[{"approachId":"a2","minor":9,"state":"charged"},{"approachId":"a6","minor":9,"state":"charged"},{"approachId":"a8","minor":9,"state":"reserved"}]},{"type":"funds_fell","facts":{"paidDays":24,"budgetMinor":1012,"ceilingMinor":867,"accountsMinor":0,"receivedMinor":43,"committedMinor":0,"othersOpenMinor":0}}],{"state":{"month":"2026-01","phase":"closing","plannedMinor":27,"wantedMinor":27,"grantedMinor":27,"reservedMinor":9,"chargedMinor":18,"bookedMinor":0,"holds":[{"approachId":"a2","minor":9,"state":"charged"},{"approachId":"a6","minor":9,"state":"charged"},{"approachId":"a8","minor":9,"state":"reserved"}]},"refused":null}]
++["shareStep",[{"month":"2026-03","phase":"open","plannedMinor":0,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"charge","approachId":"nobody"}],{"state":{"month":"2026-03","phase":"open","plannedMinor":0,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},"refused":"no_hold"}]
++["shareStep",[{"month":"2026-01","phase":"closing","plannedMinor":27,"wantedMinor":27,"grantedMinor":27,"reservedMinor":9,"chargedMinor":18,"bookedMinor":0,"holds":[{"approachId":"a2","minor":9,"state":"charged"},{"approachId":"a6","minor":9,"state":"charged"},{"approachId":"a8","minor":9,"state":"reserved"}]},{"type":"release","approachId":"a8"}],{"state":{"month":"2026-01","phase":"closing","plannedMinor":18,"wantedMinor":18,"grantedMinor":18,"reservedMinor":0,"chargedMinor":18,"bookedMinor":0,"holds":[{"approachId":"a2","minor":9,"state":"charged"},{"approachId":"a6","minor":9,"state":"charged"},{"approachId":"a8","minor":9,"state":"released"}]},"refused":null}]
++["shareStep",[{"month":"2026-03","phase":"open","plannedMinor":0,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"hold","approachId":"a27","priceMinor":9,"paidDays":12}],{"state":{"month":"2026-03","phase":"open","plannedMinor":0,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},"refused":"share_used"}]
++["shareStep",[{"month":"2026-03","phase":"open","plannedMinor":0,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"hold","approachId":"a28","priceMinor":9,"paidDays":12}],{"state":{"month":"2026-03","phase":"open","plannedMinor":0,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},"refused":"share_used"}]
++["shareStep",[{"month":"2026-03","phase":"open","plannedMinor":338,"wantedMinor":0,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"want","wantedMinor":338}],{"state":{"month":"2026-03","phase":"open","plannedMinor":338,"wantedMinor":338,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},"refused":null}]
++["shareStep",[{"month":"2026-03","phase":"open","plannedMinor":338,"wantedMinor":338,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"grant","facts":{"paidDays":12,"budgetMinor":1012,"ceilingMinor":867,"accountsMinor":null,"receivedMinor":56,"committedMinor":38,"othersOpenMinor":18}}],{"state":{"month":"2026-03","phase":"open","plannedMinor":338,"wantedMinor":338,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},"refused":"unknown"}]
++["shareStep",[{"month":"2026-01","phase":"open","plannedMinor":130,"wantedMinor":130,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"want","wantedMinor":130}],{"state":{"month":"2026-01","phase":"open","plannedMinor":130,"wantedMinor":130,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},"refused":null}]
++["shareStep",[{"month":"2026-01","phase":"open","plannedMinor":130,"wantedMinor":130,"grantedMinor":87,"reservedMinor":23,"chargedMinor":0,"bookedMinor":0,"holds":[{"approachId":"a3","minor":23,"state":"reserved"}]},{"type":"hold","approachId":"free","priceMinor":0,"paidDays":7}],{"state":{"month":"2026-01","phase":"open","plannedMinor":130,"wantedMinor":130,"grantedMinor":87,"reservedMinor":23,"chargedMinor":0,"bookedMinor":0,"holds":[{"approachId":"a3","minor":23,"state":"reserved"}]},"refused":"price_not_set"}]
++["shareStep",[{"month":"2026-02","phase":"open","plannedMinor":130,"wantedMinor":130,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},{"type":"grant","facts":{"paidDays":22,"budgetMinor":383,"ceilingMinor":869,"accountsMinor":0,"receivedMinor":326,"committedMinor":null,"othersOpenMinor":130}}],{"state":{"month":"2026-02","phase":"open","plannedMinor":130,"wantedMinor":130,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]},"refused":"unknown"}]
++["shareStep",[{"month":"2026-01","phase":"closing","plannedMinor":23,"wantedMinor":23,"grantedMinor":23,"reservedMinor":23,"chargedMinor":0,"bookedMinor":0,"holds":[{"approachId":"a3","minor":23,"state":"reserved"}]},{"type":"book","minor":0}],{"state":{"month":"2026-01","phase":"closing","plannedMinor":23,"wantedMinor":23,"grantedMinor":23,"reservedMinor":23,"chargedMinor":0,"bookedMinor":0,"holds":[{"approachId":"a3","minor":23,"state":"reserved"}]},"refused":null}]
++["guardView",[[],["2026-01","2026-02"],{"2026-01":31},true],{"claimedMinor":0,"openMinor":0}]
++["guardView",[[{"month":"2026-01","phase":"open","plannedMinor":400,"wantedMinor":400,"grantedMinor":400,"reservedMinor":0,"chargedMinor":380,"bookedMinor":360,"holds":[]},{"month":"2026-02","phase":"open","plannedMinor":600,"wantedMinor":400,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]}],["2026-01","2026-02"],{"2026-01":31,"2026-02":28},true],{"claimedMinor":400,"openMinor":640}]
++["guardView",[[{"month":"2026-01","phase":"open","plannedMinor":400,"wantedMinor":400,"grantedMinor":400,"reservedMinor":0,"chargedMinor":380,"bookedMinor":360,"holds":[]},{"month":"2026-02","phase":"open","plannedMinor":600,"wantedMinor":400,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]}],["2026-01","2026-02"],{"2026-01":31,"2026-02":0},true],{"claimedMinor":400,"openMinor":40}]
++["guardView",[[{"month":"2026-01","phase":"open","plannedMinor":400,"wantedMinor":400,"grantedMinor":400,"reservedMinor":0,"chargedMinor":380,"bookedMinor":360,"holds":[]}],["2026-01","2026-02"],{"2026-01":31,"2026-02":28},true],{"claimedMinor":400,"openMinor":440}]
++["guardView",[[{"month":"2026-01","phase":"open","plannedMinor":400,"wantedMinor":400,"grantedMinor":400,"reservedMinor":0,"chargedMinor":380,"bookedMinor":360,"holds":[]},{"month":"2026-02","phase":"open","plannedMinor":600,"wantedMinor":400,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]}],["2026-01","2026-02"],{"2026-01":31,"2026-02":28},false],{"claimedMinor":380,"openMinor":20}]
++["guardView",[[{"month":"2026-01","phase":"closed","plannedMinor":400,"wantedMinor":400,"grantedMinor":400,"reservedMinor":0,"chargedMinor":380,"bookedMinor":360,"holds":[]},{"month":"2026-02","phase":"open","plannedMinor":600,"wantedMinor":400,"grantedMinor":0,"reservedMinor":0,"chargedMinor":0,"bookedMinor":0,"holds":[]}],["2026-01","2026-02"],{"2026-02":28},true],{"claimedMinor":400,"openMinor":600}]
++["guardView",[[{"month":"2026-01","phase":"open","plannedMinor":400,"wantedMinor":400,"grantedMinor":400,"reservedMinor":0,"chargedMinor":380,"bookedMinor":360,"holds":[]}],[],{},true],{"claimedMinor":0,"openMinor":20}]
++["checkFinderPlan",[{"version":1,"language":"sv-SE","sellsTo":"businesses","searches":[{"key":"bakers","categories":["bakery"],"places":[{"country":"SE","region":null,"city":"Lund","postalPrefix":null,"radiusKm":10}]}],"exclude":{"categories":[],"names":["Egen Butik"],"domains":["old.se"]},"questions":[{"key":"staff","ask":"Har ni egen personal?","wants":"yes","weight":3,"must":false},{"key":"chain","ask":"Hör ni till en kedja?","wants":"no","weight":2,"must":true}],"line":500,"offer":{"what":"Scheman för butiker","whyThem":"Ni öppnar tidigt","facts":["k1"],"url":"https://www.own.se/erbjudande"}},{"categories":["bakery","cafe"],"openCountries":["SE","FI"],"domains":["own.se"],"facts":["k1"],"knownPlaces":null,"matching":null}],{"plan":{"version":1,"language":"sv-SE","sellsTo":"businesses","searches":[{"key":"bakers","categories":["bakery"],"places":[{"country":"SE","region":null,"city":"Lund","postalPrefix":null,"radiusKm":10}]}],"exclude":{"categories":[],"names":["Egen Butik"],"domains":["old.se"]},"questions":[{"key":"staff","ask":"Har ni egen personal?","wants":"yes","weight":3,"must":false},{"key":"chain","ask":"Hör ni till en kedja?","wants":"no","weight":2,"must":true}],"line":500,"offer":{"what":"Scheman för butiker","whyThem":"Ni öppnar tidigt","facts":["k1"],"url":"https://www.own.se/erbjudande"}},"problems":[]}]
++["checkFinderPlan",[{"version":1,"language":"sv-SE","sellsTo":"businesses","searches":[{"key":"bakers","categories":["bakery"],"places":[{"country":"SE","region":null,"city":"Lund","postalPrefix":null,"radiusKm":10}]}],"exclude":{"categories":[],"names":["Egen Butik"],"domains":["old.se"]},"questions":[{"key":"staff","ask":"Har ni egen personal?","wants":"yes","weight":3,"must":false},{"key":"chain","ask":"Hör ni till en kedja?","wants":"no","weight":2,"must":true}],"line":500,"offer":{"what":"Scheman för butiker","whyThem":"Ni öppnar tidigt","facts":["k1"],"url":"https://www.own.se/erbjudande"}},{"categories":["bakery","cafe"],"openCountries":["SE","FI"],"domains":["own.se"],"facts":["k1"],"knownPlaces":[[false]],"matching":199}],{"plan":null,"problems":[{"code":"place_unknown","path":"searches[0].places[0]","severity":"error"},{"code":"too_few_places","path":"searches","severity":"warning"}]}]
++["checkFinderPlan",[{"version":1,"language":"sv-SE","sellsTo":"businesses","searches":[{"key":"bakers","categories":["bakery"],"places":[{"country":"SE","region":null,"city":"Lund","postalPrefix":null,"radiusKm":10}]}],"exclude":{"categories":[],"names":["Egen Butik"],"domains":["old.se"]},"questions":[{"key":"staff","ask":"Har ni egen personal?","wants":"yes","weight":3,"must":false},{"key":"chain","ask":"Hör ni till en kedja?","wants":"no","weight":2,"must":true}],"line":1001,"offer":{"what":"Scheman för butiker","whyThem":"Ni öppnar tidigt","facts":["k1"],"url":"https://www.own.se/erbjudande"},"extra":1},{"categories":["bakery","cafe"],"openCountries":["SE","FI"],"domains":["own.se"],"facts":["k1"],"knownPlaces":null,"matching":null}],{"plan":null,"problems":[{"code":"shape","path":"line","severity":"error"},{"code":"shape","path":"extra","severity":"error"}]}]
++["checkFinderPlan",[{"version":1,"language":"sv-SE","sellsTo":"businesses","searches":[{"key":"bakers","categories":["bakery"],"places":[{"country":"SE","region":null,"city":"Lund","postalPrefix":null,"radiusKm":10}]}],"exclude":{"categories":[],"names":["Egen Butik"],"domains":["old.se"]},"questions":[{"key":"staff","ask":"Har ni egen personal?","wants":"yes","weight":3,"must":false},{"key":"chain","ask":"Hör ni till en kedja?","wants":"no","weight":2,"must":true}],"line":500,"offer":{"what":"Casino och vapen","whyThem":"Ni öppnar tidigt","facts":["k1"],"url":"https://exempel-tva.se/"}},{"categories":["bakery","cafe"],"openCountries":["SE","FI"],"domains":["own.se"],"facts":["k1"],"knownPlaces":null,"matching":null}],{"plan":null,"problems":[{"code":"trade_refused","path":"offer.what","severity":"error"},{"code":"url_domain","path":"offer.url","severity":"error"}]}]
++["checkFinderPlan",[{"version":1,"language":"de","sellsTo":"businesses","searches":[{"key":"bakers","categories":["bakery"],"places":[{"country":"SE","region":null,"city":"Lund","postalPrefix":null,"radiusKm":10}]}],"exclude":{"categories":[],"names":["Egen Butik"],"domains":["old.se"]},"questions":[{"key":"staff","ask":"Hur gammal är ägaren, och vilken religion?","wants":"yes","weight":3,"must":false}],"line":500,"offer":{"what":"Scheman för butiker","whyThem":"Ni öppnar tidigt","facts":["k1"],"url":"https://www.own.se/erbjudande"}},{"categories":["bakery","cafe"],"openCountries":["FI"],"domains":["own.se"],"facts":["k1"],"knownPlaces":null,"matching":null}],{"plan":null,"problems":[{"code":"shape","path":"language","severity":"error"},{"code":"country_closed","path":"searches[0].places[0].country","severity":"error"},{"code":"question_personal","path":"questions[0].ask","severity":"error"}]}]
++["checkFinderPlan",[null,{"categories":["bakery","cafe"],"openCountries":["SE","FI"],"domains":["own.se"],"facts":["k1"],"knownPlaces":null,"matching":null}],{"plan":null,"problems":[{"code":"shape","path":"","severity":"error"}]}]
++["checkFinderPlan",[[{"version":1,"language":"sv-SE","sellsTo":"businesses","searches":[{"key":"bakers","categories":["bakery"],"places":[{"country":"SE","region":null,"city":"Lund","postalPrefix":null,"radiusKm":10}]}],"exclude":{"categories":[],"names":["Egen Butik"],"domains":["old.se"]},"questions":[{"key":"staff","ask":"Har ni egen personal?","wants":"yes","weight":3,"must":false},{"key":"chain","ask":"Hör ni till en kedja?","wants":"no","weight":2,"must":true}],"line":500,"offer":{"what":"Scheman för butiker","whyThem":"Ni öppnar tidigt","facts":["k1"],"url":"https://www.own.se/erbjudande"}}],{"categories":["bakery","cafe"],"openCountries":["SE","FI"],"domains":["own.se"],"facts":["k1"],"knownPlaces":null,"matching":null}],{"plan":null,"problems":[{"code":"shape","path":"","severity":"error"}]}]
++["finderPlanHash",[{"version":1,"language":"sv-SE","sellsTo":"businesses","searches":[{"key":"bakers","categories":["bakery"],"places":[{"country":"SE","region":null,"city":"Lund","postalPrefix":null,"radiusKm":10}]}],"exclude":{"categories":[],"names":["Egen Butik"],"domains":["old.se"]},"questions":[{"key":"staff","ask":"Har ni egen personal?","wants":"yes","weight":3,"must":false},{"key":"chain","ask":"Hör ni till en kedja?","wants":"no","weight":2,"must":true}],"line":500,"offer":{"what":"Scheman för butiker","whyThem":"Ni öppnar tidigt","facts":["k1"],"url":"https://www.own.se/erbjudande"}}],"7b05d7cb51f98740f45c59d54748015d"]
++["finderPlanHash",[{"version":1,"language":"sv-SE","sellsTo":"businesses","searches":[{"key":"bakers","categories":["bakery"],"places":[{"country":"SE","region":null,"city":"Lund","postalPrefix":null,"radiusKm":10}]}],"exclude":{"categories":[],"names":["Egen Butik"],"domains":["old.se"]},"questions":[{"key":"staff","ask":"Har ni egen personal?","wants":"yes","weight":3,"must":false},{"key":"chain","ask":"Hör ni till en kedja?","wants":"no","weight":2,"must":true}],"line":501,"offer":{"what":"Scheman för butiker","whyThem":"Ni öppnar tidigt","facts":["k1"],"url":"https://www.own.se/erbjudande"}}],"0f283f3314a312076c10acf00ab247ea"]
++["scoreOf",[{"version":1,"language":"sv-SE","sellsTo":"businesses","searches":[{"key":"bakers","categories":["bakery"],"places":[{"country":"SE","region":null,"city":"Lund","postalPrefix":null,"radiusKm":10}]}],"exclude":{"categories":[],"names":["Egen Butik"],"domains":["old.se"]},"questions":[{"key":"staff","ask":"Har ni egen personal?","wants":"yes","weight":3,"must":false},{"key":"chain","ask":"Hör ni till en kedja?","wants":"no","weight":2,"must":true}],"line":500,"offer":{"what":"Scheman för butiker","whyThem":"Ni öppnar tidigt","facts":["k1"],"url":"https://www.own.se/erbjudande"}},{"staff":"yes","chain":"no"}],{"score":1000,"fit":true,"because":["right:staff","right:chain"]}]
++["scoreOf",[{"version":1,"language":"sv-SE","sellsTo":"businesses","searches":[{"key":"bakers","categories":["bakery"],"places":[{"country":"SE","region":null,"city":"Lund","postalPrefix":null,"radiusKm":10}]}],"exclude":{"categories":[],"names":["Egen Butik"],"domains":["old.se"]},"questions":[{"key":"staff","ask":"Har ni egen personal?","wants":"yes","weight":3,"must":false},{"key":"chain","ask":"Hör ni till en kedja?","wants":"no","weight":2,"must":true}],"line":500,"offer":{"what":"Scheman för butiker","whyThem":"Ni öppnar tidigt","facts":["k1"],"url":"https://www.own.se/erbjudande"}},{"staff":"yes","chain":"yes"}],{"score":600,"fit":false,"because":["right:staff","wrong:chain","must:chain"]}]
++["scoreOf",[{"version":1,"language":"sv-SE","sellsTo":"businesses","searches":[{"key":"bakers","categories":["bakery"],"places":[{"country":"SE","region":null,"city":"Lund","postalPrefix":null,"radiusKm":10}]}],"exclude":{"categories":[],"names":["Egen Butik"],"domains":["old.se"]},"questions":[{"key":"staff","ask":"Har ni egen personal?","wants":"yes","weight":3,"must":false},{"key":"chain","ask":"Hör ni till en kedja?","wants":"no","weight":2,"must":true}],"line":500,"offer":{"what":"Scheman för butiker","whyThem":"Ni öppnar tidigt","facts":["k1"],"url":"https://www.own.se/erbjudande"}},{"staff":"no","chain":"no"}],{"score":400,"fit":false,"because":["wrong:staff","right:chain","below_line"]}]
++["scoreOf",[{"version":1,"language":"sv-SE","sellsTo":"businesses","searches":[{"key":"bakers","categories":["bakery"],"places":[{"country":"SE","region":null,"city":"Lund","postalPrefix":null,"radiusKm":10}]}],"exclude":{"categories":[],"names":["Egen Butik"],"domains":["old.se"]},"questions":[{"key":"staff","ask":"Har ni egen personal?","wants":"yes","weight":3,"must":false},{"key":"chain","ask":"Hör ni till en kedja?","wants":"no","weight":2,"must":true}],"line":500,"offer":{"what":"Scheman för butiker","whyThem":"Ni öppnar tidigt","facts":["k1"],"url":"https://www.own.se/erbjudande"}},{}],{"score":0,"fit":false,"because":["unknown:staff","unknown:chain","must:chain","below_line"]}]
++["scoreOf",[{"version":1,"language":"sv-SE","sellsTo":"businesses","searches":[{"key":"bakers","categories":["bakery"],"places":[{"country":"SE","region":null,"city":"Lund","postalPrefix":null,"radiusKm":10}]}],"exclude":{"categories":[],"names":["Egen Butik"],"domains":["old.se"]},"questions":[{"key":"staff","ask":"Har ni egen personal?","wants":"yes","weight":3,"must":false},{"key":"chain","ask":"Hör ni till en kedja?","wants":"no","weight":2,"must":true}],"line":500,"offer":{"what":"Scheman för butiker","whyThem":"Ni öppnar tidigt","facts":["k1"],"url":"https://www.own.se/erbjudande"}},{"staff":"unknown","chain":"no","more":"yes"}],{"score":400,"fit":false,"because":["unknown:staff","right:chain","below_line"]}]
++["scoreOf",[{"version":1,"language":"sv-SE","sellsTo":"businesses","searches":[{"key":"bakers","categories":["bakery"],"places":[{"country":"SE","region":null,"city":"Lund","postalPrefix":null,"radiusKm":10}]}],"exclude":{"categories":[],"names":["Egen Butik"],"domains":["old.se"]},"questions":[],"line":500,"offer":{"what":"Scheman för butiker","whyThem":"Ni öppnar tidigt","facts":["k1"],"url":"https://www.own.se/erbjudande"}},{}],{"score":1000,"fit":true,"because":[]}]
++["orderOf",["plan-1","1:d:exempel-ett.se"],6813566907627116]
++["orderOf",["plan-1","1:e:info@exempel-ett.se"],8976479755861343]
++["orderOf",["plan-1",""],5207402206761777]
++["orderOf",["plan-1","1:n:11122|räksmörgås"],4410108201781186]
++["shareOf",[{"staffBp":null,"measuredBp":null,"running":true,"sellsTo":"businesses","confirmedByStaff":true,"channels":["email"],"openCountries":8,"matching":5000,"monthBudgetMinor":500000,"priceMinor":900,"monthCapacity":600},{"businessesBp":4000,"bothBp":2000,"aiBp":1000,"minPlaces":200,"minApproaches":40}],{"shareBp":4000,"minor":200000,"rule":6}]
++["shareOf",[{"staffBp":null,"measuredBp":null,"running":true,"sellsTo":"both","confirmedByStaff":true,"channels":["email"],"openCountries":8,"matching":5000,"monthBudgetMinor":500000,"priceMinor":900,"monthCapacity":600},{"businessesBp":4000,"bothBp":2000,"aiBp":1000,"minPlaces":200,"minApproaches":40}],{"shareBp":2000,"minor":100000,"rule":7}]
++["shareOf",[{"staffBp":null,"measuredBp":null,"running":true,"sellsTo":"households","confirmedByStaff":true,"channels":["email"],"openCountries":8,"matching":5000,"monthBudgetMinor":500000,"priceMinor":900,"monthCapacity":600},{"businessesBp":4000,"bothBp":2000,"aiBp":1000,"minPlaces":200,"minApproaches":40}],{"shareBp":0,"minor":0,"rule":3}]
++["shareOf",[{"staffBp":7500,"measuredBp":null,"running":true,"sellsTo":"businesses","confirmedByStaff":true,"channels":["email"],"openCountries":8,"matching":5000,"monthBudgetMinor":500000,"priceMinor":900,"monthCapacity":600},{"businessesBp":4000,"bothBp":2000,"aiBp":1000,"minPlaces":200,"minApproaches":40}],{"shareBp":7500,"minor":375000,"rule":2}]
++["shareOf",[{"staffBp":null,"measuredBp":6200,"running":true,"sellsTo":"businesses","confirmedByStaff":true,"channels":["email"],"openCountries":8,"matching":5000,"monthBudgetMinor":500000,"priceMinor":900,"monthCapacity":600},{"businessesBp":4000,"bothBp":2000,"aiBp":1000,"minPlaces":200,"minApproaches":40}],{"shareBp":6200,"minor":310000,"rule":6}]
++["shareOf",[{"staffBp":null,"measuredBp":null,"running":true,"sellsTo":"businesses","confirmedByStaff":false,"channels":["email"],"openCountries":8,"matching":5000,"monthBudgetMinor":500000,"priceMinor":900,"monthCapacity":600},{"businessesBp":4000,"bothBp":2000,"aiBp":1000,"minPlaces":200,"minApproaches":40}],{"shareBp":1000,"minor":50000,"rule":8}]
++["shareOf",[{"staffBp":null,"measuredBp":null,"running":true,"sellsTo":"businesses","confirmedByStaff":true,"channels":[],"openCountries":8,"matching":5000,"monthBudgetMinor":500000,"priceMinor":900,"monthCapacity":600},{"businessesBp":4000,"bothBp":2000,"aiBp":1000,"minPlaces":200,"minApproaches":40}],{"shareBp":0,"minor":0,"rule":1}]
++["shareOf",[{"staffBp":null,"measuredBp":null,"running":false,"sellsTo":"businesses","confirmedByStaff":true,"channels":["email"],"openCountries":8,"matching":5000,"monthBudgetMinor":500000,"priceMinor":900,"monthCapacity":600},{"businessesBp":4000,"bothBp":2000,"aiBp":1000,"minPlaces":200,"minApproaches":40}],{"shareBp":0,"minor":0,"rule":"not_running"}]
++["shareOf",[{"staffBp":null,"measuredBp":null,"running":true,"sellsTo":"businesses","confirmedByStaff":true,"channels":["email"],"openCountries":0,"matching":5000,"monthBudgetMinor":500000,"priceMinor":900,"monthCapacity":600},{"businessesBp":4000,"bothBp":2000,"aiBp":1000,"minPlaces":200,"minApproaches":40}],{"shareBp":0,"minor":0,"rule":4}]
++["shareOf",[{"staffBp":null,"measuredBp":null,"running":true,"sellsTo":"businesses","confirmedByStaff":true,"channels":["email"],"openCountries":8,"matching":199,"monthBudgetMinor":500000,"priceMinor":900,"monthCapacity":600},{"businessesBp":4000,"bothBp":2000,"aiBp":1000,"minPlaces":200,"minApproaches":40}],{"shareBp":0,"minor":0,"rule":5}]
++["shareOf",[{"staffBp":null,"measuredBp":null,"running":true,"sellsTo":"businesses","confirmedByStaff":true,"channels":["email"],"openCountries":8,"matching":5000,"monthBudgetMinor":500000,"priceMinor":900,"monthCapacity":100},{"businessesBp":4000,"bothBp":2000,"aiBp":1000,"minPlaces":200,"minApproaches":40}],{"shareBp":4000,"minor":90000,"rule":"capacity"}]
++["shareOf",[{"staffBp":null,"measuredBp":null,"running":true,"sellsTo":"businesses","confirmedByStaff":true,"channels":["email"],"openCountries":8,"matching":5000,"monthBudgetMinor":500000,"priceMinor":5001,"monthCapacity":600},{"businessesBp":4000,"bothBp":2000,"aiBp":1000,"minPlaces":200,"minApproaches":40}],{"shareBp":0,"minor":0,"rule":"too_small"}]
++["shareOf",[{"staffBp":null,"measuredBp":null,"running":true,"sellsTo":"businesses","confirmedByStaff":true,"channels":["email"],"openCountries":8,"matching":5000,"monthBudgetMinor":9007199254740991,"priceMinor":1000000,"monthCapacity":9007199254740991},{"businessesBp":4000,"bothBp":2000,"aiBp":1000,"minPlaces":200,"minApproaches":40}],{"shareBp":4000,"minor":3602879701896396,"rule":6}]
+diff --git a/packages/finder/test/same-answer.node.test.ts b/packages/finder/test/same-answer.node.test.ts
+new file mode 100644
+index 000000000..ee650b63a
+--- /dev/null
++++ b/packages/finder/test/same-answer.node.test.ts
+@@ -0,0 +1,6 @@
++// @vitest-environment node
++// The tests of `same-answer-run.ts` in node. `same-answer.test.ts` runs the same tests under
++// happy-dom.
++import { registerSameAnswerTests } from './same-answer-run.ts';
++
++registerSameAnswerTests('undefined');
+diff --git a/packages/finder/test/same-answer.test.ts b/packages/finder/test/same-answer.test.ts
+new file mode 100644
+index 000000000..9791720a0
+--- /dev/null
++++ b/packages/finder/test/same-answer.test.ts
+@@ -0,0 +1,5 @@
++// The tests of `same-answer-run.ts` in the `browser` project of vitest.config.ts (happy-dom).
++// `same-answer.node.test.ts` runs the same tests in node.
++import { registerSameAnswerTests } from './same-answer-run.ts';
++
++registerSameAnswerTests('object');
+diff --git a/packages/finder/test/same-run.ts b/packages/finder/test/same-run.ts
+index 7a1a4064c..48802839c 100644
+--- a/packages/finder/test/same-run.ts
++++ b/packages/finder/test/same-run.ts
+@@ -146,7 +146,7 @@ export function registerSameTests(windowType: 'object' | 'undefined'): void {
+       expect(keysOf(facts({ site: 'exempel-ett.se' }))).toEqual([first]);
+     });
+ 
+-    it('never throws, and each key is well formed and there once', () => {
++    it('never throws, and each key is well formed and there once', async () => {
+       const odd = fc.oneof(
+         fc.constantFrom(
+           null,
+@@ -165,6 +165,8 @@ export function registerSameTests(windowType: 'object' | 'undefined'): void {
+         fc.webUrl(),
+         fc.emailAddress(),
+         fc.stringMatching(/^[+0]{0,2}[\d ()/-]{0,20}$/),
++        // Long enough for a telephone key, which the line above almost never is.
++        fc.stringMatching(/^(?:\+46|0046|0)8[1-9]\d{6}$/),
+       );
+       const any = fc.record({
+         site: odd,
+@@ -174,7 +176,8 @@ export function registerSameTests(windowType: 'object' | 'undefined'): void {
+         country: fc.oneof(odd, fc.constantFrom('SE', 'US', 'constructor', '__proto__')),
+         email: odd,
+       });
+-      fc.assert(
++      // It gives a promise: without `await` a broken property would pass.
++      await fc.assert(
+         fc.property(any, (some) => {
+           const keys = allKeysOf(some as BusinessFacts);
+           expect(new Set(keys).size).toBe(keys.length);
+diff --git a/tools/kpi/finder-money.mjs b/tools/kpi/finder-money.mjs
+new file mode 100644
+index 000000000..af7afba45
+--- /dev/null
++++ b/tools/kpi/finder-money.mjs
+@@ -0,0 +1,67 @@
++// `node tools/kpi/finder-money.mjs --only model [--gate]`: the money of lead finding (KLF1,
++// docs/design/part-39.md section 10).
++//
++// The model half plays 100,000 random histories of the money model of @erp/finder
++// (packages/finder/test/histories.ts, which names the rules) and counts those that break a rule.
++// The first broken one is printed whole. The database half, 1,000 histories with killed jobs, comes
++// with TLFM; until then `--only model` has to be said, so that nobody takes one half for both.
++//
++// The reading goes to autobuild/kpi.json and a row of docs/KPI_LOG.md. Exit: 0 measured, 1 with
++// `--gate` when a history is broken, 2 when the command is wrong.
++import { parseArgs } from 'node:util';
++import { runHistories } from '../../packages/finder/test/histories.ts';
++import { logRow, stepTag } from './k3.mjs';
++import { isMain, record, repoRoot } from './lib.mjs';
++
++export const SEED = 39109;
++export const HISTORIES = 100_000;
++export const TARGET = `0 of ${HISTORIES} histories of the model break a rule`;
++
++/** Why these arguments cannot be run, or null. */
++export function refusalOf(argv) {
++  try {
++    const options = { only: { type: 'string' }, gate: { type: 'boolean' } };
++    const { only } = parseArgs({ args: argv, options }).values;
++    if (only === 'model') return null;
++    if (only === undefined) return 'the database half comes with TLFM; run it with --only model';
++    return `--only ${only} is not known; run it with --only model`;
++  } catch (error) {
++    return error.message;
++  }
++}
++
++/** The reading of a run of `runHistories`; passes only when all were played and none is broken. */
++export function readingOf({ histories, events, refused, broken }, seconds) {
++  const names = [...new Set(broken.map((one) => one.name))].join(', ');
++  const detail =
++    `model half: ${broken.length} of ${histories} histories broken` +
++    `${names && ` (${names}; first seed ${broken[0].seed})`}; ${events} events, ${refused} of them ` +
++    `refused; seed ${SEED}; ${seconds.toFixed(1)} s; accounts outside UTC and killed jobs come with TLFM`;
++  const pass = broken.length === 0 && histories === HISTORIES && events > histories;
++  return { value: broken.length, target: TARGET, pass, detail };
++}
++
++/** The docs/KPI_LOG.md row. */
++export function rowOf(date, tag, { detail, pass }) {
++  const verdict = pass ? 'target met' : 'target missed';
++  return `| ${date} | ${tag} | KLF1 | ${detail} | ${verdict}; node tools/kpi/finder-money.mjs --only model |`;
++}
++
++function main() {
++  const refusal = refusalOf(process.argv.slice(2));
++  if (refusal) {
++    console.error(`finder-money: ${refusal}`);
++    process.exit(2);
++  }
++  const start = performance.now();
++  const result = runHistories(SEED, HISTORIES);
++  const reading = readingOf(result, (performance.now() - start) / 1000);
++  const [first] = result.broken;
++  if (first) console.error(`the first broken history: ${JSON.stringify(first, null, 2)}`);
++  const { exitCode } = record('KLF1', reading);
++  logRow(repoRoot, rowOf(new Date().toISOString().slice(0, 10), stepTag(repoRoot), reading));
++  console.log(`KLF1: ${reading.detail}; target ${reading.pass ? 'met' : 'missed'}`);
++  process.exit(exitCode);
++}
++
++if (isMain(import.meta.url)) main();
+diff --git a/tools/kpi/test/finder-money.test.ts b/tools/kpi/test/finder-money.test.ts
+new file mode 100644
+index 000000000..0d0fb0bd2
+--- /dev/null
++++ b/tools/kpi/test/finder-money.test.ts
+@@ -0,0 +1,148 @@
++// Tests of KLF1, model half: the histories of @erp/finder reach what they should and name a faulty
++// money model, and the command refuses to stand for the database half. Nothing is recorded here.
++import { spawnSync } from 'node:child_process';
++import { describe, expect, it } from 'vitest';
++import { shareStep } from '../../../packages/finder/src/money.ts';
++import { runHistories, type Step } from '../../../packages/finder/test/histories.ts';
++import { HISTORIES, readingOf, refusalOf, rowOf, SEED, TARGET } from '../finder-money.mjs';
++
++/** The model with a fault: `event` of these types gives what `fault` makes of the right answer. */
++const faulty =
++  (types: string, fault: (...args: [...Parameters<Step>, ReturnType<Step>]) => object): Step =>
++  (state, event) => {
++    const right = shareStep(state, event);
++    const isHit = types.split(' ').includes(event.type) && right.refused === null;
++    return isHit
++      ? { refused: null, state: { ...right.state, ...fault(state, event, right) } }
++      : right;
++  };
++
++/** A grant as an addition to what is granted, not as a whole amount. */
++const ADDITION = faulty('grant', (state, _, right) => ({
++  grantedMinor: Math.min(state.wantedMinor, state.grantedMinor + right.state.grantedMinor),
++}));
++
++describe('the histories', () => {
++  it('hold with the model as it is, and reach every event, refusal and phase', () => {
++    const seen = { changed: new Set(), refused: new Set(), phases: new Set() };
++    const bounded = { byWish: 0, byMoneyOrBudget: 0 };
++    const watched: Step = (state, event) => {
++      const answer = shareStep(state, event);
++      if (answer.refused) seen.refused.add(answer.refused);
++      else if (answer.state !== state) seen.changed.add(event.type);
++      seen.phases.add(answer.state.phase);
++      if (event.type === 'grant' && !answer.refused) {
++        const isWhole = answer.state.grantedMinor === state.wantedMinor;
++        bounded[isWhole ? 'byWish' : 'byMoneyOrBudget'] += 1;
++      }
++      return answer;
++    };
++    const { histories, events, refused, broken } = runHistories(SEED, 3_000, watched);
++    expect(broken).toEqual([]);
++    expect(histories).toBe(3_000);
++    expect(events / histories).toBeGreaterThan(20);
++    for (let seed = SEED; seed < SEED + 300; seed += 1) {
++      expect(runHistories(seed, 1).events).toBeLessThanOrEqual(40);
++    }
++    expect(refused).toBeGreaterThan(histories);
++    expect(seen.changed.size).toBe(15);
++    expect(seen.refused.size).toBe(11);
++    expect(seen.phases.size).toBe(4);
++    // Both sides want the same money: else the two sums would hold by themselves.
++    expect(bounded.byWish).toBeGreaterThan(histories);
++    expect(bounded.byMoneyOrBudget).toBeGreaterThan(histories);
++  });
++
++  it('names a grant that is taken as an addition, whole and to be played again', () => {
++    const { broken } = runHistories(SEED, 200, ADDITION);
++    const [first] = broken;
++    if (!first) throw new Error('not found');
++    // The others are `repeat`: an addition made twice is not made once.
++    expect(first.name).toBe('grant');
++    expect(first.why).toMatch(/^\d+, not \d+$/);
++    expect(first.events.at(-1)).toMatchObject([expect.any(String), { type: 'grant' }]);
++    expect(runHistories(first.seed, 1, ADDITION).broken).toEqual([first]);
++    expect(runHistories(first.seed, 1).broken).toEqual([]);
++  });
++
++  it.each<[rule: string, fault: string, step: Step]>([
++    ['money', 'money that went back lowers nothing', faulty('funds_fell', (state) => state)],
++    ['budget', 'a lower budget lowers nothing', faulty('budget_fell ceiling_fell', (s) => s)],
++    [
++      'room',
++      'a release gives its room back',
++      faulty('release', (state) =>
++        state.phase === 'open' ? { grantedMinor: state.grantedMinor } : {},
++      ),
++    ],
++    [
++      'holds',
++      'a charge is not taken from what is held',
++      faulty('charge', (s) => ({ reservedMinor: s.reservedMinor })),
++    ],
++    ['order', 'more is booked than charged', faulty('close', () => ({ bookedMinor: 5_000 }))],
++    ['amounts', 'half an amount', faulty('want', () => ({ wantedMinor: 0.5 }))],
++    [
++      'phase',
++      'a stop that leaves the plan',
++      faulty('stop', (s) => ({ plannedMinor: s.plannedMinor + 1 })),
++    ],
++    [
++      'repeat',
++      'a second `lose` takes more',
++      faulty('lose', (s) => ({ plannedMinor: s.plannedMinor + 1 })),
++    ],
++    [
++      'refused',
++      'a refusal makes a new row',
++      (state, event) => ({
++        ...shareStep(state, event),
++        ...(event.type === 'hold' && { state: { ...state }, refused: 'share_used' as const }),
++      }),
++    ],
++    [
++      'thrown',
++      'an exception',
++      () => {
++        throw new TypeError('no');
++      },
++    ],
++  ])('name the rule %s: %s', (rule, _, step) => {
++    const { broken } = runHistories(SEED, 3_000, step);
++    expect(broken.map((one) => one.name)).toContain(rule);
++  });
++});
++
++describe('the command', () => {
++  it('stands for one half only', () => {
++    expect(refusalOf(['--only', 'model', '--gate'])).toBeNull();
++    expect(refusalOf(['--only', 'database'])).toContain('not known');
++    expect(refusalOf(['--fast'])).toContain('--fast');
++    const { status, stderr } = spawnSync(
++      process.execPath,
++      ['tools/kpi/finder-money.mjs', '--gate'],
++      {
++        encoding: 'utf8',
++      },
++    );
++    expect(status).toBe(2);
++    expect(stderr).toContain('the database half comes with TLFM');
++  });
++
++  it('passes only when all histories were played and none is broken', () => {
++    const good = { histories: HISTORIES, events: 3 * HISTORIES, refused: 7, broken: [] };
++    const reading = readingOf(good, 12.34);
++    expect(reading).toMatchObject({ value: 0, target: TARGET, pass: true });
++    expect(reading.detail).toMatch(/^model half: 0 of 100000 histories broken; 300000 events, 7 /);
++    expect(rowOf('2026-12-24', 'TLFKS14', reading)).toBe(
++      `| 2026-12-24 | TLFKS14 | KLF1 | ${reading.detail} | target met; node tools/kpi/finder-money.mjs --only model |`,
++    );
++    expect(readingOf({ ...good, histories: 10 }, 1).pass).toBe(false);
++    expect(readingOf({ ...good, events: 0 }, 1).pass).toBe(false);
++    const { broken } = runHistories(SEED, 200, ADDITION);
++    const missed = readingOf({ ...good, broken }, 1);
++    expect(missed).toMatchObject({ value: broken.length, pass: false });
++    expect(missed.detail).toContain(`(grant, repeat; first seed ${broken[0]?.seed})`);
++    expect(rowOf('2026-12-24', 'TLFKS14', missed)).toContain('| target missed;');
++  });
++});
