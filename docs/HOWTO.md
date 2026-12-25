@@ -3128,3 +3128,14 @@ A kind of document is a format `@erp/intake-docs` reads (`docs/ARCHITECTURE.md`,
 8. **Attacks and damaged files**: add the format's attacks to `test/attacks.ts` (each ends as its expected code),
    and damaged copies in `test/damage.ts` and `test/damaged.test.ts`. A new test file goes into one list of `SUITES`
    in the track's gate script if that is still run. A new export is added to `test/shapes.test.ts`.
+
+## Add a settings page with a form drawer (track TUI06)
+
+Put the page's address and route options in `apps/client/src/views/settings/data-in-pages.tsx`, which imports the page
+lazily (`pageChunk`), and its label key, feature and grant in `data-in-access.ts`. The page and its `loadData` both ask
+`pageAllowed` of the second file and never import the first (it would leave the main chunk, K6). Use `parts/PageFrame` for loading, error and empty, and `parts/FormDrawer` for the form:
+the page keeps what was typed, says `dirty` and `saving`, and gets `onSubmit` and `onClose`. A drawer or dialog opened by
+state spreads `useReturnFocus()` (`parts/return-focus.ts`) on its content, else the focus is lost when it closes
+(`FormDrawer` does it itself). A change that sends more than one call takes `ownCache(queryClient)` when it starts and
+sends nothing once that is not `mine()` (`settings/currencies/UsedCurrencies.tsx`), so that nothing goes out in the next
+user's name.

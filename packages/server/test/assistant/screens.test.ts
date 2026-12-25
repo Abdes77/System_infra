@@ -855,6 +855,25 @@ describe('checkScreen', () => {
     accepted(checkScreen(contextOf('conditional'), detail({ value: RECORD.jobOther })));
   });
 
+  it('takes the conversion of amounts as a switch, and it opens no field', () => {
+    for (const type of ['figure', 'chart', 'list', 'board'] as const) {
+      for (const value of [true, false]) accepted(check(plant(type, 'convertMoney', value)));
+      for (const value of ['my secret', 1, null, { en: 'x' }]) {
+        expect(issues(plant(type, 'convertMoney', value)), type).toEqual([
+          ['root.settings.convertMoney', 'settings'],
+        ]);
+      }
+    }
+    // A hidden amount is refused with the switch as without it, in the same words.
+    const price = (over: Settings) =>
+      issues(figure({ measure: { fn: 'sum', field: JOB.price }, ...over }), 'hidden');
+    expect(price({ convertMoney: true })).toHaveLength(1);
+    expect(price({ convertMoney: true })).toEqual(price({}));
+    expect(issues(draft('calendar', { ...example('calendar'), convertMoney: true }))).toEqual([
+      ['root.settings', 'settings'],
+    ]);
+  });
+
   // ---------- 6. references ----------
 
   it('a hidden record type is answered as one that never existed', () => {
