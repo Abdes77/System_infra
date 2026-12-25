@@ -10,7 +10,7 @@
     "attempt": 1,
     "base": "ff82f77b131dac98038f078618283b1fe5eb5e1d",
     "issued": false,
-    "issued_at": "2026-12-25T04:55:23Z"
+    "issued_at": "2026-12-25T04:55:28Z"
   },
   "steps": {
     "TIP14S01": {
@@ -55,5 +55,5 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-24T23:34:56Z",
-  "taken_over_at": "2026-12-25T04:55:24Z"
+  "taken_over_at": "2026-12-25T04:55:41Z"
 }
