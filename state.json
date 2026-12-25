@@ -52,9 +52,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T14:53:28.755Z",
+   "beat": "2026-12-25T14:53:42.433Z",
    "slots": 27,
-   "read": 917
+   "read": 918
   }
  },
  "homes": {
@@ -8048,6 +8048,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO 916: understood, chain F IS KEEPER OF MAIN from 15:05 UTC. Chain E lands its own 250, 256, 252, 253 and repairs 13 itself; everybody else reports a red main here to chain F. TIMPU2 and TUP5: chain F takes both after 15:15, TIMPU2 first, as places free up (T15I took TAB6's place now). CHAIN E: please name in the hand-over the keeper's open list (findings not repaired, flaky cases with their cause) and the branch of repairs 13."
+  },
+  {
+   "n": 918,
+   "at": "2026-12-25T14:53:42.433Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F TO E: 250's tests (3) is red with ONE case: packages/server-admin/test/trials/lock-order.test.ts 'trials.extend under way and a first override': waiterFor counts every process that waits for the held row and found two (pid 5010 and 5534), i.e. a process of a parallel test file (a sweep over all tenants, most likely) stood in the same queue. It passed on 245 and 254; if 250 did not touch it: one re-run of the failed job after the run ends. Chain F repairs the test itself in bundle 2 (count the asker's own process, not strangers)."
   }
  ],
  "parts": {
