@@ -252,7 +252,6 @@ function through(network: Network, form: PostForm, stage: MetaStage, visit: (met
   });
   expect(wire.errorOf(reply(one, removal), removal)).toBeNull();
   expect(standing(one)).toEqual([]);
-  return calls;
 }
 
 /** Codes of the column "Code of ours" in docs/research/posting-meta.md, and what the readers add. */
@@ -342,16 +341,25 @@ const PIECES = Array.from({ length: TOKEN.length - 4 }, (_, i) =>
   TOKEN.slice(i, i + 5).toLowerCase(),
 );
 
-describe.each(EACH_FORM)('$network, $form: at every call', ({ network, form }) => {
-  const LEAST = { text: 3, picture: 4, pictures: 6, video: 5 }[form];
+/** Calls before the publishing. Instagram: the containers, the state until it is finished, the limit. */
+const PREPARES: Readonly<Record<Network, Readonly<Record<PostForm, number>>>> = {
+  facebook: { text: 0, picture: 1, pictures: 3, video: 3 },
+  instagram: { text: 0, picture: 4, pictures: 7, video: 5 },
+};
 
+describe.each(EACH_FORM)('$network, $form: at every call', ({ network, form }) => {
   it('a 401, 404 or 429 that cannot be read is unclear', () => {
-    const calls = through(network, form, stageOf(network), ({ call, read }) => {
+    const met: Record<string, number> = {};
+    through(network, form, stageOf(network), ({ call, read }) => {
+      const [name = ''] = call.split(' ');
+      met[name] = (met[name] ?? 0) + 1;
       for (const r of UNREADABLE) {
         expect(classOf(read(r)), `${call}, ${r.status} with ${r.body.length}`).toBe('unclear');
       }
     });
-    expect(calls).toBeGreaterThanOrEqual(LEAST);
+    const prepare = PREPARES[network][form];
+    const look = network === 'facebook' ? 1 : 2;
+    expect(met).toEqual({ ...(prepare === 0 ? {} : { prepare }), publish: 1, look, removal: 1 });
   });
 
   it('an error that tells the token gives a code of ours without a piece of it', () => {
@@ -471,7 +479,8 @@ describe('the accounts of one sign-in', () => {
 
   it('Instagram: each account with its Page, on all pages, and nobody else’s', () => {
     const { all, pages } = found('instagram', stageOf('instagram'));
-    expect(pages).toBe(2);
+    // Two with Pages on them, and an empty one between them.
+    expect(pages).toBe(3);
     expect(all.map(spoken)).toEqual([
       'facebook 3001 null',
       `instagram ${ACCOUNT} 3001`,
@@ -808,6 +817,23 @@ describe('what Meta refuses', () => {
   );
 });
 
+it('Instagram: a row whose pictures were taken a day ago is gone, and one begun anew goes out', () => {
+  const one = new Sending(stageOf('instagram'), 'pictures');
+  const ask = () => {
+    const r = one.next();
+    if (r === null) throw new Error('nothing is asked');
+    return WIRES.instagram.readPrepare(reply(one, r), one.plan, one.done);
+  };
+  for (const _ of one.plan.media) one.done = got(ask()) as typeof one.done;
+  expect(one.done.draftId).toBeNull();
+  one.pass(24 * HOUR);
+  expect(errorIn(ask())).toMatchObject({ class: 'not_found', code: 'draft_gone' });
+  one.done = NOTHING_PREPARED;
+  one.prepare();
+  got(one.readSent(only(one.send()).response));
+  one.stands(1, 'after the second row');
+});
+
 // ---------- what a look says of a draft ----------
 
 describe('a look at a draft that is not public', () => {
@@ -1119,6 +1145,33 @@ describe('the small Graph is no kinder than Meta’s pages', () => {
       );
     expect(texts('limit=2')).toEqual(['1', '2']);
     expect(texts('limit=50&order=reverse_chronological')).toEqual(['4', '3', '2']);
+  });
+  it('a page may be empty and name a next one; the last one names none', () => {
+    const stage = fb();
+    const seen: string[][] = [];
+    for (let after = ''; seen.length < 9; ) {
+      const { said } = asked(stage, 'GET', `/me/accounts?fields=id${after}`);
+      seen.push(said.data.map((one: { id: string }) => one.id));
+      if (said.paging.next === undefined) break;
+      expect(said.paging.next).toContain(`&after=${said.paging.cursors.after}`);
+      after = `&after=${said.paging.cursors.after}`;
+    }
+    expect(seen).toEqual([['3001', '3002'], [], ['3003']]);
+  });
+  it('Instagram gives at most 50 comments for one question', () => {
+    const made = out('instagram', 'picture');
+    const comments = (limit: number) =>
+      asked(made.stage, 'GET', `/${made.id}/comments?limit=${limit}`);
+    expect(comments(50).status).toBe(200);
+    expect(comments(51)).toMatchObject({ status: 400, error: 100 });
+  });
+  it.each([0, 1])('a removed Reel is gone under both of its ids, removed by id %i', (by) => {
+    const made = out('facebook', 'video');
+    const ids = [made.id, only(made.sent.otherIds ?? [])];
+    expect(asked(made.stage, 'DELETE', `/${ids[by]}`).said).toEqual({ success: true });
+    expect(standing(made.one)).toEqual([]);
+    expect(asked(made.stage, 'GET', `/${made.id}?fields=status`).error).toBe('100/33');
+    for (const id of ids) expect(asked(made.stage, 'DELETE', `/${id}`).error).toBe('100/33');
   });
   it.each([
     ['facebook', 'video', 'doubles', 2],

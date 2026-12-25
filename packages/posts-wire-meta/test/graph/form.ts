@@ -224,7 +224,8 @@ const encode = (key: string) => Buffer.from(key).toString('base64url');
 
 /**
  * One page of `items`: `most` at the most, and never more than `limit`. The address of the next one holds the
- * token, as Meta's does, and a last page names cursors too.
+ * token, as Meta's does, and a last page names cursors too. Between two pages stands an empty one: "it is
+ * possible that a page may be empty but contain a next paging link".
  */
 export function pageOf<T>(
   call: Call,
@@ -234,15 +235,21 @@ export function pageOf<T>(
   const limit = Number(call.params.limit ?? 25);
   const after = textIn(call.params, 'after');
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > limitTo) throw invalid();
+  const address = `https://${HOST}/${VERSION}/${call.path.join('/')}?access_token=${call.token}`;
+  const linkTo = (cursor: string) => ({ next: `${address}&limit=${limit}&after=${cursor}` });
+  const gap = after === null ? undefined : items.find((one) => encode(`-${keyOf(one)}`) === after);
+  if (gap !== undefined && after !== null) {
+    const cursors = { before: after, after: encode(keyOf(gap)) };
+    return { page: [], paging: { paging: { cursors, ...linkTo(cursors.after) } } };
+  }
   const found = after === null ? -1 : items.findIndex((one) => encode(keyOf(one)) === after);
   if (after !== null && found < 0) throw invalid();
   const from = found + 1;
   const page = items.slice(from, from + Math.min(limit, most));
   const [first, last] = [page[0], page.at(-1)];
   if (first === undefined || last === undefined) return { page, paging: {} };
-  const cursors = { before: encode(keyOf(first)), after: encode(keyOf(last)) };
-  const address = `https://${HOST}/${VERSION}/${call.path.join('/')}?access_token=${call.token}`;
-  const next = { next: `${address}&limit=${limit}&after=${cursors.after}` };
   const isLast = from + page.length >= items.length;
-  return { page, paging: { paging: { cursors, ...(isLast ? {} : next) } } };
+  const end = keyOf(last);
+  const cursors = { before: encode(keyOf(first)), after: encode(isLast ? end : `-${end}`) };
+  return { page, paging: { paging: { cursors, ...(isLast ? {} : linkTo(cursors.after)) } } };
 }

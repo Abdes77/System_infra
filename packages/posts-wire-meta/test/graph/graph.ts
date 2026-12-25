@@ -578,7 +578,7 @@ export class Graph {
         // Of a video only Meta's own SDK shows it (`fb.edit`).
         onlyKnown(call.params);
         this.#ask(call, 'DELETE', `posts/${net}`, thing.account, now);
-        if (thing.is === 'video') thing.removed = true;
+        this.#removeReel(thing);
         return told({ success: true, ...(this.#isFacebook ? {} : { deleted_id: id }) });
       case 'POST': {
         // "This endpoint does not return Reels."
@@ -600,6 +600,12 @@ export class Graph {
       default:
         throw invalid();
     }
+  }
+
+  /** A Reel that was removed is gone under both of its ids. */
+  #removeReel(thing: Thing): void {
+    const video = thing.is === 'reel_post' ? this.#state.things[thing.video] : thing;
+    if (video?.is === 'video') video.removed = true;
   }
 
   // ---------- accounts ----------
@@ -990,7 +996,9 @@ export class Graph {
     return ids.map((id) => {
       const child = this.#state.things[`${id}`];
       const isOwn = child?.is === 'container' && child.isChild && child.account === me;
-      if (!isOwn || child.net === null || now >= child.made + DAY) throw invalid();
+      if (!isOwn || child.net === null) throw invalid();
+      // "The media you are trying to access has expired. Please try to upload again."
+      if (now >= child.made + DAY) throw new Refused(-2, 2207020);
       return child.net;
     });
   }
@@ -1139,7 +1147,9 @@ export class Graph {
     const [kind, plain] = this.#isFacebook
       ? [FB_COMMENT, 'created_time,from,message,id']
       : [IG_COMMENT, 'timestamp,text,id'];
-    const { page, paging } = pageOf(call, nodes, { most: PAGE, limitTo: 100, keyOf: idOf });
+    // Instagram: "Returns a maximum of 50 comments per query." No page names one for Facebook.
+    const limitTo = this.#isFacebook ? 100 : 50;
+    const { page, paging } = pageOf(call, nodes, { most: PAGE, limitTo, keyOf: idOf });
     const asked = fieldsOf(call, plain, kind);
     return told({ data: page.map((one) => pick(one, asked, kind)), ...paging });
   }
