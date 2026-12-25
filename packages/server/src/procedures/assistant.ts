@@ -1,14 +1,133 @@
-// `assistant`: the caller's own switch of the assistant (docs/design/part-46.md section 3). The
-// request path has checked the feature `assistant.core`. Every statement names the request's
-// tenant and `t.user.id`; no input names a user. `settingsSet` is refused to a support session,
-// whose user is the looked-at one, and to every request that asks for a preview (`previewAsked`):
-// nobody switches another person's asking off. Without the feature `assistant.autosave` every save
-// is asked: `settingsGet` says so, and "do not ask" is refused, or it would wait unseen until the
-// day the feature comes.
+// `assistant`: the turns with the assistant and the caller's own switch of it. The request path has
+// checked the feature `assistant.core`, the payment stage and the month's AI allowance.
+//
+// The turns (docs/design/part-46.md 4.2, track TAS1): what stands behind the four procedures is
+// `../assistant/turns/work.ts`; here is only who may start one, and in which order it is asked.
+// `send` stores and counts nothing before its last refusal, and asks for a conversation or a file by
+// the user's id before anything of it is read. A stored turn is never refused for the staff's stop or
+// a feature that is gone: `continue` then ends it with what was saved. A support session is the
+// looked-at user, and a preview has another access than the user's own, which would end the turn:
+// both are refused everywhere.
+//
+// The switch (section 3, track TAS8): every statement names the request's tenant and `t.user.id`; no
+// input names a user. `settingsSet` is refused to a support session, whose user is the looked-at one,
+// and to every request that asks for a preview (`previewAsked`): nobody switches another person's
+// asking off. Without the feature `assistant.autosave` every save is asked: `settingsGet` says so,
+// and "do not ask" is refused, or it would wait unseen until the day the feature comes.
+import type { schemas } from '@erp/api-contract';
 import { commitChange } from '@erp/db';
+import { NotFoundError } from '@erp/records';
+import { ModelUnavailableError } from '../adapters/model.ts';
+import { actorOf, closedFor, digestOf, findAsked, findConversation } from '../ai/conversations.ts';
+import { MAX_CONVERSATION_MESSAGES } from '../ai/history.ts';
+import { fileStatus } from '../assistant/files/store.ts';
+import { assistantMode } from '../assistant/mode.ts';
+import { outsideAssistant } from '../assistant/run.ts';
+import { assistantText } from '../assistant/text.ts';
+import { runCall } from '../assistant/turns/call.ts';
+import { type Lease, readTurn, type TurnRow, takeLease } from '../assistant/turns/store.ts';
+import {
+  cancelAndEnd,
+  endLeft,
+  showTurn,
+  startTurn,
+  type WorkDeps,
+  workOn,
+} from '../assistant/turns/work.ts';
 import { previewAsked } from '../device/mode.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { unstorableText } from '../storable-text.ts';
+import { localeOf } from './approvals.ts';
+import { answered } from './assistant-files.ts';
 import { impl } from './base.ts';
+
+// ---------- the turns ----------
+
+type SendErrors = Parameters<Parameters<typeof impl.assistant.send.handler>[0]>[0]['errors'];
+
+/** What the assistant works with; without one of them no turn starts. */
+const PARTS = ['ai.chat', 'ai.history', 'ai.actions'];
+const hasParts = ({ features }: TenantContext): boolean =>
+  PARTS.every((key) => features.includes(key));
+
+/** How long a turn waits that found three others of its user at work. */
+const NO_ROOM_MS = 5_000;
+
+const refusal = (errors: SendErrors, path: string, code: schemas.TurnRefusal | 'invalid') =>
+  errors.VALIDATION({ data: { issues: [{ path, code }] } });
+
+/** The caller in their own name, or the refusal. */
+function ownContext(errors: SendErrors, context: Parameters<typeof tenantContext>[0]) {
+  const t = tenantContext(context);
+  if (t.session.supportStaffId || t.actor.staffId) throw refusal(errors, '', 'support_session');
+  if (outsideAssistant(t)) throw refusal(errors, '', 'preview');
+  return t;
+}
+
+const depsOf = (t: TenantContext): WorkDeps => ({
+  run: runCall,
+  state: async () => ({ mode: await assistantMode(), featuresOn: hasParts(t) }),
+  text: async (key) => assistantText(`assistant.turn.${key}`, await localeOf(t)),
+});
+
+/** The turn as the caller is given it; one that is `working` waits at least `waitMs`. */
+async function shown(
+  t: TenantContext,
+  row: TurnRow,
+  waitMs = 0,
+  written?: Parameters<typeof showTurn>[2],
+): Promise<schemas.AssistantTurn> {
+  const turn = await showTurn(t, row, written);
+  if (turn.state !== 'working' || waitMs <= 0) return turn;
+  return { ...turn, retryAfterMs: Math.max(waitMs, turn.retryAfterMs ?? 0) };
+}
+
+/** One call of the model on a turn whose lease was just given, and what came of it. */
+async function worked(
+  errors: SendErrors,
+  t: TenantContext,
+  held: { row: TurnRow; lease: Lease },
+  startedAt: number,
+): Promise<schemas.AssistantTurn> {
+  try {
+    const { row, written, retryAfterMs } = await workOn(t, held, startedAt, depsOf(t));
+    return await shown(t, row, retryAfterMs, written);
+  } catch (error) {
+    if (!(error instanceof ModelUnavailableError)) throw error;
+    throw errors.AI_UNAVAILABLE({ data: { reason: error.reason } });
+  }
+}
+
+/** Whether the caller has sent this turn before; its row goes after a day, its answer stays. */
+const isKnown = async (t: TenantContext, turnId: string): Promise<boolean> =>
+  (await readTurn(t.db, t.user.id, turnId)) !== null ||
+  (await findAsked(t.db, t.user.id, turnId))?.mine === true;
+
+/**
+ * Refuses a conversation or a file that is not the caller's, and a conversation that takes no more.
+ * The same turn again is answered from what is stored, whatever became of these since: its own answer
+ * may have filled the conversation.
+ */
+async function checkGiven(
+  errors: SendErrors,
+  t: TenantContext,
+  { turnId, conversationId, files = [] }: schemas.AssistantSend,
+): Promise<void> {
+  if (conversationId !== null) {
+    const conversation = await findConversation(t.db, t.user.id, conversationId);
+    if (!conversation) throw new NotFoundError('no conversation of this user with that id');
+    const closed = await closedFor(t, conversation, digestOf(t));
+    const full = conversation.messageCount + 2 > MAX_CONVERSATION_MESSAGES;
+    if ((closed || full) && !(await isKnown(t, turnId))) {
+      const code = closed ? 'conversation_closed' : 'conversation_full';
+      throw refusal(errors, 'conversationId', code);
+    }
+  }
+  if (files.length === 0 || (await isKnown(t, turnId))) return;
+  for (const fileId of new Set(files)) await fileStatus(t, fileId);
+}
+
+// ---------- the switch ----------
 
 interface Settings {
   askBeforeSaving: boolean;
@@ -38,6 +157,53 @@ class NothingToChange extends Error {
 }
 
 export const assistant = {
+  send: impl.assistant.send.handler(({ context, input, errors }) =>
+    answered(errors, async () => {
+      // The request context does not hold when the request arrived.
+      const startedAt = Date.now();
+      const t = ownContext(errors, context);
+      if (!hasParts(t)) throw refusal(errors, '', 'feature_off');
+      if ((await assistantMode()) === 'off') throw refusal(errors, '', 'assistant_off');
+      if (input.text.trim() === '' && !input.files?.length) throw refusal(errors, 'text', 'empty');
+      if (unstorableText(input.text)) throw refusal(errors, 'text', 'invalid');
+
+      await endLeft(t, depsOf(t));
+      await checkGiven(errors, t, input);
+      const started = await startTurn(t, input, async () => null);
+      if ('answer' in started) return started.answer;
+      const { row, lease } = started;
+      if (lease) return worked(errors, t, { row, lease }, startedAt);
+      // Never worked on: it found no room.
+      return shown(t, row, row.attempts === 0 ? NO_ROOM_MS : 0);
+    }),
+  ),
+
+  continue: impl.assistant.continue.handler(({ context, input, errors }) =>
+    answered(errors, async () => {
+      const startedAt = Date.now();
+      const t = ownContext(errors, context);
+      const taken = await takeLease(t.db, actorOf(t), input.turnId);
+      if ('lease' in taken) return worked(errors, t, taken, startedAt);
+      const row = await readTurn(t.db, t.user.id, input.turnId);
+      if (!row) throw errors.NOT_FOUND();
+      return shown(t, row, taken.none === 'room' ? NO_ROOM_MS : 0);
+    }),
+  ),
+
+  turn: impl.assistant.turn.handler(async ({ context, input, errors }) => {
+    const t = ownContext(errors, context);
+    const row = await readTurn(t.db, t.user.id, input.turnId);
+    if (!row) throw errors.NOT_FOUND();
+    return showTurn(t, row);
+  }),
+
+  cancel: impl.assistant.cancel.handler(async ({ context, input, errors }) => {
+    const t = ownContext(errors, context);
+    const row = await cancelAndEnd(t, input.turnId, depsOf(t));
+    if (!row) throw errors.NOT_FOUND();
+    return showTurn(t, row);
+  }),
+
   settingsGet: impl.assistant.settingsGet.handler(async ({ context }) => {
     const t = tenantContext(context);
     const rows = await t.db.read((tx) =>

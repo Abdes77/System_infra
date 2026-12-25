@@ -7,7 +7,7 @@ import { impl } from './base.ts';
 import { mapped } from './records.ts';
 
 /** `mapped`, with the refusal of a missing object store as `files.*` answers it. */
-function answered<T>(errors: Record<string, unknown>, run: () => Promise<T>): Promise<T> {
+export function answered<T>(errors: Record<string, unknown>, run: () => Promise<T>): Promise<T> {
   return mapped(errors, run).catch((error: unknown) => {
     if (!(error instanceof FilesNotConfiguredError)) throw error;
     const raise = errors as unknown as Record<string, (options?: { data?: unknown }) => Error>;

@@ -319,6 +319,10 @@ describe('points 2 and 3: what is not offered', () => {
       'changes.since',
       'assistant.settingsGet',
       'assistant.settingsSet',
+      'assistant.send',
+      'assistant.continue',
+      'assistant.turn',
+      'assistant.cancel',
     ];
     for (const path of paths) {
       for (const approval of ['none', 'confirmed', 'permit'] as const) {

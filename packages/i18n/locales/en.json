@@ -4718,6 +4718,24 @@
         "gone": "The recording is no longer there.",
         "removeFailed": "The recording could not be removed."
       }
+    },
+    "progress": {
+      "describe_schema": "Looking up what the workspace holds",
+      "list_records": "Reading records",
+      "totals": "Calculating totals",
+      "show_record": "Showing a record",
+      "show_table": "Showing a table",
+      "show_chart": "Drawing a chart",
+      "propose_create": "Preparing a new record",
+      "propose_update": "Preparing a change",
+      "list_workflows": "Looking up workflows",
+      "propose_workflow": "Preparing the start of a workflow",
+      "find_actions": "Looking for a way to do it",
+      "use_action": "Preparing an action",
+      "open_page": "Adding a link to a page"
+    },
+    "turn": {
+      "stopped": "This was stopped before it was finished. What was saved until then, or still waits for you, stands below."
     }
   },
   "inbox": {
