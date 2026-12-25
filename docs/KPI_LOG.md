@@ -2719,3 +2719,38 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T20CS04a | K3 vs base | branch median total 1182.2 ms, base 1162.4 ms (ratio 1.017); list p95 median 83 ms | not worse than a33e2fd5; 3 rounds each; absolute 1000 ms not met |
 | 2026-12-23 | T20C | KL3 | 0.035: me.get 0.035 ms: p95 18.357 ms with the limiter, 18.7 ms with a pass-through store (difference -0.343 ms; p50 13.501 / 13.524), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.022 ms, database place 0.004 ms, quota pre-check 0.009 ms; portal.me 0.03 ms: p95 6.963 ms with the limiter, 6.948 ms with a pass-through store (difference 0.015 ms; p50 4.763 / 4.69), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.012 ms, database place 0.003 ms | target met; pnpm kpi:limits (whole run 97.7 s) |
 | 2026-12-25 | T20C | KP6 | portal:rate: 35 of 35 tests; 38.0, 18.9 and 20.1 s | asserted: 118 to 122 of 600 accepted, each refusal with `Retry-After`; run by the track, not in the acceptance run yet; earlier readings 16.9 and 26.8 s (23 December), 22.5 s (24 December); the 38.0 s right after a container start |
+| 2026-12-23 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 1239 ms, p95 6274 ms; queue empty after 6 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 66 ms, p95 2808 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 325.1 s) |
+| 2026-12-23 | T02AS18 | KJ2 | p95 2.8 s | target met; pnpm kpi:jobs (whole run 325.1 s) |
+| 2026-12-23 | T02AS18 | KJ3 | p95 1.45 s | target met; pnpm kpi:jobs (whole run 325.1 s) |
+| 2026-12-23 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 326.8 s) |
+| 2026-12-23 | T02AS18 | KJ2 | p95 2.8 s | target met; pnpm kpi:jobs (whole run 326.8 s) |
+| 2026-12-23 | T02AS18 | KJ3 | p95 1.29 s | target met; pnpm kpi:jobs (whole run 326.8 s) |
+| 2026-12-24 | TS6CS14a | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 328.0 s) |
+| 2026-12-24 | TS6CS14a | KJ2 | p95 1.35 s | target met; pnpm kpi:jobs (whole run 328.0 s) |
+| 2026-12-24 | TS6CS14a | KJ3 | p95 1.44 s | target met; pnpm kpi:jobs (whole run 328.0 s) |
+| 2026-12-24 | TS6CS14a | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 333.2 s) |
+| 2026-12-24 | TS6CS14a | KJ2 | p95 1.32 s | target met; pnpm kpi:jobs (whole run 333.2 s) |
+| 2026-12-24 | TS6CS14a | KJ3 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 333.2 s) |
+| 2026-12-24 | TS6CS14a | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 334.6 s) |
+| 2026-12-24 | TS6CS14a | KJ2 | p95 1.3 s | target met; pnpm kpi:jobs (whole run 334.6 s) |
+| 2026-12-24 | TS6CS14a | KJ3 | p95 1.23 s | target met; pnpm kpi:jobs (whole run 334.6 s) |
+| 2026-12-24 | T11BS05 | KF1 | max p95 19.3 ms at 5,000 tenants | target met; p95 at 5,000: first page 4.9 ms, search 19.3 ms, filtered next page 5.6 ms, health next page 8.8 ms; at 50,000 (no target): first page 8.1 ms, search 118 ms, filtered next page 12.2 ms, health next page 21.1 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 28 at 5,000; page 50 |
+| 2026-12-24 | T11DS05b | KF2 | 2 ticks of one minute at 5,000 tenants | target met; 3599 of 3599 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6018.8 ms of its 8000 ms budget (isolation+rules+credits+health); no tick over its budget; isolation check on tick 1: probe 700 ms (part 726.2 ms, 1 database(s)); pages per tick 35/11, rows per tick 3500/1100; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 3599 snapshots carry its version |
+| 2026-12-24 | TS6CS14b | KS1 | 0 failed of 10811, 9375 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1107 records differ; longest lock 19 ms | target met; pnpm rehearse:split |
+| 2026-12-24 | TS6CS14b | KX1 | 100 % (23 of 23 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-24 | TS6CS14b | KX2 | 100 % (22 of 22 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-24 | TS6CS14b | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-24 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 385 ms, p95 4705 ms; queue empty after 12 s | target met; pnpm rehearse:upgrade |
+| 2026-12-24 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 334.6 s) |
+| 2026-12-24 | T02AS18 | KJ2 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 334.6 s) |
+| 2026-12-24 | T02AS18 | KJ3 | p95 1.33 s | target met; pnpm kpi:jobs (whole run 334.6 s) |
+| 2026-12-24 | TS6CS14b | K3 | list p95 56.3 ms; total 681.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-24 | S066 | K5 | signup 8.67 s; provisioning 1.36 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-24 | S081 | K6 | navigation p95 69.8 ms; shell 331.47 kB gzip | target met; visited p95 69.8 ms, hovered p95 46 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | TS6CS14b | KDB9 | queries while asleep 0; 10 s from a touch to awake; pointers lost 0 | target met; suite `sleep` (`pnpm test packages/jobs/test/sleep.test.ts packages/jobs/test/sleep-others.test.ts`), local PostgreSQL through a counting TCP proxy, injected clock |
+| 2026-12-24 | S083 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 1276 ms, p95 4617 ms; queue empty after 16 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 320.7 s) |
+| 2026-12-25 | T02AS18 | KJ2 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 320.7 s) |
+| 2026-12-25 | T02AS18 | KJ3 | p95 0.86 s | target met; pnpm kpi:jobs (whole run 320.7 s) |
