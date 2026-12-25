@@ -2785,3 +2785,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TIMPVJS09 | KIMP22 | 0 of 2 planted secrets found in pages, codes, call records and audit rows | target met; the same run; fake only: Jobber was not called; `\u` form not covered until TIMPVGS10a is in main |
 | 2026-12-25 | TIMPVJS09 | K6 | navigation p95 86.6 ms; shell 319.83 kB gzip | target met; visited p95 86.6 ms, hovered p95 65.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TIMPVJS09 | K6 | navigation p95 82 ms; shell 319.83 kB gzip | target met; visited p95 82 ms, hovered p95 65.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 75.7 ms; shell 327.46 kB gzip | target met; visited p95 75.7 ms, hovered p95 50.9 ms; browser test e2e/perf/navigation.spec.ts |
