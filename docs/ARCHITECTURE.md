@@ -11288,9 +11288,12 @@ it: no row is counted or compared. A stopped read goes on only with the vendor's
 the caller stores by id and key.
 
 **Pace, and the two ways a month ends.** `read`: 500 ms between pages, 100 records, at most 2 calls and 6 s each.
-That is at most 2 calls a second for one object read by itself. When the month's calls are spent Airtable answers 429
-with `PUBLIC_API_BILLING_LIMIT_EXCEEDED`; the operation says `quota_spent`, but today the runner sees only the status,
-so it is `rate_limited` first and `quota_spent` after an hour of refusals. TIMPVH makes it say so at once.
+That is at most 2 calls a second for one object read by itself. By Airtable's pages a month's calls end in one of two
+ways. A Free workspace (1,000 calls) is refused until the month ends, after one grace period: 429 with
+`PUBLIC_API_BILLING_LIMIT_EXCEEDED`. The operation says `quota_spent`, but today the runner sees only the status, so it is
+`rate_limited` first and `quota_spent` after an hour of refusals; TIMPVH makes it say so at once. A Team workspace
+(100,000 calls) is slowed to 2 calls a second instead, which the pace of one object keeps to, so a read goes on. Another
+page of Airtable names the 429 for Team too; then it ends as the first one does.
 
 **Why `full`.** A formula on `LAST_MODIFIED_TIME()` could filter a read, but no page of Airtable says that it works in
 `filterByFormula`, how exact it is or in which zone; it is blank for records never edited, does not move for computed
@@ -11329,11 +11332,16 @@ under one id. The link of an attachment ends after 2 hours, so its bytes need th
 
 **Known limits.**
 - No revoke address is named: removing a connection deletes our tokens, and the person ends the grant in Airtable.
-- An offset outside 1 to 4,096 printable characters is `bad_answer`; nothing says how long one lives.
+- An offset outside 1 to 4,096 printable ASCII characters, or with a space or a brace, is `bad_answer`; nothing says how
+  long one lives.
 - The list of bases is whole only as long as Airtable's offset names the last base given, as its one example does.
 - `n` of the files cursor counts the pages of all tables (limit 200,000); past it the list ends with `bad_answer`.
 - A pasted token that may write is not noticed: Airtable names the rights for a sign-in only.
 - No pace holds over several objects, lists or workspaces.
+- A token sent back in pieces, in base64, with U+0000 inside or with its `/` written `\/` is not cleaned from an answer
+  (`docs/THREAT_MODEL.md`, "Data from a connected platform", limits 1 and 2).
+- The rights of a sign-in are looked at by the test of the connection only; a read goes on with any.
+- `file_broken` and `files_left_out` count at least so many: a table that is started again counts them a second time.
 
 **Known gaps** (the findings of autobuild/FINDINGS.md):
 
@@ -11355,7 +11363,7 @@ under one id. The link of an attachment ends after 2 hours, so its bytes need th
 - The lists other than rows (`objects`, `fields`, `files`) have no pace, give no wait and never say `quota_spent`: wait
   `maxCalls` times `minIntervalMs` (1 s) between two questions and 30 s after `rate_limited`, count the refusals, and
   know the cost: `objects` two calls a base, `files` those and as many calls as reading the tables with attachments
-  again; a Free workspace has 1,000 calls a month.
+  again, and one more for each of these tables; a Free workspace has 1,000 calls a month.
 - Read one object of a connection at a time, with 500 ms between two.
 - `not_allowed` (or `not_found`) on one table is of that table only: go on with the next. Only `signed_out`,
   `connection_off`, `rate_limited` and `quota_spent` are about the whole connection.

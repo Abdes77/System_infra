@@ -6935,13 +6935,13 @@ answer of Airtable's service was ever seen.
 | Step | What | State | Full `pnpm verify` of the step |
 | --- | --- | --- | --- |
 | TIMPVAS01 | Facts of the vendor, `SourceFake.cursorNames`, the made-up Airtable | done | not run, the gate's phases |
-| TIMPVAS02 | The two connectors and their keys | done | exit 1, red in four files outside the track; covered by the run of TIMPVAS04 |
+| TIMPVAS02 | The two connectors and their keys | done | exit 0, 3970 s, 97,002 tests (second run; the first was red in four files outside the track) |
 | TIMPVAS03a | Columns and cells | done | not run, covered by TIMPVAS04 |
 | TIMPVAS03 | The source `airtable` | done | not run, covered by TIMPVAS04 |
 | TIMPVAS03b | The list of files | done | not run, covered by TIMPVAS04 |
 | TIMPVAS04a | Harden: signing in, refreshing, switches, tenants, the direct call | done | not run, covered by TIMPVAS04 |
-| TIMPVAS04 | Harden: requests, answers, cursors, limits, secrets | done | exit 0, 4263 s, 97,466 tests |
-| TIMPVAS05 | Acceptance and documents, the live check file | done | exit 0, 4291 s, 97,469 tests (second attempt) |
+| TIMPVAS04 | Harden: requests, answers, cursors, limits, secrets | done | exit 0, 4550 s, 97,468 tests (repeated after its review) |
+| TIMPVAS05 | Acceptance and documents, the live check file | done | exit 0, 4263 s, 97,469 tests (repeated after its review) |
 
 | Command (TIMPVAS05) | Result |
 | --- | --- |
@@ -6949,7 +6949,7 @@ answer of Airtable's service was ever seen.
 | `pnpm test packages/server/test/intake/sources` | exit 0 in 109 s: 18 files, 1,323 tests |
 | `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 in 25 s |
 | `K6_STEP=TIMPVAS05 pnpm kpi:k6 --gate` | exit 0 in 159 s: navigation p95 90.1 ms, shell 319.87 kB gzip |
-| `taskset -c 0-2 pnpm verify`, after the step's own tests and the three phases | exit 0 in 4291 s: 97,469 tests, 97,405 passed, 0 failed, 64 skipped |
+| `taskset -c 0-2 pnpm verify`, after the step's own tests and the three phases | exit 0 in 4263 s (after the review; 4291 s before it): 97,469 tests, 97,405 passed, 0 failed, 64 skipped |
 | `tsc --noEmit` over the live test file | exit 0 (not run in the first attempt, which the gate turned down for two type errors in that file) |
 
 | Measure | Target | Reading | Verdict |
@@ -6963,7 +6963,7 @@ Not verified:
 
 - **No live answer of Airtable was ever seen.** The live check has not been run with a token; what it must settle is
   `docs/HUMAN_TODO.md`, 12.TIMPVA-3. It may not be run before the terms are answered (12.TIMPVA-1). Its code was tried
-  once, in a temporary copy, against the made-up Airtable.
+  in a temporary copy against the made-up Airtable only.
 - The terms of Airtable were read as a web page; its general terms of service were not read.
 - The faults of shared code (G1 to G7, F3) are in "Known gaps" of the architecture.
 

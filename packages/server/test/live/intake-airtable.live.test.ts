@@ -17,8 +17,10 @@
 // of a sign-in only with a token from the sign-in, and that of the other connection of a pasted
 // token only with a pasted one: run it once with each to have both.
 //
-// The test base should hold some hundred records, a formula that fails for one of them, and, for
-// the formula below, a record edited after it was made, one new and one never edited.
+// The test base should have at most five tables and a formula that fails for some record. For the
+// formula on the two times its largest table should have 10 to 100 records, so that one page shows
+// them all: the newest never edited after it was made, the oldest edited after the newest was made.
+// Then both must come (`old 1, new 1`), and nothing for a time a day ahead.
 import { writeSync } from 'node:fs';
 import type { ConfigObject, Json, JsonObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
@@ -104,6 +106,7 @@ const idsOf = (answer: Answer): string =>
   recordsOf(answer)
     .map((record) => record.id)
     .join();
+/** In the same order; `sameSet`: in any. */
 const same = (a: Answer, b: Answer): number => Number(idsOf(a) === idsOf(b));
 const sameSet = (a: Answer, b: Answer): number => {
   const sorted = (answer: Answer) => idsOf(answer).split(',').sort().join();
@@ -121,11 +124,10 @@ describe.skipIf(!token)('live intake-airtable', () => {
   const removals: (() => Promise<void>)[] = [];
 
   afterAll(async () => {
-    try {
-      for (const remove of removals) await remove();
-    } finally {
-      setEgressForTests(null);
-    }
+    // Each by itself: one that fails must not leave the token of the other one behind.
+    const gone = await Promise.allSettled(removals.map((remove) => remove()));
+    setEgressForTests(null);
+    expect(gone.filter(({ status }) => status === 'rejected').length).toBe(0);
   });
 
   it('tests both connections, reads a little of everything and asks what is not confirmed', async () => {
@@ -330,7 +332,12 @@ describe.skipIf(!token)('live intake-airtable', () => {
     }
 
     await asked('whoami', '/meta/whoami');
-    await asked('bases', '/meta/bases');
+    // The names of bases, tables and fields are where an escape is likeliest; a list that holds one
+    // gives the source no table at all, so the list is asked for here too.
+    const bases = await asked('bases', '/meta/bases');
+    const [listed] = Array.isArray(bases?.body.bases) ? bases.body.bases : [];
+    const { id: baseId } = (listed ?? {}) as { id?: Json };
+    if (typeof baseId === 'string') await asked('tables', `/meta/bases/${baseId}/tables`);
 
     /** A page of records by field id, as the source asks for one. */
     const byId = (size: string): [string, string][] => [
@@ -381,8 +388,15 @@ describe.skipIf(!token)('live intake-airtable', () => {
         say(`offset: length ${offset.length}, pattern takes it ${Number(OFFSET.test(offset))}`);
         const at = (size: string): [string, string][] => [...byId(size), ['offset', offset]];
         const one = await asked('offset, once', table, at('2'));
-        const two = await asked('offset, twice', table, at('2'));
-        if (one !== null && two !== null) say(`offset twice: same records ${same(one, two)}`);
+        // A refusal of the second one is an answer: the table is then read anew.
+        const two = await ask('offset, twice', table, at('2'));
+        if (one !== null && two !== null) {
+          say(
+            `offset twice: status ${two.status}, records ${recordsOf(one).length} and ` +
+              `${recordsOf(two).length}, same order ${same(one, two)}, ` +
+              `same records ${sameSet(one, two)}`,
+          );
+        }
         const other = await ask('offset, another size', table, at('1'));
         if (other !== null && one !== null) {
           const head = recordsOf(one)[0]?.id;

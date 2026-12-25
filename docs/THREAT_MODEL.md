@@ -1422,7 +1422,9 @@ out for good (G3; repaired on claude/chain-f-repairs-7, not in this branch until
 reports a sound connection as signed out (G1: repaired on claude/chain-f-repairs-7, not in this branch until main has it). A page through a sign-in holds the server's one thread for seconds
 (G7: repaired on claude/final-build-timpvg (taken back on claude/chain-f-repairs-7), not in this branch until main has it). A pasted token that can write is not noticed: reading only is then held by our code alone. No revoke
 address is named. Our own client secret is not cleaned from what Airtable writes back, so a secret it wrote into a
-cell would be shown to a customer's staff, and it holds for every customer (TIMPVAS04-F3, open).
+cell would be shown to a customer's staff, and it holds for every customer (TIMPVAS04-F3, open). Of limit 2 above the
+`\u` escapes are closed for Airtable (such an answer is refused as a whole); U+0000 inside a token, and its `/` written as
+`\/`, are not.
 
 ## The assistant proposes, the person confirms (track T13B)
 
