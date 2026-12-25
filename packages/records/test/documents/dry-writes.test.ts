@@ -16,7 +16,16 @@ import {
   type TypePolicy,
 } from '../../src/index.ts';
 import { isSystemField } from '../../src/model/index.ts';
-import { actor, byId, type DocumentWorld, documentWorld, fieldOf } from './support.ts';
+import {
+  actor,
+  BY_FISCAL_YEAR,
+  byId,
+  type DocumentWorld,
+  documentWorld,
+  fieldOf,
+  numberAt,
+  typeByKey,
+} from './support.ts';
 
 const tenants: TestTenant[] = [];
 afterEach(async () => {
@@ -131,6 +140,45 @@ describe('checkWrite on documents', () => {
     );
   });
 
+  it('names the state of a fixed document before any fault of the values sent', async () => {
+    const w = await documentWorld(tenants);
+    const posted = await w.draft();
+    const line = await w.addLine(posted);
+    await w.post(posted);
+    const [wrong, text] = [id(w.invoice, 'issue_date'), id(w.line, 'description')];
+    for (const [typeId, row, values, path] of [
+      [w.invoice.id, posted, { [wrong]: 'no date' }, wrong],
+      [w.line.id, line, { [text]: 7 }, text],
+      [w.invoice.id, posted, {}, 'id'],
+      [w.line.id, line, null, 'id'],
+      [w.invoice.id, posted, 'x', 'id'],
+    ] as const) {
+      expect(
+        await both(w, { action: 'update', typeId, id: row, values: values as never }),
+        JSON.stringify(values),
+      ).toEqual(same([{ path, code: 'document_posted' }]));
+    }
+  });
+
+  it('refuses a line taken out of its document, also where the type does not require one', async () => {
+    const w = await documentWorld(tenants, (schema) => {
+      delete fieldOf(typeByKey(schema, 'invoice_line'), 'invoice').required;
+    });
+    const line = await w.addLine(await w.draft());
+    const [typeId, path] = [w.line.id, id(w.line, 'invoice')];
+    const refused = same([{ path, code: 'document_parent' }]);
+    const values = byId(w.line, { invoice: null });
+    expect(await both(w, { action: 'update', typeId, id: line, values })).toEqual(refused);
+    expect(await both(w, { action: 'create', typeId, values: lineValues(w) })).toEqual(refused);
+  });
+
+  it('asks nothing of the number a document gets when it is posted', async () => {
+    const w = await documentWorld(tenants, numberAt(BY_FISCAL_YEAR));
+    // No fiscal year is known at the edge of the calendar: a number taken now would be refused.
+    const values = byId(w.invoice, { legal_entity: w.entity, issue_date: '0001-05-05' });
+    expect(await both(w, { action: 'create', typeId: w.invoice.id, values })).toEqual(same('ok'));
+  });
+
   it('refuses a line without a document its writer can read, whatever the state of it', async () => {
     const w = await documentWorld(tenants);
     const [draft, unseen] = [await w.draft(), await w.draft()];
@@ -218,5 +266,30 @@ describe('setRecordOwner on documents', () => {
       expect(await w.everything(type, row)).toEqual(before);
     }
     await expect(give(w, w.tax, newId())).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it('asks for the rights first, then for the state, then for the input', async () => {
+    const w = await documentWorld(tenants);
+    const posted = await w.draft();
+    const line = await w.addLine(posted);
+    await w.post(posted);
+    const wrong = { expectedVersion: 0, ownerId: 'x' };
+    const deps = depsOf(w, person());
+    for (const [type, row] of [
+      [w.invoice, posted],
+      [w.line, line],
+    ] as const) {
+      // Not the owner: nothing is told of the state.
+      const other = { ...deps, actor: { ...actor, userId: newId() } };
+      expect(await answerOf(setRecordOwner(other, type.id, row, wrong))).toBe('ForbiddenError');
+      expect(await answerOf(setRecordOwner(deps, type.id, row, wrong))).toEqual([
+        { path: 'id', code: 'document_posted' },
+      ]);
+    }
+    // Nor to the owner of a line whose document they cannot read.
+    const blind = depsOf(w, person({ [w.invoice.id]: { read: { allow: false } } }));
+    expect(await answerOf(setRecordOwner(blind, w.line.id, line, wrong))).toEqual([
+      { path: id(w.line, 'invoice'), code: 'document_parent' },
+    ]);
   });
 });

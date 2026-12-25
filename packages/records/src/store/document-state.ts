@@ -38,6 +38,26 @@ export async function documentStatus(
   return rows[0]?.status ?? null;
 }
 
+/**
+ * How many documents of the transaction's tenant are posted or reversed, over every document table
+ * of the registry and whatever type a row has: the financial documents that must be kept (order
+ * 573; docs/REQUIREMENTS.md section 9). A draft does not count; a posted document cannot be deleted,
+ * so the mark `deleted_at` is not asked. It checks no permission and answers a count alone.
+ */
+export async function countPostedDocuments(
+  tx: Pick<TenantReadTx, 'query' | 'tenantId'>,
+): Promise<number> {
+  if (DOCUMENT_TABLES.length === 0) return 0;
+  const [row] = await tx.query<{ n: string }>(
+    `select sum(n)::text as n from (${DOCUMENT_TABLES.map(
+      (table) =>
+        `select count(*) as n from ${table} where tenant_id = $1::uuid and status <> 'draft'`,
+    ).join(' union all ')}) counted`,
+    [tx.tenantId],
+  );
+  return Number(row?.n ?? 0);
+}
+
 /** Days in a row: `months` whole months from the day `first` (`YYYY-MM-DD`). */
 export interface DaySpan {
   first: string;

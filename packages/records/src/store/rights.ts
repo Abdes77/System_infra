@@ -214,13 +214,13 @@ export async function checkWrite(
   }
 
   const given: unknown = write.values;
+  if (write.action === 'update') await refuseFixedRow(ctx, type, write.id, access, given);
   if (given === null || typeof given !== 'object' || Array.isArray(given)) {
     throw new ValidationError([{ path: 'values', code: 'invalid_type' }]);
   }
   if (write.action === 'update' && Object.keys(given).length === 0) {
     throw new ValidationError([{ path: 'values', code: 'required' }]);
   }
-  if (write.action === 'update') await refuseFixedRow(ctx, type, write.id, access, given);
   const { sent, issues } = settable(type, access, given as Record<string, unknown>);
   const hasEntity = open.fields.some((f) => f.type === 'legalEntity');
   // The defaults fill the fields without a sent value first: a required one is not missing. Then

@@ -84,6 +84,7 @@ export {
 } from './store/document-locks.ts';
 export {
   allNumbersPrinted,
+  countPostedDocuments,
   type DaySpan,
   type DocumentScope,
   type DocumentStatus,
