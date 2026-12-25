@@ -70,7 +70,7 @@ const without = (settings: Obj, ...members: string[]): Obj =>
   Object.fromEntries(Object.entries(settings).filter(([name]) => !members.includes(name)));
 
 /** Rows of the standard blocks, whose settings are in `@erp/blocks`. */
-const STANDARD = ['calendar', 'detail', 'form', 'list'];
+const STANDARD = ['calendar', 'detail', 'form', 'list', 'tabs'];
 const TYPES = Object.entries(SETTING_TIES)
   .filter(([type]) => DEFS.has(type))
   .map(([type, ties]) => ({ type, ...ties }));
@@ -95,10 +95,11 @@ describe('the settings that are made of other settings of a block', () => {
       list: { needed: 'columns', tied: [] },
       detail: { needed: 'sections', tied: [] },
       form: { needed: 'sections', tied: [] },
+      tabs: { needed: 'tabs', tied: [], slots: 'id' },
     });
   });
 
-  it('are of blocks of this package, but for exactly the four standard blocks', () => {
+  it('are of blocks of this package, but for exactly the five standard blocks', () => {
     const rest = Object.keys(SETTING_TIES).filter((type) => !DEFS.has(type));
     expect(rest.sort()).toEqual(STANDARD);
   });

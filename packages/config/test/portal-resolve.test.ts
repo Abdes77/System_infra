@@ -345,6 +345,47 @@ describe('the portal audience, rule by rule', () => {
     }
   });
 
+  it('nor a print button to a template of members only, nor the slot of a tab that went (§5.6, §5.9)', () => {
+    const print = (n: number, templatePageId?: string): BlockNode =>
+      ({
+        ...named(n),
+        type: 'print.button',
+        v: 1,
+        settings: { typeId: INVOICE, templatePageId, label: en(`Print ${n}`) },
+      }) as BlockNode;
+    const both = [CUSTOMER, CLERK];
+    const tabs = {
+      ...named(1160),
+      type: 'tabs',
+      v: 1,
+      settings: {
+        tabs: [
+          { id: 'one', label: en('One') },
+          { id: 'two', label: en(`Of ${MARGIN}`) },
+        ],
+      },
+      slots: { one: [text(1161)], two: [text(1162, undefined, { text: en('Office words') })] },
+    } as unknown as BlockNode;
+    const input = inputOf([
+      ...OBJECTS,
+      // `OPEN` names no role and page 103 that of a member: neither shows in the portal.
+      page(116, 'prints', box(1163, [print(1164, OPEN), print(1165, FOR_CUSTOMER), tabs]), both),
+      page(117, 'only_print', print(1171, id(103)), both),
+    ]);
+    const customer = ask([CUSTOMER], input);
+    const rootOf = (r: ResolvedConfig, n: number) => r.pages.find((p) => p.id === id(n))?.root;
+    const given = rootOf(customer, 116) as BlockNode;
+    expect(given.children?.map((n) => n.id)).toEqual([1165, 1160].map(id));
+    expect(Object.keys(given.children?.[1]?.slots ?? {})).toEqual(['one']);
+    const answer = JSON.stringify(customer);
+    for (const gone of [OPEN, id(103), id(117), id(1162), 'Office words', 'Print 1164']) {
+      expect(answer).not.toContain(gone);
+    }
+    const clerk = resolveConfig(input, [CLERK], { id: USER });
+    expect(rootOf(clerk, 116)?.children?.[1]).toEqual(tabs);
+    expect(rootOf(clerk, 117)).toBeDefined();
+  });
+
   it('no data source is given, whatever its roles name and whatever is on (§5.13)', () => {
     const source = (n: number, key: string, roles?: string[]) =>
       object('data_source', id(n), key, {

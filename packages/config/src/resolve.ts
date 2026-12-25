@@ -15,6 +15,8 @@
 // or column (`setting-ties.ts`) goes with it, and a block that lost its whole needed list goes.
 // Step TUI10S06b: last, `closePages` (`page-rest.ts`) takes the actions that lead to a page that is
 // not left, the buttons that were only such a way, and the pages of which nothing to see is left.
+// Step TUI10S06d: the slot of a removed element goes with it (the blocks of a tab), and `closePages`
+// takes a print button whose one template the user does not get.
 import {
   buildAccessPolicy,
   EXPORT_ACTION,
@@ -568,8 +570,41 @@ function withoutTied(
   return out;
 }
 
+const NO_SLOTS: ReadonlySet<string> = new Set();
+
+/**
+ * §5.9: the slots of a block of `type` that go with the elements `prune` takes from the list it
+ * needs (`slots` of `setting-ties.ts`): those such an element names and no element that stays does.
+ * `kept` is what `prune` gave for `stored`; neither is changed.
+ */
+function slotsTaken(
+  type: string,
+  stored: unknown,
+  kept: unknown,
+  hidden: Hidden,
+  paths: ReadonlySet<unknown>,
+): ReadonlySet<string> {
+  const ties = settingTiesOf(type);
+  if (ties?.slots === undefined || kept === stored) return NO_SLOTS;
+  const list = ownOf(stored, ties.needed);
+  if (!Array.isArray(list)) return NO_SLOTS;
+  const [taken, staying] = [new Set<string>(), new Set<string>()];
+  for (const element of list) {
+    const slot = ownOf(element, ties.slots);
+    if (typeof slot !== 'string') continue;
+    const goes = (prune([element], hidden, paths) as unknown[]).length === 0;
+    (goes ? taken : staying).add(slot);
+  }
+  for (const slot of staying) taken.delete(slot);
+  return taken;
+}
+
 /** The members of a block node that `prune` cleans (§5.9). */
 const NODE_PARTS = ['settings', 'on', 'visibleWhen'] as const;
+
+/** §5.6: whether a block node shows to a person who holds the roles `held`. */
+const nodeShowsTo = ({ roles }: BlockNode, held: ReadonlySet<string>): boolean =>
+  roles === undefined || roles.some((role) => held.has(role));
 
 /**
  * §5.6, §5.9: the block tree of a page as a user sees it. A node whose `roles` name no held role
@@ -578,7 +613,8 @@ const NODE_PARTS = ['settings', 'on', 'visibleWhen'] as const;
  * (`withoutSolo`) and no array element (`prune`, a path of `pathsIn` being one part) can be removed
  * instead, or whose needed list lost every element so (`withoutTied`). Every kept node is a copy
  * without `roles`, its parts cleaned of hidden ids and, in its settings, of what is made of a
- * removed element. `lost` says whether a node was left out. Null when the root itself is removed.
+ * removed element, whose slot goes with everything in it (`slotsTaken`). `lost` says whether a node
+ * was left out, one of such a slot too. Null when the root itself is removed.
  * No recursion, so the depth is of no concern; the stored tree is not changed.
  */
 function trimBlocks(
@@ -586,8 +622,10 @@ function trimBlocks(
   held: ReadonlySet<string>,
   hidden: Hidden,
 ): { root: BlockNode; lost: boolean } | null {
+  /** The slots that go with an element of their node's settings, by the copy of the node. */
+  const taken = new Map<BlockNode, ReadonlySet<string>>();
   const copyOf = (node: BlockNode): BlockNode | null => {
-    if (node.roles !== undefined && !node.roles.some((r) => held.has(r))) return null;
+    if (!nodeShowsTo(node, held)) return null;
     const { roles: _roles, ...rest } = node;
     if (hidden.ids.size === 0) return rest;
     for (const part of NODE_PARTS) {
@@ -598,6 +636,10 @@ function trimBlocks(
       const kept =
         part === 'settings' ? withoutTied(node.type, value, cleaned, hidden, paths) : cleaned;
       if (kept === GONE) return null;
+      if (part === 'settings' && node.slots !== undefined) {
+        const slots = slotsTaken(node.type, value, cleaned, hidden, paths);
+        if (slots.size > 0) taken.set(rest, slots);
+      }
       (rest as Record<string, unknown>)[part] = kept;
     }
     return rest;
@@ -623,10 +665,14 @@ function trimBlocks(
     const [node, copy] = stack.pop() as [BlockNode, BlockNode];
     if (node.children !== undefined) copy.children = keep(node.children);
     if (node.slots !== undefined) {
+      const gone = taken.get(copy) ?? NO_SLOTS;
+      const slots: [string, BlockNode[]][] = [];
+      for (const [name, list] of Object.entries(node.slots)) {
+        if (!gone.has(name)) slots.push([name, keep(list)]);
+        else if (list.length > 0) lost = true;
+      }
       // `Object.fromEntries` defines own members, whatever a slot is named.
-      copy.slots = Object.fromEntries(
-        Object.entries(node.slots).map(([name, list]) => [name, keep(list)]),
-      );
+      copy.slots = Object.fromEntries(slots);
     }
   }
   return { root: top, lost };
@@ -831,6 +877,8 @@ const storedPages = new WeakMap<ResolvedConfig, () => readonly ResolvedPage[]>()
  * else can go is dropped, and so is a page whose root is removed by its `roles` or by a hidden
  * field, like a page of another role. For the portal a page without `roles` is dropped (§5.13).
  * Each with whether it lost a block: what follows from that for the pages is `closePages`.
+ * `reached` are the ids of the pages kept by features, roles and audience, whatever `hidden` took:
+ * those of the pages as stored (`pagesAsStored`), which the print path reads.
  */
 function pagesFor(
   objects: readonly LiveObject[],
@@ -838,18 +886,20 @@ function pagesFor(
   held: ReadonlySet<string>,
   audience: RoleAudience,
   hidden: Hidden,
-): TrimmedPage[] {
+): { pages: TrimmedPage[]; reached: ReadonlySet<string> } {
   const out: TrimmedPage[] = [];
+  const reached = new Set<string>();
   for (const p of ofKind(objects, 'page').sort(byKeyThenId)) {
     if (p.body.feature !== undefined && !features.has(p.body.feature)) continue;
-    if (!showsTo(p.body.roles, held, audience)) continue;
+    if (!showsTo(p.body.roles, held, audience) || !nodeShowsTo(p.body.root, held)) continue;
+    reached.add(p.id);
     const head = pageHead(p.body, hidden);
     if (head === null) continue;
     const kept = trimBlocks(p.body.root, held, hidden);
     if (kept === null) continue;
     out.push({ page: { id: p.id, key: p.key, ...head, root: kept.root }, lost: kept.lost });
   }
-  return out;
+  return { pages: out, reached };
 }
 
 /**
@@ -1131,11 +1181,11 @@ function resolve(
 
   // §5.4, §5.6, §5.9
   const features = new Set(input.features);
-  const trimmed = pagesFor(objects, features, held, audience, hiddenFields);
+  const { pages: trimmed, reached } = pagesFor(objects, features, held, audience, hiddenFields);
   const trimmedPages = trimmed.map(({ page }) => page);
 
   // §5.6, at its end: before the home page and the navigation, which name only pages that are left
-  const closed = closePages(trimmed);
+  const closed = closePages(trimmed, reached);
   const untouched =
     closed.length === trimmedPages.length && closed.every((page, i) => page === trimmedPages[i]);
   const resolvedPages = untouched ? trimmedPages : closed;
@@ -1169,7 +1219,7 @@ function resolve(
     stored ??=
       hiddenFields.ids.size === 0
         ? trimmedPages
-        : pagesFor(objects, features, held, audience, NONE).map(({ page }) => page);
+        : pagesFor(objects, features, held, audience, NONE).pages.map(({ page }) => page);
     return stored;
   };
 
@@ -1212,8 +1262,8 @@ function resolve(
 
 /**
  * The pages of a result of `resolveConfig` as §5.4 and §5.6 keep them, before §5.9 removed the
- * parts that name a field hidden from the user and before `closePages`: a page left empty and a
- * button to a page the user does not get are in them. Server only, never sent to a browser: the print
+ * parts that name a field hidden from the user and before `closePages`: a page left empty, the
+ * blocks of a tab that went and a button to a page the user does not get are in them. Server only, never sent to a browser: the print
  * path reads its templates here (design part 10, 2.14, 2.15), so a hidden field a template names
  * is still blanked, or refused in strict mode, rather than silently gone. The title a print
  * answer gives is not read here but from the result's `pages` (`titleOfPage` of `@erp/server`).

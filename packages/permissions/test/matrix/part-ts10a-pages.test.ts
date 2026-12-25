@@ -13,7 +13,10 @@
 // a page of layout and one block that names the field × the ways to it (4: a button, a list's row, a
 // menu entry with the home page, a page that is only a button to it) × how the field is hidden (3) ×
 // the reader (2), 24 cases: the clerk's answer holds no id, key, title, menu label or button label of
-// the page that went. Pure: no database, no stubs.
+// the page that went. Then what goes beside a hidden thing (TUI10S06d): the slot of a tab whose label
+// names the field, a print button to a template of another role beside a list of the field, and a
+// print button to a template that names the field, which stays, for printing reads the template as
+// stored (3) × how the field is hidden (3) × the reader (2), 18 cases. Pure: no database, no stubs.
 import { describe, expect, it } from 'vitest';
 import {
   type BlockNode,
@@ -907,5 +910,92 @@ describe('config.resolved pages name no hidden field (configuration.md §5.9)', 
 
   it('TUI10 emptied page: the size of the grid', () => {
     expect(WAY_CASES).toHaveLength(4 * 3 * 2);
+  });
+
+  // TUI10S06d: the slot of a tab that went, and a print button by the pages printing reads.
+  const SHEET = id('603');
+  const printing = node('btn', 'print.button', {
+    typeId: DEAL,
+    recordId: { value: null },
+    templatePageId: SHEET,
+    label: text(`${CLOSING}, its button`),
+  });
+  const tab = (tabId: string, label: string) => ({ id: tabId, label: text(label) });
+  const tabsOf = (tabs: object[], slots: Record<string, BlockNode[]>) =>
+    node('tabs', 'tabs', { tabs, variable: 'tab' }, { slots });
+  const inPay = node('txt', 'text', { text: text(`${CLOSING}, in its slot`) });
+  const sheetOf = (body: BlockNode[], more: object = {}) =>
+    node(
+      'fig',
+      'print.document',
+      { typeId: DEAL },
+      { slots: { header: [], body, footer: [] }, ...more },
+    );
+  interface Beside {
+    root(h: string): BlockNode;
+    clerk: BlockNode | null;
+    /** The template of the button, with the field or of the other role. */
+    sheet?(h: string): BlockNode;
+    /** The clerk's print templates hold it although no page of theirs is it. */
+    printed?: true;
+  }
+  const BESIDE: Record<string, Beside> = {
+    'the slot of a tab whose label names the field': {
+      root: (h) =>
+        tabsOf([tab('pay', `${CLOSING} {= ${KEY_OF[h]} }`), tab('rest', 'The rest')], {
+          pay: [inPay],
+          rest: [rows({})],
+        }),
+      clerk: tabsOf([tab('rest', 'The rest')], { rest: [rows({})] }),
+    },
+    'a print button to a template of another role': {
+      root: () => node('root', 'stack', {}, { children: [printing, rows({})] }),
+      clerk: node('root', 'stack', {}, { children: [rows({})] }),
+      sheet: () => sheetOf([], { roles: [ROLE.admin] }),
+    },
+    'a print button to a template whose title names the field': {
+      root: () => node('root', 'stack', {}, { children: [printing, rows({})] }),
+      clerk: node('root', 'stack', {}, { children: [printing, rows({})] }),
+      sheet: (h) => sheetOf([node('inner', 'print.field', { fieldId: h })]),
+      printed: true,
+    },
+  };
+  const BESIDE_CASES = Object.entries(BESIDE).flatMap(([what, place]) =>
+    HIDDEN_BY.flatMap(([how, h]) => READERS.map((r) => [what, how, r, h, place] as const)),
+  );
+  it.each(BESIDE_CASES)(
+    'TUI10 beside a hidden thing: %s, hidden by %s, read by the %s',
+    (_what, _how, reader, h, place) => {
+      const title = place.printed ? `Sheet of ${h}` : 'Sheet';
+      const input = inputOf([
+        ...objectsOf(PLACES["a page variable's starting value"] as Place, h).filter(
+          (o) => o.id !== PAGE,
+        ),
+        pageObject(FROM, 'x_from', 'From here', place.root(h)),
+        ...(place.sheet ? [pageObject(SHEET, 'x_sheet', title, place.sheet(h))] : []),
+      ]);
+      const r = resolveConfig(input, [ROLE[reader]], { id: USER });
+      const rootOfPage = (pageId: string) => r.pages.find((p) => p.id === pageId)?.root ?? null;
+      const answer = JSON.stringify(r);
+      const stored = pagesAsStored(r).map((p) => p.id);
+      if (reader === 'clerk') {
+        expect(rootOfPage(FROM)).toStrictEqual(place.clerk);
+        expect(rootOfPage(SHEET)).toBeNull();
+        expect(stored.includes(SHEET)).toBe(place.printed === true);
+        expect(answer).not.toContain(h);
+        expect(answer).not.toContain(KEY_OF[h]);
+        if (!place.printed) {
+          for (const word of [CLOSING, SHEET, 'pay']) expect(answer).not.toContain(word);
+        }
+      } else {
+        expect(rootOfPage(FROM)).toEqual(place.root(h));
+        expect(stored.includes(SHEET)).toBe(place.sheet !== undefined);
+        expect(answer).toContain(CLOSING);
+      }
+    },
+  );
+
+  it('TUI10 beside a hidden thing: the size of the grid', () => {
+    expect(BESIDE_CASES).toHaveLength(3 * 3 * 2);
   });
 });

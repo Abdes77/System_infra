@@ -639,8 +639,8 @@ function Body(props: BodyProps) {
         collisionDetection={pointerWithin}
         accessibility={{
           announcements,
-          // The long text names "open this entry": where that leads nowhere it would tell of it.
-          screenReaderInstructions: { draggable: t(open ? 'instructions' : 'dialog.title') },
+          // The first text names "open this entry": where that leads nowhere it would tell of it.
+          screenReaderInstructions: { draggable: t(open ? 'instructions' : 'instructionsMove') },
         }}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}

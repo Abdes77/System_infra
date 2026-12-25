@@ -1,10 +1,16 @@
 // Which standard blocks are only layout, and which are nothing but the way their event leads
 // (`packages/config/src/page-rest.ts`, configuration.md §5.6 at its end, step TUI10S06b), is data in
 // `@erp/config`, which cannot import the blocks. By it `resolveConfig` drops a page of which nothing
-// to see is left and a button to a page the person does not get. Here every registered block is
+// to see is left and a button to a page the person does not get, a print button to a template too
+// (step TUI10S06d). Here every registered block is
 // decided by hand: a new one makes this red until somebody decides what it is.
 import { describe, expect, it } from 'vitest';
-import { isLayout, LAYOUT_BLOCKS, ONE_WAY_BLOCKS } from '../../config/src/page-rest.ts';
+import {
+  isLayout,
+  LAYOUT_BLOCKS,
+  ONE_WAY_BLOCKS,
+  PAGE_SETTING_BLOCKS,
+} from '../../config/src/page-rest.ts';
 import { createRegistry, registerStandardBlocks, settingsJsonSchema } from '../src';
 
 const registry = createRegistry();
@@ -42,6 +48,15 @@ const ONE_WAY: Record<string, string | null> = {
   form: null,
   list: null,
 };
+/**
+ * Per setting that names a page, whatever block has it: whether the block is nothing without that
+ * page, so that it goes with it (`PAGE_SETTING_BLOCKS`). One that would show something else, or
+ * nothing of the page, is decided `stays` here, with the reason beside it.
+ */
+const PAGE_SETTINGS: Record<string, 'goes' | 'stays'> = {
+  // Offers that one template; without the setting it offers every template of the person.
+  'print.button templatePageId': 'goes',
+};
 const byName = (a: string, b: string) => (a < b ? -1 : 1);
 
 describe('the tables of page-rest.ts and the standard blocks', () => {
@@ -65,6 +80,36 @@ describe('the tables of page-rest.ts and the standard blocks', () => {
     expect(ONE_WAY_BLOCKS).toEqual(Object.fromEntries(ways));
     // A way has that one event and no other, so without it nothing of the block works.
     for (const [type, event] of ways) expect(registry.get(type)?.events, type).toEqual([event]);
+  });
+
+  it('every block with a setting that names a page is decided, and the table holds those that go', () => {
+    /** The settings of a schema, at any depth, whose widget is `page`, by their place. */
+    const pages = (at: unknown, place: string[] = []): string[] => {
+      if (typeof at !== 'object' || at === null) return [];
+      const { 'x-widget': widget } = at as { 'x-widget'?: unknown };
+      const own = widget === 'page' ? [place.join('.')] : [];
+      return Object.entries(at)
+        .flatMap(([name, value]) =>
+          name === 'properties' && typeof value === 'object' && value !== null
+            ? Object.entries(value).flatMap(([member, s]) => pages(s, [...place, member]))
+            : pages(value, place),
+        )
+        .concat(own);
+    };
+    const found = blocks.flatMap((b) =>
+      pages(settingsJsonSchema(b)).map((setting) => `${b.type} ${setting}`),
+    );
+    expect(found.sort(byName)).toEqual(Object.keys(PAGE_SETTINGS).sort(byName));
+    const goes = Object.keys(PAGE_SETTINGS).filter((key) => PAGE_SETTINGS[key] === 'goes');
+    // One setting per block, and a member of `settings` itself: what `closePages` reads.
+    expect(Object.fromEntries(goes.map((key) => key.split(' ')))).toEqual(PAGE_SETTING_BLOCKS);
+    for (const [type, setting] of Object.entries(PAGE_SETTING_BLOCKS)) {
+      const schema = settingsJsonSchema(registry.get(type) as (typeof blocks)[number]) as {
+        required?: string[];
+      };
+      // Optional: a block stored without it is one of its own right, so it stays.
+      expect(schema.required ?? []).not.toContain(setting);
+    }
   });
 
   it('the setting that makes a `text` content is the language map its schema has', () => {

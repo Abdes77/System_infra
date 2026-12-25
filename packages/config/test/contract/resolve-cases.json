@@ -3,7 +3,7 @@
     "Frozen. The cases of docs/contracts/configuration.md §3 and §5 (R38), run by resolve.test.ts through resolveConfig.",
     "A case is { name, clause, layers, doc, features, roles, user, expected }: `layers` names entries of `layers` below, lowest first; `doc` names the tenant document in `docs`; `roles` are the role ids assigned to the user and `user` is the user id, or null for nobody; `clause` cites the clauses and requirements the case pins.",
     "Each member of `expected` is compared, the others are not looked at. `types`: one string per record type of the result, in order, `<key>: <field keys in order>`, a read-only field followed by `!`. `nav`: the navigation tree, sibling keys in order, the children of an item in brackets. `pages` and `roles`: the keys in order. `held`: heldRoleIds. `grants`: the grants. `pick`: path to value, a path segment naming a member or the element of an array with that `key`; null stands for a member that is absent. `full`: the whole result. `error`: the one issue of the ConfigFormatError the call throws.",
-    "The template `crm1` has the roles admin (everything), sales (own deals), viewer (the deal amount hidden) and auditor (the amount hidden and an update rule that names it). The documents `acme`, `ordered`, `nested` and `orphans` are sound tenant documents on it; `broken` has issues of §4.2 and must still resolve. `blockroles` (format 2) limits blocks of the home page and of its own pages to the roles sales and viewer, the root of the page x_sales_desk among them. `homepages` (format 2) adds the roles x_zulu, x_alpha, x_mid_b, x_mid_a, x_staff and x_plain with the home pages and orders that the cases on `homePageId` compare. `homereaders` holds the first four of them, each with the right to read deals, so that the page deal_list, a list of deal fields, stays (§5.9) and order and key decide. `emptied` (format 2) has pages that hold only layout and a block of the role sales, or a button to such a page or to the page settings, and the role x_opener, whose home page is x_blank (§5.6, at its end)."
+    "The template `crm1` has the roles admin (everything), sales (own deals), viewer (the deal amount hidden) and auditor (the amount hidden and an update rule that names it). The documents `acme`, `ordered`, `nested` and `orphans` are sound tenant documents on it; `broken` has issues of §4.2 and must still resolve. `blockroles` (format 2) limits blocks of the home page and of its own pages to the roles sales and viewer, the root of the page x_sales_desk among them. `homepages` (format 2) adds the roles x_zulu, x_alpha, x_mid_b, x_mid_a, x_staff and x_plain with the home pages and orders that the cases on `homePageId` compare. `homereaders` holds the first four of them, each with the right to read deals, so that the page deal_list, a list of deal fields, stays (§5.9) and order and key decide. `emptied` (format 2) has pages that hold only layout and a block of the role sales, or a button to such a page or to the page settings, and the role x_opener, whose home page is x_blank (§5.6, at its end). `tabslots` (format 2) has two pages of tabs, one tab of each labelled with the deal amount, two pages of print buttons, and the templates they name, x_sheet_sales of the roles sales and admin and x_sheet_worth, whose title names the amount (§5.6, §5.9)."
   ],
   "layers": {
     "crm1": {
@@ -1758,6 +1758,251 @@
           }
         }
       ]
+    },
+    "tabslots": {
+      "schemaVersion": 2,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000721",
+          "kind": "page",
+          "key": "x_tabs",
+          "rev": 1,
+          "body": {
+            "title": { "en": "x_tabs" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000731",
+              "type": "tabs",
+              "v": 1,
+              "settings": {
+                "variable": "tab",
+                "tabs": [
+                  { "id": "pay", "label": { "en": "Worth {= amount }" } },
+                  { "id": "names", "label": { "en": "Names" } }
+                ]
+              },
+              "slots": {
+                "pay": [
+                  {
+                    "id": "0190e000-0000-7000-8000-000000000732",
+                    "type": "text",
+                    "v": 1,
+                    "settings": { "text": { "en": "Words of the tab" } }
+                  },
+                  {
+                    "id": "0190e000-0000-7000-8000-000000000733",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190e000-0000-7000-8000-000000000102",
+                      "columns": ["0190e000-0000-7000-8000-000000000202"]
+                    }
+                  }
+                ],
+                "names": [
+                  {
+                    "id": "0190e000-0000-7000-8000-000000000734",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190e000-0000-7000-8000-000000000102",
+                      "columns": ["0190e000-0000-7000-8000-000000000202"]
+                    }
+                  }
+                ],
+                "loose": [
+                  {
+                    "id": "0190e000-0000-7000-8000-000000000735",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190e000-0000-7000-8000-000000000102",
+                      "columns": ["0190e000-0000-7000-8000-000000000202"]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000722",
+          "kind": "page",
+          "key": "x_only_tab",
+          "rev": 1,
+          "body": {
+            "title": { "en": "x_only_tab" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000736",
+              "type": "tabs",
+              "v": 1,
+              "settings": {
+                "variable": "tab",
+                "tabs": [
+                  { "id": "pay", "label": { "en": "Worth {= amount }" } },
+                  { "id": "names", "label": { "en": "Names" } }
+                ]
+              },
+              "slots": {
+                "pay": [
+                  {
+                    "id": "0190e000-0000-7000-8000-000000000737",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190e000-0000-7000-8000-000000000102",
+                      "columns": ["0190e000-0000-7000-8000-000000000202"]
+                    }
+                  }
+                ],
+                "names": [
+                  {
+                    "id": "0190e000-0000-7000-8000-000000000738",
+                    "type": "text",
+                    "v": 1,
+                    "settings": { "text": { "en": " " } }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000727",
+          "kind": "nav_item",
+          "key": "x_only_tab",
+          "rev": 1,
+          "body": {
+            "label": { "en": "x_only_tab" },
+            "order": 1,
+            "pageId": "0190e000-0000-7000-8000-000000000722"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000723",
+          "kind": "page",
+          "key": "x_prints",
+          "rev": 1,
+          "body": {
+            "title": { "en": "x_prints" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000741",
+              "type": "text",
+              "v": 1,
+              "settings": { "text": { "en": "Prints" } },
+              "children": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000742",
+                  "type": "print.button",
+                  "v": 1,
+                  "settings": {
+                    "typeId": "0190e000-0000-7000-8000-000000000102",
+                    "recordId": { "value": null },
+                    "templatePageId": "0190e000-0000-7000-8000-000000000724",
+                    "label": { "en": "Print 742" }
+                  }
+                },
+                {
+                  "id": "0190e000-0000-7000-8000-000000000743",
+                  "type": "print.button",
+                  "v": 1,
+                  "settings": {
+                    "typeId": "0190e000-0000-7000-8000-000000000102",
+                    "recordId": { "value": null },
+                    "templatePageId": "0190e000-0000-7000-8000-000000000725",
+                    "label": { "en": "Print 743" }
+                  }
+                },
+                {
+                  "id": "0190e000-0000-7000-8000-000000000744",
+                  "type": "print.button",
+                  "v": 1,
+                  "settings": {
+                    "typeId": "0190e000-0000-7000-8000-000000000102",
+                    "recordId": { "value": null },
+                    "label": { "en": "Print 744" }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000724",
+          "kind": "page",
+          "key": "x_sheet_sales",
+          "rev": 1,
+          "body": {
+            "title": { "en": "x_sheet_sales" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000745",
+              "type": "print.document",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" },
+              "slots": { "header": [], "body": [], "footer": [] }
+            },
+            "roles": [
+              "0190e000-0000-7000-8000-000000000502",
+              "0190e000-0000-7000-8000-000000000501"
+            ]
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000725",
+          "kind": "page",
+          "key": "x_sheet_worth",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Sheet of {= amount }" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000746",
+              "type": "print.document",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" },
+              "slots": { "header": [], "body": [], "footer": [] }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000726",
+          "kind": "page",
+          "key": "x_only_print",
+          "rev": 1,
+          "body": {
+            "title": { "en": "x_only_print" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000747",
+              "type": "text",
+              "v": 1,
+              "settings": { "text": { "en": "" } },
+              "children": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000748",
+                  "type": "print.button",
+                  "v": 1,
+                  "settings": {
+                    "typeId": "0190e000-0000-7000-8000-000000000102",
+                    "recordId": { "value": null },
+                    "templatePageId": "0190e000-0000-7000-8000-000000000724",
+                    "label": { "en": "Print 748" }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
     }
   },
   "cases": [
@@ -3018,6 +3263,263 @@
       "expected": {
         "nav": "home sales[deals] help",
         "pick": { "pages.x_chain_a": null, "pages.x_chain_b": null }
+      }
+    },
+    {
+      "name": "a tab whose label names a hidden field goes with the blocks of its slot; a slot no tab names stays",
+      "clause": "§5.6 §5.9 R12",
+      "layers": ["crm1"],
+      "doc": "tabslots",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000503"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "pick": {
+          "pages.x_tabs.root": {
+            "id": "0190e000-0000-7000-8000-000000000731",
+            "type": "tabs",
+            "v": 1,
+            "settings": {
+              "variable": "tab",
+              "tabs": [{ "id": "names", "label": { "en": "Names" } }]
+            },
+            "slots": {
+              "names": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000734",
+                  "type": "list",
+                  "v": 1,
+                  "settings": {
+                    "typeId": "0190e000-0000-7000-8000-000000000102",
+                    "columns": ["0190e000-0000-7000-8000-000000000202"]
+                  }
+                }
+              ],
+              "loose": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000735",
+                  "type": "list",
+                  "v": 1,
+                  "settings": {
+                    "typeId": "0190e000-0000-7000-8000-000000000102",
+                    "columns": ["0190e000-0000-7000-8000-000000000202"]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "a page whose only content stood in the slot of such a tab is dropped, with its navigation item",
+      "clause": "§5.6 §5.7 §5.9 R12",
+      "layers": ["crm1"],
+      "doc": "tabslots",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000503"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "nav": "home sales[deals] help",
+        "pages": "deal_detail deal_list home x_prints x_tabs",
+        "pick": { "pages.x_only_tab": null }
+      }
+    },
+    {
+      "name": "the tabs, their slots and the page stay as stored for a role that reads the field",
+      "clause": "§5.6 §5.9 R12",
+      "layers": ["crm1"],
+      "doc": "tabslots",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000502"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "pick": {
+          "pages.x_tabs.root": {
+            "id": "0190e000-0000-7000-8000-000000000731",
+            "type": "tabs",
+            "v": 1,
+            "settings": {
+              "variable": "tab",
+              "tabs": [
+                { "id": "pay", "label": { "en": "Worth {= amount }" } },
+                { "id": "names", "label": { "en": "Names" } }
+              ]
+            },
+            "slots": {
+              "pay": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000732",
+                  "type": "text",
+                  "v": 1,
+                  "settings": { "text": { "en": "Words of the tab" } }
+                },
+                {
+                  "id": "0190e000-0000-7000-8000-000000000733",
+                  "type": "list",
+                  "v": 1,
+                  "settings": {
+                    "typeId": "0190e000-0000-7000-8000-000000000102",
+                    "columns": ["0190e000-0000-7000-8000-000000000202"]
+                  }
+                }
+              ],
+              "names": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000734",
+                  "type": "list",
+                  "v": 1,
+                  "settings": {
+                    "typeId": "0190e000-0000-7000-8000-000000000102",
+                    "columns": ["0190e000-0000-7000-8000-000000000202"]
+                  }
+                }
+              ],
+              "loose": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000735",
+                  "type": "list",
+                  "v": 1,
+                  "settings": {
+                    "typeId": "0190e000-0000-7000-8000-000000000102",
+                    "columns": ["0190e000-0000-7000-8000-000000000202"]
+                  }
+                }
+              ]
+            }
+          },
+          "pages.x_only_tab.root": {
+            "id": "0190e000-0000-7000-8000-000000000736",
+            "type": "tabs",
+            "v": 1,
+            "settings": {
+              "variable": "tab",
+              "tabs": [
+                { "id": "pay", "label": { "en": "Worth {= amount }" } },
+                { "id": "names", "label": { "en": "Names" } }
+              ]
+            },
+            "slots": {
+              "pay": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000737",
+                  "type": "list",
+                  "v": 1,
+                  "settings": {
+                    "typeId": "0190e000-0000-7000-8000-000000000102",
+                    "columns": ["0190e000-0000-7000-8000-000000000202"]
+                  }
+                }
+              ],
+              "names": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000738",
+                  "type": "text",
+                  "v": 1,
+                  "settings": { "text": { "en": " " } }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "a print button to a template of another role goes, and the page that held nothing else; one to a template that only a hidden field took stays, and one without a template",
+      "clause": "§5.4 §5.6 §5.9 R12",
+      "layers": ["crm1"],
+      "doc": "tabslots",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000503"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "pick": {
+          "pages.x_sheet_sales": null,
+          "pages.x_sheet_worth": null,
+          "pages.x_only_print": null,
+          "pages.x_prints.root": {
+            "id": "0190e000-0000-7000-8000-000000000741",
+            "type": "text",
+            "v": 1,
+            "settings": { "text": { "en": "Prints" } },
+            "children": [
+              {
+                "id": "0190e000-0000-7000-8000-000000000743",
+                "type": "print.button",
+                "v": 1,
+                "settings": {
+                  "typeId": "0190e000-0000-7000-8000-000000000102",
+                  "recordId": { "value": null },
+                  "templatePageId": "0190e000-0000-7000-8000-000000000725",
+                  "label": { "en": "Print 743" }
+                }
+              },
+              {
+                "id": "0190e000-0000-7000-8000-000000000744",
+                "type": "print.button",
+                "v": 1,
+                "settings": {
+                  "typeId": "0190e000-0000-7000-8000-000000000102",
+                  "recordId": { "value": null },
+                  "label": { "en": "Print 744" }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "the print buttons stay as stored for a role that has the templates",
+      "clause": "§5.6 §5.9 R12",
+      "layers": ["crm1"],
+      "doc": "tabslots",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000502"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "pick": {
+          "pages.x_prints.root": {
+            "id": "0190e000-0000-7000-8000-000000000741",
+            "type": "text",
+            "v": 1,
+            "settings": { "text": { "en": "Prints" } },
+            "children": [
+              {
+                "id": "0190e000-0000-7000-8000-000000000742",
+                "type": "print.button",
+                "v": 1,
+                "settings": {
+                  "typeId": "0190e000-0000-7000-8000-000000000102",
+                  "recordId": { "value": null },
+                  "templatePageId": "0190e000-0000-7000-8000-000000000724",
+                  "label": { "en": "Print 742" }
+                }
+              },
+              {
+                "id": "0190e000-0000-7000-8000-000000000743",
+                "type": "print.button",
+                "v": 1,
+                "settings": {
+                  "typeId": "0190e000-0000-7000-8000-000000000102",
+                  "recordId": { "value": null },
+                  "templatePageId": "0190e000-0000-7000-8000-000000000725",
+                  "label": { "en": "Print 743" }
+                }
+              },
+              {
+                "id": "0190e000-0000-7000-8000-000000000744",
+                "type": "print.button",
+                "v": 1,
+                "settings": {
+                  "typeId": "0190e000-0000-7000-8000-000000000102",
+                  "recordId": { "value": null },
+                  "label": { "en": "Print 744" }
+                }
+              }
+            ]
+          }
+        }
       }
     }
   ]

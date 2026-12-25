@@ -13,6 +13,10 @@
 // read as the value the object would hold under `names`: publishing does not check the settings of a
 // block, so it can be stored, and it would keep the key.
 //
+// An element of the needed list may also stand for a slot of the node (`slots`, step TUI10S06d): a
+// tab is drawn with the slot its `id` names, and nothing else draws that slot. When a hidden field
+// takes the tab, its slot goes with it, but for a slot that an element that stays names too.
+//
 // `PATH_SETTINGS`, at the end, are the arrays that are one path, not a list (step TUI10S06a).
 //
 // `packages/print/test/setting-ties.test.ts` proves the lines of the print and report blocks against
@@ -31,6 +35,8 @@ export interface TiedSetting {
 export interface SettingTies {
   readonly needed: string;
   readonly tied: readonly TiedSetting[];
+  /** The member of an element of the needed list that names the slot drawn for it. */
+  readonly slots?: string;
 }
 
 /** Per block type, as stored in a node's `type`. Look a type up with `settingTiesOf`. */
@@ -51,6 +57,7 @@ export const SETTING_TIES: Readonly<Record<string, SettingTies>> = {
   list: { needed: 'columns', tied: [] },
   detail: { needed: 'sections', tied: [] },
   form: { needed: 'sections', tied: [] },
+  tabs: { needed: 'tabs', tied: [], slots: 'id' },
 };
 
 /** The ties of a block type; none for a type named like a member of `Object`. */

@@ -432,4 +432,70 @@ describe('the pages left empty and the ways to them, in a preview', () => {
     });
     expect(keys(asRole.drawn)).toEqual(['x_new_page']);
   });
+
+  // TUI10S06d: the slot of a tab, and a print button to one template.
+  const [SHEET, OPEN_SHEET, OVER_PAY] = [id(74), id(75), id(76)];
+  const print = (n: number, templatePageId: string) =>
+    node(n, 'print.button', { typeId: ITEM, templatePageId, label: { en: `Print ${n}` } });
+  const kept = list(102, 'id');
+  const inSlot = node(103, 'text', { text: { en: 'Words of the slot' } });
+  const tabsOf = (tabs: object[], slots: object) => node(101, 'tabs', { tabs }, { slots });
+  const [first, second] = [
+    { id: 'one', label: { en: 'One' } },
+    { id: 'two', label: { en: 'Two {= x_secret }' } },
+  ];
+  const sheets = blank(100, [
+    tabsOf([first, second], { one: [kept], two: [inSlot] }),
+    print(104, SHEET),
+    print(105, OPEN_SHEET),
+    print(106, OVER_PAY),
+  ]);
+  const sheet = (n: number) => node(n, 'print.document', { typeId: ITEM }, { slots: { body: [] } });
+  const printing = [
+    // Hidden by the published roles alone: the draft's own rules would show it.
+    ...base,
+    role({}),
+    viewed({}),
+    field(SECRET, ITEM, 'x_secret'),
+    pageOf(WAYS, 'x_ways', sheets),
+    pageOf(SHEET, 'x_sheet', sheet(110), { roles: [ROLE] }),
+    pageOf(OPEN_SHEET, 'x_open_sheet', sheet(111)),
+    pageOf(OVER_PAY, 'x_over_pay', sheet(112), { title: { en: '{= x_secret }' } }),
+  ];
+  const ruled = effectiveConfig(
+    stack([...base, field(SECRET, ITEM, 'x_secret'), role({ [SECRET]: 'hidden' }), viewed()]),
+  );
+  const ruledHeld = rolesOf(ruled, [ROLE]);
+  const root = (r: { pages: { id: string; root: unknown }[] }) =>
+    r.pages.find((p) => p.id === WAYS)?.root;
+
+  it('"View as" holds neither the slot of a tab that went nor a print button to a sheet of others', () => {
+    const { config, drawn } = resolvePreview(stack(printing), [VIEWED], user, {
+      effective: ruled,
+      held: ruledHeld,
+      viewed: rolesOf(ruled, [VIEWED]),
+    });
+    for (const r of [config, drawn]) {
+      expect(root(r)).toStrictEqual({
+        ...sheets,
+        children: [tabsOf([first], { one: [kept] }), print(105, OPEN_SHEET), print(106, OVER_PAY)],
+      });
+      const answer = JSON.stringify(r);
+      for (const gone of [SHEET, 'Print 104', 'Words of the slot', 'x_secret']) {
+        expect(answer).not.toContain(gone);
+      }
+      expect(root({ pages: [...pagesAsStored(r)] })).toEqual(sheets);
+    }
+  });
+
+  it('the own preview loses the slot by the published rule and keeps every print button', () => {
+    const { drawn } = resolvePreview(stack(printing), [ROLE], user, {
+      effective: ruled,
+      held: ruledHeld,
+    });
+    expect(root(drawn)).toStrictEqual({
+      ...sheets,
+      children: [tabsOf([first], { one: [kept] }), ...(sheets.children as object[]).slice(1)],
+    });
+  });
 });

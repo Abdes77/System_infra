@@ -2,7 +2,10 @@
 // is `src/page-rest.ts`): an action to a page the person does not get goes, a button that was only
 // that way goes with it, and a page that lost a block and keeps only layout goes, with its menu
 // entry and as home page. What is stored empty stays, and who sees every block gets every page as
-// stored. The last test holds `resolveConfig` against a slow model of the two rules written here.
+// stored. A print button whose one template the person does not get goes too (step TUI10S06d); one
+// whose template only a hidden field took from the screen stays, since printing still offers it.
+// The last test holds `resolveConfig` against a slow model of these rules, and of the slot that goes
+// with its tab (§5.9), written here.
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
@@ -413,6 +416,138 @@ describe('an action to a page the person does not get goes', () => {
   });
 });
 
+describe('a print button to a template the person does not get goes', () => {
+  /** A print button for the template on page `n`, or for every template of the person. */
+  const print = (n?: number, more: object = {}) =>
+    node(
+      'print.button',
+      {
+        typeId: ITEM,
+        recordId: { var: 'page.id' },
+        ...(n === undefined ? {} : { templatePageId: P(n) }),
+        label: en(`Print sheet ${n ?? 'any'}`),
+      },
+      more,
+    );
+  const sheet = (more: object = {}) =>
+    node(
+      'print.document',
+      { typeId: ITEM },
+      { slots: { header: [], body: [], footer: [] }, ...more },
+    );
+  const overPay = {
+    visibleWhen: { v: 1, root: { op: 'gt', left: { field: PAY }, right: { value: 0 } } },
+  };
+
+  it.each<[string, ConfigObject]>([
+    ['its roles', page(9, sheet(), { roles: [OTHER] })],
+    ['the roles of its root', page(9, sheet({ roles: [OTHER] }))],
+    [
+      'its roles, a hidden field in its title beside',
+      page(9, sheet(), { roles: [OTHER], title: { en: '{= x_salary }' } }),
+    ],
+  ])('the template is not theirs by %s', (_why, target) => {
+    const [press, shown] = [print(9), list()];
+    const root = blank(press, shown);
+    const r = stays(root, { ...root, children: [shown] }, target);
+    for (const word of [P(9), press.id, 'Print sheet'])
+      expect(JSON.stringify(r)).not.toContain(word);
+    // As the only content of its page, as the root, in a slot, and with everything under it.
+    goes(blank(print(9)), target);
+    goes(print(9), target);
+    goes(
+      tabs({
+        one: [print(9, { children: [list()] })],
+        two: [print(9, { slots: { more: [list()] } })],
+      }),
+      target,
+    );
+  });
+
+  it('nobody has a template whose feature is off, or a page that is not there', () => {
+    const shown = list();
+    const root = blank(print(9), print(8), shown);
+    const input = deepFreeze(inputOf([page(1, root), page(9, sheet(), { feature: 'x.off' })]));
+    for (const held of [CLERK, BOSS]) {
+      const r = resolveConfig(input, [held], user);
+      expect(r.pages.map((p) => p.root)).toStrictEqual([{ ...root, children: [shown] }]);
+      expect(pagesAsStored(r).map((p) => p.root)).toStrictEqual([root]);
+    }
+  });
+
+  it.each<[string, ConfigObject]>([
+    ['a hidden field of its title', page(9, sheet(), { title: { en: 'Of {= x_salary }' } })],
+    ['a hidden field of its root', page(9, sheet(overPay))],
+    ['being left empty', page(9, blank(ofOther(), ofPay()))],
+  ])('one that is off the screen by %s alone stays, and is still printed', (_why, target) => {
+    const root = blank(print(9));
+    const objects = [page(1, root), target, page(2, blank(button(to(9)), list()))];
+    // Not `forClerk`: the button names a page that is not there, which is the point here.
+    const r = resolveConfig(deepFreeze(inputOf(objects)), [CLERK], user);
+    expect(rootOf(r, 1)).toStrictEqual(root);
+    // The page itself is not there, and no button leads to it on the screen.
+    expect(rootOf(r, 9)).toBeUndefined();
+    expect(rootOf(r, 2)?.children).toHaveLength(1);
+    expect(pagesAsStored(r).map((p) => p.id)).toContain(P(9));
+  });
+
+  it('without the setting it stays, and with one that names nothing', () => {
+    stays(blank(print()), undefined, closedPage());
+    for (const templatePageId of [null, 9, [P(9)], { pageId: P(9) }]) {
+      stays(blank(node('print.button', { typeId: ITEM, templatePageId })), undefined);
+    }
+    // Another block with a setting of that name is no print button.
+    stays(node('constructor', { templatePageId: 'x' }));
+  });
+
+  it('is as stored for whoever gets the template, and one that prints it beside it stays', () => {
+    const root = blank(print(9), print(8), print());
+    const objects = [page(1, root), page(9, sheet(), { roles: [OTHER] }), page(8, sheet())];
+    const r = forClerk(objects);
+    expect(rootOf(r, 1)).toStrictEqual({ ...root, children: root.children?.slice(1) });
+    // `forClerk` holds the boss's page against the stored one.
+    expect(pagesAsStored(r).find((p) => p.id === P(1))?.root).toStrictEqual(root);
+  });
+
+  it('a page left without its print button closes the ways to it', () => {
+    const objects = [
+      page(1, blank(button(to(2)))),
+      page(2, tabs({ one: [print(9)] })),
+      page(3, blank(button(to(2)), print(1))),
+      closedPage(),
+      ...[1, 2, 3].map((n) => entry(n)),
+    ];
+    const r = resolveConfig(deepFreeze(inputOf(objects)), [CLERK], user);
+    // Page 1 goes last, yet the print button to it stays: printing still knows it.
+    expect(keysOf(r)).toEqual(['x_page_3']);
+    expect(entriesOf(r)).toEqual(['x_entry_3']);
+    expect(rootOf(r, 3)?.children?.map((n) => n.type)).toEqual(['print.button']);
+  });
+
+  it('is there exactly when the page is one of the pages as stored', () => {
+    const targets = [
+      page(2, sheet()),
+      page(3, sheet(), { roles: [OTHER] }),
+      page(4, sheet({ roles: [CLERK, OTHER] })),
+      page(5, sheet(overPay)),
+      page(6, sheet(overPay), { roles: [SECOND] }),
+      page(7, sheet(), { feature: 'x.off' }),
+      page(8, ofOther()),
+    ];
+    const root = text(en('Prints'), ...[2, 3, 4, 5, 6, 7, 8].map((n) => print(n)));
+    const input = deepFreeze(inputOf([page(1, root), ...targets]));
+    const seen = new Set<string>();
+    for (const held of [[CLERK], [SECOND], [BOSS], [BOSS, OTHER], [CLERK, OTHER], []]) {
+      const r = resolveConfig(input, held, user);
+      const stored = new Set(pagesAsStored(r).map((p) => p.id));
+      const offered = rootOf(r, 1)?.children?.map((n) => n.settings.templatePageId);
+      expect(offered).toEqual([2, 3, 4, 5, 6, 7, 8].map(P).filter((n) => stored.has(n)));
+      seen.add(String(offered));
+    }
+    expect(seen.size).toBeGreaterThan(3);
+  });
+});
+
 describe('the pages as stored, for the print path', () => {
   const root = () => blank(button(to(9)), list({ on: { rowClick: to(9) } }));
   it('hold the button, the action and the emptied page, with a hidden field and without', () => {
@@ -430,6 +565,27 @@ describe('the pages as stored, for the print path', () => {
         second,
         { ...emptied, children: [] },
       ]);
+    }
+  });
+
+  it('hold the slot of a tab that went and the print button, the same objects', () => {
+    const press = node('print.button', { typeId: ITEM, templatePageId: P(9) });
+    const block = node(
+      'tabs',
+      {
+        tabs: [
+          { id: 'one', label: en('{= x_salary }') },
+          { id: 'two', label: en('Two') },
+        ],
+      },
+      { slots: { one: [list()], two: [press] } },
+    );
+    for (const held of [CLERK, SECOND]) {
+      const r = resolveConfig(inputOf([page(1, blank(block, list())), closedPage()]), [held], user);
+      expect(rootOf(r, 1)?.children?.[0]?.slots).toStrictEqual(
+        held === CLERK ? { two: [] } : { one: block.slots?.one, two: [] },
+      );
+      expect(pagesAsStored(r)[0]?.root.children?.[0]).toStrictEqual(block);
     }
   });
 });
@@ -454,6 +610,16 @@ describe('closePages', () => {
     expect(first).toBe(untouched);
     expect(second).toStrictEqual({ ...changed, root: { ...changed.root, children: [shown] } });
     expect(second?.root.children?.[0]).toBe(shown);
+  });
+  it('asks for the page of a print button among those it is given, and changes nothing else', () => {
+    const print = (n: number) => node('print.button', { templatePageId: P(n) });
+    const both = given(1, blank(print(8), print(9)));
+    const [kept] = closePages(deepFreeze([{ page: both, lost: false }]), new Set([P(8)]));
+    expect(kept?.root.children?.[0]).toBe(both.root.children?.[0]);
+    expect(kept?.root.children).toHaveLength(1);
+    const all = [{ page: both, lost: false }];
+    expect(closePages(all, new Set([P(8), P(9)]))[0]).toBe(both);
+    expect(closePages(all, new Set())).toEqual([]);
   });
   it('counts a loss only where there was one', () => {
     const page1 = given(1, blank());
@@ -482,10 +648,13 @@ describe('closePages', () => {
 
 // ---------- the whole, against a slow model ----------
 
-type Kind = 'blank' | 'words' | 'tabs' | 'list' | 'other' | 'pay' | 'button' | 'rows';
+type Kind =
+  | ('blank' | 'words' | 'tabs' | 'list' | 'other' | 'pay' | 'button' | 'rows')
+  /** Tabs of which a hidden field takes the first, or every one; a print button to `target`. */
+  | ('payTab' | 'payTabs' | 'print');
 interface Shape {
   kind: Kind;
-  /** The page the button or the rows lead to; the last ones are no page of the stack. */
+  /** The page the button, the rows or the print lead to; the last ones are no page of the stack. */
   target: number;
   under: Shape[];
 }
@@ -495,6 +664,7 @@ const shape = fc.letrec<{ node: Shape }>((tie) => ({
     kind: fc.constantFrom<Kind>(
       ...(['blank', 'blank', 'tabs', 'tabs', 'words', 'list', 'other', 'pay'] as const),
       ...(['button', 'button', 'button', 'rows'] as const),
+      ...(['payTab', 'payTab', 'payTabs', 'print', 'print'] as const),
     ),
     target: fc.nat({ max: PAGES }),
     under: fc.oneof(
@@ -524,24 +694,52 @@ const builtOf = (s: Shape): BlockNode => {
       return button(to(s.target), { children: under });
     case 'rows':
       return list({ on: { rowClick: to(s.target) }, children: under });
+    case 'payTab':
+    case 'payTabs': {
+      const block = tabs({ one: under.slice(0, 1), two: under.slice(1) });
+      const paid = (tab: string) => ({ id: tab, label: en('Pay {= x_salary }') });
+      const second = s.kind === 'payTab' ? { id: 'two', label: en('two') } : paid('two');
+      return { ...block, settings: { tabs: [paid('one'), second] } };
+    }
+    case 'print':
+      return node('print.button', { templatePageId: P(s.target) }, { children: under });
   }
 };
 /** What the clerk sees of a node: null, or its kind (`plain`: rows that lead nowhere). */
 type Seen = [kind: string, under: Seen[]];
-/** The two rules as §5.6 says them, each time over all pages from the start. */
+/**
+ * The rules as §5.6 and §5.9 say them, each time over all pages from the start. A page is printed
+ * when the clerk has it by its roles and those of its root, whatever else goes.
+ */
 function model(roots: (Shape | undefined)[]): (Seen | null)[] {
   const left = roots.map((r) => r !== undefined);
+  const printed = roots.map((r) => r !== undefined && r.kind !== 'other');
   const seen = (s: Shape, lost: { any: boolean }): Seen | null => {
     const leads = left[s.target] === true;
-    if (s.kind === 'other' || s.kind === 'pay' || (s.kind === 'button' && !leads)) {
+    if (
+      ['other', 'pay', 'payTabs'].includes(s.kind) ||
+      (s.kind === 'button' && !leads) ||
+      (s.kind === 'print' && printed[s.target] !== true)
+    ) {
       lost.any = true;
       return null;
+    }
+    if (s.kind === 'payTab') {
+      // The first block stands in the slot of the tab that goes.
+      if (s.under.length > 0) lost.any = true;
+      return [
+        'tab',
+        s.under
+          .slice(1)
+          .map((u) => seen(u, lost))
+          .filter((u) => u !== null),
+      ];
     }
     const under = s.under.map((u) => seen(u, lost)).filter((u) => u !== null);
     return [s.kind === 'rows' && !leads ? 'plain' : s.kind, under];
   };
   const shows = ([kind, under]: Seen): boolean =>
-    !['blank', 'tabs'].includes(kind) || under.some(shows);
+    !['blank', 'tabs', 'tab'].includes(kind) || under.some(shows);
   for (;;) {
     const now = roots.map((r, i): Seen | null => {
       if (r === undefined || !left[i]) return null;
@@ -558,15 +756,23 @@ function model(roots: (Shape | undefined)[]): (Seen | null)[] {
 /** A given node in the words of the model. */
 const seenOf = (n: BlockNode): Seen => {
   const under = [...(n.children ?? []), ...Object.values(n.slots ?? {}).flat()].map(seenOf);
-  const settings = n.settings as { text?: { en: string } };
+  const settings = n.settings as { text?: { en: string }; tabs?: unknown[] };
   if (n.type === 'text') return [settings.text?.en === ' ' ? 'blank' : 'words', under];
+  if (n.type === 'print.button') return ['print', under];
+  // A slot stands for each tab that is left, and for no other.
+  if (n.type === 'tabs') {
+    expect(Object.keys(n.slots ?? {})).toHaveLength(settings.tabs?.length ?? 0);
+    return [settings.tabs?.length === 1 ? 'tab' : 'tabs', under];
+  }
   if (n.type !== 'list') return [n.type, under];
   return [n.on === undefined ? 'list' : 'rows', under];
 };
 
 describe('any stack', () => {
-  it('gives what the two rules say, in any order of the objects, and changes no argument', async () => {
+  it('gives what the rules say, in any order of the objects, and changes no argument', async () => {
     let [gone, kept] = [0, 0];
+    /** What was left of the tabs that lost one, and of the print buttons, in the pages given. */
+    const [cut, printed] = [{ n: 0 }, { n: 0 }];
     await fc.assert(
       fc.property(
         fc.array(fc.record({ root: shape, open: fc.boolean() }), {
@@ -597,6 +803,8 @@ describe('any stack', () => {
           );
           gone += expected.filter((e, n) => e === null && (pages[n]?.open || n === 0)).length;
           kept += expected.filter((e) => e !== null).length;
+          cut.n += plain.split('["tab",').length - 1;
+          printed.n += plain.split('["print",').length - 1;
           const doc = input.doc as { schemaVersion: number; objects: ConfigObject[] };
           const mixed = doc.objects
             .map((o, i) => [places[i] ?? 0, o] as const)
@@ -612,5 +820,7 @@ describe('any stack', () => {
     // The stacks made are no idle ones.
     expect(gone).toBeGreaterThan(100);
     expect(kept).toBeGreaterThan(100);
+    expect(cut.n).toBeGreaterThan(50);
+    expect(printed.n).toBeGreaterThan(50);
   });
 });

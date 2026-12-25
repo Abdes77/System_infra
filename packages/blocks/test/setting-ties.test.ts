@@ -3,11 +3,13 @@
 // when hidden fields take its last element, `resolveConfig` takes the block. This keeps it true:
 // every row is a list the block's settings refuse empty, every block with such a list has its row,
 // and whatever fields are hidden, a block that is given has settings its schema parses, so nobody
-// reads "cannot be shown" because of a field hidden from them.
+// reads "cannot be shown" because of a field hidden from them. The tabs (step TUI10S06d) name no
+// field but by a formula in a label, and each stands for a slot, which goes with it.
 import { type BlockNode, type ConfigObject, resolveConfig } from '@erp/config';
 import { describe, expect, it } from 'vitest';
 import { SETTING_TIES } from '../../config/src/setting-ties.ts';
 import { createRegistry, registerStandardBlocks, settingsJsonSchema } from '../src';
+import { SLOT_NAME_PATTERN } from '../src/contract.ts';
 
 const registry = createRegistry();
 registerStandardBlocks(registry);
@@ -24,6 +26,8 @@ interface Schema {
   required?: string[];
   type?: string;
   minItems?: number;
+  items?: Schema;
+  pattern?: string;
   'x-widget'?: string;
 }
 const schemaOf = (type: string) => settingsJsonSchema(blockOf(type)) as Schema;
@@ -42,18 +46,22 @@ const KEYS = new Map([
 const ROWS = Object.entries(SETTING_TIES)
   .filter(([type]) => registry.get(type) !== undefined)
   .map(([type, { needed }]) => ({ type, needed }));
+/** The rows whose elements stand for a slot, and those that name fields. */
+const SLOTTED = ROWS.filter(({ type }) => SETTING_TIES[type]?.slots !== undefined);
+const FIELDED = ROWS.filter((row) => !SLOTTED.includes(row));
 
 describe('the lists the standard blocks cannot be without', () => {
-  it('hold the four decided ones', () => {
+  it('hold the five decided ones', () => {
     expect(ROWS).toEqual(
       expect.arrayContaining([
         { type: 'calendar', needed: 'sources' },
         { type: 'list', needed: 'columns' },
         { type: 'detail', needed: 'sections' },
         { type: 'form', needed: 'sections' },
+        { type: 'tabs', needed: 'tabs' },
       ]),
     );
-    for (const type of ['calendar', 'list', 'detail', 'form']) {
+    for (const type of ['calendar', 'list', 'detail', 'form', 'tabs']) {
       expect(SETTING_TIES[type]?.tied, type).toEqual([]);
     }
   });
@@ -78,7 +86,32 @@ describe('the lists the standard blocks cannot be without', () => {
       .list()
       .flatMap(({ type }) => needing(schemaOf(type)).map((needed) => ({ type, needed })));
     const byType = (a: { type: string }, b: { type: string }) => (a.type < b.type ? -1 : 1);
-    expect(found.sort(byType)).toEqual([...ROWS].sort(byType));
+    expect(found.sort(byType)).toEqual([...FIELDED].sort(byType));
+  });
+
+  it('stand for slots exactly where an element of the list has a slot name of its own', () => {
+    /** The members of the elements of a list that need a name a slot may have. */
+    const slotNames = (list: Schema): string[] =>
+      Object.entries(list.items?.properties ?? {})
+        .filter(
+          ([name, s]) =>
+            s.pattern === SLOT_NAME_PATTERN.source && list.items?.required?.includes(name),
+        )
+        .map(([name]) => name);
+    const found = registry
+      .list()
+      .flatMap(({ type }) =>
+        Object.entries(schemaOf(type).properties ?? {}).flatMap(([needed, list]) =>
+          slotNames(list).map((slots) => ({ type, needed, slots })),
+        ),
+      );
+    expect(found).toEqual([{ type: 'tabs', needed: 'tabs', slots: 'id' }]);
+    expect(SLOTTED.map(({ type }) => ({ type, ...SETTING_TIES[type] }))).toEqual([
+      { type: 'tabs', needed: 'tabs', tied: [], slots: 'id' },
+    ]);
+    // Two tabs of one id are refused, so in sound settings each slot has one tab.
+    const twice = { tabs: [tab(SHOWN, 'one'), tab(A, 'one')], variable: 'tab' };
+    expect(fits('tabs', twice)).toBe(false);
   });
 
   it.each(ROWS)('$type needs an element in $needed', ({ type, needed }) => {
@@ -98,6 +131,11 @@ const source = (startFieldId: string, more = {}) => ({ typeId: TYPE, startFieldI
 const columns = (...fields: string[]) => fields.map((field) => ({ field }));
 const sort = (...fields: string[]) => fields.map((field) => ({ field, dir: 'asc' }));
 const record = { recordId: { var: 'page.id' } };
+/** A tab whose label names a field by its key, as a formula does. */
+const tab = (field: string, tabId: string) => ({
+  id: tabId,
+  label: en(`Of {= ${KEYS.get(field)} }`),
+});
 const start = (...fields: string[]) => fields.map((field) => ({ field, from: { value: 1 } }));
 /** Sections of the three fields in every way: one each, together, beside a shown one, by title. */
 const SECTIONS = [
@@ -142,6 +180,13 @@ const SETTINGS: Record<string, { needed: string; all: Record<string, unknown>[] 
       { typeId: TYPE, mode: 'create', sections, defaults: start(A, B, C) },
       { typeId: TYPE, mode: 'edit', ...record, sections, defaults: start(SHOWN, C) },
     ]),
+  },
+  tabs: {
+    needed: 'tabs',
+    all: [
+      { variable: 'tab', tabs: [tab(A, 'a'), tab(B, 'b'), tab(C, 'c')] },
+      { variable: 'tab', tabs: [tab(A, 'a'), tab(SHOWN, 'shown'), { id: 'x', label: en(`${B}`) }] },
+    ],
   },
 };
 

@@ -1,9 +1,10 @@
 // What is left of the pages of one user (configuration.md §5.6 at its end, step TUI10S06b): an
 // action that leads to a page the user does not get goes, a button that was only that way goes with
-// it, and a page that lost a block and keeps nothing to see goes too. `resolveConfig` calls
-// `closePages` once, on the pages §5.6 and §5.9 left. `@erp/config` cannot import the blocks, so it
-// holds here which types are layout or only a way; `packages/blocks/test/page-rest.test.ts` proves
-// both tables against the registered blocks.
+// it, and a page that lost a block and keeps nothing to see goes too. A block that names such a page
+// in a setting, the print button with its one template, goes as well (step TUI10S06d).
+// `resolveConfig` calls `closePages` once, on the pages §5.6 and §5.9 left. `@erp/config` cannot
+// import the blocks, so it holds here which types are layout, only a way, or lead by a setting;
+// `packages/blocks/test/page-rest.test.ts` proves the tables against the registered blocks.
 import type { ActionKind, BlockNode, ResolvedPage } from './contract.ts';
 
 /** When a block type is only layout. */
@@ -24,6 +25,15 @@ export const LAYOUT_BLOCKS: Readonly<Record<string, LayoutBlock>> = {
 
 /** The block types that are nothing but the way one event leads, with that event. */
 export const ONE_WAY_BLOCKS: Readonly<Record<string, string>> = { button: 'click' };
+
+/**
+ * The block types that are nothing without the page a setting names, with that setting. Without the
+ * setting such a block stays (a print button then offers every template of the person). The page
+ * is asked for among those the person may print, not among those left on screen (`closePages`).
+ */
+export const PAGE_SETTING_BLOCKS: Readonly<Record<string, string>> = {
+  'print.button': 'templatePageId',
+};
 
 /** The actions whose `pageId` names the page they lead to. */
 const TO_A_PAGE: ReadonlySet<string> = new Set<ActionKind>(['openPage', 'openDrawer', 'openModal']);
@@ -53,6 +63,14 @@ export function isLayout({ type, settings }: Pick<BlockNode, 'type' | 'settings'
 
 const isOneWay = (type: string, event: string): boolean =>
   Object.hasOwn(ONE_WAY_BLOCKS, type) && ONE_WAY_BLOCKS[type] === event;
+
+/** The page a block of `PAGE_SETTING_BLOCKS` names in its setting; undefined for any other. */
+function pageOfSetting({ type, settings }: Pick<BlockNode, 'type' | 'settings'>) {
+  if (!Object.hasOwn(PAGE_SETTING_BLOCKS, type)) return undefined;
+  const member = PAGE_SETTING_BLOCKS[type] as string;
+  const page = Object.hasOwn(settings, member) ? settings[member] : undefined;
+  return typeof page === 'string' ? page : undefined;
+}
 
 /** A page and whether a node of it was left out (`trimBlocks`). */
 export interface TrimmedPage {
@@ -155,13 +173,20 @@ function rest({ page, places }: OpenPage): ResolvedPage {
  * §5.6, at its end: the pages that are left of `pages`, in their order. Until nothing changes:
  * - an action to a page that is not left goes, and the `on` it leaves empty; a one-way block
  *   that loses its event so goes with everything under it, and its page has lost a node;
+ * - a block whose setting names a page (`PAGE_SETTING_BLOCKS`) that is not in `printable` goes in
+ *   the same way. `printable` are the ids of the pages the person gets by features, roles and
+ *   audience, whatever a hidden field took: printing reads its templates from those
+ *   (`pagesAsStored`), so a template that is not left on screen is still offered and printed;
  * - a page that has lost a node and keeps only layout goes.
  * What was stored empty or without an action stays. Every action is read once and every node taken
  * once, so the work is linear in the nodes, and since taking one thing never saves another, the
  * order of the pages changes nothing. Pure: what changes is copied, an untouched page is the same
  * object.
  */
-export function closePages(pages: readonly TrimmedPage[]): ResolvedPage[] {
+export function closePages(
+  pages: readonly TrimmedPage[],
+  printable: ReadonlySet<string> = new Set(pages.map(({ page }) => page.id)),
+): ResolvedPage[] {
   const open = pages.map(openPage);
   const ids = new Set(pages.map(({ page }) => page.id));
   const waysTo = new Map<string, { from: OpenPage; place: Place; event: string }[]>();
@@ -174,6 +199,8 @@ export function closePages(pages: readonly TrimmedPage[]): ResolvedPage[] {
   };
   for (const from of open) {
     for (const place of from.places) {
+      const named = pageOfSetting(place.node);
+      if (named !== undefined && !printable.has(named)) takeOut(from, place);
       for (const [event, action] of Object.entries(place.node.on ?? {})) {
         if (!TO_A_PAGE.has(action.do)) continue;
         const { pageId } = action as Extract<typeof action, { pageId: string }>;

@@ -482,7 +482,10 @@ describe('calendar', () => {
     expect(document.querySelector('[role="dialog"] input')).not.toBeNull();
     expect(emit).not.toHaveBeenCalled();
     // What a screen reader is told of the entry says nothing of opening it either.
-    expect(instructions(entry)).toBe('Move entry');
+    expect(instructions(entry)).toBe(
+      'Press Enter for a menu to move this entry to another day, or drag it with the pointer onto another day or hour.',
+    );
+    expect(instructions(entry)).not.toMatch(/open/i);
   });
 
   it('without `open`: no menu opens while the move is saved, which would hold nothing', async () => {

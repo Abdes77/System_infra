@@ -40,6 +40,7 @@ const GROUPED = newId();
 const BOTH = newId();
 const THEN = newId();
 const EMPTIED = newId();
+const TABBED = newId();
 
 const noEntityRole = {
   id: NO_ENTITY_ROLE,
@@ -79,6 +80,13 @@ const table = (groupBy: string, thenBy?: string) =>
     ...(thenBy ? { thenBy: { field: thenBy } } : {}),
     measures: [{ key: 'n', fn: 'count' }],
   });
+
+/** The settings of a list of the deals whose name starts with `value`, by name alone. */
+const listed = (value: string) => ({
+  typeId: DEAL,
+  filter: startsWith(value),
+  columns: [NAME],
+});
 
 /** A report page whose root holds `blocks`: a screen container, or a `text` without words. */
 const report = (
@@ -172,6 +180,23 @@ beforeAll(async () => {
       type: 'text',
       settings: { text: { en: '' } },
     }),
+    // Two tabs: the label of the first names the company, no block in its slot does.
+    report(TABBED, 'x_entity_tabbed', [
+      printBlock(
+        'tabs',
+        {
+          tabs: [
+            { id: 'by', label: { en: 'By {= x_entity }' } },
+            { id: 'all', label: { en: 'All' } },
+          ],
+          variable: 'tab',
+        },
+        {
+          by: [printBlock('report.list', { ...listed('Grouped globex'), title: { en: 'By tab' } })],
+          all: [printBlock('report.list', { ...listed('Grouped acme'), title: { en: 'All tab' } })],
+        },
+      ),
+    ]),
   ]);
   await grantFeatures(ws.tenantId, ['reports.pages', 'reports.export']);
   await setUserRoles(
@@ -333,5 +358,21 @@ describe('a report grouped by the company', () => {
       expect(html).not.toContain(absent);
     }
     expect(askedIds()).toEqual([]);
+  }, 60_000);
+
+  // TUI10S06d: the label of the tab names the company, the list in its slot does not.
+  it('leaves out the list of a tab whose label names the hidden field', async () => {
+    const theirs = await htmlOf(blind, TABBED, { root: 'report' });
+    expect(theirs).toContain('All tab');
+    expect(theirs).toContain('Grouped acme one');
+    expect(theirs).not.toContain('By tab');
+    expect(theirs).not.toContain('Grouped globex one');
+    const sheets = await build(blind, { pageId: TABBED, root: 'report', format: 'xlsx' });
+    expect(JSON.stringify(sheets.sheets)).toContain('Grouped acme one');
+    expect(JSON.stringify(sheets.sheets)).not.toContain('Grouped globex one');
+    const whole = await htmlOf(admin, TABBED, { root: 'report' });
+    for (const word of ['By tab', 'Grouped globex one', 'All tab', 'Grouped acme one']) {
+      expect(whole).toContain(word);
+    }
   }, 60_000);
 });

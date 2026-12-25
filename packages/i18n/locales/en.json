@@ -2781,6 +2781,7 @@
     "empty": "No entries in this range.",
     "hour": "Hour",
     "instructions": "Press Enter for a menu to open this entry or move it to another day, or drag it with the pointer onto another day or hour.",
+    "instructionsMove": "Press Enter for a menu to move this entry to another day, or drag it with the pointer onto another day or hour.",
     "menu": {
       "label": "Entry {{title}}",
       "open": "Open",

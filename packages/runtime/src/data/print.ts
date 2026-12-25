@@ -2,7 +2,9 @@
 // document and the PDF a job makes; `BlockRuntime.outputs`: the state of a made file and its
 // download link; `BlockRuntime.emails`: the e-mail preview. All call `print.*` of the tenant API.
 // Reads are TanStack queries keyed by tenant (`keys.ts`); `lang` comes from the i18n language and
-// `timeZone` from the browser. Errors reach blocks as `BlockDataError`.
+// `timeZone` from the browser. Errors reach blocks as `BlockDataError`. After a refusal
+// (`NOT_FOUND`, `FORBIDDEN`) a read gives nothing of its last answer until a read succeeds
+// (`refusal.ts`); after any other failure it keeps it.
 import type { TenantContract } from '@erp/api-contract';
 import type {
   EmailTemplatesRuntime,
@@ -17,6 +19,7 @@ import { type MutableRefObject, useEffect, useState } from 'react';
 import { pollEvery } from './cache.ts';
 import { RuntimeDataError, toDataError } from './errors.ts';
 import { printEmailKey, printOutputKey, printPreviewKey, printTemplatesKey } from './keys.ts';
+import { isRefusal, readAfterRefusal } from './refusal.ts';
 
 /** The part of `print.*` the runtime calls. */
 export type PrintApi = Pick<
@@ -30,6 +33,10 @@ export const PRINT_POLL_MS = 1_000;
 export const PRINT_WAIT_MS = 120_000;
 
 const mapStatus = (s: 'pending' | 'success' | 'error') => s;
+
+/** What a read brought last, or nothing while it stands refused. */
+const standing = <T>(q: { data: T | undefined; error: unknown }): T | null =>
+  isRefusal(q.error) ? null : (q.data ?? null);
 
 const isWorking = (output: PrintOutputInfo | undefined): boolean =>
   output?.state === 'queued' || output?.state === 'running';
@@ -90,7 +97,8 @@ export function createOutputsRuntime(
       const timedOut = outputId !== null && wait?.id === outputId && wait.over;
       const q = useQuery({
         queryKey: printOutputKey(tenantId, outputId ?? ''),
-        queryFn: () => print.outputGet({ outputId: outputId as string }),
+        queryFn: (context) =>
+          readAfterRefusal(context, () => print.outputGet({ outputId: outputId as string })),
         enabled: outputId !== null,
         refetchOnWindowFocus: false,
         refetchInterval: (query) =>
@@ -99,7 +107,7 @@ export function createOutputsRuntime(
             : false,
       });
       if (outputId === null) return { status: 'success', output: null, error: null };
-      const output = q.data ?? null;
+      const output = standing(q);
       if (timedOut && (output === null || isWorking(output)) && !q.error) {
         return {
           status: 'error',
@@ -138,18 +146,20 @@ export function createEmailTemplatesRuntime(
       const asks = recordId !== null || withoutRecord;
       const q = useQuery({
         queryKey: printEmailKey(tenantId, { pageId, recordId, lang, timeZone }),
-        queryFn: () =>
-          print.emailPreview({
-            pageId,
-            ...(recordId === null ? {} : { recordId }),
-            ...docOptions(lang),
-          }),
+        queryFn: (context) =>
+          readAfterRefusal(context, () =>
+            print.emailPreview({
+              pageId,
+              ...(recordId === null ? {} : { recordId }),
+              ...docOptions(lang),
+            }),
+          ),
         enabled: asks,
       });
       if (!asks) return { status: 'success', email: null, error: null };
       return {
         status: mapStatus(q.status),
-        email: q.data ?? null,
+        email: standing(q),
         error: q.error ? toDataError(q.error) : null,
       };
     },
@@ -174,9 +184,9 @@ export function createPrintRuntime(print: PrintApi, options: PrintRuntimeOptions
       const tenantId = useTenantId();
       const q = useQuery({
         queryKey: printTemplatesKey(tenantId, typeId),
-        queryFn: () => print.templates({ typeId }),
+        queryFn: (context) => readAfterRefusal(context, () => print.templates({ typeId })),
       });
-      return { status: mapStatus(q.status), templates: q.data?.templates ?? [] };
+      return { status: mapStatus(q.status), templates: standing(q)?.templates ?? [] };
     },
     usePreview({ pageId, recordId }) {
       const tenantId = useTenantId();
@@ -184,13 +194,16 @@ export function createPrintRuntime(print: PrintApi, options: PrintRuntimeOptions
       const timeZone = browserTimeZone() ?? 'UTC';
       const q = useQuery({
         queryKey: printPreviewKey(tenantId, { pageId, recordId: recordId ?? '', lang, timeZone }),
-        queryFn: () => print.preview({ pageId, recordId: recordId as string, ...docOptions(lang) }),
+        queryFn: (context) =>
+          readAfterRefusal(context, () =>
+            print.preview({ pageId, recordId: recordId as string, ...docOptions(lang) }),
+          ),
         enabled: recordId !== null,
       });
       if (recordId === null) return { status: 'success', doc: null, error: null };
       return {
         status: mapStatus(q.status),
-        doc: q.data ?? null,
+        doc: standing(q),
         error: q.error ? toDataError(q.error) : null,
       };
     },

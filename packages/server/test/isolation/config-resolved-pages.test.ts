@@ -20,6 +20,8 @@
 // amount (TUI10S06a) go too: at the root with the page and its menu entry, else alone.
 // A page of which the amount, or a block of the admins, left only layout (TUI10S06b) is not there, nor
 // a button to it: its id, key, title, menu label and the button's label are nowhere in the answer.
+// A tab whose label names the amount goes with the blocks of its slot, and a print button with its
+// template of the admins (TUI10S06d): no id, label or word of either is in the answer.
 import './faults.ts';
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
@@ -514,11 +516,87 @@ const closingObjects = [
   ]),
 ];
 
+/** A page with a tab and a print button that go with something hidden (TUI10S06d). */
+const [BESIDE_PAGE, SHEET_PAGE, GOING_TEXT, GOING_LIST] = [newId(), newId(), newId(), newId()];
+const [BESIDE_ROOT, BESIDE_TABS, BESIDE_LIST, BESIDE_PRINT] = [newId(), newId(), newId(), newId()];
+const besideRoot = node(
+  BESIDE_ROOT,
+  'stack',
+  {},
+  {
+    children: [
+      node(
+        BESIDE_TABS,
+        'tabs',
+        {
+          tabs: [
+            { id: 'beside_pay', label: text('Beside pay {= amount }') },
+            { id: 'beside_rest', label: text('Beside rest') },
+          ],
+          variable: 'tab',
+        },
+        {
+          slots: {
+            beside_pay: [
+              node(GOING_TEXT, 'text', { text: text('Beside words of the slot') }),
+              node(GOING_LIST, 'list', dealNames),
+            ],
+            beside_rest: [node(BESIDE_LIST, 'list', dealNames)],
+          },
+        },
+      ),
+      node(BESIDE_PRINT, 'print.button', {
+        typeId: DEAL,
+        recordId: { value: null },
+        templatePageId: SHEET_PAGE,
+        label: text('Beside print'),
+      }),
+    ],
+  },
+);
+/** The same page for a member who may not read the amount and is no admin. */
+const besideRootSeen = node(
+  BESIDE_ROOT,
+  'stack',
+  {},
+  {
+    children: [
+      node(
+        BESIDE_TABS,
+        'tabs',
+        { tabs: [{ id: 'beside_rest', label: text('Beside rest') }], variable: 'tab' },
+        { slots: { beside_rest: [node(BESIDE_LIST, 'list', dealNames)] } },
+      ),
+    ],
+  },
+);
+const besideObjects = [
+  object(BESIDE_PAGE, 'page', 'x_tui10_beside', {
+    title: text('Beside'),
+    params: [],
+    vars: [{ name: 'tab', type: 'text' }],
+    root: besideRoot,
+  }),
+  object(SHEET_PAGE, 'page', 'x_tui10_sheet', {
+    title: text('Beside sheet'),
+    params: [{ name: 'id', type: 'id', required: true }],
+    vars: [],
+    roles: [ROLE_IDS.admin],
+    root: node(
+      newId(),
+      'print.document',
+      { typeId: DEAL },
+      { slots: { header: [], body: [], footer: [] } },
+    ),
+  }),
+];
+
 beforeAll(async () => {
   ws = await crmWorkspace('standard', [
     ...[page, reportPage, listsPage],
     ...rootObjects,
     ...closingObjects,
+    ...besideObjects,
   ]);
 }, 180_000);
 
@@ -672,6 +750,27 @@ describe('config.resolved pages name no hidden field', () => {
           ...waysRoot,
           children: [node(WAYS_LIST, 'list', dealNames)],
         });
+        const seen = JSON.stringify(answer);
+        for (const word of words) expect(seen, word).not.toContain(word);
+      }
+    }
+  });
+
+  it('TUI10 beside a hidden thing: the slot of a tab that went and a print button to a sheet of another role are not in the answer', async () => {
+    const rootOf = (r: Resolved, id: string) => r.pages.find((p) => p.id === id)?.root;
+    const words = [
+      ...['beside_pay', 'Beside pay', 'Beside words of the slot', GOING_TEXT, GOING_LIST],
+      ...[BESIDE_PRINT, 'print.button', 'Beside print', SHEET_PAGE, 'Beside sheet'],
+      'x_tui10_sheet',
+    ];
+    for (let round = 0; round < 2; round++) {
+      const admin = await resolvedAs(ws.members.admin);
+      expect(rootOf(admin, BESIDE_PAGE)).toEqual(besideRoot);
+      const whole = JSON.stringify(admin);
+      for (const word of words) expect(whole).toContain(word);
+      for (const member of [ws.members.limited, ws.members.viewer]) {
+        const answer = await resolvedAs(member);
+        expect(rootOf(answer, BESIDE_PAGE)).toStrictEqual(besideRootSeen);
         const seen = JSON.stringify(answer);
         for (const word of words) expect(seen, word).not.toContain(word);
       }
