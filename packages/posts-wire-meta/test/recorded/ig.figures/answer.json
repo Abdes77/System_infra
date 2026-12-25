@@ -1,0 +1,68 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "name": "views",
+          "period": "lifetime",
+          "values": [
+            {
+              "value": 13
+            }
+          ],
+          "title": "Title",
+          "description": "Text",
+          "id": "17920238422000001/insights/views/lifetime"
+        },
+        {
+          "name": "viewers",
+          "period": "lifetime",
+          "values": [
+            {
+              "value": 11
+            }
+          ],
+          "title": "Title",
+          "description": "Text",
+          "id": "17920238422000001/insights/viewers/lifetime"
+        },
+        {
+          "name": "total_interactions",
+          "period": "lifetime",
+          "values": [
+            {
+              "value": 8
+            }
+          ],
+          "title": "Title",
+          "description": "Text",
+          "id": "17920238422000001/insights/total_interactions/lifetime"
+        }
+      ],
+      "paging": {}
+    }
+  },
+  "value": [
+    {
+      "externalId": "17920238422000001",
+      "figure": "shown",
+      "value": 13
+    },
+    {
+      "externalId": "17920238422000001",
+      "figure": "reached",
+      "value": 11
+    },
+    {
+      "externalId": "17920238422000001",
+      "figure": "interactions",
+      "value": 8
+    }
+  ]
+}

@@ -6,6 +6,8 @@ import { HOST, UPLOAD_HOST } from '../constants.ts';
 import { errorOf } from '../errors.ts';
 import { edit, remove } from './change.ts';
 import { comments } from './comments.ts';
+import { facts, readFacts } from './fields.ts';
+import { figures } from './figures.ts';
 import { lookPost, lookReel, readLookPost, readLookReel } from './look.ts';
 import { preparePost, publishPost, readPreparePost, readPublishPost } from './post.ts';
 import { prepareReel, publishReel, readPrepareReel, readPublishReel } from './reel.ts';
@@ -20,6 +22,8 @@ export const facebook: PostWire = {
   readAccounts,
   granted,
   readGranted,
+  facts,
+  readFacts,
   prepare: (t, done) => (isReel(t) ? prepareReel : preparePost)(t, done),
   readPrepare: (r, t, done) => (isReel(t) ? readPrepareReel : readPreparePost)(r, t, done),
   publish: (t, done) => (isReel(t) ? publishReel : publishPost)(t, done),
@@ -31,6 +35,7 @@ export const facebook: PostWire = {
   edit,
   remove,
   comments,
+  figures,
   accountOf: accountOfFacebook,
   errorOf,
 };

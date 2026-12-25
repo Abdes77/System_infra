@@ -31,7 +31,11 @@ export function objectAccount(
 export const FIELDS = {
   me: { accounts: 'id,name,username,tasks,instagram_business_account{id,username,name}' },
   facebook: {
-    '': { reel: 'status', comment: 'id,message,created_time,from{id,name},parent{id}' },
+    '': {
+      reel: 'status',
+      comment: 'id,message,created_time,from{id,name},parent{id}',
+      page: 'id',
+    },
     comments: { comments: 'id,message,created_time,from{id,name},parent{id}' },
     feed: {
       look: 'id,message,created_time,is_published,from{id},application{id},attachments{unshimmed_url,url}',
@@ -69,6 +73,8 @@ const IN_QUERY: ReadonlySet<string> = new Set([
   'limit',
   'after',
   'hide',
+  'metric',
+  'period',
 ]);
 const START = `https://${HOST}/${API_VERSION}/`;
 /** Signs that a reader of addresses drops or changes, or reads as the end of a member. */

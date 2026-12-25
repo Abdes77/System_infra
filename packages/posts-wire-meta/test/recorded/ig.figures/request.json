@@ -1,0 +1,15 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "request": {
+    "method": "GET",
+    "path": "/17920238422000001/insights",
+    "query": {
+      "metric": "views,viewers,total_interactions"
+    },
+    "headers": {},
+    "account": "17841400000000001"
+  }
+}

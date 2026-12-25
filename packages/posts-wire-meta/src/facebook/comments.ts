@@ -17,6 +17,7 @@ import { lastNumber, readFacebookNotice, verifyNotice } from '../notice.ts';
 import { at, idOf, objectIdOf, pageOf, textOf } from '../read.ts';
 import { get, objectId, post } from '../request.ts';
 import { metaInstant } from '../time.ts';
+import { fields } from './fields.ts';
 
 export const LIMIT = 50;
 
@@ -157,4 +158,5 @@ export const comments = {
     if (typeof hidden !== 'boolean') throw new TypeError('hidden must be true or false');
     return post(`/${id}`, { is_hidden: hidden }, { account: objectAccount(account, id, false) });
   },
+  fields,
 } satisfies CommentWire;

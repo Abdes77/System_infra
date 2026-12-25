@@ -23,6 +23,8 @@ import {
 import { errorOf } from '../../src/errors.ts';
 import { edit, remove } from '../../src/facebook/change.ts';
 import { comments as onFacebook } from '../../src/facebook/comments.ts';
+import { fields } from '../../src/facebook/fields.ts';
+import { figures as postFigures } from '../../src/facebook/figures.ts';
 import { lookPost, lookReel, readLookPost, readLookReel } from '../../src/facebook/look.ts';
 import {
   preparePost,
@@ -38,6 +40,7 @@ import {
 } from '../../src/facebook/reel.ts';
 import { errorOfInstagram, remove as removeMedia } from '../../src/instagram/change.ts';
 import { comments as underMedia } from '../../src/instagram/comments.ts';
+import { figures as mediaFigures } from '../../src/instagram/figures.ts';
 import { look, readLook } from '../../src/instagram/look.ts';
 import { prepare, publish, readPrepare, readPublish } from '../../src/instagram/post.ts';
 import { readFacebookNotice, readInstagramNotice } from '../../src/notice.ts';
@@ -149,6 +152,7 @@ const MEDIUM = '17920238422000001';
 const IG_COMMENT = '17870000000000001';
 const HIDE = onFacebook.hide(FACEBOOK, COMMENT, true);
 const HIDE_IG = underMedia.hide(INSTAGRAM, IG_COMMENT, true);
+const WRITE_FIELDS = fields.write(FACEBOOK, ['feed', 'leadgen']);
 /** A request without a reader of its own. */
 const answered = (error: WireError | null): WireAnswer<null> =>
   error === null ? { ok: true, value: null } : { ok: false, error };
@@ -353,5 +357,35 @@ export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
     build: () => HIDE_IG,
     read: (r) => answered(errorOfInstagram(r, HIDE_IG)),
     needs: ['success'],
+  },
+  'fb.fields.read': {
+    wire: 'facebook',
+    build: () => fields.request(FACEBOOK),
+    read: (r) => fields.read(r, '5001', FACEBOOK),
+    needs: ['data', 'data.0.id', 'data.0.subscribed_fields'],
+  },
+  'fb.fields.write': {
+    wire: 'facebook',
+    build: () => WRITE_FIELDS,
+    read: (r) => answered(errorOf(r, WRITE_FIELDS)),
+    needs: ['success'],
+  },
+  'fb.figures.post': {
+    wire: 'facebook',
+    build: () => postFigures.request(FACEBOOK, [POST]),
+    read: (r) => postFigures.read(r, [POST]),
+    needs: ['data'],
+  },
+  'fb.figures.reel': {
+    wire: 'facebook',
+    build: () => postFigures.request(FACEBOOK, ['8001']),
+    read: (r) => postFigures.read(r, ['8001']),
+    needs: ['data'],
+  },
+  'ig.figures': {
+    wire: 'instagram',
+    build: () => mediaFigures.request(INSTAGRAM, [MEDIUM]),
+    read: (r) => mediaFigures.read(r, [MEDIUM]),
+    needs: ['data'],
   },
 };

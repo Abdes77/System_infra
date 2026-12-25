@@ -436,12 +436,32 @@ describe('fields', () => {
     'media{comments{text}}',
     '{{secret:oauthAccessToken}}',
     '%7B%7Bsecret:oauthAccessToken}}',
-    'id',
     'status%00',
     'status+',
     '%E0%A4',
   ])('GET /4002 with %s is null', (list) => {
     isNull(withQuery('/4002', `fields=${list}&${PROOF}`));
+  });
+
+  // `fields=id` is the Page asked for by its id: an object of one number like any other, at Facebook.
+  it('GET /4002 with id answers account at Facebook alone', () => {
+    const query = `fields=id&${PROOF}`;
+    const carrying = withQuery('/4002', query, { account: FOREIGN });
+    expect(accountOfFacebook(carrying)).toBe(FOREIGN);
+    expect(accountOfFacebook(withQuery('/4002', query))).toBeNull();
+    expect(accountOfInstagram(carrying)).toBeNull();
+    expect(accountOfInstagram(withQuery('/4002', query))).toBeNull();
+    for (const list of ['id,name', 'id,access_token', 'name']) {
+      isNull(withQuery('/4002', `fields=${encodeURIComponent(list)}&${PROOF}`));
+    }
+  });
+
+  it('metric and period are names of ours, and no third beside them', () => {
+    const query = `metric=views&period=lifetime&${PROOF}`;
+    const asked = (edge: string) => withQuery(`/9101/${edge}`, query, { account: OWN });
+    expect(accountOfFacebook(asked('video_insights'))).toBe(OWN);
+    expect(accountOfInstagram(asked('insights'))).toBe(OWN);
+    isNull(withQuery('/9101/insights', `metric=views&breakdown=x&${PROOF}`));
   });
 
   it.each(['conversations{messages{message}}', 'business_discovery.username(x){media}'])(
@@ -1042,6 +1062,8 @@ const anyMember = (method: string, edge: string) =>
       'hide=true',
       'filter=toplevel',
       'order=reverse_chronological',
+      'metric=views%2Cviewers',
+      'period=lifetime',
     ],
     [
       ...OUR_LISTS,
@@ -1158,7 +1180,9 @@ function checkGiven(wire: keyof typeof WIRES, r: WireRequest, found: string): vo
   expect(names.at(-1)).toBe('appsecret_proof');
   expect(new Set(names).size).toBe(names.length);
   for (const name of names.slice(0, -1))
-    expect(['fields', 'filter', 'order', 'limit', 'after', 'hide']).toContain(name);
+    expect(['fields', 'filter', 'order', 'limit', 'after', 'hide', 'metric', 'period']).toContain(
+      name,
+    );
   expect(searchParams.get('appsecret_proof')).toBe('{{secret:appSecretProof}}');
   expect(r.url.split('{{')).toHaveLength(2);
   const fields = searchParams.get('fields');

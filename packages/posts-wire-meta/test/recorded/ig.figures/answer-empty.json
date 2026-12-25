@@ -1,0 +1,30 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page says an empty data set comes; it shows none.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": []
+    }
+  },
+  "value": [
+    {
+      "externalId": "17920238422000001",
+      "figure": "shown",
+      "value": null
+    },
+    {
+      "externalId": "17920238422000001",
+      "figure": "reached",
+      "value": null
+    },
+    {
+      "externalId": "17920238422000001",
+      "figure": "interactions",
+      "value": null
+    }
+  ]
+}

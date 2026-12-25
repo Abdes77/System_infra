@@ -5,6 +5,7 @@ import { accounts, facts, granted, readAccounts, readFacts, readGranted } from '
 import { HOST } from '../constants.ts';
 import { errorOfInstagram, remove } from './change.ts';
 import { comments } from './comments.ts';
+import { figures } from './figures.ts';
 import { look, readLook } from './look.ts';
 import { prepare, publish, readPrepare, readPublish } from './post.ts';
 
@@ -27,6 +28,7 @@ export const instagram: PostWire = {
   readLook,
   remove,
   comments,
+  figures,
   accountOf: accountOfInstagram,
   errorOf: errorOfInstagram,
 };

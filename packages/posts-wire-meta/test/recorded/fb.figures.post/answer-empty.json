@@ -1,0 +1,30 @@
+{
+  "page": "https://developers.facebook.com/documentation/pages-api/platforminsights/page.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows an empty answer of this edge.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": []
+    }
+  },
+  "value": [
+    {
+      "externalId": "3001_9001",
+      "figure": "shown",
+      "value": null
+    },
+    {
+      "externalId": "3001_9001",
+      "figure": "reached",
+      "value": null
+    },
+    {
+      "externalId": "3001_9001",
+      "figure": "clicks",
+      "value": null
+    }
+  ]
+}
