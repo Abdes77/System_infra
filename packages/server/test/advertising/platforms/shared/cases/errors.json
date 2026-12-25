@@ -84,7 +84,13 @@
       "changes": [{ "step": 1, "state": "waits" }],
       "tasks": [{ "tenant": "a", "code": "sign_in", "open": true }],
       "sent": [
-        { "tenant": "a", "operation": "createCampaign", "from": 1, "to": 1, "times": 1 },
+        {
+          "tenant": "a",
+          "operation": "createCampaign",
+          "from": 1,
+          "to": 1,
+          "times": "at_most_once"
+        },
         { "tenant": "a", "operation": "createCampaign", "from": 2, "times": 0 },
         { "tenant": "a", "is": "raises", "times": 0 }
       ],
@@ -179,7 +185,13 @@
       "changes": [{ "step": 1, "state": "waits" }],
       "tasks": [{ "tenant": "a", "code": "sign_in", "open": true }],
       "sent": [
-        { "tenant": "a", "operation": "createCampaign", "from": 1, "to": 1, "times": 1 },
+        {
+          "tenant": "a",
+          "operation": "createCampaign",
+          "from": 1,
+          "to": 1,
+          "times": "at_most_once"
+        },
         { "tenant": "a", "operation": "createCampaign", "from": 2, "times": 0 },
         { "tenant": "a", "is": "raises", "times": 0 }
       ],

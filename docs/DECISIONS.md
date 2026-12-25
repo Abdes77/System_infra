@@ -12078,3 +12078,6 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TADRS01e: cases of the live check are data like the others but `casesFor` does not give them: the frame of `tools/ads/live/run.mjs` plays them itself, against no platform's kit.
 - TADRS01e: what becomes of a result in doubt differs by platform (TADC Q41.1717), so a case names the states that are right (`sent` or `unsure`) and how often the platform counted it, never above once.
 - TADRS01e: a run of the live check in which a point differs, a request was refused or something could not be removed ends as failed (exit code not 0), also when the point is not about money.
+- TADRS01e (review): a fate of the shared cases may say `mayMiss` (no request has to meet it), used only where the platform refuses a second conversion: a core that sees the foreign one in the list goes to staff without asking for its own (TADC Q41.1715), and that is right.
+- TADRS01e (review): a result that ends `sent` was counted at the platform, else it is a finding, also where the case allows "once or never": a result that was lost on its way must not stand as reported.
+- TADRS01e (review): when every request is refused for the sign-in, a create leaves at most once, not exactly once: the core may read something first, and is refused there.

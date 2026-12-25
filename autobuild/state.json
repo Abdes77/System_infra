@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T02:14:57Z",
   "runner": "01LiNex1XBibiRR4LcrD1CsJ",
   "lean": true,
-  "current": {
-    "id": "TADRS01e",
-    "phase": "review",
-    "attempt": 1,
-    "base": "44a11ec133df0936b65876fadf12a9dc01d39ce2",
-    "issued": false,
-    "issued_at": "2026-12-25T11:44:32Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADRS01a": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TADRS01e": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T13:52:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADRS01d": {
       "status": "todo",
@@ -230,5 +225,6 @@
     "TADRS19"
   ],
   "watchdog": "trig_01YGZucVEDjrjpZxLBb5iV5z",
-  "runner_started_at": "2026-12-25T02:14:59Z"
+  "runner_started_at": "2026-12-25T02:14:59Z",
+  "reason": "ruling TADR-E1 on a pause in doubt goes into the brief TADRS01d"
 }

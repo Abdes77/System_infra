@@ -61,6 +61,7 @@
         {
           "operation": "createConversion",
           "nth": "every",
+          "mayMiss": true,
           "is": "refused",
           "class": "conflict",
           "outcome": "not_applied"
@@ -170,6 +171,7 @@
         {
           "operation": "createConversion",
           "nth": "every",
+          "mayMiss": true,
           "is": "refused",
           "class": "conflict",
           "outcome": "not_applied"

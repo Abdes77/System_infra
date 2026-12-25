@@ -14,10 +14,10 @@
 // - Each request passes the door's two looks, and `objectIds` are the ids the speaker heard.
 // - An answer with a code gives away neither key, name nor id of the other tenant.
 // - **Nothing passes because nothing happened.** A fate or a broken page that met no request is a
-//   finding. A case with `swaps` is played without them first, and in that play no alarm is noted. When
-//   no request of it names what is to be swapped (for `answer`: no answer of it), the platform has no
-//   such request: the case is listed as left out, never passed. Else it is played with them, and a swap
-//   that met nothing is a finding.
+//   finding, but a fate that says `mayMiss`. A case with `swaps` is played without them first, and in that
+//   play no alarm is noted. When no request of it names what is to be swapped (for `answer`: no answer of
+//   it), the platform has no such request: the case is listed as left out, never passed. Else it is played
+//   with them, and a swap that met nothing is a finding.
 // - A raise is the last request of its change, also after each fate (Q41.1508, 2).
 // - What the platform wrote in an error (`WireError.message`) is for staff alone: it stands in no answer to
 //   a tenant, no notification, no alarm and no log line (Q41.1510). `end.hidden` says where a case looks.
@@ -598,6 +598,8 @@ const worldSchema = z.strictObject({
         nth: z.union([step, z.literal('every')]),
         /** With `every`: only before then. */
         until: instant.optional(),
+        /** Right code may never ask for this: that no request meets it is no finding. */
+        mayMiss: z.literal(true).optional(),
         ...fateWords,
       }),
       /** At every request that the changes of this step make, reads too, one in each play. */
@@ -788,7 +790,8 @@ const doingSchema = z.discriminatedUnion('do', [
   /** The platform bills this beside the spending of today. */
   doing('bills', { account: key, onTop: words(ON_TOP), minor }),
   /** In the tenant's own records these leads become this, now; what is reported follows by itself, hours later
-   *  (TADC Q41.1713). `crowd`: besides, as many made-up leads of the same form as fit one request. */
+   *  (TADC Q41.1713). `crowd`: besides, as many made-up leads of the same form as fit one request. At a
+   *  platform without lead forms the leads came by a click to a page of the tenant, and have no `lead_id`. */
   doing('sale', {
     tenant,
     leads: list(key),
@@ -984,7 +987,8 @@ const endSchema = z.strictObject({
       kind: words(RESULT_KINDS),
       /** One of these; where there are two, the platform's own rule decides. */
       states: list(words(RESULT_STATES)),
-      /** How often the platform counted it (`Speaker.counted`), over all its conversions. */
+      /** How often the platform counted it (`Speaker.counted`), over all its conversions. One that ends
+       *  `sent` was counted: 0 is a finding then, also where this member allows it. */
       counted: times,
       /** Its requests name the person by nothing else. */
       by: list(words(KNOWN_BY)).optional(),

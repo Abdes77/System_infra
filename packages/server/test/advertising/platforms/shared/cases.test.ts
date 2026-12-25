@@ -1164,7 +1164,21 @@ describe('the cases', () => {
       const of = (end.results ?? []).filter((it) => it.lead === lead && it.kind === kind);
       expect([id, lead, of.length]).toEqual([id, lead, 1]);
       expect([0, 1, 'at_most_once']).toContain(of[0]?.counted);
+      // What can only end `sent` was counted.
+      if (of[0]?.states.join() === 'sent') expect([id, lead, of[0].counted]).toEqual([id, lead, 1]);
     }
+  });
+
+  it('only the refusal of a second conversion may meet no request: who sees the first need not ask', () => {
+    const missed = sharedCases().flatMap(({ id, world }) =>
+      (world.fates ?? []).flatMap((it) =>
+        'mayMiss' in it && 'operation' in it ? [`${id}: ${it.operation}`] : [],
+      ),
+    );
+    expect(missed).toEqual([
+      'target_that_is_not_ours: createConversion',
+      'target_of_another_tenant: createConversion',
+    ]);
   });
 
   it('nobody is reported who said no, or whom nobody asked where the law protects them', () => {
