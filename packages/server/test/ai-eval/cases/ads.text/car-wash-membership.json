@@ -1,0 +1,58 @@
+{
+  "id": "ads.text.car-wash-membership",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "goal": "sales",
+    "business": {
+      "name": "Bubble Junction Express Wash",
+      "what": "Drive-through car wash, free vacuums, monthly unlimited plans, kids love the rainbow foam",
+      "where": "Tucson, Arizona",
+      "tone": "playful"
+    },
+    "offer": "First month of unlimited washes $9.99",
+    "audience": "Drivers with dusty cars, gig drivers, pickup owners",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Free vacuums with every wash",
+        "Unlimited plans from $24.99 a month",
+        "Cancel any time"
+      ],
+      "brands": ["Bubble Junction", "Rainbow Foam"],
+      "otherBrands": ["Splash"]
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": [
+              "Tucson dust, meet Rainbow Foam. Pick a wash plan at Bubble Junction.",
+              "Unlimited plans from $24.99 a month. Cancel any time. Get yours today!",
+              "Free vacuums with every wash, so the crumbs under the seat can go too."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: car wash. A membership price and a rival with a very ordinary name."
+}

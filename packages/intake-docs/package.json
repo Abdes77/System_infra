@@ -1,0 +1,30 @@
+{
+  "name": "@erp/intake-docs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts",
+    "./process": "./src/process/runner.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "catalog:",
+    "fflate": "catalog:",
+    "file-type": "catalog:",
+    "htmlparser2": "catalog:",
+    "image-dimensions": "catalog:",
+    "officeparser": "catalog:",
+    "pdfjs-dist": "catalog:",
+    "postal-mime": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

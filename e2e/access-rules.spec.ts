@@ -3,7 +3,7 @@
 // still read by its name once the unit is archived.
 import { expect, type Page, test } from '@playwright/test';
 import { signIn, unique } from './helpers';
-import { picture } from './pictures';
+import { picture } from './flow-picture';
 import { NORDIC, type UnitSetup, unitSetup } from './unit-field';
 
 let setup: UnitSetup | undefined;

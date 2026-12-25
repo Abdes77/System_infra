@@ -1,0 +1,42 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/billing/account-budgets",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Google gave a credit of 10 (adjusted minus approved limit). It comes off both: spent 90, limit 140. What is left, 50, is the same as Google's 150 minus 100. That a credit stays on top after an `UPDATE` follows from Google's words; no page shows it with numbers (C14).",
+  "context": {},
+  "input": {},
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00289"
+  },
+  "body": {
+    "results": [
+      {
+        "accountBudget": {
+          "resourceName": "customers/1234567890/accountBudgets/999",
+          "id": "999",
+          "status": "APPROVED",
+          "billingSetup": "customers/1234567890/billingSetups/555",
+          "approvedStartDateTime": "2026-12-01 00:00:00",
+          "proposedStartDateTime": "2026-12-01 00:00:00",
+          "approvedEndTimeType": "FOREVER",
+          "approvedSpendingLimitMicros": "140000000",
+          "adjustedSpendingLimitMicros": "150000000",
+          "amountServedMicros": "100000000"
+        }
+      }
+    ],
+    "fieldMask": "accountBudget.id,accountBudget.status,accountBudget.billingSetup,accountBudget.approvedStartDateTime,accountBudget.proposedStartDateTime,accountBudget.approvedEndDateTime,accountBudget.approvedEndTimeType,accountBudget.approvedSpendingLimitMicros,accountBudget.approvedSpendingLimitType,accountBudget.adjustedSpendingLimitMicros,accountBudget.adjustedSpendingLimitType,accountBudget.amountServedMicros,accountBudget.pendingProposal.accountBudgetProposal"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "accountBudgetId": "999",
+      "billingSetupId": "555",
+      "limitMinor": 14000,
+      "spentMinor": 9000,
+      "pending": false
+    }
+  }
+}

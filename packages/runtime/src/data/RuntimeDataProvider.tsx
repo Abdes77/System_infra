@@ -6,9 +6,10 @@
 // unit lookup of `org-units.ts`; with `comments` in its client and the feature
 // `records.comments` also a record's timeline (`timeline.ts`); with `print.*` the printing of
 // `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
-// `formulas.ts`. A read that names a view (`viewId`) is expanded by `views.ts` to the view's
-// ordinary query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
-// (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
+// `formulas.ts`; with `inbox` or `schedule` and their features the inbox and the meetings
+// (`inbox.ts`, `meetings.ts`). A read that names a view (`viewId`) is expanded by `views.ts` to the
+// view's ordinary query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device`
+// boot (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
 // handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
 // With the feature `changes.feed` and `changes` in its client the runtime follows the change feed
 // (`feed.ts`, docs/design/part-06.md 2.7, 4.1) instead of re-reading every query every 30 s.
@@ -110,6 +111,7 @@ import {
 } from './errors.ts';
 import { startFeed } from './feed.ts';
 import { createFormulasAccess, type FormulasApi } from './formulas.ts';
+import { createInboxAccess } from './inbox.ts';
 import {
   labelsKey,
   listKey,
@@ -122,6 +124,7 @@ import {
   totalsKey,
   typeKey,
 } from './keys.ts';
+import { createMeetingsAccess } from './meetings.ts';
 import { watchMoneyChanges } from './money.ts';
 import {
   applyPatch,
@@ -159,6 +162,8 @@ import {
 import { expandView, type ViewExpandError } from './views.ts';
 
 type RecordsClient = ContractRouterClient<TenantContract>['records'];
+type InboxClient = ContractRouterClient<TenantContract>['inbox'];
+type ScheduleClient = ContractRouterClient<TenantContract>['schedule'];
 /**
  * The import as a job (`records.importStart`, `importStatus`, `importCancel`, design part 6,
  * 2.11): the data layer never calls them, so a client (a preview) may leave them out.
@@ -229,6 +234,27 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
    * runtime offers `dataSources`, a client without it offers none.
    */
   dataSources?: Pick<ContractRouterClient<TenantContract>['dataSources'], 'rows'>;
+  /**
+   * The inbox (`inbox.*`); with the feature `inbox.core` the runtime offers `inbox`, a client
+   * without it offers none.
+   */
+  inbox?: {
+    conversations: Pick<
+      InboxClient['conversations'],
+      'list' | 'get' | 'setStatus' | 'assign' | 'replyOptions' | 'takeOver' | 'release'
+    >;
+    leads: Pick<InboxClient['leads'], 'list' | 'timeline' | 'markRead'>;
+    messages: Pick<InboxClient['messages'], 'send' | 'retry' | 'approveDraft' | 'discardDraft'>;
+  };
+  /**
+   * The meetings (`schedule.*`); with the feature `schedule.core` the runtime offers `meetings`, a
+   * client without it offers none.
+   */
+  schedule?: Pick<ScheduleClient, 'slots' | 'book' | 'cancel'> & {
+    bookings: Pick<ScheduleClient['bookings'], 'upcoming'>;
+  };
+  /** The files of a message (`files.*`, feature `files.attachments`), read by the inbox. */
+  files?: Pick<ContractRouterClient<TenantContract>['files'], 'info' | 'download'>;
 };
 
 /** The feature key of the change feed. */
@@ -1546,6 +1572,23 @@ function MeGate({
         : undefined,
     [hasDataSources, api, tenantId, dataSources],
   );
+  // The inbox and the meetings: each decides by the features and the client whether it is there
+  // (the memos hang on `api` for the reason above).
+  const mayCustomize = me.data?.grants.customize === true;
+  const inbox = useMemo(
+    () =>
+      tenantId && userId && features
+        ? createInboxAccess({ api, client, tenantId, userId, features, mayCustomize })
+        : undefined,
+    [api, client, tenantId, userId, features, mayCustomize],
+  );
+  const meetings = useMemo(
+    () =>
+      tenantId && userId && features
+        ? createMeetingsAccess({ api, client, tenantId, userId, features, mayCustomize })
+        : undefined,
+    [api, client, tenantId, userId, features, mayCustomize],
+  );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -1561,6 +1604,8 @@ function MeGate({
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
             ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
+            ...(inbox ? { inbox } : {}),
+            ...(meetings ? { meetings } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -1611,6 +1656,8 @@ function MeGate({
       reporter,
       hasMoney,
       dataSourcesAccess,
+      inbox,
+      meetings,
     ],
   );
 

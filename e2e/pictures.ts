@@ -1,49 +1,61 @@
-// Pictures of a screen inside a browser flow, and the proof that it fits a phone: see
-// e2e/README.md. Nothing is written unless `PICTURES_DIR` is set.
+// Pictures of a screen for the owner's page (TUI17S17b), made only with TUI17_PICTURES=1:
+// `autobuild/reports/pictures/tui17-<screen>-<width>-<language>.png`, on a desktop and on a phone,
+// in English and in the right-to-left test language. Only seeded, made-up data may be on screen.
+import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 
-const DESKTOP = { width: 1440, height: 900 };
-const PHONE = { width: 390, height: 844 };
+const FOLDER = join(import.meta.dirname, '..', 'autobuild', 'reports', 'pictures');
+const SIZES = [
+  { width: 1280, height: 800 },
+  { width: 390, height: 844 },
+];
+const LANGUAGES = [
+  { lang: 'en', dir: 'ltr' },
+  { lang: 'ar-XB', dir: 'rtl' },
+];
+const MAX_BYTES = 400_000;
 
-/** Two frames, so the page has laid itself out for the new viewport. */
-const settle = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
-  );
+/** Whether this run makes the pictures. */
+export const PICTURES = process.env.TUI17_PICTURES === '1';
 
-async function shoot(page: Page, path: string): Promise<void> {
-  await page.screenshot({ path, type: 'jpeg', quality: 75, animations: 'disabled' });
+/** Chooses the language with the development switch, also behind an open dialog. */
+export async function chooseLanguage(page: Page, { lang, dir }: { lang: string; dir: string }) {
+  await page.locator('select[aria-label]').filter({ hasText: 'ar-XB' }).selectOption(lang);
+  await expect(page.locator('html')).toHaveAttribute('dir', dir);
 }
 
 /**
- * Fails when the open page scrolls sideways at 390 by 844. With `PICTURES_DIR` set it also writes
- * the visible page as `<name>-desktop.jpg` (1440 by 900) and `<name>-phone.jpg` (390 by 844). The
- * viewport is put back afterwards, also after a failure.
+ * Takes the four pictures of the open screen `name`; size and language are then as before.
+ * `place` puts the screen where the picture should show it, again for each picture.
  */
-export async function picture(page: Page, name: string): Promise<void> {
-  const dir = process.env.PICTURES_DIR;
+export async function picture(
+  page: Page,
+  name: string,
+  place?: () => Promise<void>,
+): Promise<void> {
+  if (!PICTURES) return;
   const before = page.viewportSize();
-  if (!before) throw new Error('picture: the page has no fixed viewport to put back');
-  try {
-    if (dir) {
-      await page.setViewportSize(DESKTOP);
-      await settle(page);
-      await shoot(page, join(dir, `${name}-desktop.jpg`));
+  const lang = await page.locator('html').getAttribute('lang');
+  mkdirSync(FOLDER, { recursive: true });
+  // Nothing looks as if the pointer stood on it.
+  await page.mouse.move(0, 0);
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    for (const language of LANGUAGES) {
+      await chooseLanguage(page, language);
+      await place?.();
+      // What slides or fades has come to rest, and a picture that was loading is there.
+      await page.waitForLoadState('networkidle');
+      await page.evaluate(() =>
+        Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
+      );
+      const path = join(FOLDER, `tui17-${name}-${size.width}-${language.lang}.png`);
+      await page.screenshot({ path, animations: 'disabled', caret: 'hide' });
+      expect(statSync(path).size, `${path} is too large`).toBeLessThanOrEqual(MAX_BYTES);
     }
-    await page.setViewportSize(PHONE);
-    await settle(page);
-    const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-      scrollWidth: document.documentElement.scrollWidth,
-      clientWidth: document.documentElement.clientWidth,
-    }));
-    if (dir) await shoot(page, join(dir, `${name}-phone.jpg`));
-    expect(
-      scrollWidth,
-      `picture ${name}: the page scrolls sideways at ${PHONE.width} px (${scrollWidth} px wide, ${clientWidth} px visible)`,
-    ).toBeLessThanOrEqual(clientWidth);
-  } finally {
-    await page.setViewportSize(before);
   }
+  if (before) await page.setViewportSize(before);
+  const back = LANGUAGES.find((l) => l.lang === lang) ?? LANGUAGES[0];
+  if (back) await chooseLanguage(page, back);
 }
