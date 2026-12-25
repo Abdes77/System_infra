@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-24T05:55:56Z",
   "runner": "016RdqYkb3F4VSHaVFsZbpDj",
   "lean": true,
@@ -135,6 +135,5 @@
   ],
   "watchdog": "trig_01VUVkx3pUaKPW7mf7yNXFig",
   "runner_started_at": "2026-12-24T05:55:58Z",
-  "taken_over_at": "2026-12-24T23:14:50Z",
-  "reason": "S08 brief"
+  "taken_over_at": "2026-12-24T23:14:50Z"
 }
