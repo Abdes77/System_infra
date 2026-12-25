@@ -107,8 +107,10 @@ import { stagedTables } from './stage.ts';
 import {
   fixedKeys,
   LOCK_WRITERS,
+  type LoggedVersions,
   leaveEmptyForms,
   liveVersions,
+  loggedVersions,
   raiseVersions,
   versionedTables,
 } from './versions.ts';
@@ -463,20 +465,41 @@ interface Prepared {
   confirmed: ConfirmedAccess;
   /** The snapshot's `guard` tables. */
   guards: GuardPrints;
+  /** The versions the audit log names, read before the lock. */
+  logged: LoggedVersions;
+}
+
+/** The tables whose rows get a new version. */
+async function versionedNow(ctx: PhaseContext, q: Query, records: string): Promise<string[]> {
+  const tables = await stagedTables(q, ctx.manifest);
+  // A `guard` table is the snapshot's already, and a raised row would refuse the undo.
+  return versionedTables(
+    q,
+    tables.filter((t) => ctx.manifest[t]?.restore === 'restore'),
+    records,
+  );
 }
 
 async function prepare(ctx: PhaseContext): Promise<Prepared> {
   const run = ctx.run;
+  const db = getTenantDb(run.tenantId, 'admin');
   const snapshot = await ctx.snapshotTenant();
   const kept = await keepAccessPoint(ctx);
   // Saved before anything is replaced: the auth phase after the swap needs no snapshot.
   await ctx.renew();
   return {
-    known: await eventsAtPoint(getTenantDb(run.tenantId, 'admin'), snapshot, run.tenantId, run.at),
+    known: await eventsAtPoint(db, snapshot, run.tenantId, run.at),
     kept,
     review: await reviewPoint(snapshot),
     confirmed: await confirmedAccess(run),
     guards: await guardPrints(snapshot, ctx.manifest),
+    logged: await db.read(async (tx) => {
+      const q = queryOf(tx);
+      return loggedVersions(q, run.tenantId, await versionedNow(ctx, q, tx.storage.records), {
+        kind: RUN_OBJECT,
+        action: APPLIED_ACTION,
+      });
+    }),
   };
 }
 
@@ -567,16 +590,14 @@ function swapChange(
         const info = ctx.manifest[t];
         if (info?.restore === 'counter') merge[t] = [...(info.columns ?? [])];
       }
-      // A `guard` table is the snapshot's already, and a raised row would refuse the undo.
-      const versioned = await versionedTables(
+      const versioned = await versionedNow(ctx, q, tx.storage.records);
+      const held = await liveVersions(
         q,
-        replace.filter((t) => ctx.manifest[t]?.restore === 'restore'),
-        tx.storage.records,
+        tx.tenantId,
+        versioned,
+        { kind: RUN_OBJECT, action: APPLIED_ACTION },
+        prepared.logged,
       );
-      const held = await liveVersions(q, tx.tenantId, versioned, {
-        kind: RUN_OBJECT,
-        action: APPLIED_ACTION,
-      });
       const records = tx.storage.records === 'split' ? 'records_v2' : 'records';
       const deletions = await deletedToKeep(q, run, records, prepared.confirmed.preview);
       const keys = await fixedKeys(q, tx.tenantId, versioned);

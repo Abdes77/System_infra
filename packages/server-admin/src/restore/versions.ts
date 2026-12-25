@@ -166,24 +166,40 @@ export async function leaveEmptyForms(
   }
 }
 
+/** What the tenant's audit log says about versions: per table, the greatest one it names. */
+export interface LoggedVersions {
+  versions: TableVersions;
+  /** The database's time when the log was read. */
+  readAt: string;
+}
+
+/** How long before its commit an entry may have been given its time, for `loggedVersions`. */
+const LATE_ENTRIES = "interval '1 hour'";
+
 /**
- * Before the rows are replaced, under `LOCK_WRITERS`: per table, the greatest version a client can
- * hold. That is the greatest live one, the one an earlier swap of the tenant gave (its rows may all
- * be gone since: a restore to a time before the first record), or the last one of a row that was
- * deleted for good.
+ * The versions the audit log names, over all of it or only over what may have come since an earlier
+ * reading: the swap reads the whole log before it holds the tenant's writers, because the log has no
+ * index for this and may be long, and under the lock only its end (docs/DECISIONS.md F12-10).
  */
-export async function liveVersions(
+export async function loggedVersions(
   q: Query,
   tenantId: string,
   tables: readonly string[],
   applied: { kind: string; action: string },
-): Promise<TableVersions> {
-  const out = await greatest(q, tenantId, tables);
+  since?: LoggedVersions,
+): Promise<LoggedVersions> {
+  const [clock] = await q('select clock_timestamp()::text as now');
+  const out: TableVersions = new Map(since?.versions ?? tables.map((t) => [t, 0]));
+  const params = [since?.readAt ?? null];
+  const bound = (n: number) =>
+    since === undefined
+      ? `$${n}::timestamptz is null`
+      : `a.at > $${n}::timestamptz - ${LATE_ENTRIES}`;
   const entries = await q(
     `select a.detail -> 'versions' as versions from ${AUDIT_LOG_SOURCE} a
       where a.tenant_id = $1::uuid and a.object_kind = $2 and a.action = $3
-        and a.detail ? 'versions'`,
-    [tenantId, applied.kind, applied.action],
+        and a.detail ? 'versions' and ${bound(4)}`,
+    [tenantId, applied.kind, applied.action, ...params],
   );
   for (const { versions } of entries) {
     for (const [table, given] of Object.entries((versions ?? {}) as JsonObject)) {
@@ -196,9 +212,9 @@ export async function liveVersions(
   const removed = await q(
     `select a.action, max((a.detail ->> 'version')::int) as v from ${AUDIT_LOG_SOURCE} a
       where a.tenant_id = $1::uuid and a.action = any($2::text[])
-        and jsonb_typeof(a.detail -> 'version') = 'number'
+        and jsonb_typeof(a.detail -> 'version') = 'number' and ${bound(3)}
       group by a.action`,
-    [tenantId, Object.values(REMOVALS)],
+    [tenantId, Object.values(REMOVALS), ...params],
   );
   // An entry from before the version was named: every change of such a row wrote one entry of its
   // own, so it had at most as many versions as it has entries.
@@ -206,7 +222,7 @@ export async function liveVersions(
     `with gone as (
        select distinct a.action, a.object_kind, a.object_id from ${AUDIT_LOG_SOURCE} a
         where a.tenant_id = $1::uuid and a.action = any($2::text[])
-          and jsonb_typeof(a.detail -> 'version') is distinct from 'number')
+          and jsonb_typeof(a.detail -> 'version') is distinct from 'number' and ${bound(3)})
      select n.action, max(n.entries)::int as v
        from (select g.action, count(*) as entries from gone g
                join ${AUDIT_LOG_SOURCE} a
@@ -214,7 +230,7 @@ export async function liveVersions(
               where a.tenant_id = $1::uuid
               group by g.action, g.object_id) n
       group by n.action`,
-    [tenantId, Object.values(REMOVALS)],
+    [tenantId, Object.values(REMOVALS), ...params],
   );
   for (const [table, action] of Object.entries(REMOVALS)) {
     const last = Math.max(
@@ -222,6 +238,27 @@ export async function liveVersions(
     );
     const before = out.get(table);
     if (before !== undefined) out.set(table, Math.max(before, last));
+  }
+  return { versions: out, readAt: String(clock?.now) };
+}
+
+/**
+ * Before the rows are replaced, under `LOCK_WRITERS`: per table, the greatest version a client can
+ * hold. That is the greatest live one, the one an earlier swap of the tenant gave (its rows may all
+ * be gone since: a restore to a time before the first record), or the last one of a row that was
+ * deleted for good. `before`: what the log said when it was read before the lock.
+ */
+export async function liveVersions(
+  q: Query,
+  tenantId: string,
+  tables: readonly string[],
+  applied: { kind: string; action: string },
+  before?: LoggedVersions,
+): Promise<TableVersions> {
+  const out = await greatest(q, tenantId, tables);
+  const logged = await loggedVersions(q, tenantId, tables, applied, before);
+  for (const [table, version] of logged.versions) {
+    out.set(table, Math.max(out.get(table) ?? 0, version));
   }
   return out;
 }
