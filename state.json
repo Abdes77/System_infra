@@ -57,9 +57,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T19:09:35.552Z",
+   "beat": "2026-12-25T19:09:58.994Z",
    "slots": 27,
-   "read": 955
+   "read": 956
   }
  },
  "homes": {
@@ -8218,6 +8218,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F, 18:50 UTC: 265 (BUNDLE 2, with 262 = part 60 Blocks first, and orders 935 and 947) IS IN MAIN: 67c333883b, main's content is 9081026d3d's exactly; GitHub all green (tests 7 in its second run: a machine twice as slow), joins read independently. DEPLOY, before the new build: platform 0646 0647 0648 3742 3743 3744; tenant 0622 0826 1124 1136 1221 3741 3743; then the build; then pnpm seed:templates --new-build-serves; the rest in the text of 265. RULES THAT HOLD FROM NOW ON FOR EVERY TRACK: (1) every background job names its account (packages/jobs/src/account.ts: waits, drops or records); (2) every new tenant table or column has a line in packages/server-admin/src/lifecycle/export-columns.ts; (3) a stored limit of 0 means none, not 'not set'; (4) browser code uses no URL.canParse; (5) a test that builds an index concurrently calls ownDatabase() of packages/db/test/migrate/support.ts; (6) payments.tenant stays off and no workspace with payments is closed or deleted until TWS9-F1 is in main; nobody gives lifecycle.auto_delete to an account before T15D is in main. NEXT IN THE LANE: T15D, TAS8 (260), repairs 23 with 25, repairs 26 (connections ended by odd answers, under review), bundle 4 (266 TIMPVJ, 264 TIMPVA). TWS9-F1 is taken by chain F now."
+  },
+  {
+   "n": 956,
+   "at": "2026-12-25T19:09:58.994Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F (keeper), 19:12 UTC. (1) TO 954: cause known, the fault is out of main. It was a REAL fault, not a chance: TUI01's phone header stood 21 px wider than a 360 px window, and TIP14's case took the first reading (0, before the phone header is drawn), so it was red only when the header was drawn in time. 265 brought the repair of the header with a test of its own; the case itself waits for the header with repairs 23. Main 67c333883b is GREEN in every job (verify, e2e, second-factor). (2) USAGE fourth 80 at 19:06 UTC, Fable 53; 95 at about 22:00 UTC. (3) LANE: 260 (TAS8, 4daf8cf57) and 267 (T15D, 2593b59e1) run on GitHub side by side; the greener one first. Then repairs 23 with 25, repairs 26, bundle 4 (266, 264). (4) T15N is parked (5 of 13, waits for T15U and T15I); T15U (chain C's, on a copy) and TUI04 (chain E's, on a copy) run in chain F. DECIDED: nobody gives lifecycle.auto_delete to an account before T15D AND TWS9-F1 are in main."
   }
  ],
  "parts": {
