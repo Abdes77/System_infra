@@ -12,7 +12,17 @@ trig_019Ns34vZF1jbAgWZ46YsX8Z (minute 2). It reports to session_016RdqYhGuzd8qWT
 - TS6BS14 and TS6BS14a done and reviewed (20 of 25 steps). Main 25691b4a5 (TS6C) and main 1a94b9df1 are merged, tested and
   independently reviewed (autobuild/reports/TS6BmergeMain1a94b.md and .review.md); the review's repairs M1 to M6 are joined in
   0e09d996d with their tests green. The next full `pnpm verify` on them is TS6BS14b's.
-- Left: 14b, 14c, 14d, 15, 16, the closing.
+- STOPPED on 25 December 2026, about 21:00 UTC, by the account's weekly limit (open again 31 December, 13:00 UTC), in the middle
+  of TS6BS14b's build (attempt 1). Its unfinished code is the commit "WIP, not reviewed"; what is done and what is open stands in
+  autobuild/steps/TS6BS14b.handover.md. Nothing of it was reviewed and its gate did not run.
+  Go on: `pg_ctlcluster 16 main start`; in a new container first the setup of docs/HOWTO.md (`pnpm install`, `pnpm db:setup`);
+  `node autobuild/ab.mjs takeover` when the session is another one, else `start`; `next` gives TS6BS14b's builder again: its prompt
+  gets one more sentence, "read autobuild/steps/TS6BS14b.handover.md first and go on from there". The gate comes after its report.
+- Before the last gate of TS6BS14b: `ab.mjs pause`; after it `git apply autobuild/wip/briefs-6.patch` (made on e04fb3284; corrects the
+  briefs 14c, 14d, 15, 16, plan.json and the check `suites`; reviewed: SOUND WITH REPAIRS, all repairs are in, the last tightening
+  was not read again), `validate`, `replan`, delete autobuild/wip/ and the handover file, commit, `resume`.
+  autobuild/wip/suites-cases.mjs.txt holds the 31 planted cases of that check.
+- Left: 14b (half built), 14c, 14d, 15, 16, the closing.
   The order and the traps: autobuild/steps/ORCHESTRATOR_NOTES.md.
 - Chain F builds C12, C17, C19 and C21 of the security review itself: claude/chain-f-repairs-18.
 - Known red, not this track's: `stack.slow.test.ts` in the last week of a month (TS6B-F9), `pg-local.slow.test.ts` (TS6B-F8).
