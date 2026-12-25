@@ -3011,8 +3011,10 @@ What the server refuses leaves the runtime's query cache in the tick of the refu
 
 ## 10. API contracts
 
-`packages/config/src/features.ts` lists every feature key (`FEATURES`, re-exported by
-`@erp/api-contract`; blocks import it from `@erp/config`). The seed copies them into
+`packages/config/src/feature-keys.ts` lists every feature key (`FEATURE_KEYS`) and
+`packages/config/src/features.ts` what each gives (`FEATURES`, for staff); both are re-exported by
+`@erp/api-contract`; blocks import the keys from `@erp/config`. They are two files so that the
+client's first load holds no description: `tools/bundle/report.mjs` refuses one (`featureTextsInShell`). The seed copies them into
 `platform.features`; a key is on for a tenant only through its plan or an override. Keys
 today: `core`, `builder`; extras add their own, all off by default. (Part 4 adds
 `builder.role_apps`, `builder.role_preview` and `builder.theme`, and four limit keys: section
@@ -3021,7 +3023,7 @@ today: `core`, `builder`; extras add their own, all off by default. (Part 4 adds
 `calendar.view` (block `calendar`, off unless granted).
 `lifecycle.auto_delete` (chain-f-lifecycle-1; off, in no plan): whether a closed tenant is deleted by
 itself (section 13, "Data lifecycle"). Only an override of the tenant counts; a plan that holds it changes nothing. It is a switch of the platform, listed in `STAFF_ONLY_FEATURES`
-of the same file: `me.get` and `billing.plans` leave such keys out of what they answer
+of `feature-keys.ts`: `me.get` and `billing.plans` leave such keys out of what they answer
 (`customerFeatures`).
 
 Track T01C adds the key `staff` last in `FEATURES`: it is off, in no plan, and no code reads it
