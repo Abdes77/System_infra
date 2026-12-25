@@ -479,6 +479,9 @@ in `off` and `stopping` stores the amount as a wish and charges nothing (`not_st
 
 ## 16. Steps that can land alone
 
+**The ten files of 25a are a published form** (pull request 244, 25 December 2026; the two contract packages: `schemas/advertising.ts`, `contract/advertising/core.ts`, `src/advertising/{schemas,tenant,plans,changes}.ts`, both `src/index.ts`, both tests). TADU1, TADU2 and TADV build on them.
+Change one only in a step that is reviewed, and only when nothing else does; its report has a line `Published form:` with the file and why, which the orchestrator passes to the chain session.
+
 TADSS25a, TADSS02d and TADSS02c (in this order, right after TADSS01) touch **nothing else**: no handler, migration, feature key or shared list, and no line in docs/DECISIONS.md: that line stands in the report as `Decision line:`, and TADSS07b writes the three in.
 The chain session may put their files on `main` before the rest. `node autobuild/steps/tads-checks.mjs only <step>` refuses every other file. The builder proves it once and the reviewer again: `git worktree add .tmp/alone origin/main`, the step's files copied in **whole**,
 `pnpm install --offline --frozen-lockfile`, then side by side `node tools/verify.mjs --only typecheck`, `--only check` and the tests of the packages it touches; then `git worktree remove --force .tmp/alone`. The report has `Landing alone:` with the files, the commands and
