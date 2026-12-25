@@ -3130,7 +3130,7 @@ Nobody else finishes it: with the automatic deletion off for the tenant nothing 
 1. `pnpm seed:platform` has run after the release (`docs/HUMAN_TODO.md`, item 6.2); before that the feature is refused with `unknown_feature`. The bucket of item 2.T11F-1 exists.
 2. The tenant is closed. Not before: whatever the customer writes after your check would be missed.
 3. Ask the customer in writing whether they wrote invoices, credit notes, receipts or other documents here that they must keep, and keep the answer. Export the tenant ("Export one tenant") and look for them yourself. If there are any, or you are not sure, stop here.
-4. In the staff application open the tenant, then Overrides, set `lifecycle.auto_delete` to on and save.
+4. In the staff application open the tenant, then Overrides, set `lifecycle.auto_delete` to on and save. Do this also when the page already shows it as on: that may come from the plan, and only the switch of the tenant itself counts.
 5. Check it: in `lifecycle.retention { tenantId }`, `pending` is the waiting deletion and its `notBefore` the day that holds; with `progress.paused` it waits and that day does not hold. It appears within the hour when the day is at most 7 days away or past, else 7 days before the day. If it stays empty, read on.
 6. Check the email in the mail provider's log (idempotency key `lifecycle-notice:<operation id>`). The app only knows that the mail was handed over. If it came back, stop the deletion (below) and reach the customer another way.
 
