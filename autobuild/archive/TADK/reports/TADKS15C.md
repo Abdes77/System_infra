@@ -1,0 +1,44 @@
+STATUS: DONE
+
+Done when:
+- Fixed cases: `node autobuild/steps/tadk-checks.mjs cases spend|guard|watch TADKS15C`: 208, 267 and 125 cases, 13 + 22 + 9 of them new (`on-the-way.json`); `run spend item guard watch`: 640 cases answered as expected; `kept ...`: 457 kept, 26 corrected with a reason; exactly the six named old cases changed. Exit 0 each. Every number of the brief's table came out of the hand arithmetic and of the code. Among the guard cases three verdicts turn from `allowed` to `refused` by the minute (a raise, a cut that becomes raising, a cut that raises by its later look alone while an end day in flight hides it), and a second change in one list.
+- `mended TADKS15C` (5 files named), `spot spend item guard watch budget turns` (no number changed), `signatures ...` (5), `exports all` (17 values), `hardlimit`: exit 0; `speed 4`: 0.68 and 0.63 ms.
+- The simulator from the instant of sending: `packages/ads/test/late.test.ts`, per platform 1,000 stories of one to three changes (4 tests) and 250 with two changes on their way together: 0 above in flight, 0 above judged, no look without a figure, over half of the changes in the last 150 minutes of a week or month. By hand: the line `On the way:`.
+- The test can see: with the rules of before (seed 7, 250 stories) stories above are asserted in flight at Google, Meta, Microsoft and Amazon (8, 3, 12, 13) and judged at all six (8, 4, 10, 7 TikTok, 4 LinkedIn, 13 Amazon); in flight 0 at TikTok and LinkedIn is asserted too.
+- Faults planted in `src` one at a time and taken out again, each caught: the old `w` (50 tests red), the first look only (45), the later look only (2), the first look only in the last test of `raises`, in `largestBudget` with `endDay`, in its parts, in `fundedUntil`, two looks instead of four there, the watchdog without the 60 minutes (10). Two of them were not caught at first; the last pair of guard cases and "counts all four looks" were added for them.
+- Nothing lower: the line `Never lower:`.
+- They agree: `largestBudget` against every budget in the last two hours of a day, in the tests 240 states without and 240 with an end day; `fundedUntil` at 22:45: the guard finds no `funds` for its day and finds it for the day after (Google and Amazon, running, start in flight, being made), and in 300 generated states. The start with `largestDaily` at noon is unchanged (`budget.test.ts` passes untouched). `budget-search`, `funded-until`, `guard-limits`, `later`, `raise`, `resent` pass with every case, seed and count as it was.
+- By hand 6,000 more states in the last two hours, each with no end day, another one and its own (18,000 questions): 0 without an end day, 0 with another one, 1 with its own, where the answer is lower than the largest (0 for 3), never higher. That is the exception the comment on `largestBudget` names since TADKS14 (the move raises nothing with the higher budget only).
+- `time 23`: 4,007 tests, 21.2, 20.1, 19.9 s, median 20.1. `pnpm test packages/ads/`: all pass. typecheck, lint, check: exit 0 each.
+
+Verify: exit 0
+Verify time: 1129 s
+The first full run, alone on the machine: 63,221 tests passed. After it only this report was written.
+On the way: by hand 12,000 stories per platform with two other seeds, one to three changes (about 23,400 sent, 69,900 looks and 23,400 verdicts each), and 12,000 more with two changes together (51,800 looks, 17,300 verdicts): **new rule 0 above in flight and 0 judged at all six platforms**. Old rule, 6,000 stories of one to three changes each, in flight / judged: Google 271 / 296, Meta 48 / 69, Microsoft 209 / 175, TikTok 0 / 140, LinkedIn 0 / 69, Amazon 300 / 285; two changes together: 206 / 218, 40 / 53, 153 / 123, 0 / 63, 0 / 22, 233 / 217.
+Never lower: 0. `src` of HEAD against this one, generated inputs, half of them moved to the last two hours of a day: `worstCase` 149,082 accounts, three figures; 341,966 verdicts of one change, every figure, and none milder; `fundedUntil` 51,000, `largestBudget` 51,000 and 51,000 with an end day, never higher; `watchSpend` 118,808 verdicts, none milder, no amount for the same interval lower. Higher or stricter were 1,141, 12,583 (1,689 verdicts), 213, 4,130, 3,516 and 878.
+Rule 14: no search: the step is this package's own money rules; `fast-check` and the package's simulator are used
+Settled details: (all in docs/DECISIONS.md)
+- an applied change has one look, not two, when both work on the same local day: `itemAfter` then gives the same rows and the same `since`, only `edits` differ, and rule 4 reads those from the input. So nothing is slower outside the last two hours of a day.
+- the most looks of one item stay 256. Near midnight each change makes three looks of one, so there a list with five or six different end days or budgets on one campaign can pass it, and then nothing is raised on it: the stricter side. One change of each kind makes less than 50.
+- the stories with a change on its way are told by `tellLate` in `story-raise.ts` beside `tell`, which stays as it was. The guard judges there in euros and with limits of 10^11 and more, so that no smallest budget and no limit refuses. Is the first of two changes in one list refused all the same (a campaign without an end day), the second is judged with the first in flight, because what is refused counts for nothing after it.
+- the rules of before, which the stories must see, are asked from today's `src` with a clock of an hour ago on the same day: the 60 minutes on the way then end where the old rule did. In the first hour of a day both rules are the same.
+- `month-inputs.ts` has two old watchdogs. For clocks up to 24 hours apart the old sum is compared with the same 60 minutes, else a pause on its way would be the difference; for Kiritimati and Pago Pago it is the one with 0 minutes, which alone still fails there.
+Mended: packages/ads/src/spend.ts: `w` (`worksBy`) is the day of `now` + 60 minutes + `effectMinutes`; the 60 are `WAY_MINUTES`, which the package does not export (Q41.110, Q41.113)
+Mended: packages/ads/src/guard.ts: `looksAfter` gives an applied change as there at once and as there after 60 minutes; `withApplied` and the last test of `raises` count both (Q41.119, Q41.120)
+Mended: packages/ads/src/budget.ts: `largestBudget` holds for both looks, with `endDay` too, and `partsOf` cuts by both; `fundedUntil` at Google takes the highest of all looks of a moved end day (Q41.124, Q41.125)
+Mended: packages/ads/src/watch.ts: `touchedDays` counts the 60 minutes of a pause on its way (Q41.123)
+Reference corrected: Q41.113: `w` is the day of `now` + 60 + `effectMinutes`: Google, 1,500 in flight on 31 January 23:29: February 45,600 + 2 x 1,500 = 48,600, not 45,600
+Fixture corrected: spend/Google: a raise in flight that works before midnight: 23:29 + 60 + 30 minutes is 1 February: February 45,600 + 2 x 1,500 = 48,600; to the end 5,000 + 3,000 + 30,000 = 38,000 (Q41.113)
+Fixture corrected: watch/Google at 22:50: 22:50 + 15 + 60 + 30 = 00:35: could come 1,100 + 2,000 = 3,100 (Q41.123)
+Fixture corrected: watch/Amazon: within the base interval it could pass: 22:30 + 15 + 60 + 60 = 00:45, a fourth day: 4 x 3,800 = 15,200; 47,000 + 15,200 = 62,200 over 60,000: `pause`, `limit` (Q41.123)
+Fixture corrected: watch/Kiritimati leaves January, one over: 09:20 + 105 minutes = 11:05 UTC, 00:05 on the 31st in Pago Pago: could come 2,000, not 0; the verdict stays (Q41.123)
+Fixture corrected: watch/Kiritimati leaves January, it fits exactly: 11:05 UTC as in the case above: could come 2,000, not 0; the verdict stays (Q41.123)
+Fixture corrected: watch/Ten minutes before Kiritimati is looked at with February: 09:10 + 105 minutes = 10:55 UTC is past its midnight, 10:00: 58,000 + 2,000 = 60,000 over 59,999: Pago Pago `pause`, `total` (Q41.123)
+Looked at too: for `fundedUntil` with `D` = today on the other platforms no story was found in which money is lost by it: a move to today that arrives after midnight leaves the campaign running as it did without the move, and the answer gives nobody a later day. It stays; the comment says so.
+Plan changes needed: none
+Deviations:
+- `withChange`, which counts both looks now, stands in `packages/ads/test/guard-cases.test.ts`, not in `test/run/guard.ts` as the brief says; `test/run/guard.ts` needed no change.
+- `months.test.ts`: only the comparison for clocks more than 24 hours apart uses the old watchdog with 0 minutes on the way. The other says "as before" for near clocks, and that holds only with the same 60 minutes on both sides.
+- `spend.test.ts`, "a later now without new figures": its precondition takes the day a change works at the latest with the 60 minutes, as the rule now says; `budget-search.test.ts` checks its answer in both looks.
+- The old rule in `late.test.ts` is today's `src` asked with a clock of an hour ago, not a copy of the old code.
+Skipped: none

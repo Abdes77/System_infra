@@ -1,0 +1,104 @@
+{
+  "id": "text-14",
+  "group": "text",
+  "language": "sv",
+  "format": "docx",
+  "features": [
+    "customer list as paragraphs",
+    "values of a row on different lines and under changing words",
+    "a value that repeats"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "11pt",
+    "font": "Times New Roman"
+  },
+  "tables": [
+    {
+      "name": "Kundregister sotning",
+      "columns": {
+        "name": "Namn",
+        "address": "Adress",
+        "phone": "Telefon",
+        "email": "E-post",
+        "heat": "Eldstad"
+      },
+      "chosen": ["Namn"],
+      "rule": "Ett stycke är en kund. Orden före kolon är kolumnens namn också när de är förkortade (tel, mob, mejl). Adressen är gata och ort som de står, även när de står på två rader; då är orten på nästa rad del av adressen. Noteringen om nyckeln hos grannen är ingen kolumn."
+    }
+  ],
+  "content": [
+    {
+      "title": "Kundregister sotning"
+    },
+    {
+      "text": "Utskrivet från gamla pärmen. För varje kund: adress, telefon, e-post och eldstad om vi vet."
+    },
+    {
+      "text": [
+        "{+name|Ingvar Molander}",
+        "{address|Åsvägen 14, 417 05 Norrviken}",
+        "Telefon: {phone|070-174 06 31}",
+        "Eldstad: {heat|kakelugn}"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Brf Kastanjen}",
+        "{address|Torggatan 2, 417 01 Norrviken}",
+        "E-post: {email|styrelsen@brfkastanjen.example}",
+        "Tel. {phone|08-465 004 51} (vaktmästaren)",
+        "Eldstad: {heat|öppen spis}, sex stycken"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Sofia Wikander}, mob {phone|070-174 06 33}",
+        "{address|Båtsmansgränd 7,",
+        "452 10 Sandhamra}",
+        "eldar i {heat|vedspis}"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Åke och Berit Sjödin}",
+        "{address|Lingonstigen 3, 452 12 Sandhamra}",
+        "Eldstad: {heat|kamin}",
+        "Telefon: {phone|070-174 06 34}",
+        "Nyckeln hänger hos grannen."
+      ]
+    },
+    {
+      "text": [
+        "{+name|Hembygdsgården}",
+        "{address|Kyrkbacken, 438 90 Lillvik}",
+        "mejl {email|bokning@lillvikshembygd.example}",
+        "Eldstad: {heat|bakugn}"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Tove Älgmark}",
+        "Telefon: {phone|070-174 06 36}",
+        "E-post: {email|tove.algmark@example.com}",
+        "{address|Åsvägen 31, 417 05 Norrviken}",
+        "Eldstad: {heat|kamin}"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Pizzeria Vesuvio}",
+        "{address|Hamnplan 1, 452 10 Sandhamra}",
+        "tel {phone|08-465 004 57}",
+        "{heat|vedeldad ugn}, ska sotas varje kvartal"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Nils-Erik Forsgren}",
+        "{address|Skogstorpet, 438 92 Lillvik}",
+        "Har ingen telefon. Eldstad: {heat|kakelugn}"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "An amount of a period this version does not know is not read: null, never 0.",
+  "context": {},
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00032"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/120",
+          "id": "120",
+          "campaignBudget": "customers/1234567890/campaignBudgets/786",
+          "advertisingChannelType": "SEARCH",
+          "name": "New period",
+          "status": "ENABLED"
+        },
+        "campaignBudget": {
+          "resourceName": "customers/1234567890/campaignBudgets/786",
+          "amountMicros": "50000000",
+          "period": "UNKNOWN",
+          "explicitlyShared": false,
+          "referenceCount": "1"
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,campaign.name,campaign.status,campaign.endDateTime,campaignBudget.amountMicros,campaignBudget.totalAmountMicros,campaignBudget.period,campaignBudget.explicitlyShared,campaignBudget.referenceCount"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "campaign",
+          "id": "120~786~S",
+          "parentId": null,
+          "name": "New period",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}
