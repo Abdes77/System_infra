@@ -16,9 +16,9 @@
 // on a machine with ten busy processes a processor the clock ran 700 ms while two minutes of a
 // browser's recording were read in 65 ms of work, and the recording was refused. It also ends a
 // file that starts with more than `MAX_TAGS` ID3 tags: the parser unpacks each with an allowance of
-// its own, whatever kind of sound follows them. An MP3 is looked at before it: the parser tries every
-// place that looks like the start of a frame, thousands of them between two pieces, where nothing
-// here can stop it (`tooManyFalseStarts`).
+// its own, whatever kind of sound follows them. An MP3 is walked through before it: between its frames
+// the parser tries every place that looks like the start of one, thousands of them in one piece, and
+// the time is looked at only between two pieces (`tooManyFalseStarts`).
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { fileTypeFromBuffer } from 'file-type';
 import { type IFormat, parseBlob, TrackType } from 'music-metadata';
@@ -52,13 +52,16 @@ const TURN_MS = 5;
  */
 const MAX_TAGS = 2;
 /**
- * The places of an MP3 that look like the start of a frame and are none. Compressed sound has about
- * one in 2,000 bytes by chance, some hundreds in a file of the allowed size; the parser takes about
- * 3 microseconds for each.
+ * The places the parser may try in an MP3 that look like the start of a frame and are none, about 3
+ * microseconds each. Only those outside its frames and tags count: a recording has next to none
+ * there, and up to a million inside, which the parser passes over.
  */
 const MAX_FALSE_STARTS = 50_000;
 /** The bytes of the head of an ID3 tag and of a chunk of a WAV, each read as a piece of its own. */
 const TAG_HEAD_BYTES = 10;
+/** The flag of an ID3v2.4 tag that repeats its head behind it, and the byte that holds it. */
+const FOOTER = 0x10;
+const FLAGS_AT = 5;
 const CHUNK_HEAD_BYTES = 8;
 
 /** `sound_kind`: no sound we take. `sound_long`: too many bytes or seconds. `sound_empty`: nothing to hear. */
@@ -145,26 +148,70 @@ async function kindOf(bytes: Uint8Array): Promise<SoundType | undefined> {
   return Object.hasOwn(KINDS, name) ? KINDS[name] : undefined;
 }
 
+/** The kbit/s of an MP3 frame by its bitrate index, 0 and 15 left out: MPEG 1 by layer, then MPEG 2. */
+const BITRATES_1: Readonly<Record<number, readonly number[]>> = {
+  1: [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
+  2: [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
+  3: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+};
+const BITRATES_2: Readonly<Record<number, readonly number[]>> = {
+  1: [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256],
+  2: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+  3: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+};
+const SAMPLE_RATES = [44_100, 48_000, 32_000];
+
 /**
- * Whether an MP3 has more than `MAX_FALSE_STARTS` places with the eleven bits every frame starts with
- * and a reserved version, layer, bitrate or sampling rate behind them. The parser gives up at each
- * and searches on from the next byte. One pass over the bytes, ended at the first one too many.
+ * The bytes of the MP3 frame whose second and third byte these are; 0 when the version, layer,
+ * bitrate or sampling rate is a reserved one, so that no frame starts here.
+ */
+function frameBytes(second: number, third: number): number {
+  const version = (second >> 3) & 3;
+  const layer = 4 - ((second >> 1) & 3);
+  const mpeg1 = version === 3;
+  const kbits = (mpeg1 ? BITRATES_1 : BITRATES_2)[layer]?.[third >> 4] ?? 0;
+  const rate = (SAMPLE_RATES[(third >> 2) & 3] ?? 0) / (mpeg1 ? 1 : version === 2 ? 2 : 4);
+  if (version === 1 || kbits === 0 || rate === 0) return 0;
+  const samples = layer === 1 ? 384 : layer === 2 || mpeg1 ? 1152 : 576;
+  const slot = layer === 1 ? 4 : 1;
+  const padded = (third >> 1) & 1;
+  return (Math.floor(((samples / 8) * kbits * 1000) / (rate * slot)) + padded) * slot;
+}
+
+/** Where the sound of an MP3 starts: behind its ID3 tags (one with a footer is refused). */
+function behindTags(bytes: Uint8Array): number {
+  let at = 0;
+  while (named(bytes.subarray(at, at + TAG_HEAD_BYTES), 'ID3')) {
+    const [a = 0, b = 0, c = 0, d = 0] = bytes.subarray(at + 6, at + TAG_HEAD_BYTES);
+    const size = ((a & 127) << 21) | ((b & 127) << 14) | ((c & 127) << 7) | (d & 127);
+    at += TAG_HEAD_BYTES + size;
+  }
+  return at;
+}
+
+/** Whether the head of an ID3 tag says that it is repeated behind the tag. */
+const hasFooter = (head: Uint8Array): boolean =>
+  head[3] === 4 && ((head[FLAGS_AT] ?? 0) & FOOTER) !== 0;
+
+/**
+ * Whether the parser would try more than `MAX_FALSE_STARTS` places of an MP3 in vain. It goes the
+ * parser's way: over the tags, from a frame to the next one, and byte by byte where none starts. One
+ * pass over the bytes, ended at the first one too many.
  */
 function tooManyFalseStarts(bytes: Uint8Array): boolean {
   let found = 0;
-  for (let at = bytes.indexOf(0xff); at >= 0; at = bytes.indexOf(0xff, at + 1)) {
+  let at = bytes.indexOf(0xff, behindTags(bytes));
+  while (at >= 0) {
     const second = bytes[at + 1] ?? 0;
-    if ((second & 0xe0) !== 0xe0) continue;
-    const third = bytes[at + 2] ?? 0;
-    const version = (second >> 3) & 3;
-    const layer = (second >> 1) & 3;
-    const bitrate = third >> 4;
-    const rate = (third >> 2) & 3;
-    // Layer 0 with a version of its own is another kind of frame (ADTS), which the parser reads.
-    const other = layer === 0 && version >= 2;
-    if (other || (version !== 1 && layer !== 0 && bitrate % 15 !== 0 && rate !== 3)) continue;
-    found += 1;
-    if (found > MAX_FALSE_STARTS) return true;
+    let step = 1;
+    // Layer 0 of MPEG 1 or 2 is another kind of frame (ADTS), which the parser reads by itself.
+    if ((second & 0xe0) === 0xe0 && (second & 0x16) !== 0x10) {
+      const frame = frameBytes(second, bytes[at + 2] ?? 0);
+      if (frame === 0) found += 1;
+      if (found > MAX_FALSE_STARTS) return true;
+      step = Math.max(frame, 1);
+    }
+    at = bytes.indexOf(0xff, at + step);
   }
   return false;
 }
@@ -241,12 +288,14 @@ class TurnBlob extends Blob {
   /**
    * Whether this piece is a head the file has too many of: one more ID3 tag at its start than
    * `MAX_TAGS`, or the second format of a WAV (the length is counted at the rate of one format, and a
-   * player may take the other).
+   * player may take the other). A tag with a footer is one too many: `file-type` looks for the kind
+   * right behind the tag, so it finds none in an honest file, and the parser looks behind the footer,
+   * where it reads what it does not know as an MP3 nobody walked through.
    */
   #oneTooMany(head: Uint8Array): boolean {
     if (head.length === TAG_HEAD_BYTES && named(head, 'ID3')) {
       this.#tags += 1;
-      return this.#tags > MAX_TAGS;
+      return this.#tags > MAX_TAGS || hasFooter(head);
     }
     if (this.#wav && head.length === CHUNK_HEAD_BYTES && named(head, 'fmt ')) {
       this.#formats += 1;

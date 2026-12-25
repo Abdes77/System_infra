@@ -149,7 +149,15 @@ Run 51790037962 on 55b4bd86f was red in two cases, both from the bundle; both ar
 | Case | Cause | Repair | Before, after (here) |
 |---|---|---|---|
 | `packages/db/test/ads-pace.test.ts`, the seed of 5,000 workspaces | the meter's trigger looked each row up in a table without statistics, in one transaction | the seed alone uses the index; every assertion and the 5,000 rows stay | seed 8.9 s; whole case 2.1 s |
-| `packages/server/test/voice/harden-sound.test.ts`, the MP3 that looks like frames everywhere | the library tries each place where nothing can stop it | such a file is refused before the library reads it; tests first | 700 ms of processor time; the whole case 6 ms |
+| `packages/server/test/voice/harden-sound.test.ts`, the MP3 that looks like frames everywhere | the library tries each place where nothing can stop it | such a file is refused before the library reads it; tests first | 700 ms of processor time; a few ms |
+
+The repair of the MP3 was reviewed by an agent that did not see the work: changes needed. It counted the places inside
+frames and tags too, so it refused real recordings of some encoders (one `must`), and another kind behind a tag with a
+footer went around it. Both are repaired, tests first; 22 encoder files, up to 1.44 MB, are read as before the bundle's
+repair. A file with more than 50,000 bytes `ff` behind its sound is now refused.
+
+A third fault was found here, in a test of T06D: two locks taken in the other order than `meter_open` takes them
+(3 deadlocks in 10 runs under load, 0 in 9 after the repair). The product is not affected.
 
 One new workspace costs the same on a large table: median 1.0 to 1.8 ms on 5,000 rows, 1.3 to 1.5 ms on 50,000.
 
