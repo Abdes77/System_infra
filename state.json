@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T11:34:44.642Z",
+   "beat": "2026-12-25T11:47:11.121Z",
    "slots": 26,
    "read": 891
   },
@@ -656,6 +656,15 @@
    "chain": "d",
    "deploy": "platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08",
    "at": "2026-12-25T03:24:02.598Z"
+  },
+  {
+   "pr": 251,
+   "what": "Keeper's repairs 9: tests no longer wait for the disk (cure of the time-outs of 852 and 873); tests and local database setup only",
+   "branch": "claude/keeper-repairs-9-e",
+   "chain": "e",
+   "deploy": "nothing",
+   "at": "2026-12-25T11:47:11.121Z",
+   "repair": true
   },
   {
    "pr": 234,
