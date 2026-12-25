@@ -29,15 +29,17 @@ The kit, its cases, other fakes. No type or file is copied from the vendor's pac
 Exports: `NOTION_TOKEN`; `makeNotionFake(options?): SourceFake & { log: … }`; `notionFake = makeNotionFake()`, the one the kit runs. `options` lets a test replace the tables and rows and set what is named below. A table is data (columns, rows, what is shared), so that TIMPVNS06 adds tables without touching the protocol.
 
 **It answers** exactly the paths of "Notion facts" on `api.notion.com`: search, databases, data sources, query, property values, users, me. It checks bearer token and `Notion-Version: 2026-12-01` (else 401, 400 `missing_version`). Any other path, method, query name or
-**body member, or a member of a wrong type, is a 400 `validation_error`**; `posts` has one entry per query path plus search, and its `allows(body)` compares exact member names and types too, not only `JSON.parse`.
+**body member, or a member of a wrong type, is a 400 `validation_error`** (also `is_archived`, which the vendor still takes but calls deprecated: we never send it); `posts` has one entry per query path plus search, and its `allows(body)` compares exact member names and types too, not only `JSON.parse`.
 
-**Query.** Rows in the order of `created_time`, ties in an order of their own that is not the order of ids. Filters on `created_time` and `last_edited_time`, `archive_status`, `result_type`. Only the title unless a property is named; an unknown property id is a 400;
+**Query.** Rows in the order of `created_time`, ties in an order of their own that is not the order of ids. Filters on `created_time` and `last_edited_time`, `archive_status`, `result_type`. Only the title unless a property is named; an unknown property id is a 400 (the vendor's own behaviour);
 an address longer than `longestAddress` (default 8,000 characters) is a 414. `start_cursor` belongs to one filter, sort and property list: with another it is a 400 (another `page_size` is fine). A cursor stands behind a row, not at a number.
 The query ends at `queryLimit` (default **150** in place of 10,000): `has_more` false, and **every page of that capped result** says `incomplete`.
 
 **Options and switches**, the switches usable between two pages:
 - `incomplete` only on the last page; `request_status` left out when complete; cursors of 2,048 characters; **the order of ties depends on the property list** (no page states that it does not); a 503 for every query over a given `page_size`; an answer that takes longer the larger `page_size` is
 - rename a property, swap two names, retype, delete (named afterwards: 400, or by option just left out of the rows), delete and make a new one of the same name, trash a row (also the one a cursor stands behind), create a row, edit a row, stop sharing a table, add and rename an option
+- **Property values:** a missing page or property is a 404. A list for title, rich text, people, relation and rollup, with `property_item` beside it (`id`, `type`, nested `next_url`); for a rollup `property_item.rollup` has `function` and `type`: `show_original` gives `array` with `array: []` and the values in `results`; a calculated one gives **relation items** in
+  `results` and is `incomplete` until the last page, then `number` or `date`; or `unsupported`, with items in `results` all the same. The items of a rollup may carry another id than the one asked for
 - `log` holds method, path, query and parsed body of every request
 
 **The largest table**, about 460 rows at a page size of 100, so that at least three windows are needed. Its first 130 rows share one minute: page 1 then lies in one minute and page 2 needs the vendor's cursor, which the kit's

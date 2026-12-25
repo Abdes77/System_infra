@@ -5,7 +5,7 @@
 Only documents change, so no full `pnpm verify`; `node tools/verify.mjs --only check` must pass, and the live test must still stop at the terms (`node tools/db/ensure.mjs` first). Sections are added at the end of a file, or after the last line of the list named; no line of another track is changed or removed (the gate compares with the last commit of TIMPVNS09). Nothing is added to autobuild/UI_DEFERRED.md or
 docs/OPEN_QUESTIONS.md.
 
-**Reviewer.** Read each sentence against the code, and the terms line against the vendor's page. The line must be plain for someone who is no lawyer and must not promise that the use is allowed. Rerun only the check, and only if you changed something.
+**Reviewer.** Read each sentence against the code, and the terms line against the words quoted below (the vendor's address gives a script shell to a plain request; that is no reason to call them unread). The line must be plain for someone who is no lawyer and must not promise that the use is allowed. Rerun only the check, and only if you changed something.
 
 ## Outcome
 
@@ -19,7 +19,7 @@ Someone who did not build this can switch it on, knows what was never tried agai
 
 ## Owns
 
-docs/ARCHITECTURE.md, docs/BUILD_REPORT.md, docs/HOWTO.md (one row), docs/HUMAN_TODO.md; `- TIMPVNS10:` lines in docs/DECISIONS.md
+docs/ARCHITECTURE.md, docs/BUILD_REPORT.md, docs/HOWTO.md (one row), docs/HUMAN_TODO.md; `- TIMPVNS10:` lines in docs/DECISIONS.md, one of them: the words of the clauses, which TIMPVNS01 could not compare, were read by the planner in the page as a browser shows it (`notion.notion.site`, the same page id), on 24 December 2026
 
 ## Do not change
 
@@ -27,9 +27,14 @@ Everything else. The head of connectors/types/notion.ts names the terms already;
 
 ## Interfaces
 
-**HUMAN_TODO**, a section `## Connected platforms: Notion (track TIMPVN)` after the one of Pipedrive's group. Each item starts at the line's beginning with `- [ ]` and has a `Confirm:` line. The first item begins exactly `- [ ] **TIMPVN-1 (owner, first): the terms.**` (a space behind the id): the live test looks for that line.
-1. **TIMPVN-1 (owner, first): the terms.** Say in plain words, with the address `https://www.notion.so/Developer-Terms-ba4131408d0844e08330da2cbb225c20`, "last updated 2 April 2026" and the day it was read: clause **3.1(l)** forbids asking for or receiving customers' tokens, and a customer pasting a token into our app is just that; clauses **3.1(c)** and
-   **3.1(h)** forbid using the interface to compete with Notion. On that text the entry with a pasted token **must not be switched on** without a decision of the owner or a lawyer. A sign-in (TIMPVO) would answer 3.1(l) but not (c) and (h). Until the line is ticked: no account, no app, no token, no live check, `intake.notion` stays off for everyone. **Importing Notion's
+**HUMAN_TODO**, a section `## Connected platforms: Notion (track TIMPVN)` after the one of Pipedrive's group. Each item starts at the line's beginning with `- [ ]` and has a `Confirm:` line. The first item begins exactly `- [ ] **TIMPVN-1 (owner, first): the terms.**` (a space behind the id): the live test looks for that line. Inside an item no line starts with `- [`.
+1. **TIMPVN-1 (owner, first): the terms.** Say in plain words, with the address `https://www.notion.so/Developer-Terms-ba4131408d0844e08330da2cbb225c20`, "last updated 2 April 2026" and "read in a browser on 24 December 2026". Quote the clauses word for word ("You may not: …") and explain each in a sentence:
+   - **3.1(l)** "solicit or receive End User tokens, credentials, or Bot tokens from End User": a customer pasting a token into our app is just that
+   - **3.1(c)** "access or use the API in order to replicate or compete with the Services"
+   - **3.1(h)** "use the API to develop an Integration that competes with or substantially replicates Notion’s Services"
+   - for the same person to look at: **3.1(g)** "use any scraping, data harvesting, web crawlers, or other data extraction methods to extract data from the API", since an import copies a customer's data out
+
+   On that text the entry with a pasted token **must not be switched on** without a decision of the owner or a lawyer. A sign-in (TIMPVO) would answer 3.1(l) but not (c), (h) and (g). Until the line is ticked: no account, no app, no token, no live check, `intake.notion` stays off for everyone. **Importing Notion's
    export file does not depend on this.** Refer to 12.TIMP-1. `Confirm:` a yes or no as an `OWNER:` line of docs/DECISIONS.md; tick the line only on a yes; on a no the key stays off for good
 2. **TIMPVN-2** (only after a yes to 1): a test workspace with the test data of section 6 of the note, and an internal integration with **read content** and **user information with e-mail** only, no write, no comments; its token
 3. **TIMPVN-3** (after 2): `INTAKE_NOTION_TOKEN` set outside the repository, `pnpm db:setup`, `pnpm test:live intake-notion`; it reads and prints counts; revoke the token afterwards
@@ -47,7 +52,7 @@ notice with what it means to a person, every code, the known limits of TIMPVNS08
 
 ## Done when
 
-- the sections exist, TIMPVN-1 is the first item of its section and unticked, and names the three clauses, address and date, the token entry that must not be switched on, and the file import
+- the sections exist, TIMPVN-1 is the first item of its section and unticked, and quotes the clauses with address, date and the day they were read, the token entry that must not be switched on, and the file import
 - `INTAKE_NOTION_TOKEN=none pnpm test:live intake-notion` still says that the terms are not answered
 - every sentence agrees with the code, and no fact is given as checked against Notion
 - no line of another track is removed; the track's commits touch no file outside its own

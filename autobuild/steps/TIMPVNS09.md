@@ -38,9 +38,9 @@ Skipped means: exit 0, no connection made, no request, no database. The function
 **Nobody runs it with a real token in this track.** When it may run, it reads through the real gate and runner and prints counts, codes, statuses and lengths only. It settles "Not stated":
 - account, tables, the fields and one page of each, users; notices by code
 - an encoded property id in the query string: do its values come; 100 ids in one address, and the longest address that is taken
-- a cursor used after ten minutes; a second page with a smaller `page_size`; what a query answers for an unknown property id
+- a cursor used after ten minutes; a second page with a smaller `page_size`; what a query answers for an unknown property id (the vendor says 400 `validation_error`: a check, no open fact)
 - **a table with more than 100 columns and several rows of one minute: do two queries with different properties give the same order**
-- characters of property ids and cursors that our patterns do not take; `request_status` present on an ordinary answer or not; whether `time_zone` is ever filled; whether times are on the minute
+- characters of property ids and cursors that our patterns do not take, and **the longest cursor seen** against our 2,048 (the vendor says length and format may change); `request_status` present on an ordinary answer or not; whether `time_zone` is ever filled (the vendor's pages disagree); whether the items of a rollup carry its id or another, and whether the pieces of one text are one item there; whether times are on the minute
 - how long 100 rows of the widest table take against our 3,000 ms
 - only by hand, before a second run: a row archived, a column renamed, a relation whose table is not shared
 

@@ -42,12 +42,12 @@ Provides, for TIMPVNS07: `OWN_FIELDS`; `fieldsOf(properties)` → `{ fields, rel
 | select, status | choice, options by id | saved label by option id, else the row's own name, else the id; a `\|` in it becomes `/` |
 | multi_select | multiChoice | the same, joined by `\|` |
 | date | dateTime, and its end | a plain date stays `YYYY-MM-DD`; a time becomes UTC (`isoTime`); a time without an offset but with `time_zone` is converted; without both it is empty and counted (`date_not_read`), as is no date |
-| people, created_by, last_edited_by | user | ids joined by `\|`; a group's id stands there too and is counted (`person_is_group`) |
+| people, created_by, last_edited_by | user | ids joined by `\|`; a group's id stands there too and is counted (`person_is_group`); its `name` can be null and is not needed |
 | relation | reference | ids in one form joined by `\|`; `refersTo` is set by TIMPVNS07 |
 | checkbox, url, email, phone_number | boolean, url, email, phone | the value |
 | files | text | the names joined by `\|`; **never an address**, not in a notice either |
 | created_time, last_edited_time | dateTime | UTC |
-| unique_id | text | `PREFIX-12` or `12`; a number that is no safe integer throws |
+| unique_id | text | `PREFIX-12` or `12`; `number` and `prefix` can each be null: without a number the cell is empty, without a prefix it is the number; a number that is no safe integer throws |
 | place | text | `address`, else `name` |
 | verification | text | the `state` |
 | formula, rollup | other | by its own type: text, number, boolean, date (`start`, or `start/end`); a rollup array: its entries by these rules, joined by `\|`; `unsupported`, `incomplete` or an unknown type: empty and counted (`value_not_read`) |
@@ -59,11 +59,11 @@ Provides, for TIMPVNS07: `OWN_FIELDS`; `fieldsOf(properties)` → `{ fields, rel
 - When a table has formulas or rollups, `fieldsOf` gives one notice `computed_columns` {count}: Notion counts at most 25 links in them and a change of theirs does not move a row's time.
 - What `groupsOf` leaves over (more than 300 properties, or fewer with long ids), and more than 500 fields: left out and counted (`too_many_columns`), so that no field exists that `read` cannot ask for. More than 20,000 described properties throws before one is looked at.
 
-**Rows.** Values are found **by property id**, never by name: first an index from id to value over all parts; two entries with one id in one part throw. A result that is no `object: 'page'` is of kind `other`; `in_trash: true` of kind `deleted`; every kind needs a `created_time`, a page also `id`, `properties` and `last_edited_time`, else it throws; `archived` rows
+**Rows.** Values are found **by property id**, never by name: first an index from id to value over all parts; two entries with one id in one part throw. **The title is known by its type `title`, never by the id `title`**: a synced table's title has another id. A property that is not among `fields` is skipped before anything about it is checked (rows of a synced table carry `_external_object_url`, which no schema names). A result that is no `object: 'page'` is of kind `other`; `in_trash: true` of kind `deleted`; every kind needs a `created_time`, a page also `id`, `properties` and `last_edited_time`, else it throws (so does a partial result, `object` and `id` only: the connector needs the right to read content); `archived` rows
 are rows. A property asked for and in no part leaves an empty cell and stands in `missing` (property ids).
 **A row's id is any text that is not empty after `cleanText`, handed on as it came**: the runner cleans it, and the kit's `bad-text` puts U+0000 and half a surrogate into it and wants the page. No UUID check here. A value whose `type` is not the field's (the column was changed meanwhile) is read by its own type; what then does not fit is empty and counted.
 
-**Gaps**, the values cut at 25: `{ property, column, sure }`. A relation with `has_more: true` is sure; so are more than 25 links. Exactly 25 or more people, exactly 25 mentions in a title or text, a rollup array of 25 are not sure. A relation with `has_more: false` is whole. `fill` replaces the cell by all items (whole) or leaves what is there. What stays: a sure gap is
+**Gaps**, the values cut at 25: `{ property, column, sure }`. A relation with `has_more: true` is sure; so are more than 25 links. Exactly 25 or more people, exactly 25 mentions in a title or text, a rollup array of 25 are not sure. A relation with `has_more: false` is whole. `fill` replaces the cell by all items (whole) or leaves what is there. For a rollup array it leaves the gap when an item is of type `title` or `rich_text`: the vendor flattens the values, and no page says whether the pieces of one text stay together. What stays: a sure gap is
 counted `values_cut`, an unsure one `may_be_cut`, each per column.
 
 Notice codes match `^[a-z][a-z0-9_]{0,39}$`; those of rows name the column by its name in `fields`, those of `fieldsOf` name none but `currency_not_sure`. None sets `object`: TIMPVNS07 adds it to every one. No notice holds a value.
@@ -73,6 +73,7 @@ Notice codes match `^[a-z][a-z0-9_]{0,39}$`; those of rows name the column by it
 - describes `property ids`, `own columns`, `fields`, `text`, `numbers`, `choices`, `dates`, `people`, `relations`, `files`, `formula and rollup`, `other types`, `rows`, `gaps`, `limits`, each outermost: the name, or the name, a space and more
 - `property ids`: a column with `%2e%2e` or 10,000 characters is left out and counted, `%3AUP%3C`, `f%5C%5C%3Ap` and `a!b` stay; 300 ids of 60 characters give only the fields that fit
 - a table test per row of the table above with an empty, a usual and an odd value
+- a title with another id than `title`; a property outside `fields` without an id, or twice, changes nothing
 - names swapped between two rows leave every value in its column; `id`, `Due (end)` beside `Due`, `__proto__`, `constructor`, empty and equal names each keep their own cells
 - no cell and no notice of a row with hosted files holds `http`; two readings with new file addresses give equal cells
 - 100,000 properties, a title of 100,000 pieces, 100,000 options: refused or cut within a second (the test bounds the work by counting, not by the clock)
