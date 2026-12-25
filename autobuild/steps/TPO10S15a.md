@@ -1,4 +1,10 @@
-# TPO10S15: Documents and acceptance
+# TPO10S15a: Documents and acceptance
+
+**TPO10S15 did this work, and it is in the tree and committed.** Only the check `docs` could not pass, for it counted what a merge of main had brought; the check is repaired (`docs/DECISIONS.md`, "TPO10 (keeper)"). So here:
+
+- Take the documents as they are, and the text of `autobuild/reports/TPO10S15.md` for your report, without its finding for the keeper. Compare ten statements of the new sections of `docs/ARCHITECTURE.md` and `docs/HOWTO.md`, of your choice, with the code; repair what is wrong, by added lines or in lines of this track alone.
+- Run the gate's commands. **No new full `pnpm verify`**, as long as `git diff --name-only f655ab4b7` shows only documents and files under `autobuild/`: the run of TPO10S15 (144,382 tests passed, `verify: ok in 5297.0 s`, exit 0) was made with this very code, and the closing runs it again after the last merge of main. The report has the line `Verify: exit 0` and says below it that this is the run of TPO10S15. Any other changed file: the full run, as below.
+- What follows is the brief as TPO10S15 had it. Where it says otherwise, the lines above hold.
 
 ## Gate
 

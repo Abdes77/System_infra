@@ -10,7 +10,7 @@
 //   kpi [--record] the KPI TPO10-K1: every request against a recorded answer; with --record it writes
 //                  autobuild/kpi.json
 //   live           tools/posts/live-meta.mjs asks exactly the questions of the research page, and has its tests
-//   docs           the sections and lines of TPO10S15 are there, its report names an existing test file for each
+//   docs           the sections and lines of TPO10S15a are there, its report names an existing test file for each
 //                  requirement, and no line of a document was deleted
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -205,14 +205,16 @@ const modes = {
     ]) if (!read(file).split('\n').includes(line)) errors.push(`${file} has no line "${line}"`);
     if (!/^posts-wire-meta +-> posts\b/m.test(read('docs/ARCHITECTURE.md'))) errors.push('the import list of docs/ARCHITECTURE.md has no line "posts-wire-meta -> posts"');
     if (!read('docs/HUMAN_TODO.md').includes('node tools/posts/live-meta.mjs')) errors.push('docs/HUMAN_TODO.md, 12.TPO-8, does not name `node tools/posts/live-meta.mjs`');
-    const report = read('autobuild/reports/TPO10S15.md').split('\n');
+    const report = read('autobuild/reports/TPO10S15a.md').split('\n');
     for (const l of ['Deploy: nothing', 'Wires:', 'Not verified:', 'For TPO1:', 'For TPO2:', 'For TPO6:', 'For TPO7:', 'For TPO9:']) if (!report.some((x) => x.startsWith(l))) errors.push(`the report has no line "${l}"`);
     for (let n = 1001; n <= 1010; n += 1) {
       const rows = report.filter((x) => x.startsWith('|') && x.includes(`Q58.${n}`));
       const named = rows.flatMap((x) => x.match(/[\w./-]+\.test\.ts\b/g) ?? []);
       if (named.length === 0 || !named.every((f) => existsSync(join(root, f)))) errors.push(`the report's table names no existing test file for Q58.${n}`);
     }
-    const base = run('git', ['log', '-1', '--format=%H', '--grep=^TPO10S14']).stdout.trim() || 'HEAD';
+    const last = run('git', ['log', '-1', '--format=%H', '--grep=^TPO10S14']).stdout.trim() || 'HEAD';
+    // What a merge of main after that step brought is main's own; the step's work is counted from there.
+    const base = run('git', ['log', '-1', '--format=%H', '--first-parent', '--merges', `${last}..HEAD`]).stdout.trim() || last;
     for (const l of run('git', ['diff', '--numstat', base, '--', 'docs']).stdout.split('\n').filter(Boolean)) if (l.split('\t')[1] !== '0') errors.push(`lines deleted: ${l}`);
   },
 };

@@ -6,11 +6,12 @@
   "lean": true,
   "current": {
     "id": "TPO10S15",
-    "phase": "build",
+    "phase": "rescue",
     "attempt": 1,
     "base": "1d76744c362ede9f6fb5c1b8dc4dbd51bcba58e8",
-    "issued": true,
-    "issued_at": "2026-12-25T20:29:48Z"
+    "issued": false,
+    "issued_at": "2026-12-25T20:29:48Z",
+    "rescue_reason": "blocked_report"
   },
   "steps": {
     "TPO10S01a": {
@@ -127,7 +128,8 @@
     },
     "TPO10S15": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 1,
+      "rescued": true
     },
     "TPO10S08b": {
       "status": "done",
@@ -185,5 +187,13 @@
   ],
   "watchdog": "trig_01VUVkx3pUaKPW7mf7yNXFig",
   "runner_started_at": "2026-12-24T05:55:58Z",
-  "taken_over_at": "2026-12-24T23:14:50Z"
+  "taken_over_at": "2026-12-24T23:14:50Z",
+  "last_failure": {
+    "id": "TPO10S15",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TPO10S15.md) says:\n# TPO10S15: Documents and acceptance\n\nVerify: exit 0\n\nOne full `pnpm verify` on the finished work, as `TPO10-COMMON.md` section 4 shows: `Test Files  3159 passed | 37 skipped (3196)`,\n`Tests  144382 passed | 84 skipped (144466)`, `verify: ok in 5297.0 s`, `TPO10-EXIT 0`. Only this report changed afterwards.\n\nThe step is BLOCKED for one reason: the gate command `node autobuild/steps/tpo10-checks.mjs docs` cannot pass on this\nbranch. Everything else under \"Done when\" holds.\n\n## Finding for the keeper\n\n`modes.docs` of `autobuild/steps/tpo10-checks.mjs` (protected) takes as its base `git log -1 --grep=^TPO10S14`, which is\n`1281bd095` (\"TPO10S14b: review\"), and fails for every file under `docs/` with a deleted line in\n`git diff <base> -- docs`. After that commit the session merged `main` (`1d76744c3`, \"Merge main c235e15c7 (with TPO9)\ninto track TPO10\"). That merge brought `main`'s own edits of the documents, so the check reports \"lines deleted\" for 43\nfiles (`docs/API.md`, `docs/ARCHITECTURE.md` 97, `docs/RUNBOOK.md` 77, `docs/design/**`, ...). None of them is this\nstep's: `git diff --numstat 1d76744c3 -- docs` (from the merge on; the session committed the documents as\n`f655ab4b7` whil",
+    "log": null,
+    "at": "2026-12-25T22:03:04Z"
+  }
 }

@@ -30,7 +30,7 @@
       "name": "Recorded answers: every request against a recorded or documented answer, unknown members ignored, a missing id is unclear",
       "target": "100 %",
       "how": "pnpm test packages/posts-wire-meta (counted by node autobuild/steps/tpo10-checks.mjs kpi)",
-      "step": "TPO10S15"
+      "step": "TPO10S15a"
     }
   ],
   "milestones": [
@@ -1219,7 +1219,7 @@
       ]
     },
     {
-      "id": "TPO10S15",
+      "id": "TPO10S15a",
       "title": "Documents and acceptance",
       "milestone": "M6",
       "kind": "accept",
@@ -1284,7 +1284,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO10S15.md",
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO10S15a.md",
           "timeout_s": 30
         }
       ],

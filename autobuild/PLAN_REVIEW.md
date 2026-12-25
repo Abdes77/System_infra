@@ -199,3 +199,5 @@ Meta's pages for S07 and S08 were opened again and eight ways to lose a post wer
 | S15 gathered no `For TPO7:` line; Q58.1008 is departed from too; the wait of a Reel after a sending | S15 and `docs` of the checks |
 | S12's rule for a Reel still worked on had no case with a caller; the grep missed three lines for TPO2 | S14b: a case of 90 seconds, a seventh planted fault |
 | The live tool would have answered `fb_reel_ready` with no | S13: it asks before the first finish |
+
+| TPO10S15 reported BLOCKED, 25 December 2026: the check `docs` counted a merge of main as deleted lines | The check counts from that merge; TPO10S15a takes over, documents and full run kept |

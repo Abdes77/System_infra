@@ -3,12 +3,12 @@
 Chain session: `session_016RdqYhGuzd8qWTWriut11c`. Rules: `autobuild/CHAIN_F.md` on `claude/compassionate-lovelace-r7jxjf`.
 
 **Done and reviewed (18 of 19):** S01a, S01b, S02, S03, S04, S05, S07, S07b, S08, S08b, S08c, S09, S10, S11, S12, S13, S14, S14b. Everything else is in `autobuild/state.json`.
-**Next:** TPO10S15 (documents and acceptance), then the closing. Main c235e15c7 (with TPO9) was merged after S14b.
+**Next:** TPO10S15a (documents and acceptance), then the closing. Main c235e15c7 (with TPO9) was merged after S14b.
 
 **Stopped at the account's weekly limit, 25 December 2026, 20:45 UTC; it opens again on 31 December, 13:00 UTC.**
-- S15 is issued and being built. Its documents are written and committed as "WIP, not reviewed"; its full `pnpm verify` was started at about 20:40 UTC (log `.tmp/tpo10-verify.log`, only on that machine).
-- To go on: if the log ends with `TPO10-EXIT 0`, the builder finishes `autobuild/reports/TPO10S15.md`; if the log or the machine is gone, `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`, then the builder of S15 (the prompt is what `node autobuild/ab.mjs next` prints) takes the files as they are and runs the full verify once.
-- Then: gate, review of S15 (Opus, high), gate, `ab.mjs finish`, closing by `CHAIN.md` step 6 with `CHAIN_F.md` 10 and `CHAIN_C.md` 9: archive, delete `autobuild/specs/TPO10/`, merge main again, `pnpm install`, `pnpm verify`, `pnpm test:e2e`, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`, draft pull request, "ready" to the chain session.
+- TPO10S15 wrote the documents, and its full `pnpm verify` ended with exit 0 (144,382 tests). One check of the plan counted main's own edits and could not pass; it is repaired, and TPO10S15a takes the step over (brief `autobuild/steps/TPO10S15a.md`: compare, gate commands, report; no new full run).
+- To go on: if the machine is new, `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`; then start the builder of TPO10S15a with the prompt that `node autobuild/ab.mjs next` prints.
+- Then: gate, review of S15a (Opus, high), gate, `ab.mjs finish`, closing by `CHAIN.md` step 6 with `CHAIN_F.md` 10 and `CHAIN_C.md` 9: archive, delete `autobuild/specs/TPO10/`, merge main again, `pnpm install`, `pnpm verify`, `pnpm test:e2e`, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`, draft pull request, "ready" to the chain session.
 - No review of Fable is left in this track (board orders 871, 874, 877). Open findings: none in the package; the live tool's one open case stands in `docs/HUMAN_TODO.md` 12.TPO-8.
 **To go on:** same session: `node autobuild/ab.mjs start`, then the loop of `autobuild/ORCHESTRATOR.md`. Another session: `node autobuild/ab.mjs takeover --lean` first. If a step was running when the account stopped, its unfinished work is in the working tree of that container only; `start` issues the step again.
 
