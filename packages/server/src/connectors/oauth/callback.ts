@@ -266,17 +266,18 @@ async function finisherOf(
 
 /**
  * Whether the connection as it is now is the one the state was opened for: the same id, the same
- * connector, and for account hosts the same two hosts, which its row must still fit. A state from
- * before the second box (`null`), and one whose box names no connection, is good for a connector with
- * fixed hosts only.
+ * connector, and for account hosts the same two hosts, which its row must still fit. A box that names
+ * no connection is good for none: no deployed code ever wrote one. A state without the second box
+ * (`null`), as all were before it existed, is still good for a connector with fixed hosts, and then
+ * its connector is not compared; whether the box was never there or was taken out, nothing here can
+ * tell.
  */
 function targetFits(target: Record<string, string> | null, row: ConnectionRow): boolean {
   const def = getConnector(row.connector);
-  if (target?.connectionId !== undefined) {
-    if (target.connectionId !== row.id) return false;
-  } else if (def !== undefined && hostsForm(def).form === 'account') return false;
+  if (target === null) return def === undefined || hostsForm(def).form !== 'account';
+  if (target.connectionId !== row.id) return false;
   // A connector gone from the registry gets no token call either: `oauth_off`.
-  if (target === null || def === undefined) return true;
+  if (def === undefined) return true;
   try {
     return Object.entries(signInTarget(row, def)).every(([name, value]) => target[name] === value);
   } catch (error) {

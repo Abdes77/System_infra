@@ -1628,6 +1628,8 @@ describe("the platform's values for the gate", () => {
     const before = await written();
     const refused = [
       ...['abc', 'abcdefg', `abcd${'e'.repeat(197)}`, 'abcd efgh', 'abcd\tefgh', 'abcdéfgh'],
+      // Its last character would be cleaned together with a text behind it (`25`, `amp;`).
+      ...['abcdefgh%', 'abcdefgh&'],
       ...['abcd\\efgh', `${'0'.repeat(31)}a`, 'abcdefabcd', 'abcdefABCD', 'aaaaabcdef'],
       // The gate would take `abcd` out of an echo by itself.
       'abcd#efgh',
@@ -1767,6 +1769,17 @@ describe("the platform's values for the gate", () => {
       settings: [{ name: 'baseUrl', type: 'url', labelKey, required: true }],
       oauth: undefined,
     });
+    // A fixed host that is not written whole: the tenant's data could choose the rest of it.
+    for (const host of [`*.cdn.${VALUES_SITE}`, '*', 'example', `API.${VALUES_SITE}`]) {
+      for (const list of [[host], [FIXED, host], [host, FIXED]]) {
+        no(one, /platformSecrets goes to a fixed host that is no full name: /, {
+          hosts: { fixed: list },
+          settings: [],
+          secrets: [],
+          oauth: undefined,
+        });
+      }
+    }
     // Names.
     no({ clientSecret: APP_ENV }, /takes the declared secret clientSecret/);
     for (const name of ['oauthAccessToken', 'oauthRefreshToken', 'oauthClientBasic']) {
@@ -1848,6 +1861,9 @@ describe("the platform's values for the gate", () => {
       titan({ oauth: platform, secrets: [] }),
       titan({ oauth: undefined, secrets: [] }),
       fixed({ platformSecrets: { appKey: `OAUTH_${'A'.repeat(60)}`, app_id2: APP_ENV } }),
+      fixed({ hosts: { fixed: [FIXED, `files.${VALUES_SITE}`] } }),
+      // Without a value of the platform a connector keeps its wildcard.
+      fixed({ hosts: { fixed: [FIXED, `*.cdn.${VALUES_SITE}`] }, platformSecrets: undefined }),
     ]) {
       expect(defineConnector(def)).toBe(def);
     }

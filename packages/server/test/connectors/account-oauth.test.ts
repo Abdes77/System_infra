@@ -721,7 +721,7 @@ describe('the start and the finish', () => {
     expect(await call(id)).toMatchObject({ ok: true });
   });
 
-  it('O04: a state of before the second box is good for fixed hosts only; a box that does not open is refused', async () => {
+  it('O04: a state of before the second box is good for fixed hosts only; a box that does not open, or names no connection, is refused for all', async () => {
     const setBox = (state: string, sql: string, more: readonly unknown[] = []) =>
       withConn('migrator', 'platform', (c) =>
         c.query(
@@ -758,7 +758,7 @@ describe('the start and the finish', () => {
           'the connector alone',
           account,
           (s) => setBox(s, replaced, [sealed(s, { connector: key })]),
-          fixed ? 'ok' : 'oauth_state_invalid',
+          'oauth_state_invalid',
         ],
       );
     }
@@ -796,13 +796,14 @@ describe('the start and the finish', () => {
     }
   });
 
-  it('O04: a box that names no connection is good for fixed hosts only', async () => {
+  it('O04: a box that names no connection is refused, for fixed hosts too, and no token call is made', async () => {
     const { eu } = REGIONS;
-    for (const [account, target, outcome] of [
-      [{ def: firstDef, settings: {} }, {}, 'ok'],
-      [region('eu'), { apiHost: eu.api, oauthHost: eu.oauth }, 'oauth_state_invalid'],
+    for (const [account, target] of [
+      [{ def: firstDef, settings: {} }, {}],
+      [region('eu'), { apiHost: eu.api, oauthHost: eu.oauth }],
     ] as const) {
-      const { url, state } = await ws.startSignIn(await make(account));
+      const id = await make(account);
+      const { url, state } = await ws.startSignIn(id);
       const hash = stateHash(state);
       const box = sealSecrets(ws.tenantId, `${oauthStateOwner(hash)}:connection`, {
         connector: account.def.key,
@@ -814,7 +815,11 @@ describe('the start and the finish', () => {
           where state_hash = $1`,
         [hash, JSON.stringify(box)],
       );
-      expect(await ws.finishSignIn(state, vendor.codeFor(url))).toBe(outcome);
+      expect(await ws.finishSignIn(state, vendor.codeFor(url)), account.def.key).toBe(
+        'oauth_state_invalid',
+      );
+      expect(asked()).toEqual([]);
+      expect(await stored(id)).toEqual(NOTHING);
     }
   });
 

@@ -42,7 +42,7 @@ export const ACCOUNT_CASES: readonly AccountCase[] = [
     O01: '`{oauth}` is the whole host of an OAuth URL, or the definition is refused.',
     O02: "The start and the finish go to the connection's own hosts, and the platform's client secret to no other.",
     O03: "The refresh and the revoke go to the connection's own hosts, and the platform's client secret to no other.",
-    O04: 'The host changed between the start and the finish: `oauth_state_invalid`, and no token call.',
+    O04: 'The host changed between the start and the finish, or the second box of the state names no connection: `oauth_state_invalid`, and no token call.',
     O05: 'The host changed between the token answer and its storing: `oauth_state_invalid`, and nothing is stored.',
     O06: 'The host changed during a refresh: `oauth_refresh_busy` when an update moved the connection, `secrets_unavailable` with the lease given back when only its row was changed; nothing is stored in either, and the job does not throw.',
     O07: 'Isolation: a row changed only in the database after the sign-in answers `secrets_unavailable`.',
@@ -70,7 +70,7 @@ export const ACCOUNT_CASES: readonly AccountCase[] = [
   ...of('TIMPVHS04b', {
     V01: 'A platform value reaches the gate and no answer, log, record or list.',
     V02: "A missing platform value: `oauth_not_configured` before a refresh; the connector's own code never sees the value.",
-    V03: "Refused definitions of platform values: with the `label` form or `fromSetting`, a name that is taken or invalid, a variable that is not `OAUTH_*` or is the client's, an empty map, and beside a secret a person types other than the connection's own client.",
+    V03: "Refused definitions of platform values: with the `label` form or `fromSetting`, beside a fixed host that is no full name (a wildcard), a name that is taken or invalid, a variable that is not `OAUTH_*` or is the client's, an empty map, and beside a secret a person types other than the connection's own client.",
     V04: 'A setting that holds `{{` or `{secret:`, nested or in a name, is refused at create and update; changed only in the database, the call is refused before the refresh and before `build`.',
     V05: 'An input that holds `{{` or `{secret:`, nested, in a name or cut in two at any place, is refused before the refresh and before `build`; a cursor that ends in `}}` arrives unchanged.',
     V06: 'A connector without platform values behaves as today.',

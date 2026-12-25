@@ -11,6 +11,7 @@ import {
   accountFormIssue,
   accountHostsOf,
   accountHostsShown,
+  isExactHost,
   namesOauthHost,
 } from './account.ts';
 import { oauthDialect } from './oauth/dialects.ts';
@@ -392,9 +393,10 @@ export interface ConnectorDef {
    * Values of the platform (an app key the vendor gave us), name to environment variable
    * (`OAUTH_...`), the same for every tenant. The gate fills them in as `{{secret:<name>}}`, and
    * they are cleaned from every answer and record; `build`, `deriveSecrets` and `cleanSecrets`
-   * never get them, and no list, log or error names one. Only with fixed hosts or account hosts by
-   * `choices`: a host a tenant typed gets none. With one missing, in a form that cannot be cleaned or
-   * holding another (`platformValues`), a call is `oauth_not_configured`.
+   * never get them, and no list, log or error names one. Only with fixed hosts, each a full name
+   * without a wildcard, or account hosts by `choices`: a host a tenant typed gets none. With one
+   * missing, in a form that cannot be cleaned or holding another (`platformValues`), a call is
+   * `oauth_not_configured`.
    *
    * No secret a person types stands beside them, except a client of the connection
    * (`clientSecretNames`), which the gate never gets in an API call. The gate looks for all values of
@@ -554,6 +556,9 @@ function platformSecretsIssue(def: ConnectorDef): string | null {
   if (hosts.form === 'account' && hosts.account.choices === undefined) {
     return 'goes to a host the tenant names: label';
   }
+  // `choices` are full names already (`accountFormIssue`); a wildcard would let data choose the rest.
+  const open = hosts.form === 'fixed' ? hosts.fixed.filter((host) => !isExactHost(host)) : [];
+  if (open.length > 0) return `goes to a fixed host that is no full name: ${open.join(', ')}`;
   for (const [name, variable] of entries) {
     if (!PLATFORM_NAME.test(name)) return `has the invalid name ${name}`;
     if (OAUTH_SECRET_NAMES.includes(name)) return `takes the platform secret ${name}`;

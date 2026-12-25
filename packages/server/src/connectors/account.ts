@@ -53,7 +53,7 @@ const MAX_HOST = 253;
 const isHostPart = (part: string): boolean => HOST_PART.test(part) && !part.startsWith('xn--');
 
 /** A full host name, written exactly as the URL parser gives it back. */
-function isExactHost(host: unknown): host is string {
+export function isExactHost(host: unknown): host is string {
   if (typeof host !== 'string' || host.length > MAX_HOST) return false;
   const parts = host.split('.');
   if (parts.length < 2 || !parts.every(isHostPart)) return false;
