@@ -12215,3 +12215,13 @@ Choices of the step:
 - TADS merge of main (25 December 2026, main fccd63fb6): `AdsPlatformKey` has one definition, `packages/db/src/ads-lists.ts`; `contract.ts` exports that one where main had its own list.
 - TADS merge of main: `deleteTenant` stands in `packages/server-admin/src/lifecycle/delete.ts` now and locks the tenant's row first of all (`lockTenant`, `for update`), so the lock TADSS05c took just before the rows of advertising is gone: the same lock, taken earlier. The rows of advertising are deleted after it, as before.
 - TADS merge of main: a connected advertising account is a use of its connection (kind `ads_account`, `packages/server/src/connectors/uses.ts`), a closed one too, as a disabled inbox channel is: its row still names the connection.
+- TADSS01, "TADS: names that differ from the specs", one line each (the merged code wins over a brief; checked by importing them on the merged tree):
+- TADSS01: the kernel's rule for what lowers or raises spending is not exported by `@erp/ads` (`isLowering` stands inside `judge`); TADSS02d exports it as `spendEffect`. The basis `safety` is no way to ask: it answers `not_lowering` for a cap too.
+- TADSS01: `fundsNeeded` is no function of `@erp/ads`; the figure is `worstCase.fundsNeededMinor` of the `GuardVerdict`, and `worstCase` is null when it cannot be computed (the plan review names it as the verdict's own member, which it is not).
+- TADSS01: `AdsPlatformKey` has one definition, in `packages/db/src/ads-lists.ts`, and `contract.ts` exports it; it has the same six names as `AdsPlatform` of the kernel and of both wire files.
+- TADSS01: the staff right `advertising.manage` exists (migration 3901, track TLFC), so 4116 brings no permission and is the tenant migration of TADSS04b.
+- TADSS01: `currencyDigits` of `@erp/money` answers 2 for an unknown code: whoever takes a currency from outside asks `isCurrency` first.
+- TADSS01: `noteRate` of the transport takes an optional `host` too, and `objects.owned` gets plain platform ids without their kinds.
+- TADSS01: `ADS_PLATFORMS` (five, no Amazon) comes from `advertising/transport/platforms.ts`, not from the transport's `index.ts`.
+- TADSS01: there are eight feature keys `advertising.*`; the eighth, `advertising.text`, is TADW's.
+- TADSS01: `connectors/uses.ts` is new in `main`: a tenant table with a `connection_id` is registered there with `tableUse`; `ads_accounts` is (kind `ads_account`).

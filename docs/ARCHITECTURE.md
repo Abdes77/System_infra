@@ -11583,9 +11583,13 @@ transaction of its `commitChange`, and then takes only what comes later in this 
 - `clearOld` takes 1, all accounts when figures are old, then figures, changes, old readings, plans. The readings stand
   out of the order there: it asks for no account after them, and the changes it holds have ended, while who stores
   figures wakes at most waiting ones (`wakeWaiting`).
-- `tenants.delete` calls `tenant_fn.purge_tenant`, which deletes table by table in the order of their names, so
-  `ads_settings` last and not first. Only a closed tenant is deleted, and it begins no job. One still under way can meet the
-  purge in a deadlock: PostgreSQL ends one of the two, and the deletion can be run again.
+- `tenants.delete` empties the tenant's tables in batches first (phase `purge`, `purge_tenant_batch` table by table in the
+  order of `purge_order`). Our tables have no foreign key, so among themselves they go by name, `ads_settings` last and
+  not first. Each batch is one statement on one table in a transaction of its own: it never holds rows of two tables, so no
+  order between tables is broken. Then `deleteTenant` (phase `platform`) calls `tenant_fn.purge_tenant` for what was
+  written meanwhile: all tables by name in one transaction, almost always empty by then. Only a closed tenant is deleted,
+  and it begins no job. One still under way can meet either in a deadlock: PostgreSQL ends one of the two, and a deletion
+  that was ended goes on at the next tick after its lease, from its last checkpoint (at most five attempts in a row).
 - `noteAsset` reads the account without a lock, because its caller may hold a change already.
 - `openLimit` writes the limit of an account that was just inserted, so 5 after 6: harmless under 1, which it needs.
 - A new account that should get a share: `openLimit` in the commit that writes it, then `budgetShareChanged` after that

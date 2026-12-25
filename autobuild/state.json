@@ -5,12 +5,12 @@
   "runner": "01LiNewzsregN9UaHT8MzNgx",
   "lean": true,
   "current": {
-    "id": "TADSS01",
+    "id": "TADSS25a",
     "phase": "build",
     "attempt": 1,
-    "base": "d9897720bc66ade6abfdefede430b82c8ca1a30f",
+    "base": "fcc9b7a72659975c70eb9629679a04fb09082c50",
     "issued": true,
-    "issued_at": "2026-12-25T02:57:23Z"
+    "issued_at": "2026-12-25T05:45:41Z"
   },
   "steps": {
     "TADSS07a": {
@@ -150,8 +150,15 @@
       "review": "applied"
     },
     "TADSS01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "node autobuild/steps/phases.mjs pnpm test packages/db packages/api-contract packages/api-contract-admin packages/server-admin"
+      ],
+      "done_at": "2026-12-25T05:45:38Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
     },
     "TADSS02b": {
       "status": "todo",
@@ -355,7 +362,7 @@
     },
     "TADSS25a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADSS02d": {
       "status": "todo",

@@ -114,6 +114,7 @@ const BAD: Record<ArgType, (string | null)[]> = {
   ],
   text: [null, '', 'not-a-uuid', '2026-02-30', `k1${'x'.repeat(300)}`, '%_\\'],
   int: [null, '-2147483648', '2147483647', '0', '-1'],
+  // The amounts of the advertising limits (platform migration 4117).
   bigint: [null, '-9223372036854775808', '9223372036854775807', '0', '-1'],
   jsonb: [null, '{}', '[]', '"x"', 'null', '[null]'],
   timestamptz: [
