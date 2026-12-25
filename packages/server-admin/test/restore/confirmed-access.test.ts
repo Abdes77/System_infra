@@ -8,7 +8,11 @@ import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { runTenantRestoreJob, setRestoreRuntime } from '../../src/jobs/tenant-restore.ts';
+import {
+  RESTORE_JOB_RETRY_SECONDS,
+  runTenantRestoreJob,
+  setRestoreRuntime,
+} from '../../src/jobs/tenant-restore.ts';
 import {
   type AdvanceOptions,
   advanceRun,
@@ -77,9 +81,13 @@ let people: RestoreTestTenant;
 let units: RestoreTestTenant;
 let ends: RestoreTestTenant;
 let guarded: RestoreTestTenant;
+let keyed: RestoreTestTenant;
+let late2: RestoreTestTenant;
 let at: Date;
 const gone = { tenant: '', user: '' };
 const group = newId();
+/** Two members of the restore point: one removed before the preview, one at the worst moment. */
+const before = { user: '', later: '' };
 
 type Q = (text: string, params?: readonly unknown[]) => Promise<Record<string, unknown>[]>;
 const platform = <T>(fn: (q: Q) => Promise<T>): Promise<T> =>
@@ -119,6 +127,15 @@ async function addMember(tenantId: string, roleName: string): Promise<string> {
   });
   return user;
 }
+const makeKey = () =>
+  onTenant(keyed.tenantId, (q) =>
+    q(
+      `insert into tenant.api_keys
+         (tenant_id, id, name, role_id, secret_hash, last4, created_by, status)
+       values ($1::uuid, $2::uuid, 'Key', $3::uuid, repeat('a', 64), 'abcd', $4::uuid, 'active')`,
+      [keyed.tenantId, newId(), ROLE, keyed.ownerId],
+    ),
+  );
 const removeMember = (tenantId: string, user: string) =>
   platform((q) =>
     q('delete from auth.member where organization_id = $1::uuid and user_id = $2::uuid', [
@@ -210,7 +227,7 @@ const placeTeam = (t: RestoreTestTenant, parent: string) =>
 
 beforeAll(async () => {
   await kit.cleanUp();
-  [staff, late, twice, people, units, ends, guarded] = await Promise.all([
+  [staff, late, twice, people, units, ends, guarded, keyed, late2] = await Promise.all([
     restoreStaffOwner(),
     seedRestoreTenant('cl'),
     seedRestoreTenant('ct'),
@@ -218,8 +235,10 @@ beforeAll(async () => {
     seedRestoreTenant('cu'),
     seedRestoreTenant('ce'),
     seedRestoreTenant('cg'),
+    seedRestoreTenant('ck'),
+    seedRestoreTenant('cw'),
   ]);
-  for (const t of [late, twice, units]) await publish(t, config(WIDE));
+  for (const t of [late, twice, units, keyed]) await publish(t, config(WIDE));
   await onTenant(units.tenantId, async (q) => {
     for (const id of Object.values(UNITS)) {
       await q(
@@ -232,6 +251,9 @@ beforeAll(async () => {
   });
   await placeTeam(units, UNITS.top);
   gone.user = await addMember(people.tenantId, 'admin');
+  before.user = await addMember(late2.tenantId, 'admin');
+  before.later = await addMember(late2.tenantId, 'member');
+  await makeKey();
   await onTenant(guarded.tenantId, (q) =>
     q(
       `insert into tenant.user_groups (tenant_id, id, key, name)
@@ -299,6 +321,76 @@ describe('what came after the look of the counting phase', () => {
 });
 
 describe('a person removed after the preview', () => {
+  it(
+    'does not come back, whenever in the run it happened',
+    async () => {
+      const { user, later } = before;
+      const tenant = late2.tenantId;
+      const joinAgain = () =>
+        platform((q) =>
+          q(
+            `insert into auth.member (id, organization_id, user_id, role, created_at)
+             values ($1::uuid, $2::uuid, $3::uuid, 'member', now() - interval '1 day')`,
+            [newId(), tenant, later],
+          ),
+        );
+      const begin = async () => start(late2, await preview(late2), { restoreRemovedAccess: true });
+      const owner = { [late2.ownerId]: 'owner' };
+      await removeMember(tenant, user);
+
+      // Before the count: refused there, before a row is staged.
+      const first = await begin();
+      await removeMember(tenant, later);
+      const states: string[] = [];
+      for (let n = 0; n < 400; n++) {
+        const step = await advanceRun(first, engine({ budgetMs: 0 }));
+        states.push(step.state);
+        if (step.done) break;
+      }
+      expect(ended((await loadRestoreRun(first)) as RestoreRun)).toEqual(REFUSED);
+      expect(states).toContain('counting');
+      expect(states).not.toContain('staging');
+      expect(await membersOf(tenant)).toEqual(owner);
+
+      // After the count, before the swap.
+      await joinAgain();
+      const second = await begin();
+      await runToSwap(second);
+      await removeMember(tenant, later);
+      expect(ended(await runToEnd(second))).toEqual(REFUSED);
+      expect(await membersOf(tenant)).toEqual(owner);
+
+      // After the swap: the run goes on, and only who was named comes back.
+      await joinAgain();
+      const third = await begin();
+      await runToSwap(third);
+      let stop = true;
+      const off = registerRestoreExcludedUsers(async (ctx) => {
+        if (stop && ctx.tenantId === tenant) throw new Error('stopped');
+        return [];
+      });
+      try {
+        await expect(advanceRun(third, engine())).rejects.toThrow();
+        expect((await loadRestoreRun(third))?.state).toBe('auth');
+        await removeMember(tenant, later);
+      } finally {
+        stop = false;
+        off();
+      }
+      // The copy of the database cannot be closed: the run is finished all the same.
+      const source = {
+        ...kit.source,
+        close: async () => {
+          throw new Error('the copy stays');
+        },
+      };
+      const run = await runToEnd(third, { source });
+      expect([run.state, run.errorCode, run.report.snapshotLeft]).toEqual(['done', null, true]);
+      expect(await membersOf(tenant)).toEqual({ ...owner, [user]: 'admin' });
+    },
+    CASE_MS,
+  );
+
   it(
     'does not come back with restoreRemovedAccess, not even when removed just before the swap',
     async () => {
@@ -373,6 +465,23 @@ describe('a run past its swap', () => {
       });
       await expect(advanceRun(runId, engine())).rejects.toThrow();
       expect((await loadRestoreRun(runId))?.state).toBe('auth');
+      const eventId = newId();
+      const job = () =>
+        runTenantRestoreJob({
+          tenantId: ends.tenantId,
+          attempt: 1,
+          lastAttempt: true,
+          signal: new AbortController().signal,
+          event: { id: eventId, topic: 'test', payload: { runId }, createdAt: new Date() },
+        } as unknown as JobContext);
+      const runtime = setRestoreRuntime({ source: kit.source });
+      try {
+        // Its last attempt fails too: the job never gives up on rows already replaced.
+        expect(await job()).toEqual({ again: { afterSeconds: RESTORE_JOB_RETRY_SECONDS } });
+      } finally {
+        setRestoreRuntime(runtime);
+      }
+      expect((await loadRestoreRun(runId))?.state).toBe('auth');
       stop = false;
       off();
 
@@ -384,15 +493,8 @@ describe('a run past its swap', () => {
       const before = setRestoreRuntime({ source: kit.source });
       try {
         // The tenant's plan does not hold `tenant_restore`.
-        const eventId = newId();
         for (let n = 0; n < 5; n++) {
-          await runTenantRestoreJob({
-            tenantId: ends.tenantId,
-            attempt: 1,
-            lastAttempt: true,
-            signal: new AbortController().signal,
-            event: { id: eventId, topic: 'test', payload: { runId }, createdAt: new Date() },
-          } as unknown as JobContext);
+          await job();
           if ((await loadRestoreRun(runId))?.state === 'done') break;
         }
       } finally {

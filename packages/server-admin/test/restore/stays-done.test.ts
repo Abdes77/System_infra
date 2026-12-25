@@ -2,7 +2,7 @@
 // L4-8, L4-11 to L4-13, L4-15): records a person asked to have deleted, mails that went out, conversations a
 // person took over; and what an undo has to bring back. Two captures (tag `admin-restore-stays`):
 // one at the restore point, one just before the first restore for its undo. Dropped in `afterAll`.
-import { getTenantDb, restoreStagePut } from '@erp/db';
+import { AUDIT_LOG_SOURCE, getTenantDb, OUTBOX_TABLES, restoreStagePut } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
@@ -20,6 +20,7 @@ import {
   type RestoreRun,
   requestRun,
 } from '../../src/restore/engine.ts';
+import { setAsideSince } from '../../src/restore/outcomes.ts';
 import {
   type RestoreStaff,
   type RestoreTestTenant,
@@ -50,6 +51,8 @@ const step = newId();
 const thread = newId();
 const reader = newId();
 const event = newId();
+/** Waiting at the undo point, sent before the restore. */
+const mailed = newId();
 
 let ahead = 0;
 async function runToEnd(runId: string): Promise<RestoreRun> {
@@ -186,11 +189,17 @@ beforeAll(async () => {
   await onTenant(undone.tenantId, (q) =>
     q(
       `insert into tenant.outbox (tenant_id, id, topic, payload, created_at)
-       values ($1::uuid, $2::uuid, 'test.stays', '{}', $3::timestamptz)`,
-      [undone.tenantId, event, new Date(now - 130_000).toISOString()],
+       select $1::uuid, e.id, 'test.stays', '{}', $3::timestamptz from unnest($2::uuid[]) e(id)`,
+      [undone.tenantId, [event, mailed], new Date(now - 130_000).toISOString()],
     ),
   );
   await kit.capture(new Date(now - 120_000));
+  await onTenant(undone.tenantId, (q) =>
+    q(
+      'update tenant.outbox set processed_at = now() where tenant_id = $1::uuid and id = $2::uuid',
+      [undone.tenantId, mailed],
+    ),
+  );
 }, HOOK_MS);
 
 afterAll(async () => {
@@ -316,12 +325,12 @@ describe('the undo of a restore', () => {
   it(
     'sends what the restore had set aside, once',
     async () => {
-      const processed = async () => {
+      const processed = async (id = event) => {
         const [row] = await onTenant(undone.tenantId, (q) =>
           q(
             `select processed_at is not null as done from tenant.outbox
               where tenant_id = $1::uuid and id = $2::uuid`,
-            [undone.tenantId, event],
+            [undone.tenantId, id],
           ),
         );
         return row?.done;
@@ -329,8 +338,21 @@ describe('the undo of a restore', () => {
       expect(await processed()).toBe(false);
       await runToEnd(await start(undone, await preview(undone, point)));
       expect(await processed()).toBe(true);
+      // An event that the restore point itself holds as set aside stays so: here the point asked
+      // is the tenant as it is now.
+      const live = getTenantDb(undone.tenantId, 'admin');
+      expect(
+        await setAsideSince(live, live, undoPoint, {
+          outbox: OUTBOX_TABLES,
+          audit: AUDIT_LOG_SOURCE,
+          action: 'tenant.restore.applied',
+          staffTopic: 'job.staff.',
+        }),
+      ).toEqual([]);
       const undo = await runToEnd(await start(undone, await preview(undone, undoPoint)));
       expect(await processed()).toBe(false);
+      // The one that was sent is not sent again.
+      expect(await processed(mailed)).toBe(true);
       expect(undo.report.outbox).toMatchObject({ reopened: 1 });
     },
     CASE_MS,
@@ -338,91 +360,103 @@ describe('the undo of a restore', () => {
 });
 
 describe('a run that is open', () => {
-  it('is made only when no deletion of its tenant is under way', async () => {
-    const asked = () =>
-      requestRun(
-        { tenantId: sent.tenantId, at: point.toISOString(), reason: 'stays done test' },
-        staff.actor(),
-        { source: kit.source },
-      );
-    const runs = async (q: Query) => {
-      const [row] = await q(
-        `select count(*)::int as n from platform.tenant_restore_runs where tenant_id = $1::uuid`,
-        [sent.tenantId],
-      );
-      return row?.n as number;
-    };
-    let request: Promise<{ runId: string }> | undefined;
-    await withConn('migrator', 'platform', async (conn) => {
-      const q: Query = async (text, params) => (await conn.query(text, params as never)) as never;
-      const before = await runs(q);
-      await conn.query('begin');
-      // What a deletion takes first (tenant-lock.ts).
-      await conn.query('select 1 from platform.tenants where id = $1::uuid for update', [
-        sent.tenantId,
-      ]);
-      request = asked();
-      const first = await Promise.race([
-        request.then(() => 'made'),
-        new Promise((resolve) => setTimeout(() => resolve('waits'), 1_500)),
-      ]);
-      expect([first, await runs(q)]).toEqual(['waits', before]);
-      await conn.query('commit');
-    });
-    const { runId } = (await request) as { runId: string };
-    await cancelRun(runId, staff.actor(), { source: kit.source });
-  });
+  it(
+    'is made only when no deletion of its tenant is under way',
+    async () => {
+      const asked = () =>
+        requestRun(
+          { tenantId: sent.tenantId, at: point.toISOString(), reason: 'stays done test' },
+          staff.actor(),
+          { source: kit.source },
+        );
+      const runs = async (q: Query) => {
+        const [row] = await q(
+          `select count(*)::int as n from platform.tenant_restore_runs where tenant_id = $1::uuid`,
+          [sent.tenantId],
+        );
+        return row?.n as number;
+      };
+      let request: Promise<{ runId: string }> | undefined;
+      await withConn('migrator', 'platform', async (conn) => {
+        const q: Query = async (text, params) => (await conn.query(text, params as never)) as never;
+        const before = await runs(q);
+        await conn.query('begin');
+        // What a deletion takes first (tenant-lock.ts).
+        await conn.query('select 1 from platform.tenants where id = $1::uuid for update', [
+          sent.tenantId,
+        ]);
+        request = asked();
+        const first = await Promise.race([
+          request.then(() => 'made'),
+          new Promise((resolve) => setTimeout(() => resolve('waits'), 1_500)),
+        ]);
+        expect([first, await runs(q)]).toEqual(['waits', before]);
+        await conn.query('commit');
+      });
+      const { runId } = (await request) as { runId: string };
+      await cancelRun(runId, staff.actor(), { source: kit.source });
+    },
+    CASE_MS,
+  );
 
-  it('holds back an export that has not begun to read', async () => {
-    const dry = await preview(sent, point);
-    const runId = await start(sent, dry);
-    const now = new Date();
-    const slice = {
-      now,
-      deadline: new Date(now.getTime() + 60_000),
-      left: () => 60_000,
-      checkpoint: async () => {},
-    };
-    const operation = { id: newId(), tenantId: sent.tenantId, cursor: {}, progress: null };
-    const runner = createExportRunner({
-      store: () => ({}) as never,
-      source: {
-        open: async () => {
-          throw new Error('the export began');
-        },
-      } as never,
-    });
-    const answer = () => runner.run(operation as never, slice as never);
-    expect(await answer()).toEqual({ wait: new Date(now.getTime() + EXPORT_RESTORE_WAIT_MS) });
-    await cancelRun(runId, staff.actor(), { source: kit.source });
-    await expect(answer()).rejects.toThrow('the export began');
-  });
+  it(
+    'holds back an export that has not begun to read',
+    async () => {
+      const dry = await preview(sent, point);
+      const runId = await start(sent, dry);
+      const now = new Date();
+      const slice = {
+        now,
+        deadline: new Date(now.getTime() + 60_000),
+        left: () => 60_000,
+        checkpoint: async () => {},
+      };
+      const operation = { id: newId(), tenantId: sent.tenantId, cursor: {}, progress: null };
+      const runner = createExportRunner({
+        store: () => ({}) as never,
+        source: {
+          open: async () => {
+            throw new Error('the export began');
+          },
+        } as never,
+      });
+      const answer = () => runner.run(operation as never, slice as never);
+      expect(await answer()).toEqual({ wait: new Date(now.getTime() + EXPORT_RESTORE_WAIT_MS) });
+      await cancelRun(runId, staff.actor(), { source: kit.source });
+      await expect(answer()).rejects.toThrow('the export began');
+    },
+    CASE_MS,
+  );
 });
 
 describe('staged copies of a run that ended', () => {
-  it('a page written after a cancel is cleared by the sweep', async () => {
-    const dry = await preview(sent, point);
-    const runId = await start(sent, dry);
-    await cancelRun(runId, staff.actor(), { source: kit.source });
-    await restoreStagePut(sent.tenantId, runId, 'user_groups', 0, ['tenant_id'], '[]');
-    const pages = async () => {
-      const [row] = await onTenant(sent.tenantId, (q) =>
-        q('select count(*)::int as n from tenant.restore_stage where run_id = $1::uuid', [runId]),
-      );
-      return row?.n;
-    };
-    expect(await pages()).toBe(1);
-    // A worker may still be writing for a moment after the end.
-    await clearEndedStages(new Date(Date.now() - 86_400_000));
-    expect(await pages()).toBe(1);
-    await withConn('migrator', 'platform', (conn) =>
-      conn.query(
-        `update platform.tenant_restore_runs set finished_at = now() - interval '10 minutes'
+  it(
+    'a page written after a cancel is cleared by the sweep',
+    async () => {
+      const dry = await preview(sent, point);
+      const runId = await start(sent, dry);
+      await cancelRun(runId, staff.actor(), { source: kit.source });
+      await restoreStagePut(sent.tenantId, runId, 'user_groups', 0, ['tenant_id'], '[]');
+      const pages = async () => {
+        const [row] = await onTenant(sent.tenantId, (q) =>
+          q('select count(*)::int as n from tenant.restore_stage where run_id = $1::uuid', [runId]),
+        );
+        return row?.n;
+      };
+      expect(await pages()).toBe(1);
+      // A worker may still be writing for a moment after the end.
+      await clearEndedStages(new Date(Date.now() - 86_400_000));
+      expect(await pages()).toBe(1);
+      await withConn('migrator', 'platform', (conn) =>
+        conn.query(
+          `update platform.tenant_restore_runs set finished_at = now() - interval '10 minutes'
           where id = $1::uuid`,
-        [runId],
-      ),
-    );
-    expect(await clearEndedStages(new Date(Date.now() - 86_400_000))).toBeGreaterThan(0);
-    expect(await pages()).toBe(0);
-  });
+          [runId],
+        ),
+      );
+      expect(await clearEndedStages(new Date(Date.now() - 86_400_000))).toBeGreaterThan(0);
+      expect(await pages()).toBe(0);
+    },
+    CASE_MS,
+  );
 });

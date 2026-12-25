@@ -1,14 +1,16 @@
 // A restore, an export and a deletion of one tenant look at each other under the tenant's lock
 // (docs/DECISIONS.md F12-15, F12-19; findings L4-13, L4-15): each either sees the other or waits until
 // the other's start is written. No copy of a database is made; the runs are rows only.
-import { authDb } from '@erp/db';
+import { authDb, type JsonObject } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { applyAccessPoint, readAccessPoint } from '../../src/auth/tenant-restore.ts';
 import { createDeleteRunner } from '../../src/lifecycle/delete.ts';
 import { createExportRunner, EXPORT_RESTORE_WAIT_MS } from '../../src/lifecycle/export.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import { cancelRun, loadRestoreRun, requestRun } from '../../src/restore/engine.ts';
+import { confirmedAccess } from '../../src/restore/review.ts';
 import type { RestoreSource } from '../../src/restore/source.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import { stubStores } from '../lifecycle/delete-support.ts';
@@ -40,7 +42,7 @@ const app = staffApp({ lifecycleTick: false });
 /** The insert of a run row; a real one when it names its preview. */
 const runInsert = (
   tenantId: string,
-  fields: { preview?: string; state?: string; swappedAt?: Date } = {},
+  fields: { preview?: string; state?: string; swappedAt?: Date; access?: JsonObject } = {},
 ): [string, string, unknown[]] => {
   const id = newId();
   const done = fields.state === 'done';
@@ -59,7 +61,10 @@ const runInsert = (
       fields.preview ?? null,
       staff.staffId,
       fields.state ?? 'requested',
-      JSON.stringify({ access: { review: [] }, deleted: { total: 0, ids: [], complete: true } }),
+      JSON.stringify({
+        access: fields.access ?? { review: [] },
+        deleted: { total: 0, ids: [], complete: true },
+      }),
       done ? new Date().toISOString() : null,
       fields.swappedAt?.toISOString() ?? null,
     ],
@@ -77,6 +82,15 @@ async function askedDuringStart<T>(
   ask: () => Promise<T>,
 ): Promise<{ first: 'waits' | 'answered'; answer: T; runId: string }> {
   const [runId, text, params] = runInsert(tenantId, { preview });
+  return { ...(await askedDuring(tenantId, text, params, ask)), runId };
+}
+/** Asks while another transaction holds the tenant's row and has done `text`, not committed yet. */
+async function askedDuring<T>(
+  tenantId: string,
+  text: string,
+  params: unknown[],
+  ask: () => Promise<T>,
+): Promise<{ first: 'waits' | 'answered'; answer: T }> {
   let asked: Promise<T> | undefined;
   let first: 'waits' | 'answered' = 'waits';
   await withConn('migrator', 'platform', async (c) => {
@@ -92,7 +106,7 @@ async function askedDuringStart<T>(
     first = await Promise.race([settled, pause]);
     await c.query('commit');
   });
-  return { first, answer: await (asked as Promise<T>), runId };
+  return { first, answer: await (asked as Promise<T>) };
 }
 const slice = () => ({
   now: new Date(),
@@ -164,6 +178,76 @@ describe('the start of a restore', () => {
     },
     CASE_MS,
   );
+});
+
+describe('while something else of the tenant is being written', () => {
+  it(
+    'a restore does not start beside an export made at that moment',
+    async () => {
+      const preview = await insertRun(t.tenantId, { state: 'done' });
+      const operation = newId();
+      const asked = await askedDuring(
+        t.tenantId,
+        `insert into platform.tenant_operations (id, tenant_id, kind, state)
+         values ($1::uuid, $2::uuid, 'export', 'queued')`,
+        [operation, t.tenantId],
+        () => start(preview).catch((error: { code: string }) => error.code),
+      );
+      expect(asked).toEqual({ first: 'waits', answer: 'lifecycle_operation_open' });
+      await sql(`update platform.tenant_operations set state = 'cancelled' where id = $1::uuid`, [
+        operation,
+      ]);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'the sign-in rows of a restored tenant wait, and are planned on what is there then',
+    async () => {
+      const db = authDb('admin');
+      const point = await readAccessPoint(db, t.tenantId);
+      expect(point.members.map((m) => m.role)).toEqual(['owner']);
+      const user = newId();
+      await sql(`insert into auth."user" (id, name, email) values ($1::uuid, 'Person', $2)`, [
+        user,
+        `p.${user}@restore-one.test`,
+      ]);
+      const asked = await askedDuring(
+        t.tenantId,
+        `insert into auth.member (id, organization_id, user_id, role, created_at)
+         values ($1::uuid, $2::uuid, $3::uuid, 'member', now())`,
+        [newId(), t.tenantId, user],
+        () =>
+          applyAccessPoint(db, {
+            tenantId: t.tenantId,
+            at,
+            point,
+            restoreRemovedAccess: false,
+            excludedUsers: new Set(),
+          }),
+      );
+      expect(asked.first).toBe('waits');
+      expect(asked.answer.plan.remove.map((m) => m.userId)).toEqual([user]);
+    },
+    CASE_MS,
+  );
+});
+
+describe('what a start confirmed', () => {
+  it('is read from its own preview only, and only when it was confirmed', async () => {
+    const previewId = await insertRun(t.tenantId, {
+      state: 'done',
+      access: { review: ['user:x:1'], giveBack: ['member:x:admin'] },
+    });
+    const confirmed = async (tenantId: string, options: JsonObject) => {
+      const answer = await confirmedAccess({ tenantId, previewId, options });
+      return [[...answer.review], [...answer.giveBack]];
+    };
+    const both = { confirmAccessChanges: true, restoreRemovedAccess: true };
+    expect(await confirmed(t.tenantId, both)).toEqual([['user:x:1'], ['member:x:admin']]);
+    expect(await confirmed(t.tenantId, {})).toEqual([[], []]);
+    expect(await confirmed(closed.tenantId, both)).toEqual([[], []]);
+  });
 });
 
 describe('while a restore is being started', () => {
