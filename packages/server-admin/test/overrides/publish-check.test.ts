@@ -1,9 +1,13 @@
 // Staff publishing and rolling back a tenant's configuration through `tenantConfig.publish` and
 // `tenantConfig.rollback` (T08CS07, design part 8, 2.25): staff wrote what they publish, so no
 // cover check and no hidden-field check applies to them, though their context holds no record
-// right at all; the limit `workflows.active` still does (`too_many_active`, nothing written).
+// right at all; the limit `workflows.active` still does (`too_many_active`, nothing written). Their
+// rollback is asked for the feature key `access.rules`, as that of a member is (TUI02-F3).
+import { getDraft, getPublished, listVersions } from '@erp/config/server';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { storageOf, toRows } from '../../../config/src/server/convert.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import {
   ADMIN_ROLE,
@@ -188,3 +192,138 @@ describe('the staff path through tenantConfig.publish and tenantConfig.rollback'
     expect(await traceOf()).toEqual(beforeRollback);
   }, 120_000);
 });
+
+/**
+ * `tenantConfig.rollback` asks the feature keys of the workspace, as `tenantConfig.draftApply` does
+ * (TUI02-F3): with `access.rules` off, a rollback that would take away or change what the key
+ * governs is refused like a member's, and the refusal names the key.
+ */
+describe.each([1, 2] as const)(
+  'tenantConfig.rollback and the feature key, storage %i',
+  (storage) => {
+    const KEY = 'access.rules';
+    const rules = async (enabled: boolean) => {
+      const input = { tenantId: ws.tenantId, key: KEY, enabled };
+      const res = await staff.call('overrides.setFeature', input, owner.cookie);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+    };
+    const unit = { typeId: COMPANY, type: 'orgUnit', name: { en: 'Branch' }, order: 90 };
+    const held = { ...unit, orgUnitDefault: 'creator' };
+    const text = { typeId: COMPANY, type: 'text', name: { en: 'Note' }, order: 91 };
+    const add = (kind: string, body: Record<string, unknown>) => {
+      const id = newId();
+      return { op: 'add' as const, object: { id, kind, key: `x_staff_${id.slice(-8)}`, body } };
+    };
+    /** A version with `ops`, published by staff with the key on, which is then off. */
+    async function version(...ops: unknown[]): Promise<number> {
+      await rules(true);
+      const res = await publishOps(ops);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      await rules(false);
+      return (res.data as { version: number }).version;
+    }
+    const back = (toVersion: number) => call('tenantConfig.rollback', { toVersion });
+    const passes = async (toVersion: number, label: string) => {
+      const from = (await getPublished(ws.db))?.version ?? 0;
+      const res = await back(toVersion);
+      expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(200);
+      expect((await getPublished(ws.db))?.version, label).toBe(from + 1);
+    };
+    /**
+     * What a refused rollback must leave as it was: versions, draft, audit rows and outbox entries.
+     * The request's own row of the staff access log, written before anything is judged, is left out.
+     */
+    const trace = async () => ({
+      versions: await listVersions(ws.db),
+      published: await getPublished(ws.db),
+      draft: await getDraft(ws.db),
+      audit: await auditRows(ws.tenantId, `action not like 'staff_access.%'`),
+      outbox: await withConn('admin', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+        const rows = await c.query(
+          `select id::text as id from tenant.outbox
+          where tenant_id = $1::uuid and topic <> 'staff_access.logged'
+         union all
+         select id::text from tenant.outbox_v2
+          where tenant_id = $1::uuid and topic <> 'staff_access.logged'
+         order by id`,
+          [ws.tenantId],
+        );
+        await c.query('commit');
+        return rows;
+      }),
+    });
+    const refused = async (toVersion: number, ids: string[], label: string) => {
+      const before = await trace();
+      expect(before.audit.length, label).toBeGreaterThan(0);
+      expect(before.outbox.length, label).toBeGreaterThan(0);
+      const res = await back(toVersion);
+      expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
+      const { code, data } = res.data as { code: string; data: { issues: { path: string }[] } };
+      expect(code, label).toBe('VALIDATION');
+      const issues = [...data.issues].sort((a, b) => (a.path < b.path ? -1 : 1));
+      expect(issues, label).toEqual(
+        [...ids].sort().map((id) => ({ path: `objects.${id}`, code: 'feature_off', message: KEY })),
+      );
+      expect(await trace(), `${label}: nothing written`).toEqual(before);
+    };
+
+    beforeAll(async () => {
+      await ensureFeatures(KEY);
+      ws = await crmWorkspace();
+      if (storage === 2) await toRows(ws.db);
+      expect(await storageOf(ws.db)).toBe(storage);
+    }, 120_000);
+
+    it('refused with the key off, naming the key and writing nothing; passes once staff switch it on', async () => {
+      const field = add('field', unit);
+      const { id } = field.object;
+      const without = await version(field);
+      const withIt = await version({ op: 'update', id, body: held });
+      await refused(without, [id], 'the governed part would go');
+      // The draft route says the same of the same change, at its operation.
+      const { rev } = await draftOf();
+      const ops = [{ op: 'update', id, body: unit }];
+      const draft = await call('tenantConfig.draftApply', { expectedRev: rev, ops });
+      expect(draft.status, JSON.stringify(draft.data)).toBe(422);
+      expect((draft.data as { data: unknown }).data).toEqual({
+        issues: [{ path: 'ops.0', code: 'feature_off', message: KEY }],
+      });
+      await rules(true);
+      await passes(without, 'with the key on');
+      await passes(withIt, 'and back');
+      await rules(false);
+      await refused(without, [id], 'the key off again');
+    }, 120_000);
+
+    it('passes with the key off when it takes nothing away', async () => {
+      const [field, plain] = [add('field', held), add('field', text)];
+      const { id } = field.object;
+      const none = (await getPublished(ws.db))?.version ?? 0;
+      const first = await version(field, plain);
+      const renamed = { ...held, name: { en: 'Office' } };
+      await version(
+        { op: 'update', id, body: renamed },
+        { op: 'update', id: plain.object.id, body: { ...text, name: { en: 'Remark' } } },
+      );
+      await passes(first, 'the same governed parts');
+      // An object the target version does not have is removed, and comes back as it last was.
+      await passes(none, 'the object goes');
+      await passes(first, 'the object comes back');
+    }, 120_000);
+
+    it('the delegation rule is still not asked of staff', async () => {
+      // Roles beyond the rights staff's context holds, which is none: nothing of `access.rules`.
+      const wide = (more: Record<string, unknown>) => ({
+        name: { en: 'Wide' },
+        grants: { manageMembers: true, ...more },
+        rules: { [COMPANY]: { read: { allow: true }, delete: { allow: true } } },
+      });
+      const role = add('role', wide({ customize: true }));
+      const first = await version(role);
+      await version({ op: 'update', id: role.object.id, body: wide({}) });
+      await passes(first, 'the wider role comes back');
+    }, 120_000);
+  },
+);

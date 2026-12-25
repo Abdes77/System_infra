@@ -4,21 +4,26 @@
 // `<period>|<per>` (`tenant.record_counter_scopes`); `@erp/records` takes the numbers from both and
 // prints them, here too. Everything is judged by the published schema and the caller's effective
 // policy: a type or field the caller may not see is not there, and a counter kept for a record is
-// listed or raised only when the caller's own store returns that record. Server only; the procedures
-// of `money.numbering.*` call these.
+// listed or raised only when the caller's own store returns that record. A counter of numbers taken
+// at the posting (docs/design/part-15.md D8) is raised only as far as no gap opens (`refuseGap`).
+// Server only; the procedures of `money.numbering.*` call these.
 import { commitChange, type TenantDb, type TenantWriteTx, ValidationError } from '@erp/db';
 import { fiscalYearOf, localDay } from '@erp/money';
 import {
+  allNumbersPrinted,
   type FieldDef,
   formatNumber,
   formatPattern,
   GET_MANY_IDS_MAX,
   hasPattern,
+  hasPostedDocument,
   type NumberPattern,
+  numberedAtPosting,
   type PatternEntity,
   parsePattern,
   patternNeedsEntity,
   patternPeriod,
+  periodDays,
   type RecordTypeDef,
 } from '@erp/records';
 import { entitiesIn, type LegalEntity, listEntities, lockEntitiesIn } from '@erp/records/entities';
@@ -169,24 +174,35 @@ function namedBy(target: NumberedField, scope: string): ScopeNames | null {
   return typeId === undefined ? null : { kind: 'record', typeId, id: per };
 }
 
-/** The counter of `scope` with its next number: dated by the scope's period, with the code now. */
+/** How the number `n` of the counter `scope` is printed: dated by its period, with the code now. */
+function printerOf(
+  target: NumberedField,
+  scope: string,
+  entity: LegalEntity | undefined,
+): (n: number) => string {
+  if (target.pattern === null) return (n) => formatNumber(target.field, n);
+  const { pattern } = target;
+  const { period } = partsOf(scope);
+  const fiscal = pattern.period === 'fiscal';
+  // The pattern prints no part of the day finer than its period.
+  const day = fiscal ? '' : `${period}-01-01`.slice(0, 10);
+  const printed = printedFor(target, entity, fiscal ? Number(period.slice(2)) : 0);
+  return (n) => formatPattern(pattern, day, n, printed);
+}
+
+/** The counter of `scope` with its next number. */
 function patternCounter(
   target: PatternField,
   scope: string,
   nextValue: number,
   entities: ReadonlyMap<string, LegalEntity>,
 ): Counter {
-  const { period, per } = partsOf(scope);
-  const fiscal = target.pattern.period === 'fiscal';
-  // The pattern prints no part of the day finer than its period.
-  const day = fiscal ? '' : `${period}-01-01`.slice(0, 10);
-  const printed = printedFor(target, entities.get(per), fiscal ? Number(period.slice(2)) : 0);
   return {
     typeId: target.type.id,
     fieldId: target.field.id,
     scope,
     nextValue,
-    sample: formatPattern(target.pattern, day, nextValue, printed),
+    sample: printerOf(target, scope, entities.get(partsOf(scope).per))(nextValue),
   };
 }
 
@@ -479,10 +495,11 @@ async function checkEntity(
   target: PatternField,
   scope: string,
   id: string,
-): Promise<void> {
+): Promise<LegalEntity> {
   const fiscal = target.pattern.period === 'fiscal';
   const entity = (await (fiscal ? lockEntitiesIn : entitiesIn)(tx, [id])).get(id);
-  if (!entity || (fiscal && !fiscalPeriodOf(entity, partsOf(scope).period))) invalidScope();
+  if (!entity || (fiscal && !fiscalPeriodOf(entity, partsOf(scope).period))) return invalidScope();
+  return entity;
 }
 
 /**
@@ -524,9 +541,36 @@ async function writeCounter(
 }
 
 /**
+ * Refuses a raise from `from` to `next` that would leave a gap in a series of numbers taken at the
+ * posting (docs/design/part-15.md D8). It is free while no document stands in the scope: the series
+ * of an older system is continued. Later it may only skip numbers that are printed on a document
+ * already, which a changed pattern can lead to; else no posting would pass (`number_taken`) and no
+ * raise would help. A document is one that is posted or reversed, whatever pattern numbered it.
+ *
+ * Asked after `writeCounter`, in statements of their own: a posting holds the counter row until it
+ * commits, so its document is seen here. A refusal takes the raise back with the change.
+ */
+async function refuseGap(
+  tx: TenantWriteTx,
+  target: NumberedField,
+  scope: string,
+  entity: LegalEntity | undefined,
+  { from, next }: { from: number; next: number },
+): Promise<void> {
+  const { type, field, pattern } = target;
+  if (!numberedAtPosting(field) || next <= from) return;
+  const entityId = entity?.id ?? null;
+  const days = pattern && periodDays(pattern, partsOf(scope).period, entity?.fiscalYearStartMonth);
+  if (!(await hasPostedDocument(tx, type, { entityId, days }))) return;
+  const range = { from, to: next, textOf: printerOf(target, scope, entity) };
+  if (!(await allNumbersPrinted(tx, type, field, entityId, range))) refuse('next', 'gap_free');
+}
+
+/**
  * `money.numbering.setNext`: the next number of the counter `scope` of a field becomes `next`,
  * which must be above the stored value; a counter without a row takes any `next`. The scope must
- * be one the field's pattern can produce for something the caller may read.
+ * be one the field's pattern can produce for something the caller may read. A number taken at the
+ * posting is never skipped once its series has begun (`gap_free`).
  */
 export async function raiseCounter(
   ctx: NumberingContext,
@@ -541,6 +585,7 @@ export async function raiseCounter(
     refuse('next', 'out_of_range');
   }
   const { entityId } = await checkedScope(ctx, target, scope);
+  let entity: LegalEntity | undefined;
   await commitChange<{ old: number | null }>(ctx.db, {
     actor: ctx.actor,
     action: 'money.counter.raise',
@@ -548,9 +593,13 @@ export async function raiseCounter(
     authorize: async () => {},
     validate: async (tx) => {
       if (entityId !== null && target.pattern !== null)
-        await checkEntity(tx, target, scope, entityId);
+        entity = await checkEntity(tx, target, scope, entityId);
     },
-    apply: async (tx) => ({ old: await writeCounter(tx, target, scope, next) }),
+    apply: async (tx) => {
+      const old = await writeCounter(tx, target, scope, next);
+      await refuseGap(tx, target, scope, entity, { from: old ?? 1, next });
+      return { old };
+    },
     audit: ({ old }) => ({ changes: { nextValue: [old, next] } }),
     events: () => [{ topic: 'money.counter.raised', payload: { fieldId, scope } }],
   });

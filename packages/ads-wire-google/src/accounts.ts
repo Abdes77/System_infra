@@ -10,6 +10,7 @@ import {
   listAt,
   objectAt,
   optText,
+  rowsOf,
   textAt,
   Unreadable,
 } from './read.ts';
@@ -42,9 +43,9 @@ function accountFrom(found: JsonObject, managerId: string | null): WireAccount {
 
 /** The `customer` of the only row. Another account than the asked one is never taken for it. */
 function customerOf(json: JsonObject, asked: string): JsonObject {
-  const [row] = listAt(json, 'results');
+  const [row] = rowsOf(asked, json);
   if (row === undefined) throw new Unreadable('results has no row');
-  const customer = objectAt(row as JsonObject, 'customer');
+  const customer = objectAt(row, 'customer');
   if (digitsAt(customer, 'id') !== asked) throw new Unreadable('id is of another account');
   return customer;
 }
@@ -73,7 +74,7 @@ export function clientsIn(
   managerId: string,
   after: string,
 ): { accounts: WireAccount[]; last: string | null } {
-  const rows = listAt(json, 'results') as JsonObject[];
+  const rows = rowsOf(managerId, json);
   const accounts: WireAccount[] = [];
   let last = after;
   for (const row of rows) {

@@ -20,6 +20,16 @@
     "reason": "A QR code must stay dark on light to scan."
   },
   {
+    "file": "apps/client/src/views/login-second-factor-qr.tsx",
+    "match": "#000",
+    "reason": "A QR code must stay dark on light to scan."
+  },
+  {
+    "file": "apps/client/src/views/login-second-factor-qr.tsx",
+    "match": "bg-white",
+    "reason": "A QR code must stay dark on light to scan."
+  },
+  {
     "file": "apps/client/src/pwa/install-meta.ts",
     "match": "#0f172a",
     "reason": "The browser's theme-color before branding loads."

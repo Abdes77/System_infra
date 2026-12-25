@@ -8,12 +8,13 @@ import { Button } from '@erp/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { holdsAny, canPublish as mayPublish } from './access.ts';
 import { BuilderProvider } from './context.tsx';
+import { IssueText } from './datasource-editor/IssueText.tsx';
 import { FormulaToolsProvider } from './formulas/tools.tsx';
 import { Preview, type PreviewApi, type PreviewApiFor } from './preview/Preview.tsx';
 import { rolesOf } from './roles-editor/model.ts';
 import { type BuilderSection, defaultSections } from './sections.ts';
 import { type BuilderApi, type DraftSource, tenantSource } from './source.ts';
-import { useDraftStore } from './store.ts';
+import { objectName, publishIssueText, useDraftStore } from './store.ts';
 import { themeColorsOf } from './theme-editor/model.ts';
 
 export interface BuilderProps {
@@ -41,9 +42,15 @@ export function Builder({
   previewApiFor,
   sections = defaultSections,
 }: BuilderProps) {
-  const { t } = useTranslation('builder');
+  const { t, i18n } = useTranslation('builder');
   const own = useMemo(() => source ?? tenantSource(api), [source, api]);
-  const store = useDraftStore(own);
+  const store = useDraftStore(own, (issue, objects) =>
+    publishIssueText(
+      (key, values) => t(key, { ...values }),
+      issue,
+      (id) => objectName(objects, id, i18n.language),
+    ),
+  );
   const [features, setFeatures] = useState<readonly string[]>([]);
   const [pageId, setPageId] = useState<string | null>(null);
   const [newBlockType, setNewBlockType] = useState('');
@@ -107,6 +114,7 @@ export function Builder({
         api,
         source: own,
         registry,
+        previewApi,
         features,
         pageId,
         setPageId,
@@ -159,7 +167,7 @@ export function Builder({
           </header>
 
           {section && shown.length > 1 ? (
-            <nav aria-label={t('sections.label')} className="flex gap-1">
+            <nav aria-label={t('sections.label')} className="flex flex-wrap gap-1">
               {shown.map((s) => (
                 <Button
                   key={s.key}
@@ -188,10 +196,10 @@ export function Builder({
           {state.issues.length > 0 ? (
             <div role="alert" data-slot="draft-issues" className="text-sm text-destructive">
               <p className="m-0 font-medium">{t('issuesTitle')}</p>
-              <ul className="m-0 ps-5">
+              <ul className="m-0 list-disc ps-5">
                 {state.issues.map((i) => (
                   <li key={`${i.path}:${i.code}`}>
-                    {i.path}: {i.code}
+                    <IssueText issue={i} objects={store.objects} />
                   </li>
                 ))}
               </ul>

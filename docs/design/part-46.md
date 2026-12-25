@@ -537,7 +537,7 @@ needs the grant and two yeses.
 
 ## 6. Frozen contract clauses changed
 
-`docs/contracts/permissions.md`, new clause after the last of section 5 (5.5 is T13D's), by TAS8: "**5.6** The assistant. The
+`docs/contracts/permissions.md`, new clause after the last of section 5 (5.5 is T13D's, 5.6 is T21C's), by TAS8: "**5.7** The assistant. The
 assistant runs a procedure only through the gate of the request path and with the context of the signed-in user. Each procedure has one
 class. A procedure of class `never`, or without a class, is not run. A procedure that deletes, sends, publishes, or changes access,
 money or what others use is run only after the user confirmed exactly the stored input. A change of class `write` is run without a

@@ -12,6 +12,11 @@ import type { FeatureKey } from '@erp/config';
 import type { Json } from '@erp/db';
 import { jobByName, onEvent } from '@erp/jobs';
 import { type AccessPolicy, ForbiddenError, NotFoundError, type RecordStore } from '@erp/records';
+import { registerRecordReaction } from '../assistant/reactions.ts';
+import { webhooksReact } from './reaction.ts';
+
+// The topics subscribed to below are known when the code runs only; the record events are among them.
+registerRecordReaction('webhooks', webhooksReact);
 
 /** The job that turns an event into delivery rows. */
 export const WEBHOOKS_FANOUT_JOB = 'webhooks.fanout';

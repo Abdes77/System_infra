@@ -33,7 +33,13 @@ import { getConnector, oauthFeaturesOn, oauthFlowUsable } from '../registry.ts';
 import { openSecrets, type SecretBox, SecretsUnavailableError } from '../secret-box.ts';
 import { ConnectionInputError, ConnectionNotFoundError, readConnection } from '../store.ts';
 import { oauthDialect } from './dialects.ts';
-import { oauthClient, readTokenAnswer, tokenRequest, vendorErrorCode } from './flow.ts';
+import {
+  clientSecretValues,
+  oauthClient,
+  readTokenAnswer,
+  tokenRequest,
+  vendorErrorCode,
+} from './flow.ts';
 import { isVerifierShape } from './pkce.ts';
 import { OAUTH_FINISH_PATH, oauthRedirectUri } from './redirect.ts';
 import { oauthStateOwner } from './start.ts';
@@ -206,13 +212,7 @@ async function finisherOf(
   // The tenant's state read now, not from a cache: a workspace locked a moment ago finishes nothing.
   const runtime = await runtimeReader().get(tenantId);
   const features = runtime?.features ?? [];
-  const outcome = await authenticate(
-    input.request,
-    input.host,
-    input.requestId,
-    undefined,
-    features,
-  );
+  const outcome = await authenticate(input.request, input.host, input.requestId, undefined);
   if (!outcome.ok) {
     if (outcome.status === 'NETWORK_NOT_ALLOWED')
       return { ok: false, refusal: { kind: 'network' } };
@@ -307,7 +307,9 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
   let answer: ReturnType<typeof readTokenAnswer>;
   try {
     const res = await egress().request({ ...request, secrets }, policy);
-    answer = readTokenAnswer(res, new Date(), def.oauth.scopes, oauthDialect(def.key));
+    answer = readTokenAnswer(res, new Date(), def.oauth.scopes, oauthDialect(def.key), {
+      sent: [code, ...clientSecretValues(def)],
+    });
   } catch (error) {
     if (error instanceof EgressError) return failed(error.code);
     throw error;

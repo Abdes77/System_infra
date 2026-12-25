@@ -9,7 +9,7 @@ import { KNOWLEDGE_CATEGORIES, type KnowledgeCategory } from './categories.ts';
 export type RankRow = {
   id: string;
   category: string;
-  /** Where the fact came from: `manual`, `import` or `website`. */
+  /** Where the fact came from: `manual`, `answer`, `import`, `file`, `website` or `public`. */
   origin: string;
   position: number;
   rank?: number;
@@ -20,10 +20,14 @@ const categoryRank = (category: string) => {
   return index === -1 ? KNOWLEDGE_CATEGORIES.length : index;
 };
 
-/** Facts read from the business's own website come after imported and hand-written ones. */
-const originRank = (origin: string) => (origin === 'website' ? 1 : 0);
+/**
+ * What a company says itself comes before what others write about it: facts read from the
+ * business's own website come after all it gave itself (`manual`, `answer`, `import`, `file`,
+ * equal among themselves), and facts read from another public page about it (`public`) come last.
+ */
+const originRank = (origin: string) => (origin === 'public' ? 2 : origin === 'website' ? 1 : 0);
 
-/** Category order, then `manual` and `import` before `website`, then position, then id. */
+/** Category order, then origin (own, then `website`, then `public`), then position, then id. */
 export function byDisplayOrder(a: RankRow, b: RankRow): number {
   return (
     categoryRank(a.category) - categoryRank(b.category) ||
@@ -122,8 +126,8 @@ export const INTENT_BONUS = 0.4;
  * the message asks about. The bonus is smaller than a good word match, so that a generic fact of
  * the right kind does not push aside the fact that names the thing asked about; a fact with both
  * signals leads. `intent` facts (of the asked categories, no word matched) join below a good
- * word match, at most `PER_INTENT` of each category. Ties: imported and hand-written facts before
- * website facts, then the display order.
+ * word match, at most `PER_INTENT` of each category. Ties: by origin (own facts, then `website`,
+ * then `public`), then the display order.
  */
 export function rankFacts(
   matches: readonly RankRow[],

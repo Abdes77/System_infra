@@ -11,7 +11,7 @@ own spec under `autobuild/specs/<track id>/SPEC.md`.
 | T15X | The package `@erp/einvoice`: the EN 16931 model, the Peppol BIS Billing 3.0 UBL writer, the rule checker, Swedish OCR references | none | 9 | none | `autobuild/archive/T15X/SPEC.md` |
 | T15V | Two outside services behind adapters with stand-ins: the EU's VIES VAT-number check and a Peppol access point | none | 9 | none | `autobuild/archive/T15V/SPEC.md` |
 | T15K | Tax setup in a workspace: tax codes with dated rates, registrations, starter sets, VAT-number checks, the Tax settings page | T14E, T15T, T15V | 13 | tenant `1500` to `1502` | `autobuild/archive/T15K/SPEC.md` |
-| T15D | Document foundations (L2): the registry of typed tables, database guards, the three invoice tables, system writes, numbers taken at posting, period locks, stored document files | T14N | 19 | tenant `1510` to `1513` | `autobuild/specs/T15D/SPEC.md` |
+| T15D | Document foundations (L2): the registry of typed tables, database guards, the three invoice tables, system writes, numbers taken at posting, period locks, stored document files | T14N | 19 | tenant `1510` to `1513` | `autobuild/archive/T15D/SPEC.md` |
 | T15I | Invoices (M2): template content, draft totals, posting, credit notes, payments, the invoice blocks and settings | T15D, T15K, T12D | 21 | tenant `1520`, `1521` | `autobuild/specs/T15I/SPEC.md` |
 | T15S | Issuing and sending: the invoice print template, the stored PDF/A-3 with its e-invoice, e-mail from the tenant's domain, Peppol delivery | T15I, T10A, T09C, T15X | 17 | tenant `1530`, `1531` | `autobuild/specs/T15S/SPEC.md` |
 | T15W | Invoices in workflows: the step `invoicing.post`, an approval workflow and an overdue reminder in the template | T15I, T08E | 6 | none | `autobuild/specs/T15W/SPEC.md` |
@@ -908,6 +908,8 @@ registration's entity exists and is not archived (`unknown_entity`); its VAT num
 (`calculate`, `post`, `credit`, `payments`, `recordPayment`, `voidPayment`, `taxCodes`, `settings`),
 filled by the runtime's provider through the procedures above and `finance.tax.codes.list`. Blocks
 (each with feature `invoicing.core`, lazily loaded):
+
+> **Overruled on 25 December 2026** (order 935 of the board, `docs/REQUIREMENTS.md` section 4.2): the blocks named for this module below, their "settings: none" and the new member of `BlockHooks` are not built. `docs/design/part-60.md`, section 11, says what is built instead: the general blocks `lines`, `summary` and `list` on the views and operations this module registers.
 
 - `invoicing.lines` (settings: none; the page's record is the invoice): an editable table of the
   lines through the record hooks (add, change, reorder by `position`, remove), product picker that
