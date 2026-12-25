@@ -5,7 +5,8 @@
 //   experiment_ai_month        info, platform  300 s  the month has no room for one more question
 //
 // The params are the id of the proposal with the day it began to wait, and the month: nothing of what
-// was proposed. A tenant's proposal never waits, and nothing of a tenant is read here.
+// was proposed. No alert names a tenant's proposal: the AI never lets one wait, only a member of staff
+// does who is starting it, and nothing of a tenant is read here.
 import { authDb } from '@erp/db';
 import { type AlertRule, defineAlertRule } from '../../fleet/alerts.ts';
 import { monthIsUsed, monthOf } from './money.ts';

@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T00:06:37Z",
   "runner": "016RdqYhVbz9akyiTBSGAWhq",
   "lean": true,
-  "current": {
-    "id": "TAB4S07a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "d086736e2e7192a4c955231153183a13b491d572",
-    "issued": false,
-    "issued_at": "2026-12-25T16:47:11Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB4S01": {
       "status": "done",
@@ -82,8 +73,12 @@
       "review": "applied"
     },
     "TAB4S07a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T19:51:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAB4M2": {
       "status": "todo",
@@ -173,5 +168,6 @@
     "TAB4S09b"
   ],
   "watchdog": "trig_01616Bn7w5oococuJsBdpS5E",
-  "runner_started_at": "2026-12-25T00:06:40Z"
+  "runner_started_at": "2026-12-25T00:06:40Z",
+  "reason": "merge of TAB2"
 }
