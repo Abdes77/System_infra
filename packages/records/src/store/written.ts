@@ -20,10 +20,11 @@ export const WRITTEN_BY_MAX = 1000;
  * first version is the answer.
  *
  * Reads by the primary key (type, record), no value of a record, and asks nothing about who may
- * see the records: for jobs, never for a procedure's answer.
+ * see the records: for jobs, never for a procedure's answer. Only `read` of `db` is used, so a
+ * caller inside a transaction can ask in it.
  */
 export async function writtenBy(
-  db: TenantDb,
+  db: Pick<TenantDb, 'read'>,
   typeId: string,
   writes: readonly { recordId: string; commandId: string }[],
 ): Promise<Map<string, { version: number; action: 'create' | 'update' }>> {

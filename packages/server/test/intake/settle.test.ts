@@ -3,7 +3,7 @@
 // as the load of TIMPS will write them; the records are written through the record store with the
 // ledger's command ids, and where the import's own path matters by the real job `records.import`.
 // The attack cases stand in ../isolation/intake-cases/settle.ts.
-import { type Actor, commitChange } from '@erp/db';
+import { type Actor, commitChange, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
@@ -67,6 +67,18 @@ beforeEach(async () => {
 
 const settle = (runId: string, options: Parameters<typeof settleRun>[3] = {}) =>
   settleRun(ws.db, actor, runId, options);
+/** Settles a run whose page is read already when `between` runs, and not yet looked at again. */
+async function settleWith(runId: string, between: () => Promise<void>) {
+  let times = 0;
+  const off = registerPreCommitCheck(async ({ action, object }) => {
+    if (action !== 'intake.run.settle' || object.id !== runId) return;
+    times += 1;
+    await between();
+  });
+  const answer = await settle(runId).finally(off);
+  expect(times).toBe(1);
+  return answer;
+}
 const newRun = (state: RunState = 'done', kind: RunKind = 'load') =>
   addRun(ws, { projectId, kind, state });
 const setRun = (runId: string, state: RunState) =>
@@ -468,24 +480,15 @@ describe('which rows are settled', () => {
     const row = await hand(runId, 'i:1', { state: 'open' });
     const other = await hand(runId, 'i:2');
     const importId = await addImport('queued');
-    let reads = 0;
-    const read = ws.db.read;
-    const reading = vi.spyOn(ws.db, 'read').mockImplementation(async (fn) => {
-      reads += 1;
-      // The second reading asks the history: the page is read by then.
-      if (reads === 2) {
-        await sql(
-          ws,
-          `update tenant.intake_writes set state = 'handed', import_id = $3::uuid
-            where tenant_id = $1::uuid and command_id = $2::uuid`,
-          [row.commandId, importId],
-        );
-      }
-      return read(fn);
+    const answer = await settleWith(runId, async () => {
+      await sql(
+        ws,
+        `update tenant.intake_writes set state = 'handed', import_id = $3::uuid
+          where tenant_id = $1::uuid and command_id = $2::uuid`,
+        [row.commandId, importId],
+      );
     });
-    const answer = await settle(runId).finally(() => reading.mockRestore());
     expect(answer).toEqual({ done: true, written: 0, refused: 1 });
-    expect(reads).toBe(2);
     expect(await ends(runId)).toEqual([
       ['i:1', 'handed', null, null],
       [other.key, 'refused', null, null],
@@ -734,6 +737,31 @@ describe('the version of a link', () => {
       ['person after', 2],
       ['person later', 2],
     ]);
+  });
+
+  it('a restore between the reading of the rows and their commit: a write it took back is none', async () => {
+    const runId = await newRun();
+    // A person wrote version 2 last, the import version 3, which the restore takes back.
+    const back = await writtenAt(runId, 'taken back', 3);
+    const kept = await writtenAt(runId, 'kept', 2);
+    await link('kept', kept.recordId, 1);
+    const answer = await settleWith(runId, async () => {
+      const gone = await sql(
+        ws,
+        `delete from tenant.record_versions
+          where tenant_id = $1::uuid and record_id = $2::uuid and version = 3 returning 1`,
+        [back.recordId],
+      );
+      expect(gone).toHaveLength(1);
+      for (const { recordId } of [back, kept]) await raise(recordId, 9);
+    });
+    expect(answer).toEqual({ done: true, written: 1, refused: 1 });
+    expect(await ends(runId)).toEqual([
+      ['taken back', 'refused', null, null],
+      ['kept', 'written', 'update', 2],
+    ]);
+    // No link that would call the person's version the import's.
+    expect(await links()).toEqual({ kept: newLink(kept, 9, runId) });
   });
 
   it('a link to another record stays as it is', async () => {

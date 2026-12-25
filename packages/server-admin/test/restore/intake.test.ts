@@ -497,8 +497,12 @@ async function remember(tenant: RestoreTestTenant): Promise<Remembered> {
     await written(key, 'create', 1);
     await link(key, 1);
   }
-  // The record of the typed table with the id of `sameId`, at a version of its own.
+  // The record of the typed table with the id of `sameId`: a person changed that one, not this one.
   await make(TYPED_ID, fresh.sameId);
+  await store.update(TYPED_ID, fresh.sameId, {
+    expectedVersion: 1,
+    values: textOf(TYPED_ID, 'changed'),
+  });
   await edit(m, 'updated');
   await edit(m, 'updated');
   await written('updated', 'update', 3);
@@ -963,4 +967,32 @@ describe.each(LAYOUTS)('the versions an import remembers, records in the %s layo
     expect(Object.keys(intake_links)).toHaveLength(11);
     expect(intake_links.made?.record_version).toBe(1);
   });
+});
+
+it('the hook moves links of the tenant it is told to, not of whoever the transaction can see', async () => {
+  const seen: unknown[] = [];
+  const undo = new Error('undo');
+  const change = inChange(b, async (tx) => {
+    const table = tx.storage.records === 'split' ? 'records_v2' : 'records';
+    await tx.query(`update tenant.${table} set version = 9 where tenant_id = $1::uuid`, [
+      b.tenantId,
+    ]);
+    const query: typeof tx.query = (text, params) => tx.query(text, params);
+    for (const tenantId of [a.tenantId, b.tenantId]) {
+      await intakeStop.run(
+        { query, tenantId, storage: tx.storage },
+        { runId: newId(), tenantId, at },
+        undefined,
+      );
+      const [row] = await tx.query<{ version: number }>(
+        `select record_version as version from tenant.intake_links
+          where tenant_id = $1::uuid and source_key = 'made'`,
+        [b.tenantId],
+      );
+      seen.push(row?.version);
+    }
+    throw undo;
+  });
+  await expect(change).rejects.toBe(undo);
+  expect(seen).toEqual([1, 9]);
 });

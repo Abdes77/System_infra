@@ -143,12 +143,13 @@ const unsettledOf = (db: TenantDb, runId: string, after: After): Promise<Unsettl
     ),
   );
 
-/** The rows of `rows` the history knows, in their order. */
-async function writtenOf(db: TenantDb, rows: readonly LedgerRow[]): Promise<WrittenRow[]> {
+/** The rows of `rows` the history knows, in their order; asked in the caller's transaction. */
+async function writtenOf(tx: TenantWriteTx, rows: readonly LedgerRow[]): Promise<WrittenRow[]> {
   const found = new Map<string, { version: number; action: 'create' | 'update' }>();
   for (const typeId of new Set(rows.map((row) => row.typeId))) {
     const writes = rows.filter((row) => row.typeId === typeId);
-    for (const [id, write] of await writtenBy(db, typeId, writes)) found.set(id, write);
+    for (const [id, write] of await writtenBy({ read: (fn) => fn(tx) }, typeId, writes))
+      found.set(id, write);
   }
   return rows.flatMap((row) => {
     const write = found.get(row.commandId);
@@ -346,8 +347,6 @@ async function settleBatch(
   rows: readonly LedgerRow[],
   knownOf: KnownOf | undefined,
 ): Promise<{ written: number; refused: number }> {
-  // Their writes were over when the rows were read, so what the history lacks now it will never have.
-  const written = await writtenOf(db, rows);
   const { counts } = await commitChange(db, {
     ...change(actor, 'run.settle', 'run', run.runId),
     authorize: async () => {},
@@ -372,9 +371,12 @@ async function settleBatch(
       );
       const importOf = new Map(locked.map((row) => [row.id, row.import_id]));
       const mine = (row: LedgerRow) => importOf.get(row.commandId) === row.importId;
-      const done = written.filter(mine);
-      const known = new Set(written.map((row) => row.commandId));
-      const not = rows.filter((row) => mine(row) && !known.has(row.commandId));
+      const ours = rows.filter(mine);
+      // Their writes were over when the rows were read, so what the history lacks now it will never
+      // have. Asked in here, where no restore can come between: one takes writes back.
+      const done = await writtenOf(tx, ours);
+      const known = new Set(done.map((row) => row.commandId));
+      const not = ours.filter((row) => !known.has(row.commandId));
       await afterWritten(tx, run, done, knownOf);
       await setRefused(tx, run.projectId, not);
       return {

@@ -234,6 +234,20 @@ describe.each(CASES)('untouchedSince: $layout layout, $storage storage', ({ layo
     expect(await asked([...both, { recordId: id, version: 9 }])).toEqual([null, null, 7, null]);
   });
 
+  it('a change of a record of another type with the same id is none of this record', async () => {
+    const { store } = spaces[layout];
+    const { id } = await store.create(type.id, { values: text('mine') });
+    const theirs = (value: string) => byId(otherType, { text: value });
+    await store.create(otherType.id, { id, values: theirs('theirs') });
+    await store.update(otherType.id, id, { expectedVersion: 1, values: theirs('changed') });
+    expect(
+      await asked([
+        { recordId: id, version: 1 },
+        { recordId: id, version: 1, typeId: otherType.id },
+      ]),
+    ).toEqual([1, null]);
+  });
+
   it('null for a record that was deleted, is not there, has another type or another workspace', async () => {
     const { store } = spaces[layout];
     const { id } = await store.create(type.id, { values: text('mine') });
