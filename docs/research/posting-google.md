@@ -1,6 +1,6 @@
 # Posting to Google Business Profile: the facts (TPO12)
 
-Read on 24 December 2026 from Google's documentation. No interface of Google was called. `Confirmed: yes` (or `yes`) means a page opened here says it. Quotes are word for word; the spacing that the page's markup adds is closed up. Ids, names and texts in examples are invented. Where a line says "our reading", "our choice" or "assumption", no page says it.
+Read on 24 December 2026 from Google's documentation; what names 2026-12-25 was read on that day. No interface of Google was called. `Confirmed: yes` (or `yes`) means a page opened here says it. Quotes are word for word; the spacing that the page's markup adds is closed up. Ids, names and texts in examples are invented. Where a line says "our reading", "our choice" or "assumption", no page says it.
 
 In short names of addresses, `D` is `https://developers.google.com/my-business`.
 
@@ -28,6 +28,7 @@ In short names of addresses, `D` is `https://developers.google.com/my-business`.
 | A2 | https://developers.google.com/my-business/reference/accountmanagement/rest/v1/accounts | 2026-11-22 | 2026-12-24 | the account |
 | A3 | https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations | 2026-11-24 | 2026-12-24 | the place |
 | A4 | https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations/list | 2026-10-27 | 2026-12-24 | list places |
+| A8 | https://developers.google.com/my-business/reference/businessinformation/rest/v1/locations/get | 2026-10-27 | 2026-12-25 | one place by its name |
 | A5 | https://developers.google.com/my-business/reference/verifications/rest/v1/locations/getVoiceOfMerchantState | 2026-11-11 | 2026-12-24 | meaning of Voice of Merchant |
 | A6 | https://developers.google.com/my-business/content/location-data | 2026-12-09 | 2026-12-24 | example of an address |
 | A7 | https://developers.google.com/my-business/content/upload-photos | 2026-12-09 | 2026-12-24 | pictures of posts go by address |
@@ -54,7 +55,7 @@ In short names of addresses, `D` is `https://developers.google.com/my-business`.
 
 ## Requests
 
-For all ten: the request carries `authorization: Bearer <token>` with the scope `https://www.googleapis.com/auth/business.manage`, and the header `x-goog-api-format-version: 2`. Of the header the setup page says: "If you use a different client and would like to view detailed error messages in the response, add the following header to the request: X-GOOG-API-FORMAT-VERSION: 2" (https://developers.google.com/my-business/content/basic-setup, read 2026-12-24). A request with a body carries `content-type: application/json` (our reading: the bodies are JSON).
+For all of them: the request carries `authorization: Bearer <token>` with the scope `https://www.googleapis.com/auth/business.manage`, and the header `x-goog-api-format-version: 2`. Of the header the setup page says: "If you use a different client and would like to view detailed error messages in the response, add the following header to the request: X-GOOG-API-FORMAT-VERSION: 2" (https://developers.google.com/my-business/content/basic-setup, read 2026-12-24). A request with a body carries `content-type: application/json` (our reading: the bodies are JSON).
 
 ### accounts
 
@@ -82,9 +83,27 @@ For all ten: the request carries `authorization: Bearer <token>` with the scope 
 - Quote: "Output only. Indicates if the listing has Voice of Merchant." (A3)
 - Meaning (A5, https://developers.google.com/my-business/reference/verifications/rest/v1/locations/getVoiceOfMerchantState): "Indicates whether the location is in good standing and has control over the business on Google."
 - `canOperateLocalPost` is not read: "Deprecated: This field is no longer populated and will be removed in a future version." (A3)
+- Quote (the same page, read again 2026-12-25): "If the account is of type AccountType.PERSONAL, the response returns only locations directly owned by that account."
+- Not said by any page: whether a place shared with a person as a manager appears in the list of that person's own account (question `managed_places`).
 - Not said by any page: what an account without places answers. That `{}` or a missing `locations` is "no places" is our reading (question `places_empty`).
 - Page: https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations/list
 - Read: 2026-12-24
+- Confirmed: yes
+
+### place
+
+- Method and path: `GET https://mybusinessbusinessinformation.googleapis.com/v1/locations/{locationId}?readMask=name,title,storefrontAddress,metadata`
+- Fields: query `readMask` (required); the body is empty. No account stands in the address.
+- Answer: `{ "name": "locations/2002", "title": "Example Bakery", "storefrontAddress": { "addressLines": ["Sample Street 1"], "postalCode": "1000", "locality": "Exampletown" }, "metadata": { "hasVoiceOfMerchant": true } }`
+- Must be there: `name` of the place asked for. The other members are those of `places`.
+- Quote: "Returns the specified location as last set by the merchant. It may not reflect updates from Google or user-generated content that are live on Google Maps."
+- Quote: "Required. The name of the location to fetch."
+- Quote: "Required. Read mask to specify what fields will be returned in the response."
+- Quote: "The request body must be empty."
+- Quote: "If successful, the response body contains an instance of Location."
+- Not said by the page: any error. What a place that no longer exists answers (question `place_by_name`), and one we lost the right to (question `place_no_right`).
+- Page: https://developers.google.com/my-business/reference/businessinformation/rest/v1/locations/get
+- Read: 2026-12-25
 - Confirmed: yes
 
 ### post.standard
@@ -238,6 +257,7 @@ The outer form is Google's general one (AIP-193, https://google.aip.dev/193): `{
 | `429 RESOURCE_EXHAUSTED` | later | `rate` | https://developers.google.com/my-business/content/limits | 2026-12-24 | yes | "If your request exceeds a quota limit, the API responds with a 429 Too Many Requests HTTP status code (or RESOURCE_EXHAUSTED for gRPC)." |
 | `404 NOT_FOUND` | not_found | `gone` | https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts/get | 2026-12-24 | yes | "Returns NOT_FOUND if the local post does not exist." (also delete) |
 | `404 NOT_FOUND at create` | refused | `place_gone` | https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts/create | 2026-12-24 | no | the page names no error; only get and delete name NOT_FOUND |
+| `404 NOT_FOUND of a place` | not_found | `gone` | https://developers.google.com/my-business/reference/businessinformation/rest/v1/locations/get | 2026-12-25 | no | the page names no error; that a place that is gone is answered so is our reading of the general rule (E5) |
 | `400 INVALID_ARGUMENT` | refused | `invalid` | https://docs.cloud.google.com/tasks/docs/reference/rpc/google.rpc | 2026-12-24 | yes | general: "The client specified an invalid argument." |
 | `400 FAILED_PRECONDITION` | refused | `invalid` | https://docs.cloud.google.com/tasks/docs/reference/rpc/google.rpc | 2026-12-24 | yes | general: "The operation was rejected because the system is not in a state required for the operation's execution." |
 | `409` | unclear | `unreadable` | https://docs.cloud.google.com/tasks/docs/reference/rpc/google.rpc | 2026-12-24 | no | the general page ties 409 to two words of different meaning, ABORTED and ALREADY_EXISTS; no page names either for these calls |
@@ -272,12 +292,14 @@ Under the table:
 - Regulated goods (7342169): "You can use posts if you offer products or services in a regulated industry, but do not include content about the products."
 - Age (7342169): "Posts older than 6 months are archived unless a date range is set."
 - Testing (G4, https://developers.google.com/my-business/content/faq): "Most of the fake listings that are created get flagged by our moderation and suspended. The advice is to either use a client listing and work with it after hours" or one for the company's own headquarters. The setup page (G4): "There's no Sandbox environment for the Business Profile APIs." A live check posts on a real profile, seen by the public.
+- Turning the APIs on (G4, https://developers.google.com/my-business/content/basic-setup, read again 2026-12-25): "There are seven APIs associated with Business Profile that must be enabled in the Google Cloud console". This is done once, in our own Cloud project. We call three of the seven: Google My Business API (posts), My Business Account Management API (accounts), My Business Business Information API (places). The first is "only visible in the Google Cloud console to users who submit and receive approval".
+- No made-up profile for a test (G4, https://developers.google.com/my-business/content/faq, read again 2026-12-25): "Unfortunately, there's no direct way to create a fake GBP listing in prod either through GBP UI or API and test against it."
 - Applying (G4, https://developers.google.com/my-business/content/prereqs): "Manage a Google Business Profile that is verified and active for 60+ days."
 
 ## Pages that differ
 
 - The guide's offer example (G1) has an `offer` and no `event`; the reference says "Event information. Required for topic types EVENT and OFFER." **The reference wins**; the help page (7342169) agrees with it, of offers: "It requires a title, dates, and time."
-- The guide's "Call to action" example (G1) sends `topicType` `OFFER` with a `callToAction`; the reference says the button is "Ignored for topic type OFFER." **The reference wins**: a post with a button is `STANDARD` or `EVENT`.
+- The guide's "Call to action" example (G1) sends `topicType` `OFFER` with a `callToAction`; the reference says the button is "Ignored for topic type OFFER." **The reference wins**: a post with a button is `STANDARD` or `EVENT`. `@erp/posts` and the wire follow it (guide read again 2026-12-25, https://developers.google.com/my-business/content/posts-data). Should a button be shown on an offer after all (question `offer_button_shown`; that Google keeps the field, question `offer_button`, is not enough, for a kept field may still be ignored): `choices.0.link` and `choices.1.unless`, with their two `sources`, leave `packages/posts/src/rules/google_business.json` (TPO9's file: chain E), and the refusals of an offer leave `packages/posts-wire-google/src/post.ts`. The address then stands in the button **and** in `redeemOnlineUrl`.
 - The help page (7342169) says of events: "If you don't provide a start or end time, the event shows as lasting 24 hours on the event dates." The reference says the schedule "must contain all fields to be valid". The interface is built to the reference.
 - Chains: the guide says "Small businesses and large chains are eligible to create Posts." and the FAQ says of published chain locations that they "can be managed with the Business Profile APIs in the same manner as other locations are managed, with some exceptions". No page opened says that a chain cannot post. The help page's limit to "single-location food and drink businesses" is about featured posts, not about posting.
 - Over a quota: the limits page names 429; the general quota page says some services answer 403.
@@ -295,6 +317,7 @@ Under the table:
 - edit_state: does a changed post stay `LIVE`? (live tool)
 - call_state: is a post with the button `CALL` and no address `LIVE` in the end? (live tool)
 - id_form: do all ids and page tokens of the run fit our two assumptions? (live tool)
+- offer_button: does an offer keep the button `callToAction` that was sent with it? (live tool)
 - not_approved: is an unapproved project answered with 429 and the quota 0 in its details? (by hand)
 - list_empty: is a place without a post answered with `{}`? (by hand)
 - places_empty: is an account without a place answered with `{}`? (by hand)
@@ -309,3 +332,7 @@ Under the table:
 - whole_day: does an offer from 00:00:00 to 23:59:59 show whole days? (by hand)
 - day_zone: do the days of an offer count in the time zone of the place? (by hand)
 - no_words: is a post with a picture and no text taken, and listed without `summary`? (by hand)
+- managed_places: is a place shared with a person as a manager in the list of that person's own account? (by hand)
+- place_by_name: is a place that no longer exists answered with 404 `NOT_FOUND` by its name? (by hand)
+- place_no_right: is a place we lost the right to answered by its name with 403, not 404? (by hand)
+- offer_button_shown: is that button shown to a customer on the profile? (by hand)
