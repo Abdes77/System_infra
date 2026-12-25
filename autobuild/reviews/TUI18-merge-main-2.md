@@ -88,7 +88,7 @@ Ours that stay, because they do more:
 | `pnpm build:widget` | 14,802 bytes of 15,360 |
 | `pnpm kpi:k6 --gate` | exit 0 at the first run: navigation p95 58.7 ms; no red warm start |
 | `pnpm kpi:k1 --gate` | exit 0: 0 leaks, 4,238 cases; tables 140 of 140, procedures 327 of 327, jobs 74 of 74 |
-| `pnpm verify` | see below |
+| `pnpm verify`, once, nothing beside it, at 6dbee0d5b | **exit 0**: 138,650 passed, 0 failed, 84 skipped; 4,165 s (2,758 s at the first merge) |
 
 ## First load (`pnpm bundle:report`)
 
