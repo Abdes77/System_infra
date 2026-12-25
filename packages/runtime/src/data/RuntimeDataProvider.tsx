@@ -1403,32 +1403,35 @@ function MeGate({
   );
   // CSV import and export exist only for a tenant with the feature; a real import changes records.
   const hasCsv = features?.includes('records.csv') ?? false;
-  const csv = useMemo<CsvTransfer | undefined>(
-    () =>
-      hasCsv
-        ? {
-            exportCsv: async (query) => {
-              try {
-                return await api.records.exportCsv(query);
-              } catch (error) {
-                throw toDataError(error);
+  const csv = useMemo<CsvTransfer | undefined>(() => {
+    /** The answer for the user who asked: it is no file and no report of the next one's. */
+    const own = <T,>(answer: T): T => {
+      if (cache.mine()) return answer;
+      throw new RuntimeDataError('UNAUTHENTICATED', 'Somebody else is signed in');
+    };
+    return hasCsv
+      ? {
+          exportCsv: async (query) => {
+            try {
+              return own(await api.records.exportCsv(query));
+            } catch (error) {
+              throw toDataError(error);
+            }
+          },
+          importCsv: async (request) => {
+            try {
+              return own(await api.records.importCsv(request));
+            } catch (error) {
+              throw toDataError(error);
+            } finally {
+              if (!request.dryRun && tenantId) {
+                rereadType(client, cache, tenantId, request.typeId);
               }
-            },
-            importCsv: async (request) => {
-              try {
-                return await api.records.importCsv(request);
-              } catch (error) {
-                throw toDataError(error);
-              } finally {
-                if (!request.dryRun && tenantId) {
-                  rereadType(client, cache, tenantId, request.typeId);
-                }
-              }
-            },
-          }
-        : undefined,
-    [hasCsv, api, client, cache, tenantId],
-  );
+            }
+          },
+        }
+      : undefined;
+  }, [hasCsv, api, client, cache, tenantId]);
   // The chat exists only for a tenant with the feature `ai.chat`; its stored conversations also
   // need `ai.history` and a sign-in of the user (a support session never stores, design 2.22). A
   // preview cannot be told apart here: the server's refusal is `HISTORY_UNAVAILABLE`. Deciding a

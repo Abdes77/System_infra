@@ -1,0 +1,171 @@
+// A file that is ready only after somebody else signed in (order 696): what the first person asked
+// for is not saved in the second's browser, neither the CSV of a list nor the PDF of a page.
+import {
+  type BlockDefinition,
+  createRegistry,
+  registerStandardBlocks,
+  useAction,
+  useBlockRuntime,
+} from '@erp/blocks';
+import { useQueryClient } from '@tanstack/react-query';
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { CsvTools } from '../../../blocks/src/blocks/list/CsvTools.tsx';
+import { itemType, row, TYPE } from '../../../blocks/test/list/helpers.tsx';
+import { ME_KEY } from '../../src/data/keys.ts';
+import { PageView, type RuntimeApi } from '../../src/index.ts';
+import { deferred, fakeApi, meOf } from '../data/helpers.tsx';
+import { config, type MountedApp, mountApp, nav, node, page, settle } from './helpers.tsx';
+
+vi.mock('../../src/print/pdf.tsx', () => ({
+  renderPdf: async () => new Blob(['%PDF-'], { type: 'application/pdf' }),
+}));
+
+const RECORD = row(7).id;
+const settings = z.object({});
+/** The export of a list's toolbar, a call of the import, and the print of the page. */
+const tools: BlockDefinition<z.infer<typeof settings>> = {
+  type: 'tools',
+  version: 1,
+  feature: 'core',
+  settings,
+  migrate: () => ({}),
+  // What the page's print reads: one record.
+  data: () => [{ source: 'records', kind: 'record', typeId: TYPE, id: RECORD }],
+  print: () => ({ kind: 'text', text: 'x' }) as never,
+  component: async () => ({
+    default: () => {
+      const { csv } = useBlockRuntime('tools');
+      const { printPage } = useAction();
+      importNow = () => csv?.importCsv({ typeId: TYPE, mode: 'create', dryRun: true, csv: 'x' });
+      return (
+        <>
+          {csv ? (
+            <CsvTools
+              csv={csv}
+              typeId={TYPE}
+              name="items"
+              filter={undefined}
+              sort={[]}
+              canImport={false}
+            />
+          ) : null}
+          <button type="button" data-slot="pdf" onClick={() => printPage?.()} />
+        </>
+      );
+    },
+  }),
+};
+
+let importNow: () => Promise<unknown> | undefined;
+let app: MountedApp | undefined;
+let learnMe: (me: unknown) => Promise<void>;
+let saved: string[];
+let exportCsv: ReturnType<typeof deferred<unknown>>;
+let importCsv: ReturnType<typeof deferred<unknown>>;
+let record: ReturnType<typeof deferred<unknown>>;
+const member = (user: string) => ({
+  ...meOf({ user }),
+  features: ['core', 'records.csv', 'records.pdf'],
+});
+
+function Client() {
+  const client = useQueryClient();
+  learnMe = (me) => act(async () => void client.setQueryData(ME_KEY, me));
+  return null;
+}
+
+beforeEach(async () => {
+  saved = [];
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+  vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    saved.push(this.download);
+  });
+  [exportCsv, importCsv, record] = [deferred(), deferred(), deferred()];
+  const fake = fakeApi();
+  let user = 'u1';
+  const api = {
+    ...fake.api,
+    me: { get: async () => member(user) },
+    records: {
+      ...fake.api.records,
+      get: () => record.promise,
+      exportCsv: () => exportCsv.promise,
+      importCsv: () => importCsv.promise,
+    },
+  } as unknown as RuntimeApi;
+  const registry = createRegistry();
+  registerStandardBlocks(registry);
+  registry.register(tools);
+  const cfg = {
+    ...config([page('home', 'Home', node('tools'))], [nav('i', 'Home', 'home')]),
+    recordTypes: [itemType()],
+  };
+  app = await mountApp(cfg, '/p/home', {
+    api,
+    registry,
+    children: (
+      <>
+        <Client />
+        <PageView />
+      </>
+    ),
+  });
+  secondSignsIn = async () => {
+    user = 'u2';
+    await learnMe(member('u2'));
+    await settle();
+  };
+});
+let secondSignsIn: () => Promise<void>;
+afterEach(async () => {
+  await app?.unmount();
+  vi.restoreAllMocks();
+});
+
+const press = (slot: string) =>
+  act(async () => (document.querySelector(`[data-slot="${slot}"]`) as HTMLElement).click());
+const CSV = { csv: 'id\r\nof the first\r\n', rows: 1, truncated: true };
+
+describe.each([
+  ['the CSV of a list', 'csv-export', 'items.csv', () => exportCsv.resolve(CSV)],
+  ['the PDF of a page', 'pdf', 'Home.pdf', () => record.resolve(row(7))],
+])('%s', (_name, slot, file, answer) => {
+  it('is saved for the person who asked for it', async () => {
+    await press(slot);
+    expect(saved).toEqual([]);
+    await act(async () => answer());
+    await settle();
+    expect(saved).toEqual([file]);
+  });
+
+  it('is not saved once somebody else is signed in, and says nothing to them', async () => {
+    await press(slot);
+    await secondSignsIn();
+    const before = app?.host.innerHTML;
+    await act(async () => answer());
+    await settle();
+    expect(saved).toEqual([]);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(app?.host.innerHTML).toBe(before);
+  });
+
+  it('is saved for the second person when they ask for it themselves', async () => {
+    await secondSignsIn();
+    await press(slot);
+    await act(async () => answer());
+    await settle();
+    expect(saved).toEqual([file]);
+  });
+});
+
+it('the report of an import of the first person reaches nobody after', async () => {
+  const asked = importNow() as Promise<unknown>;
+  await secondSignsIn();
+  importCsv.resolve({ dryRun: true, rows: 1, created: 1, updated: 0, failed: 0, errors: [] });
+  await expect(asked).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+});

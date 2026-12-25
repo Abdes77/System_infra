@@ -7,6 +7,7 @@ Branch `claude/keeper-repairs-7-c`. The report: `autobuild/reports/keeper-repair
 | 1, markup counted instead of timed | 76f148e70; second look running | on "accept": send the commit to the chain session |
 | 3, the lifecycle case (order 634) | reviewed, point repaired | nothing |
 | 5, the parallel totals test | built; review running | repair its points |
+| 6, files saved for the next user (order 696) | built; review running | repair its points |
 | 2, the last answer after a refusal | reviewed, closed (7cc29b435) | device browser suites, K6 before (fccd63fb6) and after |
 | 4, `loadMore` after `invalid_cursor` | reviewed, points repaired (225bca47d) | nothing |
 
