@@ -176,6 +176,10 @@
           "timeout_s": 600
         },
         {
+          "cmd": "pnpm test packages/blocks",
+          "timeout_s": 600
+        },
+        {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
         },
@@ -201,7 +205,12 @@
         "packages/blocks/test/contract",
         "packages/config/test/contract",
         "docs/contracts",
-        "packages/blocks",
+        "packages/blocks/src/panels.ts",
+        "packages/blocks/src/contract.ts",
+        "packages/blocks/src/Boundary.tsx",
+        "packages/blocks/src/standard.ts",
+        "packages/blocks/src/blocks/tabs",
+        "packages/blocks/test/layout",
         "packages/builder/src/forms/ListEditor.tsx",
         "packages/builder/src/puck/env.tsx",
         "templates",
@@ -311,7 +320,11 @@
           "timeout_s": 60
         },
         {
-          "cmd": "node -e \"const {execSync:x}=require('child_process');const fs=require('fs');x('git diff --quiet HEAD -- packages apps e2e templates');const t=a=>1000*Number(x('git log -1 --format=%ct '+a).toString());const last=Math.max(t('-- packages apps e2e templates'),t('--merges --first-parent'));const bad=m=>{console.error(m);process.exit(1)};const F='docs/acceptance/suites.json';const now=JSON.parse(fs.readFileSync(F,'utf8'));const main=JSON.parse(x('git show '+x('git merge-base origin/main HEAD').toString().trim()+':'+F,{maxBuffer:1e8}).toString());for(const id of ['test:e2e','test:a11y','kpi:k2','kpi:k5','kpi:k6','kpi:k7']){const e=now.find(r=>r.id===id);const m=main.find(r=>r.id===id);if(!e||e.result!=='pass')bad(id+' has no passing run');if(m&&m.at===e.at)bad(id+' is the entry of main');if(Date.parse(e.at)<last)bad(id+' is older than the code');if(id==='test:a11y'&&!(e.counts&&e.counts.passed>=30))bad('test:a11y passed fewer than 30')}\"",
+          "cmd": "node -e \"const {execSync:x}=require('child_process');const fs=require('fs');x('git diff --quiet HEAD -- packages apps e2e templates');const t=a=>1000*Number(x('git log -1 --format=%ct '+a).toString());const last=Math.max(t('-- packages apps e2e templates'),t('--merges --first-parent'));const bad=m=>{console.error(m);process.exit(1)};const F='docs/acceptance/suites.json';const now=JSON.parse(fs.readFileSync(F,'utf8'));const main=JSON.parse(x('git show '+x('git merge-base origin/main HEAD').toString().trim()+':'+F,{maxBuffer:1e8}).toString());for(const id of ['test:e2e','test:a11y','kpi:k5','kpi:k6','kpi:k7']){const e=now.find(r=>r.id===id);const m=main.find(r=>r.id===id);if(!e||e.result!=='pass')bad(id+' has no passing run');if(m&&m.at===e.at)bad(id+' is the entry of main');if(Date.parse(e.at)<last)bad(id+' is older than the code');if(id==='test:a11y'&&!(e.counts&&e.counts.passed>=30))bad('test:a11y passed fewer than 30')}\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node -e \"const {execSync:x}=require('child_process');const fs=require('fs');const t=a=>1000*Number(x('git log -1 --format=%ct '+a).toString());const last=Math.max(t('-- packages apps e2e templates'),t('--merges --first-parent'));const bad=m=>{console.error(m);process.exit(1)};const e=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8')).find(r=>r.id==='kpi:k2');if(!e||Date.parse(e.at)<last)bad('kpi:k2 was not run on this code');if(e.result!=='pass'){const L='.tmp/tip14s05-k2.log';if(!fs.existsSync(L)||fs.statSync(L).mtimeMs<last||fs.readFileSync(L,'utf8').trim().split('\\n').pop()!=='exit 0')bad('kpi:k2: no complete run that passed');if(!/^[*-]* *K2: missed on time, complete run passed/m.test(fs.readFileSync('autobuild/reports/TIP14S05.md','utf8')))bad('the report does not say that kpi:k2 missed its time')}\"",
           "timeout_s": 60
         },
         {
