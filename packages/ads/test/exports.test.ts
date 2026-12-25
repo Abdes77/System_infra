@@ -20,6 +20,7 @@ const VALUES: string[] = [
   'planChanges',
   'planHash',
   'planVersionProblems',
+  'spendEffect',
   'watchSpend',
   'worstCase',
 ];
@@ -55,6 +56,7 @@ const TYPES: string[] = [
   'PlanProblem',
   'PlanProblemCode',
   'PlanTargeting',
+  'SpendEffect',
   'SpendRule',
   'TextField',
   'WatchVerdict',
