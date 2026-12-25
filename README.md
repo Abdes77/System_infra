@@ -853,11 +853,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Lane into main
 
 1. Pull request 220, TS6C, chain e. Deploy: platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on
-2. Pull request 214, Chain F: records, rules, reviews of main (documents only), chain f. Deploy: nothing
-3. Pull request 222, Chain F repairs 2: seats, amounts, CSV formulas, script answers; reviewed, GitHub green on main fccd63fb6, chain f. Deploy: no migration; the script dispatch Worker is deployed again when script steps go online
-4. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
-5. Pull request 234, TIMPVG, chain d. Deploy: nothing
-6. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
+2. Pull request 243, Repair TUI02-F1 (permissions, builder): one reviewed commit of track TUI02, chain e. Deploy: nothing
+3. Pull request 214, Chain F: records, rules, reviews of main (documents only), chain f. Deploy: nothing
+4. Pull request 222, Chain F repairs 2: seats, amounts, CSV formulas, script answers; reviewed, GitHub green on main fccd63fb6, chain f. Deploy: no migration; the script dispatch Worker is deployed again when script steps go online
+5. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
+6. Pull request 234, TIMPVG, chain d. Deploy: nothing
+7. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
 
 ## Who builds what
 
@@ -952,7 +953,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 832; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T07:40Z, orders read 830 of 832; 12 places
 - d: last heard from 2026-12-25T07:21Z, orders read 821 of 832; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T07:46Z, orders read 831 of 832; 26 places
+- e: last heard from 2026-12-25T08:03Z, orders read 831 of 832; 26 places
 - f: last heard from 2026-12-25T07:55Z, orders read 832 of 832; 27 places
 
 ## Held by the owner
