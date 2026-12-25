@@ -54,6 +54,7 @@ import { objectStore } from '../../src/adapters/object-store.ts';
 import { readFakePdfs } from '../../src/adapters/pdf.ts';
 import { TOTALS_ROLLUPS_FEATURE } from '../../src/context.ts';
 import { registerServerJobs } from '../../src/index.ts';
+import type * as EntityNamesModule from '../../src/money/entity-names.ts';
 import { exportAccess } from '../../src/print/access.ts';
 import type * as BuildModule from '../../src/print/build.ts';
 import { type BuildNotice, buildPrint } from '../../src/print/build.ts';
@@ -132,6 +133,8 @@ const seam = vi.hoisted(() => ({
   asked: { handle: 0, copy: 0, own: 0 },
   /** The instant each build was given, in the order they began; undefined when it took its own. */
   nows: [] as (Date | undefined)[],
+  /** The names of companies, which a build reads without a store, are refused by the work limit. */
+  namesBusy: false,
   /** The statements that a reporting handle was given, wherever they ran. */
   statements: 0,
   /** When the export under test began (ms since the epoch). */
@@ -290,6 +293,15 @@ vi.mock('../../src/print/build.ts', async (importOriginal) => {
     return real.buildPrint(input);
   };
   return { ...real, buildPrint };
+});
+
+vi.mock('../../src/money/entity-names.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof EntityNamesModule>();
+  const entityNames: typeof real.entityNames = async (...args) => {
+    if (seam.namesBusy) throw new TenantBusyError();
+    return real.entityNames(...args);
+  };
+  return { ...real, entityNames };
 });
 
 /** This run's `application_name` of the stand-in: a transaction with it ran on the copy. */
@@ -757,6 +769,7 @@ beforeEach(() => {
   stubEnv();
   withoutCopy();
   seam.refuse = null;
+  seam.namesBusy = false;
   seam.conflicts = 0;
 });
 afterEach(async () => {
@@ -1629,6 +1642,16 @@ describe('a report export and a copy that is slow, hung or late: xlsx', () => {
     },
     CASE_MS,
   );
+
+  it('copy-cap-other: the copy says "still being prepared" and the names of companies, read without the store, are then refused by the work limit: TenantBusyError, no second build', async () => {
+    withCopy();
+    seam.refuse = { by: 'copy', reads: ['list'], how: 'field' };
+    seam.namesBusy = true;
+    const listOnly: Asked = { format: 'xlsx', pageId: LIST_ONLY_PAGE };
+    await expect(exported(admin(), listOnly, EXPORT_MS)).rejects.toBeInstanceOf(TenantBusyError);
+    expect(seam.nows).toHaveLength(1);
+    expect(seam.own).toEqual([]);
+  });
 
   it(
     'one-now: without an instant of its own the export gives both builds the same one, that of its start',
