@@ -8,7 +8,8 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus"
+    "opus",
+    "fable"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex1Tj7KCKFWGy2U5Cao",
   "requirements": {
@@ -1471,6 +1472,392 @@
       ]
     },
     {
+      "id": "TINB4S08h",
+      "title": "The two \"after hours\" tests of the booking tools do not depend on the clock",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A test this track added is red nine hours of every weekday and would turn main red (chain E, 25 December 2026); one test file, named, no product code: sonnet at medium by the model table; an independent opus review.",
+      "depends_on": [
+        "TINB4S08d"
+      ],
+      "covers": [
+        "QINB.70"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/schedule/calendars-flow.test.ts",
+          "timeout_s": 900
+        },
+        "test -z \"$(git grep -nE 'weekly: *\\{ *\\}' -- packages/server/test/schedule)\"",
+        "test -z \"$(git status --porcelain -- packages/*/src)\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/test/inbox/leads/merge.test.ts",
+        "packages/server/test/inbox/leads/lead-fields.test.ts",
+        "packages/server/test/inbox/leads/kpi.test.ts",
+        "packages/server/test/inbox/leads/labelled.ts",
+        "packages/server/test/inbox/leads/write.test.ts",
+        "packages/server/test/inbox/leads/job.test.ts",
+        "packages/server/test/procedures/inbox-admin.test.ts",
+        "packages/server/test/procedures/inbox-ai.test.ts",
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server/test/inbox/ai/lead-scope.test.ts",
+        "packages/server/test/inbox/leads-channels.test.ts",
+        "packages/server/test/procedures/inbox-channels-2.test.ts",
+        "packages/server/test/inbox/ai/emergency.test.ts",
+        "packages/server/test/inbox/leads/decision-maker.test.ts",
+        "packages/server/test/inbox/ai/cannot-answer.test.ts",
+        "packages/server/test/inbox/marked-notice.test.ts",
+        "packages/server/test/inbox/leads/merge-bookings.test.ts",
+        "packages/server/test/schedule/ai-prompt.test.ts",
+        "packages/server/test/schedule/ai-tools.test.ts",
+        "packages/server/test/schedule/binding.test.ts",
+        "packages/server/test/schedule/book.test.ts",
+        "packages/server/test/schedule/booking-callers.test.ts",
+        "packages/server/test/schedule/calendar-fake.ts",
+        "packages/server/test/schedule/calendars.test.ts",
+        "packages/server/test/schedule/calendly-connect.test.ts",
+        "packages/server/test/schedule/calendly-connector.test.ts",
+        "packages/server/test/schedule/calendly-fixtures.ts",
+        "packages/server/test/schedule/calendly-hook.test.ts",
+        "packages/server/test/schedule/calendly-support.ts",
+        "packages/server/test/schedule/calendly-sync.test.ts",
+        "packages/server/test/schedule/caller-holds.test.ts",
+        "packages/server/test/schedule/google-calendar.test.ts",
+        "packages/server/test/schedule/guard-booking.test.ts",
+        "packages/server/test/schedule/microsoft-calendar.test.ts",
+        "packages/server/test/schedule/records.test.ts",
+        "packages/server/test/schedule/settings.test.ts",
+        "packages/server/test/schedule/slots.test.ts",
+        "packages/server/test/schedule/support.ts",
+        "packages/server/test/schedule/sweep.test.ts"
+      ]
+    },
+    {
+      "id": "TINB4S08e",
+      "title": "A lost turn leaves no meeting behind; retrying and editing a message need the right to send",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Three defects in files this track holds (chain E, 24 December 2026, board order 527): a booking and two rights; opus at high; the review runs on fable at high because two of them are permission changes (COORDINATION.md section 13).",
+      "depends_on": [
+        "TINB4S08h"
+      ],
+      "covers": [
+        "QINB.70"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tinb4-own.json && pnpm test packages/server/test/inbox/ai/lost-turn.test.ts packages/server/test/procedures/inbox-send-rights.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tinb4-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tinb4-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' new test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 2",
+          "timeout_s": 900
+        },
+        "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S08e '(packages/server/test/inbox/ai/lost-turn\\.test\\.ts|packages/server/test/procedures/inbox-send-rights\\.test\\.ts)$' 2",
+        {
+          "cmd": "pnpm test packages/server/test/inbox/leads packages/server/test/inbox/binding.test.ts packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox-channels-2.test.ts packages/api-contract/test packages/server/test/billing-stage/matrix.test.ts packages/server/test/limits/quota.test.ts packages/server/test/request-path/request-path.test.ts packages/server/test/procedures/inbox-leads.test.ts packages/server/test/inbox packages/server/test/notifications packages/server/test/schedule",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S08e.md || { echo 'autobuild/reports/TINB4S08e.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/test/inbox/leads/merge.test.ts",
+        "packages/server/test/inbox/leads/lead-fields.test.ts",
+        "packages/server/test/inbox/leads/kpi.test.ts",
+        "packages/server/test/inbox/leads/labelled.ts",
+        "packages/server/test/inbox/leads/write.test.ts",
+        "packages/server/test/inbox/leads/job.test.ts",
+        "packages/server/test/procedures/inbox-admin.test.ts",
+        "packages/server/test/procedures/inbox-ai.test.ts",
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server/test/inbox/ai/lead-scope.test.ts",
+        "packages/server/test/inbox/leads-channels.test.ts",
+        "packages/server/test/procedures/inbox-channels-2.test.ts",
+        "packages/server/test/inbox/ai/emergency.test.ts",
+        "packages/server/test/inbox/leads/decision-maker.test.ts",
+        "packages/server/test/inbox/ai/cannot-answer.test.ts",
+        "packages/server/test/schedule",
+        "packages/server/test/inbox/marked-notice.test.ts",
+        "packages/server/test/inbox/leads/merge-bookings.test.ts",
+        "packages/server/test/inbox/leads/unconfirmed-facts.test.ts",
+        "packages/server/test/inbox/leads/forged-sender.test.ts"
+      ]
+    },
+    {
+      "id": "TINB4S08f",
+      "title": "A stranger in an email thread moves nothing, one visitor cannot fill the calendar, a notice reaches more than 200 admins",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two defects found by review of main and one read in three places (chain E, 25 December 2026, board order 542): who may speak in a thread, and bookings without end; opus at high; the review runs on fable at high, because the first is a question of permission (COORDINATION.md section 13).",
+      "depends_on": [
+        "TINB4S08e"
+      ],
+      "covers": [
+        "QINB.70"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tinb4-own.json && pnpm test packages/server/test/inbox/ai/stranger-in-thread.test.ts packages/server/test/inbox/ai/visitor-bookings.test.ts packages/server/test/inbox/many-admins.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tinb4-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tinb4-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' new test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 3",
+          "timeout_s": 900
+        },
+        "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S08f '(packages/server/test/inbox/ai/(stranger-in-thread|visitor-bookings)\\.test\\.ts|packages/server/test/inbox/many-admins\\.test\\.ts)$' 3",
+        {
+          "cmd": "pnpm test packages/server/test/inbox/leads packages/server/test/inbox/binding.test.ts packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox-channels-2.test.ts packages/api-contract/test packages/server/test/billing-stage/matrix.test.ts packages/server/test/limits/quota.test.ts packages/server/test/request-path/request-path.test.ts packages/server/test/procedures/inbox-leads.test.ts packages/server/test/inbox packages/server/test/notifications packages/server/test/schedule",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S08f.md || { echo 'autobuild/reports/TINB4S08f.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/test/inbox/leads/merge.test.ts",
+        "packages/server/test/inbox/leads/lead-fields.test.ts",
+        "packages/server/test/inbox/leads/kpi.test.ts",
+        "packages/server/test/inbox/leads/labelled.ts",
+        "packages/server/test/inbox/leads/write.test.ts",
+        "packages/server/test/inbox/leads/job.test.ts",
+        "packages/server/test/procedures/inbox-admin.test.ts",
+        "packages/server/test/procedures/inbox-ai.test.ts",
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server/test/inbox/ai/lead-scope.test.ts",
+        "packages/server/test/inbox/leads-channels.test.ts",
+        "packages/server/test/procedures/inbox-channels-2.test.ts",
+        "packages/server/test/inbox/ai/emergency.test.ts",
+        "packages/server/test/inbox/leads/decision-maker.test.ts",
+        "packages/server/test/inbox/ai/cannot-answer.test.ts",
+        "packages/server/test/schedule",
+        "packages/server/test/inbox/marked-notice.test.ts",
+        "packages/server/test/inbox/leads/merge-bookings.test.ts",
+        "packages/server/test/inbox/leads/unconfirmed-facts.test.ts",
+        "packages/server/test/inbox/leads/forged-sender.test.ts",
+        "packages/server/test/inbox/ai/lost-turn.test.ts",
+        "packages/server/test/procedures/inbox-send-rights.test.ts"
+      ]
+    },
+    {
+      "id": "TINB4S08g",
+      "title": "Files from outside stop at the workspace's storage limit, and no customer's message is lost for it",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A limit passed by a second way in, found by review of main (chain E, 25 December 2026, board order 590); opus at high, across the widget, the mail and the Meta channels; an independent opus review at high (a limit, neither isolation nor permission nor money).",
+      "depends_on": [
+        "TINB4S08f"
+      ],
+      "covers": [
+        "QINB.70"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tinb4-own.json && pnpm test packages/server/test/inbox/inbound-storage.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tinb4-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tinb4-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' new test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 1",
+          "timeout_s": 900
+        },
+        "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S08g '(packages/server/test/inbox/inbound-storage\\.test\\.ts)$' 1",
+        {
+          "cmd": "pnpm test packages/server/test/inbox/leads packages/server/test/inbox/binding.test.ts packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox-channels-2.test.ts packages/api-contract/test packages/server/test/billing-stage/matrix.test.ts packages/server/test/limits/quota.test.ts packages/server/test/request-path/request-path.test.ts packages/server/test/procedures/inbox-leads.test.ts packages/server/test/inbox packages/server/test/notifications packages/server/test/schedule",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S08g.md || { echo 'autobuild/reports/TINB4S08g.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/test/inbox/leads/merge.test.ts",
+        "packages/server/test/inbox/leads/lead-fields.test.ts",
+        "packages/server/test/inbox/leads/kpi.test.ts",
+        "packages/server/test/inbox/leads/labelled.ts",
+        "packages/server/test/inbox/leads/write.test.ts",
+        "packages/server/test/inbox/leads/job.test.ts",
+        "packages/server/test/procedures/inbox-admin.test.ts",
+        "packages/server/test/procedures/inbox-ai.test.ts",
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server/test/inbox/ai/lead-scope.test.ts",
+        "packages/server/test/inbox/leads-channels.test.ts",
+        "packages/server/test/procedures/inbox-channels-2.test.ts",
+        "packages/server/test/inbox/ai/emergency.test.ts",
+        "packages/server/test/inbox/leads/decision-maker.test.ts",
+        "packages/server/test/inbox/ai/cannot-answer.test.ts",
+        "packages/server/test/schedule",
+        "packages/server/test/inbox/marked-notice.test.ts",
+        "packages/server/test/inbox/leads/merge-bookings.test.ts",
+        "packages/server/test/inbox/leads/unconfirmed-facts.test.ts",
+        "packages/server/test/inbox/leads/forged-sender.test.ts",
+        "packages/server/test/inbox/ai/lost-turn.test.ts",
+        "packages/server/test/procedures/inbox-send-rights.test.ts",
+        "packages/server/test/inbox/ai/stranger-in-thread.test.ts",
+        "packages/server/test/inbox/ai/visitor-bookings.test.ts",
+        "packages/server/test/inbox/many-admins.test.ts"
+      ]
+    },
+    {
       "id": "TINB4S09",
       "title": "Hardening: attack cases, permission matrix, independent whole-track review",
       "milestone": "M5",
@@ -1479,7 +1866,7 @@
       "effort": "high",
       "why": "Writing attacks against the track's code and repairing what they find is judgment; opus at high; its review is the independent whole-track review docs/REQUIREMENTS.md section 12 requires, focused on the seams and on what had no independent review, opus at high instead of Fable (Fable owed: the orchestrator adds the row in FABLE_OWED.TINB4.md).",
       "depends_on": [
-        "TINB4S08d"
+        "TINB4S08g"
       ],
       "covers": [
         "QINB.70"
@@ -1516,7 +1903,7 @@
         "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S09.md || { echo 'autobuild/reports/TINB4S09.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       },
       "skip_verify": true,

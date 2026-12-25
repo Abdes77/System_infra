@@ -34,7 +34,7 @@ The track meets "A track is finished when" of `autobuild/CHAIN.md` and every KPI
 5. `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0;
    no finding of the track open at high.
 6. Each independent review happened: `autobuild/reports/<id>.review.md` exists and is not empty for
-   TINB4S01, S03, S04, S06, S06b, S06c, S06d, S07a, S07b, S08, S08b, S08c, S08d and S09 (a check of this step). The orchestrator writes
+   TINB4S01, S03, S04, S06, S06b, S06c, S06d, S07a, S07b, S08, S08b, S08c, S08d, S08e, S08f, S08g, S08h and S09 (a check of this step). The orchestrator writes
    the `| <id> |` rows of `autobuild/FABLE_OWED.TINB4.md`; you do not edit that file: list each
    missing row in the report under `For the orchestrator:`. A missing review report is reported,
    never written.
