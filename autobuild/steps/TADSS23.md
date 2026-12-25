@@ -66,7 +66,7 @@ Accounts are looked at as often as their spending asks for, and paused before a 
 
 **Replan of 25 December 2026** (it wins over the lines above):
 
-- **Second net for the caps** (contract section 12, number 7): each run asks `capPause` (TADSS13b) for the tenant's managed accounts and writes the pauses that are due, by the same function as the job of the end days.
+- **Second net for the caps** (contract section 12, 5): each run asks `capPause` (TADSS13b) for the tenant's managed accounts and writes the pauses that are due, by the same function as the job of the end days.
 - `malformed` of the input (TADSS13): the kernel then pauses all accounts of the tenant, which is right; `account_malformed` tells staff
   which account and why, once a day, and the pause ends only when the account can be computed again.
 - A tenant in `starting`: `settleBudget` and `settleState` before anything else (contract section 14), so that money that arrived without its event starts the advertising within one interval. `spendEffect` decides what the watchdog may still let out (section 13).

@@ -637,12 +637,39 @@ Contract section 12 is written anew as one rule once more. What the models and t
 
 Minutes above the money after a refund, by what alone held the lowering cap (critic's, the same run): nothing 4; applied and not at work yet 21; not confirmed, the least time between two changes, breaker, plan or stage 2; in doubt 8; lock lost 13; another change under way 14; job did not run 14; sign-in expired: until it works again (111).
 
-**Not settled: the 4 days are not read yet**, because the machine was held by a full verify. Two causes were found by reading: a cap written as a lowering one was judged as one at the claim although it raised by then (mended: number 4 of section 12); and a second new counter inside the lag of the first may hide behind it (then the spent is too low by at most what the first counter held; not mended, no trace yet). Also not read: why "daily cap cancelled by an ordinary run" is not 0 any more (55 in 2,625 runs; probably a cap whose platform, money or reading changed).
+**The 4 days and the later 6** are read in round six; they ended this form of the rule.
 
 **Planted faults found** (planner's: 100,000 or 700,000 days; critic's: 900 runs): the platform's fact ignored; asked at the claim alone; a reading believed while not confirmed; a counter that began anew while not confirmed; the newest reading for a step in doubt; the base left out; the base taken while figures lag; figures alone as spent; a new counter as money back; raise right after it, of this account, of another one; figures ahead of the counter not looked at; the live counter; the replaced limit forgotten, also in doubt, or taken from our books and not from the platform; the higher of two; room; fee; other account; 5 %; shut; cancelled; stop; the old and the counter's cause of the key; `cap_full` that waits for a cap; no pause, none in doubt, none while not confirmed, **none for a cap that waits (above the money for 190 minutes and more, instead of 14)**; nobody wakes the run (39 instead of 13); a known wait treated as an unknown one (14 instead of 2); start without a cap, start without the live look; "no limit" as nothing; a lowering blocked by a new counter.
-**Not shown yet**: the clock started anew by each amount (its case is in the model, not run); the reading's limit forgotten before the next reading (seen as a violation while the rule was written so; its plant not run); the claim that trusts the row (new).
+### Round six (the counter that begins anew: a simpler rule; 25 December 2026)
 
-**Missing runs**, about 15 minutes, one after another under the machine's lock: `bash /tmp/claude-0/s/820859868534/scratchpad/try/cap3/missing.sh`. **Until they are read and this part says 0, TADSS13b, 15c and 20b are not built.** 07b, 07d, 04b and 15b may be: nothing in them hangs on the open days.
+**Why again.** On the last text of round five the planner's model still had 6 violated days in 1,549,667. All six are one of two kinds:
+
+| Seen in the trace | Why the rule was wrong | Now |
+| --- | --- | --- |
+| two accounts are lowered, a reading comes one minute later, both still spend under the old limits for 14 minutes, the third is raised with that room (8.61 and 9.65) | the old limit was forgotten when its 15 minutes were over, although the reading had been taken while it still worked | a limit counts until a reading that **began** after it could not work any more |
+| a counter begins anew, while its new base is awaited it does so again and grows to the very value it had (3.00 to 36.75) | the base was worked out while ads ran; "the counter stood still" was believed though it had moved twice | a base is made only when **nothing has run** for the lag; a sign pauses the account until then |
+
+**What went out of contract section 12:** the wait of a raise after a new counter, the base worked out from the counter as first seen, "the counter has stood still for the lag", the higher of figures and base + counter, the counter reckoned from figures while not confirmed, "untouched" limits, three separate sentences about which limits count, `stillSince`, `newAt`, `newMinor`. **What came in:** one sentence about limits, one about the base, one sign with one consequence, and the argument in five steps.
+
+**What it costs a customer.** Usual case (the counter only grows): nothing; no step waits longer than before. Rare case (a person resets the count, a new order or account budget while ads run): that account stands still for about 70 minutes, about 90 when its cap must be lowered first; before, it went on and could spend twice what it had. The first cap of an account, where Meta may count anew, costs nothing: nothing has run yet.
+
+**Not in the models:** a person who raises or removes a limit at the platform while ads run (they do it only while nothing runs). By the argument the limit counts from the next reading; until then the money of that act is out, as with a refund.
+
+**When a managed account has spending before our figures begin:** we open these accounts, and nothing of ours runs before the first complete reading and the first cap. So only an account staff made or used at the platform before it was taken on (TADM), or one whose counter reaches further back than the figures; what was spent there before is not the customer's, and the base takes it out. Accounts a customer brings are connected and have no cap.
+
+**What no rule can do.** A counter that falls and grows past its last value between two readings shows no sign: same id, not lower, and the figures come up to 60 minutes late. A raise in that hour adds nothing to the fault, but what the counter lost can leave once more, until the figures show it. The models count these apart (planner's: 9 raises in 30,000 days that are full of such falls, at most 35.11).
+
+**"Daily cap cancelled by an ordinary run" (145 and 141)**, read: no money and no customer is harmed, a cap that was not sent is replaced in the same run by a new judgement. Two causes. (1) Two raises written in one run counted the same room; the second was refused at its claim and came again after the next reading, so a step of 5 % came up to an hour late. Ended: a cap written and not sent counts for the others. (2) Money, a split, a reading, a limit or the unit changed before it was sent: right as it is. The critic's model now counts (1) and (2) apart: "though nothing changed" must be 0.
+
+**Results so far**, on the new rule before its last two corrections (a written cap counts only while it is not above its share; the measures below):
+
+| Model | Run | Result |
+| --- | --- | --- |
+| planner's `mine5.mjs` | 30,000 days from seed 1; 586,845 days from seed 2,000,001 (the seeds in which the old rule failed) | "a raise: more than there is", both kinds, "started above the money", shut, repeated, not confirmed, in doubt: **0**. 25 days were reported by two measures of time: a small correction of the counter had just been found and the lowering cap was not at work yet, which (2) allows; both measures now give it those 15 minutes |
+| critic's `critic5.mjs` | 2,147 runs of 3 days, 28,961 events, from seed 1 | "a raise: more than there is" and "a sign and no pause": **0**; after a refund at most 29 minutes, after a counter anew 61, where the pause cannot be sent 171; stood still for a sign 323 times, on average 94 minutes with every other hindrance of the model in the way; repeated writing 96, **a fault of the new sentence about written caps, corrected since and not run again** |
+
+**Missing**, about 20 minutes under the machine's lock, held by the full verify of TADSS02d: `bash autobuild/reports/cap-models/missing.sh <folder for the outputs>`: three runs of the planner's and four of the critic's on the last text, then every planted fault in both (new: a base made while something runs; each of the three signs not looked at; a sign without a pause; a sign that never ends; an old limit that still worked when the reading began; a written cap left out). **Until "more than there is" is 0 in every kind, TADSS13b, 15c and 20b are not built.**
+
 ### Warnings of `validate`, answered
 
 15a and 11a: ten "Done when" items, both done. 13, 02c, 02d, 29a, 29b, 30 and 31: protected paths that are not in this checkout: `fixtures/guard-input*` is made by 02b before 13; the paths of `packages/ads*` come with the merge of `main`.
