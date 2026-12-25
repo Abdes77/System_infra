@@ -205,6 +205,9 @@ export const PING_LIMIT_MS = 5000;
 /** How long `database_touch` waits for an answer, in milliseconds. */
 export const TOUCH_LIMIT_MS = 5000;
 
+/** How long `assistant_mode` waits for an answer, in milliseconds. */
+export const ASSISTANT_MODE_LIMIT_MS = 4000;
+
 /**
  * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
  * database does not answer within `limitMs` (5 s), and the query is then cancelled, so a slow
@@ -1666,6 +1669,12 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async finder_removed(ids) {
       const r = await first('select platform_api.finder_removed($1::text[]) as removed', [ids]);
       return (r as Row).removed as string[];
+    },
+    async assistant_mode() {
+      // Cancelled when it takes too long: a stop that hangs must not keep the pool's connections.
+      const text = 'select platform_api.assistant_mode() as mode';
+      const [r] = await rows(text, [], ASSISTANT_MODE_LIMIT_MS);
+      return String((r as Row).mode);
     },
     async intake_profile_offer(tenantId, offerId, offeredBy, signatures, body, unfamiliar) {
       await rows(

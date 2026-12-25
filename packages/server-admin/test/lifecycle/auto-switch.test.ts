@@ -24,6 +24,7 @@ import { tableRolePermissions } from '../../src/staff-roles.ts';
 import { adminTestApp } from '../../src/testing.ts';
 import {
   giveBillingUser,
+  plantInvoice,
   setAutoDelete,
   stubStores,
   unique,
@@ -37,6 +38,49 @@ vi.mock('@erp/jobs', async (importOriginal) => ({
   throttledReport: (_report: unknown, _key: string, error: Error) => void reports.sent.push(error),
 }));
 
+// The tenants whose own database gives no answer to a read.
+const deaf = vi.hoisted(() => new Set<string>());
+// Those whose database never answers, or cannot be reached.
+const silent = vi.hoisted(() => new Map<string, 'hangs' | 'refuses'>());
+// What happens once while a tenant's database is asked; and the tenants asked, in order.
+const during = vi.hoisted(() => new Map<string, () => Promise<void>>());
+const asked = vi.hoisted(() => [] as string[]);
+// Those for whom a count of rows takes longer than the hourly part waits.
+const slowToCount = vi.hoisted(() => new Set<string>());
+vi.mock('@erp/db', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db')>();
+  return {
+    ...real,
+    getTenantDb: (...args: Parameters<typeof real.getTenantDb>) => {
+      const db = real.getTenantDb(...args);
+      const [id] = args;
+      const read = async (...how: Parameters<typeof db.read>) => {
+        asked.push(id);
+        const first = during.get(id);
+        during.delete(id);
+        await first?.();
+        if (deaf.has(id)) throw new Error('the database of the tenant is away');
+        if (silent.get(id) === 'hangs') return new Promise<never>(() => {});
+        if (silent.get(id) === 'refuses') {
+          throw Object.assign(new Error('connect ECONNREFUSED'), {
+            code: 'ECONNREFUSED',
+            syscall: 'connect',
+          });
+        }
+        if (!slowToCount.has(id)) return db.read(...how);
+        return db.read((tx) => {
+          const query = async (text: string, params?: readonly unknown[]) => {
+            if (/count\(/.test(text)) await new Promise((r) => setTimeout(r, 6_000));
+            return tx.query(text, params);
+          };
+          return how[0]({ ...tx, query: query as typeof tx.query });
+        });
+      };
+      return { ...db, read } as typeof db;
+    },
+  };
+});
+
 useFakeInbox();
 
 const DAY = 86_400_000;
@@ -46,6 +90,8 @@ const T0 = new Date(Math.floor((Date.now() + 400 * DAY) / DAY) * DAY + 10 * HOUR
 const at = (ms: number): Date => new Date(T0.getTime() + ms);
 const KEY = 'lifecycle.auto_delete';
 const PREFIX = unique('t11f_switch');
+/** A second database of the registry, without a credential: nothing ever connects to it. */
+const AWAY = unique('t11faway');
 const tenants: string[] = [];
 const fillers: string[] = [];
 
@@ -63,7 +109,25 @@ afterAll(async () => {
   await sql('delete from platform.tenant_billing where tenant_id = any($1::uuid[])', [fillers]);
   await sql('delete from platform.tenants where id = any($1::uuid[])', [fillers]);
   await sql('delete from platform.job_cursors where name like $1', [`${PREFIX}.%`]);
+  // The tenants of this file that stand on the database of its own go to `main` before it goes.
+  await sql(`update platform.tenants set database_id = 'main' where database_id = $1`, [AWAY]);
+  await sql('delete from platform.databases where id = $1', [AWAY]);
 });
+
+/** Puts tenants on another database of the registry; AWAY is made when it is first used. */
+async function move(ids: string[], databaseId: string): Promise<void> {
+  if (databaseId === AWAY) {
+    await sql(
+      `insert into platform.databases (id, region, kind, host, state, accepts_new)
+       values ($1, 'eu', 'shared', 'local', 'active', false) on conflict (id) do nothing`,
+      [AWAY],
+    );
+  }
+  await sql('update platform.tenants set database_id = $2 where id = any($1::uuid[])', [
+    ids,
+    databaseId,
+  ]);
+}
 
 /** A tenant closed at `closedAt`, with the key on and a person to tell unless `opts` says so. */
 async function closed(
@@ -903,6 +967,300 @@ describe('one account among others', () => {
   );
 });
 
+describe('an account with a posted financial document', () => {
+  /** A waiting deletion of `t` whose notice did not go out yet. */
+  const unannounced = async (t: { id: string }) => {
+    const failing = (async () => {
+      throw new Error('provider down');
+    }) as unknown as typeof sendEmail;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await run(T0, [t.id], T0, failing);
+    error.mockRestore();
+    expect(await only(t.id)).toMatchObject({ state: 'queued', notice_sent_at: null });
+  };
+
+  it('gets no deletion and no notice, but a hold; its neighbours with a draft or nothing get theirs', async () => {
+    const [posted, reversed] = [await closed(at(-50 * DAY)), await closed(at(-50 * DAY))];
+    const [draft, none] = [await closed(at(-40 * DAY)), await closed(at(-40 * DAY))];
+    await plantInvoice(posted.id, 'posted');
+    await plantInvoice(reversed.id, 'reversed');
+    await plantInvoice(draft.id, 'draft');
+    const all = [posted, reversed, draft, none].map((t) => t.id);
+    const since = Date.now();
+    const report = await run(T0, all);
+    expect(report.detail).toMatchObject({ created: 2, withheld: 2, noticesSent: 2 });
+    for (const t of [posted, reversed]) {
+      expect(await only(t.id)).toMatchObject({
+        state: 'cancelled',
+        error_code: 'posted_documents',
+        notice_sent_at: null,
+      });
+      expect(await mails(t.email, since)).toEqual([]);
+    }
+    for (const t of [draft, none]) {
+      expect(await only(t.id)).toMatchObject({ state: 'queued', error_code: null });
+      expect(await mails(t.email, since)).toHaveLength(1);
+    }
+    // Held: not asked, not made and not counted again.
+    const again = await run(at(30 * DAY), all);
+    expect(again.detail).toMatchObject({ created: 0, noticesSent: 0 });
+    expect(again.detail).not.toHaveProperty('withheld');
+    await only(posted.id);
+  });
+
+  it('a paused deletion of it ends, and the hold takes its place', async () => {
+    const t = await closed(at(-40 * DAY));
+    await run(T0, [t.id]);
+    await setAutoDelete(t.id, false);
+    await run(at(HOUR), [t.id]);
+    await setAutoDelete(t.id);
+    await plantInvoice(t.id, 'posted');
+    const since = Date.now();
+    expect((await run(at(2 * HOUR), [t.id])).detail).toMatchObject({
+      replaced: 1,
+      created: 0,
+      withheld: 1,
+      noticesSent: 0,
+    });
+    expect((await ops(t.id)).map((o) => [o.state, o.error_code])).toEqual([
+      ['cancelled', 'switched_off'],
+      ['cancelled', 'posted_documents'],
+    ]);
+    expect(await mails(t.email, since)).toEqual([]);
+  });
+
+  it('is not told of a deletion that waits for its notice: that one ends with the hold', async () => {
+    const [t, taken] = [await closed(at(-40 * DAY)), await closed(at(-40 * DAY))];
+    for (const x of [t, taken]) {
+      await unannounced(x);
+      await plantInvoice(x.id, 'posted');
+    }
+    await sql(
+      'update platform.tenant_operations set requested_by = $2::uuid where tenant_id = $1::uuid',
+      [taken.id, newId()],
+    );
+    const since = Date.now();
+    const report = await run(at(HOUR), [t.id, taken.id]);
+    expect(report.detail).toMatchObject({ created: 0, withheld: 1, noticesSent: 0 });
+    expect(await only(t.id)).toMatchObject({ state: 'cancelled', error_code: 'posted_documents' });
+    expect(await mails(t.email, since)).toEqual([]);
+    // Staff's own is left as it is.
+    expect((await only(taken.id)).state).toBe('queued');
+  });
+
+  it.each([
+    ['taken over by staff', 'requested_by = $2::uuid'],
+    ['claimed by a tick', `state = 'running', reason = coalesce(reason, $2)`],
+  ])(
+    'is %s while its database is asked: the notice leaves that deletion as it is',
+    async (_what, set) => {
+      const t = await closed(at(-40 * DAY));
+      await unannounced(t);
+      await plantInvoice(t.id, 'posted');
+      during.set(t.id, async () => {
+        await sql(`update platform.tenant_operations set ${set} where tenant_id = $1::uuid`, [
+          t.id,
+          newId(),
+        ]);
+      });
+      const since = Date.now();
+      const report = await run(at(HOUR), [t.id]);
+      expect(during.size).toBe(0);
+      expect(report.detail).toMatchObject({ created: 0, noticesSent: 0 });
+      expect(report.detail).not.toHaveProperty('withheld');
+      const op = await only(t.id);
+      expect(['queued', 'running']).toContain(op.state);
+      expect(op).toMatchObject({ error_code: null, notice_sent_at: null });
+      expect(await mails(t.email, since)).toEqual([]);
+    },
+  );
+
+  describe('on a database that fails', () => {
+    /** Tenants closed earlier than every other one here. */
+    const early = async (count: number) => {
+      const made: { id: string; email: string }[] = [];
+      for (let i = 0; i < count; i += 1) made.push(await closed(at((i - 60) * DAY)));
+      return made;
+    };
+
+    it.each(['hangs', 'refuses'] as const)(
+      'that %s: asked once in the run, and the tenants of the others get their deletion and their notice',
+      async (how) => {
+        const others = await early(3);
+        const waiting = await closed(at(-59 * DAY));
+        await unannounced(waiting);
+        const good = await closed(at(-40 * DAY));
+        const theirs = [...others.map((t) => t.id), waiting.id];
+        await move(theirs, AWAY);
+        for (const id of theirs) silent.set(id, how);
+        asked.length = 0;
+        reports.sent.length = 0;
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        // A small budget in real time: enough for one question that hangs, not for two.
+        const began = performance.now();
+        const report = await createAutoDeletions()({
+          now: at(HOUR),
+          left: () => 12_000 - (performance.now() - began),
+          cursorPrefix: PREFIX,
+          tenantIds: [...theirs, good.id],
+          databaseNow: async () => at(HOUR),
+        }).finally(() => silent.clear());
+        const logged = error.mock.calls.flat().map(String).join('\n');
+        error.mockRestore();
+        // Staff read in the error report which database it is.
+        expect(reports.sent.map((e) => e.message)).toContain(
+          `lifecycle: an automatic deletion could not be made (database ${AWAY})`,
+        );
+        expect(report.detail).toMatchObject({
+          created: 1,
+          createFailed: 1,
+          databaseSkipped: 2,
+          noticesSent: 1,
+          noticesFailed: 1,
+        });
+        expect(report.detail).not.toHaveProperty('stopped');
+        expect(asked.filter((id) => theirs.includes(id))).toEqual([others[0]?.id]);
+        expect(logged).toContain(`posted_documents.database_failed ${AWAY}`);
+        expect((await only(good.id)).notice_sent_at).not.toBeNull();
+        for (const t of others) expect(await ops(t.id)).toEqual([]);
+        // It waits behind the others, as after a question without an answer.
+        expect(await only(waiting.id)).toMatchObject({
+          state: 'queued',
+          notice_sent_at: null,
+          progress: { noticeTriedAt: at(HOUR).toISOString() },
+        });
+        // Nothing is remembered in the next run: with an answer all of them are made and told.
+        await move(theirs, 'main');
+        expect((await run(at(2 * HOUR), theirs)).detail).toMatchObject({
+          created: 3,
+          noticesSent: 4,
+        });
+      },
+      30_000,
+    );
+  });
+
+  it('a question cut short near the end of the run says nothing of its database', async () => {
+    const slow = await closed(at(-50 * DAY));
+    const good = await closed(at(-40 * DAY));
+    silent.set(slow.id, 'hangs');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // Half of it is kept for the notices: the question has 1.5 seconds.
+    const report = await createAutoDeletions()({
+      now: T0,
+      left: () => 3_000,
+      cursorPrefix: PREFIX,
+      tenantIds: [slow.id, good.id],
+      databaseNow: async () => T0,
+    }).finally(() => silent.clear());
+    const logged = error.mock.calls.flat().map(String).join('\n');
+    error.mockRestore();
+    expect(report.detail).toMatchObject({ createFailed: 1, created: 1, noticesSent: 1 });
+    expect(report.detail).not.toHaveProperty('databaseSkipped');
+    expect(logged).not.toContain('database_failed');
+  }, 20_000);
+
+  it('so many invoices that a count is slow: it is held, and the others of its database get theirs, hour by hour', async () => {
+    const slow = await closed(at(-60 * DAY));
+    await plantInvoice(slow.id, 'posted');
+    const hours = [await closed(at(-50 * DAY))];
+    // Nothing posted yet: this one is asked again each hour, for its notice.
+    const waiting = await closed(at(-55 * DAY));
+    await unannounced(waiting);
+    slowToCount.add(slow.id).add(waiting.id);
+    const report = await run(at(HOUR), [slow.id, waiting.id, ...hours.map((t) => t.id)]);
+    hours.push(await closed(at(-45 * DAY)));
+    const next = await run(at(2 * HOUR), [slow.id, waiting.id, ...hours.map((t) => t.id)]);
+    slowToCount.clear();
+    expect(report.detail).toMatchObject({ withheld: 1, created: 1, noticesSent: 2 });
+    expect(next.detail).toMatchObject({ created: 1, noticesSent: 1 });
+    for (const { detail } of [report, next]) {
+      expect(detail).not.toHaveProperty('createFailed');
+      expect(detail).not.toHaveProperty('databaseSkipped');
+    }
+    expect((await only(slow.id)).error_code).toBe('posted_documents');
+    for (const t of [waiting, ...hours]) {
+      expect((await only(t.id)).notice_sent_at).not.toBeNull();
+    }
+  }, 60_000);
+
+  it('whose questions take the time of the run: the notices keep theirs', async () => {
+    const made = [await closed(at(-50 * DAY)), await closed(at(-45 * DAY))];
+    const later = await closed(at(-40 * DAY));
+    let left = 20_000;
+    // How long the question of each takes, by the clock of the tick.
+    const takes = (t: { id: string } | undefined, ms: number) =>
+      during.set(t?.id as string, async () => {
+        left -= ms;
+      });
+    takes(made[0], 14_000);
+    takes(made[1], 2_000);
+    takes(later, 2_000);
+    const report = await createAutoDeletions()({
+      now: T0,
+      left: () => left,
+      cursorPrefix: PREFIX,
+      tenantIds: [...made.map((t) => t.id), later.id],
+      databaseNow: async () => T0,
+    });
+    during.clear();
+    expect(report.detail).toMatchObject({ created: 2, noticesSent: 2, stopped: 'budget' });
+    expect(await ops(later.id)).toEqual([]);
+    expect((await run(at(HOUR), [later.id])).detail).toMatchObject({ created: 1, noticesSent: 1 });
+  });
+
+  it('whose database gives no answer: nothing is made and nobody told this hour, the others go on', async () => {
+    const [bad, waiting] = [await closed(at(-50 * DAY)), await closed(at(-50 * DAY))];
+    const good = await closed(at(-40 * DAY));
+    await unannounced(waiting);
+    const since = Date.now();
+    deaf.add(bad.id).add(waiting.id);
+    reports.sent.length = 0;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const report = await run(at(HOUR), [bad.id, waiting.id, good.id]);
+    const logged = error.mock.calls.flat().map(String).join('\n');
+    error.mockRestore();
+    deaf.clear();
+    expect(report.detail).toMatchObject({
+      createFailed: 1,
+      created: 1,
+      noticesSent: 1,
+      noticesFailed: 1,
+    });
+    expect(report.detail).not.toHaveProperty('withheld');
+    expect(logged).toContain(`auto_deletion.create_failed tenant ${bad.id}`);
+    expect(logged).toContain(`posted_documents.unreadable tenant ${waiting.id}`);
+    expect(reports.sent.map((e) => e.message)).toContain(
+      'lifecycle: an automatic deletion could not be made (database main)',
+    );
+    expect(await ops(bad.id)).toEqual([]);
+    expect(await only(waiting.id)).toMatchObject({
+      state: 'queued',
+      notice_sent_at: null,
+      progress: { noticeTriedAt: at(HOUR).toISOString() },
+    });
+    for (const t of [bad, waiting]) expect(await mails(t.email, since)).toEqual([]);
+    // With an answer again both are made and told.
+    expect((await run(at(2 * HOUR), [bad.id, waiting.id])).detail).toMatchObject({
+      created: 1,
+      noticesSent: 2,
+    });
+  });
+
+  it('a tick without time left asks and makes nothing more, and says so', async () => {
+    const t = await closed(at(-40 * DAY));
+    const report = await createAutoDeletions()({
+      now: T0,
+      left: () => 999,
+      cursorPrefix: PREFIX,
+      tenantIds: [t.id],
+      databaseNow: async () => T0,
+    });
+    expect(report.detail).toMatchObject({ created: 0, stopped: 'budget' });
+    expect(await ops(t.id)).toEqual([]);
+  });
+});
+
 describe('the limits of the queries', () => {
   /** `count` closed tenants that sort before every other, without an address; with the key or not. */
   async function plant(count: number, key: boolean): Promise<string[]> {
@@ -961,6 +1319,53 @@ describe('the limits of the queries', () => {
     expect(notices).toMatchObject({ sent: 1 });
     expect(await mails(u.email, since)).toHaveLength(1);
   });
+
+  it('500 accounts with a posted invoice hide the 501st for one hour at most', async () => {
+    const crowd = await plant(500, true);
+    const t = await closed(at(-25 * DAY));
+    await sql(
+      `insert into platform.tenant_billing (tenant_id, billing_user_id)
+       select x.id, b.billing_user_id
+         from unnest($1::uuid[]) as x (id), platform.tenant_billing b where b.tenant_id = $2::uuid`,
+      [crowd, t.id],
+    );
+    for (let i = 0; i < crowd.length; i += 10) {
+      await Promise.all(crowd.slice(i, i + 10).map((id) => plantInvoice(id, 'posted')));
+    }
+    const since = Date.now();
+    const all = [...crowd, t.id];
+    expect((await run(T0, all)).detail).toMatchObject({ withheld: 500, created: 0 });
+    expect((await run(at(HOUR), all)).detail).toMatchObject({ created: 1, noticesSent: 1 });
+    expect((await only(t.id)).state).toBe('queued');
+    // One person pays for all of them: one mail, for the last.
+    expect(await mails(t.email, since)).toHaveLength(1);
+  }, 120_000);
+
+  it('500 accounts due on a database that is away do not hide one of another database', async () => {
+    const crowd = await plant(500, true);
+    const t = await closed(at(-25 * DAY));
+    await sql(
+      `insert into platform.tenant_billing (tenant_id, billing_user_id)
+       select x.id, b.billing_user_id
+         from unnest($1::uuid[]) as x (id), platform.tenant_billing b where b.tenant_id = $2::uuid`,
+      [crowd, t.id],
+    );
+    await move(crowd, AWAY);
+    for (const id of crowd) silent.set(id, 'refuses');
+    asked.length = 0;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const report = await run(T0, [...crowd, t.id]).finally(() => silent.clear());
+    error.mockRestore();
+    // The batch of 500 holds 499 of them: one was asked, the others were passed by.
+    expect(report.detail).toMatchObject({
+      created: 1,
+      createFailed: 1,
+      databaseSkipped: 498,
+      noticesSent: 1,
+    });
+    expect(asked.filter((id) => id !== t.id)).toHaveLength(1);
+    expect((await only(t.id)).notice_sent_at).not.toBeNull();
+  }, 60_000);
 
   it('notices that always fail do not fill the batch and hide a later one', async () => {
     const crowd = await plant(100, true);

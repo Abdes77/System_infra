@@ -1291,6 +1291,34 @@ it (design part 38, 2.4). Do all of this in the same change:
    for a new column of a table that exists. Until then it is in no export, and
    `packages/server/test/export/export-secrets.test.ts` is red.
 
+## Add a document table
+
+For a table of documents that are posted and then never change (track T15D; `docs/ARCHITECTURE.md`, "Posted documents (track T15D)"). The invoice tables are the example (`1512_invoicing_tables.sql`). Do "Add a tenant table" too, in the same change.
+
+1. The migration, in your part's number block: the ten system columns (`tenant_id`, `id`, `type_id`, `owner_id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version`, `deleted_at`), `extra jsonb not null default '{}'`, the two indexes (type and owner, `where deleted_at is null`), on a line table also an index on the parent column, `select tenant_fn.protect(...)`, `revoke delete` from `erp_client` and `erp_admin`, and the trigger. JSON columns are `jsonb`, never `json`.
+   - Document table: `tenant_fn.document_guard('<area>', '<date column>', '<entity column>', '<system columns>', '<operational columns>')`, `before insert or update or delete`, with the columns `status`, `number`, `posted_at`, `posted_by` as in `rt_invoice`; `status` is `not null default 'draft'`, because the store sends no system column of a new row. The area is one of `periodAreas()`. A money column is listed with its `_currency` column.
+   - Line table: `tenant_fn.document_line_guard('<document table>', '<parent column>', '<system columns>')`, `before insert or update or delete`.
+   - A plain table of dated money that is not a document: `tenant_fn.period_guard('<area>', '<date column>', '<entity column>')`, `before insert or update`. Not for `DELETE` (`docs/THREAT_MODEL.md`).
+   - No foreign key with `cascade` or `set null`: it runs as the owner, whom the guards let pass.
+2. A unique index of company and number on a document table, by the name `<table>_number_key` (the store answers `number_taken` from that name).
+3. Every check on the value of one column is named `<table>_<column>_check`, and no other check is named so.
+4. An entry in a file under `packages/records/src/model/typed-tables/` (kinds, system and operational columns equal to the trigger's arguments, `mapAll`, `rows: 'system'`, `document` or `parent`, `default` for a `not null` column that a person fills) and its line in `typed-tables.ts`.
+5. The table's description in `packages/db/src/schema/tenant.ts`, its row factory in `packages/db/test/tenant-rows.ts`, its line in `packages/db/test/client-role.extras.json` and its `TENANT_TABLES` entry (restore kind `guard` for posted money and files).
+6. An entry in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`), so the deletion of an account keeps the posted documents. `countPostedDocuments` finds a new document table by the registry.
+7. The record type, in a template (a tenant may not add one on a `mapAll` table): every column that is not `optional` mapped, the parent field a `reference` to the document's type with `onDelete: 'cascade'`, the number field with `at: 'post'`, counting by the document's own company and date fields. No `stored: true` formula.
+8. A column added in a later release: `optional: true` in the registry, so that tenants on an older template version can still publish.
+9. `@erp/records/system` may be imported only by the files of `docs/contracts/permissions.md` §6.1. A new posting module needs its entry there and in `system-importers.allow.json`: a change of a frozen contract ("How to change a frozen contract").
+10. The posting is one `commitChange`, in this order, with `post` in `packages/server/test/finance/documents-flow.test.ts` as the example:
+    1. `claimCommand`, before anything else;
+    2. `lockDocument` (every document the change writes, in id order, first), then `readChildren`;
+    3. the checks, on what was read under the locks;
+    4. `assertPeriodOpen`, then `lockEntityCurrency`;
+    5. `takePostingNumber`;
+    6. the system writes (`writeSystemRows`, `replaceSystemRows`, and `writeSystemColumns` with the number and `status: 'posted'` in one call);
+    7. `completeCommand`;
+    8. the audit row, and the `record.*` event of every row written (without them workflows, rollups and stored totals miss the posting).
+11. Tests to copy: `packages/db/test/documents/guards.test.ts` (attacks as the client role), `packages/records/test/documents/registry.test.ts` and `triggers.test.ts` (registry against triggers), `packages/server/test/finance/documents-flow.test.ts`, and your part's K1 and K2 cases (`part-15-documents.test.ts` under `isolation/` and `matrix/`).
+
 ## Add a table that names a tenant outside schema tenant
 
 A table of the platform database (`platform`, `auth`, `staff`) or of a tenant database outside
@@ -1559,7 +1587,7 @@ Put the rule in `packages/server-admin/src/fleet/alert-rules.ts` (or a file of y
 1. Declare it in the module's own folder with `defineSetting` of `@erp/settings-registry`: `module`, `key` (dotted lower-case segments, at most 64 characters), `labelKey` and optional `helpKey` as catalog keys (`namespace:path`, never text), a `field` built with `f` (`f.text`, `f.number`, `f.boolean`, `f.choice`, `f.list`, `f.object`, `f.money`, `f.duration`, `f.time`, `f.nullable`), a valid `default`, `scopes` (`preset`, `tenant`) and `tenantEditable: true` only when a workspace administrator may change it. Mark `sensitive: true` when the value must stay out of the audit detail.
 2. Group the module's declarations with `defineModule('<module>', [...])`.
 3. Add the module to `MODULE_SETTINGS` in `packages/server/src/settings-module/modules.ts`. Nothing else registers it.
-4. Add every label and help text to the catalog: `packages/i18n/locales/en.json` and the test language (`ar-XB.json`), under the namespace of the label key.
+4. Add every label and help text to the catalog: `packages/i18n/locales/en.json` and the test language (`ar-XB.json`), under the namespace of the label key. For a setting with `tenantEditable: true` the label, the words of its options and members and a name of the module stand in `assistant.card.settingTexts` and `assistant.card.settingModules` too, there and in `packages/server/src/assistant/locales/en.json`: the assistant's card says them.
 5. Read it where it is used: in a request `await moduleSettingsFor(ctx).value('<module>', '<key>')` (cached per request context; `ctx` holds `db` and `runtime.planKey`); in a job `createModuleSettingsReader({ db, planKey }).value(...)`, with the plan key of `platformApi().tenant_runtime`. The value is already validated and frozen.
 6. Never put a secret in a setting: a setting is plain data that staff presets and the settings procedures return. Secrets stay in the sealed secrets of their own module.
 7. Run `pnpm settings:docs` and commit `docs/SETTINGS.md`. `pnpm check` (`settings-docs`) fails with "docs/SETTINGS.md is stale" when the file differs from what the declarations generate, and the module refuses to load (`SettingDeclarationError`) when a declaration is broken: a default that is not valid, a label that is not a catalog key, `tenantEditable` without the `tenant` scope, a key declared twice.
@@ -1849,6 +1877,133 @@ or the block finds no view. Whatever gets a portal role is then hidden from memb
    canary and quality cases (see `cases/chat/`).
 4. Run `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
    A task's dots become dashes in the folder name: the task `workflow.step` has `cases/workflow-step/`. Its cases have their own shape (`stepCaseSchema`, an instruction and an output, not a conversation) and are read by `loadStepCases()`.
+
+## Tell the assistant about a new procedure
+
+Every procedure of `packages/api-contract` has one row that says how the assistant may use it
+(`docs/design/part-46.md` D2, D4). Without a row the assistant does not offer it and the check
+`assistant-actions` fails.
+
+1. Add the row in `packages/server/src/assistant/rules/<group>.ts`, one file per contract group:
+   `defineRules('<group>', { ... })`, keyed by the rest of the path (`list`, `settings.get`). A new
+   file gets its import line in `rules/index.ts`; a file not imported there does not count.
+   `rules/records.ts` is the example. These files import types and pure helpers only.
+2. Choose the class. When in doubt take the stricter one:
+
+   | Class | For a procedure that | The assistant |
+   | --- | --- | --- |
+   | `read` | only reads | runs it |
+   | `write` | saves something inside the workspace that can be seen and changed back | asks; without asking only with a permit |
+   | `always` | deletes, sends, publishes, speaks in the user's name, concerns access, money or everybody | asks every time |
+   | `never` | takes or returns a secret, a link that works by itself or mass data; signs in; belongs to a device or to the assistant itself; is not of scope `tenant`; loads its access lazily | opens the page instead |
+
+   `write` is a closed list, because such a row can be saved without a question: `records.create`,
+   `records.update`, `print.render`, `print.outputAttach`, `reports.export`,
+   `notifications.archive`, `notifications.markRead`, `notifications.prefsSet`,
+   `inbox.leads.markRead`. A new one is added to `WRITE_ROWS` of
+   `tools/checks/assistant-actions.mjs` and here, with an independent review. A procedure that
+   spends money, has a grant and changes something, or whose last name part starts with `remove`,
+   `delete`, `send`, `publish`, `rollback`, `invite`, `pay` or `post` is `always` or `never`.
+3. Fill in the row:
+   - `about` (all but `never`): one English line for a model, at most 160 characters: what it does
+     and when to use it; no ids, no promise. `words`: synonyms that help to find it.
+   - `repeat` (`write`, `always`): `command` when the input has a `commandId`, `safe` when running it
+     twice gives the same state, else `once`.
+   - `grounds` (`read`): the records the output holds, by record type id, with the helpers of
+     `rules/grounds.ts`. `'none'` when it can hold no record id and no record's value;
+     `'overflow'` when it holds a value or an id of a record it does not name with its type
+     (totals, a rendered page). An answer is shown again later only while the user may still read
+     every record named here, so a record left out is a leak.
+     A row whose procedure has a grant is `'overflow'` when it runs, whatever it says: nobody checks
+     the grant again when an answer is shown again.
+   - `ids` (`write`, `always`): what each id of the input names (`{ userId: 'member' }`; a list as
+     `roleIds`, a member of an item as `'units[].orgUnitId'`, everything below a member as
+     `'filter.**'`). The kinds are `IdKind` of `rules/types.ts`, read with the caller's rights in
+     `assistant/names.ts`. An id that is not told hides the card. One that names nothing a person
+     could know goes into `IDS_SHOWN` of `assistant/card.ts`, with the reason.
+   - `card` (`write`, `always`): only when the plain card, one line per member, does not say enough
+     (`rules/records.ts`). A member that is not in the `used` it answers gets its line anyway.
+     A member whose null means the most (every role, no limit) needs `nullMeans` of
+     `rules/types.ts`: the plain card says "nothing" for a null.
+   - `why` (`never`): one line, at most 160 characters; `page`: the route of
+     `apps/client/src/router.tsx` where the user does it, when there is one.
+   - `covers` belongs to `records.create` and `records.update` only.
+4. Add the title of every row that is not `never`, an infinitive ("Create a record"), at
+   `assistant.actions.<path>` in `packages/server/src/assistant/locales/en.json` and the same in
+   `packages/i18n/locales/en.json`; then run `pnpm i18n:test-language`. A member of the input of a
+   `write` or `always` row gets a label at `assistant.card.<member>` in both (`card.test.ts` fails
+   without one).
+5. Run `node tools/checks/assistant-actions.mjs` (`--only-groups=<group>` for one group) and
+   `pnpm test packages/server/test/assistant packages/i18n/test/i18n.test.ts`.
+
+## Let the assistant read a sentence as an order
+
+A save goes without a question only when the whole message is one sentence of the closed table
+`packages/server/src/assistant/permit-forms.ts` (`docs/design/part-46.md` D6); `permit.ts` reads it.
+
+- **A new form or language** goes into that table. Set `nouns: true` when the language writes its
+  nouns with a capital, else a type with a capital makes the reader doubt where the name ends. Add
+  the language to `NAMES_OF` in `packages/server/test/assistant/permit.test.ts`: the cases of F-90
+  then put loose words into each of its forms.
+- **The caller** reads the permit once per turn, right before the save, and stores that object:
+  `takeCovered` marks its entry, and a second `readPermit` of the same turn would give a fresh one.
+- `place` is what the browser had open when the message was sent, never what the model says.
+  `typed` comes from `typedParts`.
+- `PermitSchema` is made anew for each request and not changed afterwards: the index of its names
+  and the last message are kept by the object. The ids of its types are UUIDs.
+- `readPermit` gets the map of `resolveNames` as it is, without defaults: a name that is missing in
+  it stops the permit, which is how a message with too many names to look up is asked.
+
+## Tell the assistant that something reacts to a save
+
+The assistant may save a record without asking only when nothing reacts to it
+(`docs/design/part-46.md` D4): a mail or a cancelled booking that follows from the save would be
+seen by nobody. `reactsTo` of `packages/server/src/assistant/reactions.ts` asks everything that
+registered itself; one that says yes, or fails, makes the assistant ask.
+
+1. Who registers:
+   - code that **takes record events**: `onEvent` or a key of `outboxHandlers` with a topic
+     `record.…` or a wildcard over it (`record.*`, `*`), or any code that names `record.created` or
+     `record.updated`. The check `assistant-actions` fails for a file that does not, and for one
+     outside `packages/server` and `packages/server-admin` that takes events at all: only the
+     server can register, so the reader goes there;
+   - a job that **polls saved records** on a schedule and acts on what it finds. No check can see
+     this one: whoever writes the job registers it.
+2. Where: at module level (not in the function that defines the job), in the file that reads the
+   records. Import only `assistant/reactions.ts` there. Then add the file to the imports at the top
+   of `packages/server/src/assistant/index.ts`; without that a web process never loads it.
+   Its name goes into `REACTION_NAMES` of `assistant/reactions.ts`: while one of those has not
+   registered, `reactsTo` says yes to everything.
+
+   ```ts
+   import { registerRecordReaction } from '../assistant/reactions.ts';
+
+   registerRecordReaction('stock.reorder', async (ctx, typeId, event) => {
+     const { stored } = await readStockBinding(ctx.db);
+     return stored?.item.typeId === typeId && event === 'updated';
+   });
+   ```
+
+   Answer for the type and the event only, never for the values of the save, and rather yes once
+   too often. A fourth argument `fieldIds` names the saved fields when the caller says them; only
+   use it when no other field matters, and without it answer for every field (`access.ts` does
+   both). `ctx` is the context of the user the assistant works for.
+3. `async () => false` needs its reason in a comment above it, and there are two good ones: what the
+   code does reaches nobody and starts nothing else (it writes computed values, without a version or
+   an event), or it takes no event of a save (`record.deleted` only).
+   The file then stands in `NEVER_REACTS` of `tools/checks/assistant-actions.mjs` with every topic
+   it takes that follows a save, once per reader; the check fails for any other. A new line there
+   needs an independent review.
+4. The topic of `onEvent` is a text or a constant the check can follow (same file, relative or
+   `@erp/*` import). For a topic that is only known when the code runs, register. Import `onEvent`,
+   `registerOutboxHandlers`, `outboxHandlers`, `processOutbox` and `registerRecordReaction` under
+   their own names. The check asks once per file: when you add a second reader to a file that
+   registers already, look at its answer again yourself; for one that answers `false` the check
+   asks for it. `formula.values.changed`, which follows a save, counts as an event of a record.
+5. Add a case that says yes and one that says no to `packages/server/test/assistant/reactions.test.ts`.
+   Run that test and `node tools/checks/assistant-actions.mjs`.
+6. Think of what reads the record later, not only of what takes this event: a call that waits sends
+   the record as it is then. Do not look at `ctx.features`; a job reads them when it runs.
 
 ## Run the AI evaluation
 
