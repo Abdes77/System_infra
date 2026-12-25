@@ -190,16 +190,22 @@ describe('the schema', () => {
     expect(checkDocument(ONE, { first: 101, after: null })).toBeNull();
     expect(checkDocument(ONE, { first: 1, after: 'abc' })).toBeNull();
     expect(checkDocument(SINCE_ONE, { first: 1, since: SINCE_TIME })).toBeNull();
+    expect(
+      checkDocument(SINCE_ONE, { first: 1, since: '2028-02-29T23:59:59.123456+00:00' }),
+    ).toBeNull();
     expect(checkDocument(BY_ID, { id: 'x' })).toBeNull();
   });
 
   it.each<[string, string, Record<string, unknown>]>([
     ['first as text', ONE, { first: '5' }],
     ['first of 0', ONE, { first: 0 }],
+    ['first beyond an Int', ONE, { first: 2 ** 31 }],
     ['first left out', ONE, {}],
     ['after as a number', ONE, { first: 1, after: 3 }],
     ['since that is no time', SINCE_ONE, { first: 1, since: 'yesterday' }],
     ['since that does not exist', SINCE_ONE, { first: 1, since: '2026-13-40T00:00:00Z' }],
+    ['since on 30 February', SINCE_ONE, { first: 1, since: '2026-02-30T00:00:00Z' }],
+    ['since at hour 24', SINCE_ONE, { first: 1, since: '2026-04-30T24:00:00Z' }],
     ['an empty id', BY_ID, { id: '' }],
     ['an id as a number', BY_ID, { id: 7 }],
     ['an unknown variable given', ONE, { first: 1, extra: 1 }],

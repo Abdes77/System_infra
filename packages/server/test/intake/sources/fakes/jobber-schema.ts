@@ -10,6 +10,7 @@ import {
   type DocumentNode,
   type FieldNode,
   type FragmentDefinitionNode,
+  GRAPHQL_MAX_INT,
   GraphQLError,
   getNamedType,
   isInterfaceType,
@@ -187,11 +188,20 @@ const VARIABLES = new Map([
 
 const UTC_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|\+00:00)$/;
 
+/** A UTC time that exists: `Date.parse` alone rolls 30 February over into March. */
+const isUtcTime = (value: string): boolean => {
+  const at = UTC_TIME.test(value) ? Date.parse(value) : Number.NaN;
+  return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 19) === value.slice(0, 19);
+};
+
+const isFirst = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= GRAPHQL_MAX_INT;
+
 const rightKind = (name: string, value: unknown): boolean => {
-  if (name === 'first') return Number.isInteger(value) && (value as number) >= 1;
+  if (name === 'first') return isFirst(value);
   if (name === 'after') return value === undefined || value === null || typeof value === 'string';
   if (typeof value !== 'string' || value === '') return false;
-  return name === 'id' || (UTC_TIME.test(value) && !Number.isNaN(Date.parse(value)));
+  return name === 'id' || isUtcTime(value);
 };
 
 const isConnection = (typeName: string) => typeName.endsWith('Connection');
@@ -205,7 +215,7 @@ const firstOf = (field: FieldNode, variables: Record<string, unknown>): number |
       : value?.kind === Kind.VARIABLE
         ? variables[value.name.value]
         : undefined;
-  return Number.isInteger(given) && (given as number) >= 1 ? (given as number) : undefined;
+  return isFirst(given) ? given : undefined;
 };
 
 /** Null, or why the document is refused. */
