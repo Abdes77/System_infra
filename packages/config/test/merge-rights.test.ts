@@ -3,7 +3,7 @@
 // and "drop"; dropping one unit of a rule that stands for another used to leave its absence, and
 // an absent field entry, tag or `export` allows. Proven on made-up rules and choices by the policy
 // the roles give (`expandTagRules`, `buildAccessPolicy`), record by record: which records each
-// action reaches, which fields are seen and written. A failure names its case.
+// action reaches, which fields are seen and written there. A failure names its case.
 import {
   type AccessPolicy,
   buildAccessPolicy,
@@ -55,7 +55,7 @@ function holds(node: unknown, state: string): boolean {
 
 /** Everything the role body allows, as names: `export:open`, `see:<field>`, `write:<field>`. */
 function allowed(body: Obj): Set<string> {
-  const role = { id: ROLE, grants: {}, rules: body.rules } as unknown as RoleDef;
+  const role = { ...body, id: ROLE, grants: {} } as unknown as RoleDef;
   const policy: AccessPolicy = buildAccessPolicy(expandTagRules([role], SCHEMA), USER);
   const out = new Set<string>();
   const type = policy.types[TYPE];
@@ -71,11 +71,19 @@ function allowed(body: Obj): Set<string> {
       }
     }
   }
-  const some = (action: string) => [...out].some((x) => x.startsWith(`${action}:`));
-  for (const f of FIELDS) {
-    if (type.hidden.includes(f)) continue;
-    if (some('read')) out.add(`see:${f}`);
-    if ((some('create') || some('update')) && !type.readonly.includes(f)) out.add(`write:${f}`);
+  // An update reaches what is read too; a field is seen and written record by record.
+  for (const state of STATES) {
+    const reads = out.has(`read:${state}`);
+    for (const action of ['update', 'delete']) {
+      if (reads && out.has(`${action}:${state}`)) out.add(`${action} of the read:${state}`);
+    }
+    for (const f of FIELDS) {
+      if (type.hidden.includes(f)) continue;
+      if (reads) out.add(`see:${f}:${state}`);
+      if (type.readonly.includes(f)) continue;
+      if (out.has(`create:${state}`)) out.add(`create with:${f}:${state}`);
+      if (reads && out.has(`update:${state}`)) out.add(`write:${f}:${state}`);
+    }
   }
   return out;
 }
@@ -114,6 +122,23 @@ function edited(rng: Rng, rule: Obj): Obj {
   return out;
 }
 
+/** A role with tag rules of its own at times, as well as the rule. */
+const roleOf = (rng: Rng, rule: Obj): Obj => ({
+  ...bodyOf(rule),
+  ...(rng.chance(0.3) ? { tagRules: marks(rng, TAGS) } : {}),
+});
+/** The role after edits of one side; at times the rule is gone, or the tag rules are others. */
+function bothEdited(rng: Rng, from: Obj): Obj {
+  const rule = (from.rules as Obj)[TYPE] as Obj;
+  const out: Obj = { ...from, rules: rng.chance(0.1) ? {} : { [TYPE]: edited(rng, rule) } };
+  if (rng.chance(0.2)) {
+    if (rng.chance(0.4)) delete out.tagRules;
+    else out.tagRules = marks(rng, TAGS);
+  }
+  return out;
+}
+
+const BOTH = process.env.KF9_FULL === '1' ? 100_000 : 20_000;
 const CASES = process.env.KF9_FULL === '1' ? 40_000 : 4_000;
 const rulesOf = (body: unknown): Obj => (body as Obj).rules as Obj;
 
@@ -151,35 +176,85 @@ describe('an upgrade never gives a role more than it had (F-A3)', () => {
     // The cases reach what they are for: rules that stand with a unit of every sort dropped.
     expect(partial).toBeGreaterThan(CASES / 4);
     expect([...narrowed].sort()).toEqual([...ACTIONS, 'actions', 'fields', 'tags'].sort());
+  }, 120_000);
+
+  // The review's fuzz: both sides changed the role, no choice, then made-up choices.
+  it('a role both changed: never more than the tenant`s and the template`s together', () => {
+    const rng = new Rng(0xfa_13);
+    let conflicts = 0;
+    let merged = 0;
+    for (let i = 0; i < BOTH; i++) {
+      const from = roleOf(rng, ruleOf(rng));
+      const mine = bothEdited(rng, from);
+      const to = bothEdited(rng, from);
+      const patch = diffBody('role', from as never, mine as never);
+      const shown = rebasePatch('role', from as never, to as never, patch);
+      const sides = new Set([...allowed(mine), ...allowed(to)]);
+      const choices: Record<string, 'template' | 'drop'> = {};
+      for (const u of shown.units) {
+        if (rng.chance(0.4)) choices[u.unit] = u.status === 'gone' ? 'drop' : 'template';
+      }
+      for (const picked of [undefined, choices]) {
+        const { patch: next } = rebasePatch('role', from as never, to as never, patch, picked);
+        const result = applyPatch('role', to as never, next).body as unknown as Obj;
+        const wider = [...allowed(result)].filter((x) => !sides.has(x));
+        if (wider.length > 0) {
+          expect(wider, `case ${i}: ${JSON.stringify({ from, mine, to, picked, result })}`).toEqual(
+            [],
+          );
+        }
+        if (next !== null && !isObjectPatch('role', next)) expect.fail(`case ${i}: patch shape`);
+      }
+      if (shown.units.some((u) => u.unit === `/rules/${TYPE}` && u.status === 'both'))
+        conflicts += 1;
+      else if (shown.units.length > 0) merged += 1;
+    }
+    // Most upgrades still merge unit by unit; the others are shown as one unit.
+    expect(conflicts).toBeGreaterThan(100);
+    expect(merged).toBeGreaterThan(BOTH / 3);
+  }, 240_000);
+});
+
+describe('units that lean on each other are shown as one (F-A3)', () => {
+  const RULE = `/rules/${TYPE}`;
+  const run = (from: Obj, mine: Obj, to: Obj, choices?: Record<string, 'template'>) => {
+    const patch = diffBody('role', bodyOf(from) as never, bodyOf(mine) as never);
+    const done = rebasePatch('role', bodyOf(from) as never, bodyOf(to) as never, patch, choices);
+    const body = applyPatch('role', bodyOf(to) as never, done.patch).body;
+    return { units: done.units, rule: rulesOf(body)[TYPE] };
+  };
+  const open = { allow: true, when: when('open') };
+  const approve = { approve: { allow: true } };
+
+  it('an export the tenant leaves to `read` does not follow a wider one of the template', () => {
+    const from = { read: open };
+    const mine = { read: open, actions: approve };
+    const to = { read: { allow: true }, actions: { export: { allow: false } } };
+    const { units, rule } = run(from, mine, to);
+    expect(rule).toEqual(mine);
+    expect(units.map((u) => [u.unit, u.status, u.take])).toEqual([
+      [RULE, 'both', 'tenant'],
+      [`${RULE}/actions`, 'both', 'tenant'],
+    ]);
+    expect(units[0]).toMatchObject({ base: from, template: to, tenant: mine });
+    // Staff may give the whole rule to the template.
+    const given = run(from, mine, to, { [RULE]: 'template' });
+    expect(given.rule).toEqual(to);
+    expect(given.units.map((u) => u.take)).toContain('template');
   });
 
-  it('a rule both changed: an export the template leaves to `read` never exceeds both sides', () => {
-    const rng = new Rng(0xfa_13);
-    let mixed = 0;
-    for (let i = 0; i < CASES; i++) {
-      const from = bodyOf(ruleOf(rng));
-      const fromRule = rulesOf(from)[TYPE] as Obj;
-      const mine = bodyOf(edited(rng, fromRule));
-      const to = bodyOf(edited(rng, fromRule));
-      const patch = diffBody('role', from as never, mine as never);
-      if (patch === null) continue;
-      // An `export` the template states is its word, and staff see it; this is about its absence.
-      const stated = (rulesOf(to)[TYPE] as Obj).actions as Obj | undefined;
-      if (stated?.export !== undefined) continue;
-      const units = rebasePatch('role', from as never, to as never, patch).units;
-      const taken = units.map((u) => u.unit).filter(() => rng.chance(0.5));
-      const actions = `/rules/${TYPE}/actions`;
-      // The tenant's own named actions that stay are the tenant's word: `export` follows `read`.
-      if (units.some((u) => u.unit === actions) && !taken.includes(actions)) continue;
-      const choices = Object.fromEntries(taken.map((u) => [u, 'template' as const]));
-      const { patch: next } = rebasePatch('role', from as never, to as never, patch, choices);
-      const result = applyPatch('role', to as never, next).body as unknown as Obj;
-      const sides = new Set([...allowed(mine), ...allowed(to)]);
-      const wider = [...allowed(result)].filter((x) => x.startsWith('export:') && !sides.has(x));
-      expect(wider, `case ${i}: ${JSON.stringify({ from, mine, to, taken, result })}`).toEqual([]);
-      if (taken.length > 0 && taken.length < units.length) mixed += 1;
-    }
-    expect(mixed).toBeGreaterThan(CASES / 10);
+  it('a field one side hides by its entry and the other by its tag stays hidden', () => {
+    const [field] = FIELDS as [string];
+    const from = {
+      read: { allow: true },
+      fields: { [field]: 'hidden' },
+      tags: { money: 'hidden' },
+    };
+    const mine = { read: { allow: true }, fields: { [field]: 'hidden' } };
+    const to = { read: { allow: true }, tags: { money: 'hidden' } };
+    const { units, rule } = run(from, mine, to);
+    expect(rule).toEqual(mine);
+    expect(units.map((u) => u.unit)).toEqual([RULE, `${RULE}/tags`]);
   });
 });
 

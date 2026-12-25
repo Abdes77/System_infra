@@ -14,7 +14,7 @@
 // exact body: a step is changed where it stands, a new one goes after the steps that are there (in
 // id order), and where the common steps stand in another order, or a new step stands before an old
 // one, `diffBody` writes `/steps` whole.
-import { EXPORT_ACTION, GRANT_KEYS, RULE_ACTIONS } from '@erp/permissions';
+import { EXPORT_ACTION, GRANT_KEYS, NAMED_ACTIONS_MAX, RULE_ACTIONS } from '@erp/permissions';
 import {
   BLOCK_TYPE_PATTERN,
   CONFIG_SCHEMA_VERSION,
@@ -1779,34 +1779,223 @@ function narrowest(bodies: Bodies, ref: PathRef): unknown {
   return out;
 }
 
+// ---------- a merged role gives no more than both sides ----------
+
+/** What one body of a role says about one type: its rule and the role's own tag rules. */
+interface RoleSide {
+  rule: unknown;
+  tagRules: unknown;
+}
+const sideOf = (body: Obj, typeId: string): RoleSide => ({
+  rule: getPath(body, { at: 'rule', typeId }),
+  tagRules: own(body, 'tagRules'),
+});
+
+/** A tag map as the policy reads it: null when it is not well formed (the role then gives nothing). */
+function tagMapOf(v: unknown): Obj | null {
+  if (v === undefined) return {};
+  return isPlain(v) && Object.values(v).every((x) => x === 'hidden' || x === 'readonly') ? v : null;
+}
+const levelOf = (access: unknown): number =>
+  access === 'hidden' ? 2 : access === 'readonly' ? 1 : 0;
+
+/** A side read once: the effective rule of each action, and how a field with a tag is marked. */
+interface Rights {
+  action(key: string): unknown;
+  named: string[];
+  fields: Obj;
+  tag(key: string): number;
+  tagKeys: string[];
+}
+/** Null when the side gives nothing for the type. */
+function rightsOf(side: RoleSide): Rights | null {
+  const { rule } = side;
+  if (!isPlain(rule)) return null;
+  const [tags, tagRules] = [tagMapOf(own(rule, 'tags')), tagMapOf(side.tagRules)];
+  if (tags === null || tagRules === null) return null;
+  const found = own(rule, 'actions');
+  const actions =
+    found === undefined
+      ? {}
+      : isPlain(found) && Object.keys(found).length <= NAMED_ACTIONS_MAX
+        ? found
+        : null;
+  const fields = own(rule, 'fields');
+  return {
+    action: (key) => {
+      if (RULE_ACTIONS.some((a) => a === key)) return own(rule, key);
+      if (actions === null) return undefined;
+      return key === EXPORT_ACTION && own(actions, key) === undefined
+        ? own(rule, 'read')
+        : own(actions, key);
+    },
+    named: [...new Set([EXPORT_ACTION, ...Object.keys(actions ?? {})])],
+    fields: isPlain(fields) ? fields : {},
+    tag: (key) => Math.max(levelOf(own(tags, key)), levelOf(own(tagRules, key))),
+    tagKeys: keysOf(tags, tagRules),
+  };
+}
+
+const allows = (rule: unknown): boolean => own(rule, 'allow') === true;
+/** Whether `a` surely reaches no record `b` does not: it reaches none, `b` all, or they are equal. */
+const within = (a: unknown, b: unknown): boolean =>
+  !allows(a) ||
+  (allows(b) && ((own(b, 'when') === undefined && own(b, 'via') === undefined) || same(a, b)));
+
 /**
- * An absent `export` is the role's `read`. When the named actions of a rule come from the template
- * without an `export` and `read` is the tenant's, who had an `export` rule of their own, following
- * that `read` would export more than either side allowed: the template's own `read` is written as
- * the `export` rule (an export needs `read` as well).
+ * Whether `result` may give more for the type than every one of `sides` gives by itself: an action
+ * on a record, or a field seen or written there. Units of a rule are merged one by one, but they
+ * lean on each other: an update and a named action need `read`, an absent `export` is `read`, a
+ * field is marked by its entry or by a tag. So each thing the result allows must be allowed by one
+ * side with all it leans on. Which field carries which tag is not known here: a side covers a field
+ * when it does for every choice of tags. In doubt the answer is true.
  */
-function pinExports(bodies: Bodies, merged: Obj, kept: readonly Judged[]): void {
-  const taken = new Set(kept.map((u) => u.unit.name));
-  for (const name of taken) {
-    const ref = parsePath('role', name, false);
-    if (ref?.at !== 'ruleKey' || ref.key !== 'read') continue;
-    const { typeId } = ref;
-    const actions: PathRef = { at: 'ruleKey', typeId, key: 'actions' };
-    if (taken.has(`/rules/${typeId}/actions`)) continue;
-    if (!isPlain(getPath(bodies.to, { at: 'rule', typeId }))) continue;
-    const given = getPath(bodies.to, actions);
-    if (given !== undefined && !isPlain(given)) continue;
-    if (own(given, EXPORT_ACTION) !== undefined) continue;
-    if (own(getPath(bodies.tenant, actions), EXPORT_ACTION) === undefined) continue;
-    const read = getPath(bodies.to, ref) ?? { allow: false };
-    setPath(merged, actions, { ...clone(given ?? {}), [EXPORT_ACTION]: clone(read) });
+function exceeds(result: RoleSide, sides: readonly RoleSide[]): boolean {
+  if (sides.some((s) => same(s.rule, result.rule) && same(s.tagRules, result.tagRules))) {
+    return false;
   }
+  const got = rightsOf(result);
+  if (got === null) return false;
+  const by = sides.map(rightsOf).filter((r): r is Rights => r !== null);
+  const read = got.action('read');
+  const reads = allows(read);
+  /** The sides that allow the action wherever the result does. */
+  const covering = (key: string): Rights[] =>
+    by.filter(
+      (s) =>
+        within(got.action(key), s.action(key)) &&
+        (key === 'create' || within(read, s.action('read'))),
+    );
+  for (const key of new Set([...RULE_ACTIONS, ...got.named])) {
+    if (!allows(got.action(key)) || (key !== 'create' && !reads)) continue;
+    const covers = covering(key);
+    if (covers.length === 0) return true;
+    // `read` shows fields, `create` and `update` write them.
+    const least = key === 'read' ? 2 : key === 'create' || key === 'update' ? 1 : 0;
+    if (least === 0) continue;
+    const marked = (fields: Obj, id: string) => levelOf(own(fields, id)) >= least;
+    // The empty id stands for every field without an entry.
+    for (const id of ['', ...keysOf(got.fields, ...covers.map((s) => s.fields))]) {
+      if (marked(got.fields, id)) continue;
+      const covered = covers.some(
+        (s) =>
+          !marked(s.fields, id) &&
+          s.tagKeys.every((tag) => s.tag(tag) < least || got.tag(tag) >= least),
+      );
+      if (!covered) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * The rule of a merged role: for every type, field and action nobody has more than the tenant's
+ * body or the template's gave. Where the units, taken one by one, may give more (`exceeds`), they
+ * cannot be told apart: the tenant's rule of the type is kept whole, and the type's rule is a unit
+ * of its own (status `both`), which staff see and may give to the template. When the role's tag
+ * rules are what makes it more, those are the tenant's too. `units` is what the units say now;
+ * a choice that could not be followed is taken back there.
+ */
+function capRole(bodies: Bodies, merged: Obj, units: Judged[], whole: ReadonlySet<string>): void {
+  const { to, tenant } = bodies;
+  const rule = (typeId: string): PathRef => ({ at: 'rule', typeId });
+  const tagRules: PathRef = { at: 'member', member: 'tagRules' };
+  const types = keysOf(own(tenant, 'rules'), own(to, 'rules'), own(merged, 'rules'));
+  const typeOf = (u: Judged): string | undefined => {
+    const ref = u.unit.type === 'path' ? parsePath('role', u.unit.name, false) : null;
+    return ref && 'typeId' in ref ? ref.typeId : undefined;
+  };
+  for (const typeId of types) {
+    if (!whole.has(typeId)) continue;
+    setPath(merged, rule(typeId), getPath(to, rule(typeId)));
+    for (const u of units) if (typeOf(u) === typeId) u.take = 'template';
+  }
+  const before = clone(merged);
+  const more = (typeId: string) =>
+    exceeds(sideOf(merged, typeId), [sideOf(tenant, typeId), sideOf(to, typeId)]);
+  const keep = (name: string, ref: PathRef) => {
+    for (const u of units) if (u.unit.name === name) u.take = 'tenant';
+    if (units.some((u) => u.unit.name === name)) return;
+    const unit: Judged = { unit: { type: 'path', name }, status: 'both', take: 'tenant' };
+    for (const [member, body] of [
+      ['base', bodies.from],
+      ['template', to],
+      ['tenant', tenant],
+    ] as const) {
+      const v = getPath(body, ref);
+      if (v !== undefined) unit[member] = clone(v);
+    }
+    units.push(unit);
+  };
+  for (const tenantTags of [false, true]) {
+    for (const typeId of types) {
+      setPath(merged, rule(typeId), getPath(before, rule(typeId)));
+    }
+    if (tenantTags) setPath(merged, tagRules, getPath(tenant, tagRules));
+    const kept: string[] = [];
+    let again = false;
+    for (const typeId of types) {
+      if (!more(typeId)) continue;
+      // A rule the template removed is the tenant's already, or narrower: only the tags are left.
+      if (isPlain(getPath(to, rule(typeId)))) {
+        setPath(merged, rule(typeId), getPath(tenant, rule(typeId)));
+        kept.push(typeId);
+      }
+      if (more(typeId)) again = true;
+    }
+    if (again && !tenantTags) continue;
+    if (tenantTags) keep('/tagRules', tagRules);
+    for (const typeId of kept) {
+      for (const u of units) if (typeOf(u) === typeId) u.take = 'tenant';
+      keep(`/rules/${typeId}`, rule(typeId));
+    }
+    // What is still not covered cannot be said by a rule: it gives nothing.
+    for (const typeId of types) if (more(typeId)) setPath(merged, rule(typeId), undefined);
+    break;
+  }
+  units.sort((a, b) => byCodeUnit(a.unit.name, b.unit.name));
+}
+
+/**
+ * The choices without those for the units `capRole` adds, whose types go into `whole`. Such a unit
+ * is there when the merge without choices has it; with `tagRules` it is judged like any other.
+ */
+function takeWhole(
+  from: unknown,
+  to: unknown,
+  patch: ObjectPatch | null,
+  units: Judged[],
+  choices: MergeChoices | undefined,
+  whole: Set<string>,
+): MergeChoices | undefined {
+  if (!isPlain(choices)) return choices;
+  const named = new Set(units.map((u) => u.unit.name));
+  if (Object.keys(choices).every((name) => named.has(name))) return choices;
+  const shown = rebasePatch(
+    'role',
+    from as ObjectBodies['role'],
+    to as ObjectBodies['role'],
+    patch,
+  );
+  const added = new Set(shown.units.map((u) => u.unit).filter((name) => !named.has(name)));
+  const rest: MergeChoices = {};
+  for (const [name, choice] of Object.entries(choices) as [string, 'template' | 'drop'][]) {
+    if (!added.has(name) || choice !== 'template') {
+      put(rest as Obj, name, choice);
+      continue;
+    }
+    const ref = parsePath('role', name, false);
+    if (ref?.at === 'rule') whole.add(ref.typeId);
+  }
+  return rest;
 }
 
 /**
  * Rewrites a patch written on `from` so that it applies to `to` (3.4). Every unit the patch
  * touches gets a status (`tenant`, `both`, `gone`), whose value it takes, and its values in
  * `from`, `to` and the tenant's body. Without choices nothing the tenant changed is lost.
+ * A role gives no more than the tenant's body or the template's gave (`capRole`): where its units
+ * cannot be told apart, the type's rule (or the role's `tagRules`) is a unit too.
  * Throws `ConfigFormatError` (`choices`, `invalid_shape`) for a choice that names no unit or that
  * the unit's status does not allow.
  */
@@ -1824,6 +2013,8 @@ export function rebasePatch<K extends ObjectKind>(
     .body as unknown as Obj;
   const bodies = new Bodies(kind, before, after, isPlain(tenant) ? tenant : {});
   const units = judge(bodies, unitsOf(p));
+  const whole = new Set<string>();
+  if (kind === 'role') choices = takeWhole(from, to, patch, units, choices, whole);
   applyChoices(units, choices);
   const kept = units.filter((u) => u.take === 'tenant');
   const merged = clone(after);
@@ -1855,7 +2046,7 @@ export function rebasePatch<K extends ObjectKind>(
   for (const [typeId, holder] of again) {
     setPath(merged, { at: 'rule', typeId }, getPath(holder, { at: 'rule', typeId }));
   }
-  if (kind === 'role') pinExports(bodies, merged, kept);
+  if (kind === 'role') capRole(bodies, merged, units, whole);
   if (kind === 'page') mergeNodes(bodies, merged, units);
   if (kind === 'field') mergeOptions(bodies, merged, kept);
   return {
