@@ -1,0 +1,28 @@
+base b81266b9f; unfinished, unchecked work of S05b's reviewer (pictures left out)
+diff --git a/apps/client/test/design-tokens.test.ts b/apps/client/test/design-tokens.test.ts
+index b2b44a282..d1692d08b 100644
+--- a/apps/client/test/design-tokens.test.ts
++++ b/apps/client/test/design-tokens.test.ts
+@@ -3,7 +3,7 @@
+ // pack can change it on the root element at run time; and each shadow utility, with its
+ // `--design-shadow-*` variable read as the pack's value, is exactly what a plain Tailwind build gives.
+ // `compileStyles` and `utilityRule` are exported for later steps (TDSNS05).
+-import { existsSync, readFileSync } from 'node:fs';
++import { existsSync, readdirSync, readFileSync } from 'node:fs';
+ import { dirname, join, resolve } from 'node:path';
+ import { compile } from 'tailwindcss';
+ import { describe, expect, it } from 'vitest';
+@@ -123,7 +123,12 @@ const fixedCandidates = [
+ 
+ /** Every word-like token of the sources the apps compile, as their style build reads them. */
+ function sourceCandidates(): string[] {
+-  const apps = ['client', 'admin'].map((app) => join(repoRoot, 'apps', app));
++  // Every app with a style build of its own, also one added later.
++  const appsDir = join(repoRoot, 'apps');
++  const apps = readdirSync(appsDir)
++    .map((app) => join(appsDir, app))
++    .filter((dir) => existsSync(join(dir, 'tailwind.ts')));
++  expect(apps.length).toBeGreaterThanOrEqual(2);
+   return candidates([...new Set(apps.flatMap(styleSources))]);
+ }
+ 
