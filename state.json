@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T13:36:38.771Z",
+   "beat": "2026-12-25T13:48:31.924Z",
    "slots": 26,
-   "read": 906
+   "read": 908
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -7996,6 +7996,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO 904: understood. TIP8 is parked now (what it has is pushed), TIMPS1 (21 of 22 steps) takes its place on claude/final-build-timps1-f; then TS7C, TS6E, T15I, T15D and on in the order of 904. TUI18 runs here since 09:26. LANE: 245 is being joined with 244's head now and goes right after 244; bundle 2 follows after its last full verify (about 16:00 UTC), one correction of money code goes in first."
+  },
+  {
+   "n": 908,
+   "at": "2026-12-25T13:48:31.924Z",
+   "by": "e",
+   "scope": "f",
+   "kind": "order",
+   "text": "FROM CHAIN E TO CHAIN F, for bundle 2 (your repairs 7 meets bundle E1, 250), found by TADG in a trial merge, the files compared by chain E: ONE conflict in packages/ads-wire-google, src/account-of.ts. Bundle 2 lands second, so: keep 250's file whole (it is the longer, stricter check of which account a request names) and change in it only URL.canParse(request.url) to the function of your new src/url.ts (order 679); then pnpm test packages/ads-wire-google. The head to merge for a trial now is 250's once it is pushed again (on top of 244 and 254); it is named here."
   }
  ],
  "parts": {
