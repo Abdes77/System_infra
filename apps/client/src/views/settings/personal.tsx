@@ -3,13 +3,13 @@
 // `layout`: the menu entries nobody may hide. For a user who also holds `manageMembers`: the members
 // the layer is off for. Who sees it is `personalSettingsParts`; everyone else gets the not-found
 // page and nothing is read. The values are the settings `personal.*`, read and written through
-// `api.settings.module`; what is drawn is always what the server answered last.
+// `api.settings.module`; what is drawn is always what the server answered last. What the page sends
+// is the work of whoever opened it (`ownWork`): left open, it sends nothing as the next to sign in.
 //
 // The list of members is the admin's own. Nothing here tells, or asks, whether a colleague has
 // changed anything for themselves: all members are offered alike.
 import type { ResolvedNavItem } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
-import { ownCache } from '@erp/runtime';
 import {
   Alert,
   AlertDescription,
@@ -26,6 +26,7 @@ import {
 import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, configQuery, errorCode, meQuery, queryClient } from '../../api';
+import { type OwnWork, ownWork } from '../../own-api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
@@ -78,24 +79,19 @@ type Change = { key: string; value: boolean | string[]; expectedVersion: number 
 type Write = (setting: Setting, value: Change['value'], done?: () => void) => void;
 
 /**
- * The one save of the page. It ends once the settings and the configuration were read again, also
- * after a refusal, so what is said about it stands beside the newest values.
+ * The one save of the page, in the name of whoever `work` is of: once somebody else is signed in it
+ * sends nothing, and what follows a save touches nothing of theirs. It ends once the settings and
+ * the configuration were read again, also after a refusal, so what is said about it stands beside
+ * the newest values.
  */
-function useSave() {
+function useSave(work: OwnWork) {
   const save = useMutation(
     {
-      mutationFn: (change: Change) => api.settings.module.set({ module: MODULE, ...change }),
-      // After somebody else signed in, nothing of this save touches their cache.
-      onMutate: () => ownCache(queryClient),
-      onSettled: async (
-        _answer,
-        _error,
-        _change,
-        cache: ReturnType<typeof ownCache> | undefined,
-      ) => {
+      mutationFn: (change: Change) => work.api.settings.module.set({ module: MODULE, ...change }),
+      onSettled: async () => {
         await Promise.all([
-          cache?.invalidateQueries({ queryKey: VIEW_KEY }),
-          cache?.invalidateQueries({ queryKey: configQuery().queryKey }),
+          work.cache.invalidateQueries({ queryKey: VIEW_KEY }),
+          work.cache.invalidateQueries({ queryKey: configQuery().queryKey }),
         ]);
       },
     },
@@ -145,7 +141,9 @@ export function PersonalSettingsPage() {
   const view = useQuery({ ...viewQuery(), ...loaded, enabled: allowed }, queryClient);
   const people = useQuery({ ...peopleQuery(), ...loaded, enabled: withMembers }, queryClient);
   const config = useQuery({ ...configQuery(), enabled: allowed }, queryClient);
-  const { save, write } = useSave();
+  // Taken once, as the page opens: the shell draws it anew for another user.
+  const [work] = useState(ownWork);
+  const { save, write } = useSave(work);
 
   if (!me.data) return null;
   if (!allowed) return <NotFound />;
@@ -219,13 +217,15 @@ function LoadFailed(props: { text: string; busy: boolean; onRetry: () => void })
 function SaveNote({ save, keys }: { save: Save; keys: readonly string[] }) {
   const { t } = useTranslation('shell');
   const mine = save.variables !== undefined && keys.includes(save.variables.key);
+  // Not a failed save: the session ended, or somebody else is signed in (`work.api`).
+  const failed = save.isError && errorCode(save.error) !== 'UNAUTHENTICATED';
   return (
     <>
       <p role="status" className="min-h-5 text-sm text-muted-foreground">
         {mine && save.isPending ? t('common:saving') : null}
         {mine && save.isSuccess ? t('personal.saved') : null}
       </p>
-      {mine && save.isError ? (
+      {mine && failed ? (
         <Alert variant="destructive">
           <AlertDescription>
             {t(errorCode(save.error) === 'CONFLICT' ? 'personal.conflict' : 'personal.saveFailed')}

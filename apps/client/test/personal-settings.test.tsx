@@ -9,6 +9,7 @@ import { onlineManager, type QueryClient } from '@tanstack/react-query';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { withShell } from './shell-of.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -32,19 +33,21 @@ const FEATURES = [
   'personal.fields',
   'personal.pages',
 ];
-const meOf = (over: Record<string, unknown> = {}) => ({
-  user: { id: 'u1', email: 'ada@acme.test', name: 'Ada' },
-  tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
-  roles: [],
-  grants: { customize: true, manageMembers: true },
-  features: FEATURES,
-  permissionsVersion: 1,
-  configVersion: 1,
-  billingAlert: null,
-  locked: false,
-  support: null,
-  ...over,
-});
+/** With the `shell` the server answers for these features and grants. */
+const meOf = (over: Record<string, unknown> = {}) =>
+  withShell({
+    user: { id: 'u1', email: 'ada@acme.test', name: 'Ada' },
+    tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
+    roles: [],
+    grants: { customize: true, manageMembers: true },
+    features: FEATURES,
+    permissionsVersion: 1,
+    configVersion: 1,
+    billingAlert: null,
+    locked: false,
+    support: null,
+    ...over,
+  });
 const entry = (itemId: string, label: string, children: unknown[] = []) => ({
   id: itemId,
   key: label.toLowerCase(),
@@ -280,14 +283,17 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fakeFetch);
 });
 
+async function close(): Promise<void> {
+  if (!mounted) return;
+  const { root, host, client } = mounted;
+  await act(async () => root.unmount());
+  host.remove();
+  client.clear();
+  mounted = null;
+}
+
 afterEach(async () => {
-  if (mounted) {
-    const { root, host, client } = mounted;
-    await act(async () => root.unmount());
-    host.remove();
-    client.clear();
-    mounted = null;
-  }
+  await close();
   onlineManager.setOnline(true);
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
@@ -537,17 +543,28 @@ describe('the company’s page of the personal layer', () => {
     ['only personal.share on', { features: ['core', 'settings.module', 'personal.share'] }],
   ])('personal settings page: %s: no entry, not found, no call', async (_name, over) => {
     server.me = meOf(over);
-    const { host } = await open();
+    const { host, router } = await open();
     expect(title(host)).toBe('Page not found');
     expect(page(host)).toBeNull();
     expect(server.sent.filter((s) => /^(settings|members)\//.test(s.path))).toEqual([]);
-    expect(await menuEntries(host)).not.toContain(TEXT.menu);
+    expect(await settingsEntries(host, router)).not.toContain(TEXT.menu);
+  });
+
+  it.each([
+    ['an entry without a part', { ...meOf({ features: ['core'] }), shell: meOf().shell }],
+    ['a `me` that says nothing of the shell', { ...meOf(), shell: undefined }],
+  ])('personal settings page: %s does not open it, and nothing is read', async (_name, me) => {
+    server.me = me;
+    const { host } = await open();
+    await until(() => expect(title(host)).toBe('Page not found'));
+    expect(page(host)).toBeNull();
+    expect(server.sent.filter((s) => /^(settings|members)\//.test(s.path))).toEqual([]);
   });
 
   it('personal settings page: the menu has the entry, and each part stands only with its own feature', async () => {
     server.me = meOf({ features: ['core', 'settings.module', 'personal.fields'] });
-    const { host } = await open();
-    expect(await menuEntries(host)).toContain('Personal changes');
+    const { host, router } = await open();
+    expect(await settingsEntries(host, router)).toContain('Personal changes');
     expect(controls(host).map(nameOf)).toEqual([TEXT.fields, TEXT.offForMember, TEXT.addMember]);
     // The menu entries nobody may hide belong to the part `layout`.
     expect(page(host)?.textContent).not.toContain(TEXT.keepEntry);
@@ -747,23 +764,242 @@ describe('the company’s page of the personal layer', () => {
   });
 });
 
-/** The labels of the user menu, opened by keyboard. */
-async function menuEntries(host: HTMLElement): Promise<(string | null)[]> {
-  const trigger = host.querySelector<HTMLElement>('[data-slot="user-menu"]');
-  await act(async () => {
-    trigger?.focus();
-    trigger?.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
-    );
-  });
+type App = Awaited<ReturnType<typeof open>>;
+
+/** The labels of the list in Settings; afterwards the app is where it was. */
+async function settingsEntries(host: HTMLElement, router: App['router']): Promise<string[]> {
+  const from = router.state.location.pathname;
+  const links = () => [...host.querySelectorAll('[data-setting]')];
+  await act(async () => router.history.push('/settings'));
+  await until(() => expect(links()).not.toEqual([]));
+  const labels = links().map(
+    (el) => el.querySelector('[data-slot="settings-label"]')?.textContent ?? '',
+  );
+  expect(labels).toContain('Members');
+  await act(async () => router.history.push(from));
+  await until(() => expect(links()).toEqual([]));
   await settle();
-  const items = [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent);
-  expect(items).toContain('Sign out');
-  await act(async () => {
-    document.activeElement?.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
-    );
-  });
-  await settle();
-  return items;
+  return labels;
 }
+
+const BO = { user: { id: 'u2', email: 'bo@acme.test', name: 'Bo' } };
+
+/** The saves this tab gave up or that failed, by the code they ended with. */
+function endedSaves(client: QueryClient): (string | undefined)[] {
+  const codes: (string | undefined)[] = [];
+  client.getMutationCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'error') return;
+    codes.push((event.action.error as { code?: string }).code);
+  });
+  return codes;
+}
+
+/** Every error drawn from now on, also one that is gone again. */
+function watchAlerts(host: HTMLElement): { seen: (string | null)[]; stop: () => void } {
+  const seen: (string | null)[] = [];
+  const observer = new MutationObserver(() => seen.push(...alerts(host)));
+  observer.observe(host, { childList: true, subtree: true, characterData: true });
+  return { seen, stop: () => observer.disconnect() };
+}
+
+/** Until the page stands for the second user, with everything it reads. */
+async function drawnForBo(host: HTMLElement): Promise<void> {
+  await until(() => expect(host.textContent).toContain('Bo'));
+  await until(() => expect(host.querySelectorAll('[role="switch"]')).toHaveLength(3));
+  await until(() => expect(offered(host)).toHaveLength(3));
+  await settle();
+}
+
+/** The second user saves on a page of their own, as anybody does. */
+async function savesAsBefore(host: HTMLElement): Promise<void> {
+  const sent = sets().length;
+  await click(control(host, TEXT.fields as string));
+  await until(() => expect(isOn(control(host, TEXT.fields as string))).toBe(false));
+  await idle(host);
+  expect(sets().slice(sent)).toEqual([
+    { module: 'personal', key: 'fields', value: false, expectedVersion: 4 },
+  ]);
+  expect(host.textContent).toContain(TEXT.saved);
+  expect(alerts(host)).toEqual([]);
+}
+
+/** Runs `press` at the first `name` of the app's own events, after the app's listeners. */
+async function atEvent(name: 'unauthenticated' | 'signed-out', press: () => void) {
+  const { onAppEvent } = await import('../src/api.ts');
+  let first = true;
+  return onAppEvent(name, () => {
+    if (first) press();
+    first = false;
+  });
+}
+
+/** Who is signed in is not answered before the function this gives back is called. */
+function holdMe(): () => void {
+  let answer = () => {};
+  server.hold['me/get'] = new Promise((resolve) => {
+    answer = resolve;
+  });
+  return answer;
+}
+
+/** The second user signs in on the sign-in page and opens the same page. */
+async function signsInAfter({ router }: App, answerMe: () => void): Promise<void> {
+  // The sign-in page waits for the answer that nobody is signed in: A's page stands so long, and
+  // would draw what became of the press.
+  await settle();
+  answerMe();
+  await until(() => expect(router.state.location.pathname).toBe('/login'));
+  await settle();
+  server.refuse = {};
+  server.me = meOf(BO);
+  await act(async () => router.history.push('/settings/personal'));
+}
+
+/** How the first user's time ends; `press` works their control before anything is drawn anew. */
+const ENDS: Record<string, (app: App, press: () => void) => Promise<void>> = {
+  'when `me` names the next': async ({ client }, press) => {
+    const { onOtherUser } = await import('@erp/runtime');
+    // In the tick in which the client learns of them: a moment later the page is theirs.
+    const stop = onOtherUser(() => press());
+    server.me = meOf(BO);
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ['me'] });
+    });
+    stop();
+    expect(client.getQueryData(['me'])).toMatchObject(BO);
+  },
+  'after a refused session': async (app, press) => {
+    const { api } = await import('../src/api.ts');
+    const stop = await atEvent('unauthenticated', press);
+    server.refuse = { 'me/get': 'UNAUTHENTICATED', 'branding/get': 'UNAUTHENTICATED' };
+    const answerMe = holdMe();
+    await act(async () => {
+      await expect(api.branding.get()).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    });
+    stop();
+    await signsInAfter(app, answerMe);
+  },
+  'after a sign-out the server answered': async (app, press) => {
+    const stop = await atEvent('signed-out', press);
+    server.refuse = { 'me/get': 'UNAUTHENTICATED' };
+    const answerMe = holdMe();
+    await act(async () => {
+      const trigger = app.host.querySelector<HTMLElement>('[data-slot="user-menu"]');
+      trigger?.focus();
+      trigger?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
+    });
+    await settle();
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (el) => el.textContent === 'Sign out',
+    );
+    await act(async () => item?.click());
+    await signsInAfter(app, answerMe);
+    stop();
+  },
+};
+
+describe('the page left open for the next user of the browser', () => {
+  it.each(Object.entries(ENDS))(
+    'personal settings page: left open by A, %s: a press then sends nothing in the name of B',
+    async (_name, end) => {
+      /** What is sent from A's end until B's page stands, without A's press or with it. */
+      const sentAround = async (pressed: boolean) => {
+        const app = await open();
+        const saves = endedSaves(app.client);
+        const old = control(app.host, TEXT.pages as string);
+        /** What the press met: A's own control, still drawn. */
+        const met: boolean[] = [];
+        const errors = watchAlerts(app.host);
+        server.sent.length = 0;
+        await end(app, () => {
+          if (!pressed) return;
+          met.push(old.isConnected && !old.disabled);
+          old.click();
+        });
+        await drawnForBo(app.host);
+        errors.stop();
+        expect(met).toEqual(pressed ? [true] : []);
+        // The press did reach the save, which was given up in this tab.
+        expect(saves).toEqual(pressed ? ['UNAUTHENTICATED'] : []);
+        expect(errors.seen).toEqual([]);
+        return { app, paths: server.sent.map(({ path }) => path).sort() };
+      };
+      // What B's shell and page read as they open is not A's: the same without any press.
+      const { paths: own } = await sentAround(false);
+      expect(own).toContain('settings/module/get');
+      await close();
+      vi.resetModules();
+      server = newServer();
+
+      const { app, paths } = await sentAround(true);
+      expect(sets()).toEqual([]);
+      expect(paths).toEqual(own);
+      expect(server.settings.pages).toEqual({ value: false, version: 7 });
+      expect(isOn(control(app.host, TEXT.pages as string))).toBe(false);
+      await savesAsBefore(app.host);
+    },
+  );
+
+  it('personal settings page: left open by A, a save that was given up is not drawn as a failed one', async () => {
+    const { host, client } = await open();
+    const { endOwnWork } = await import('@erp/runtime');
+    const saves = endedSaves(client);
+    const read = server.sent.length;
+    // The session ended, and the page still stands: the sign-in page has not come yet.
+    endOwnWork();
+    await click(control(host, TEXT.pages as string));
+    await until(() => expect(saves).toEqual(['UNAUTHENTICATED']));
+    await idle(host);
+    expect(alerts(host)).toEqual([]);
+    expect(host.textContent).not.toContain(TEXT.saved);
+    expect(server.sent).toHaveLength(read);
+  });
+
+  // RATE_LIMITED too: the app says that one in a toast of its own.
+  it.each(['CONFLICT', 'RATE_LIMITED'])(
+    'personal settings page: left open by A, a save on its way that ends with %s is not told to B',
+    async (code) => {
+      const { host, client } = await open();
+      let release = () => {};
+      server.hold['settings/module/set'] = new Promise((resolve) => {
+        release = resolve;
+      });
+      await click(control(host, TEXT.pages as string));
+      await until(() => expect(sets()).toHaveLength(1));
+      server.me = meOf(BO);
+      await act(async () => {
+        await client.refetchQueries({ queryKey: ['me'] });
+      });
+      await drawnForBo(host);
+
+      // B's page stands and has read everything: whatever is sent, kept or drawn now is A's.
+      const kept = () =>
+        client
+          .getQueryCache()
+          .getAll()
+          .map(({ queryHash, state }) => [queryHash, state.dataUpdateCount, state.data]);
+      const [sent, cached, drawn] = [
+        server.sent.length,
+        structuredClone(kept()),
+        document.body.innerHTML,
+      ];
+      const saves = endedSaves(client);
+      const errors = watchAlerts(host);
+      server.refuse['settings/module/set'] = code;
+      await act(async () => release());
+      await until(() => expect(saves).toHaveLength(1));
+      await settle();
+      errors.stop();
+      expect(server.sent).toHaveLength(sent);
+      expect(kept()).toEqual(cached);
+      expect(document.body.innerHTML).toBe(drawn);
+      expect(errors.seen).toEqual([]);
+
+      server.refuse = {};
+      server.hold = {};
+      await savesAsBefore(host);
+    },
+  );
+});

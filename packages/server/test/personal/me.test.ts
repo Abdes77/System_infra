@@ -113,6 +113,24 @@ describe('me.get under the stop of the personal layer', () => {
     expect(personalOf(ctx.features)).toEqual([...KEYS].sort());
   }, 60_000);
 
+  it('me personal: with settings.module the stop takes the entry of the page out beside the features, and nothing else', async () => {
+    const one = await crmWorkspace();
+    await overrideFeatures(one.tenantId, { 'settings.module': true, 'personal.fields': true });
+    usePersonalSwitch(ALL_ON);
+    const whole = await meOf(one);
+    const { settings } = whole.shell as { settings: { key: string }[] };
+    expect(settings.map((e) => e.key)).toContain('personal');
+    // A part the company does not have changes nothing.
+    usePersonalSwitch({ ...ALL_OFF, fields: true });
+    expect(await meOf(one)).toEqual(whole);
+    usePersonalSwitch({ ...ALL_ON, fields: false });
+    expect(await meOf(one)).toEqual({
+      ...whole,
+      features: whole.features.filter((key) => key !== 'personal.fields'),
+      shell: { ...(whole.shell as object), settings: settings.filter((e) => e.key !== 'personal') },
+    });
+  });
+
   it('me personal: a tenant without the four keys never asks for the stop and sends the statements it did', async () => {
     const call = (ws: Workspace) => app.as(ws.members.admin.session, ws.host).call('me.get');
     const count = (ws: Workspace) =>

@@ -12,13 +12,18 @@ export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** One digit after the point, for a text. */
 export const tenth = (n) => Math.round(n * 10) / 10;
 
-/** The environment of the tests (.env.test) on the measure's own database, with the product's limits. */
+/**
+ * The environment of the tests (.env.test) on the measure's own database, with the product's limits.
+ * `NODE_ENV=test`, as the tests have it: the members of a measure sign in without a client address,
+ * and outside a software test all such sign-ins share one count (packages/server/src/auth/rate-limit.ts).
+ */
 function kpiEnv() {
   const kept = Object.entries(process.env).filter(([name]) => !name.includes('DATABASE_URL'));
   const env = {
     ...Object.fromEntries(kept),
     ...parseEnv(readFileSync(join(repoRoot, '.env.test'), 'utf8')),
     ...jobsDbEnv(),
+    NODE_ENV: 'test',
     FAKE_INBOX_DIR: join('.tmp', 'kpi-personal', 'inbox'),
     FAKE_EGRESS_DIR: join('.tmp', 'kpi-personal', 'egress'),
     TSX_TSCONFIG_PATH: join(repoRoot, 'tools/dev/tsconfig.json'),

@@ -39,12 +39,23 @@ const SETTINGS = [
   ['device', 'device:menu', '/settings/device', 'device.copy', 'customize'],
 ] as const;
 
+/** The one entry that needs `settings.module` and one of three features. */
+const personalFor = ({ features, grants }: Who) =>
+  features.includes('settings.module') &&
+  ['personal.layout', 'personal.fields', 'personal.pages'].some((key) => features.includes(key)) &&
+  grants.customize === true
+    ? [{ key: 'personal', labelKey: 'shell:personal.menu', to: '/settings/personal' }]
+    : [];
+
 export function shellFor({ features, grants }: Who) {
-  const settings = SETTINGS.flatMap(([key, labelKey, to, feature, grant]) =>
-    (feature === 'core' || features.includes(feature)) && (grant === null || grants[grant] === true)
+  const settings = SETTINGS.flatMap(([key, labelKey, to, feature, grant]) => [
+    // In its place of the order: after the currencies, before the domain.
+    ...(key === 'domain' ? personalFor({ features, grants }) : []),
+    ...((feature === 'core' || features.includes(feature)) &&
+    (grant === null || grants[grant] === true)
       ? [{ key, labelKey, to }]
-      : [],
-  );
+      : []),
+  ]);
   const menu = settings.length
     ? [
         {

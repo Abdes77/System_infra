@@ -647,6 +647,7 @@ beforeAll(async () => {
   await import('../src/router.tsx');
   // The files of these screens are chunks before the pages' modules.
   await import('../src/screens/settings.connections.tsx');
+  await import('../src/screens/settings.personal.tsx');
   await import('../src/screens/settings.scheduling.tsx');
   for (const spec of PAGES) await vi.importActual(spec.module);
   vi.unstubAllGlobals();
