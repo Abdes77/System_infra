@@ -121,6 +121,12 @@ export interface RequestContext {
    * procedure, once per request (a second call returns the same promise). Absent otherwise.
    */
   buildAccess?: (() => Promise<RequestContext>) | undefined;
+  /**
+   * The context with the member's access read again, for a handler that writes for so long that a
+   * configuration may be published meanwhile (`records.importCsv`). Absent with `access: 'lazy'`,
+   * for an API key and in a context built without a request.
+   */
+  freshAccess?: (() => Promise<RequestContext>) | undefined;
 }
 
 /**
