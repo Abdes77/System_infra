@@ -17,10 +17,10 @@ Nothing uses it yet. It is **pure**: no Node built-in, no input or output, no cl
 source loads in plain `node` (type stripping): no `enum`, no `namespace`, no parameter properties, no decorators; relative imports name the `.ts` file; JSON is imported with `with { type:
 'json' }`; no `export *` in an `index.ts`. **Neutral words**: an industry's word (car, boat, tyre, workshop, dealer, bil, båt …) only in `packages/industry-packs/packs/` and
 `packages/industry-packs/fixtures/`; in `src/` and in names of files, keys and types never. The check `no-crm-code` also refuses `deal`, `contact`, `company`, `companies` in `src/` as
-identifier or in a string. **Two greps of the gate** over `packages/industry-packs/src`, comments included: none of `new RegExp`, `eval(`, `new Function`, `from 'node:`, `from '@erp/` may
-stand anywhere in it (a regular expression is a literal of our own code). Every lookup by a key that a pack or a text brings goes through `Object.hasOwn` or a `Map`: `constructor`,
-`toString` and `__proto__` are unknown keys like any other. No unit test asserts a time on the clock; where work must stay linear, count it or compare n with 4n with a wide margin. No text,
-name or list is copied from a product. Money is in minor units with a currency. No tax rate is typed or guessed.
+identifier or in a string. **Two greps of the gate** over `packages/industry-packs/src`, comments included: none of `RegExp(`, `new RegExp`, `eval(`, `new Function`, `from 'node:`, `from
+'@erp/` may stand anywhere in it (a regular expression is a literal of our own code). Every lookup by a key that a pack or a text brings goes through `Object.hasOwn` or a `Map`:
+`constructor`, `toString` and `__proto__` are unknown keys like any other. No unit test asserts a time on the clock; where work must stay linear, count it or compare n with 4n with a wide
+margin. No text, name or list is copied from a product. Money is in minor units with a currency. No tax rate is typed or guessed.
 
 ## Owns
 
@@ -38,7 +38,8 @@ name or list is copied from a product. Money is in minor units with a currency. 
 caravan, camper, trailer, tractor, excavator, tyre, tire, wheelset, chassis, vin, hull, keel, mast, sail, outboard, marina, berth, fuel, gearbox, towbar, plate, odometer, mileage, garage,
 workshop, dealership, dealer; showroom floor, number plate, license plate, licence plate, registration plate, test drive, trade-in car, fleet car, engine hours; Swedish bil, bilar, fordon,
 båt, båtar, däck, verkstad, bilhandlare, registreringsnummer, provkörning. **Whole words, each also with `s` and `es`**, in any case: `tyres` is found; `carrier`, `card`, `scar`, `template`,
-`boilerplate` pass. A phrase is found over neighbouring words, in a text and in an identifier (`numberPlate`, `test_drive`). Two entries that hit the same place are said once.
+`boilerplate`, `bilägare` and `småbil` pass: the edge of a word is anything but `\p{L}` and `\p{N}` (flag `u`), never `\b`. An escape in a string or a JSON text (`\n`, `\t`) counts as a
+space, so `"\nbil"` is found. A phrase is found over neighbouring words, in a text and in an identifier (`numberPlate`, `test_drive`). Two entries that hit the same place are said once.
 
 **Where it looks**, seven areas in one constant: `packages/*/src/**`, `apps/*/src/**`, `packages/*/locales/**` (the app's catalog is `packages/i18n/locales/en.json`, not under `src`),
 `packages/*/dictionaries/**`, `templates/**`, `packages/db/migrations/**`, `packages/db/online/**`. In them files `.ts .tsx .js .jsx .mjs .cjs .mts .cts` (through `tokens`: identifiers cut
@@ -71,29 +72,32 @@ judges `ai-map-request.ts` itself**: whether its invented example may stay in an
 
 **Speed.** There are about 1,030,000 tokens but only 58,000 different ones: look up each different token text once (a `Map` from text to found words) and the line number only for a hit. The
 planner's trial took 0.7 s this way and 10.8 s without. Aim at under 3 s for the repository; write it as `Check time:`. One message per word and line: `<file>:<line>: "<word>"
-(<identifier|text|name>)`, then `finish('neutral-words', errors, '<n> files, <m> exceptions')`; TIP1S13 reads both forms. The words become one regular expression of our own list only; they
-are escaped.
+(<identifier|text|name>)`; `name` is a hit in the file's own path and has line 0. When an exception's number is lower than what is found, all places of that word in that file are printed in
+this form too, beside the line `exception for …`. Then `finish('neutral-words', errors, '<n> files, <m> exceptions')`; TIP1S13 reads both forms. The words become one regular expression of
+our own list only; they are escaped.
 
 **Fixtures** (each a small tree with `expect.txt`): `identifier` (packages/records/src), `string`, `catalog` (packages/i18n/locales/en.json), `template` (templates/crm/objects), `table` (a
 migration), `file-name`, `phrase` (`numberPlate`), `swedish`, `plural` (`tyres`), `unused-exception` (its own allow file at tools/checks/ in the case folder), `exception-other-file` (an
 entry excuses one file, the word stands in another), `exception-count` (two places, the entry says one). **The list** always comes from beside the check itself; **the allow file** comes from
 the root it is given, and a root without one has no exceptions: so a fixture carries only what it needs. **`neutral-words.test.ts`** builds small trees in a temporary folder and runs the
-check on them: carrier, card, scar, template, boilerplate, a comment, a test file, each exempt place, a word in an allowed file pass; the `es` forms are found; a root with a
-`pnpm-workspace.yaml` and one area without files fails; every word and phrase of the list is found alone.
+check on them: carrier, card, scar, template, boilerplate, bilägare, småbil, a comment, a test file, each exempt place, a word in an allowed file pass; the `es` forms and `"\nbil"` (in a
+string of code and in a JSON text) are found; a hit in a path has line 0; an exception with a number too low prints every place; a root with a `pnpm-workspace.yaml` and one area without
+files fails; every word and phrase of the list is found alone.
 
 ## Working on this machine
 
 - `pg_ctlcluster 16 main start` first (the test runner needs the database although this package does not).
 - Print this step's own checks and repair until they pass; those that read your report or the log come last: `node -e "for(const c of
   require('./autobuild/plan.json').steps.find(s=>s.id==='TIP1S12').checks)console.log(c.cmd||c)"`
-- **Full verify, last.** It takes 20 to 30 minutes and the gate does not run it for this step; it reads your report line and the last line of this step's own log. In the background: `mkdir
-  -p .tmp && rm -f .tmp/tip1s12-verify.log && nohup sh -c 'pnpm verify; echo "TIP1S12 verify exit $?"' > .tmp/tip1s12-verify.log 2>&1 &`, then wait with calls under ten minutes, repeated
-  until the last line is there: `timeout 540 sh -c 'until tail -n 1 .tmp/tip1s12-verify.log | grep -q "^TIP1S12 verify exit "; do sleep 10; done'`. Change nothing meanwhile. Only when it is
-  `TIP1S12 verify exit 0`, write `Verify: exit 0` on a line of its own in the report, and `Verify time: <seconds> s`. Never write that log by hand.
+- **Full verify, last.** It takes 20 to 60 minutes in this container and the gate does not run it for this step; it reads your report line and the last line of this step's own log. In the
+  background: `mkdir -p .tmp && rm -f .tmp/tip1s12-verify.log && nohup sh -c 'pnpm verify; echo "TIP1S12 verify exit $?"' > .tmp/tip1s12-verify.log 2>&1 &`, then wait with calls under ten
+  minutes, repeated until the last line is there: `timeout 540 sh -c 'until tail -n 1 .tmp/tip1s12-verify.log | grep -q "^TIP1S12 verify exit "; do sleep 10; done'`. Change nothing
+  meanwhile. Only when it is `TIP1S12 verify exit 0`, write `Verify: exit 0` on a line of its own in the report, and `Verify time: <seconds> s`. Never write that log by hand.
 - **When it fails.** A failing test of this track: repair the code, then run it again. A failing test elsewhere: run its file alone. If it passes alone, **one second full run at most, never
-  until green**; if it fails alone, or the second run fails too, report `STATUS: BLOCKED`. In every case the test's name, its error and both results stand under `For the chain session:` in
-  the report as a finding with an id `TIP1-F12-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip, a retry, a raised limit or timeout, a loosened test or
-  check.
+  until green**; if it fails alone, or the second run fails too, report `STATUS: BLOCKED`. **One cause is known**: `packages/db/test/id/id.test.ts` sets the clock to the year 2103; a red
+  only in a test that compares ids or their times, green alone, comes from it: record it with this cause and run once more (that is the second run). In every case the test's name, its error
+  and both results stand under `For the chain session:` in the report as a finding with an id `TIP1-F12-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip,
+  a retry, a raised limit or timeout, a loosened test or check.
 - Under `autobuild/` write only `autobuild/reports/TIP1S12.md`. A line `Rule 14:` in it says what was searched and used (or "nothing generic, no search").
 - Decisions go into `docs/DECISIONS.md` under `## Final build, track TIP1` at the end of that section, one line each, starting `- TIP1S12:`; also every choice no brief settles.
 - Test titles named here are the text of the `it`, not of its `describe`; counts are minimums. `await fc.assert(...)` (the lint refuses it without `await`).
@@ -103,8 +107,9 @@ check on them: carrier, card, scar, template, boilerplate, a comment, a test fil
 ## Done when
 
 - `node tools/checks/neutral-words.mjs` exits 0 on the repository in a few seconds (`Check time:` in the report)
+- tools/checks/index.json holds `"neutral-words"` before `"selftest"`; without the entry the selftest does not run the fixtures and says nothing
 - the 12 fixtures stand; `node tools/checks/selftest.mjs`, which runs each and compares its text, passes inside its 60 s and its time is in the report (`Selftest time:`, before and after)
-- `neutral-words.test.ts` passes with titles starting `passes:` (12) and `found:` (8), nothing skipped
+- `neutral-words.test.ts` passes with titles starting `passes:` (14) and `found:` (12), nothing skipped
 - the report has `Exceptions:` (each file with its words and the reason) and `Slips:` (none, or the places)
 - `pnpm verify` exits 0 (run by you as above; the report has `Verify: exit 0`)
 

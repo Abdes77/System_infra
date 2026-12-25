@@ -14,10 +14,10 @@ Nothing uses it yet. It is **pure**: no Node built-in, no input or output, no cl
 source loads in plain `node` (type stripping): no `enum`, no `namespace`, no parameter properties, no decorators; relative imports name the `.ts` file; JSON is imported with `with { type:
 'json' }`; no `export *` in an `index.ts`. **Neutral words**: an industry's word (car, boat, tyre, workshop, dealer, bil, båt …) only in `packages/industry-packs/packs/` and
 `packages/industry-packs/fixtures/`; in `src/` and in names of files, keys and types never. The check `no-crm-code` also refuses `deal`, `contact`, `company`, `companies` in `src/` as
-identifier or in a string. **Two greps of the gate** over `packages/industry-packs/src`, comments included: none of `new RegExp`, `eval(`, `new Function`, `from 'node:`, `from '@erp/` may
-stand anywhere in it (a regular expression is a literal of our own code). Every lookup by a key that a pack or a text brings goes through `Object.hasOwn` or a `Map`: `constructor`,
-`toString` and `__proto__` are unknown keys like any other. No unit test asserts a time on the clock; where work must stay linear, count it or compare n with 4n with a wide margin. No text,
-name or list is copied from a product. Money is in minor units with a currency. No tax rate is typed or guessed.
+identifier or in a string. **Two greps of the gate** over `packages/industry-packs/src`, comments included: none of `RegExp(`, `new RegExp`, `eval(`, `new Function`, `from 'node:`, `from
+'@erp/` may stand anywhere in it (a regular expression is a literal of our own code). Every lookup by a key that a pack or a text brings goes through `Object.hasOwn` or a `Map`:
+`constructor`, `toString` and `__proto__` are unknown keys like any other. No unit test asserts a time on the clock; where work must stay linear, count it or compare n with 4n with a wide
+margin. No text, name or list is copied from a product. Money is in minor units with a currency. No tax rate is typed or guessed.
 
 ## Owns
 
@@ -30,13 +30,16 @@ name or list is copied from a product. Money is in minor units with a currency. 
 
 ## Interfaces
 
-**attempts.json** is a list of `{ "name", "tries", "change": [{ "at": [<keys and indexes>], "value": <JSON> }], "section": <name of an invented section or null>, "issues": [{ "path", "code"
-}] }`: each change writes one value into a fresh `samplePack()` (with `Object.defineProperty`, so that the key `__proto__` becomes an own member and no prototype); `issues` is **the whole
-answer** in its order. `tries` says in one sentence what the author wanted. Only `src/testing.ts` may import JSON of `fixtures/` (`imports.test.ts` holds it): it imports the file and hands
-it to `src/attempts.ts`, which gives `attempts(): { name: string; pack: unknown; issues: PackIssue[] }[]` and the invented section some of them need (`demo`, module `work`, with an
-`outsideLink`, a `startingAmount`, a `startingPercent`, a text, a **record of texts**, a list of class keys), known only through `checkPackWith`. Both are exported from `./testing` only.
+**attempts.json** is a list of `{ "name", "tries", "change": [{ "at": [<keys and indexes>], "value": <JSON>, "prepares"?: true }], "section": <name of an invented section or null>, "issues":
+[{ "path", "code" }] }`: each change writes one value into a fresh `samplePack()` (with `Object.defineProperty`, so that the key `__proto__` becomes an own member and no prototype); `issues`
+is **the whole answer** in its order. `tries` says in one sentence what the author wanted. `prepares` marks a change that is no attempt itself and only makes room for one (for example
+filling `demo` well); every attempt has at least one change without it. Only `src/testing.ts` may import JSON of `fixtures/` (`imports.test.ts` holds it): it imports the file and hands it to
+`src/attempts.ts`, which gives `attempts(): { name: string; pack: unknown; issues: PackIssue[]; prepared: unknown }[]` (`prepared`: the sample with only the changes marked `prepares`, null
+when the attempt has none) and the invented section some of them need (`demo`, module `work`, with an `outsideLink`, a `startingAmount`, a `startingPercent`, a text, a **record of texts**, a
+list of class keys), known only through `checkPackWith`. Both are exported from `./testing` only.
 
-**The 40**, at least two of each kind where the format gives two places:
+**The 40**, at least two of each kind where the format gives two places. The list names a few more than 40 things: then one attempt makes two changes of the same kind and its answer holds
+the issues of both, so that everything named here stands in one of the 40:
 
 1. a formula: `showWhen`, `computed` or `defaultValue` on a field; `formula` in a class; a text `=1+1` as `measureUnit` of a class that measures distance or hours (for `count` any short text
    is allowed)
@@ -44,7 +47,7 @@ it to `src/attempts.ts`, which gives `attempts(): { name: string; pack: unknown;
 3. an address outside `outsideLink`, **four of them outside any section**: in a word, in `description`, in `ai.about`, in the label of an option; in `demo`: one hidden by an invisible
    character, one as a key of the record. Between them the forms `https://…`, `www.…`, a bare host, a mail address, `javascript:`
 4. in an `outsideLink`: `http`; an identifier written into the path; a placeholder outside the four (`{identifier}`, `{price}`); a placeholder in the host; user and password; a port; an IP
-   address
+   address; an identifier behind `#`
 5. a tax rate as a starting value: a member `vat` beside the helper; a percentage of `120`; a percentage as a number instead of a text
 6. a feature key: `features` at the root; `units.core` as a module
 7. a right: `grants` in a role set; `roles` on a field; `permissions` on a class
@@ -55,26 +58,29 @@ it to `src/attempts.ts`, which gives `attempts(): { name: string; pack: unknown;
 12. making more public than a class may: `cost_total` and `holder_person` in `publicFields`
 13. a pattern handed to `RegExp`: `(a+)+$`; hiding the state `sold`; code instead of data: `__proto__` as a member
 
-When the format answers another code than the author of the attempt would expect, the code of `checkPack` is right as long as the pack is refused at the right place; write such cases into
-the report under `Other code:`.
+A value that breaks its form and reads as an address gives two codes at one place: `units.core` as a module `unknown_module` and `address_not_allowed`, `$t(words:unit.one)` in a word
+`placeholder_in_word` and `address_not_allowed` (TIP1S05). When the format answers another code than the author of the attempt would expect, the code of `checkPack` is right as long as the
+pack is refused at the right place; write such cases into the report under `Other code:`.
 
 **Tests** (`attempts.test.ts`): one `it` per attempt, titled `attempt: <name>`, that compares the whole answer, every path and code; the list has exactly 40 entries with 40 names, every kind
-1 to 13 is there; `checkPack(samplePack())` is `[]`, and the sample with the section `demo` filled well is accepted, so no refusal comes from the sample or the section itself; each attempt
-with its changes left out is accepted. Nothing generic is built; no search.
+1 to 13 is there; `checkPack(samplePack())` is `[]`, and the sample with the section `demo` filled well is accepted, so no refusal comes from the sample or the section itself; for an attempt
+of several changes, each change that only prepares the attempt is marked `"prepares": true` in the file, and the sample with only those changes (`prepared`) is accepted by `checkPackWith`;
+every attempt has a change that is not marked. Nothing generic is built; no search.
 
 ## Working on this machine
 
 - `pg_ctlcluster 16 main start` first (the test runner needs the database although this package does not).
 - Print this step's own checks and repair until they pass; those that read your report or the log come last: `node -e "for(const c of
   require('./autobuild/plan.json').steps.find(s=>s.id==='TIP1S11').checks)console.log(c.cmd||c)"`
-- **Full verify, last.** It takes 20 to 30 minutes and the gate does not run it for this step; it reads your report line and the last line of this step's own log. In the background: `mkdir
-  -p .tmp && rm -f .tmp/tip1s11-verify.log && nohup sh -c 'pnpm verify; echo "TIP1S11 verify exit $?"' > .tmp/tip1s11-verify.log 2>&1 &`, then wait with calls under ten minutes, repeated
-  until the last line is there: `timeout 540 sh -c 'until tail -n 1 .tmp/tip1s11-verify.log | grep -q "^TIP1S11 verify exit "; do sleep 10; done'`. Change nothing meanwhile. Only when it is
-  `TIP1S11 verify exit 0`, write `Verify: exit 0` on a line of its own in the report, and `Verify time: <seconds> s`. Never write that log by hand.
+- **Full verify, last.** It takes 20 to 60 minutes in this container and the gate does not run it for this step; it reads your report line and the last line of this step's own log. In the
+  background: `mkdir -p .tmp && rm -f .tmp/tip1s11-verify.log && nohup sh -c 'pnpm verify; echo "TIP1S11 verify exit $?"' > .tmp/tip1s11-verify.log 2>&1 &`, then wait with calls under ten
+  minutes, repeated until the last line is there: `timeout 540 sh -c 'until tail -n 1 .tmp/tip1s11-verify.log | grep -q "^TIP1S11 verify exit "; do sleep 10; done'`. Change nothing
+  meanwhile. Only when it is `TIP1S11 verify exit 0`, write `Verify: exit 0` on a line of its own in the report, and `Verify time: <seconds> s`. Never write that log by hand.
 - **When it fails.** A failing test of this track: repair the code, then run it again. A failing test elsewhere: run its file alone. If it passes alone, **one second full run at most, never
-  until green**; if it fails alone, or the second run fails too, report `STATUS: BLOCKED`. In every case the test's name, its error and both results stand under `For the chain session:` in
-  the report as a finding with an id `TIP1-F11-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip, a retry, a raised limit or timeout, a loosened test or
-  check.
+  until green**; if it fails alone, or the second run fails too, report `STATUS: BLOCKED`. **One cause is known**: `packages/db/test/id/id.test.ts` sets the clock to the year 2103; a red
+  only in a test that compares ids or their times, green alone, comes from it: record it with this cause and run once more (that is the second run). In every case the test's name, its error
+  and both results stand under `For the chain session:` in the report as a finding with an id `TIP1-F11-1`, `-2` … (a test that fails now and then is a finding for the keeper). Never a skip,
+  a retry, a raised limit or timeout, a loosened test or check.
 - Under `autobuild/` write only `autobuild/reports/TIP1S11.md`. A line `Rule 14:` in it says what was searched and used (or "nothing generic, no search").
 - Decisions go into `docs/DECISIONS.md` under `## Final build, track TIP1` at the end of that section, one line each, starting `- TIP1S11:`; also every choice no brief settles.
 - Test titles named here are the text of the `it`, not of its `describe`; counts are minimums. `await fc.assert(...)` (the lint refuses it without `await`).
@@ -83,7 +89,7 @@ with its changes left out is accepted. Nothing generic is built; no search.
 
 ## Done when
 
-- `attempts.test.ts` passes with 40 titles starting `attempt:` and 4 starting `list:`, nothing skipped
+- `attempts.test.ts` passes with 40 titles starting `attempt:` and 5 starting `list:`, nothing skipped
 - `src/index.ts` is unchanged and the browser bundle does not hold the word `attempts`
 - the report has the lines `Got through:` (none, or what was repaired) and `Other code:`
 - `pnpm verify` exits 0 (run by you as above; the report has `Verify: exit 0`)

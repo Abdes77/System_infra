@@ -8,7 +8,7 @@ Three independent critics read the plan of 24 December 2026 (15 steps). The coor
 - **Exception, recorded: S03 and S05 stay on opus at high.** Together they are the guard for everything a pack may never do (amounts, rates, addresses, more than data), and the sections of nine later parts rest on them.
 - **KIP1 `wrongReason`** compares the whole expected answer (`issues: [{ path, code }]`); the attempts of S11 have the same shape.
 - **S12** stays one step, stands directly after S07 and may rename in `packages/industry-packs/src`, with the test.
-- **`main`** is merged by the track session before S14, which checks it as a precondition and never merges.
+- **`main`** is not merged before S14 (corrected in the third round): it is merged once, at the closing (`autobuild/CHAIN.md`, step 6 b). S14 never merges, fetches or stops because `origin/main` moved; it writes `Merge of main: <git merge-base origin/main HEAD>` and tells the chain session that `neutral-words` runs again after the closing merge.
 - **One full verify per build step** stays (COORDINATION.md section 7); the sentence in `autobuild/SPEC.md` is corrected. No steps are merged.
 
 ## Applied
@@ -49,3 +49,62 @@ Nothing. Found while checking: `packages/db/online` holds `.ts` files and no `.s
 - TIP1S09: `src` and `test/shipped.test.ts` are made by S01 to S08; a step that writes a pack may not change them.
 - TIP1S10: the same, and `packs/vehicles.json`, which S09 makes.
 - No step of kind `harden`: S11 (forty attempts), the random inputs of S05 and KIP1 are that work; the package has no server, session or stored data to harden.
+
+## Second round
+
+Two independent readers read the corrected briefs of S02 to S07, S11 to S13 and S15 against the code (9 and 12 findings). All 21 are applied; S01 and S02 are unchanged.
+
+| Finding | Where |
+| --- | --- |
+| A1 the gate of S12 fails when `neutral-words` is not in `tools/checks/index.json` before `selftest` | S12, new check in `plan.json` |
+| A2 the exit handler stands before the first import, never hides a later crash, writes nothing with `--no-write` | S15 |
+| A3 "linear" is proven by the characters read, not by the number of calls | S03 |
+| A4 nested placeholders; the property is judged from the uses of the input | S03 |
+| A5 `track` stays the track that made a figure (`TIP8-KIP4`, `TIP11-KIP13`) | S15 |
+| A6 a hit in a path has line 0; a number too low prints every place | S12, S13 |
+| A7 the edge of a word is anything but a letter or digit of any script; an escape counts as a space | S12 |
+| A8 what a throw means for a broken and for a good pack | S13 |
+| A9 an optional `detail` is not compared | S13 |
+| B1 `publicFields` takes only fields on `unit`; `RESERVED_PREFIXES` | S05 |
+| B2 the rule of `looksLikeAddress`, its exceptions and its cases | S03 |
+| B3 a form for roles, `on` and keys of role sets; a value without its form is looked at for addresses | S05, S11 |
+| B4 `PACK_LIMITS.pathName` and `.issues` | S05 |
+| B5 `format` at `@before` and `@refs`; a broken new pack never makes the check throw | S05, S06 |
+| B6 `outsideLink`: printable ASCII, no `#`, no `xn--`, broken percent signs | S03, S11 |
+| B7 three facts of zod 4.6.7 | S03 |
+| B8 `entryHeadSchema` | S07 |
+| B9 control characters and direction marks in every text; what `duplicate` compares | S05, S03 (`hasControlSign`) |
+| B10 `removed_option` has one path and is not said beside `type_changed` | S06 |
+| B11 `prepares` in the attempts | S11 |
+| B12 `RegExp(` in the grep and in the shared paragraph | S03 to S14; the gates of S03 to S08 (they read all of `src`, the words too) |
+
+Added while applying, because the findings need it or the working tree of S01 shows it:
+
+- **B1.** A key with the pack's prefix that the class does not list is `not_defined` alone, so that the whole answer is fixed.
+- **B2.** A dotted name counts anywhere in a word, as in the reader's trial. So `$t(words:unit.one)` in a word gives two codes (S05 and S11 say so).
+- **B4.** `sectionIssues` (S03) makes paths too; S05 changes it to cut names and stop, else the same attack works inside a section.
+- **B5.** Unreadable `options` of a field in `before` count as not comparable, else a removed option would pass.
+- **B11.** S11 names more than 40 things and asks for exactly 40 entries: one attempt may hold two changes of the same kind.
+- **`test/lists.test.ts`** of S01 compares `PACK_LIMITS` literally, counts the exported lists and asks that their entries are frozen. Compared with the committed S01: it does. S03, S05 and S08 export lists, so each now owns that part of the file, and `PACKS` freezes its files. S02 has to change it too, without its brief saying so; the file is not protected there.
+- **S02 was issued before the corrections and is built from its committed brief.** What A3, A4 and B9 ask of the words is the first part of S03, which now depends on S02. S03 is therefore over 140 lines (a warning of `validate`): the added part is small and mostly a check of what S02 built.
+
+## Third round
+
+A third reader read the briefs of S04, S08, S09, S10 and S14 (10 findings, all applied); the planner read the sources of the facts (`curl`, 25 December 2026). S01 and S02 are unchanged.
+
+| Finding | Where |
+| --- | --- |
+| 1 a check digit is law in the United States **and** in the European Union (Regulation (EU) 2021/535, annex II, part 2, categories M, N and O, from 6 July 2022 and 7 July 2026); the old sentence "only in North America" was wrong | S09 `VEH-2`, `For TIP9:`; its gate asks for that line |
+| 2 `main` is merged at the closing, not before S14 | S14 and its gate, `autobuild/SPEC.md` row S14, the line on `main` above |
+| 3 a literal is one upper-case letter of any script or a digit; ranges stay `A-Z` and `0-9` | S04 (labels 7, 20, 12), S09 `veh_registration` |
+| 4 `bt_hull` has `check` null: no source read names a check digit; `CHECK_NAMES` keeps both names | S10, `For TIP9:` |
+| 5, 6 the rows with address, place and day stand in the briefs; `curl` instead of the web-fetch tool; what no source proves goes under `Not confirmed:` | S09, S10; S14 (item TIP1-2) |
+| 7 no test asserts that the list of packs is empty or has a fixed length | S08 |
+| 8 rows KIP1 and KIP2 in the KPI table of `docs/ARCHITECTURE.md`, section 17 | S14 and its gate |
+| 9 the words of `services` for `seller`, `buyer`, `branch` | S10 |
+| 10 a full verify takes 20 to 60 minutes; the known cause of a red in a test on ids (`id.test.ts`, year 2103) | S03 to S15 |
+
+- **3 and S11, S04's bound.** `(a+)+$` is still refused (`(`, `+`, lower case), so S11 is unchanged. The bound stays: at most 100 items of at most 64 places, read by code points.
+- **2, the gate** asks that the commit named is an ancestor of both `HEAD` and `origin/main`, and not that it equals the merge base at the time of the gate: `main` may take in work this branch rests on meanwhile, which moves the merge base.
+- **3, `veh_registration`** is `^[A-ZÅÄÖÜÆØ0-9]{2,10}$`: Å, Ä, Ö have a source (`VEH-4`), the other letters and the 10 are a choice the brief calls so.
+- **S01 and S02** keep "20 to 30 minutes": S01 is closed and S02 was issued.

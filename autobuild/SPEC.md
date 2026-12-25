@@ -84,7 +84,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 | TIP1S11 | Attempts to do more | test | 40 packs refused | Sonnet, medium | Opus, high | 109 |
 | TIP1S12 | The check neutral-words | build | check, list, allow file, fixtures; `pnpm check:selftest` | Sonnet, medium | Opus, high | 110 |
 | TIP1S13 | Measuring | test | `tools/kpi/industry.mjs`, KIP1, KIP2 | Sonnet, medium | Opus, high | 104 110 |
-| TIP1S14 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md` "Add a pack", "Add a word", "Add a section to the pack", decisions | Sonnet, medium | Opus, high | all |
+| TIP1S14 | Integration, acceptance and documents | accept | `pnpm verify`, `pnpm test:e2e`, KPIs on the tree of the track (`main` is merged once, at the closing: `autobuild/CHAIN.md`, step 6 b), `docs/ARCHITECTURE.md`, `docs/HOWTO.md` "Add a pack", "Add a word", "Add a section to the pack", decisions | Sonnet, medium | Opus, high | all |
 
 ## Appendix: the format, as it is built
 
