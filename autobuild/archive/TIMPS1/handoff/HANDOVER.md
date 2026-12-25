@@ -1,4 +1,4 @@
-# TIMPS1 · Hand-over (chain F, 25 December 2026, 21:40 UTC; replaces chain D's)
+# TIMPS1 · Hand-over (chain F, 25 December 2026, 21:46 UTC; replaces chain D's)
 
 Branch `claude/final-build-timps1-f`, pull request 269 (draft). Session of chain F; report to `session_016RdqYhGuzd8qWTWriut11c`.
 
@@ -13,8 +13,10 @@ Branch `claude/final-build-timps1-f`, pull request 269 (draft). Session of chain
 2. Done: `claude/final-build-timpva` 00bf0adce (main c235e15c7, Airtable, Jobber) is merged in 54c47459f. Five conflicts, both sides kept. Exit 0: typecheck, lint, check, frozen and e2e-gate `--reviewed`. No file of main is deleted.
 3. Done: the independent reading of that join (`reports/TIMPS1-merge-54c47459f.review.md`): one MUST (the words of our AI setting in the assistant's card) and one SHOULD (fields only the system writes, in the import targets), both repaired; so are the parity test's form for a table key, the order of `recordTables()`, and the third list of `alert-rules.test.ts`. K1 0 leaks of 4,506 and K2 24,383 of 24,383 at 18b24318b.
    Done: main 978601735 (pull request 270) and 98a974319c merged in 320d9d51a, conflicts only in two documents, our keys in `feature-keys.ts`. Exit 0: typecheck, lint, check, frozen and e2e-gate `--reviewed`; 177 test files.
-   **Owed before "ready":** GitHub green on the pushed head; K1 and K2 on it.
-4. Then the body of pull request 269 (repairs, join, `Deploy:` line: tenant migrations 4000 to 4006 before the new build, additive; optional variables `INTAKE_FILE_MAX_CELLS`, `INTAKE_FILE_MAX_ROWS`; Airtable and Jobber need nothing), mark it ready, and "ready" to the chain session. The chain session said to start no new agent before the weekly reset, Thursday 31 December 13:00 UTC.
+   Done: K1 0 leaks of 4,506 and K2 24,383 of 24,383 on 84363a697f; the chain session read the repairs after the reading.
+   Done: `isolation/hosting.test.ts` ran into its 5 s limit once on GitHub (run 51847121615). Here a part takes 0.6 s and no `intake` call is slow; its slices are 32 instead of 64 now, for margin. The cause is not proven.
+   **Owed:** GitHub green on the head of the branch. The chain session holds the subscription of pull request 269, watches the run and lands it; only a head GitHub has tested itself.
+4. Done: the body of pull request 269. It is a draft until the run is green. Nothing more is pushed without the chain session's word, and never with `[skip ci]` while the pull request is open.
 5. The chain session merges. At "merged": delete the check-in `trig_013xx149kPgh6jAFDxLFS949`.
 
 ## Traps

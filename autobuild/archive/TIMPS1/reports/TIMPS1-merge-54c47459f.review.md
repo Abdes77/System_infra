@@ -17,3 +17,7 @@ Found by the local tests of the join, not by the reading: `packages/server/test/
 Found by GitHub on 113479728 (`tests (4)`): `recordTables()` gave the typed tables in the order of `TENANT_TABLES`, where main's invoice tables stand after `rt_sample`; the test compares by name. The code sorts them now; the test is unchanged. The tables were the right ones before, too.
 
 Main 978601735 brought a third list of sign-in connectors (`oauth_vendor_away`) to `fleet/alert-rules.test.ts`; it names `airtable_signin` and `jobber` now, in the registry's order, as the two before it.
+
+## The repairs after this reading
+
+Read by chain F's chain session, which did not write them (its message of 25 December 2026, 21:44 UTC): 18b24318b, c46b73fd0 and 84363a697 are right; they only make the import stricter, and add the card's words and the test lists. Not in that list: the order of `recordTables()` (`packages/records/src/store/written.ts`, a sort of the same names, inside the merge 320d9d51a) and 46e14e5de (the hosting walk in slices of 32, one number in one test).
