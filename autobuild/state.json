@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "finished",
   "started_at": "2026-12-23T07:34:31Z",
   "runner": "01LiNewyvz9P7YM3da4md37Z",
   "lean": true,
@@ -258,5 +258,5 @@
   "watchdog": "trig_01AX3SubBRBr6kYx1pvRCodh",
   "runner_started_at": "2026-12-23T07:34:35Z",
   "taken_over_at": "2026-12-24T21:18:40Z",
-  "reason": "gate of a sonnet step"
+  "finished_at": "2026-12-25T02:21:59Z"
 }
