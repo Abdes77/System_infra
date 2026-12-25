@@ -35,7 +35,72 @@
     "codeSentTo": "We sent a code to {{email}}.",
     "sendFailed": "The code could not be sent. Try again.",
     "codeRefused": "That code was not accepted. Check it or ask for a new one.",
-    "useAnotherEmail": "Use another email"
+    "useAnotherEmail": "Use another email",
+    "secondFactor": {
+      "title": {
+        "checking": "Checking your sign-in",
+        "code": "Enter your authenticator code",
+        "backup": "Enter a backup code",
+        "intro": "Set up an authenticator app",
+        "password": "Confirm your password",
+        "scan": "Scan the QR code",
+        "codes": "Save your backup codes",
+        "ended": "Sign in again",
+        "unavailable": "An authenticator cannot be set up here"
+      },
+      "hint": {
+        "checking": "One moment, please.",
+        "code": "Open your authenticator app and enter the code it shows for this account.",
+        "backup": "Enter one of the backup codes you saved when you set up your authenticator. Each code works once.",
+        "backupOnly": "The set-up of your authenticator was not finished, so its codes do not work yet. Sign in with one of the backup codes you saved.",
+        "intro": "This workspace asks for a second step at sign-in. You need an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator.",
+        "password": "Enter the password of your account. Forgotten it? Ask your workspace's administrator.",
+        "scan": "Scan this code with your authenticator app, then enter the code the app shows.",
+        "oldEntry": "Does the app still have an entry from an earlier try? Delete that entry.",
+        "codes": "If you lose your phone, a backup code lets you sign in. Each code works once. They are shown only now: keep them in a safe place."
+      },
+      "appCode": "Code from the app",
+      "backupCode": "Backup code",
+      "useBackup": "Use a backup code",
+      "useApp": "Use the authenticator app",
+      "startAgain": "Start again",
+      "signInAgain": "Sign in again",
+      "tryAgain": "Try again",
+      "setUp": "Set up",
+      "confirm": "Confirm",
+      "continue": "Continue",
+      "qrLabel": "QR code for your authenticator app",
+      "key": "Cannot scan? Enter this key in the app:",
+      "copyKey": "Copy key",
+      "codesLabel": "Backup codes",
+      "copyCodes": "Copy codes",
+      "download": "Download",
+      "copied": "Copied",
+      "copyFailed": "Copying did not work. Select the text and copy it yourself.",
+      "saved": "I have saved these codes",
+      "tickFirst": "Tick the box first.",
+      "saveFirst": "Save your backup codes first, then tick the box. They are not shown again.",
+      "otherTab": "The set-up was started again in another tab. Finish it there, or start again here.",
+      "unavailable": "This workspace requires a second step at sign-in, but authenticator apps are not available. Ask your workspace's administrator.",
+      "problem": {
+        "wrongCode": "That code was not accepted. Enter the newest code. If it happens again, set your phone's time to automatic.",
+        "wrongBackup": "That backup code was not accepted. Check it, or use another code: each code works once.",
+        "wrongPassword": "That password was not accepted.",
+        "wait_one": "Too many tries. Wait {{count}} second, then try again.",
+        "wait_other": "Too many tries. Wait {{count}} seconds, then try again.",
+        "network": "The server did not answer. Check your connection and try again.",
+        "later": "The server still does not answer. Try again later.",
+        "general": "That did not work. Try again."
+      },
+      "ended": {
+        "expired": "This sign-in has expired. Sign in again to go on.",
+        "tooMany": "There were too many wrong codes. Sign in again to get a new try.",
+        "locked": "There were too many wrong codes. Wait 15 minutes, then sign in again.",
+        "networkRefused": "This workspace does not allow sign-in from your network. Signing in again from here does not help: use an allowed network, or ask your workspace's administrator.",
+        "elsewhere": "Your authenticator was already set up elsewhere. Sign in again and use its code.",
+        "maybeSetUp": "Your sign-in ended before the set-up was confirmed. Your authenticator may already be set up: keep these codes and sign in again."
+      }
+    }
   },
   "shell": {
     "navigation": {

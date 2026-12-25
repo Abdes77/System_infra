@@ -602,6 +602,9 @@ importers:
       hono:
         specifier: 'catalog:'
         version: 4.13.23
+      qrcode-generator:
+        specifier: 'catalog:'
+        version: 2.0.4
       react:
         specifier: 'catalog:'
         version: 19.3.1
