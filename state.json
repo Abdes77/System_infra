@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T10:12:55.704Z",
+   "beat": "2026-12-25T10:15:45.512Z",
    "slots": 26,
    "read": 866
   },
@@ -656,6 +656,15 @@
    "chain": "e",
    "deploy": "nothing",
    "at": "2026-12-25T09:44:57.533Z",
+   "repair": true
+  },
+  {
+   "pr": 248,
+   "what": "Repair TUI02-F2 (permissions, medium, in main): the builder's rollback with a feature key off; reviewed twice on the strongest model",
+   "branch": "claude/keeper-repair-tui02-f2-e",
+   "chain": "e",
+   "deploy": "nothing",
+   "at": "2026-12-25T10:15:45.512Z",
    "repair": true
   },
   {
