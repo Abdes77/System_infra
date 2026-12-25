@@ -1,5 +1,5 @@
-// The settings pages that are chunks of their own (members, groups, domain, email, connections, usage, module
-// settings)
+// The settings pages that are chunks of their own (members, groups, domain, email, connections,
+// scheduling, usage, module settings)
 // open ready (QNAV2.1 to QNAV2.4, TNAV2S04): the real client router of `src/router.tsx` (set up as
 // in page-data-builder.test.tsx: the API client is a fake, the host is a flag) is rendered with
 // the real shell. Each page module's import waits for a gate the test opens, then gives the actual
@@ -137,6 +137,30 @@ const ANSWERS: Record<string, unknown> = {
     locked: false,
     billingUser: false,
   },
+  'schedule.settings.get': {
+    rules: {
+      timeZone: 'Europe/Stockholm',
+      weekly: {
+        monday: [{ open: '09:00', close: '16:00' }],
+        tuesday: [],
+        wednesday: [],
+        thursday: [],
+        friday: [],
+        saturday: [],
+        sunday: [],
+      },
+      meetingMinutes: 45,
+      slotStepMinutes: 30,
+      bufferBeforeMinutes: 0,
+      bufferAfterMinutes: 30,
+      minLeadHours: 24,
+      maxDaysAhead: 14,
+      maxPerDay: null,
+    },
+    version: 1,
+    binding: { bound: true, issues: [] },
+    calendly: { connected: false, connectionId: null, syncedAt: null, errorCode: null },
+  },
 };
 
 /** The fake `api`: every `api.<group>.<procedure>(input)` counts the call, then answers. */
@@ -181,6 +205,9 @@ function fakeApi(): unknown {
           if (typeof procedure !== 'string') return undefined;
           // The one router two levels deep.
           if (groupName === 'settings' && procedure === 'module') return group('settings.module');
+          // `api.schedule.settings.get` is one level deeper than the others.
+          if (groupName === 'schedule' && procedure === 'settings')
+            return group('schedule.settings');
           return () => answer(`${groupName}.${procedure}`);
         },
       },
@@ -217,6 +244,7 @@ const FEATURES = [
   'email.domains',
   'connectors.core',
   'settings.module',
+  'schedule.core',
 ];
 const meOf = (over: Record<string, unknown> = {}) => ({
   user: { id: 'u1', email: 'a@b.c', name: 'A' },
@@ -241,6 +269,7 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
   email: Texts & { tabs: Record<string, string> };
   connectors: Texts & { add: string };
   limits: { usage: Texts };
+  meetings: Texts;
 };
 const moduleTexts = (en.shell as unknown as { moduleSettings: Texts }).moduleSettings;
 
@@ -374,6 +403,21 @@ const PAGES: PageSpec[] = [
     loading: moduleTexts.loading,
     failed: moduleTexts.loadFailed,
     refused: [{ name: 'no customize', me: withoutGrant('customize') }],
+  },
+  {
+    name: 'scheduling',
+    path: '/settings/scheduling',
+    module: '../src/views/settings/scheduling.tsx',
+    calls: ['schedule.settings.get'],
+    page: section('scheduling-title'),
+    hasData: (host) =>
+      host.querySelector<HTMLInputElement>('[id="scheduling-meetingMinutes"]')?.value === '45',
+    loading: en.meetings.loading,
+    failed: en.meetings.loadFailed,
+    refused: [
+      { name: 'schedule.core off', me: withoutFeature('schedule.core') },
+      { name: 'no customize', me: withoutGrant('customize') },
+    ],
   },
 ];
 const CALLS = PAGES.flatMap((p) => p.calls);

@@ -64,7 +64,7 @@ AFTER the old servers are stopped; no deletion and no reopening of a workspace u
 query for open payment alerts. **Do not set OPS_S3_BUCKET on any hosted app before chain F's lifecycle repairs are in main and the closed
 accounts were looked through: within the hour every account closed 23 days ago or longer gets its notice.**
 **No real customer may pay through signup or subscribe before these repairs are in main.** No bank debit at Stripe (1.TUI08-2).
-Owner's work: `docs/HUMAN_TODO.md` 1.TUI08-1 to -8, 9.TUI08-1. Owner's questions: C59-1 to C59-3 (`docs/OPEN_QUESTIONS.md`), and C6-1, which comes with chain F's pull request 214.
+Owner's work: `docs/HUMAN_TODO.md` 1.TUI08-1 to -8, 9.TUI08-1. Owner's questions: C59P-1 to C59P-3 (`docs/OPEN_QUESTIONS.md`), and C6-1, which comes with chain F's pull request 214.
 
 ## Traps
 - `ab.mjs`: `pause` BEFORE the closing gate, else the next step is issued at once and `replan` refuses. Plan, briefs and `protect` paths

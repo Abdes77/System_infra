@@ -41,7 +41,7 @@ SERVER D REVIEWED 22:45 000c65bf7; 2 medium repaired by the reviewer (address be
 PAYMENTS C REVIEWED 23:00 69a54b20e; reviewer repaired 3 (events.ts): last reader of joined server parts needed. DEPLOY: leave Stripe prices alone on release day; run 9.TUI08-1 (9),(10) before customers.
 LAST SERVER READER running in tui08-iv on 126fe8960 (joined).
 PAGES STAFF REVIEWED 23:15 85bd0a972. e2e plans-billing 34-41 s under load: measure alone. Board: support sign-in lacks the same-staff check (older).
-CLOSED WORKSPACE BUILT 23:25 fdec59ca8 tui08-r16 (5989 removal_started_at, closed_tenants_of); question renamed C59-3; review running. erp_test holds 5988/5989 of that tree: rebuilt at the verify. TUI01 sentence in report item 7.
+CLOSED WORKSPACE BUILT 23:25 fdec59ca8 tui08-r16 (5989 removal_started_at, closed_tenants_of); question renamed C59P-3; review running. erp_test holds 5988/5989 of that tree: rebuilt at the verify. TUI01 sentence in report item 7.
 
 ## S05
 S05: early review fixed ten faults in /home/user/tui08-s05; 253 tests, typecheck, lint, plans.spec 2/2 on the second run (first: 30 s limit under load 9; long test 18.5 s).

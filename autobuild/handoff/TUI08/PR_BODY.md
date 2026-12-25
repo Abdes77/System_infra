@@ -32,7 +32,7 @@ K1 `--gate` on 33c48b7f0 (chain session's machine): exit 0 in 490 s, 0 leaks in 
 **No real customer pays before this is in main.** No bank debit at Stripe (1.TUI08-2); no yearly plan beside a monthly one before check 9.TUI08-1 (1.TUI08-5); refunds are made by hand.
 
 ## For the owner
-docs/HUMAN_TODO.md 1.TUI08-1 to 1.TUI08-8 and 9.TUI08-1. Questions, each with its default built: C59-1 (a plan that is not public), C59-2 (a customer who owes money and buys again), C59-3 (opening a closed workspace again). Also C6-1 (access after a subscription ended), which stands in chain F's pull request 214.
+docs/HUMAN_TODO.md 1.TUI08-1 to 1.TUI08-8 and 9.TUI08-1. Questions, each with its default built: C59P-1 (a plan that is not public), C59P-2 (a customer who owes money and buys again), C59P-3 (opening a closed workspace again). Also C6-1 (access after a subscription ended), which stands in chain F's pull request 214.
 
 ## Not verified
 - Run on 33c48b7f0's code on 25 December: `test:a11y` passes (30 of 30, 473 s). The browser journeys of this track's pages and of signup pass (7 of 7, the longest 18.1 s). K6 passes twice: p95 135.9 and 99.9 ms against 150 (main's last readings were 56 to 69 ms, perhaps on another machine: compare the two on one machine). First load 322.24 kB, main f4948a84c 320.82: 1.42 more, 2 allowed. `kpi:billing` meets every target (586 of 586 cases; 176 notices, none twice, none lost).

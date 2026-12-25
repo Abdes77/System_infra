@@ -40,7 +40,7 @@ export async function ensureStandardPlan(): Promise<void> {
         where not p.public or p.status <> 'active'`,
     );
     // A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
-    // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `access.explain`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6, `datasources.core` and `imports.scheduled` of part 9 too; `ai.route_eu` and `ai.history` are switched on per tenant; `money.entities`, `money.currencies`, `money.packs`, `money.numbering` and `webhooks.core` of part 9 are granted by override; `audit.log` too; `intake.*` of part 40, granted by override; the `advertising.*` keys of part 41 are granted by override).
+    // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `access.explain`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6, `datasources.core` and `imports.scheduled` of part 9 too; `ai.route_eu` and `ai.history` are switched on per tenant; `money.entities`, `money.currencies`, `money.packs`, `money.numbering`, `finance.tax` and `webhooks.core` of part 9 are granted by override; `audit.log` too; `intake.*` of part 40, granted by override; the `advertising.*` keys of part 41 are granted by override).
     // `ai.builder` (builder help) and `ai.actions` (proposed actions), both part 13, are granted by override.
     // `experiments.core` of part 43 too.
     // `assistant.screens` (screens the assistant makes) is granted by override too.
@@ -108,7 +108,8 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'webhooks.core' &&
         k !== 'totals.rollups' &&
         !k.startsWith('intake.') &&
-        !k.startsWith('advertising.'),
+        !k.startsWith('advertising.') &&
+        k !== 'finance.tax',
     )) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
         key,

@@ -650,11 +650,13 @@ Each needs an account from item 2. The commands run from a computer with the rep
 9.14 (from T14R) **Live exchange-rate check.** Run `FX_SOURCE=ecb pnpm test:live fx` from the hosting region. If it fails, the ECB file names or format changed: correct `packages/server/src/adapters/fx.ts`. Skipped in the build's own run because it needs the network of the hosting region.
    - Confirm: the command passes.
 9.15 (from T14R) **Load the rate history.** After the first deployment, run `FX_SOURCE=ecb pnpm fx:load --history` once if rates older than 90 days are wanted (with the migrator's direct URL, item 3.2).
-9.16 (from T15TS03) **Starter tax rates.** Compare the starter rates in `packages/tax/src/starter.ts`
-   (read on `STARTER_CHECKED_ON`, 2026-12-08) with Skatteverket and the European Commission's VAT
-   rates table; add a dated rate where a change applies. Sweden's rates were read on
-   skatteverket.se; every other state's rate and start day were written from memory.
-   - Confirm: each rate and start day matches, or the differences are corrected in `starter.ts`.
+9.16 (from T15TS03) **Tax rates of the country packs.** Compare the rates of
+   `packages/country-packs/packs/se/tax.json` and of the `eu` layer (`packages/country-packs/packs/eu/tax.json`;
+   the day they were read is `checkedOn` in each `pack.json`) with Skatteverket and the European
+   Commission's VAT rates table; add a dated rate where a change applies. Sweden's rates and every
+   state's start day were written from memory; the EU rates come from the npm data set
+   `eu-vat-rates-data`.
+   - Confirm: each rate and start day matches, or the differences are corrected in the pack.
 9.17 (from T15TS02) **VAT-number shapes.** Compare the shapes in `packages/tax/src/vat-number.ts` with
    the VIES page on VAT number formats.
    - Confirm: every state's shape matches the page, or the differences are corrected in `vat-number.ts`.
@@ -1465,9 +1467,11 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
 12.TIMP-8 (**owner, with the privacy notice**) **Add two sentences for the import**: column names, never contents, may be shared as a learned profile if an administrator allows it; and a trial period reads the old system on a schedule. The other lines for the notice are in `docs/design/part-40.md`, section 11.
    - Confirm: both sentences are in the published notice.
    - For the privacy note, mapping a file: column names (and table names and the kinds of columns) and at most 5 example values a column go to the AI provider, with counts and formats read off them; 20 whole rows a sheet only if an administrator allows it (`rows`); nothing of the cells with `names`; nothing at all when switched off. The administrator's setting `ai.sends` is the import core's (TIMPS1) and not built yet.
-12.TIMP-9 (replaced on 24 December 2026 by 12.TIMP-11) **Decide how hostile documents are read.** Answered on 22 December 2026 on a description that was too strong (a document that takes the process over may be able to read the server's files and keys), so the answer switches nothing on; the narrower process of step TIMPU1S15 is not in `main`, not closed, and changes nothing of this (`docs/DECISIONS.md`, "Part 40, reading documents: D12 corrected"). `intake.documents` stays off.
+12.TIMP-9 (replaced on 24 December 2026 by 12.TIMP-11) **Decide how hostile documents are read.** Answered on 22 December 2026 on a description that was too strong (a document that took the process over could read the server's files and keys where a suitable program part lay on the disk: tried with made-up ones, and it worked), so the answer switches nothing on; the narrower process of step TIMPU1S15 is in `main`, nothing in a running server uses it, it closes this in JavaScript only, and it changes nothing of the answer (`docs/DECISIONS.md`, "Part 40, reading documents: D12 corrected"). `intake.documents` stays off.
 12.TIMP-11 (**owner**) **Say yes or no to the document reader outside the server** (question D12 of `docs/OPEN_QUESTIONS.md`; design `docs/design/part-40.md`, section 15). With a yes there are two things to do: say it in the chat, and approve the Vercel Pro plan if that is not done yet (20 US dollars a month, the same approval that `docs/ACCOUNTS.md` waits for). No new account and no new key from you. Claude then builds the reader and tries it with made-up documents. Your yes does not switch document reading on: it stays off; only after every part of that trial has passed may it be switched on, as a step of its own. Without a yes nothing is rented or set up. Imports from files and from connected platforms do not wait for this.
    - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. After a yes `intake.documents` still stays off; only after the trial of section 15.8 has passed may it be switched on, as a step of its own.
+12.TIMP-12 (Claude, not the owner; only after a yes to 12.TIMP-11, as part of the trial of `docs/design/part-40.md`, 15.8, and before `intake.documents` is switched on for anybody) **Try the limits of time and memory of a reading on the real host**, with made-up documents: one that never ends and one that fills the memory, each while the server is there. Section 15.8 names the end of a machine when the server is gone, but not these two.
+   - Confirm: the endless one is ended after 5 s without a finished page and its machine is gone; the other ends too, and the server tells it from a crash (15.4). Until then `intake.documents` stays off.
 
 ## Offline use on real phones (track T21C)
 

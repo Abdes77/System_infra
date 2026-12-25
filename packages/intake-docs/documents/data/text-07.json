@@ -1,0 +1,87 @@
+{
+  "id": "text-07",
+  "group": "text",
+  "language": "sv",
+  "format": "pdf",
+  "producer": "libreoffice",
+  "features": [
+    "a week of lunches: the heading is the day",
+    "a value that repeats",
+    "a day without a dish"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "12pt",
+    "font": "Liberation Serif",
+    "dots": true
+  },
+  "tables": [
+    {
+      "name": "Lunch vecka 11",
+      "columns": {
+        "day": "Dag",
+        "dish": "Rätt",
+        "price": "Pris"
+      },
+      "chosen": ["Dag"],
+      "rule": "Rubriken är dagen. En rätt är hela raden före priset. Fredagen är stängd och ger ingen rad; det som ingår i lunchen är ingen rätt."
+    }
+  ],
+  "content": [
+    {
+      "title": "Lunch vecka 11"
+    },
+    {
+      "text": "Värdshuset Lyktan serverar lunch mellan 11.15 och 14. Till varje rätt ingår sallad, bröd, dryck och kaffe. Pris för hämtmat är tio kronor lägre."
+    },
+    {
+      "heading": "{day>|Måndag}"
+    },
+    {
+      "priced": [
+        ["{+dish|Köttbullar med gräddsås och lingon}", "{price|129 kr}"],
+        ["{+dish|Stekt strömming med potatismos}", "{price|129 kr}"],
+        ["{+dish|Linsgryta med kokos och ris}", "{price|119 kr}"]
+      ]
+    },
+    {
+      "heading": "{day>|Tisdag}"
+    },
+    {
+      "priced": [
+        ["{+dish|Raggmunk med fläsk}", "{price|129 kr}"],
+        ["{+dish|Kycklingspett med jordnötssås}", "{price|129 kr}"],
+        ["{+dish|Raggmunk med svamp}", "{price|119 kr}"]
+      ]
+    },
+    {
+      "heading": "{day>|Onsdag}"
+    },
+    {
+      "priced": [
+        ["{+dish|Fiskgratäng med dill och räkor}", "{price|139 kr}"],
+        ["{+dish|Pannbiff med stekt lök, kokt potatis och skysås}", "{price|129 kr}"],
+        ["{+dish|Lasagne med spenat}", "{price|119 kr}"]
+      ]
+    },
+    {
+      "heading": "{day>|Torsdag}"
+    },
+    {
+      "priced": [
+        ["{+dish|Ärtsoppa och pannkakor med sylt}", "{price|115 kr}"],
+        ["{+dish|Kalkonschnitzel med ädelostsås}", "{price|129 kr}"],
+        ["{+dish|Halloumiburgare}", "{price|125 kr}"]
+      ]
+    },
+    {
+      "heading": "Fredag"
+    },
+    {
+      "text": "Stängt för bröllop. Vi ses på måndag igen!"
+    },
+    {
+      "text": "Beställ bord för fler än sex personer på 08-465 004 21."
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 // `tenants.reopen`: staff open a closed workspace again, until its data is deleted (track TUI08; the
-// owner's question C59-3 of docs/OPEN_QUESTIONS.md). Closing changes `tenants.status` and `closed_at` and
+// owner's question C59P-3 of docs/OPEN_QUESTIONS.md). Closing changes `tenants.status` and `closed_at` and
 // the stored billing state only, so opening gives the members back what was there, their sessions too.
 //
 // A trial without a card needs its new end in the same act (`until`). Its old one lies in the past or
