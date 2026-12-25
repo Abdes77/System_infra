@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T04:39:11.842Z",
+   "beat": "2026-12-25T04:45:34.300Z",
    "slots": 26,
    "read": 767
   },
@@ -788,6 +788,14 @@
    "chain": "e",
    "deploy": "platform migration 0670 only, additive (one table, functions, triggers on platform.tenants, plans, tenant_overrides, tenant_billing, auth.subscription); no variable; nothing billed until staff set ai.overage = 1",
    "at": "2026-12-25T04:25:32.085Z"
+  },
+  {
+   "pr": 236,
+   "track": "TAS3",
+   "branch": "claude/final-build-tas3-e",
+   "chain": "e",
+   "deploy": "Tenant migration 4620_voice_recordings (one new table). Client app headers change (microphone=(self), media-src 'self' blob:). No new variable needed to start; without AZURE_SPEECH_KEY and AZURE_SPEECH_REGION speech answers not available. Feature assistant.voice starts off, in no plan.",
+   "at": "2026-12-25T04:45:34.300Z"
   }
  ],
  "laneHeadSince": "2026-12-24T21:34:33.892Z",

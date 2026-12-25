@@ -805,6 +805,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 13. Pull request 234, TIMPVG, chain d. Deploy: nothing
 14. Pull request 235, TPO9, chain e. Deploy: nothing (no migration, variable, procedure, page or job; no app imports the package)
 15. Pull request 212, T06D, chain e. Deploy: platform migration 0670 only, additive (one table, functions, triggers on platform.tenants, plans, tenant_overrides, tenant_billing, auth.subscription); no variable; nothing billed until staff set ai.overage = 1
+16. Pull request 236, TAS3, chain e. Deploy: Tenant migration 4620_voice_recordings (one new table). Client app headers change (microphone=(self), media-src 'self' blob:). No new variable needed to start; without AZURE_SPEECH_KEY and AZURE_SPEECH_REGION speech answers not available. Feature assistant.voice starts off, in no plan.
 
 ## Who builds what
 
@@ -903,7 +904,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 770; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T04:27Z, orders read 760 of 770; 12 places
 - d: last heard from 2026-12-25T04:33Z, orders read 761 of 770; 15 places
-- e: last heard from 2026-12-25T04:39Z, orders read 767 of 770; 26 places
+- e: last heard from 2026-12-25T04:45Z, orders read 767 of 770; 26 places
 - f: last heard from 2026-12-25T04:41Z, orders read 770 of 770; 27 places
 
 ## Held by the owner
