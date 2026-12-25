@@ -4,14 +4,23 @@
 // function it may execute, the functions those call and the platform's trigger functions included. A
 // migration that gives the role such a way turns this red: the table then needs its entry in
 // `readFingerprint`.
-import type { SqlRunner } from '@erp/db';
-import { withConn } from '@erp/db/testing';
-import { describe, expect, it } from 'vitest';
-import { NOT_COMPARED } from './whole.ts';
+import type { SqlRunner } from "@erp/db";
+import { withConn } from "@erp/db/testing";
+import { describe, expect, it } from "vitest";
+import { NOT_COMPARED } from "./whole.ts";
 
 const TABLES = Object.keys(NOT_COMPARED);
-const PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
-const onPlatform = <T>(fn: (c: SqlRunner) => Promise<T>) => withConn('migrator', 'platform', fn);
+const PRIVILEGES = [
+  "SELECT",
+  "INSERT",
+  "UPDATE",
+  "DELETE",
+  "TRUNCATE",
+  "REFERENCES",
+  "TRIGGER",
+];
+const onPlatform = <T>(fn: (c: SqlRunner) => Promise<T>) =>
+  withConn("migrator", "platform", fn);
 
 /** What the role may do to `table`, a privilege on a single column included. */
 const privilegesOn = (c: SqlRunner, table: string) =>
@@ -55,24 +64,26 @@ const functions = (c: SqlRunner) =>
                 and not exists (select 1 from pg_depend e
                                  where e.objid = p.oid and e.deptype = 'e')) f`,
   );
-const mentions = (body: string, name: string) => new RegExp(`\\b${name}\\b`, 'i').test(body);
+const mentions = (body: string, name: string) =>
+  new RegExp(`\\b${name}\\b`, "i").test(body);
 
 /** The functions the role reaches: those it may execute, trigger functions, and all they name. */
 function reached(all: readonly Fn[]): Fn[] {
   const seen = new Set(all.filter((f) => f.client || f.trigger));
   for (const f of seen) {
-    for (const other of all) if (!seen.has(other) && mentions(f.body, other.name)) seen.add(other);
+    for (const other of all)
+      if (!seen.has(other) && mentions(f.body, other.name)) seen.add(other);
   }
   return [...seen];
 }
 
-describe('the tables a fingerprint leaves out', () => {
-  it('are tables of the platform database, each for the one reason that is held here', async () => {
+describe("the tables a fingerprint leaves out", () => {
+  it("are tables of the platform database, each for the one reason that is held here", async () => {
     expect(TABLES.length).toBeGreaterThan(0);
     expect(new Set(Object.values(NOT_COMPARED)).size).toBe(1);
   });
 
-  it('erp_client is a member of no role whose privileges it could take', async () => {
+  it("erp_client is a member of no role whose privileges it could take", async () => {
     const roles = await onPlatform((c) =>
       c.query(
         `select roleid::regrole::text from pg_auth_members where member = 'erp_client'::regrole`,
@@ -81,33 +92,73 @@ describe('the tables a fingerprint leaves out', () => {
     expect(roles).toEqual([]);
   });
 
-  it.each(TABLES)('%s: erp_client has no privilege on it and no view is over it', async (table) => {
-    await onPlatform(async (c) => {
-      expect((await privilegesOn(c, table)).map((r) => r.p)).toEqual([]);
-      expect((await viewsOver(c, table)).map((r) => r.name)).toEqual([]);
-    });
-  });
+  it.each(TABLES)(
+    "%s: erp_client has no privilege on it and no view is over it",
+    async (table) => {
+      await onPlatform(async (c) => {
+        expect((await privilegesOn(c, table)).map((r) => r.p)).toEqual([]);
+        expect((await viewsOver(c, table)).map((r) => r.name)).toEqual([]);
+      });
+    },
+  );
 
-  it('no function erp_client reaches names one of them', async () => {
+  it("no function erp_client reaches names one of them", async () => {
     const all = await onPlatform(functions);
     const mine = reached(all);
     // Controls: the reading sees the functions, and a table such a function writes.
     expect(all.filter((f) => f.client).length).toBeGreaterThan(50);
-    expect(mine.some((f) => f.name === 'usage_add' && mentions(f.body, 'usage_daily'))).toBe(true);
+    expect(
+      mine.some(
+        (f) => f.name === "usage_add" && mentions(f.body, "usage_daily"),
+      ),
+    ).toBe(true);
     const named = mine.flatMap((f) =>
-      TABLES.filter((t) => mentions(f.body, t.split('.')[1] as string)).map(
+      TABLES.filter((t) => mentions(f.body, t.split(".")[1] as string)).map(
         (t) => `${f.name}: ${t}`,
       ),
     );
     expect(named).toEqual([]);
-    // A statement put together at run time could name a table its text does not show. Two do that:
+    // A statement put together at run time could name a table its text does not show. Four do that:
     // `expire` empties parts of the change feed named by the clock, `records_legacy_guard` (a trigger)
-    // writes `tenant.records_copy_dirty`; neither takes a table name from its caller.
+    // writes `tenant.records_copy_dirty`; neither takes a table name from its caller. `document_guard`
+    // and `document_line_guard` (triggers) read the column defaults of their own table, and the second
+    // locks the document of a line, in the table its trigger names: the next case holds these.
     expect(
       mine
         .filter((f) => f.dynamic)
         .map((f) => f.name)
         .sort(),
-    ).toEqual(['expire', 'records_legacy_guard']);
+    ).toEqual([
+      "document_guard",
+      "document_line_guard",
+      "expire",
+      "records_legacy_guard",
+    ]);
+  });
+
+  it("the guards of posted documents put together no statement that could name one of them", async () => {
+    const guards = (await onPlatform(functions)).filter((f) =>
+      /^document_(line_)?guard$/.test(f.name),
+    );
+    const statements = guards.flatMap((f) =>
+      [
+        ...f.body.matchAll(/\bexecute\s+([^;]*?)(?:\binto\b|\busing\b|;)/gi),
+      ].map(
+        (m) => `${f.name}: ${(m[1] as string).replace(/\s+/g, " ").trim()}`,
+      ),
+    );
+    const defaults = "'select to_jsonb(d) from (select ' || v_list || ') d'";
+    expect(statements.sort()).toEqual([
+      `document_guard: ${defaults}`,
+      `document_line_guard: ${defaults}`,
+      "document_line_guard: format('select d.status::pg_catalog.text from tenant.%I d'" +
+        " || ' where d.tenant_id = $1 and d.id = any ($2) order by d.id for share', tg_argv[0])",
+    ]);
+    // Each occurrence of the word is one of these; none escaped the reading above.
+    expect(
+      guards.flatMap((f) => f.body.match(/\bexecute\b/gi) ?? []),
+    ).toHaveLength(3);
+    // The one name put in is a table of the schema `tenant`; none of the tables left out is there.
+    expect(TABLES.filter((t) => t.startsWith("tenant."))).toEqual([]);
   });
 });
