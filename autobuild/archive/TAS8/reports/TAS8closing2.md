@@ -176,3 +176,7 @@ With the two corrections in: export, i18n, tenant-payments and harden-t12d, 19 f
 - `packages/server/src/routes/payments-pay.ts` keeps its own rule for "busy" (L4).
 - The playbook sections a workspace wrote itself are not held back by `ai.sends` in the assistant's answers either (`knowledge.playbook.get`): decision TWS5S13 says that the setting covers facts, not the playbook.
 - Left behind: unreferenced simulated commits in the object store and a scratch clone outside the repository. No server or test run is left running.
+
+## GitHub's run on 4daf8cf57 and one repair (added by the orchestrator, 25 December 2026)
+
+One test was red: `packages/server/test/tenant-payments/transport.test.ts`, "runs from the first look at it" (119 in place of 120). It is main's own code (TWS9). Cause: `TimeBudget.left()` computed `now + ms - now`, which rounds below `ms` for about 1 clock value in 7,000 (297 of 2,000,000 tried). It now subtracts the elapsed time. A test with such a clock value was red before and is green now. The local `pnpm verify` of that head was stopped for the repair after 995 test files without a red one; it did not run to its end.

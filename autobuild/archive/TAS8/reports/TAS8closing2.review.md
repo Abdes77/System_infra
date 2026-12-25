@@ -68,3 +68,37 @@ No test was skipped, weakened or loosened by hand, and no limit was raised. The 
 - Screens and browser tests, except for skips and timeouts.
 - Migrations, except for the tables and grants named in the contracts.
 - The third merge (d62abd3e16), except for the corrections named above.
+
+## Second reading (a360d0f686 and 4daf8cf57a)
+
+VERDICT: no new finding. L1 is properly repaired; M1, L2 and L3 are corrected in the commits; nothing was lost. Reading only: whether the new test passes is for the verify to say.
+
+### 1. The card of a module setting (`packages/server/src/assistant/setting-rows.ts`)
+| Case | What the card shows | Right? |
+| --- | --- | --- |
+| set | the tidied value of the same `validateSetting` that `setTenantValue` stores | yes |
+| reset with an own value | the value without the workspace's row: a valid preset, else the default | yes, the resolver's own rule |
+| reset without a stored value, or already reset | the same value before and after | yes, the action writes nothing |
+| reset with a preset that is not valid, or at a scope the setting does not allow | the default | yes |
+| stored value not valid | "not known", then the value after | yes: `ai.sends` then counts as `off`, so the default would be wrong |
+| `settings.module` off, or no `customize` grant | hidden: the view is read by `settings.module.get` through the gate | yes |
+| the module's own feature off (`knowledge.core`, voice) | the stored setting, which is what changes | yes |
+| unknown module or key, a staff-only setting, a value the action refuses | hidden | yes |
+
+- The card is read again at every call. If the workspace's row changes before the confirmation, the action answers `CONFLICT`. A preset that staff change in that moment is not covered by the version: the reset then gives the new preset's value. That holds for the settings screen too.
+- The card goes to the person, not to the model. Names of members are read within the workspace only; a new one that is not found hides the card, an old one is "not known".
+- The card does not look at `sensitive: true`. No setting is declared so today, the flag is meant for the audit detail only, and `settings.module.get` (a `read` row, unchanged) gives the same values to the same person and to the model. HOWTO forbids secrets in settings. The first sensitive setting would have to settle the read row as well as the card.
+- `setting-card.test.ts` covers reset from `off`, a preset, an invalid value, the refusals and a member without the grant. It fails when a setting a workspace may change has no words or other words than its screen. Not covered by a case: `settings.module` switched off (the gate's own tests hold it) and a reset without a stored value.
+
+### 2. Rows
+`portalUsers.resetSignIn` and `signin.policyLoosen` are `never`, as D4 wants for sign-in, and unchanged since b182a64cf9. Since then only `settings.module.set` and `.reset` changed, by their `card`; class, `repeat` and words are the same. The contract's source did not change, so there is no new procedure. No reader of record events was added.
+
+### 3. Merges
+- Every file was compared with both parents. The lines that are gone are deliberate: superseded readings, the two contract records of L3, one of two wordings of a comment, and main's and the bundle's inline copies that the gate and `procedure-errors.ts` already replaced. All 118 findings are there and unchanged. All 54 frozen hashes match.
+- M1 corrected: the four tables are in `TENANT_COLUMNS`; `pay_token_hash` and `session_url` stay out with a reason. L2 corrected: `'assistant'` stands once. L3 corrected: no record names this review any more, and FR17 and chainfrepairs22 exist. L4 is recorded as open in FINDINGS.
+- Test lists: `export-secrets.test.ts` names one more column that is left out and is still an exact comparison. The block catalogue, the feature keys and the side effects each gained the entry that the bundle added, also still exact. The floors rose (e2e 216 to 217, a11y 33 to 34).
+- `billing/revenue-webhook.test.ts` changed in this interval too and got stricter: it now says exactly which reports go out; the time bounds are the same.
+- The migration tests now use a database of their own; no assertion was taken out and one case was added. These changes are main's.
+- `suites.json`: the join took the newest reading of each suite, so `test:e2e` is the track's red one (timed out at 2400 s, 16:42), not the bundle's green one (14:50). That is honest, but the suite needs a fresh run.
+
+Not looked at: the inside of Notion, monday.com, Google posts, the record panels and `packages/units`; whether any suite passes.

@@ -23,7 +23,7 @@ const LEAST_MS = 5;
 /** The time a provider object has for all its calls together, from the first one on. */
 export class TimeBudget {
   readonly #ms: number;
-  #until: number | null = null;
+  #from: number | null = null;
 
   constructor(ms: number) {
     this.#ms = ms;
@@ -32,8 +32,9 @@ export class TimeBudget {
   /** Whole milliseconds left; 0 when it is spent. */
   left(): number {
     const now = performance.now();
-    this.#until ??= now + this.#ms;
-    const left = Math.floor(this.#until - now);
+    this.#from ??= now;
+    // The elapsed time, which is exactly 0 at the first look; `now + ms - now` can round below `ms`.
+    const left = Math.floor(this.#ms - (now - this.#from));
     return left < LEAST_MS ? 0 : left;
   }
 }
