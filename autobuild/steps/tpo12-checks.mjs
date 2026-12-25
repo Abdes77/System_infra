@@ -6,7 +6,8 @@
 //   facts          docs/research/posting-google.md has every request with quote, page, day and `Confirmed`, a row
 //                  with its source for every error, limit and state the plan names, and the list for the live
 //                  check; TPO12S01 has its lines in docs/DECISIONS.md and in its report
-//   contract       TPO12S01b changed only its files of packages/posts, and its tests hold
+//   contract [id]  TPO12S01b, or TPO12S02c when it is named, changed only the three files of packages/posts, and the
+//                  tests of both hold
 //   verified <id>  autobuild/reports/<id>.verify.md, written by the session, says `Verify: exit 0` in its last block,
 //                  on the build commit of the step or on a later one of this branch, after the red run of the first;
 //                  for TPO12S08, that the files outside autobuild/ are still those its own run saw
@@ -43,6 +44,7 @@ const ALL = Object.values(KEYS).flat();
 const TESTS = {
   TPO12S02: { 'pure.test.ts': 15, 'request.test.ts': 20, 'read.test.ts': 20, 'recorded.test.ts': 1, 'recorded/run.test.ts': 15 },
   TPO12S02b: { 'errors.test.ts': 40 },
+  TPO12S02c: { 'errors.test.ts': 100, 'request.test.ts': 70, 'read.test.ts': 145, 'recorded/run.test.ts': 125 },
   TPO12S03: { 'accounts.test.ts': 30, 'account-of.test.ts': 27, 'post.test.ts': 35 },
   TPO12S05: { 'look.test.ts': 30, 'change.test.ts': 20, 'wire.test.ts': 4 },
   TPO12S06a: { 'pretended.test.ts': 196 },
@@ -52,6 +54,7 @@ const TESTS = {
 const ORDER = Object.keys(TESTS);
 /** What stands in square brackets in the names of tests, with the least number of passing ones; 1 where none is given. */
 const NAMES = {
+  TPO12S02c: ['recorded/run.test.ts', Object.fromEntries(['status alone', 'other 2xx', '4xx with an empty object', 'scalar as empty', 'throws at null', 'gone under 200', 'gone under 500', 'foreign word as refusal', 'foreign word as code', 'member twice', 'BOM', 'blanks', 'raw query', 'inherited header', 'hidden member'].map((name) => [name, 1]))],
   TPO12S06a: ['pretended.test.ts', { 'at once': 86, '7 minutes': 86, strict: 12, headers: 1, 'refused text': 1, 'oldest first': 1, 'button learn_more': 1, 'button book': 1, 'button call': 1, event: 1, language: 1, 'link of a post': 1, 'link of an offer': 1, places: 1, 'two companies': 1 }],
   TPO12S06a2: ['caller.test.ts', { 'caller words': 1, 'caller link': 1, 'caller picture': 1, 'caller no words': 1, 'caller offer': 1, 'caller offer no address': 1, 'caller 429': 1, 'caller signed out': 1, 'late 90 minutes': 1, 'late post': 1, 'late answer': 1, rejected: 1, 'same words last week': 1, 'two that fit': 1, 'broken at null': 1, 'broken at now': 1, 'broken processing': 1, 'broken early': 1, 'broken no words': 1, 'broken link': 1 }],
 };
@@ -266,19 +269,20 @@ const modes = {
     for (const [key, by] of Object.entries(ASKED)) if (!asked.some((q) => q.key === key && q.by === by)) errors.push(`"For the live check": no question "${key}" (${by})`);
     if (new Set(asked.map((q) => q.key)).size !== asked.length) errors.push('"For the live check": a key stands twice');
   },
-  contract() {
+  contract(id = 'TPO12S01b') {
+    if (!['TPO12S01b', 'TPO12S02c'].includes(id)) return errors.push(`no step that changes packages/posts: ${id}`);
     const own = ['src/stand-in/sending.ts', 'src/stand-in/contract-beside.ts', 'test/stand-in/removed.test.ts'].map((f) => `packages/posts/${f}`);
     // What came with a merge of TPO9 is no work of this step: only its own commit and the working tree count.
     const commits = run('git', ['log', '--no-merges', '--format=%H', '--grep=^TPO12S', '--', 'packages/posts']).stdout.split('\n').filter(Boolean);
     const of = (args) => run('git', args).stdout.split('\n').filter(Boolean);
     const changed = [...of(['diff', '--name-only', 'HEAD', '--', 'packages/posts']), ...of(['ls-files', '--others', '--exclude-standard', '--', 'packages/posts']), ...commits.flatMap((c) => of(['show', '--name-only', '--format=', c, '--', 'packages/posts']))];
-    for (const f of new Set(changed)) if (!own.includes(f)) errors.push(`${f} is no file of TPO12S01b`);
+    for (const f of new Set(changed)) if (!own.includes(f)) errors.push(`${f} is no file of TPO12S01b and TPO12S02c`);
     const sending = read(own[0]);
     for (const member of ['removedIsEmpty?: true', 'someId?: string']) if (!sending.includes(member)) errors.push(`Stage has no member "${member}"`);
     const passed = [...tests('packages/posts/test/stand-in', 'packages/posts')].map(([f, all]) => [f, all.filter((t) => t.status === 'passed').length]);
     const count = Object.fromEntries(passed);
-    for (const [f, least] of [['stand-in/removed.test.ts', 6], ['stand-in/sending.test.ts', 100], ['stand-in/beside.test.ts', 20]]) if ((count[f] ?? 0) < least) errors.push(`test/${f}: ${count[f] ?? 0} passing tests, at least ${least} expected`);
-    if (!/^- TPO12S01b\b/m.test(read('docs/DECISIONS.md'))) errors.push('docs/DECISIONS.md has no line "- TPO12S01b: ..."');
+    for (const [f, least] of [['stand-in/removed.test.ts', id === 'TPO12S02c' ? 33 : 6], ['stand-in/sending.test.ts', 100], ['stand-in/beside.test.ts', 20]]) if ((count[f] ?? 0) < least) errors.push(`test/${f}: ${count[f] ?? 0} passing tests, at least ${least} expected`);
+    if (!new RegExp(`^- ${id}\\b`, 'm').test(read('docs/DECISIONS.md'))) errors.push(`docs/DECISIONS.md has no line "- ${id}: ..."`);
   },
   async live() {
     const wanted = questions().filter((q) => q.by === 'live tool').map((q) => q.key);

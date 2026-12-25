@@ -11,7 +11,7 @@
     "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYiPTR5jn1bhv3vzDAE",
-  "notes": "Steps run one after the other, in this order: ab.mjs has one current step and one guard. Every step gets a full pnpm verify with exit 0: the session runs it on the build commit in a clean worktree while the review runs and writes autobuild/reports/<step>.verify.md; the gate of the next step asks for it (tpo12-checks.mjs verified). Run that mode by hand before the gate of a step: a gate that fails on a run not yet ended costs the builder an attempt. TPO12S08 also runs the full verify itself, through the mode run of the same script, which writes its verify.md; its gate compares the files with those the run saw. TPO12S01b is the only step that changes packages/posts (TPO9, chain E): two optional members of Stage in src/stand-in/sending.ts, used in contract-beside.ts; the coordinator tells chain E when it is committed.",
+  "notes": "Steps run one after the other, in this order: ab.mjs has one current step and one guard. Every step gets a full pnpm verify with exit 0: the session runs it on the build commit in a clean worktree while the review runs and writes autobuild/reports/<step>.verify.md; the gate of the next step asks for it (tpo12-checks.mjs verified). Run that mode by hand before the gate of a step: a gate that fails on a run not yet ended costs the builder an attempt. TPO12S08 also runs the full verify itself, through the mode run of the same script, which writes its verify.md; its gate compares the files with those the run saw. TPO12S01b and TPO12S02c are the only steps that change packages/posts (TPO9, chain E): two optional members of Stage in src/stand-in/sending.ts, used in contract-beside.ts, and more answers asked where the first of them is set; the coordinator tells chain E when each is committed.",
   "requirements": {
     "Q58.1201": "Facts first: docs/research/posting-google.md, every request with quote, page, date and confirmed; what no page settles is on the list of the live check",
     "Q58.1202": "Accounts, then the places of each with name and address; only verified places can be used (hasVoiceOfMerchant; others are listed as not_verified)",
@@ -311,6 +311,94 @@
       ]
     },
     {
+      "id": "TPO12S02c",
+      "title": "Hardening of requests, reading and the recorded run",
+      "milestone": "M2",
+      "kind": "harden",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Ten repairs, each named with its place, its rule and its test, and tried when they were planned; the opus review writes wrong wires of its own, because every later reader is judged by this run.",
+      "depends_on": [
+        "TPO12S01b",
+        "TPO12S02b"
+      ],
+      "covers": [
+        "Q58.1205",
+        "Q58.1207"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S02b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S02c",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs contract TPO12S02c",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "pnpm test packages/posts",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo12-checks.mjs",
+        "autobuild/steps/TPO12-COMMON.md",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/server/src/connectors",
+        "packages/posts/src/wire.ts",
+        "packages/posts/src/index.ts",
+        "packages/posts/src/rules",
+        "packages/posts/src/check",
+        "packages/posts/src/stand-in/contract.ts",
+        "packages/posts/src/stand-in/network.ts",
+        "packages/posts/src/stand-in/wire.ts",
+        "packages/posts/test/stand-in/sending.test.ts",
+        "packages/posts/test/stand-in/beside.test.ts",
+        "packages/posts/test/stand-in/judge.test.ts",
+        "packages/posts/test/stand-in/sample.ts",
+        "packages/posts/test/walk",
+        "packages/posts/src/stand-in/contract-whole.ts",
+        "packages/posts/src/stand-in/codes.ts",
+        "packages/posts/test/stand-in/contract.test.ts",
+        "packages/posts-wire-google/test/recorded.test.ts",
+        "packages/posts-wire-google/test/recorded/keys.ts"
+      ]
+    },
+    {
       "id": "TPO12S03",
       "title": "Accounts, places, whose place a request names, and posts",
       "milestone": "M3",
@@ -319,7 +407,7 @@
       "effort": "medium",
       "why": "A written spec in one package: every member of a body, every refusal and every address is named. One step, because both parts write the same recorded files.",
       "depends_on": [
-        "TPO12S02b"
+        "TPO12S02c"
       ],
       "covers": [
         "Q58.1202",
@@ -329,7 +417,7 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S02b",
+          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S02c",
           "timeout_s": 60
         },
         {
