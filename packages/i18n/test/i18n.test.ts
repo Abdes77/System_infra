@@ -43,6 +43,8 @@ describe('catalogs', () => {
       'money',
       'inbox',
       'meetings',
+      'datasources',
+      'imports',
       'assistant',
     ]);
   });

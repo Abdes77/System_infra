@@ -530,6 +530,8 @@ describe('limits.status billedBeyond', () => {
       ['datasources.calls_month', false],
       ['voice.seconds_month', false],
       ['webhooks.deliveries_month', false],
+      ['portal.users', false],
+      ['portal.links', false],
     ]);
   });
 });

@@ -32,9 +32,9 @@
       "title": "A request for a foreign advertising account was refused",
       "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."
     },
-    "experiment_figures_missing": {
-      "title": "A test is missing {{percent}} % of its results",
-      "body": "For {{count}} visitors or customers of test {{test}} the result that decides the test never came. That is {{percent}} % of those whose time is over, and above 2 % the test names no winner. Find out why the results are missing and check the source they come from. The alert closes by itself when the share is 2 % or less again, or when the test ends."
+    "database_last_open": {
+      "title": "Database {{databaseId}} is nearly full and is the last one open",
+      "body": "The shared database {{databaseId}} is at {{percent}} percent of its limit of {{reason}}, and no other shared database of its region takes new tenants. It stays open, so that sign-ups keep working. Add a shared database to the region, or raise the limit."
     },
     "rollout_paused": {
       "title": "A rollout stopped after wave {{wave}}",
@@ -59,6 +59,14 @@
     "deletion_due": {
       "title": "A tenant is due for automatic deletion",
       "body": "Tenant {{tenantId}} will be deleted automatically on {{day}}. If it must be kept, cancel the deletion, change its retention or reopen the tenant before that day."
+    },
+    "deletion_untold": {
+      "title": "A closed tenant was not deleted: nobody could be told",
+      "body": "Tenant {{tenantId}} is closed and its data was due for deletion on {{day}}. Nobody could be told 7 days before: there is no usable email address, or the notice could not be sent. So it is not deleted automatically. Delete the tenant by hand in the admin app, or see docs/RUNBOOK.md."
+    },
+    "experiment_figures_missing": {
+      "title": "A test is missing {{percent}} % of its results",
+      "body": "For {{count}} visitors or customers of test {{test}} the result that decides the test never came. That is {{percent}} % of those whose time is over, and above 2 % the test names no winner. Find out why the results are missing and check the source they come from. The alert closes by itself when the share is 2 % or less again, or when the test ends."
     }
   },
   "reasons": {

@@ -1,5 +1,5 @@
 // The settings pages that are chunks of their own (members, groups, domain, email, connections,
-// scheduling, voice)
+// legal entities, scheduling, voice)
 // open ready (QNAV2.1 to QNAV2.4, TNAV2S04): the real client router of `src/router.tsx` (set up as
 // in page-data-builder.test.tsx: the API client is a fake, the host is a flag) is rendered with
 // the real shell. Each page module's import waits for a gate the test opens, then gives the actual
@@ -45,6 +45,7 @@ const GROUP = 'sales';
 const HOSTNAME = 'shop.acme.test';
 const MAIL_DOMAIN = 'mail.acme.test';
 const CONNECTION = 'shop';
+const COMPANY = 'ACME';
 const SECONDS = 65;
 /** What each data call answers. */
 const ANSWERS: Record<string, unknown> = {
@@ -98,6 +99,29 @@ const ANSWERS: Record<string, unknown> = {
         version: 1,
       },
     ],
+  },
+  'money.entities.list': {
+    entities: [
+      {
+        id: 'e1',
+        code: COMPANY,
+        name: 'Acme AB',
+        legalName: '',
+        country: 'SE',
+        registrationNumber: '',
+        vatNumber: '',
+        address: {},
+        baseCurrency: 'SEK',
+        rateType: 'spot',
+        fiscalYearStartMonth: 1,
+        timeZone: 'UTC',
+        isDefault: true,
+        archivedAt: null,
+        currencyLockedAt: null,
+        version: 1,
+      },
+    ],
+    limit: 5,
   },
   'connections.types': {
     types: [{ key: 'http', nameKey: 'connectors:http.name', enabled: true, settings: [] }],
@@ -175,17 +199,19 @@ function fakeApi(): unknown {
         throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
     }
   };
-  const group = (groupName: string): unknown =>
+  // `api.<group>.<procedure>()` and `api.<group>.<sub>.<procedure>()`.
+  const call = (name: string): unknown =>
+    new Proxy(() => {}, {
+      apply: () => answer(name),
+      get: (_, part) =>
+        typeof part === 'string' && part !== 'then' ? call(`${name}.${part}`) : undefined,
+    });
+  const group = (groupName: string) =>
     new Proxy(
       {},
       {
-        get: (_, procedure): unknown => {
-          if (typeof procedure !== 'string') return undefined;
-          // `api.schedule.settings.get` is one level deeper than the others.
-          if (groupName === 'schedule' && procedure === 'settings')
-            return group('schedule.settings');
-          return () => answer(`${groupName}.${procedure}`);
-        },
+        get: (_, procedure) =>
+          typeof procedure === 'string' ? call(`${groupName}.${procedure}`) : undefined,
       },
     );
   return new Proxy(
@@ -219,6 +245,7 @@ const FEATURES = [
   'domains.custom',
   'email.domains',
   'connectors.core',
+  'money.entities',
   'schedule.core',
   'assistant.voice',
 ];
@@ -244,6 +271,7 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
   shell: { error: string; members: Texts; userGroups: Texts; domain: Texts };
   email: Texts & { tabs: Record<string, string> };
   connectors: Texts & { add: string };
+  money: { entities: Texts };
   meetings: Texts;
   assistant: { voice: { page: Texts } };
 };
@@ -339,6 +367,20 @@ const PAGES: PageSpec[] = [
     refused: [
       { name: 'connectors.core off', me: withoutFeature('connectors.core') },
       { name: 'no config.edit.workflows', me: withoutGrant('config.edit.workflows') },
+    ],
+  },
+  {
+    name: 'legal entities',
+    path: '/settings/legal-entities',
+    module: '../src/views/settings/legal-entities.tsx',
+    calls: ['money.entities.list'],
+    page: (host) => host.querySelector('[data-slot="entities-page"]'),
+    hasData: (host) => host.querySelector(`[data-entity="${COMPANY}"]`) !== null,
+    loading: en.money.entities.loading,
+    failed: en.money.entities.loadFailed,
+    refused: [
+      { name: 'money.entities off', me: withoutFeature('money.entities') },
+      { name: 'no customize', me: withoutGrant('customize') },
     ],
   },
   {

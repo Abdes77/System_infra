@@ -6,7 +6,8 @@ import { Input, Switch } from '@erp/ui';
 import { useId } from 'react';
 import { ErrorList, selectClass } from './parts.tsx';
 
-export type LiteralKind = 'text' | 'number' | 'boolean' | 'money';
+export type LiteralKind = 'text' | 'number' | 'boolean' | 'money' | 'date';
+/** What is offered when nothing is said; `date` (a day as `YYYY-MM-DD`) only when it is named. */
 export const LITERAL_KINDS: readonly LiteralKind[] = ['text', 'number', 'boolean', 'money'];
 
 export type LiteralValue = string | number | boolean | { amount: number; currency: string } | null;
@@ -26,7 +27,7 @@ function kindOf(value: unknown, allowed: readonly LiteralKind[]): LiteralKind {
 }
 
 const startValue = (kind: LiteralKind): LiteralValue =>
-  kind === 'text'
+  kind === 'text' || kind === 'date'
     ? ''
     : kind === 'number'
       ? 0
@@ -107,6 +108,7 @@ export function LiteralInput({
         </>
       ) : (
         <Input
+          {...(kind === 'date' ? { type: 'date' } : {})}
           aria-label={label}
           value={typeof value === 'string' ? value : ''}
           onChange={(e) => onChange(e.target.value)}
@@ -122,6 +124,8 @@ export interface OperandKindOption {
   label: string;
   /** For `value`: the literal types it may hold. */
   literals?: readonly LiteralKind[];
+  /** A choice that says it all: no input beside it. */
+  bare?: boolean;
 }
 
 export interface OperandEditorProps {
@@ -164,7 +168,7 @@ export function OperandEditor({
       aria-label={label}
       className="m-0 min-w-0 border-0 p-0 flex flex-col gap-1.5"
     >
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <select
           id={id ?? own}
           aria-label={t('forms.operand.kind')}
@@ -189,7 +193,7 @@ export function OperandEditor({
             allowed={current.literals ?? LITERAL_KINDS}
             onChange={(v) => onChange({ value: v })}
           />
-        ) : (
+        ) : current.bare ? null : (
           <Input
             aria-label={current.label}
             value={typeof inner === 'string' ? inner : ''}

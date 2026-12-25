@@ -63,6 +63,8 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'device.copy' &&
         k !== 'offline.use' &&
         k !== 'staff' &&
+        // Staff give it to one tenant at a time: it deletes a closed one by itself.
+        k !== 'lifecycle.auto_delete' &&
         !k.startsWith('connectors.') &&
         !k.startsWith('workflows.') &&
         k !== 'org.units' &&
