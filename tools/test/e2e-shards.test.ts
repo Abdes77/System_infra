@@ -89,6 +89,20 @@ describe('the parts of the browser suite on GitHub', () => {
   });
 });
 
+describe('the suite of the second-factor page', () => {
+  it('is every spec file of its folder, by the command that GitHub runs', async () => {
+    const files = readdirSync(join(root, 'e2e/second-factor'), {
+      recursive: true,
+      encoding: 'utf8',
+    })
+      .filter((file) => /\.(?:spec|test)\.[cm]?[jt]sx?$/.test(file))
+      .map((file) => `e2e/${file}`)
+      .sort();
+    expect(files.length).toBeGreaterThan(1);
+    expect(filesOf(await listed('pnpm', ['test:second-factor'])).sort()).toEqual(files);
+  }, 120_000);
+});
+
 describe('partOf', () => {
   it('gives every file to exactly one part, whatever their number', () => {
     for (let length = 0; length < 40; length++) {

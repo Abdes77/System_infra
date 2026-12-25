@@ -2,7 +2,8 @@
 // enters its code, or a backup code; someone whose workspace requires one sets it up, keeps the
 // backup codes and goes on. What the server's answers mean is in `login-second-factor-calls.ts`.
 //
-// The secret, the backup codes, the password and typed codes live in this component's state only:
+// The secret and the backup codes live in this component's state only, the password and typed codes
+// in their field only:
 // never in the address, the history entry, a store, a message to another tab, the console or an
 // error. They go when their view goes, and when the browser leaves the page. An error reporter
 // added to the client must leave this page out of its recordings. This page never signs out: that
@@ -62,7 +63,6 @@ export function SecondFactorPage() {
   const branding = useQuery({ ...brandingQuery(), enabled: !appHost });
 
   const [view, setView] = useState<View>({ name: 'checking' });
-  const [typed, setTyped] = useState('');
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
   /** The answer to the first code whose effect is not known: the server could not be asked. */
@@ -88,13 +88,19 @@ export function SecondFactorPage() {
   const shown = useRef(view);
   shown.current = view;
 
+  /** The field holds what is typed, and nothing else does: React would copy a state into its markup. */
+  const typed = () => field.current?.value ?? '';
+  const emptyField = () => {
+    if (field.current) field.current.value = '';
+  };
+
   /** A new view; everything typed or shown before is gone. */
   function show(to: View): void {
     if (to.name === 'scan') maybeAccepted.current = false;
     savedNow.current = to.name !== 'codes';
     setSaved(false);
     setReminded(0);
-    setTyped('');
+    emptyField();
     setProblem(null);
     setUnsettled(null);
     setView(to);
@@ -152,7 +158,7 @@ export function SecondFactorPage() {
     });
 
   function wrong(key: 'wrongCode' | 'wrongBackup' | 'wrongPassword'): void {
-    setTyped('');
+    emptyField();
     setProblem({ key });
     field.current?.focus();
   }
@@ -221,6 +227,7 @@ export function SecondFactorPage() {
     setUnsettled(null);
     if (!plainInScan(out, live)) {
       if (out.is === 'lost') setProblem({ key: lost.current > 1 ? 'later' : 'network' });
+      else if (out.is === 'wait') setProblem({ key: 'wait', seconds: out.seconds });
       else setProblem({ key: 'general' });
     }
   }
@@ -229,8 +236,8 @@ export function SecondFactorPage() {
   function plainInScan(out: Refusal, live: () => boolean): boolean {
     const plain =
       out.is === 'wrong' ||
-      out.is === 'wait' ||
-      (out.is === 'ended' && out.why === 'networkRefused');
+      (out.is === 'wait' && out.early) ||
+      (out.is === 'ended' && (out.why === 'networkRefused' || out.noSignIn === true));
     if (plain) void refused(out, live);
     return plain;
   }
@@ -316,9 +323,10 @@ export function SecondFactorPage() {
   function submit(event: FormEvent): void {
     event.preventDefault();
     if (waitSeconds > 0) return;
-    const code = view.name === 'backup' ? backupCode(typed) : appCode(typed);
+    const text = typed();
+    const code = view.name === 'backup' ? backupCode(text) : appCode(text);
     if (view.name === 'password') {
-      if (typed) void start(typed);
+      if (text) void start(text);
     } else if (!code) return;
     else if (view.name === 'code') void signIn('verify-totp', code);
     else if (view.name === 'backup') void signIn('verify-backup-code', code);
@@ -338,10 +346,8 @@ export function SecondFactorPage() {
     id: 'second-factor-field',
     ref: field,
     required: true,
-    value: typed,
     'aria-invalid': isWrong,
     'aria-describedby': problem ? 'second-factor-problem' : undefined,
-    onChange: (e: { target: { value: string } }) => setTyped(e.target.value),
   };
   const appCodeField = (
     <div className="flex flex-col gap-2">
@@ -435,6 +441,7 @@ export function SecondFactorPage() {
             </div>
             {message}
             {submitButton(t('secondFactor.continue'))}
+            {link(t('secondFactor.startAgain'), signInAgain)}
           </>
         );
       case 'scan':
@@ -598,14 +605,14 @@ function SecretKey({ secret }: { secret: string }) {
 function BackupCodes({ codes }: { codes: string[] }) {
   const { t } = useTranslation('auth');
   const text = `${codes.join('\n')}\n`;
-  /** A file made here, on a press; its address is taken back at once. */
+  /** A file made here, on a press; its address is taken back once the browser has begun to save it. */
   function download() {
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = CODES_FILE;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1_000);
   }
   return (
     <div className="flex flex-col gap-3" translate="no">

@@ -9,12 +9,13 @@ export type Refusal =
   | { is: 'wrong'; problem: 'wrongCode' | 'wrongBackup' | 'wrongPassword' }
   /** Two backup codes at once: the same one may be tried again. */
   | { is: 'again' }
-  /** Too many calls from this address. */
-  | { is: 'wait'; seconds: number }
+  /** Too many calls. `early`: from this address, so nothing was looked at; else the server is busy. */
+  | { is: 'wait'; seconds: number; early: boolean }
   | { is: 'unavailable' }
   /** The authenticator was never confirmed: only a backup code lets this person in. */
   | { is: 'halfEnrolled' }
-  | { is: 'ended'; why: EndedWhy }
+  /** `noSignIn`: there was no sign-in under way any more, so nothing was done with the code. */
+  | { is: 'ended'; why: EndedWhy; noSignIn?: true }
   /** No answer, or a failure of the server: what was asked may have been done all the same. */
   | { is: 'lost' };
 export type Outcome = { is: 'ok' } | Refusal;
@@ -55,11 +56,15 @@ async function call(path: string, body?: unknown): Promise<Response | null> {
   }
 }
 
-/** The `code` of a refusal. */
+/**
+ * The `code` of a refusal. The sign-in routes answer it at the top; what stands before every route
+ * (a build too old, a busy server) answers in the form of the API, under `json`.
+ */
 async function codeOf(res: Response): Promise<string | undefined> {
   try {
     const body: unknown = await res.json();
-    const code = (body as { code?: unknown } | null)?.code;
+    const said = body as { code?: unknown; json?: { code?: unknown } | null } | null;
+    const code = said?.code ?? said?.json?.code;
     return typeof code === 'string' ? code : undefined;
   } catch {
     return undefined;
@@ -95,10 +100,18 @@ async function refusal(route: Route, res: Response): Promise<Refusal> {
       return ended('networkRefused');
     case '400 TOTP_ALREADY_ENABLED':
       return ended('elsewhere');
-    case '429 ': {
-      const seconds = Math.ceil(Number(res.headers.get('x-retry-after')));
-      return { is: 'wait', seconds: seconds > 0 ? Math.min(seconds, 3600) : WAIT_SECONDS };
-    }
+    case '401 INVALID_TWO_FACTOR_COOKIE':
+      return { is: 'ended', why: 'expired', noSignIn: true };
+  }
+  if (res.status === 429) {
+    const seconds = Math.ceil(
+      Number(res.headers.get('x-retry-after') ?? res.headers.get('retry-after')),
+    );
+    return {
+      is: 'wait',
+      seconds: seconds > 0 ? Math.min(seconds, 3600) : WAIT_SECONDS,
+      early: code === undefined,
+    };
   }
   if (res.status === 409 && route === 'verify-backup-code') return { is: 'again' };
   if (res.status === 404) return { is: 'unavailable' };

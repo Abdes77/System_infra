@@ -86,6 +86,13 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
   new Response(JSON.stringify(body), { status, headers });
 const no = (status: number, code?: string, headers?: Record<string, string>) =>
   json(status, code ? { code, message: 'SERVER TEXT' } : { message: 'SERVER TEXT' }, headers);
+/** The refusal of what stands before every route, as the server answers it (`errors.ts`). */
+const before = (status: number, code: string, headers?: Record<string, string>) =>
+  json(
+    status,
+    { json: { defined: true, code, status, message: 'SERVER TEXT' }, meta: [] },
+    headers,
+  );
 const enrolment = (over: Record<string, unknown> = {}) =>
   json(200, { method: 'totp', totpURI: URI, backupCodes: CODES, ...over });
 /** The good answer of a `verify-*` route: it holds the token, and notes every reading of it. */
@@ -471,7 +478,6 @@ describe('code and backup code', () => {
     ['expired', 401, undefined],
     ['expired', 403, 'sign_in_again'],
     ['expired', 403, 'policy_changed'],
-    ['expired', 429, 'TENANT_BUSY'],
     ['expired', 409, 'X'],
     // The right code with the wrong status is no wrong code.
     ['expired', 400, 'INVALID_CODE'],
@@ -549,18 +555,40 @@ describe('code and backup code', () => {
     expect(app.alert()).toBe(T.problem.network);
   });
 
-  it('a build too old for the server offers the reload and spends no "try again"', async () => {
+  it('a build too old for the server offers the reload and ends nothing', async () => {
     const app = await challenged();
     let offered = 0;
     app.onAppEvent('refresh-required', () => {
       offered += 1;
     });
+    const said = () => app.host.querySelector('form [role="alert"]')?.textContent;
+    script[TOTP] = [before(409, 'REFRESH_REQUIRED')];
+    await app.enter(APP_CODE);
+    expect([offered, app.view(), said()]).toEqual([1, 'code', T.problem.network]);
     await app.press(T.useBackup);
-    script[BACKUP_CODE] = [json(409, { code: 'REFRESH_REQUIRED' })];
+    script[BACKUP_CODE] = [before(409, 'REFRESH_REQUIRED')];
+    script[OPTIONS] = [before(409, 'REFRESH_REQUIRED')];
     await app.enter(BACKUP);
-    expect(offered).toBe(1);
-    expect(app.view()).toBe('backup');
-    expect(app.host.querySelector('form [role="alert"]')?.textContent).toBe(T.problem.network);
+    // Once for the code, once for the question who is here.
+    expect([offered, app.view(), said()]).toEqual([3, 'backup', T.problem.later]);
+  });
+
+  it.each([
+    ['TENANT_BUSY', { 'retry-after': '7' }],
+    ['RATE_LIMITED', { 'x-retry-after': '7', 'retry-after': '900' }],
+  ])('a busy server (%s) is a wait, not the end of the sign-in', async (code, headers) => {
+    const app = await challenged();
+    script[TOTP] = [before(429, code, headers)];
+    await app.enter(APP_CODE);
+    expect(app.view()).toBe('code');
+    expect(app.alert()).toBe(T.problem.wait_other.replace('{{count}}', '7'));
+  });
+
+  it('what is typed is never in the markup of the page', async () => {
+    const app = await challenged();
+    await app.fill(APP_CODE);
+    expect(app.field()?.value).toBe(APP_CODE);
+    expect(app.host.innerHTML).not.toContain(APP_CODE);
   });
 
   it('a double press sends one code', async () => {
@@ -633,6 +661,16 @@ describe('setting an authenticator up', () => {
     expect(app.host.textContent).toContain(T.hint.oldEntry);
     expect(document.activeElement).toBe(app.host.querySelector('h1'));
     expectNothingKept(app);
+  });
+
+  it('someone who does not know the password can sign in another way', async () => {
+    fake.session = 'pending';
+    script[ENABLE] = [no(400, 'INVALID_PASSWORD')];
+    const app = await open();
+    await app.press(T.setUp);
+    expect(app.view()).toBe('password');
+    await app.press(T.startAgain);
+    expect(app.at()).toBe(`/login?next=${encodeURIComponent('/billing?x=1')}`);
   });
 
   it('a person with a password is asked for it, and it is kept nowhere', async () => {
@@ -729,7 +767,9 @@ describe('setting an authenticator up', () => {
     await app.press(T.download);
     expect(await blobs[0]?.text()).toBe(`${CODES.join('\n')}\n`);
     expect(clicked).toEqual(['backup-codes.txt']);
-    expect(revoked).toEqual(['blob:codes']);
+    // Not at once: a browser may still be reading it.
+    expect(revoked).toEqual([]);
+    await vi.waitFor(() => expect(revoked).toEqual(['blob:codes']), 3_000);
     expect(app.view()).toBe('codes');
   });
 });
@@ -773,6 +813,31 @@ describe('a first code whose answer is lost or refused never costs the backup co
     }
   });
 
+  it('a busy server is asked who is here too, and the wait is said when nothing was done', async () => {
+    const app = await scanning();
+    script[TOTP] = [before(429, 'TENANT_BUSY', { 'retry-after': '7' })];
+    await app.enter(APP_CODE);
+    expect(app.view()).toBe('scan');
+    expect(app.alert()).toBe(T.problem.wait_other.replace('{{count}}', '7'));
+    await unmount();
+    vi.resetModules();
+    const other = await scanning();
+    script[TOTP] = [before(429, 'TENANT_BUSY')];
+    fake.session = 'full';
+    await other.enter(APP_CODE);
+    expect(shown(other)).toBe(true);
+  });
+
+  it('no sign-in under way any more: nothing was set up, so no codes that never worked', async () => {
+    const app = await scanning();
+    script[TOTP] = [no(401, 'INVALID_TWO_FACTOR_COOKIE')];
+    fake.session = 'none';
+    await app.enter(APP_CODE);
+    expect(app.view()).toBe('ended');
+    expect(app.host.textContent).toContain(T.ended.expired);
+    expect(app.host.textContent).not.toContain(CODES[0]);
+  });
+
   it('nobody to ask either: keeps the secret and the codes, and asks again on a press', async () => {
     const app = await scanning();
     script[TOTP] = [OFFLINE()];
@@ -790,7 +855,7 @@ describe('a first code whose answer is lost or refused never costs the backup co
 
   it.each([
     ['INVALID_CODE', () => no(401, 'INVALID_CODE')],
-    ['a gone cookie', () => no(401)],
+    ['a gone cookie', () => no(401, 'INVALID_TWO_FACTOR_COOKIE')],
     ['too many calls', () => no(429)],
     ['NETWORK_NOT_ALLOWED', () => no(403, 'NETWORK_NOT_ALLOWED')],
   ])(

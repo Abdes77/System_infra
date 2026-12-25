@@ -195,7 +195,10 @@ const PAGE = '/login/second-factor';
 describe('the sign-in page', () => {
   it('a challenge goes to the page with the marker and the wanted address, never to `/`', async () => {
     const app = await open('/login?next=%2Fp%2F7%3Fview%3D1');
+    const entries = window.history.length;
     await app.signIn();
+    // In the place of the sign-in page: Back does not lead to a form that is done with.
+    expect(window.history.length).toBe(entries);
     expect(app.at()).toMatchObject({
       pathname: PAGE,
       next: '/p/7?view=1',
