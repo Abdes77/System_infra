@@ -6,6 +6,7 @@ import { takeTenantWorkOver } from '@erp/db';
 import { configureJobs, registerOutboxHandlers } from '@erp/jobs';
 import { outboxHandlers } from '../cron.ts';
 import { registerInboxJobs } from '../inbox/jobs.ts';
+import { registerInvoicingJobs } from '../invoicing/jobs.ts';
 import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
 import { over } from '../limits/mode.ts';
 import { reportError } from '../middleware/report.ts';
@@ -90,6 +91,7 @@ export function registerServerJobs(): void {
   registerInboxJobs();
   registerScheduleJobs();
   registerKnowledgeJobs();
+  registerInvoicingJobs();
   registerCommentsNotifyJob();
   registerFormulaReconcileJob();
   registerFormulaRecalcJob();

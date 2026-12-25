@@ -62,9 +62,9 @@ const tenants: KpiTenant[] = [];
 async function kpiTenant(index: number): Promise<KpiTenant> {
   const t = await inboxTenant(`kinb4${index}`);
   // Every job a stored message starts runs to its end: without the keys the runner skips
-  // `inbox.reply` (the tenant's AI settings are off, so it answers nothing) and `webhooks.fanout`
-  // (the tenant has no endpoint, so it queues nothing).
-  await grantFeatures(t.tenantId, ['inbox.ai.reply', 'webhooks.core']);
+  // `inbox.reply` (the tenant's AI settings are off, so it answers nothing), `webhooks.fanout`
+  // (the tenant has no endpoint, so it queues nothing) and `invoicing.recalc` (no invoices).
+  await grantFeatures(t.tenantId, ['inbox.ai.reply', 'webhooks.core', 'invoicing.core']);
   const whatsapp = await metaChannel(t, 'whatsapp', { externalId: uniqueGraphId() });
   const messenger = await metaChannel(t, 'messenger', { externalId: uniqueGraphId() });
   const instagram = await metaChannel(t, 'instagram', { externalId: uniqueGraphId() });
@@ -209,7 +209,7 @@ describe(`Meta webhook (${FULL ? 'KINB4, 300 webhooks' : 'short form, 30 webhook
     // In parts, the jobs run after each: every message stored starts several jobs of one tenant
     // (each event of its records has its own), and the harness takes a few of a tenant per pass,
     // so all of them at once need more passes than `runJobsUntilIdle` allows before it says stuck.
-    const PART = 20;
+    const PART = 10;
     const want: NormalizedInbound[] = [];
     for (let from = 0; from < bodies.length; from += PART) {
       const posted: NormalizedInbound[] = [];

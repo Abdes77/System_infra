@@ -1,0 +1,24 @@
+// The jobs of invoicing (docs/design/part-15.md 4.6). Listed in `registerServerJobs()`
+// (`../jobs/index.ts`); a second call changes nothing.
+import { defineJob, type JobDef, jobByName, onEvent } from '@erp/jobs';
+import { INVOICING_RECALC_JOB, type RecalcOptions, recalcInvoices } from './recalc.ts';
+
+export { INVOICING_RECALC_JOB };
+
+/**
+ * `invoicing.recalc` on every `record.*` event; its own continuation starts it too. On `automation`,
+ * as the other jobs that take every record event: on `interactive` each write of any record would
+ * stand before the AI replies and messages of the tenant, and nobody waits for this job.
+ */
+export function registerInvoicingJobs(options: RecalcOptions = {}): JobDef {
+  const known = jobByName(INVOICING_RECALC_JOB);
+  if (known) return known;
+  const job = defineJob({
+    name: INVOICING_RECALC_JOB,
+    queue: 'automation',
+    feature: 'invoicing.core',
+    handler: (ctx) => recalcInvoices(ctx, options),
+  });
+  onEvent('record.*', job);
+  return job;
+}

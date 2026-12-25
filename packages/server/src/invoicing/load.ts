@@ -4,6 +4,7 @@
 // beside them: the tax rules of the entity, the customer and the products (as `reader`), and the
 // check of the buyer's VAT number. It takes connections of its own, and with `posting` it may wait
 // for VIES: call it before a `commitChange`, never inside one. Server only.
+import { isDeepStrictEqual } from 'node:util';
 import { ValidationError } from '@erp/db';
 import { localDay } from '@erp/money';
 import {
@@ -60,6 +61,12 @@ export interface LoadedInvoice {
    * would only call it `vat_number_unchecked`, so a posting refuses with this one itself.
    */
   vatIssue?: BuyerVatAnswer['issue'];
+  /**
+   * The input for rows of the same document read again, from what is loaded: pure, so it may run
+   * inside a change. Null when they need something that was not loaded: another entity, customer,
+   * product or tax point, another buyer, or an answer about the VAT number nobody asked for.
+   */
+  inputFor(rows: InvoiceRows): InvoiceInput | null;
 }
 
 // ---------- values ----------
@@ -225,52 +232,72 @@ export async function loadInvoiceContext(
   { header: row, lines: lineRows, credited, schema, types, reader, vat }: LoadInput,
   deps: VatDeps = {},
 ): Promise<LoadedInvoice> {
+  const headerOf = (cells: ReturnType<typeof cellsOf>): InvoiceInput['header'] => ({
+    currency: cells.text('currency'),
+    issueDate: cells.text('issue_date'),
+    deliveryDate: cells.text('delivery_date'),
+  });
+  const productsOf = (rows: readonly RecordRow[]): string[] =>
+    rows.flatMap((line) => cellsOf(types.line, line).text('product_id') ?? []);
   const cells = cellsOf(types.invoice, row);
   const legalEntityId = cells.text('legal_entity_id');
   if (legalEntityId === null) {
     throw new ValidationError([{ path: 'legalEntityId', code: 'required' }]);
   }
-  const header = {
-    currency: cells.text('currency'),
-    issueDate: cells.text('issue_date'),
-    deliveryDate: cells.text('delivery_date'),
-  };
   const customerId = cells.text('customer_id');
-  const productIds = lineRows.flatMap((line) => cellsOf(types.line, line).text('product_id') ?? []);
+  const productIds = productsOf(lineRows);
   // As the store applies it: a computed field over a hidden one is hidden too.
   const policy = effectivePolicy(reader.policy, schema);
   const [seller, customer, product] = await Promise.all([
-    sellerOf(ctx, legalEntityId, header, deps.now?.() ?? new Date()),
+    sellerOf(ctx, legalEntityId, headerOf(cells), deps.now?.() ?? new Date()),
     readBeside(reader, policy, types.customer, customerId === null ? [] : [customerId]),
     readBeside(reader, policy, types.product, productIds),
   ]);
   const { entity, pack, context: taxContext, registrations, today } = seller;
-  const input: InvoiceInput = {
-    kind: cells.text('kind') === 'credit_note' ? 'credit_note' : 'invoice',
-    engine: taxEngineFor(pack),
-    taxContext,
-    entity: {
-      // An entity without a country has no pack and was refused.
-      country: entity.country as string,
-      baseCurrency: entity.baseCurrency,
-      registrations,
-      today,
-    },
-    header,
-    // A person is invoiced by name, with no customer: a buyer without a VAT number.
-    buyer: buyerOf(cells, (key) => (customerId === null ? EMPTY : customer(customerId, key))),
-    vatValid: null,
-    lines: lineRows.map((line) => lineOf(types.line, line, product)),
-    ...(credited === undefined ? {} : { credited }),
+  const inputOf = (rows: InvoiceRows, vatValid: boolean | null): InvoiceInput => {
+    const at = cellsOf(types.invoice, rows.header);
+    return {
+      kind: at.text('kind') === 'credit_note' ? 'credit_note' : 'invoice',
+      engine: taxEngineFor(pack),
+      taxContext,
+      entity: {
+        // An entity without a country has no pack and was refused.
+        country: entity.country as string,
+        baseCurrency: entity.baseCurrency,
+        registrations,
+        today,
+      },
+      header: headerOf(at),
+      // A person is invoiced by name, with no customer: a buyer without a VAT number.
+      buyer: buyerOf(at, (key) => (customerId === null ? EMPTY : customer(customerId, key))),
+      vatValid,
+      lines: rows.lines.map((line) => lineOf(types.line, line, product)),
+      ...(rows.credited === undefined ? {} : { credited: rows.credited }),
+    };
   };
-  const language = documentLanguage(pack, input.entity.country, input.buyer.country);
-  const loaded = { input, entity, language };
-  const { vatNumber } = input.buyer;
-  if (vatNumber === null || !vatQuestion(input)) return loaded;
-  const answer = await buyerVatValid(ctx, { vatNumber, legalEntityId, ask: vat }, deps);
+  const first = inputOf({ header: row, lines: lineRows, credited }, null);
+  const { vatNumber } = first.buyer;
+  const answer =
+    vatNumber === null || !vatQuestion(first)
+      ? null
+      : await buyerVatValid(ctx, { vatNumber, legalEntityId, ask: vat }, deps);
+  const vatValid = answer?.valid ?? null;
+  const loaded = new Set(productIds);
   return {
-    ...loaded,
-    input: { ...input, vatValid: answer.valid },
-    ...(answer.issue === undefined ? {} : { vatIssue: answer.issue }),
+    input: { ...first, vatValid },
+    entity,
+    language: documentLanguage(pack, first.entity.country, first.buyer.country),
+    ...(answer?.issue === undefined ? {} : { vatIssue: answer.issue }),
+    inputFor: (rows) => {
+      const at = cellsOf(types.invoice, rows.header);
+      const input = inputOf(rows, vatValid);
+      const same =
+        at.text('legal_entity_id') === legalEntityId &&
+        at.text('customer_id') === customerId &&
+        taxPointOf(input.header, today) === taxPointOf(first.header, today) &&
+        isDeepStrictEqual(input.buyer, first.buyer) &&
+        productsOf(rows.lines).every((id) => loaded.has(id));
+      return same && (answer !== null || !vatQuestion(input)) ? input : null;
+    },
   };
 }

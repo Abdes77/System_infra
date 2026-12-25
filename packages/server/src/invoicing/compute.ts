@@ -27,6 +27,8 @@ import { supplyOf } from './terms.ts';
 /** The most lines a document may have. */
 export const MAX_LINES = 1000;
 const COUNTRY = /^[A-Z]{2}$/;
+/** What `tax_rate` of a line and `rate` of a tax row can hold: numeric(7,4), never below zero. */
+const STORABLE_RATE = /^\d{1,3}(\.\d{1,4})?$/;
 
 export interface InvoiceLine {
   id: string;
@@ -300,6 +302,12 @@ async function decideInvoice(input: InvoiceInput, lines: TaxDocLine[]): Promise<
     return answer;
   }
   for (const { lineId, category, rate, taxCode, reason } of result.lines) {
+    // An engine other than ours may answer any rate, and the table would refuse the whole write
+    // without a word a person can use.
+    if (!STORABLE_RATE.test(rate)) {
+      answer.refused.set(lineId, 'out_of_range');
+      continue;
+    }
     answer.lines.set(lineId, { category, rate, taxCode, reason });
   }
   const { rows, netTotal, taxTotal, total } = result;

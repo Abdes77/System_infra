@@ -156,6 +156,9 @@ beforeAll(async () => {
   registerServerJobs();
   w = await createWorld(app);
   before = await fingerprint(w.b);
+  // The jobs of A's own setup (several for each record of the world) run here, so that case 3 runs
+  // the report jobs alone. B's fingerprint is from before them: what they did to B is still seen.
+  await runJobsUntilIdle({ tenantIds: [w.a.ids.tenantId] });
 
   ws = await printWorkspace([...reportObjects(), ...extras()]);
   await grantFeatures(ws.tenantId, REPORT_FEATURES);

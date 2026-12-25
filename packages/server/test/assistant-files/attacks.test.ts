@@ -306,6 +306,14 @@ async function publishMember(hidden: string[]): Promise<void> {
   version += 1;
 }
 
+/** Runs what the setup or earlier cases left to do in the workspace: several jobs a record. */
+async function runAllJobs(): Promise<void> {
+  resetJobs();
+  registerServerJobs();
+  await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
+  resetJobs();
+}
+
 beforeAll(async () => {
   objectsDir = useLocalStore();
   [ws, other] = await Promise.all([
@@ -318,6 +326,7 @@ beforeAll(async () => {
   limited = ws.members.viewer;
   await setUserRoles(ws.db, seedActor, colleague.userId, [MEMBER_ROLE]);
   await setUserRoles(ws.db, seedActor, limited.userId, [OPEN_ROLE]);
+  await runAllJobs();
 }, 120_000);
 beforeEach(async () => {
   vi.stubEnv('FILES_S3_BUCKET', '');
@@ -750,6 +759,8 @@ async function rowsWith(mark: string): Promise<Record<string, number>> {
 
 describe('what is left behind', () => {
   it('TAS9 attack 8: no name, line or hidden byte of a file reaches a console line, a reported error, an audit row, an event or a job record', async () => {
+    // While no marker exists yet, so the drains below have this case's own events only.
+    await runAllJobs();
     const mark = `KTAS9-LEAK-${newId().slice(-12)}`;
     const name = `${mark}-name.txt`;
     const photo = photos()[0] as { bytes: Buffer };

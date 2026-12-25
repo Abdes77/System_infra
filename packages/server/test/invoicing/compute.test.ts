@@ -349,6 +349,31 @@ describe('computeInvoice', () => {
     expect(unfit.issues).toEqual([{ path: 'lines.a', code: 'too_precise' }]);
   });
 
+  it('refuses the line whose rate the tables cannot hold, and no other', async () => {
+    const answers = (rate: string) => ({
+      ...packEngine,
+      compute: async (...given: Parameters<typeof packEngine.compute>) => {
+        const answer = await packEngine.compute(...given);
+        if (!answer.ok) return answer;
+        const lines = answer.lines.map((l) => (l.lineId === 'b' ? { ...l, rate } : l));
+        return { ...answer, lines };
+      },
+    });
+    for (const rate of ['1000', '12.34567', '-5', '1e3', '']) {
+      const answer = await run([line('a'), line('b')], { engine: answers(rate) });
+      expect(answer, rate).toMatchObject({
+        ...noTotals,
+        breakdown: [],
+        issues: [{ path: 'lines.b', code: 'out_of_range' }],
+      });
+      expect(
+        answer.lines.map((l) => l.rate),
+        rate,
+      ).toEqual(['25', null]);
+    }
+    expect((await run([line('b')], { engine: answers('999.9999') })).issues).toEqual([]);
+  });
+
   it('takes 1,000 lines and refuses 1,001', async () => {
     const lines = Array.from({ length: 1001 }, (_, i) => line(String(i).padStart(4, '0')));
     const most = await run(lines.slice(0, 1000));

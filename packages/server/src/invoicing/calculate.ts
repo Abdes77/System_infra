@@ -2,16 +2,15 @@
 // what stands against posting it, for one caller. Everything is read through the caller's own
 // store, nothing is written and VIES is never asked. Server only.
 import { ForbiddenError } from '@erp/db';
-import type { Expr, RecordRow, RecordTypeDef, Sort } from '@erp/records';
+import type { RecordRow } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
-import { type TaxCategory, toDecimalString } from '@erp/tax';
+import type { TaxCategory } from '@erp/tax';
 import type { VatDeps } from '../finance/vat.ts';
 import {
   type ComputedInvoice,
   computeInvoice,
   exemptionTextOf,
   inOrder,
-  MAX_LINES,
   taxPointOf,
 } from './compute.ts';
 import {
@@ -22,6 +21,7 @@ import {
 } from './context.ts';
 import { InvoicingNotFound } from './errors.ts';
 import { cellsOf, hiddenOf, loadInvoiceContext } from './load.ts';
+import { rateText, rowsOf } from './rows.ts';
 import type { TaxRow } from './tax-engine.ts';
 
 export interface CalculatedInvoice extends Omit<ComputedInvoice, 'breakdown' | 'complete'> {
@@ -30,9 +30,6 @@ export interface CalculatedInvoice extends Omit<ComputedInvoice, 'breakdown' | '
     exemptionText: string | null;
   })[];
 }
-
-/** A page of `store.list`. */
-const PAGE = 200;
 
 /**
  * The columns the answer is made of, read or shown. A caller who may not see one of them gets no
@@ -94,50 +91,6 @@ function assertVisible(ctx: InvoicingContext, types: InvoicingTypes): void {
     }
   }
 }
-
-/**
- * The order in which the pages are asked for; the answer is turned round. It is a way around two
- * faults of the record store's lists. By id ascending, the store's own order, the database may run
- * the page's query again for every line of the workspace when its statistics of the table are older
- * than the workspace's lines. By `createdAt` a page would repeat or lose lines: a cursor holds
- * milliseconds, the column more. Once the store is repaired, this sort and the turning can go.
- */
-const FROM_LAST: Sort[] = [{ field: 'id', dir: 'desc' }];
-
-/** The rows of a line type of an invoice the caller may read, by id; one more than allowed at most. */
-async function rowsOf(
-  { store }: InvoicingContext,
-  type: RecordTypeDef,
-  invoiceId: string,
-): Promise<RecordRow[]> {
-  const filter: Expr = {
-    v: 1,
-    root: {
-      op: 'eq',
-      left: { field: columns(type).invoice_id as string },
-      right: { value: invoiceId },
-    },
-  };
-  const rows: RecordRow[] = [];
-  let cursor: string | null = null;
-  do {
-    const limit = Math.min(PAGE, MAX_LINES + 1 - rows.length);
-    const page = await store.list({
-      typeId: type.id,
-      filter,
-      sort: FROM_LAST,
-      limit,
-      ...(cursor === null ? {} : { cursor }),
-    });
-    rows.push(...page.rows);
-    cursor = page.nextCursor;
-  } while (cursor !== null && rows.length <= MAX_LINES);
-  return rows.reverse();
-}
-
-/** A stored rate as the computation writes one: without trailing zeros. */
-const rateText = (rate: number | null): string | null =>
-  rate === null ? null : toDecimalString(rate, 4);
 
 /** The figures a posted document was posted with. */
 function storedFigures(
@@ -201,9 +154,9 @@ export async function calculateInvoice(
   const [header] = await ctx.store.getMany(types.invoice.id, [id]);
   if (header === undefined) throw new InvoicingNotFound();
   assertVisible(ctx, types);
-  const lines = await rowsOf(ctx, types.line, header.id);
+  const lines = await rowsOf(ctx.store, types.line, header.id);
   if (cellsOf(types.invoice, header).text('status') !== 'draft') {
-    return storedFigures(types, header, lines, await rowsOf(ctx, types.tax, header.id));
+    return storedFigures(types, header, lines, await rowsOf(ctx.store, types.tax, header.id));
   }
   const { input, language } = await loadInvoiceContext(
     ctx,

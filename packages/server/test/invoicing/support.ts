@@ -9,7 +9,10 @@ import { withConn } from '@erp/db/testing';
 import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
 import { createRecordStore, type ValuesPatch } from '@erp/records';
 import type { LegalEntity } from '@erp/records/entities';
+import { expect } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
+import type { ViesAdapter, ViesAnswer, ViesQuery } from '../../src/adapters/vies.ts';
+import { checkVatNumber } from '../../src/finance/vat.ts';
 import type { InvoicingContext } from '../../src/invoicing/context.ts';
 import { InvoicingConflict, InvoicingNotFound } from '../../src/invoicing/errors.ts';
 import {
@@ -18,6 +21,7 @@ import {
   type MoneyCallContext,
   MoneyEntityNotFound,
 } from '../../src/money/entities.ts';
+import { applyPack } from '../../src/packs/index.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, objectOf, type Workspace } from '../procedures/support.ts';
 
@@ -141,6 +145,144 @@ export async function memberOf(
   return { ...w.ctx, db, schema, policy, store: createRecordStore({ db, schema, policy, actor }) };
 }
 
+/** The issue date of the invoices of `documentMaker`. */
+export const ISSUED = '2026-06-15';
+export const SEK = (amount: number) => ({ amount, currency: 'SEK' });
+
+export interface DocumentMaker {
+  /** A Swedish entity with the shipped pack applied; answers its id. */
+  sweden: (over?: Partial<EntityInput>) => Promise<string>;
+  make: (type: TypeName, values: ValuesPatch) => Promise<string>;
+  company: (values?: ValuesPatch) => Promise<string>;
+  product: (values?: ValuesPatch) => Promise<string>;
+  /** A line of the invoice `invoice`: one piece of 100.00 SEK unless `values` say otherwise. */
+  line: (invoice: string, values?: ValuesPatch) => Promise<string>;
+  /** A draft of the entity `seller` with these lines, in this order; answers the ids. */
+  draft: (header: ValuesPatch, lines?: ValuesPatch[]) => Promise<{ id: string; lines: string[] }>;
+  /** Changes values of a record as it stands. */
+  change: (type: TypeName, id: string, values: ValuesPatch) => Promise<void>;
+  remove: (type: TypeName, id: string) => Promise<void>;
+}
+
+/** Makes the documents of a test as the member `admin` through their own store. */
+export function documentMaker(w: InvoicingWorkspace, admin: InvoicingContext): DocumentMaker {
+  const { store } = admin;
+  const make: DocumentMaker['make'] = async (type, values) =>
+    (await store.create(TYPES[type], { values: valuesOf(type, values) })).id;
+  const versionOf = async (type: TypeName, id: string): Promise<number> => {
+    const row = await store.get(TYPES[type], id);
+    if (row === null) throw new Error(`${type} ${id} is gone`);
+    return row.version;
+  };
+  const line: DocumentMaker['line'] = (invoice, values = {}) =>
+    make('line', { invoice, description: 'Line', quantity: 1, unit_price: SEK(10_000), ...values });
+  return {
+    make,
+    line,
+    company: (values = {}) => make('company', { name: 'Buyer AB', ...values }),
+    product: (values = {}) => make('product', { name: 'Thing', ...values }),
+    sweden: async (over = {}) => {
+      const { id } = await w.addEntity({ vatNumber: 'SE556677889901', ...over });
+      await applyPack(w.ctx, { legalEntityId: id });
+      return id;
+    },
+    draft: async (header, lines = [{}]) => {
+      const id = await make('invoice', { issue_date: ISSUED, ...header });
+      const made: string[] = [];
+      for (const [i, values] of lines.entries()) {
+        made.push(await line(id, { position: i + 1, ...values }));
+      }
+      return { id, lines: made };
+    },
+    change: async (type, id, values) => {
+      const expectedVersion = await versionOf(type, id);
+      await store.update(TYPES[type], id, { expectedVersion, values: valuesOf(type, values) });
+    },
+    remove: async (type, id) => {
+      await store.remove(TYPES[type], id, { expectedVersion: await versionOf(type, id) });
+    },
+  };
+}
+
+/** An adapter that answers `status` and records what it was asked. */
+export function vies(status: ViesAnswer['status'] = 'valid'): ViesAdapter & { calls: ViesQuery[] } {
+  const calls: ViesQuery[] = [];
+  return {
+    source: 'vies',
+    calls,
+    check: async (query) => {
+      calls.push(query);
+      return { status, checkedAt: new Date().toISOString() };
+    },
+  };
+}
+
+/** Stores what VIES says of `vatNumber` to the entity `legalEntityId` now. */
+export const checked = (
+  w: InvoicingWorkspace,
+  legalEntityId: string,
+  vatNumber: string,
+  status: 'valid' | 'invalid' = 'valid',
+) =>
+  checkVatNumber(
+    w.ctx,
+    { vatNumber, requester: { legalEntityId }, maxAgeDays: 0 },
+    { adapter: vies(status) },
+  );
+
+/** The stored columns of a row, and of the live lines or tax rows of an invoice, oldest first. */
+export type Stored = Record<string, unknown> & { id: string; version: number };
+export const storedInvoice = async (tenantId: string, id: string): Promise<Stored> => {
+  const [row] = await sql<{ row: Stored }>(
+    tenantId,
+    'select to_jsonb(r) as row from tenant.rt_invoice r where r.id = $1::uuid',
+    [id],
+  );
+  if (!row) throw new Error(`no invoice ${id}`);
+  return row.row;
+};
+export const storedRows = async (
+  tenantId: string,
+  table: 'rt_invoice_line' | 'rt_invoice_tax',
+  id: string,
+): Promise<Stored[]> => {
+  const order = table === 'rt_invoice_line' ? 'r.position, r.id' : 'r.category, r.rate';
+  const rows = await sql<{ row: Stored }>(
+    tenantId,
+    `select to_jsonb(r) as row from tenant.${table} r
+      where r.invoice_id = $1::uuid and r.deleted_at is null order by ${order}`,
+    [id],
+  );
+  return rows.map(({ row }) => row);
+};
+
+/**
+ * Every version of the invoice, its lines and its tax rows in the history has exactly one
+ * `record.*` event, and no event tells of another version.
+ */
+export async function expectEventPerVersion(tenantId: string, id: string): Promise<void> {
+  const rows = await sql<{ record: string; history: string[]; events: string[] }>(
+    tenantId,
+    `with r as (
+       select i.id from tenant.rt_invoice i where i.id = $1::uuid
+       union all select l.id from tenant.rt_invoice_line l where l.invoice_id = $1::uuid
+       union all select t.id from tenant.rt_invoice_tax t where t.invoice_id = $1::uuid
+     ), o as (
+       select topic, payload from tenant.outbox union all select topic, payload from tenant.outbox_v2
+     )
+     select r.id::text as record,
+            array(select v.action || 'd ' || v.version from tenant.record_versions v
+                   where v.record_id = r.id order by v.version) as history,
+            array(select substr(o.topic, 8) || ' ' || (o.payload ->> 'version')
+                    from o where o.topic like 'record.%' and o.payload ->> 'id' = r.id::text
+                   order by (o.payload ->> 'version')::int) as events
+       from r order by r.id`,
+    [id],
+  );
+  expect(rows.length).toBeGreaterThan(0);
+  for (const { record, history, events } of rows) expect(events, record).toEqual(history);
+}
+
 /** One statement in a workspace's tenant as the database's admin; kept with `commit`. */
 export const sql = <T = Record<string, unknown>>(
   tenantId: string,
@@ -232,4 +374,9 @@ export function pastMidnight(): () => Date {
     read += 1;
     return new Date(read === 1 ? '2026-06-15T21:59:59Z' : '2026-06-15T22:00:01Z');
   };
+}
+
+/** Waits until one backend waits for a lock the backend `pid` holds. */
+export async function untilWaiting(pid: number): Promise<void> {
+  await withConn('admin', 'tenant', (c) => untilBlocked((t, p) => c.query(t, p), pid, 1));
 }
