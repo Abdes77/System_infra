@@ -101,6 +101,8 @@ describe('limits.status', () => {
       ['ai.tokens_month', 'month'],
       ['datasources.calls_month', 'month'],
       ['webhooks.deliveries_month', 'month'],
+      ['portal.users', 'now'],
+      ['portal.links', 'now'],
     ]);
     expect(itemOf(status, 'rate.tenant')?.limit).toBe(6000);
     expect(itemOf(status, 'rate.user')?.limit).toBe(50);
@@ -125,6 +127,8 @@ describe('limits.status', () => {
       'api.calls_month',
       'datasources.calls_month',
       'webhooks.deliveries_month',
+      'portal.users',
+      'portal.links',
     ]);
     expect(itemOf(status, 'api.calls_month')).toEqual({
       key: 'api.calls_month',

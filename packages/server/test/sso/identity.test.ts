@@ -427,6 +427,30 @@ describe('rule 3: the link code', () => {
     await afterAnswerDone();
     expect(await readFakeInbox(p.email)).toHaveLength(5);
   });
+
+  it('one answer posted again and again, also at the same moment, costs one of the five', async () => {
+    const email = address('replayed');
+    await findOrCreateUser(email);
+    const once = () => ({
+      subject: unique('sub'),
+      email,
+      assertion: { id: unique('assertion'), notOnOrAfter: new Date(Date.now() + 60_000) },
+    });
+    const claims = once();
+    const both = await Promise.allSettled([resolve(claims), resolve(claims)]);
+    expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    for (let i = 0; i < 4; i++) {
+      await expect(resolve(claims)).rejects.toEqual(refused('saml_replayed'));
+    }
+    for (let i = 0; i < 4; i++) expect((await resolve(once())).kind).toBe('confirm');
+    // The sixth is refused, and its answer is not used up: the refusal took everything back.
+    const sixth = once();
+    for (let i = 0; i < 2; i++) {
+      await expect(resolve(sixth)).rejects.toEqual(refused('sso_code_limit'));
+    }
+    await afterAnswerDone();
+    expect(await readFakeInbox(email.toLowerCase())).toHaveLength(5);
+  });
 });
 
 describe('findOrCreatePerson', () => {

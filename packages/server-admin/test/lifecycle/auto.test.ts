@@ -1,7 +1,9 @@
 // T11FS06: the automatic deletion of closed tenants and its notice (docs/design/part-11.md 2.12;
 // owner B4). The hourly part runs on this file's tenants only (the tick's `tenantIds` seam) on an
 // injected time. The tenants are closed relative to a base time T0 more than a year ahead, so a
-// part run on the real time by another file never finds them due. The notice goes to the fake
+// part run on the real time by another file never finds them due; the database's time is the same
+// injected one (`databaseNow`), and every tenant has the key `lifecycle.auto_delete` (without it:
+// auto-switch.test.ts). The notice goes to the fake
 // inbox, read with `readFakeInboxSince`; a failing `send` is the part's seam.
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
@@ -13,7 +15,9 @@ import { createDeleteRunner, NOTICE_WAIT_MS } from '../../src/lifecycle/delete.t
 import { LIFECYCLE_HOURLY } from '../../src/lifecycle/index.ts';
 import { cancelOperation } from '../../src/lifecycle/operations.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
-import { stubStores } from './delete-support.ts';
+import { setAutoDelete, stubStores, useFakeInbox } from './delete-support.ts';
+
+useFakeInbox();
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -47,6 +51,7 @@ async function tenant(
     made.tenantId,
     closedAt?.toISOString() ?? null,
   ]);
+  await setAutoDelete(made.tenantId);
   let email: string | null = null;
   if (opts.billing !== false) {
     email = `t11fs06-${newId().slice(-12)}@example.test`;
@@ -97,6 +102,7 @@ const run = (now: Date, ids: string[], send?: typeof sendEmail) =>
   (send ? createAutoDeletions({ send }) : autoDeletions)({
     now,
     left: () => 60_000,
+    databaseNow: async () => now,
     cursorPrefix: 't11fs06',
     tenantIds: ids,
   });
@@ -238,7 +244,7 @@ describe('the hourly part autoDeletions', () => {
     // `lifecycle.setRetention` that committed meanwhile was not seen by either side and the
     // deletion kept the old day. A transaction locks the tenant as setRetention does and
     // lengthens the retention while the part runs.
-    const t = await tenant(at(-23 * DAY), { billing: false });
+    const t = await tenant(at(-23 * DAY));
     let result: Awaited<ReturnType<typeof run>> | undefined;
     await withConn('migrator', 'platform', async (c) => {
       await c.query('begin');
@@ -290,7 +296,12 @@ describe('the hourly part autoDeletions', () => {
     const t = await tenant(at(-25 * DAY));
     const undated = await tenant(null);
     const since = Date.now();
-    const context = { now: T0, left: () => 60_000, cursorPrefix: 't11fs06' };
+    const context = {
+      now: T0,
+      left: () => 60_000,
+      databaseNow: async () => T0,
+      cursorPrefix: 't11fs06',
+    };
     const report = await createAutoDeletions({ store: () => null })({
       ...context,
       tenantIds: [t.id, undated.id],
@@ -322,16 +333,13 @@ describe('the hourly part autoDeletions', () => {
     expect(await readFakeInboxSince(t.email as string, since)).toHaveLength(1);
   });
 
-  it('records no_billing_user for a tenant without a billing user, once', async () => {
+  it('makes no deletion of a tenant without a billing user, and counts it each time it looks', async () => {
     const t = await tenant(at(-23 * DAY), { billing: false });
-    const first = await run(T0, [t.id]);
-    expect(first.detail).toMatchObject({ created: 1, noticesSent: 0, noBillingUser: 1 });
-    const second = await run(at(HOUR), [t.id]);
-    expect(second.detail).toMatchObject({ noBillingUser: 0 });
-    const [op] = await ops(t.id);
-    expect(op?.progress).toEqual({ notice: 'no_billing_user' });
-    expect(op?.notice_sent_at).toBeNull();
-    expect(op?.not_before).toBe(at(7 * DAY).toISOString());
+    for (const now of [T0, at(HOUR), at(60 * DAY)]) {
+      const report = await run(now, [t.id]);
+      expect(report.detail).toMatchObject({ created: 0, noticesSent: 0, noBillingUser: 1 });
+    }
+    expect(await ops(t.id)).toEqual([]);
   });
 });
 
@@ -343,6 +351,7 @@ describe('the check phase of an automatic deletion', () => {
       clock: () => 0,
       seams: {
         tenantIds: [tenantId],
+        databaseNow: async () => now,
         runners: { delete: createDeleteRunner({ cancelSubscriptions: false }) },
       },
     });
@@ -374,7 +383,7 @@ describe('the check phase of an automatic deletion', () => {
   });
 
   it('ends cancelled when the tenant was closed again after the operation was made', async () => {
-    const t = await tenant(at(-23 * DAY), { billing: false });
+    const t = await tenant(at(-23 * DAY));
     await run(T0, [t.id]);
     const [op] = await ops(t.id);
     await setStatus(t.id, 'active', null);
@@ -397,6 +406,7 @@ describe('the check phase of an automatic deletion', () => {
       clock: () => 0,
       seams: {
         tenantIds: [tenantId],
+        databaseNow: async () => now,
         runners: {
           delete: createDeleteRunner({ cancelSubscriptions: false, onlyTables: ['file_objects'] }),
         },
@@ -414,6 +424,7 @@ describe('the check phase of an automatic deletion', () => {
         const report = await noStore({
           now: at(d * DAY),
           left: () => 60_000,
+          databaseNow: async () => at(d * DAY),
           cursorPrefix: 't11fs06',
           tenantIds: [t.id],
         });
@@ -467,6 +478,7 @@ describe('the check phase of an automatic deletion', () => {
       const hosted = await autoDeletions({
         now: due,
         left: () => 60_000,
+        databaseNow: async () => due,
         cursorPrefix: 't11fs06',
         tenantIds: [t.id],
       });

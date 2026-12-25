@@ -1,0 +1,51 @@
+{
+  "operation": "readTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaigncriterionsbyids?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No page says what null in place of a list, or in it, means. Our reading: only [] is \"none\".",
+  "input": {
+    "campaignId": "9000000301",
+    "type": "Location"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "CampaignCriterions": [
+        {
+          "Id": "9000001001",
+          "CampaignId": "9000000301",
+          "Type": "BiddableCampaignCriterion",
+          "Status": "Active",
+          "Criterion": {
+            "Type": "LocationCriterion",
+            "LocationId": "43000001",
+            "DisplayName": "Springfield, Massachusetts, United States",
+            "LocationType": "City",
+            "EnclosedLocationIds": null
+          },
+          "CriterionBid": {
+            "Type": "BidMultiplier",
+            "Multiplier": 0
+          }
+        },
+        null
+      ],
+      "PartialErrors": []
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "unreadable",
+      "retryAfterMs": null,
+      "field": "CampaignCriterions",
+      "outcome": "unknown"
+    }
+  }
+}

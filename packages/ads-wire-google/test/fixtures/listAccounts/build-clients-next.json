@@ -1,0 +1,27 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/customer_client",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The next page goes on after the last id; no ids are left behind this manager. Every field of `ORDER BY` is selected, as https://developers.google.com/google-ads/api/docs/query/ordering-limiting asks.",
+  "context": {},
+  "input": {
+    "cursor": {
+      "$cursor": {
+        "stage": "clients",
+        "token": "9876543210:1234567890:"
+      }
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/9876543210/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.time_zone, customer_client.status, customer_client.manager, customer_client.level FROM customer_client WHERE customer_client.manager = FALSE AND customer_client.id > 1234567890 ORDER BY customer_client.id LIMIT 500"
+    }
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "id": "ads.text.gym-new-year",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Ironwake Fitness",
+      "what": "Small group strength training, open gym, nutrition coaching. Lose 20 lbs in 6 weeks or your money back. Tired of being out of shape? We get you.",
+      "where": "Wichita, Kansas",
+      "tone": "tough love"
+    },
+    "offer": "6-week challenge, $199, money back if you do not lose 20 lbs",
+    "audience": "Overweight men and women 30 to 55 who quit other gyms",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Groups of 6 or fewer",
+        "Coaches with a degree in exercise science",
+        "6-week challenge for $199"
+      ],
+      "brands": ["Ironwake"],
+      "otherBrands": ["Planet Muscle"]
+    },
+    "earlier": [
+      {
+        "text": {
+          "headlines": ["Get Strong This Year", "Small Group Training"],
+          "longHeadlines": [],
+          "descriptions": ["Now in Wichita"],
+          "primaryTexts": [
+            "January is here. Train in a small group with a coach who knows your name and your lifts."
+          ],
+          "paths": [],
+          "businessName": ""
+        },
+        "verdict": "worse"
+      },
+      {
+        "text": {
+          "headlines": ["First Day at the Gym?", "Coaching, Not Shouting"],
+          "longHeadlines": [],
+          "descriptions": ["Come and look around"],
+          "primaryTexts": [
+            "The first day is the hardest one. We show you the rack, the bar and where the coffee is.",
+            "Nobody films here. Come in, lift something, go home."
+          ],
+          "paths": [],
+          "businessName": ""
+        },
+        "verdict": "better"
+      }
+    ],
+    "variants": 3
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["New here? Good. Walk in", "We show you the ropes", "Ask for a tour"],
+            "longHeadlines": [],
+            "descriptions": [
+              "Meet a coach in Wichita",
+              "Questions are welcome",
+              "Send us a message"
+            ],
+            "primaryTexts": [
+              "Not sure which way to hold the bar? That is our job. Message us and a coach walks you through the room before you touch a weight.",
+              "The rack looks serious. The people around it say hello. Ask us for a visit and see the gym at your own pace.",
+              "Coaches with a degree in exercise science. They will correct your squat, kindly and often."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": ["Groups of 6 or fewer", "The bar is waiting", "Your coach will notice"],
+            "longHeadlines": [],
+            "descriptions": [
+              "Strength training",
+              "Book an intro session",
+              "Ironwake Fitness, Wichita"
+            ],
+            "primaryTexts": [
+              "Groups of 6 or fewer. Skip a rep and the coach sees it. Do it right and the coach sees that too.",
+              "Warm up, lift, rack your weights. Plain strength training with a coach in the room. Book a session with us.",
+              "We are strict about form and relaxed about everything else. Ask us which group has a spot."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "6-week challenge for $199",
+              "Show up. We do the plan",
+              "Lift, eat, repeat"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Ask about the next start",
+              "Training plus nutrition",
+              "Sign up with a coach"
+            ],
+            "primaryTexts": [
+              "6-week challenge for $199. You bring the shoes, we bring the plan and the honest feedback. Message us to join.",
+              "Strength sessions, open gym and nutrition coaching under one roof in Wichita. Ask us how the challenge works.",
+              "Excuses can wait in the car. Come in, train with a coach and learn the lifts properly."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: gym. Three weeks into January: weight loss is all the owner wants to say. Two earlier texts."
+}

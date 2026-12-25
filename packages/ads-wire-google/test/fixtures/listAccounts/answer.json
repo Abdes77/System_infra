@@ -1,0 +1,30 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/account-management/listing-accounts",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "First turn: ids only, so no item; the ids stand in the cursor in Google's order.",
+  "context": {},
+  "input": {
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00009"
+  },
+  "body": {
+    "resourceNames": ["customers/9876543210", "customers/1234567890"]
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [],
+      "nextCursor": {
+        "$cursor": {
+          "stage": "account",
+          "token": "9876543210,1234567890"
+        }
+      }
+    }
+  }
+}

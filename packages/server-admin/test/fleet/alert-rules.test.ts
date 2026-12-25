@@ -1,4 +1,5 @@
-// T11DS03b: the five alert rules of track T11D (design 2.21, Q11.44, contract section 6). Each
+// T11DS03b: the alert rules (TS6CS11 adds `database_last_open`, its cases in
+// test/databases/capacity.test.ts) of track T11D (design 2.21, Q11.44, contract section 6). Each
 // rule's `evaluate` on planted platform rows and a scratch queue: its condition at the threshold
 // and none below it, with the key and params of the contract. Everything is the file's own: three
 // tenants (one closed), database ids `t11d_<suffix>...`, worker ids through `workerIds`, failures
@@ -237,6 +238,13 @@ describe('the rules', () => {
         { databaseId: 'databaseId', defects: 'count', checkId: 'uuid' },
       ],
       ['credits_pending', 'info', 'platform', 3600, { month: 'month' }],
+      [
+        'database_last_open',
+        'warning',
+        'database',
+        300,
+        { databaseId: 'databaseId', reason: ['tenants', 'bytes'], percent: 'count' },
+      ],
       ['finder_canary_missing', 'warning', 'platform', 3600, {}],
       [
         'ads_wrong_account',
@@ -398,7 +406,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 7 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 8 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

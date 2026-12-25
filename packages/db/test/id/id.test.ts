@@ -1,6 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { newId } from '../../src/id.ts';
+import { newId as sharedNewId } from '../../src/id.ts';
+
+// The generator under test is an instance of its own (a module's query makes a second one). It
+// never goes back in time, so after the cases below it would give ids of the year 2103 to every
+// later file of this worker, which share the module `../../src/id.ts` (`isolate: false`).
+// @ts-expect-error TypeScript knows no path with a query
+const { newId }: typeof import('../../src/id.ts') = await import('../../src/id.ts?own');
+
+const at = (id: string) => Number.parseInt(id.replaceAll('-', '').slice(0, 12), 16);
+/** Where the shared generator stood before this file; an earlier file may have moved it ahead. */
+const sharedBefore = at(sharedNewId());
 
 const uuid7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -56,6 +66,13 @@ describe('newId', () => {
     vi.setSystemTime(new Date('2103-01-01T00:00:05.000Z'));
     const b = newId();
     expect(a < b).toBe(true);
+  });
+
+  // After the cases that set the clock: what the files after this one in the worker get.
+  it('leaves the generator the other files share where it was', () => {
+    expect(newId).not.toBe(sharedNewId);
+    expect(at(newId())).toBeGreaterThanOrEqual(Date.parse('2103-01-01T00:00:10.000Z'));
+    expect(at(sharedNewId()) - sharedBefore).toBeLessThan(600_000);
   });
 
   it('imports nothing from Node', () => {

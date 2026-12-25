@@ -3,8 +3,9 @@ import type { ResolvedRecordType } from '@erp/config';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { offerAhead } from '../../src/data/ahead.ts';
 import { PageView, RuntimeShell } from '../../src/index.ts';
-import { fakeApi, row } from '../data/helpers.tsx';
+import { FakeApiError, fakeApi, row } from '../data/helpers.tsx';
 import { config, h1, type MountedApp, mountApp, nav, node, page, settle } from './helpers.tsx';
 
 let app: MountedApp | undefined;
@@ -26,8 +27,12 @@ const rowsBlock: BlockDefinition<z.infer<typeof settings>> = {
     { source: 'records', kind: 'list', typeId: 'task', sort: [], limit: 10 },
     { source: 'records', kind: 'record', typeId: 'task', id: 'a' },
   ],
+  ahead: () => ['test.rows'],
   component,
 };
+
+const ahead = vi.fn(async () => {});
+offerAhead('test.rows', ahead);
 
 const pages = [
   page('home', 'Home', node('rows')),
@@ -93,6 +98,49 @@ describe('prefetch of a page from its navigation item', () => {
     await settle();
     expect(h1()).toBe('Home');
     expect(document.body.textContent).toContain('rows block');
+  });
+
+  it('does not ask again at every hover for what the server refused', async () => {
+    const api = await mount();
+    api.list.mockRejectedValue(new FakeApiError('FORBIDDEN'));
+    for (let hover = 0; hover < 3; hover += 1) {
+      await act(async () => {
+        link('/p/home')?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+      });
+      await settle();
+    }
+    expect(api.list).toHaveBeenCalledTimes(1);
+    // Not for ever: the server may answer now.
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now + 11_000);
+    try {
+      await act(async () => {
+        link('/p/home')?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+      });
+      await settle();
+    } finally {
+      clock.mockRestore();
+    }
+    expect(api.list).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts what is read beside records where a pointer can hover, not for a finger on the menu', async () => {
+    const api = await mount();
+    ahead.mockClear();
+    const over = () =>
+      act(async () => {
+        link('/p/home')?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+      });
+    // A finger that scrolls the menu crosses its links as well.
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(hover: none)' }));
+    await over();
+    await settle();
+    vi.unstubAllGlobals();
+    expect(api.list).toHaveBeenCalledTimes(1);
+    expect(ahead).not.toHaveBeenCalled();
+    await over();
+    await settle();
+    expect(ahead).toHaveBeenCalledTimes(1);
   });
 
   it('also runs on focus', async () => {
