@@ -254,7 +254,9 @@
     "TUI17S19",
     "TUI17S19b",
     "TUI17S20",
-    "TUI17S21"
+    "TUI17S21",
+    "TUI17S20a",
+    "TUI17S21a"
   ],
   "watchdog": "trig_01RkinAwSuApVnLDa3TqX1TD",
   "runner_started_at": "2026-12-23T21:15:31Z",
