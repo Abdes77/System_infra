@@ -110,8 +110,20 @@ describe("the trigger's variables", () => {
     expect(at({ kind: 'event', topic: 'advertising.stopped', where })).toEqual(
       at({ kind: 'event', topic: 'advertising.stopped' }),
     );
-    // An unknown topic is no body of the right shape: nothing is in scope.
-    expect(at({ kind: 'event', topic: 'advertising.exploded' })).toEqual([]);
+    // A topic of a later build has no input this build can name,.
+    const none = [{ name: 'input', kind: 'inputs', inputs: [] }];
+    expect(at({ kind: 'event', topic: 'advertising.exploded' })).toEqual(none);
+    // A name of `where` this build does not know takes nothing away from the ones it knows.
+    expect(at({ kind: 'event', topic: 'advertising.stopped', where: { later: ['x'] } })).toEqual(
+      at({ kind: 'event', topic: 'advertising.stopped' }),
+    );
+    // What is no body for reading either: nothing is in scope.
+    expect(at({ kind: 'event', topic: '' })).toEqual([]);
+  });
+
+  it('keeps the records saved above a step in scope for a topic of a later build', () => {
+    const later = body({ trigger: { kind: 'event', topic: 'advertising.exploded' } }) as never;
+    expect(scopeAt(later, S.d).slice(1)).toEqual([TASK, SUB]);
   });
 });
 

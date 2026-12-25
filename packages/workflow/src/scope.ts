@@ -4,7 +4,7 @@
 // in scope and a formula cannot name a variable that does not exist when its step runs.
 import { eventOf } from './events.ts';
 import { stepTypes } from './registry.ts';
-import { workflowInputSchema } from './schema.ts';
+import { workflowBodySchema } from './schema.ts';
 import type { ScopeEntry, Step, StepTypeDef, Trigger, WorkflowBody } from './types.ts';
 
 /** The members of a step that name another step, in this order (`nextStep`'s outcomes). */
@@ -108,11 +108,12 @@ export function scopesOf(body: WorkflowBody): (stepId: string) => ScopeEntry[] {
  * What a formula in step `stepId` may name besides the trigger record's fields: the trigger's
  * variables, then the declarations of the steps on the path from `start` to the step, top down
  * (the step itself excluded). An unknown or unreachable step sees the trigger's variables only; a
- * body that fails the shape gives `[]`. Takes any JSON value; never throws.
+ * body that fails the shape gives `[]`. The shape is the one for reading: a run asks this of the body
+ * it was started with, which a later build may have written. Takes any JSON value; never throws.
  */
 export function scopeAt(body: unknown, stepId: string): ScopeEntry[] {
   try {
-    const parsed = workflowInputSchema.safeParse(body);
+    const parsed = workflowBodySchema.safeParse(body);
     return parsed.success ? scopesOf(parsed.data)(stepId) : [];
   } catch {
     // Only a value that is not JSON (a throwing getter, a proxy) gets here.

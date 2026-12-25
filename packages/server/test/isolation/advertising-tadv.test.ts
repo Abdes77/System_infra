@@ -469,4 +469,44 @@ describe('K1 TADV: events and bodies made to harm', () => {
       [byKey.topic, byKey.name].sort().map((id) => [`objects.${id}`, 'invalid_workflow']),
     );
   });
+
+  it('case 9: a run that a later build started for a `where` this build does not know goes on with its inputs', async () => {
+    const id = newId();
+    const step = { id: newId(), type: 'condition', when: { formula: 'input.only = "search"' } };
+    const tenantId = await smallTenant([eventWorkflow(id, { topic: STARTED }, [step])]);
+    const started = await startRun(
+      getTenantDb(tenantId),
+      null,
+      {
+        workflowId: id,
+        trigger: { kind: 'event', topic: STARTED, outboxId: newId(), input: { only: 'search' } },
+        startedBy: null,
+        depth: 1,
+      },
+      { runtime: patchedRuntime() },
+    );
+    expect(started).toEqual({ runId: expect.any(String) });
+    // The run keeps the body it was started with: the later build's, before the first step ran.
+    await inTenant(
+      'migrator',
+      'tenant',
+      tenantId,
+      (c) =>
+        c.query(
+          `update tenant.workflow_definitions
+              set body = jsonb_set(body, '{trigger,where}', '{"later": ["x"]}')
+            where tenant_id = $1::uuid and workflow_id = $2::uuid`,
+          [tenantId, id],
+        ),
+      true,
+    );
+    await runJobs(tenantId);
+    const { runs, steps } = await written(tenantId);
+    expect(runs).toEqual([
+      expect.objectContaining({ workflow_id: id, status: 'done', error_code: null }),
+    ]);
+    expect(steps).toEqual([
+      expect.objectContaining({ step_id: step.id, status: 'done', output: { branch: 'then' } }),
+    ]);
+  });
 });
