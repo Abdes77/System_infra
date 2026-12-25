@@ -1580,7 +1580,12 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
      topic, with up to 10,000 ids. Events already sent stay marked sent and are not sent again.
    - `access`: members removed (added after `at`), members not restored, roles lowered, roles
      kept live, invitations removed, sessions ended, and `tenantRolesChanged` (user ids whose
-     rows in the tenant's own role, group and unit tables change).
+     rows in the tenant's own role, group and unit tables change). `roleDefinitionsChanged`: the
+     roles whose rights differ now from what they were at `at`, or that were removed since. Each
+     comes back as it was at `at`, which may be wider: a role somebody cut down since gets its
+     old rights again. `apiKeys`, `portalUsers` and `webhookEndpoints` count what is bound to the
+     role now; the restore leaves those bound to it. Beside it, everybody who holds the role. The
+     command prints the number of these roles as `rolesChanged`.
    - `objects`: `missing` (a restored file row whose bytes are gone from the object store) and
      `newerKept` (files uploaded after `at`: their rows go, their bytes stay).
    - `schema`: migrations and online steps done since `at`.
@@ -1608,8 +1613,12 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    preview must be a finished dry run of the same tenant, at most 24 hours old
    (`preview_required`, `preview_expired`); type the tenant's subdomain exactly
    (`subdomain_mismatch`). The real run uses the preview's `at` and reason. When the preview's
-   `access.tenantRolesChanged` is not empty, give `confirmAccessChanges: true` after you have
-   looked at those users, else `access_review_required`. Memberships are only narrowed: members
+   `access.tenantRolesChanged` or `access.roleDefinitionsChanged` is not empty, give
+   `confirmAccessChanges: true` after you have looked at those users and roles, else
+   `access_review_required`. The run ends `failed` with the same code when a user or role changed
+   after the preview, or the preview is older than the list of roles: make a new preview. When a
+   role must not get its old rights back, cut it down again right after the restore, or revoke
+   its keys before. Memberships are only narrowed: members
    added after `at` are removed and roles are lowered to the snapshot's. A member removed
    after `at` stays removed, and a role lowered after `at` stays lowered, unless
    `restoreRemovedAccess` is true. An erased person and a deleted account are never added back.
@@ -1638,13 +1647,20 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    ends `done`. The same command can run a whole restore (`preview`, `start`) when the admin app
    is not available.
 8. **Undo.** When the run is `done`, its report carries `undoAt`, the second before the swap
-   began. A second restore (preview, then start) of the same tenant to `undoAt` brings the tenant
+   replaced the rows. A second restore (preview, then start) of the same tenant to `undoAt` brings the tenant
    back to just before the first one, while the host's history window still reaches `undoAt`.
    Files uploaded after the first `at` kept their bytes, so the second run finds them.
 9. **What happens to people.** Everyone of the tenant is signed out (all their sessions are
    deleted) and signs in again; the new session has a new device key, so every device copy of the
    tenant is wiped at its next start (`## Device copies: AUTH_SECRET rotation and switching them
    off`). They see the workspace as it was at `at`. Invitations made after `at` stop working.
+   A change that began before `at` and was saved after it is undone too: the restore point is what
+   had been saved by then. Saves made during the swap wait for it, at most 5 seconds, then they
+   fail and nothing of them is saved. A form that was open before the restore cannot be saved
+   over the restored record (it is told that the record changed), also
+   after an undo: every restored record has a new, higher version number. The audit entry
+   `tenant.restore.applied` names that number per table (`versions`), so a jump in a record's
+   history is explained there.
    The configuration is published again as a new version above every earlier one, so version
    numbers never go back.
 
@@ -1750,6 +1766,8 @@ Every AI turn of the inbox counts one request on the same counter as `ai.ask` (`
 Correction (review of TINB3S12): past the limit the conversation is not held. The customer's message counts as handled (`handled_through_seq` moves to it) and is left to members, with no hold set; the AI answers the customer's next message once the limit allows.
 
 To raise the limit for one tenant: `overrides.setLimit` (admin app, Tenants, the tenant, Plan; permission `plans.write`) with the tenant, key `aiRequests` and a whole number; `value: null` takes the override off. The change shows within the tenant's runtime cache time (30 seconds). The counter resets at 00:00 UTC.
+
+The month's AI tokens (`ai.tokens_month`) stop a turn in the same way, with the same turn `limit` and the same notice, once a UTC day until the month ends or the limit is raised. The notice names the first conversation of the day only; the others are left to the members in the inbox. It acts only where limits are enforced ("Tenant limits").
 
 ## Inbox AI: a stuck lease or an unanswered conversation
 
@@ -1951,6 +1969,7 @@ Read the source: `knowledge.sources.list` gives `status`, `lastErrorCode`, `last
 | `host_not_allowed` | source or page | The address is not a valid web address, or a page left the site. Check the address typed. |
 | `knowledge_crawl_failed` | source | The run stopped for good (for example a source left `crawling` more than 30 minutes). Press "Read the site now" again. |
 | `knowledge_ai_limit` | page | The workspace's daily AI allowance was used up; the page is read again by the next crawl, tomorrow or after the limit is raised. |
+| `knowledge_ai_month_limit` | page | The workspace's AI tokens of the month (`ai.tokens_month`) are used up; the page is read again by the first crawl after the month's end (UTC) or after the limit is raised. No crawl starts by itself: press "Read the site now". |
 | `knowledge_spend_paused` | page | The workspace's billing stage is `restricted` or `shut`; extraction resumes when it is back to normal, on the next crawl. |
 | `knowledge_extract_failed` | page | The model call failed on its last attempt; try the crawl again, and look at the model adapter's logs if every page fails. |
 
@@ -2225,6 +2244,9 @@ without its own `limits.enforce`:
   (`Retry-After: 1`); a job refused so is queued again after 1 s without using an attempt;
 - a procedure that would pass a quota with a value (`records.count`, `storage.bytes`,
   `ai.tokens_month`) answers `402 QUOTA_EXCEEDED` `{ key, used, limit }`;
+- a job that would ask a model past `ai.tokens_month` does not: a workflow's AI step fails with
+  `ai_monthly_limit`, an inbox reply is not sent (turn `limit`, one `inbox.handoff` notice a UTC
+  day), a web page of the knowledge base waits with `knowledge_ai_month_limit`;
 - `records.importCsv` refuses a file of more than 200 rows with `use_import_start`
   (`records.importStart` must be used);
 - the client app retries a refused read twice and shows one toast for a refused write.
