@@ -144,11 +144,18 @@ async function start(connectionId: string): Promise<Started> {
 interface Hop {
   status: number;
   location: string | null;
+  headers: [string, string][];
   body: string;
 }
 async function get(session: TestSession | null, host: string, path: string): Promise<Hop> {
   const res = await app.as(session, host).get(path);
-  return { status: res.status, location: res.headers.get('location'), body: await res.text() };
+  const { status, headers } = res;
+  return {
+    status,
+    location: headers.get('location'),
+    headers: [...headers],
+    body: await res.text(),
+  };
 }
 /** Microsoft sends the browser to the app host. */
 const callback = (state: string, code: string): Promise<Hop> =>
@@ -164,8 +171,19 @@ async function forwarded(state: string, code: string): Promise<URL> {
   expect(to.host).toBe(mine.host);
   return to;
 }
-const finish = (to: URL, session = starter, host = mine.host): Promise<Hop> =>
-  get(session, host, `${to.pathname}${to.search}`);
+/** The finish; whatever it answers, no secret that this side knows stands in it. */
+async function finish(to: URL, session = starter, host = mine.host): Promise<Hop> {
+  const hop = await get(session, host, `${to.pathname}${to.search}`);
+  const secrets = Object.entries({
+    'client secret': [fake.clientSecret],
+    state: to.searchParams.getAll('state'),
+    code: to.searchParams.getAll('code'),
+    'access token': [...fake.live.access],
+    'refresh token': [...fake.live.refresh],
+  }).flatMap(([name, values]) => values.map((value, i) => [`${name} ${i + 1}`, value]));
+  expect(leaks({ finish: JSON.stringify(hop) }, Object.fromEntries(secrets))).toEqual([]);
+  return hop;
+}
 
 const tokenRequests = (): RecordedRequest[] => fake.requests.filter((r) => r.method === 'POST');
 const isInvalid = (hop: Hop) => {
@@ -290,6 +308,7 @@ describe('a sign-in from start to finish', () => {
     expect(fake.requests).toEqual([]);
     const end = await finish(to);
     expect(end, end.body).toMatchObject({ status: 302, location: OK, body: '' });
+    expect(end.headers).toContainEqual(['location', OK]);
 
     // One token request, to the definition's own address, with the client's proof in the form only.
     expect(fake.requests).toHaveLength(1);

@@ -6,21 +6,20 @@ the source must have the same codes, so change them together. Proven against a m
 
 ## Notices
 
-In both locales, in code `t('connectors:importNotices.<code>', { count })`. Where the sentence has a count there is also a form for
-one (`<code>_one`). A notice comes with a page, so one code may come many times: add the counts up by code, object and column and show
-each code once. `folder_gone` has no count in its sentence, since one folder may be reported more than once; `too_many_folders`
-counts only the folders of the page on which the limit was met, so it says "at least".
+In both locales, in code `t('connectors:importNotices.<code>', { count })`; a sentence with a count has a form for one (`<code>_one`). One
+code may come with many pages: add the counts up by code, object and column and show each code once. `folder_gone` has no count, since one
+folder may be reported more than once; `too_many_folders` counts only the folders of the page that met the limit, so it says "at least".
 
 | Code | Question that gives it | Sentence | What the person should do | Key |
 | --- | --- | --- | --- | --- |
 | `changes_not_kept` | `read` contacts, last page | The next update will read all contacts again instead of only the changed ones, so it will take longer. | Nothing. The next update takes longer. | `connectors.importNotices.changes_not_kept` |
-| `default_folder_unknown` | `read` contacts | We could not tell which Outlook folder is the main one for contacts, so contacts in the folders inside it may be missing. | Compare the number of contacts with Outlook. If some are missing: put one contact into the main folder (Contacts) and import again: the usual cause is that this folder is empty. | `connectors.importNotices.default_folder_unknown` |
+| `default_folder_unknown` | `read` contacts | We could not tell which Outlook folder is the main one for contacts, so contacts in the folders inside it may be missing. | Compare the number of contacts with Outlook. The usual cause is that the main folder (Contacts) is empty: if some are missing, put one contact into it and import again. | `connectors.importNotices.default_folder_unknown` |
 | `folder_gone` | `read` contacts | At least one contact folder was deleted in Outlook while we were reading, so contacts from it may be missing. | If the folder was not meant to go, put it back in Outlook. Then import again. | `connectors.importNotices.folder_gone` |
-| `group_gone` | `read` contact_groups | {{count}} distribution lists were deleted in Outlook while we were reading and are not included. | Nothing if it was meant; else import again. | `connectors.importNotices.group_gone` |
+| `group_gone` | `read` contact_groups | {{count}} distribution lists were deleted in Outlook while we were reading and are not included. | Nothing if it was meant. Else put the lists back in Outlook and import again. | `connectors.importNotices.group_gone` |
 | `groups_not_given` | `objects` (object `contact_groups`) | Outlook did not give us the distribution lists of this account, so only the contacts can be imported. | Nothing. If the lists are needed, add them by hand. | `connectors.importNotices.groups_not_given` |
 | `internal_address` | `read` contacts, column `email`, every page with such rows | {{count}} contacts have an address that only works inside a company's own mail system, so it was not used as their email address. | Look at contacts without an email address and add the normal address by hand. The address as Outlook has it stays in the column `emailAddresses`. | `connectors.importNotices.internal_address` |
 | `members_cut` | `read` contact_groups | {{count}} distribution lists have more members than Outlook gave us, so some of their members are missing. | Compare the lists with Outlook and add the missing members by hand. | `connectors.importNotices.members_cut` |
-| `too_many_folders` | `read` contacts | Outlook has more contact folders than we can read, so the contacts of at least {{count}} folders are missing. | Bring the contacts together in at most 200 folders and import again. | `connectors.importNotices.too_many_folders` |
+| `too_many_folders` | `read` contacts | Outlook has more contact folders than we can read, so the contacts of at least {{count}} folders are missing. | Bring the contacts together in at most 200 folders besides the main one and import again. | `connectors.importNotices.too_many_folders` |
 
 ## Objects
 
@@ -36,8 +35,7 @@ Microsoft's own names (`givenName`), not texts; TIMPVW needs words for them.
 
 ## Codes that end or delay a read: no texts yet
 
-They are the kit's (TIMPV1) and belong to every source. No catalog has texts for them (looked for on 25 December 2026) and none was added.
-Proposed, under `connectors.importErrors.<code>`, for all sources; what each means for Outlook is in docs/ARCHITECTURE.md.
+They are the kit's (TIMPV1), of every source; no catalog has texts for them and none was added. Proposed, under `connectors.importErrors.<code>`:
 
 | Code | Proposed sentence | What the person should do |
 | --- | --- | --- |
@@ -55,7 +53,8 @@ Proposed, under `connectors.importErrors.<code>`, for all sources; what each mea
 | `refused` | The other service refused our question, so the import has stopped. | Try again once, then tell support |
 | `connection_off` | This connection is switched off, so nothing can be read. | Switch it on, or ask an administrator |
 
-The codes of a failed sign-in (`/settings/connections?oauth=failed&code=oauth_...`) have no texts either; that page is owed by TOAU.
+The codes of a failed sign-in (`/settings/connections?oauth=failed&code=...`) have no texts for that page either, which TOAU owes. They are not
+only `oauth_...`: also `tenant_locked`, `connector_off`, `secrets_unavailable`, `connection_missing`, `connection_disabled` and codes of the gate.
 
 ## Screens owed (report of TIMPVMS09; none is built)
 
@@ -73,7 +72,9 @@ The codes of a failed sign-in (`/settings/connections?oauth=failed&code=oauth_..
 - Keep the account's id (the answer of `account`) beside the mark and compare it before EVERY read: a new sign-in may be another mailbox.
 - `unavailable` at the end is "not read", never "nobody there". A whole read that is `done` without a row and with `default_folder_unknown`
   and `changes_not_kept` says nothing about who is there: say so, and take nobody for deleted.
-- Two wrong deletions remain: two outages, one at each question for a person (put right by the next WHOLE read), and a person moved into a
-  folder made during the read (put right by the next read of changes). So a whole read is needed now and then.
+- After `changes_not_kept`, and after `cursor_expired` in a read of changes, start a WHOLE read (`since: null`): the old mark can fail each time.
+- With `too_many_folders` take nobody for deleted: in a read of changes a person moved into a folder that was left out is `deleted` although
+  alive, and is missing from every whole read too. Two more wrong deletions remain: two outages, one at each question for a person (put right
+  by the next WHOLE read, so one is needed now and then), and a person moved into a folder made during the read (by the next read of changes).
 - Groups are read whole each time; no read names a deleted group, and after `group_gone` a missing group is not proof by itself.
 - The lists other than rows give no wait (`Paged` has no `waitMs`): TIMPVW paces them. 1,000 deletions take 1,000 pages, at least 5 minutes.

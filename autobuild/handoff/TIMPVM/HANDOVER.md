@@ -1,6 +1,6 @@
 # TIMPVM: reading from Outlook contacts (Microsoft Graph)
 
-State of 25 December 2026, 02:20 UTC. Branch `claude/final-build-timpvm`; main 72a6fb26 is merged in (`301fc5a60`).
+State of 25 December 2026, 02:45 UTC. Branch `claude/final-build-timpvm`; main 72a6fb26 is merged in (`301fc5a60`).
 Nothing was checked against the real Microsoft, by anyone: the pull request has to say so.
 
 ## Closed
@@ -12,19 +12,22 @@ Nothing was checked against the real Microsoft, by anyone: the pull request has 
 - TIMPVMS10 reviewed by an agent that did not see the work, two repairs and corrected documents
   (`autobuild/archive/TIMPVM/reports/TIMPVMS10.review.md`): sources and connectors tests 1,921 passed (the reviewer's run);
   typecheck, lint, check exit 0 (run again by the orchestrator).
+- TIMPVMS11 built and reviewed (texts of the notices, one sign-in from start to finish, `NOTICES.md` here): the reviewer's run
+  of sources, connectors and i18n tests 1,945 passed; typecheck, lint, check exit 0 (run again by the orchestrator).
 
 ## Half done
 
-- **Review of TIMPVMS11** (texts, sign-in test, `NOTICES.md` here; built, gate green). It is closed when
-  `autobuild/archive/TIMPVM/reports/TIMPVMS11.review.md` is on this branch. If it is not, review the commit "TIMPVMS11: ..." anew.
+- **TIMPVMS13** (new, `microsoft_contacts.ts`): a person moved into a folder left out by `too_many_folders` is named `deleted`.
+- **TIMPVMS12** (documents). Both are being built side by side. Each is closed when its report and its `.review.md` are in
+  `autobuild/archive/TIMPVM/reports/` on this branch; without a report, build it anew from its brief.
 
 ## Next three things
 
 The steps run by hand, without `ab.mjs`: builder, gate of the brief, commit, push; reviewer who did not see it, gate, commit,
 push. Briefs: `autobuild/archive/TIMPVM/steps/`.
 
-1. The review of TIMPVMS11.
-2. TIMPVMS12: documents (no key for customers before TIMPVH, the end of a client secret, one shared app, THREAT_MODEL).
+1. TIMPVMS13 and its review.
+2. TIMPVMS12 and its review.
 3. Closing: merge a newer main if needed; prune; `pnpm verify` alone; `pnpm test:e2e`; `pnpm kpi:k1 --gate`;
    `pnpm kpi:k6 --gate` with the growth of the shell split between this track and main; `frozen --reviewed` and
    `e2e-gate --reviewed`; read the list of deleted files against main. None of these was run since the merge.

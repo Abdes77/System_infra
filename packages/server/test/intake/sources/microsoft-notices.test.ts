@@ -17,7 +17,9 @@ vi.mock('../../../src/connectors/text.ts', async (importOriginal) => {
 });
 
 const FOLDER = 'packages/server/src/intake/sources';
-const FILES = ['microsoft_contacts.ts', 'microsoft-contacts-parts.ts'];
+const SOURCE = 'microsoft_contacts.ts';
+/** Files of every source. `joinFields` of cells.ts makes a notice too, but this source has no use for it. */
+const KIT = new Set(['answer.ts', 'cells.ts', 'define.ts', 'run.ts', 'table.ts', 'wait.ts']);
 const NOTICES = 'autobuild/handoff/TIMPVM/NOTICES.md';
 
 interface Catalog {
@@ -96,16 +98,26 @@ function codesIn(source: string): string[] {
     if (notice) makers.add(String((node.id as Tree).value));
   }
   let short = 0;
+  // A maker stands where it is made and where it is called. Handed on (`map(notice)`) or under
+  // another name, its codes would not be seen.
+  let named = 0;
+  let called = 0;
   for (const node of nodes) {
+    if (node.type === 'Identifier' && makers.has(String(node.value))) named += 1;
     if (isNotice(node)) {
       const code = codeOf(node);
       if (code === null) short += 1;
       else add(code, 'in an object');
+    } else if (hasStrayCode(node)) {
+      throw new Error('a code is set where no notice is made');
     }
     if (node.type !== 'CallExpression') continue;
     const name = String((node.callee as Tree).value);
-    if (makers.has(name)) add((node.arguments as { expression: unknown }[])[0]?.expression, name);
+    if (!makers.has(name)) continue;
+    called += 1;
+    add((node.arguments as { expression: unknown }[])[0]?.expression, name);
   }
+  if (named !== makers.size + called) throw new Error('a maker of notices is handed on');
   if (short !== makers.size) throw new Error('a notice takes its code from a place not known here');
   return [...codes].sort();
 }
@@ -116,13 +128,34 @@ function isNotice(node: Tree): boolean {
   const names = propertiesOf(node).map(nameOf);
   return names.includes('code') && names.includes('count');
 }
+/** A code put over that of another object: `{ ...one, code }` or `one.code = ...`. */
+function hasStrayCode(node: Tree): boolean {
+  if (node.type === 'AssignmentExpression') {
+    const { type, property } = node.left as Tree;
+    return type === 'MemberExpression' && (property as Tree).value === 'code';
+  }
+  const properties = propertiesOf(node);
+  const spread = properties.some((one) => one.type === 'SpreadElement');
+  return spread && properties.map(nameOf).includes('code');
+}
 /** What stands at `code`; `null`: the short form, so a variable of that name. */
 function codeOf(node: Tree): unknown {
   const property = propertiesOf(node).find((one) => nameOf(one) === 'code');
   return property?.type === 'Identifier' ? null : property?.value;
 }
 
-const codes = [...new Set(FILES.flatMap((file) => codesIn(read(`${FOLDER}/${file}`))))].sort();
+/** The source's file and every file of the folder it takes something from, at any depth, but the kit's. */
+function filesOf(first: string): string[] {
+  const files = new Set([first]);
+  for (const file of files) {
+    for (const [, from = ''] of read(`${FOLDER}/${file}`).matchAll(/\bfrom '\.\/([^'/]+)'/g)) {
+      if (!KIT.has(from)) files.add(from);
+    }
+  }
+  return [...files];
+}
+const files = filesOf(SOURCE);
+const codes = [...new Set(files.flatMap((file) => codesIn(read(`${FOLDER}/${file}`))))].sort();
 
 // ---------- the words ----------
 
@@ -147,12 +180,18 @@ describe('notices', () => {
       `const a = { code: names[0], count: 1 };`,
       `const code = 'one'; const a = { code, count: 1 };`,
       `function make(code: string) { return { code, count: 1 }; } make('one');`,
+      `const make = (code: string) => ({ code, count: 1 }); ['one'].map(make);`,
+      `const make = (code: string) => ({ code, count: 1 }); const say = make; say('one');`,
+      `const a = { ...other, code: 'one' };`,
+      `other.code = 'one';`,
     ]) {
       expect(() => codesIn(unread), unread).toThrow(/notice/);
     }
   });
 
   it('the source has notices, with codes the runner lets through', () => {
+    expect(files).toContain('microsoft-contacts-parts.ts');
+    for (const file of files) expect(read(`${FOLDER}/${file}`)).not.toContain('joinFields');
     expect(codes.length).toBeGreaterThan(0);
     for (const code of codes) expect(code).toMatch(/^[a-z][a-z0-9_]{0,39}$/);
   });
@@ -173,12 +212,12 @@ describe('notices', () => {
   });
 
   it('the catalogs have no text of a notice that no source gives', () => {
-    const files = readdirSync(FOLDER).map((file) => read(`${FOLDER}/${file}`));
+    const all = readdirSync(FOLDER).map((file) => read(`${FOLDER}/${file}`));
     for (const locale of LOCALES) {
       const keys = Object.keys(at(locale, 'importNotices') ?? {});
       const dead = keys
         .map((key) => key.replace(/_one$/, ''))
-        .filter((code) => !files.some((text) => text.includes(`'${code}'`)));
+        .filter((code) => !all.some((text) => text.includes(`'${code}'`)));
       expect(dead, locale).toEqual([]);
     }
   });
