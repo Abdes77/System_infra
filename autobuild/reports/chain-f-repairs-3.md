@@ -36,3 +36,6 @@ Open, in this order:
 3. Browser specs `support`, `device/wipe`, `signin`, `admin/tenants`; last green (support, device/wipe) before ae4ac4497.
 4. `pnpm kpi:k1 --gate`.
 5. Report to chain F's chain session; no lane, no merge. C-3 waits for its word.
+
+Next branch, after pull request 138 is in main and on the chain session's word: C-3 (the portal lock-out) and J-3 of `autobuild/reviews/chain-f/J-open-by-default.md` (branch `claude/chain-f-records-2`).
+J-3, decided by the board at 02:14 UTC: saved sign-in rules and the saved network list stay in force whatever the plan, only editing them is locked; a deployment without totp and passkey must not turn "required" into "optional" silently. Plan first the case that would lock somebody out: company sign-on whose own feature left the plan. Independent review.
