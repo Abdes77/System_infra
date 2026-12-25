@@ -7,6 +7,8 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 
 **Changed on 22 December 2026** (the owner: "Fable should be used when it is required"): the reviews no longer wait for the end. `autobuild/COORDINATION.md` section 13 names the four kinds of review that are required on Fable; a line below of one of those kinds is still owed and is done now, as each account's Fable usage allows; every other line is closed as done on Opus. The keeper of main sorts the list once.
 
+Done on 25 December 2026 and taken off the list: the five rows of track TS9C (its reports `autobuild/archive/TS9C/reports/*.fable.review.md`, no must finding).
+
 Done on 23 December 2026 and taken off the list: the design review of part 45 (`docs/design/part-45-review.md`, "Second review").
 
 | Track | Step | What Fable was to do | Commits / where |
@@ -654,16 +656,3 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | T20C | T20CS02 | independent review of the ceiling on portal users (count, lock, refusal, limits.status) done on Opus at high; Fable second look done | git log --oneline --grep '^T20CS02' |
 | T20C | T20CS03 | security review of the portal's fair use (throttles by spelling, subject keys, refusals, ceiling) done on Opus at high; Fable second look done; it includes the sign-in repair d40810833, made in the step's review | git log --oneline --grep '^T20CS03' |
 | T20C | plan review | the plan review of the track (completeness and architecture, and the replan of 23 December) done on Opus at high; closed on Opus, sufficient by the rule of 22 December 2026 (`autobuild/archive/T20C/PLAN_REVIEW.md`) | 611b22ce2, ffec05027, 999e89c03 |
-
-## Track TS9C: report pages on stored totals, exports from the reporting copy
-
-Subjects of `autobuild/COORDINATION.md` section 13, point 1 (permissions, tenant isolation). Written when the
-track was planned; at closing a row is struck if the Fable review ran before the merge.
-
-| Track | Step | What Fable is to do | Commits / where |
-| --- | --- | --- | --- |
-| TS9C | TS9CS04 (review) | independent review of who gets a two-key answer from stored totals (permissions) | DONE on Fable at high, 25 December 2026, on edc3b0db8: no must finding (autobuild/reports/TS9CS04.fable.review.md) |
-| TS9C | TS9CS05a (review) | independent review of the policy and the database handle a report export reads with (permissions, tenant isolation) | DONE on Fable at high, 25 December 2026, a second independent review at HEAD: no must finding; its findings became TS9CS05c and TS9C-R1 to R3 |
-| TS9C | TS9CS05b (review) | independent review of stored totals in exports and of the sentence in permissions.md §5.2 (permissions) | DONE on Fable at high, 25 December 2026, on fec5d604: no must finding (autobuild/reports/TS9CS05b.fable.review.md) |
-| TS9C | TS9CS05c (review) | independent review of the two builds of a report export, on the copy and on the database itself (tenant isolation, permissions) | DONE on Fable at high, 25 December 2026, on 7bd537f99: no must finding (autobuild/reports/TS9CS05c.fable.review.md); repairs in TS9CS05e |
-| TS9C | TS9CS09 | independent review of the whole track diff by an agent that did not see the work (`docs/REQUIREMENTS.md` section 12) | DONE on Fable at high, 25 December 2026, on 7a424b3f5: no must finding (autobuild/reports/TS9CS09.fable.review.md); its two findings are TS9C-R8 and R9 |
