@@ -8531,9 +8531,9 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   plan's and override's limits, without a trial offer's), a refused run is queued again after
   `retryAfterSeconds` without using an attempt, and the `afterRun` hook writes
   `over.db.concurrent` for jobs. `RecordTypeMovingError` of the record store takes the same way:
-  `503 RECORD_TYPE_MOVING` with `Retry-After: 5` from both APIs (the interceptors of
-  `middleware/rpc.ts` and `portal/rpc.ts`, `onError` of both apps), never reported, a later run in
-  a job. Code that catches what a record write throws hands it on.
+  `503 RECORD_TYPE_MOVING` with `Retry-After: 5` from `/api/rpc`, the portal and `/api/v1` (the one
+  interceptor `middleware/procedure-errors.ts`, `onError` of both apps), never reported, a later run
+  in a job. Code that catches what a record write throws hands it on.
 - **The front door** (T06CS11a, for KL1). `packages/server/src/limits/front-door.ts`, one per app,
   for `/api/rpc/*` of a tenant host: a cap on the tenant's requests in flight in the process, with no
   key of its own. The cap is the tenant's `db.concurrent`, except for a tenant pressing past it (a
