@@ -13,6 +13,7 @@ What a unit (one physical thing) has cost, how far that is over what was expecte
 ## Owns
 
 - packages/units/src/costs.ts, src/margin.ts; packages/units/test/costs*.test.ts, test/margin*.test.ts, test/reference-costs.ts
+- For "Repairs" below only: packages/units/src/states.ts, src/identifiers.ts, src/readings.ts, src/holdings.ts; test/states*.test.ts, test/reference-states.ts, test/identifiers.test.ts, test/check-digit.test.ts, test/reference-identifiers.ts, test/readings.test.ts, test/holdings*.test.ts, test/reference-holdings.ts
 - docs/DECISIONS.md: your lines at the end of the section `## Track TIP9: the pure rules of a unit`
 
 ## Do not change
@@ -64,6 +65,20 @@ function marginOf(i: { holdingId: string; periodId: string | null; currency: str
 - D22's "each kind with the larger of the two" is for kinds something is expected of; else a negative real entry (part 55 moves value off a unit with one) would vanish from the outlook.
 - An expected entry of 0 is an expectation. A taking back has the day of the entry it takes back. Mixed holdings are refused and not silently added.
 
+## Repairs of S02, S03 and S04 (found by a second reading; do these first, each with a test that fails before it)
+
+1. `normaliseIdentifier` takes quadratic time on a long run of combining marks (`'A' + '\u0301\u0316'.repeat(80_000)`: 13 s), because the limit is judged last. A raw text of more than 1,000 UTF-16 units is refused with `identifier_too_long` before anything is done with it (a constant inside the file, not exported). Test: that string is refused, by `normaliseIdentifier`; and `checkDigit` answers it as it answers any text that is too long today. Decision line: more than 1,000 blanks or signs are refused too, where the answer was `''`.
+2. The letters U+115F and U+1160 (and U+3164, U+FFA0, which NFKC maps to U+1160) show nothing: they are dropped. `'ABC\u3164'` gives `'ABC'`, `'\u3164'` gives `''`. The composing of Korean letters otherwise stays: `'\u1100-\u1161'` still gives one letter.
+3. `'\u1e9e1'` and `'\u00df1'` meet, both `'SS1'` (lower case before upper case, without a locale). Twice is still once.
+4. Fixed cases the tests lack: `'i\u0307'` gives `'\u0130'`, `'\u0390'` gives `'\u03aa'`; a source check like the one `readings.test.ts` has for `parseFloat`, against `toLocaleUpperCase` and `toLocaleLowerCase`. `test/reference-identifiers.ts` follows 1 to 3, written on its own.
+5. `readings.test.ts`: a higher reading at the **same** time becomes the last one (the code is right, no test holds it).
+6. `readings.ts`: a time that cannot be (month 13, day 45, hour 24, minute 60) is `reading_invalid`; ranges in the pattern are enough, no `Date`.
+7. `canMove` with `back` from `reserved` to `for_sale` is `not_ours` when the holding is neither `own` nor `consigned`, as the named move is (design 3.2 makes no exception for `back`): in `src/states.ts`, in `test/reference-states.ts` written on its own, and one fixed case.
+8. A case in `test/states-rules.test.ts`: in `UNIT_MOVES` only `delivered` has an `order` target, and it is `['expected']`.
+9. `callOffOrder` finds the owner of an ordered unit that was passed on before it came: today customer Anna 01-01..01-05, own of entity 1 01-05..01-07 and own of entity 2 from 01-07, both never received, called off on 01-09, leaves the unit with nobody. It walks back over adjoining holdings that count, are ours and were never received, to the holding of somebody else that ended on the day the first of them began. When any was walked over, the outcome is the one "with costs": ours ends on `onDate` and a new holding of the owner (`newId`, `receivedOn` `null`) begins that day. With none between, everything stays as it is. The reference is changed on its own, a fixed case holds it, and a decision line says it (design 10.2: "a customer who held the unit until then holds it again").
+10. `undoSale` does not take two later holders whose `party` is absent or `null` for one buyer: more than one holding after ours and a buyer without a party is `sale_not_last`. With one later holding nothing changes. A fixed case.
+11. Fixed cases no test has: `onItsWay` of a `consigned` unit that never came is `false`; the same party id under another `typeId` is another holder; a holding with `party: null` against a named party opens a new holding.
+
 ## Rules
 
 - Pure and browser-safe, only relative imports with `.ts`, erasable TypeScript, no floating-point arithmetic on money, no tax rate typed anywhere. Neutral words: no industry's word anywhere (list: autobuild/specs/TIP1/SPEC.md line 180); not `company`, `contact`, `deal` as whole words in `src`.
@@ -72,6 +87,8 @@ function marginOf(i: { holdingId: string; periodId: string | null; currency: str
 - For the reviewer: read the report's `Verify:` line and the gate's results; do not repeat the full `pnpm verify` or the browser suites.
 
 ## Done when
+
+The full `pnpm verify` takes 48 to 50 minutes in this container, not the four of the rules. Run it once, last, when everything else passes, with `run_in_background` and `timeout: 7200000` from the start (a shorter limit has cost two steps a second run), its log in a file of the scratchpad; meanwhile change nothing and run no other test.
 
 - fixed cases for every rule above by name: nothing expected, over and under, a negative entry of a kind with and without an expectation, taken back with and without a rate, all expected ones taken back, an entry without a rate, two holdings, two currencies, sums past 2^53, each kind larger once as real and once as expected, `reverseOf` refused twice, extra members kept
 - `netOf` over **every** combination of the three readers (absent, `null`, answers from rules, answers from the posted invoice, throws: 125 cases) against a table worked out in the test by other means; the readers after the one that counts, or that failed, are not called

@@ -7,3 +7,4 @@ Where the track stands is in `autobuild/state.json`; this file says only what is
 - The local test cluster runs with fsync, synchronous_commit and full_page_writes off and shared_buffers 512 MB (this container only). `erp_test` was rebuilt on 25 December 01:00 UTC.
 - To change the brief of a later step: `ab.mjs pause`, `gate`, edit, `replan`, `resume`, `next`; the briefs are guarded while a step is issued.
 - Closing: S08's brief holds the lines for TIP2, TIP3, TIP7 and chains A, C and D; the "ready" message passes them on.
+- 25 December 2026, 05:30 UTC: S01 to S04 are built and reviewed. S06 is next and not started, because the account was at 97 % of its week; its brief holds the repairs of S02 to S04.

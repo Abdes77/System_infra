@@ -69,6 +69,8 @@ function pretendedHarness(): UnitsHarness<UnitsHandles>;           // a fresh st
 
 ## Done when
 
+The full `pnpm verify` takes 48 to 50 minutes in this container, not the four of the rules. Run it once, last, when everything else passes, with `run_in_background` and `timeout: 7200000` from the start (a shorter limit has cost two steps a second run), its log in a file of the scratchpad; meanwhile change nothing and run no other test.
+
 - `test/testing/pretended.test.ts` holds a `describe` named `TIP9-K2 shared suite on the stand-in` with only the loop over `unitsSuite(pretendedHarness())` and a last case `at least 60 cases`; all pass, none is skipped
 - `test/testing/faults.test.ts` proves that the suite can fail: three planted faults (an api whose `receiveUnit` ignores the key, whose `unitSales` gives a hidden price as `null`, whose late costs go to the buyer's holding) each make at least one case fail, and the cases run in reversed order pass as well
 - `node tools/db/ensure.mjs && pnpm vitest run packages/units` passes, the whole package in under 30 s

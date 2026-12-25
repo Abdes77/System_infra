@@ -14,7 +14,7 @@
 
 - packages/units/src/testing/index.ts, src/testing/pretended.ts and helpers beside it (new); packages/units/test/testing/stand-in*.test.ts
 - packages/units/package.json (the entry `"./testing": "./src/testing/index.ts"`), packages/units/test/surface.test.ts (that entry and its names), packages/units/test/types/parts.ts, packages/units/src/pending.ts (delete it)
-- The rule files of S02 to S06: **repairs only, with a test**, each named in the report under "Deviations". Two are known (second reading of S02) and are done here: (a) `canMove` with `back` from `reserved` to `for_sale` is `not_ours` when the holding is neither `own` nor `consigned`, as the named move is (design 3.2 has no exception for `back`): in `src/states.ts`, in `test/reference-states.ts` written on its own, and one fixed case; (b) a case in `test/states-rules.test.ts` that only `delivered` has an `order` target in `UNIT_MOVES`, and that it is `['expected']`
+- The rule files of S02 to S06: **repairs only, with a test**, each named in the report under "Deviations".
 - docs/DECISIONS.md: your lines at the end of the track's section
 
 ## Do not change
@@ -42,7 +42,7 @@ It takes the handles as type parameters because readers and `unitsJobCtx` have `
 
 **How it behaves** (what the rule files say is not repeated here)
 - Refusals are thrown as `UnitRefusal` before the first write; a refused call changes nothing. **The key comes first:** a second call with a key already used answers as the first did, with `repeated: true` (`setSalePrice`: `changed: false`), before anything is judged, `was` included; so for arrivals, `to: null` and `closeSalePeriod` too, which open no row of their own. A key counts per function: the same key in another function is a new call. `closeSalePeriod` and `addUnitReading` have no `repeated`: the second call gives the first answer unchanged. The id and the key of a field are the same text here.
-- Reading goes through `sidesFor` and `withoutHidden`; lists take at most 200 ids (`too_many`). `lockIdentifiers` and `lockUnits` do nothing here and say so. `findUnits`: at most 10, those that only once had the number last, none for text that is too long.
+- Reading goes through `sidesFor` and `withoutHidden`; lists take at most 200 ids (`too_many`). A day a caller gives (`onDate`, `from`, a cost's day) goes through `isDay` first, `day_invalid`: the rule functions do not judge it. The rule functions get the lists in full, never ones from which hidden members were taken out: `undoSale` compares parties. `lockIdentifiers` and `lockUnits` do nothing here and say so. `findUnits`: at most 10, those that only once had the number last, none for text that is too long.
 - **The api asks `canMove` as `module`**; the procedure `units.move` (TIP2) asks as `person`, so a person's moves off sale and `sale_has_owner` never come from here.
 - `receiveUnit`: with `undoesSale` `undoSale` is asked **first** and its refusal wins, then `arrivalOf` with the holder of the sold holding as `undoes`; without it `arrivalOf` alone; then `stateAfterArrival`. A new holding takes over the unit's `received_on` as its own copy; an arrival writes it into a holding that has none. An open sale period: `intake` treats it as `changeUnitHolder` does (below); an undone sale ends it as `withdrawn`, because the state becomes `received`. A known unit keeps its class and fields whatever `profile` says; `profile.usage` becomes a reading, identifiers it does not have are added. `unit.received` is raised once with its `how`, and held back in one case only: the call undoes a sale and the unit was already here (`received_on` was set).
 - **`received_on` is written only when it was empty.** `moveUnitState` to `received` is a coming in (`comingIn`), with the day of today and the event, only from `expected` (`arrival`), `delivered` or `archived` (`return`); from every other state it is only a state. A unit already here that changes hands, or whose sale is undone before it left, keeps its day.
@@ -69,6 +69,8 @@ It takes the handles as type parameters because readers and `unitsJobCtx` have `
 - For the reviewer: read the report's `Verify:` line and the gate's results; do not repeat the full `pnpm verify` or the browser suites.
 
 ## Done when
+
+The full `pnpm verify` takes 48 to 50 minutes in this container, not the four of the rules. Run it once, last, when everything else passes, with `run_in_background` and `timeout: 7200000` from the start (a shorter limit has cost two steps a second run), its log in a file of the scratchpad; meanwhile change nothing and run no other test.
 
 - `test/testing/stand-in.test.ts` has a case for every bullet above, and for `snapshot`, `restore`, `onEvent`, `decideHold` and each option; cases on leaving and coming back check `state`, `holding`, `received_on`, `in_stock_since`, `acquired_on`, `disposed_on`, `days_held` and `cost_total` together
 - `test/types/parts.ts` also assigns `createPretendedUnits<ServerLike>()` to the server-like `UnitsApi` of S01, without a cast
