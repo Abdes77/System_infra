@@ -145,3 +145,30 @@ Tier and effort are suggestions. The gates follow `autobuild/CHAIN_D.md` and dif
 | TIMPU1S13 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; KIMP11, KIMP12 and the speed in the report; the lines of Q40.415 | sonnet, medium | sonnet, medium | Q40.415 |
 
 Order: as numbered; S05 and S06 may run beside each other after S04.
+
+## Corrections of 21 December 2026 (part of this spec; they win over the text above)
+
+Accepted by the chain session, from `docs/design/part-40-documents-review.md` section 2; the shapes
+are in section 10.1 of the design as it is now.
+
+1. **Q40.412, Decisions.** `readDocument` and `drawPage` do their work in a child process of Node,
+   killed by the parent, from the first reader on, not in the harden step; no `worker_threads`
+   worker. Pattern: `packages/script-sandbox/src/local.ts`. The limits `maxPageMs` 5,000 and
+   `maxMemory` 512 MB are new. A killed PDF page is `empty` with the new notice `page_unread` and
+   reading goes on; after three the document answers `time`.
+2. **Q40.405, Q40.407, Q40.412.** New limit `maxElements` 300,000 for Word and HTML, checked before
+   parsing, in the package's own pass over the XML too; `officeparser`'s
+   `decompressionLimits.maxXmlElements` gets the same value.
+3. **Q40.401, Q40.411.** `resume` (opaque JSON, at most 16 kB) replaces `fromPage`, `firstLine` and
+   `firstTable` of the input and `nextPage`, `nextLine` and `nextTable` of the result. `FoundTable`
+   gains `number` and `continues`. A fixture: a table over the border of two calls, with a repeated
+   header, and one whose first two rows end a call.
+4. **Q40.405, Q40.407, Q40.408.** Hidden in Word is also: white on no shading, under 2 points,
+   comments, `altChunk` parts. Hidden in HTML is also: a `<style>` rule with one tag, class or id.
+   Headers, footers and notes of a Word file are visible: they become lines. In a PDF the colour and
+   the drawing mode of text come from the page's operator list, not from its text content.
+5. **KPIs.** KIMP11 is now KIMP31, KIMP12 is KIMP32 (the numbers are taken by the core). KIMP32
+   reads "none over 5 s a page or 512 MB, and the host's event loop never held over 1 s".
+6. **Q40.400.** Write in `docs/DECISIONS.md` that `officeparser`'s PDF reader was tried and why it
+   is not used (finding E4). Its `engines` ask for Node 22.23.4 or later, the repository for 22.12:
+   note it, or pin a version that asks for less.

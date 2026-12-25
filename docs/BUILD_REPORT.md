@@ -7442,3 +7442,65 @@ change of code: `pnpm verify` exit 0 in 2,153.1 s, 1,905 test files passed and 2
 `accept:run` and the whole of `pnpm test:e2e` were not run again.
 
 Screens owed: Staff: offered and published profiles: review with unfamiliar words marked; publish, reject, rename, retire (`staff.intakeProfiles.offers`, `.offer`, `.publish`, `.reject`, `.list`, `.get`, `.rename`, `.retire`).
+
+## Final build, track TIMPU1
+
+The package `@erp/intake-docs` was built: it reads a PDF, a Word file, an e-mail, pasted HTML or text and a photo
+or scan, exactly where code can, and draws pages for a model that later tracks bring (`docs/ARCHITECTURE.md`,
+"Reading documents (track TIMPU1)"). No screen, procedure, migration, variable or feature key.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TIMPU1S01 | Package and packages chosen | done |
+| TIMPU1S01B | The reading process: entry, parent's side, a runner for tests | done |
+| TIMPU1S02 | The made-up documents | blocked; taken over by S02a and S02B |
+| TIMPU1S02a | The made-up documents, taken over | done |
+| TIMPU1S02B | The documents of the group `text` | done |
+| TIMPU1S03 | Scans, photos, handwriting; the counting | done |
+| TIMPU1S04 | The contract of a reader, the kind of a document, pasted text | done |
+| TIMPU1S04B | HTML, and what of it a person can see | done |
+| TIMPU1S05 | E-mail | done |
+| TIMPU1S06 | Word | done |
+| TIMPU1S07 | PDF: opening, and what a person can see | done |
+| TIMPU1S07B | PDF lines and columns | done |
+| TIMPU1S08 | PDF tables | done |
+| TIMPU1S09 | Pictures: drawing, bands, crops, turning | done |
+| TIMPU1S10 | Every place leads back to its value | done |
+| TIMPU1S11 | Limits and hostile files | done |
+| TIMPU1S11B | 1,000 damaged files | blocked; taken over by S11Ba |
+| TIMPU1S11Ba | 1,000 damaged files | done |
+| TIMPU1S12 | Harden: independent review | done, review passed |
+| TIMPU1S14 | The runner for production and the one allowed file | done, review passed |
+| TIMPU1S15 | The process ends by itself; memory; what a taken-over one reaches | done, review passed |
+| TIMPU1S16 | Text hidden by combined selectors, three notices | done, review passed |
+| TIMPU1S17 | Attack on the closed doors, the clock and the pictures | done, review passed |
+| TIMPU1S18 | Two claims shown again | done, review passed |
+| TIMPU1S19 | What the owner is told about the reading process | done, review passed |
+| TIMPU1S13 | Acceptance and documents | this section |
+
+**TIMPU1S14 and the owner's decision.** On 22 December 2026 the owner answered "Allow the one file": one named file
+(`packages/intake-docs/src/process/host.ts`) in the two process-spawning checks, with an independent review. The
+description he answered was too strong, so D12 is asked anew since 24 December 2026 (12.TIMP-11). The decision
+switched nothing on, and `intake.documents` stays off until the reader outside the server has passed its trial
+(`docs/design/part-40.md`, section 15).
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TIMPU1S13, its own log) | exit 0 in 2696.9 s: 2,357 test files and 96,034 tests passed, 34 files and 63 tests skipped |
+| `node autobuild/steps/timpu1-checks.mjs tests TIMPU1S13` | exit 0: test time slow 29.1 s of 50 s, other 53.3 s of 75 s for 29 files, 1,555 tests; 57.8 s with default workers |
+| `timpu1-checks.mjs guard`, `final`, `report`; `tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each (the report of TIMPU1S13) |
+
+| KPI | Target | Reading |
+| --- | --- | --- |
+| KIMP31 exact reading | 0 wrong cells in found tables; at least 90 % of clean tables whole; 100 % of places lead to the value | 0 wrong cells in 12 found tables; 11 of 11 clean tables whole (100 %); 1912 of 1912 places |
+| KIMP32 attacks | each ends as expected; 0 exceptions; none over 5 s a page or 512 MB; host never held over 1 s | 41 of 41; 0 exceptions; slowest page 2597 ms; peak 400 MB; host held at most 14 ms |
+| KIMP32 damaged | the same, among 1,000 damaged files | 1000 of 1000; 0 exceptions; slowest page 610 ms; peak 253 MB; host held at most 28 ms |
+| Speed | reported | start 91 ms; lines 0.90 ms a page; drawing 121 ms a page |
+
+The documents are made up by the track itself, so the readings say what the code does with them.
+
+Not verified: real scans and photos; handwriting is a font; PDF producers other than Chromium and LibreOffice; the
+runner on the hosted functions, whether they let a process start and `/proc` be read included; the hosted build;
+whether the reading process can be taken over through the canvas or Node at all.
+
+What changes for people using the app: nothing yet.
