@@ -25,10 +25,12 @@
 //   - A refusal nobody listed (another code, 403, 404, a page of HTML) pauses the same way and its
 //     code is kept; staff see it from the third in a row. After a day of nothing else the
 //     connection is marked (`oauth_refresh_refused`) and its administrators are told; the vendor is
-//     still asked every six hours, so one that says yes again brings the connection back.
+//     still asked every six hours, after 14 days once a day and after 60 days only when a person
+//     makes a call, so one that says yes again brings the connection back.
 //   - What passes by itself (`passesByItself`: 408, 429, 5xx, `temporarily_unavailable`,
 //     `server_error`, a vendor that cannot be reached): no mark, however long it lasts. The next
-//     caller asks again; from the third in a row on after waits that grow to five minutes.
+//     caller asks again; from the third in a row on after waits that grow to five minutes. After six
+//     hours in a row staff are warned, once per connector; after a day the connection's page says it.
 //
 // A new token the vendor gave is stored whatever else its answer holds, and the store is tried again
 // when the database fails: the old refresh token may be dead the moment the vendor answered.
@@ -60,6 +62,7 @@ import {
   passesByItself,
   pauseRefresh,
   REFUSED_CODE,
+  REFUSED_LAST_DAYS,
   readOAuthStatus,
   refreshLeaseRunning,
   releaseRefreshLease,
@@ -138,6 +141,22 @@ const isOurs = (host: string, code: string): boolean =>
 
 /** Refusals in a row that last this long, and are at least so many, end the connection. */
 export const REFUSED_FOR_GOOD = { ms: 24 * 60 * 60_000, tries: 10 } as const;
+/** A vendor that could not be reached for so long in a row is a warning to staff. */
+const AWAY_WARNS_MS = 6 * 60 * 60_000;
+/**
+ * The outcomes `packages/server-admin/src/fleet/oauth-rules.ts` reads beside the codes: a vendor that
+ * is away, and a code said of a connection that is marked. Such a one is asked once a day at the
+ * least, so what is noted of it holds longer; `ours`: the code is a fault of ours.
+ */
+const AWAY = 'vendor_away';
+const MARKED = { unlisted: 'marked_', ours: 'marked_ours_' } as const;
+/** What LinkedIn says word for word, with `invalid_request`, of a token that is dead [L2]. */
+const DEAD_WORDS: ReadonlyMap<string, readonly string[]> = new Map([
+  [
+    'www.linkedin.com',
+    ['The provided authorization grant or refresh token is invalid, expired or revoked'],
+  ],
+]);
 /** From this many in a row on staff see a code nobody listed. */
 const STAFF_SEE_AFTER = 3;
 /** The waits before new tokens the database did not take are stored again; within the lease. */
@@ -174,15 +193,19 @@ function storedAfter(status: OAuthStatus | null, since: Date | undefined): boole
   );
 }
 
+/** Marked `REFUSED_CODE` at `at`, so long ago that the vendor is no longer asked by itself. */
+const isOver = (at: Date): boolean => Date.now() - at.getTime() >= REFUSED_LAST_DAYS * 86_400_000;
+
 /**
  * Why the vendor is not called now, or null: the connection is failed (the code flow until a new
  * sign-in, client credentials within 15 minutes of the last refusal), or its refresh is paused. A
- * connection marked `REFUSED_CODE` is asked when its six hours are over; a code-flow mark with any
- * other code than a dead token's is from before that was told apart: asked.
+ * connection marked `REFUSED_CODE` is asked when its time has come, after 60 days only for a person;
+ * a code-flow mark with any other code than a dead token's is from before that was told apart: asked.
  */
 function notNow(
   flow: 'code' | 'client_credentials',
   status: OAuthStatus | null,
+  person: boolean,
 ): RefreshResult | null {
   if (status === null) return null;
   const { refreshFailedAt: at, refreshFailedCode: code, refreshRetryAt: retry } = status;
@@ -190,7 +213,8 @@ function notNow(
   if (at !== null) {
     const failed =
       flow === 'code'
-        ? DEAD_TOKEN_CODES.includes(code ?? '') || (code === REFUSED_CODE && waits)
+        ? DEAD_TOKEN_CODES.includes(code ?? '') ||
+          (code === REFUSED_CODE && (waits || (!person && isOver(at))))
         : Date.now() - at.getTime() < CLIENT_CREDENTIALS_RETRY_MS;
     if (failed) return refusal('oauth_refresh_failed');
   }
@@ -239,10 +263,18 @@ async function noteOurFault(connector: string, code: string): Promise<void> {
 }
 
 /** Lets staff see a code nobody listed (`oauth_refusal_unlisted`), as `noteOurFault` does. */
-async function noteUnlisted(connector: string, code: string): Promise<void> {
+async function noteUnlisted(connector: string, code: string, prefix = ''): Promise<void> {
   console.error('oauth.refusal_unlisted', { connector, code });
   await platformApi()
-    .oauth_refresh_outcome_note(connector, code)
+    .oauth_refresh_outcome_note(connector, `${prefix}${code}`)
+    .catch(() => {});
+}
+
+/** Lets staff see that a connector's vendor is away (`oauth_vendor_away`): one row for all. */
+async function noteAway(connector: string): Promise<void> {
+  console.error('oauth.vendor_away', { connector });
+  await platformApi()
+    .oauth_refresh_outcome_note(connector, AWAY)
     .catch(() => {});
 }
 
@@ -327,7 +359,8 @@ export async function refreshConnection(
   }
   // 4. A refused grant is not asked again (client credentials: not within 15 minutes).
   //    A paused one is asked when its pause ends.
-  const wait = notNow(flow, status);
+  const person = actor.userId !== null;
+  const wait = notNow(flow, status, person);
   if (wait !== null) return wait;
   // 5. A code-flow connection needs a sign-in first; the platform's client must be configured.
   if (flow === 'code' && status?.connected !== true) return refusal('oauth_not_connected');
@@ -347,8 +380,13 @@ export async function refreshConnection(
     if (row === null) return refusal('connection_missing');
     const now = await readOAuthStatus(db, id);
     if (fresh(now, within)) return REFRESHED;
-    const held = notNow(flow, now);
-    if (held !== null) return held;
+    /** Marked for a day of refusals nobody listed: this question was the claim's (`store.ts`). */
+    const marked =
+      flow === 'code' && now?.refreshFailedCode === REFUSED_CODE ? now.refreshFailedAt : null;
+    if (marked === null) {
+      const held = notNow(flow, now, person);
+      if (held !== null) return held;
+    }
 
     /** The token is dead: its code only in the row. */
     const refused = async (code: string, vendorCode?: string): Promise<RefreshResult> => {
@@ -356,6 +394,8 @@ export async function refreshConnection(
       settled = true;
       return refusal('oauth_refresh_failed');
     };
+
+    const host = new URL(def.oauth?.tokenUrl ?? '').hostname;
 
     // 7. The grant.
     let grant: TokenGrant;
@@ -372,12 +412,37 @@ export async function refreshConnection(
       grant = { type: 'refresh_token', refreshToken };
     }
 
+    /**
+     * Marked before, and the vendor still gives no yes: nobody is told again, but staff keep their
+     * warning. The mark is written again only when the code is another; else the lease runs out by
+     * itself, and the question leaves no more than the audit row of its claim.
+     */
+    const stillMarked = async (code: string): Promise<RefreshResult> => {
+      const ours = isOurs(host, code);
+      if (!ours) await noteUnlisted(def.key, code, MARKED.unlisted);
+      else if (marked !== null && !(await othersRefreshed(def.key, marked))) {
+        await noteUnlisted(def.key, code, MARKED.ours);
+      }
+      if (!passesByItself(code) && code !== now?.refreshRefusedCode) {
+        return refused(REFUSED_CODE, code);
+      }
+      settled = true;
+      return refusal('oauth_refresh_failed');
+    };
+
     /** It passes: no mark, the lease back, and a wait when it goes on. */
     const passed = async (
       code: string,
       result: RefreshResult,
       retryAfterSeconds?: number,
     ): Promise<RefreshResult> => {
+      if (marked !== null) return stillMarked(code);
+      const since = now?.refreshAwaySince ?? null;
+      if (since !== null && Date.now() - since.getTime() >= AWAY_WARNS_MS) {
+        // Others of the connector were answered: no absence, but something of this one connection.
+        if (await othersRefreshed(def.key, since)) await noteUnlisted(def.key, code);
+        else await noteAway(def.key);
+      }
       const wait = retryAfterSeconds === undefined ? {} : { retryAfterSeconds };
       await releaseRefreshLease(db, actor, id, leaseId, { code, ...wait });
       settled = true;
@@ -386,13 +451,9 @@ export async function refreshConnection(
 
     /** The vendor said no with `code`: the token is dead, or a pause (the head of this file). */
     const saidNo = async (code: string): Promise<RefreshResult> => {
-      const host = new URL(def.oauth?.tokenUrl ?? '').hostname;
       const dead = ALSO_DEAD.get(host)?.includes(code);
       if (dead || code === 'oauth_invalid_grant') return refused('oauth_invalid_grant');
-      // Marked before for a day of this, and still so: the mark stays, nobody is told again.
-      if (flow === 'code' && now?.refreshFailedCode === REFUSED_CODE) {
-        return refused(REFUSED_CODE, code);
-      }
+      if (marked !== null) return stillMarked(code);
       const ours = isOurs(host, code);
       // The day and the count are of one kind of refusal: a day of a wrong secret of ours says
       // nothing of the block page that comes after it, nor does a vendor that was away.
@@ -406,7 +467,10 @@ export async function refreshConnection(
         Date.now() - since.getTime() >= REFUSED_FOR_GOOD.ms;
       // Others of the connector still refresh: it is not our client, but this customer's account.
       const theirs = ours && since !== null && (await othersRefreshed(def.key, since));
-      if (longRefused && (!ours || theirs)) return refused(REFUSED_CODE, code);
+      if (longRefused && (!ours || theirs)) {
+        if (!ours) await noteUnlisted(def.key, code, MARKED.unlisted);
+        return refused(REFUSED_CODE, code);
+      }
       await pauseRefresh(db, actor, id, code, leaseId, anew);
       settled = true;
       if (ours && !theirs) await noteOurFault(def.key, code);
@@ -438,6 +502,7 @@ export async function refreshConnection(
     const answer = readTokenAnswer(res, new Date(), requested, undefined, {
       sent,
       refresh: true,
+      deadWords: DEAD_WORDS.get(host) ?? [],
     });
     if (!answer.ok) {
       const bare = answer.code === 'oauth_bad_answer' && res.status >= 400;

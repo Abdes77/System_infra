@@ -378,6 +378,28 @@ describe('which rows are refreshed', () => {
     ]);
   }, 120_000);
 
+  it('asks for another vendor in the same run, however many connections one that is away has', async () => {
+    await grantFeatures(ws.tenantId, ['connectors.http']);
+    try {
+      for (let i = 0; i < OAUTH_REFRESH_SLICE + 1; i += 1) {
+        await connect(await connectionOf(), (10 + i) * MINUTE);
+      }
+      // In the first run nobody was asked yet, in the second most were in vain.
+      for (const minutes of [50, 55]) {
+        fake.mode.error = null;
+        const healthy = await connectionOf(ownDef);
+        await connect(healthy, minutes * MINUTE, ownDef);
+        fake.mode.error = { status: 503, error: 'temporarily_unavailable' };
+        await run();
+        const { refresh_away_since } = (await oauthRow(healthy)) ?? {};
+        // It was asked (the fake stands for both vendors, so it is away too).
+        expect(refresh_away_since).not.toBeNull();
+      }
+    } finally {
+      await setFeature('connectors.http', false);
+    }
+  }, 120_000);
+
   it('gives no `again` when every refresh of a full slice failed for a passing reason', async () => {
     for (let i = 0; i < OAUTH_REFRESH_SLICE + 1; i += 1) {
       await connect(await connectionOf(), (30 + i) * MINUTE);
@@ -508,15 +530,18 @@ describe('a refused refresh', () => {
     const mark = (retry: string) =>
       asMigrator(
         `update tenant.integration_oauth
-            set refresh_failed_at = now(), refresh_failed_code = 'oauth_refresh_refused',
-                refresh_refused_code = 'http_403', refresh_retry_at = ${retry}
+            set refresh_failed_code = 'oauth_refresh_refused', refresh_refused_code = 'http_403',
+                refresh_retry_at = ${retry}
           where connection_id = $1::uuid`,
         [id],
       );
-    await mark(`now() + interval '5 hours'`);
+    await mark(`now() + interval '5 hours', refresh_failed_at = now()`);
     await run();
     expect(tokenRequests()).toHaveLength(0);
-    await mark('now()');
+    await mark(`now(), refresh_failed_at = now() - interval '61 days'`);
+    await run();
+    expect(tokenRequests()).toHaveLength(0);
+    await mark('now(), refresh_failed_at = now()');
     await run();
     expect(grants()).toEqual(['refresh_token']);
     expect(await oauthRow(id)).toMatchObject({

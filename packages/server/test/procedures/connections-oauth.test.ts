@@ -92,6 +92,7 @@ interface Status {
   refreshedAt: string | null;
   refreshFailedAt: string | null;
   refreshFailedCode: string | null;
+  unreachableSince: string | null;
 }
 
 const app = testApp();
@@ -452,7 +453,28 @@ describe('connections.oauth.status', () => {
       refreshedAt: null,
       refreshFailedAt: null,
       refreshFailedCode: null,
+      unreachableSince: null,
     });
+  });
+
+  it('says since when the vendor cannot be reached, from a day on, of an active one only', async () => {
+    const id = await connectionOf(probe);
+    await claimRefreshLease(ws.db, actor, id, probe);
+    const set = (what: string) =>
+      withConn('migrator', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+        await c.query(what, [id]);
+        await c.query('commit');
+      });
+    const row = 'update tenant.integration_oauth set updated_at = now(),';
+    await set(`${row} refresh_away_since = now() - interval '23 hours' where connection_id = $1`);
+    expect((await status(id)).unreachableSince).toBeNull();
+    await set(`${row} refresh_away_since = now() - interval '25 hours' where connection_id = $1`);
+    const since = (await status(id)).unreachableSince ?? '';
+    expect(Math.abs(Date.now() - new Date(since).getTime() - 25 * 3_600_000)).toBeLessThan(60_000);
+    await set(`update tenant.integration_connections set status = 'disabled' where id = $1`);
+    expect((await status(id)).unreachableSince).toBeNull();
   });
 
   it('answers not connected before a token, also for a lease-only row, then connected', async () => {
@@ -467,6 +489,7 @@ describe('connections.oauth.status', () => {
       refreshedAt: null,
       refreshFailedAt: null,
       refreshFailedCode: null,
+      unreachableSince: null,
     };
     expect(await status(id)).toEqual(empty);
 
@@ -493,6 +516,7 @@ describe('connections.oauth.status', () => {
       refreshedAt: null,
       refreshFailedAt: null,
       refreshFailedCode: null,
+      unreachableSince: null,
     });
     expect(Date.parse(after.connectedAt ?? '')).not.toBeNaN();
     const text = JSON.stringify(after);

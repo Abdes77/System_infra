@@ -275,6 +275,77 @@ describe('a vendor that is away', () => {
   });
 });
 
+describe('a vendor that is away for long', () => {
+  const DOWN: Answer = { status: 502, body: '' };
+  const outcomes = (sql = 'select outcome') =>
+    withConn('migrator', 'platform', (c) =>
+      c.query(`${sql} from platform.oauth_refresh_outcomes
+                where connector = 'waits_one' ${sql === 'delete' ? '' : 'order by outcome'}`),
+    );
+  /** Away for `hours`, last asked `ago` minutes ago. */
+  const away = (id: string, hours: number, ago = 30) =>
+    set(
+      id,
+      `refresh_away_since = now() - interval '${hours} hours', refresh_retry_at = null,
+       updated_at = now() - interval '${ago} minutes'`,
+    );
+  beforeEach(async () => {
+    await outcomes('delete');
+    answer = DOWN;
+  });
+
+  it.each<[string, Answer | EgressErrorCode]>([
+    ['502', DOWN],
+    ['a timeout', 'timeout'],
+    ['no address', 'dns_failed'],
+    ['a bad certificate', 'tls'],
+  ])('%s: staff are warned after six hours, once for all customers', async (_, no) => {
+    answer = no;
+    const ids = [await connected(), await connected()] as const;
+    for (const id of ids) {
+      await refresh(id);
+      await away(id, 5);
+      await refresh(id);
+    }
+    expect(await outcomes()).toEqual([]);
+    for (const id of ids) {
+      await away(id, 7);
+      expect(await refresh(id)).toMatchObject({ ok: false, transient: true });
+      expect(await rowOf(id)).toMatchObject({ refresh_failed_at: null });
+      expect(await told(id)).toBe(0);
+    }
+    expect(await outcomes()).toEqual([{ outcome: 'vendor_away' }]);
+  });
+
+  it('counts a row only: after a rest, a refusal or a yes it starts anew', async () => {
+    const id = await connected();
+    await away(id, 7, 5 * 60);
+    expect((await readOAuthStatus(db, id))?.refreshAwaySince).toBeNull();
+    await refresh(id);
+    const anew = (await readOAuthStatus(db, id))?.refreshAwaySince?.getTime() ?? 0;
+    expect(Date.now() - anew).toBeLessThan(60_000);
+    await away(id, 7);
+    answer = { status: 403, body: '' };
+    await refresh(id);
+    expect(await rowOf(id)).toMatchObject({ refresh_away_since: null });
+    await away(id, 7);
+    answer = good();
+    expect(await refresh(id)).toEqual(REFRESHED);
+    expect(await rowOf(id)).toMatchObject({ refresh_away_since: null });
+    expect(await outcomes()).toEqual([{ outcome: 'refreshed' }]);
+  });
+
+  it('is no absence when others were answered: staff see the code of the one', async () => {
+    const id = await connected();
+    await away(id, 7);
+    answer = good();
+    await refresh(await connected());
+    answer = DOWN;
+    await refresh(id);
+    expect(await outcomes()).toEqual([{ outcome: 'http_502' }, { outcome: 'refreshed' }]);
+  });
+});
+
 describe('an answer that is no answer', () => {
   it.each<EgressErrorCode>(['response_too_large', 'too_many_redirects'])(
     '%s pauses like a page of HTML that fits',
@@ -359,6 +430,87 @@ describe('a connection marked after a day of refusals nobody listed', () => {
     expect(await told(id)).toBe(count);
   });
 
+  const outcomes = (sql = 'select outcome') =>
+    withConn('migrator', 'platform', (c) =>
+      c.query(`${sql} from platform.oauth_refresh_outcomes where connector = 'waits_one'`),
+    );
+  const audited = async (id: string) =>
+    (
+      await asMigrator('select action from tenant.audit_log where object_id = $1 order by at', [id])
+    ).map((r) => r.action);
+
+  it('keeps the warning to staff up, also when it is our client that is refused', async () => {
+    await outcomes('delete');
+    const id = await marked();
+    expect(await outcomes()).toEqual([{ outcome: 'marked_http_403' }]);
+    for (const [no, outcome] of [
+      [answer, 'marked_http_403'],
+      [json(401, { error: 'invalid_client' }), 'marked_ours_oauth_invalid_client'],
+      [{ status: 503, body: '' }, 'marked_http_503'],
+    ] as const) {
+      await outcomes('delete');
+      await endWait(id);
+      answer = no;
+      await refresh(id);
+      expect(await outcomes()).toEqual([{ outcome }]);
+    }
+  });
+
+  it('a question without a yes leaves one audit row, a change of the refusal two', async () => {
+    const id = await marked();
+    const before = await audited(id);
+    await endWait(id);
+    await refresh(id);
+    expect((await audited(id)).slice(before.length)).toEqual(['connection.oauth.lease']);
+    near((await rowOf(id)).pause, 6 * 3600);
+    await set(id, 'refresh_retry_at = now()');
+    answer = { status: 404, body: '' };
+    await refresh(id);
+    expect((await audited(id)).slice(before.length + 1)).toEqual([
+      'connection.oauth.lease',
+      'connection.oauth.refresh_failed',
+    ]);
+  });
+
+  it('is asked once a day after 14 days, and after 60 only for a person', async () => {
+    const id = await marked();
+    const nobody = { ...actor, userId: null };
+    const bySystem = () => refreshConnection(db, nobody, id, { within: 60, features: FEATURES });
+    const markedFor = (days: number) =>
+      set(
+        id,
+        `refresh_failed_at = now() - interval '${days} days', refresh_retry_at = now(),
+         refresh_lease_until = null, refresh_lease_id = null`,
+      );
+    asked = 0;
+    await markedFor(13);
+    expect(await bySystem()).toEqual(FAILED);
+    near((await rowOf(id)).pause, 6 * 3600);
+    await markedFor(15);
+    expect(await bySystem()).toEqual(FAILED);
+    near((await rowOf(id)).pause, 24 * 3600);
+    expect(asked).toBe(2);
+    await markedFor(61);
+    expect(await bySystem()).toEqual(FAILED);
+    expect(asked).toBe(2);
+    // A person's call asks, and not at every one of their calls.
+    expect(await refresh(id)).toEqual(FAILED);
+    expect(await refresh(id)).toEqual(FAILED);
+    expect(asked).toBe(3);
+    await markedFor(61);
+    answer = good();
+    expect(await refresh(id)).toEqual(REFRESHED);
+    expect(await rowOf(id)).toMatchObject({ refresh_failed_at: null });
+  });
+
+  it('two at once ask the vendor once', async () => {
+    const id = await marked();
+    await endWait(id);
+    asked = 0;
+    await Promise.all([refresh(id), refresh(id), refresh(id)]);
+    expect(asked).toBe(1);
+  }, 30_000);
+
   it('ends for good once the vendor says that the token is dead', async () => {
     const id = await marked();
     await endWait(id);
@@ -403,6 +555,23 @@ describe('new tokens the vendor gave', () => {
       expect(Math.abs(expires - Date.now() - 3600_000)).toBeLessThan(60_000);
     },
   );
+
+  it.each([
+    ['an empty refresh token', { refresh_token: '' }, 'old-refresh-token'],
+    ['a refresh token that is none', { refresh_token: 5 }, 'old-refresh-token'],
+    ['another word for Bearer', { token_type: 'BearerToken' }, 'new-refresh-token'],
+    ['a type that is no text', { token_type: 7 }, 'new-refresh-token'],
+  ])('are not lost for %s', async (_, over, kept) => {
+    const id = await connected();
+    answer = good({ ...over, expires_in: undefined });
+    expect(await refresh(id)).toEqual(REFRESHED);
+    expect(await boxOf(id)).toMatchObject({
+      oauthAccessToken: 'new-access-token',
+      oauthRefreshToken: kept,
+    });
+    // It ends, so that it is refreshed again.
+    expect((await readOAuthStatus(db, id))?.expiresAt).not.toBeNull();
+  });
 
   it('nor is the token of before kept as a scope (TIMPVJ-P5)', async () => {
     const id = await connected();

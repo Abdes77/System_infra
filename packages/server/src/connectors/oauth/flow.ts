@@ -428,10 +428,15 @@ export interface TokenAnswerContext {
   sent?: readonly string[];
   /**
    * The answer to a refresh: the vendor may have ended the old refresh token, so a `scope` nobody
-   * can read loses only the scopes (the ones held stay), and an `expires_in` nobody can read gives
-   * the default lifetime; never are the new tokens lost for it.
+   * can read loses only the scopes (the ones held stay), an `expires_in` nobody can read gives the
+   * default lifetime, and an empty or unusable `refresh_token` counts as none sent (the one held
+   * stays). A `token_type` other than Bearer is taken as Bearer, the only way we send a token: the
+   * vendor gave that to this very sign-in before, and if it means it, the next call is refused while
+   * the connection still holds what it needs. Never are the new tokens lost for any of these.
    */
   refresh?: boolean;
+  /** What the vendor's `error_description` says, word for word, of a token that is dead. */
+  deadWords?: readonly string[];
 }
 
 /**
@@ -444,7 +449,7 @@ export function readTokenAnswer(
   now: Date,
   requested: readonly string[] = [],
   dialect?: OAuthDialect,
-  { sent = [], refresh: refreshing = false }: TokenAnswerContext = {},
+  { sent = [], refresh: refreshing = false, deadWords = [] }: TokenAnswerContext = {},
 ): TokenAnswer {
   let body: unknown;
   try {
@@ -456,6 +461,10 @@ export function readTokenAnswer(
   const answer = body as Record<string, unknown>;
   if (dialect?.token === 'tiktok') return readTiktokAnswer(res.status, answer);
   if (answer.error !== undefined && answer.error !== null) {
+    const words = answer.error_description;
+    if (typeof words === 'string' && deadWords.includes(words.trim().replace(/\.$/, ''))) {
+      return { ok: false, code: 'oauth_invalid_grant' };
+    }
     const code = vendorErrorCode(answer.error);
     // A code is stored and shown: one that repeats what was sent is no code.
     const repeats = sent.some((value) => value.length >= MIN_SECRET && code.includes(value));
@@ -463,12 +472,15 @@ export function readTokenAnswer(
   }
   if (res.status < 200 || res.status > 299) return BAD;
   const type = answer.token_type;
-  if (type !== undefined && type !== null) {
+  if (type !== undefined && type !== null && !refreshing) {
     if (typeof type !== 'string' || type.toLowerCase() !== 'bearer') return BAD;
   }
   if (!tokenOk(answer.access_token)) return BAD;
-  const refresh = answer.refresh_token;
-  if (refresh !== undefined && refresh !== null && !tokenOk(refresh)) return BAD;
+  let refresh = answer.refresh_token;
+  if (refresh !== undefined && refresh !== null && !tokenOk(refresh)) {
+    if (!refreshing) return BAD;
+    refresh = null;
+  }
   let lifetime = lifetimeOf(answer.expires_in);
   if (lifetime === 'bad') {
     if (!refreshing) return BAD;
@@ -492,13 +504,14 @@ export function readTokenAnswer(
       if (named.length > 0 || all.length === 0) scopes = named;
     } else if (!refreshing) return BAD;
   }
-  const hasRefresh = typeof refresh === 'string';
-  const seconds = lifetime ?? (hasRefresh ? DEFAULT_LIFETIME_SECONDS : null);
+  // An unusable refresh token is still the word of a vendor whose tokens end.
+  const ends = (answer.refresh_token ?? null) !== null;
+  const seconds = lifetime ?? (ends ? DEFAULT_LIFETIME_SECONDS : null);
   return {
     ok: true,
     tokens: {
       accessToken: answer.access_token,
-      ...(hasRefresh ? { refreshToken: refresh } : {}),
+      ...(typeof refresh === 'string' ? { refreshToken: refresh } : {}),
       expiresAt: seconds === null ? null : new Date(now.getTime() + seconds * 1000),
       scopes,
     },

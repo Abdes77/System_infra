@@ -54,6 +54,9 @@ async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** From when on a person is told that the vendor cannot be reached. */
+const UNREACHABLE_AFTER_MS = 24 * 60 * 60_000;
+
 export const connections = {
   types: impl.connections.types.handler(async ({ context }) => {
     const t = tenantContext(context);
@@ -173,6 +176,15 @@ export const connections = {
         if (connection === null) throw new ConnectionNotFoundError();
         const flow = getConnector(connection.connector)?.oauth?.flow ?? null;
         const status = await readOAuthStatus(t.db, connection.id);
+        // Not said of a connection that is off, nor beside a mark, which says what to do.
+        const since = status?.refreshAwaySince ?? null;
+        const away =
+          connection.status === 'active' &&
+          status?.refreshFailedAt === null &&
+          since !== null &&
+          Date.now() - since.getTime() >= UNREACHABLE_AFTER_MS
+            ? since
+            : null;
         const iso = (at: Date | null | undefined) => (at ? at.toISOString() : null);
         return {
           oauth: flow !== null,
@@ -184,6 +196,7 @@ export const connections = {
           refreshedAt: iso(status?.refreshedAt),
           refreshFailedAt: iso(status?.refreshFailedAt),
           refreshFailedCode: status?.refreshFailedCode ?? null,
+          unreachableSince: iso(away),
         };
       });
     }),

@@ -7645,7 +7645,9 @@ of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_
 vendor refused the platform's own OAuth client at a refresh; one row per connector in
 `platform.oauth_client_refusals`, migration 3742; key `oauth_client_refused:<connector>`)
 and `oauth_refusal_unlisted` (warning, the same way: a code nobody listed, from `platform.oauth_refresh_outcomes`,
-migration 3743).
+migration 3743; the outcome `marked_<code>` of a connection marked after a day of refusals holds for 26 hours, and
+`marked_ours_<code>` does so for `oauth_client_refused`), and `oauth_vendor_away` (warning, the same way: the outcome
+`vendor_away`, six hours without an answer; key `oauth_vendor_away:<connector>`).
 
 **Alert text.** The title and body are not stored: `alertText(code, params)` fills them on the
 server from `packages/server-admin/src/fleet/locales/en.json` (`alerts.<code>.title|body`, the

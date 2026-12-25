@@ -11,6 +11,7 @@ import { evaluateRules } from '../../src/fleet/alerts.ts';
 import {
   OAUTH_CLIENT_REFUSED_RULE,
   OAUTH_REFUSAL_UNLISTED_RULE,
+  OAUTH_VENDOR_AWAY_RULE,
 } from '../../src/fleet/oauth-rules.ts';
 import { alertText } from '../../src/fleet/text.ts';
 
@@ -98,6 +99,54 @@ describe('oauth_client_refused', () => {
     expect(body).toContain('oauth_admin_policy_enforced');
     expect(body).not.toMatch(/\{\{/);
     await wipe();
+  });
+
+  /** The outcomes of the vendor of `google_calendar`, by the minute they were seen; none else. */
+  const seen = async (outcomes: Record<string, number>) => {
+    await sql(`delete from platform.oauth_refresh_outcomes where seen_at > '2900-01-01'`);
+    for (const [outcome, minute] of Object.entries(outcomes)) {
+      await sql(
+        `insert into platform.oauth_refresh_outcomes values ('google_calendar', $1, $2::timestamptz)
+         on conflict (connector, outcome) do update set seen_at = excluded.seen_at`,
+        [outcome, later(minute).toISOString()],
+      );
+    }
+  };
+
+  it('warns that a vendor is away, until two hours after the last word or the first yes', async () => {
+    const found = (minute: number) => OAUTH_VENDOR_AWAY_RULE.evaluate({ now: later(minute) });
+    await seen({ refreshed: -60, vendor_away: 0 });
+    const [alert, ...more] = await found(119);
+    expect(more).toEqual([]);
+    expect(alert).toEqual({
+      key: 'oauth_vendor_away:google_calendar',
+      subjectId: null,
+      params: { connector: 'google_calendar' },
+    });
+    expect(await OAUTH_REFUSAL_UNLISTED_RULE.evaluate({ now: later(1) })).toEqual([]);
+    expect(await found(121)).toEqual([]);
+    await seen({ vendor_away: 0, refreshed: 5 });
+    expect(await found(6)).toEqual([]);
+    const { title, body } = alertText('oauth_vendor_away', alert?.params ?? {});
+    expect(`${title} ${body}`).not.toMatch(/\{\{/);
+    await seen({});
+  });
+
+  it('stands while a marked connection is still refused: from one question to the next', async () => {
+    await seen({ marked_http_403: 0, http_403: -60, marked_ours_http_401: 0 });
+    for (const minute of [1, 25 * 60]) {
+      const now = later(minute);
+      expect((await OAUTH_REFUSAL_UNLISTED_RULE.evaluate({ now })).map((a) => a.params)).toEqual([
+        { connector: 'google_calendar', code: 'http_403' },
+      ]);
+      expect((await OAUTH_CLIENT_REFUSED_RULE.evaluate({ now })).map((a) => a.params)).toEqual([
+        { connector: 'google_calendar', code: 'http_401' },
+      ]);
+    }
+    const now = later(27 * 60);
+    expect(await OAUTH_REFUSAL_UNLISTED_RULE.evaluate({ now })).toEqual([]);
+    expect(await OAUTH_CLIENT_REFUSED_RULE.evaluate({ now })).toEqual([]);
+    await seen({});
   });
 
   it('the client role notes a refusal through the function only, one row per connector', async () => {

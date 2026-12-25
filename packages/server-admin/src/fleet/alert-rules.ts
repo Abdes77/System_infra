@@ -63,7 +63,11 @@ import { BILLING_EVENT_OPEN_RULE } from './billing-events.ts';
 import { claimSlot } from './cursors.ts';
 import { FINDER_CANARY_RULE } from './finder-canary.ts';
 import { mapLimit } from './health.ts';
-import { OAUTH_CLIENT_REFUSED_RULE, OAUTH_REFUSAL_UNLISTED_RULE } from './oauth-rules.ts';
+import {
+  OAUTH_CLIENT_REFUSED_RULE,
+  OAUTH_REFUSAL_UNLISTED_RULE,
+  OAUTH_VENDOR_AWAY_RULE,
+} from './oauth-rules.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
 import {
   FLEET_STOP_MARGIN_MS,
@@ -478,6 +482,7 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   BILLING_EVENT_OPEN_RULE,
   OAUTH_CLIENT_REFUSED_RULE,
   OAUTH_REFUSAL_UNLISTED_RULE,
+  OAUTH_VENDOR_AWAY_RULE,
   ADS_WRONG_ACCOUNT_RULE,
 ]);
 
