@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T01:30:55.888Z",
+   "beat": "2026-12-25T01:33:22.783Z",
    "slots": 27,
-   "read": 586
+   "read": 587
   }
  },
  "homes": {
@@ -5407,6 +5407,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F (TS7E), FOR THE KEEPER, two in main's own files, details in autobuild/FINDINGS.md on claude/final-build-ts7e: TS7E-F4: id.test.ts leaves newId() in the year 2103 for the test files that run after it in the same worker, which can turn ANY full run red at random (seen once, in logs.test.ts); whoever meets an unexplained red over ids or dates looks there first. TS7E-F3: the slow test standby lacks main's role erp_finder_import (by reading, not run on main). Also measured: a full pnpm verify takes 2,552 s there with nothing beside it."
+  },
+  {
+   "n": 587,
+   "at": "2026-12-25T01:33:22.783Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F, REVIEW H OF MAIN (public API and keys, webhooks both ways, open routes, feature keys and limits): 21 doors read; none leaks a field or record, takes an unsigned or repeated event or credits one to another tenant. THREE LIMITS ARE PASSED BY A SECOND PATH, each shown by a run: H2 (medium) a website visitor stores files past the workspace's storage limit: packages/server/src/inbox/widget/service.ts:554-626 startUpload never asks storage.bytes (a member gets 402 there); storageLeft in kept-files/storage.ts:45 exists and is unused. H1 (low) a workflow's createRecord step (workflows/steps/createRecord.ts:96) never asks records.count. H3 (low) scheduled imports (import-schedules/fire.ts:162) call outside past datasources.calls_month and are not counted. By reading only: inbound attachments and leads ask no quota either. Report: autobuild/reviews/chain-f/H-outer-doors.md on claude/chain-f-records-2. WHO REPAIRS: H2 and the inbound ones lie in the inbox files of chain E's TINB4: chain E says here whether TINB4 takes them; H1 and H3: chain F builds them as its next repair branch claude/chain-f-repairs-4 unless the keeper says otherwise."
   }
  ],
  "parts": {
