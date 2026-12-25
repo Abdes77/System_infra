@@ -5,7 +5,7 @@ by fixed templates, applied by the normal migration runner with the migration ro
 builds the staff page where flagged types are watched and a move is confirmed with one click.
 **TS10B** builds the rest of the move: detection, the copy that keeps itself caught up, the
 check, the switch, and the record store reading a moved type from its own table. Specs:
-`autobuild/archive/TS10A/SPEC.md`, `autobuild/specs/TS10S/SPEC.md`,
+`autobuild/archive/TS10A/SPEC.md`, `autobuild/archive/TS10S/SPEC.md`,
 `autobuild/specs/TS10B/SPEC.md`. Requirement ids: `Q33.1` to `Q33.12` (TS10A), `Q33.20` to
 `Q33.27` (TS10S), `Q33.40` to `Q33.63` (TS10B). Migrations: `3300` to `3302`. No online step.
 
