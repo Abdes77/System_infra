@@ -37,7 +37,7 @@
 //      registered replay hook): still internal, and the next reading of the site leaves it alone;
 //  13  a restore to a point between the start and the commit of the write that marked a fact
 //      internal, or that set `off`: the entry is dated before the point and the snapshot lacks the
-//      change; the mark and the setting are kept all the same (F-4543).
+//      change; the live rows say what was in force, so both are kept all the same (F-4543).
 //
 // Cases 5, 11, 12 and 13 use a small tenant of their own beside the world: a reply turn needs a
 // bound inbox, a crawl a source, and a restore replaces all rows of its tenant.
@@ -1266,7 +1266,8 @@ describe('K1 knowledge readers: attacks on who may read what', () => {
       expectedVersion: 1,
     });
 
-    // The swap: the staged rows in place of the live ones, then the hook, in one transaction.
+    // The swap in one transaction: the hook reads what is in force, the staged rows take the place
+    // of the live ones, the hook keeps the stricter.
     const hook = restoreReplays().find((h) => h.name === 'knowledge.audience');
     expect(hook).toBeDefined();
     const runId = newId();
@@ -1275,6 +1276,8 @@ describe('K1 knowledge readers: attacks on who may read what', () => {
       const columns = Object.keys((JSON.parse(rows) as object[])[0] as object);
       await restoreStagePut(t.tenantId, runId, table, 0, columns, rows);
     }
+    expect(hook?.before).toBeTypeOf('function');
+    const ctx = { runId, tenantId: t.tenantId, at };
     let between: unknown;
     await commitChange(getTenantDb(t.tenantId, 'admin'), {
       actor: { userId: null, staffId: newId(), requestId: newId() },
@@ -1283,12 +1286,13 @@ describe('K1 knowledge readers: attacks on who may read what', () => {
       authorize: async () => {},
       validate: async () => {},
       apply: async (tx) => {
+        const inForce = await hook?.before?.(tx, ctx);
         await tx.query(RESTORE_SWAP_SQL, [t.tenantId, runId, tables, '{}']);
         between = await tx.query(
           'select distinct audience from tenant.knowledge_items where tenant_id = $1::uuid',
           [tx.tenantId],
         );
-        await hook?.run(tx, { runId, tenantId: t.tenantId, at });
+        await hook?.run(tx, ctx, inForce);
       },
       audit: () => ({}),
       events: () => [{ topic: 'test.restore', payload: {} }],
@@ -1389,6 +1393,8 @@ describe('K1 knowledge readers: attacks on who may read what', () => {
       const columns = Object.keys((JSON.parse(rows) as object[])[0] as object);
       await restoreStagePut(t.tenantId, runId, table, 0, columns, rows);
     }
+    expect(hook?.before).toBeTypeOf('function');
+    const ctx = { runId, tenantId: t.tenantId, at };
     let between: unknown;
     await commitChange(getTenantDb(t.tenantId, 'admin'), {
       actor: { userId: null, staffId: newId(), requestId: newId() },
@@ -1397,12 +1403,13 @@ describe('K1 knowledge readers: attacks on who may read what', () => {
       authorize: async () => {},
       validate: async () => {},
       apply: async (tx) => {
+        const inForce = await hook?.before?.(tx, ctx);
         await tx.query(RESTORE_SWAP_SQL, [t.tenantId, runId, tables, '{}']);
         between = await tx.query(
           'select distinct audience from tenant.knowledge_items where tenant_id = $1::uuid',
           [tx.tenantId],
         );
-        await hook?.run(tx, { runId, tenantId: t.tenantId, at });
+        await hook?.run(tx, ctx, inForce);
       },
       audit: () => ({}),
       events: () => [{ topic: 'test.restore', payload: {} }],
