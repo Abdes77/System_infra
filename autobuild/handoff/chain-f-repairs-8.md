@@ -41,3 +41,15 @@ what was rejected, are the two entries of 25 December 2026 in `docs/DECISIONS.md
 - **Print and report jobs (F4, suspicion S3 of the review).** They write files and mail, no
   record, as the person without the staff id. Not repaired here.
 - **Not run here.** The full `pnpm verify` and the browser suites (they run on the pull request).
+
+## After review R8 (25 December 2026)
+
+- Closed: M1 (release order and roll-back, `docs/RUNBOOK.md` and the Deploy line), S1, S2, L2
+  (tests), L1 (`targetConditions` refuses an unknown action itself).
+- Open, a product choice (DECISIONS, review R8, L3): whether `update` and `delete` of `quote_line`
+  in the role `sales` drop their owner condition, so that whoever may change a quote may change
+  all its lines and a handed-over quote takes its lines along. Template only, not built. To be
+  decided before the first caller of `setRecordOwner`.
+- Open, not built (DECISIONS, review R8, M1): nothing tells the seed command which build the
+  servers run, so the release order is a rule of the runbook, not a check.
+

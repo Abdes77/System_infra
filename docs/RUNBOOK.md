@@ -618,8 +618,9 @@ such a role itself. So the change is one-way for readers, and the order of the r
    `"via": [{ "field": "<the line's quote field>", "action": "update" }]` to `create`, `update`
    and `delete` of the quote line in their role, or staff do it with them.
 5. A line whose owner is not the owner of its quote (put there before this release, or left behind
-   when an administrator gave the quote to another seller) can be changed by neither seller. The
-   customer's administrator changes or removes it, or sets the line's owner to the quote's owner.
+   by an administrator on a seller's quote) can be changed by neither seller. The customer's
+   administrator corrects or removes it; the owner of the quote then adds it again as their own.
+   Nothing gives a line another owner today (`docs/DECISIONS.md`, review R8, L3).
 
 **Rolling the code back after step 3, in this order** (a roll-back before step 3 needs none of it):
 
