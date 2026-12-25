@@ -186,9 +186,23 @@ export function splitSecrets(
 }
 
 /**
+ * Whether `platformCleaner` can look for a value: 8 to 200 printable ASCII characters without a space
+ * or a backslash, whose first 4 do not stand a second time in it, in either case. A shorter one
+ * stands in texts by chance, and a beginning that comes again lets a hostile answer keep the search
+ * busy at every place for as long as it repeats.
+ */
+function cleanable(value: string): boolean {
+  if (!/^[\x21-\x5B\x5D-\x7E]{8,200}$/.test(value)) return false;
+  const small = value.toLowerCase();
+  return !small.includes(small.slice(0, 4), 1);
+}
+
+/**
  * The values of `ConnectorDef.platformSecrets` from the environment, by name. `complete` is false
- * when one is missing or blank; it is then not among the values. White space around a value is no
- * part of it: a header loses it on its way, and an echo would not be the value that is cleaned.
+ * when one is missing or blank, or has a form that cannot be cleaned (`cleanable`). A blank one is
+ * not among the values, any other is: a token answer is cleaned of it, though no call is made with
+ * it. White space around a value is no part of it: a header loses it on its way, and an echo would
+ * not be the value that is cleaned.
  */
 export function platformValues(def: ConnectorDef): {
   values: Record<string, string>;
@@ -197,8 +211,62 @@ export function platformValues(def: ConnectorDef): {
   const all = Object.entries(def.platformSecrets ?? {}).map(
     ([name, variable]) => [name, (process.env[variable] ?? '').trim()] as const,
   );
-  const given = all.filter(([, value]) => value !== '');
-  return { values: Object.fromEntries(given), complete: given.length === all.length };
+  return {
+    values: Object.fromEntries(all.filter(([, value]) => value !== '')),
+    complete: all.every(([, value]) => cleanable(value)),
+  };
+}
+
+/** The names XML has for its five characters. */
+const XML_NAMES: ReadonlyMap<string, string> = new Map([
+  ['&', 'amp'],
+  ['<', 'lt'],
+  ['>', 'gt'],
+  ['"', 'quot'],
+  ["'", 'apos'],
+]);
+
+/**
+ * One character of a platform value as a part of a regular expression without regard to case: itself,
+ * percent-encoded (up to four times over), as the JSON escape `\u00xx`, or as an entity of HTML. A JSON
+ * writer inside another doubles the backslashes, up to four here. One that escapes punctuation does
+ * so inside the percent and entity forms too (`\u0026#43;`), and reading its JSON gives those forms
+ * back: found only then, a text the tenant typed could have cut them before. Every repetition has an
+ * upper bound, so the search stays quick on a hostile answer.
+ */
+function characterForms(character: string): string {
+  const hexOf = (code: number) => code.toString(16);
+  const codes = [...new Set([character.toLowerCase(), character.toUpperCase()])].map((c) =>
+    c.charCodeAt(0),
+  );
+  const own = `\\x${hexOf(character.charCodeAt(0))}`;
+  const hex = codes.map(hexOf).join('|');
+  const name = XML_NAMES.get(character);
+  const isPlus = character === '+';
+  // After the `%`. A query read as a form gives a space for a `+`, which the answer may encode again.
+  const percent = `(?:25){0,3}(?:${hex}${isPlus ? '|20' : ''})`;
+  // After the `&`.
+  const numbered = `(?:#|\\\\{1,4}u0023)(?:0{0,6}(?:${codes.join('|')})|x0{0,6}(?:${hex}))`;
+  const entity = `(?:${numbered}${name === undefined ? '' : `|${name}`})(?:;|\\\\{1,4}u003b)`;
+  const afterBackslashes = `${own}|u00(?:${hex}|25${percent}|26${entity})`;
+  return `(?:${own}|\\\\{1,4}(?:${afterBackslashes})|%${percent}|&${entity}${isPlus ? '| ' : ''})`;
+}
+
+/**
+ * Replaces the platform's values (`platformValues`, complete) in a text by the gate's `[secret]`, each
+ * looked for character by character (`characterForms`), so that forms mixed in one echo are found too.
+ * All are in one expression, the longest first: a value that begins or holds another is found whole.
+ * Nothing a tenant typed may be looked for in the same pass, or in one before it: a typed text that
+ * overlaps a value would cut it, or widen what is replaced, and so tell which guess was right.
+ */
+export function platformCleaner(values: readonly string[]): (text: string) => string {
+  if (values.length === 0) return (text) => text;
+  const longestFirst = [...values].sort((a, b) => b.length - a.length);
+  const sought = new RegExp(
+    longestFirst.map((value) => [...value].map(characterForms).join('')).join('|'),
+    'gi',
+  );
+  return (text) => text.replace(sought, '[secret]');
 }
 
 /**
@@ -260,7 +328,23 @@ export interface ConnectorDef {
    * (`OAUTH_...`), the same for every tenant. The gate fills them in as `{{secret:<name>}}`, and
    * they are cleaned from every answer and record; `build`, `deriveSecrets` and `cleanSecrets`
    * never get them, and no list, log or error names one. Only with fixed hosts or account hosts by
-   * `choices`: a host a tenant typed gets none. With one missing a call is `oauth_not_configured`.
+   * `choices`: a host a tenant typed gets none. With one missing, or in a form that cannot be cleaned
+   * (`platformValues`), a call is `oauth_not_configured`.
+   *
+   * No secret a person types stands beside them, except a client of the connection
+   * (`clientSecretNames`), which the gate never gets in an API call. The gate looks for all values of
+   * its one map in one pass: a typed `/P` would cut a value that begins with P where a redirect names
+   * it, or widen the stretch that is replaced in an answer, and either tells the right guess. No
+   * cleaning afterwards mends that. So the map holds platform values, the vendor's access token and
+   * what `deriveSecrets` makes of it. A vendor that needs both a typed token and a value of ours needs
+   * a pass of its own in the gate first. The access token is taken to be the vendor's own text: a
+   * vendor that lets its customer choose the text of one is the same case as a typed token, and gets
+   * no `platformSecrets` until the gate has that pass.
+   *
+   * Known limits. Not found in an answer: base64, named entities other than the five of XML, an entity
+   * without its `;` or written twice, JSON three deep, JSON escapes for the digits of a percent form or
+   * an entity, a UTF-16 body. In the scopes and the error of a token answer a value is found plain and
+   * percent-encoded, in its own case. The time of a call is not equal for every body.
    *
    * No tenant may name one, so a text of a setting or an input that holds `{{` or `{secret:` is
    * refused (`namesGateValue`). For that to be enough, `build` of such a connector never joins two
@@ -381,7 +465,11 @@ function platformSecretsIssue(def: ConnectorDef): string | null {
       return `${name} is a variable of the platform's client`;
     }
   }
-  return null;
+  // The gate would look for it in one pass with the value.
+  const typed = def.secrets.find((s) => !clientSecretNames(def).includes(s.name));
+  return typed === undefined
+    ? null
+    : `stands beside the secret ${typed.name}, which a person types`;
 }
 
 /** A scope token of RFC 6749 3.3: printable ASCII without space, `"` and `\\`. */

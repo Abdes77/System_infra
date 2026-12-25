@@ -538,6 +538,11 @@ export function readTokenAnswer(
 
 /** A value shorter than this counts as repeated only by a scope or an error that is the value. */
 const SHORT_SECRET = 8;
+/**
+ * The most steps `holds` takes for one answer and one list of values, some 20 ms. An honest answer
+ * takes under 200,000; a scope and tokens made for it would take millions and hold the one thread.
+ */
+const MAX_HOLD_STEPS = 1_000_000;
 
 const oneSpace = (text: string): string => text.replace(/ +/g, ' ').trim();
 
@@ -558,31 +563,38 @@ function hexPair(text: Uint8Array, at: number): number {
 
 /**
  * Tells `end` each place where one byte of a value, read from `at`, can stop: the byte itself, its
- * `%xx`, and that with its `%` encoded again (`%25xx`); a space is also a `+`.
+ * `%xx`, and that with its `%` encoded again (`%25xx`); a space is also a `+`, plain or encoded.
  */
 function readByte(text: Uint8Array, at: number, byte: number, end: (at: number) => void): void {
   if (text[at] === byte || (byte === SPACE && text[at] === PLUS)) end(at + 1);
   if (text[at] !== PERCENT) return;
   for (let pair = at + 1; ; pair += 2) {
     const code = hexPair(text, pair);
-    if (code === byte) end(pair + 2);
+    if (code === byte || (byte === SPACE && code === PLUS)) end(pair + 2);
     if (code !== PERCENT) return;
   }
+}
+
+/** What is left of `MAX_HOLD_STEPS`; below 0 the steps are used up. */
+interface Steps {
+  left: number;
 }
 
 /**
  * Whether a text holds the value, or with `whole` is the value but for spaces around it, both as
  * UTF-8. Each byte of the value is looked for by itself, plain or encoded, so the text is never
  * decoded and nothing before the value (`100%` and then a hex digit) can hide it. All starts go on
- * together, each place once a byte: the time is at most the product of the two lengths.
+ * together, each place once a byte: the time is at most the product of the two lengths, and `steps`
+ * ends it before that. Once they are used up the answer is always yes, the safe one.
  */
-function holds(text: Uint8Array, value: Uint8Array, whole: boolean): boolean {
+function holds(text: Uint8Array, value: Uint8Array, whole: boolean, steps: Steps): boolean {
   // Every byte of the value takes at least one of the text.
   if (value.length > text.length) return false;
   const seen = new Uint32Array(text.length + 1);
   let round = 1;
   let places: number[] = [];
   const reach = (at: number): void => {
+    steps.left -= 1;
     if (seen[at] === round) return;
     seen[at] = round;
     places.push(at);
@@ -598,6 +610,7 @@ function holds(text: Uint8Array, value: Uint8Array, whole: boolean): boolean {
     for (let at = 0; at <= text.length - value.length; at += 1) reach(at);
   }
   for (const byte of value) {
+    if (steps.left < 0) return true;
     const from = places;
     places = [];
     round += 1;
@@ -610,15 +623,57 @@ function holds(text: Uint8Array, value: Uint8Array, whole: boolean): boolean {
   return seen[text.length] === round;
 }
 
+/** Values to look for in one token answer, and the steps they may take together. */
+interface Sought {
+  values: { bytes: Uint8Array; short: boolean; spaced: boolean }[];
+  steps: Steps;
+}
+
+/** Made once for all scopes: a token may have 16 KB, an answer 2,000 scopes. */
+function soughtOf(texts: readonly (string | undefined)[]): Sought {
+  const values = texts
+    .map((text) => oneSpace(text ?? ''))
+    .filter(nonEmpty)
+    .map((text) => ({
+      bytes: Buffer.from(text, 'utf8'),
+      short: text.length < SHORT_SECRET,
+      spaced: text.includes(' '),
+    }));
+  return { values, steps: { left: MAX_HOLD_STEPS } };
+}
+
+/** Whether a text repeats one of the values, or the steps are used up. */
+function repeatsOne(text: string, { values, steps }: Sought): boolean {
+  const bytes = Buffer.from(text, 'utf8');
+  return values.some((v) => holds(bytes, v.bytes, v.short, steps)) || steps.left < 0;
+}
+
+/**
+ * The scopes that repeat none of the values. None at all when a value with a space, which comes apart
+ * at the split of the scopes, stands in all of them joined, and none when the steps are used up,
+ * also of those already looked at: their number would tell where the steps ended.
+ */
+function scopesWithout(scopes: string[], sought: Sought): string[] {
+  const { values, steps } = sought;
+  const joined = Buffer.from(scopes.join(' '), 'utf8');
+  if (values.some((v) => v.spaced && holds(joined, v.bytes, false, steps))) return [];
+  const kept = scopes.filter((scope) => !repeatsOne(scope, sought));
+  return steps.left < 0 ? [] : kept;
+}
+
 /**
  * What `readTokenAnswer` read, without the scopes and the error that repeat a secret of the
  * exchange: the client secret, the value of the Basic header, the tokens of the answer, the refresh
  * token that was sent and the connector's platform values (one that is missing or blank is not
  * looked for: a sign-in works without it). Scopes and errors are stored, audited and shown, so
  * every token answer that is stored, marked or answered goes through here first. A scope that
- * repeats one is dropped. A value with a space comes apart at the split of the scopes: found in all
- * of them joined, it drops every one. An error that repeats a value or is the client id becomes
- * `oauth_vendor_error`; a client id in a scope stays, for some vendors name scopes by it.
+ * repeats one is dropped, or every scope (`scopesWithout`). An error that repeats a value or is the
+ * client id becomes `oauth_vendor_error`; a client id in a scope stays, for some vendors name scopes
+ * by it.
+ *
+ * The platform's values go first and count their own steps, because a tenant may have typed the client
+ * secret: found in a scope together with a part of a platform value (`read P`), or using up the steps
+ * they shared, it would tell a right guess of that value from a wrong one.
  */
 export function cleanTokenAnswer(
   def: ConnectorDef,
@@ -628,33 +683,19 @@ export function cleanTokenAnswer(
   const { client, refreshToken } = sent;
   const o = oauthOf(def, 'cleanTokenAnswer');
   const tokens = answer.ok ? [answer.tokens.accessToken, answer.tokens.refreshToken] : [];
-  const values = [
+  const platform = soughtOf(Object.values(platformValues(def).values));
+  const others = soughtOf([
     client.secret,
     // Without its padding, which an echo may leave out.
     ...(provesByBasic(o) ? [basicValue(client).replace(/=+$/, '')] : []),
     ...tokens,
     refreshToken,
-    ...Object.values(platformValues(def).values),
-  ]
-    .map((value) => oneSpace(value ?? ''))
-    .filter(nonEmpty)
-    // Made once for all scopes: a token may have 16 KB, an answer 2,000 scopes.
-    .map((value) => ({
-      bytes: Buffer.from(value, 'utf8'),
-      short: value.length < SHORT_SECRET,
-      spaced: value.includes(' '),
-    }));
-  const repeatsOne = (text: string): boolean => {
-    const bytes = Buffer.from(text, 'utf8');
-    return values.some((value) => holds(bytes, value.bytes, value.short));
-  };
+  ]);
   if (!answer.ok) {
     const error = answer.code.replace(/^oauth_/, '');
-    const hidden = error === client.id || repeatsOne(error);
+    const hidden = repeatsOne(error, platform) || error === client.id || repeatsOne(error, others);
     return hidden ? { ok: false, code: 'oauth_vendor_error' } : answer;
   }
-  const joined = Buffer.from(answer.tokens.scopes.join(' '), 'utf8');
-  const apart = values.some((value) => value.spaced && holds(joined, value.bytes, false));
-  const scopes = apart ? [] : answer.tokens.scopes.filter((scope) => !repeatsOne(scope));
+  const scopes = scopesWithout(scopesWithout(answer.tokens.scopes, platform), others);
   return { ok: true, tokens: { ...answer.tokens, scopes } };
 }

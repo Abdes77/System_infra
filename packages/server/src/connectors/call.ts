@@ -19,7 +19,9 @@
 // platform's OAuth names only the access token is handed to the gate; the refresh token and a
 // client of the connection (`splitSecrets`) are cleaned from the answer and the record like the
 // values a connector names. The platform's values (`platformSecrets`) are handed to the gate and to
-// no code of the connector, and are always cleaned, whether or not the request named one.
+// no code of the connector, and are always cleaned, whether or not the request named one: in a pass
+// of their own before every other value, for some of the others are typed by the tenant, and one that
+// overlaps a platform value would show where it was right (`platformCleaner`, TIMPVHS04c).
 // A caller that reads rows (part 9, 2.45) asks for the body (`ConnectorCallInput.body`); what its
 // `read` makes of it is cleaned once more, also of the secrets the request itself carried.
 import { randomInt, randomUUID } from 'node:crypto';
@@ -52,6 +54,7 @@ import {
   OAUTH_GATE_NAME,
   oauthFlowUsable,
   oauthUsable,
+  platformCleaner,
   platformValues,
   policyFor,
   splitSecrets,
@@ -150,7 +153,10 @@ const DEFAULT_CONTENT_TYPE = 'application/octet-stream';
 /** A token that runs out within this many seconds is refreshed before the call. */
 export const OAUTH_REFRESH_WITHIN_SECONDS = 60;
 
-/** Cleans every form of the values a connector names from a text; the identity when none. */
+/**
+ * Cleans a text of the platform's values, then of every form of the other values a call knows; the
+ * identity when there are none.
+ */
 type Clean = (text: string) => string;
 
 /**
@@ -174,7 +180,7 @@ function cleanFormsOf(value: string): string[] {
 /**
  * The cleaning of the non-empty values `def.cleanSecrets` names for the opened `values`, and of
  * the `extra` values (the platform's OAuth values the gate is not handed, and the values the caller
- * names in `ConnectorCallInput.clean`).
+ * names in `ConnectorCallInput.clean`). The second of the two passes: `platformSecrets` go first.
  */
 function cleanOf(
   def: ConnectorDef,
@@ -519,7 +525,7 @@ function secretsOf(
   | {
       secrets: Record<string, string>;
       clean: Clean;
-      /** `clean` that also cleans the `more` values. */
+      /** `clean` that also cleans the `more` values, in its second pass. */
       cleanWith: (more: readonly string[]) => Clean;
     }
   | { refusal: string } {
@@ -548,10 +554,12 @@ function secretsOf(
     // value of the platform by neither.
     const derived = splitSecrets(def, def.deriveSecrets?.(own) ?? {}).seen;
     const secrets: Record<string, string> = { ...derived, ...own, ...platform };
-    // In small letters too: so a redirect to a host made of the value stands in the record.
-    const ours = Object.values(platform).flatMap((value) => [value, value.toLowerCase()]);
-    const cleanWith = (more: readonly string[]) =>
-      cleanOf(def, own, [...kept, ...ours, ...fromCaller, ...more]);
+    // Two passes, never one: `kept` and `fromCaller` may hold what a tenant typed.
+    const ours = platformCleaner(Object.values(platform));
+    const cleanWith = (more: readonly string[]): Clean => {
+      const others = cleanOf(def, own, [...kept, ...fromCaller, ...more]);
+      return (text) => others(ours(text));
+    };
     return { secrets, clean: cleanWith([]), cleanWith };
   } catch (error) {
     if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };

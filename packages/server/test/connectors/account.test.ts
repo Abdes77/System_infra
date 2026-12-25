@@ -2,7 +2,8 @@
 // cases H01 to H21 of `account-cases.ts` but for H14 (`../isolation/account-hosts.test.ts`) and the
 // staff half of H18 (`packages/server-admin/test/connector-types/account-hosts.test.ts`). Then the
 // platform's values for the gate (6.3), V01 to V06, where V03, V04 and V05 mean what the brief of
-// TIMPVHS04b says, and two more of K13 (`account-oauth.test.ts` has the others).
+// TIMPVHS04b says, and more of K13 (`account-oauth.test.ts` has the others); with the repairs of
+// TIMPVHS04c, after which nothing a tenant types stands beside such a value in the gate's map.
 //
 // Two kinds of definitions. The registered ones have patterns `defineConnector` accepts, and are
 // called through the real gate at a fake vendor. The `wide` ones are never registered: their pattern
@@ -31,6 +32,7 @@ import {
   shownHosts,
 } from '../../src/connectors/index.ts';
 import { cleanTokenAnswer } from '../../src/connectors/oauth/flow.ts';
+import { platformCleaner } from '../../src/connectors/registry.ts';
 import {
   type AccountVendor,
   type AccountWorkspace,
@@ -768,10 +770,10 @@ describe("the platform's values for the gate", () => {
   const readBody = (body: Uint8Array): JsonObject => JSON.parse(Buffer.from(body).toString('utf8'));
   const text = (value: unknown) => (value === undefined ? '' : String(value));
 
-  /** An operation whose request is made of the input; the bearer is the connection's own secret. */
+  /** An operation whose request is made of the input; the bearer is a secret of the gate, or none. */
   const operation = (
     key: string,
-    bearer: string,
+    bearer: string | null,
     build: (at: string, input: JsonObject) => Partial<EgressRequest> & { url: string },
     more: Partial<ConnectorOperation> & { policy?: { maxRedirects: number } } = {},
   ): ConnectorOperation => {
@@ -786,7 +788,10 @@ describe("the platform's values for the gate", () => {
         const { headers, ...made } = build(`https://${conn.host}`, input);
         return {
           method: 'GET',
-          headers: { authorization: `Bearer {{secret:${bearer}}}`, ...headers },
+          headers: {
+            ...(bearer === null ? {} : { authorization: `Bearer {{secret:${bearer}}}` }),
+            ...headers,
+          },
           ...made,
           ...(policy === undefined ? {} : { policy }),
         };
@@ -800,7 +805,7 @@ describe("the platform's values for the gate", () => {
     };
   };
   const appKey = { 'st-app-key': PLACEHOLDER };
-  const operationsOf = (bearer: string): ConnectorOperation[] => [
+  const operationsOf = (bearer: string | null): ConnectorOperation[] => [
     operation('items', bearer, (at) => ({ url: `${at}/items`, headers: appKey })),
     operation('in_path', bearer, (at) => ({ url: `${at}/of/${PLACEHOLDER}/items` })),
     // Not one of the platform's values in the request.
@@ -876,18 +881,46 @@ describe("the platform's values for the gate", () => {
       ...over,
     };
   };
-  /** A vendor with one fixed host and a token the person gives. */
+  /** A vendor with one fixed host that asks for nothing but the platform's value. */
   const fixed = (over: Partial<ConnectorDef> = {}): ConnectorDef =>
     titan({
       hosts: { fixed: [FIXED] },
       settings: [...free],
+      secrets: [],
+      operations: operationsOf(null),
+      oauth: undefined,
+      ...over,
+    });
+  /** The same with a token the person gives, and so without a value of the platform. */
+  const typed = (over: Partial<ConnectorDef> = {}): ConnectorDef =>
+    fixed({
       secrets: [{ name: 'token', labelKey }],
       operations: operationsOf('token'),
-      oauth: undefined,
+      platformSecrets: undefined,
       ...over,
     });
   const titanDef = defineConnector(titan());
   const fixedDef = defineConnector(fixed());
+  /** Its token address is the test's own (`reply`), so its client may be any two texts. */
+  const OWN_TOKEN_PATH = '/own/token';
+  const ownTokenDef = defineConnector(
+    titan({
+      oauth: { ...titanOAuth, tokenUrl: `https://{oauth}${OWN_TOKEN_PATH}` },
+      operations: [
+        ...operationsOf('oauthAccessToken'),
+        ...(['of_key', 'of_none'] as const).flatMap((key) =>
+          [false, true].map((raw) =>
+            operation(
+              raw ? `${key}_raw` : key,
+              'oauthAccessToken',
+              (at) => ({ url: `${at}/of/${key === 'of_key' ? PLACEHOLDER : 'none'}/items` }),
+              { policy: { maxRedirects: 1 }, ...(raw ? { raw: true, read: () => ({}) } : {}) },
+            ),
+          ),
+        ),
+      ],
+    }),
+  );
 
   let titans: AccountVendor;
   let reply: (req: RecordedRequest) => TestReply;
@@ -926,8 +959,14 @@ describe("the platform's values for the gate", () => {
     });
     return { id, client };
   };
-  const makeFixed = (def = fixedDef, token = OWN_TOKEN) =>
-    ws.create({ connector: def.key, secrets: { token } });
+  const makeFixed = (def = fixedDef, secrets: Record<string, string> = {}) =>
+    ws.create({ connector: def.key, secrets });
+  const makeOwnToken = (clientId: string, clientSecret: string) =>
+    ws.create({
+      connector: ownTokenDef.key,
+      settings: { environment: 'production' },
+      secrets: { clientId, clientSecret },
+    });
   const callWith = (id: string, op: string, more: Partial<Parameters<typeof callConnector>[2]>) =>
     callConnector(ws.db, ws.actor, {
       connectionId: id,
@@ -1162,14 +1201,227 @@ describe("the platform's values for the gate", () => {
 
   it('V01: a derived value of the same name loses, and white space around the value is no part of it', async () => {
     const def = defineConnector(
-      fixed({ deriveSecrets: () => ({ appKey: 'derived-04b', more: 'derived-more-04b' }) }),
+      titan({ deriveSecrets: () => ({ appKey: 'derived-04b', more: 'derived-more-04b' }) }),
     );
-    const id = await makeFixed(def);
+    const { id } = await makeTitan({}, def);
     vi.stubEnv(APP_ENV, `  ${APP_KEY}\n`);
     reply = (req) => json({ echo: req.headers['st-app-key'] });
     expect(await call(id)).toMatchObject({ ok: true, output: { answer: { echo: '[secret]' } } });
     expect(titans.requests.at(-1)?.headers['st-app-key']).toBe(APP_KEY);
-    expect(titans.asked.at(-1)?.secretNames).toEqual(['appKey', 'more', 'token']);
+    expect(titans.asked.at(-1)?.secretNames).toEqual(['appKey', 'more', 'oauthAccessToken']);
+  });
+
+  // ---------- V01: nothing a tenant types changes how the value is cleaned ----------
+
+  /** The 6-character pieces of the value that stand in a text, as it is or with its escapes read. */
+  const piecesIn = (t: string): string[] => {
+    const char = (_all: string, hex: string) => String.fromCharCode(Number.parseInt(hex, 16));
+    const unescaped = t.replace(/\\+u00([0-9a-f]{2})/gi, char);
+    const read = [t, unescaped, unescaped.replace(/%([0-9a-f]{2})/gi, char)]
+      .join('\n')
+      .toLowerCase();
+    return Array.from({ length: APP_KEY.length - 5 }, (_, i) => APP_KEY.slice(i, i + 6)).filter(
+      (piece) => read.includes(piece.toLowerCase()),
+    );
+  };
+  const escapeAll = (t: string) =>
+    [...t].map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`).join('');
+  const smallHex = (t: string) => t.replace(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase());
+
+  it('V01: a client id or secret that overlaps the value changes no answer and no record', async () => {
+    const at = (t: string) => `no route /of/${t}/items`;
+    const echo = `{"plain":"${at(APP_KEY)}","plus":"${at(APP_KEY.replaceAll('+', '\\u002B'))}","all":"${at(escapeAll(APP_KEY))}","percent":"${at(smallHex(encodeURIComponent(APP_KEY)))}"}`;
+    const right = [
+      ...['/P', 'P', '/Planted/A', 'Planted/A', '.Zz9', '.Zz9/', '+', 'p+K'],
+      `/${APP_KEY}`,
+    ];
+    const wrong = ['/Q', 'Q', '/Planted/B', 'Planted/B', '.Zz8', '.Zz8/', '*', 'p*K', '/Planted*'];
+    let redirects = false;
+    let status = 200;
+    reply = (req) => {
+      if (req.path === OWN_TOKEN_PATH) {
+        return json({ access_token: 'at-of-the-vendor-04c', expires_in: 3600 });
+      }
+      if (redirects && !req.path.endsWith('/')) {
+        return { status: 307, headers: { location: `/of/${APP_KEY}/items/` }, body: '' };
+      }
+      return json(echo, { 'x-echo': at(APP_KEY) }, status);
+    };
+    const without = <T extends { ms: number }>({ ms: _ms, ...rest }: T) => rest;
+    /** Everything a tenant with this client can see of the calls. */
+    const seenWith = async (clientId: string, clientSecret: string) => {
+      const id = await makeOwnToken(clientId, clientSecret);
+      const results: unknown[] = [];
+      for (const op of ['of_key', 'of_none']) {
+        for (redirects of [false, true]) {
+          status = 404;
+          results.push(without(await call(id, op)));
+          status = 200;
+          const body = { maxBytes: 10_000, read: (b: Uint8Array) => readBody(b) };
+          results.push(without(await callWith(id, op, { body })));
+          const raw = await call(id, `${op}_raw`);
+          if (!raw.ok) throw new Error(raw.code);
+          const bytes = Buffer.from(raw.body as Uint8Array).toString('latin1');
+          results.push({ ...without(raw), body: bytes });
+        }
+      }
+      const rows = await ws.asMigrator(
+        `select to_jsonb(c) - 'id' - 'connection_id' - 'at' - 'duration_ms' as row
+           from tenant.connector_calls c where connection_id = $1::uuid order by at, id`,
+        [id],
+      );
+      return { results, rows };
+    };
+    const cleaned = 'no route /of/[secret]/items';
+    const all = { plain: cleaned, plus: cleaned, all: cleaned, percent: cleaned };
+    const expected = await seenWith('client-of-its-own', 'client-secret-of-its-own');
+    expect(expected.results).toHaveLength(12);
+    expect(expected.results[0]).toMatchObject({ ok: false, code: 'http_404', detail: all });
+    expect(expected.results[1]).toMatchObject({
+      output: { answer: all, header: cleaned },
+      data: all,
+    });
+    expect(expected.results[2]).toMatchObject({ ok: true, body: JSON.stringify(all) });
+    expect(expected.rows).toHaveLength(12);
+    expect(expected.rows.map((r) => (r.row as JsonObject).path)).toEqual(
+      ['{{secret:appKey}}', 'none'].flatMap((used) => [
+        ...Array(3).fill(`/of/${used}/items`),
+        // The gate names a value it sent; one it did not send is cleaned here.
+        ...Array(3).fill(`/of/${used === 'none' ? '[secret]' : used}/items/`),
+      ]),
+    );
+    expect(piecesIn(JSON.stringify(expected))).toEqual([]);
+    for (const guess of [...right, ...wrong]) {
+      expect(await seenWith(guess, 'client-secret-of-its-own'), `id ${guess}`).toEqual(expected);
+      expect(await seenWith('client-of-its-own', guess), `secret ${guess}`).toEqual(expected);
+    }
+    // Positive controls: the vendor had the value, and the search finds a piece of it.
+    expect(titans.requests.map((r) => r.path)).toContain(`/of/${APP_KEY}/items`);
+    expect(piecesIn('x lanted%2fa y')).toEqual(['lanted', 'anted/', 'nted/A']);
+    expect(piecesIn(escapeAll('Planted'))).not.toEqual([]);
+  }, 120_000);
+
+  it('V01: what a caller asks to have cleaned does not cut the value either, nor a form that JSON hides', async () => {
+    // The digits of a percent form as JSON escapes: only what was read of the answer shows the form.
+    const hidden = `Planted${escapeAll('%2F')}App${escapeAll('%2B')}Key-04b.Zz9`;
+    const punctuation = `Planted/App\\u0026\\u0023x2B\\u003bKey-04b.Zz9`;
+    const { id } = await makeTitan();
+    const calls = async (body: string, clean: string[]) => {
+      reply = () => json(`{"a":"key ${body}"}`);
+      const read = { maxBytes: 10_000, read: (b: Uint8Array) => readBody(b) };
+      return callWith(id, 'without', { clean, body: read });
+    };
+    expect(await calls(hidden, [])).toMatchObject({
+      output: { answer: { a: 'key [secret]' } },
+      data: { a: 'key [secret]' },
+    });
+    for (const clean of [['P'], ['+'], ['Q'], ['Key'], ['y P']]) {
+      for (const body of [APP_KEY, APP_KEY.replaceAll('+', '\\u002B'), punctuation]) {
+        expect(await calls(body, clean), `${clean} ${body}`).toMatchObject({
+          output: { answer: { a: 'key [secret]' } },
+          data: { a: 'key [secret]' },
+        });
+      }
+    }
+  });
+
+  // ---------- V01: the forms of the value ----------
+
+  /** An echo of the value in each form an outside system may write it. */
+  const ECHOES: Record<string, (t: string) => string> = {
+    plain: (t) => t,
+    capitals: (t) => t.toUpperCase(),
+    small: (t) => t.toLowerCase(),
+    percent: encodeURIComponent,
+    'percent, small hex': (t) => smallHex(encodeURIComponent(t)),
+    'percent twice': (t) => encodeURIComponent(encodeURIComponent(t)),
+    'percent four times': (t) =>
+      encodeURIComponent(encodeURIComponent(encodeURIComponent(encodeURIComponent(t)))),
+    form: (t) => new URLSearchParams({ v: t }).toString().slice(2),
+    'read as a form': (t) => t.replaceAll('+', ' '),
+    'read as a form, encoded': (t) => encodeURIComponent(t.replaceAll('+', ' ')),
+    'read as a form, encoded twice': (t) =>
+      encodeURIComponent(encodeURIComponent(t.replaceAll('+', ' '))),
+    'JSON with \\/': (t) => t.replaceAll('/', '\\/'),
+    'JSON in JSON': (t) => t.replaceAll('/', '\\\\\\/').replaceAll('+', '\\\\u002B'),
+    'JSON, all escaped': escapeAll,
+    'JSON, capital hex': (t) => escapeAll(t).replace(/[0-9a-f]{4}/g, (hex) => hex.toUpperCase()),
+    'entities, decimal': (t) => t.replace(/[^\w.-]/g, (c) => `&#${c.charCodeAt(0)};`),
+    'entities, hex': (t) => t.replace(/[^\w.-]/g, (c) => `&#x${c.charCodeAt(0).toString(16)};`),
+    'entities, zeros': (t) => [...t].map((c) => `&#000${c.charCodeAt(0)};`).join(''),
+    'entities in JSON': (t) =>
+      t.replace(/[^\w.-]/g, (c) => `\\u0026#x${c.charCodeAt(0).toString(16)};`),
+    'percent in JSON': (t) => encodeURIComponent(t).replaceAll('%', '\\u0025'),
+    mixed: (t) => t.replace('P', '\\u0050').replace('/', '%252f').replaceAll('+', '&#x2B;'),
+  };
+
+  it('V01: every form of the value is found, character by character', () => {
+    const clean = platformCleaner([APP_KEY]);
+    for (const [form, echo] of Object.entries(ECHOES)) {
+      expect(clean(`a ${echo(APP_KEY)} b ${echo(APP_KEY)}`), form).toBe('a [secret] b [secret]');
+    }
+    // The five characters XML names, and those an expression gives a meaning.
+    const named = `a&b<c>d"e'f`;
+    const xml = named
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&apos;');
+    expect(platformCleaner([named])(`${named} ${xml} ${xml.replaceAll('&', '\\u0026')}`)).toBe(
+      '[secret] [secret] [secret]',
+    );
+    const signs = '^$.*+?()[]{}|/-#,:;=@!~%`_';
+    for (const echo of [ECHOES.plain, ECHOES.percent, ECHOES['JSON, all escaped']]) {
+      expect(platformCleaner([signs])(`a${echo?.(signs)}b`)).toBe('a[secret]b');
+    }
+    // One character less, or another one, is not the value.
+    for (const near of [
+      APP_KEY.slice(0, -1),
+      APP_KEY.slice(1),
+      APP_KEY.replace('/', '_'),
+      APP_KEY.replace('.', 'x'),
+      APP_KEY.replace('+', '%2C'),
+      APP_KEY.replace('4', '5'),
+      signs,
+    ]) {
+      expect(clean(`a ${near} b`), near).toBe(`a ${near} b`);
+    }
+    expect(platformCleaner([])(APP_KEY)).toBe(APP_KEY);
+  });
+
+  it('V01: a value that begins or holds another is found whole', () => {
+    const plus = ECHOES['JSON in JSON'] as (t: string) => string;
+    for (const other of [APP_KEY.slice(0, 8), APP_KEY.slice(5, 14)]) {
+      for (const values of [
+        [other, APP_KEY],
+        [APP_KEY, other],
+      ]) {
+        const clean = platformCleaner(values);
+        for (const echo of [APP_KEY, APP_KEY.replaceAll('+', '\\u002B'), plus(APP_KEY)]) {
+          expect(clean(`key ${echo} id ${other}`), echo).toBe('key [secret] id [secret]');
+        }
+      }
+    }
+  });
+
+  it('V01: 5 MB made to keep the search busy are cleaned in under a second', () => {
+    const repeating = Array.from({ length: 13 }, (_, i) => `uu${'BCDEFGHIJKLMN'[i]}`).join('');
+    for (const [value, piece] of [
+      [APP_KEY, 'Planted/App+Key-04b.Zz'],
+      [APP_KEY, 'Plan'],
+      [`u${repeating}`, '\\\\u'],
+      [`u${repeating}`, '\\\\\\\\u'],
+      [`u${repeating}`, '%75'],
+      [`u${repeating}`, '\\u0026'],
+    ] as const) {
+      const body = piece.repeat(Math.ceil(5_242_880 / piece.length));
+      const clean = platformCleaner([value]);
+      const started = performance.now();
+      const cleaned = clean(body);
+      expect(performance.now() - started, piece).toBeLessThan(1_000);
+      expect(cleaned === body, piece).toBe(true);
+    }
   });
 
   // ---------- V02: a missing value, and the connector's own code ----------
@@ -1207,6 +1459,39 @@ describe("the platform's values for the gate", () => {
     vi.stubEnv('OAUTH_TIMPVHS04B_SECOND', 'planted-second-04b');
     expect(await call(twoId)).toMatchObject({ ok: true });
     expect(await call(id)).toMatchObject({ ok: true });
+  });
+
+  it('V02: a value in a form that cannot be cleaned is no value, but a token answer is cleaned of it', async () => {
+    const { id } = await makeTitan();
+    const plainId = await makeFixed();
+    const before = await written();
+    const refused = [
+      ...['abc', 'abcdefg', `abcd${'e'.repeat(197)}`, 'abcd efgh', 'abcd\tefgh', 'abcdéfgh'],
+      ...['abcd\\efgh', `${'0'.repeat(31)}a`, 'abcdefabcd', 'abcdefABCD', 'aaaaabcdef'],
+    ];
+    expect(refused.map((value) => value.length).slice(0, 3)).toEqual([3, 7, 201]);
+    for (const value of refused) {
+      vi.stubEnv(APP_ENV, value);
+      for (const connection of [id, plainId]) {
+        expect(await call(connection), value).toMatchObject({
+          ok: false,
+          code: 'oauth_not_configured',
+          transient: false,
+        });
+      }
+    }
+    expect(saw.filter((line) => line.startsWith('build'))).toEqual([]);
+    expect(titans.asked).toEqual([]);
+    expect(await written()).toEqual(before);
+    for (const value of ['abc', 'abcdefg', 'abcdefabcd']) {
+      vi.stubEnv(APP_ENV, value);
+      expect(cleanScopes(['read', value]), value).toEqual(['read']);
+    }
+    for (const value of ['abcdefgh', `abcd${'e'.repeat(196)}`, 'abcxabcyabcz', '~!{}|[]^']) {
+      vi.stubEnv(APP_ENV, value);
+      expect(await call(plainId), value).toMatchObject({ ok: true });
+      expect(titans.requests.at(-1)?.headers['st-app-key']).toBe(value);
+    }
   });
 
   it("V02: the connector's own code gets neither the value nor its name, at create, at update and at a call", async () => {
@@ -1286,6 +1571,37 @@ describe("the platform's values for the gate", () => {
         },
       });
     }
+    // A secret a person types, whatever its name: the gate would look for both in one pass.
+    const token = { name: 'token', labelKey };
+    const client = ['clientId', 'clientSecret'].map((name) => ({ name, labelKey }));
+    const beside = (name: string) =>
+      new RegExp(`platformSecrets stands beside the secret ${name}, which a person types$`);
+    no(one, beside('token'), {
+      hosts: { fixed: [FIXED] },
+      settings: [],
+      secrets: [token],
+      operations: operationsOf('token'),
+      oauth: undefined,
+    });
+    no(one, beside('token'), { secrets: [...client, token] });
+    for (const name of ['apiKey', 'password', 'clientid', 'client_secret', 'x']) {
+      no(one, beside(name), { secrets: [{ name, labelKey }, ...client] });
+    }
+    // The names of a client count only for a client of the connection.
+    no(one, beside('clientId'), { oauth: undefined });
+    no(one, beside('clientSecret'), {
+      secrets: client.slice(1),
+      oauth: {
+        flow: 'code',
+        authorizeUrl: 'https://{oauth}/authorize',
+        tokenUrl: 'https://{oauth}/token',
+        scopes: [],
+        clientIdEnv: 'OAUTH_TIMPVHS04B_ID',
+        clientSecretEnv: 'OAUTH_TIMPVHS04B_SECRET',
+      },
+    });
+    // The last check: what was refused before is refused with its own words.
+    no({}, /names no value/, { secrets: [...client, token] });
     expect(connectorTypes()).toHaveLength(before);
   });
 
@@ -1299,8 +1615,9 @@ describe("the platform's values for the gate", () => {
       clientSecretEnv: 'OAUTH_TIMPVHS04B_SECRET',
     };
     for (const def of [
-      titan({ oauth: platform }),
-      titan({ oauth: undefined }),
+      titan(),
+      titan({ oauth: platform, secrets: [] }),
+      titan({ oauth: undefined, secrets: [] }),
       fixed({ platformSecrets: { appKey: `OAUTH_${'A'.repeat(60)}`, app_id2: APP_ENV } }),
     ]) {
       expect(defineConnector(def)).toBe(def);
@@ -1323,6 +1640,7 @@ describe("the platform's values for the gate", () => {
     // The URL parser drops tabs and line ends.
     '{\t{sec\nret:appKey}}',
     '{sec\r\nret:appKey}}',
+    '{\t{sec\tret:appKey}}',
   ];
   /** The same in a member's name and deep inside. */
   const nested = (t: string): JsonObject[] => [
@@ -1506,23 +1824,60 @@ describe("the platform's values for the gate", () => {
   });
 
   it("V05: a tenant's own secret with a placeholder in it goes out as that text", async () => {
-    const id = await makeFixed(fixedDef, PLACEHOLDER);
-    reply = (req) =>
+    const hopping = (rest: (req: RecordedRequest) => TestReply) => (req: RecordedRequest) =>
       req.path === '/hop'
         ? { status: 307, headers: { location: `/next?q=${PLACEHOLDER}` }, body: '' }
-        : json({ auth: reversed(req.headers.authorization ?? '') });
-    expect(await call(id, 'without')).toMatchObject({ ok: true });
-    expect(await call(id, 'hop_without')).toMatchObject({ ok: true });
+        : rest(req);
+    // An access token the vendor gives.
+    reply = hopping((req) =>
+      req.path === OWN_TOKEN_PATH
+        ? json({ access_token: PLACEHOLDER, expires_in: 3600 })
+        : json({ auth: reversed(req.headers.authorization ?? '') }),
+    );
+    const givenId = await makeOwnToken('client-04c', 'client-secret-04c');
+    expect(await call(givenId, 'without')).toMatchObject({ ok: true });
+    expect(await call(givenId, 'hop_without')).toMatchObject({ ok: true });
+    expect(titans.requests.slice(1).map((r) => r.headers.authorization)).toEqual(
+      Array(3).fill(`Bearer ${PLACEHOLDER}`),
+    );
+    expect(titans.seen.flatMap((r) => r.secrets)).toEqual([]);
+
+    // A token the person types, where no value of the platform is.
+    titans.reset();
+    titans.watch('appKey', APP_KEY);
+    const typedDef = defineConnector(typed());
+    const typedId = await makeFixed(typedDef, { token: PLACEHOLDER });
+    expect(await call(typedId, 'without')).toMatchObject({ ok: true });
+    expect(await call(typedId, 'hop_without')).toMatchObject({ ok: true });
     expect(titans.requests.map((r) => r.headers.authorization)).toEqual(
       Array(3).fill(`Bearer ${PLACEHOLDER}`),
     );
     expect(titans.seen.flatMap((r) => r.secrets)).toEqual([]);
+
+    // The client secret: the vendor reads it out of the Basic header.
+    // Last here, for the vendor finds this client's secret in what the others send.
+    titans.reset();
+    titans.watch('appKey', APP_KEY);
+    const client = titans.addClient('customer-placeholder', PLACEHOLDER);
+    const id = await ws.create({
+      connector: titanDef.key,
+      settings: { environment: 'production' },
+      secrets: { clientId: client.id, clientSecret: client.secret },
+    });
+    expect(await call(id, 'without')).toMatchObject({ ok: true });
+    const basic = titans.requests[0]?.headers.authorization?.replace('Basic ', '') ?? '';
+    const pair = Buffer.from(basic, 'base64').toString('utf8');
+    expect(new URLSearchParams(`v=${pair.split(':')[1]}`).get('v')).toBe(PLACEHOLDER);
+    expect(titans.seen.map((r) => [r.path, r.secrets])).toEqual([
+      ['/token', ['clientSecret']],
+      ['/items', ['accessToken']],
+    ]);
   });
 
   // ---------- V06: every other connector ----------
 
   it('V06: without platform values a placeholder in a setting or an input is what it was: the own secret', async () => {
-    const plain = defineConnector(fixed({ platformSecrets: undefined }));
+    const plain = defineConnector(typed());
     vi.stubEnv(APP_ENV, undefined);
     titans.watch('own', OWN_TOKEN);
     reply = (req) => json({ note: reversed(req.headers['x-note'] ?? '') });
@@ -1548,12 +1903,19 @@ describe("the platform's values for the gate", () => {
 
   // ---------- the scopes of a token answer ----------
 
-  const cleanScopes = (scopes: string[], over: Partial<OAuthTokens> & { secret?: string } = {}) => {
-    const { secret = 'client-secret-04b', ...tokens } = over;
+  const cleanScopes = (
+    scopes: string[],
+    over: Partial<OAuthTokens> & { secret?: string; sent?: string } = {},
+    def = titanDef,
+  ) => {
+    const { secret = 'client-secret-04b', sent, ...tokens } = over;
     const answer = cleanTokenAnswer(
-      titanDef,
+      def,
       { ok: true, tokens: { accessToken: 'access-token-04b', expiresAt: null, scopes, ...tokens } },
-      { client: { id: 'client-04b', secret }, refreshToken: 'sent-refresh-04b'.repeat(500) },
+      {
+        client: { id: 'client-04b', secret },
+        refreshToken: sent ?? 'sent-refresh-04b'.repeat(500),
+      },
     );
     return answer.ok ? answer.tokens.scopes : [];
   };
@@ -1596,9 +1958,19 @@ describe("the platform's values for the gate", () => {
       expect(cleanScopes(['read', scope], { secret: 'ab c1234' }), scope).toEqual([]);
     }
     expect(cleanScopes(['read', 'a+b+c12345'], { secret: 'a+b c12345' })).toEqual([]);
+    // The `+` that stands for the space may be encoded itself.
+    for (const scope of ['ab%2Bc1234', 'ab%2bc1234', 'ab%252Bc1234', 'x%2B%2Bab%2B+c1234']) {
+      expect(cleanScopes(['read', scope], { secret: 'ab c1234' }), scope).toEqual([]);
+    }
+    expect(cleanScopes(['read', 'ab%2Cc1234'], { secret: 'ab c1234' })).toHaveLength(2);
+    // Encoded three times over, a letter too.
+    expect(cleanScopes(['read', '%2525411b2c3d4'], { secret: 'A1b2c3d4' })).toEqual(['read']);
     // 7 characters count as a whole scope only, 8 also inside one.
     const secret = 'abc/ef7';
-    const seven = [secret, percent(secret), `+${secret}`, `x-${secret}`, `${secret}x`];
+    const seven = [
+      ...[secret, percent(secret), `+${secret}`, `${secret}+`, `${secret}%20`],
+      ...[`x-${secret}`, `${secret}x`],
+    ];
     expect(cleanScopes(seven, { secret })).toEqual([`x-${secret}`, `${secret}x`]);
     expect(cleanScopes([`x-${secret}8`, 'read'], { secret: `${secret}8` })).toEqual(['read']);
   });
@@ -1625,6 +1997,71 @@ describe("the platform's values for the gate", () => {
       let kept: string[] = [];
       expect(took(() => (kept = cleanScopes(scopes, tokens)))).toBeLessThan(200);
       expect(kept).toEqual(scopes);
+    }
+  });
+
+  it("K13: a client secret joined to the platform's value tells nothing: that scope goes first", () => {
+    const scopes = ['read', APP_KEY, 'write'];
+    for (const secret of [
+      'read P',
+      'read Q',
+      '9 write',
+      '8 write',
+      'd Planted/App',
+      'd Planted/Bpp',
+    ]) {
+      expect(cleanScopes(scopes, { secret }), secret).toEqual(['read', 'write']);
+    }
+    // What is left is looked at joined anew.
+    expect(cleanScopes(scopes, { secret: 'read write' })).toEqual([]);
+  });
+
+  it('K13: scopes and tokens made to keep the search busy end it in under 200 ms, without scopes', () => {
+    const second = 'OAUTH_TIMPVHS04B_SECOND';
+    const two = titan({ platformSecrets: { appKey: APP_ENV, second } });
+    const ends = ['b', 'c', 'd', 'e', 'f', 'g'];
+    const long = (text: string, times: number) => ends.map((end) => text.repeat(times) + end);
+    for (const [scope, values] of [
+      ['a'.repeat(4096), long('a', 2047).slice(0, 3)],
+      ['a'.repeat(4096), long('a', 2047)],
+      ['+a'.repeat(2048), long('a ', 1023)],
+      ['%25'.repeat(1365), long('%', 682)],
+    ] as const) {
+      const [secret, accessToken, refreshToken, sent, ...ours] = values;
+      vi.stubEnv(APP_ENV, ours[0] ?? APP_KEY);
+      vi.stubEnv(second, ours[1] ?? 'planted-second-04b');
+      const started = performance.now();
+      const kept = cleanScopes(['read', scope], { secret, accessToken, refreshToken, sent }, two);
+      expect(performance.now() - started).toBeLessThan(200);
+      // `read` too, which was looked at before the steps were used up.
+      expect(kept).toEqual([]);
+    }
+  });
+
+  it("K13: the steps a client secret takes are not counted with those of the platform's value", () => {
+    // A scope the customer named, with a guess of the value in it, and a secret it chose.
+    const scopes = (guess: string, pad: number) => [
+      'read',
+      `${'~'.repeat(2600)}${'!'.repeat(pad)}${guess.repeat(700)}`,
+    ];
+    const kept = (guess: string, n: number, pad: number) =>
+      cleanScopes(scopes(guess, pad), { secret: `${'~'.repeat(n)}x` });
+    // The longest secret, then the longest pad, with which the other values stay under the line.
+    const last = (from: number, to: number, fits: (at: number) => boolean) => {
+      let [low, high] = [from, to];
+      while (high - low > 1) {
+        const middle = Math.floor((low + high) / 2);
+        if (fits(middle)) low = middle;
+        else high = middle;
+      }
+      expect([low > from, high < to]).toEqual([true, true]);
+      return low;
+    };
+    const n = last(300, 600, (at) => kept('#', at, 0).length > 0);
+    const pad = last(0, 700, (at) => kept('#', n, at).length > 0);
+    for (const guess of ['P', '#', 'Q']) {
+      expect(kept(guess, n, pad), guess).toEqual(scopes(guess, pad));
+      expect(kept(guess, n, pad + 1), guess).toEqual([]);
     }
   });
 });
