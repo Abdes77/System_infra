@@ -7,4 +7,6 @@
 //
 // Nothing has checked a file here: `shippedPacks()` of `src/registry.ts` does.
 
-export const FILES: readonly unknown[] = [];
+import vehicles from './vehicles.json' with { type: 'json' };
+
+export const FILES: readonly unknown[] = [vehicles];

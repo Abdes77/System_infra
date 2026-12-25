@@ -1,0 +1,1374 @@
+{
+  "format": 1,
+  "key": "vehicles",
+  "prefix": "veh",
+  "name": {
+    "en": "Vehicles",
+    "sv": "Fordon"
+  },
+  "description": {
+    "en": "For a dealer that buys and sells cars, vans, motorcycles and campers and has a workshop of its own.",
+    "sv": "För en handlare som köper och säljer personbilar, transportbilar, motorcyklar och husbilar och har egen verkstad."
+  },
+  "words": {
+    "unit": {
+      "en": {
+        "one": "car",
+        "many": "cars",
+        "a": "a car",
+        "the": "the car",
+        "theMany": "the cars"
+      },
+      "sv": {
+        "one": "bil",
+        "many": "bilar",
+        "a": "en bil",
+        "the": "bilen",
+        "theMany": "bilarna"
+      }
+    },
+    "seller": {
+      "en": {
+        "one": "seller",
+        "many": "sellers",
+        "a": "a seller",
+        "the": "the seller",
+        "theMany": "the sellers"
+      },
+      "sv": {
+        "one": "säljare",
+        "many": "säljare",
+        "a": "en säljare",
+        "the": "säljaren",
+        "theMany": "säljarna"
+      }
+    },
+    "buyer": {
+      "en": {
+        "one": "buyer",
+        "many": "buyers",
+        "a": "a buyer",
+        "the": "the buyer",
+        "theMany": "the buyers"
+      },
+      "sv": {
+        "one": "köpare",
+        "many": "köpare",
+        "a": "en köpare",
+        "the": "köparen",
+        "theMany": "köparna"
+      }
+    },
+    "owner": {
+      "en": {
+        "one": "owner",
+        "many": "owners",
+        "a": "an owner",
+        "the": "the owner",
+        "theMany": "the owners"
+      },
+      "sv": {
+        "one": "ägare",
+        "many": "ägare",
+        "a": "en ägare",
+        "the": "ägaren",
+        "theMany": "ägarna"
+      }
+    },
+    "branch": {
+      "en": {
+        "one": "branch",
+        "many": "branches",
+        "a": "a branch",
+        "the": "the branch",
+        "theMany": "the branches"
+      },
+      "sv": {
+        "one": "anläggning",
+        "many": "anläggningar",
+        "a": "en anläggning",
+        "the": "anläggningen",
+        "theMany": "anläggningarna"
+      }
+    },
+    "identifier": {
+      "en": {
+        "one": "registration number",
+        "many": "registration numbers",
+        "a": "a registration number",
+        "the": "the registration number",
+        "theMany": "the registration numbers"
+      },
+      "sv": {
+        "one": "registreringsnummer",
+        "many": "registreringsnummer",
+        "a": "ett registreringsnummer",
+        "the": "registreringsnumret",
+        "theMany": "registreringsnumren"
+      }
+    },
+    "intake": {
+      "en": {
+        "one": "intake",
+        "many": "intakes",
+        "a": "an intake",
+        "the": "the intake",
+        "theMany": "the intakes"
+      },
+      "sv": {
+        "one": "inleverans",
+        "many": "inleveranser",
+        "a": "en inleverans",
+        "the": "inleveransen",
+        "theMany": "inleveranserna"
+      }
+    },
+    "usage": {
+      "en": {
+        "one": "mileage",
+        "many": "mileages",
+        "a": "a mileage",
+        "the": "the mileage",
+        "theMany": "the mileages"
+      },
+      "sv": {
+        "one": "mätarställning",
+        "many": "mätarställningar",
+        "a": "en mätarställning",
+        "the": "mätarställningen",
+        "theMany": "mätarställningarna"
+      }
+    },
+    "price": {
+      "en": {
+        "one": "price",
+        "many": "prices",
+        "a": "a price",
+        "the": "the price",
+        "theMany": "the prices"
+      },
+      "sv": {
+        "one": "pris",
+        "many": "priser",
+        "a": "ett pris",
+        "the": "priset",
+        "theMany": "priserna"
+      }
+    },
+    "equipment": {
+      "en": {
+        "one": "equipment",
+        "many": "equipment",
+        "a": "a piece of equipment",
+        "the": "the equipment",
+        "theMany": "the equipment"
+      },
+      "sv": {
+        "one": "utrustning",
+        "many": "utrustningar",
+        "a": "en utrustning",
+        "the": "utrustningen",
+        "theMany": "utrustningarna"
+      }
+    }
+  },
+  "ai": {
+    "about": {
+      "en": "They buy, take in and sell new and used cars, vans, motorcycles and campers. Their own workshop checks, services and repairs them, for stock before a sale and for customers who own one. Buyers ask about mileage, service history, inspection, equipment and price.",
+      "sv": "De köper, byter in och säljer nya och begagnade personbilar, transportbilar, motorcyklar och husbilar. Den egna verkstaden kontrollerar, servar och reparerar dem, både lagerfordon före försäljning och kunders fordon. Köpare frågar om mätarställning, servicehistorik, besiktning, utrustning och pris."
+    },
+    "avoid": {
+      "en": ["banger", "clunker"],
+      "sv": ["rishög", "skrothög"]
+    }
+  },
+  "playbook": "car-dealer",
+  "modules": [
+    "unit",
+    "buying",
+    "preparation",
+    "pictures",
+    "listings",
+    "work",
+    "billing",
+    "sales",
+    "sale_money",
+    "showroom",
+    "figures",
+    "suppliers"
+  ],
+  "roleSets": [],
+  "unit": {
+    "identifiers": [
+      {
+        "key": "veh_chassis",
+        "name": {
+          "en": "Chassis number",
+          "sv": "Chassinummer"
+        },
+        "pattern": "^[A-Z0-9]{5,17}$",
+        "check": "iso3779",
+        "scan": true
+      },
+      {
+        "key": "veh_registration",
+        "name": {
+          "en": "Registration number",
+          "sv": "Registreringsnummer"
+        },
+        "pattern": "^[A-ZÅÄÖÜÆØ0-9]{2,10}$",
+        "scan": true
+      }
+    ],
+    "classes": [
+      {
+        "key": "veh_car",
+        "name": {
+          "en": "Car",
+          "sv": "Personbil"
+        },
+        "namePlural": {
+          "en": "Cars",
+          "sv": "Personbilar"
+        },
+        "icon": "car",
+        "measure": "distance",
+        "measureUnit": "km",
+        "identifiers": ["veh_chassis", "veh_registration"],
+        "main": "veh_registration",
+        "fields": [
+          "veh_fuel",
+          "veh_gearbox",
+          "veh_drive",
+          "veh_body",
+          "veh_power",
+          "veh_engine_size",
+          "veh_battery",
+          "veh_range",
+          "veh_seats",
+          "veh_doors",
+          "veh_towing",
+          "veh_owners",
+          "veh_service_history",
+          "veh_inspected_until"
+        ],
+        "required": ["veh_fuel", "veh_gearbox", "veh_body"],
+        "publicFields": [
+          "title",
+          "maker",
+          "model",
+          "variant",
+          "model_year",
+          "first_use_on",
+          "colour",
+          "pictures",
+          "asked_price",
+          "usage_amount",
+          "veh_fuel",
+          "veh_gearbox",
+          "veh_drive",
+          "veh_body",
+          "veh_power",
+          "veh_engine_size",
+          "veh_battery",
+          "veh_range",
+          "veh_seats",
+          "veh_doors",
+          "veh_towing",
+          "veh_owners",
+          "veh_service_history",
+          "veh_inspected_until"
+        ],
+        "storable": false
+      },
+      {
+        "key": "veh_van",
+        "name": {
+          "en": "Van",
+          "sv": "Transportbil"
+        },
+        "namePlural": {
+          "en": "Vans",
+          "sv": "Transportbilar"
+        },
+        "icon": "van",
+        "measure": "distance",
+        "measureUnit": "km",
+        "identifiers": ["veh_chassis", "veh_registration"],
+        "main": "veh_registration",
+        "fields": [
+          "veh_fuel",
+          "veh_gearbox",
+          "veh_drive",
+          "veh_power",
+          "veh_engine_size",
+          "veh_battery",
+          "veh_range",
+          "veh_seats",
+          "veh_length",
+          "veh_towing",
+          "veh_load",
+          "veh_load_volume",
+          "veh_owners",
+          "veh_service_history",
+          "veh_inspected_until"
+        ],
+        "required": ["veh_fuel", "veh_gearbox"],
+        "publicFields": [
+          "title",
+          "maker",
+          "model",
+          "variant",
+          "model_year",
+          "first_use_on",
+          "colour",
+          "pictures",
+          "asked_price",
+          "usage_amount",
+          "veh_fuel",
+          "veh_gearbox",
+          "veh_drive",
+          "veh_power",
+          "veh_engine_size",
+          "veh_battery",
+          "veh_range",
+          "veh_seats",
+          "veh_length",
+          "veh_towing",
+          "veh_load",
+          "veh_load_volume",
+          "veh_owners",
+          "veh_service_history",
+          "veh_inspected_until"
+        ],
+        "storable": false
+      },
+      {
+        "key": "veh_motorcycle",
+        "name": {
+          "en": "Motorcycle",
+          "sv": "Motorcykel"
+        },
+        "namePlural": {
+          "en": "Motorcycles",
+          "sv": "Motorcyklar"
+        },
+        "icon": "motorcycle",
+        "measure": "distance",
+        "measureUnit": "km",
+        "identifiers": ["veh_chassis", "veh_registration"],
+        "main": "veh_registration",
+        "fields": [
+          "veh_motorcycle_type",
+          "veh_fuel",
+          "veh_gearbox",
+          "veh_power",
+          "veh_engine_size",
+          "veh_battery",
+          "veh_range",
+          "veh_owners",
+          "veh_service_history",
+          "veh_inspected_until"
+        ],
+        "required": ["veh_motorcycle_type", "veh_fuel"],
+        "publicFields": [
+          "title",
+          "maker",
+          "model",
+          "variant",
+          "model_year",
+          "first_use_on",
+          "colour",
+          "pictures",
+          "asked_price",
+          "usage_amount",
+          "veh_motorcycle_type",
+          "veh_fuel",
+          "veh_gearbox",
+          "veh_power",
+          "veh_engine_size",
+          "veh_battery",
+          "veh_range",
+          "veh_owners",
+          "veh_service_history",
+          "veh_inspected_until"
+        ],
+        "storable": false
+      },
+      {
+        "key": "veh_camper",
+        "name": {
+          "en": "Camper",
+          "sv": "Husbil"
+        },
+        "namePlural": {
+          "en": "Campers",
+          "sv": "Husbilar"
+        },
+        "icon": "camper",
+        "measure": "distance",
+        "measureUnit": "km",
+        "identifiers": ["veh_chassis", "veh_registration"],
+        "main": "veh_registration",
+        "fields": [
+          "veh_camper_type",
+          "veh_fuel",
+          "veh_gearbox",
+          "veh_drive",
+          "veh_power",
+          "veh_engine_size",
+          "veh_seats",
+          "veh_sleeps",
+          "veh_length",
+          "veh_towing",
+          "veh_load",
+          "veh_owners",
+          "veh_service_history",
+          "veh_inspected_until"
+        ],
+        "required": ["veh_fuel", "veh_gearbox", "veh_sleeps"],
+        "publicFields": [
+          "title",
+          "maker",
+          "model",
+          "variant",
+          "model_year",
+          "first_use_on",
+          "colour",
+          "pictures",
+          "asked_price",
+          "usage_amount",
+          "veh_fuel",
+          "veh_gearbox",
+          "veh_drive",
+          "veh_power",
+          "veh_engine_size",
+          "veh_seats",
+          "veh_sleeps",
+          "veh_length",
+          "veh_towing",
+          "veh_load",
+          "veh_owners",
+          "veh_service_history",
+          "veh_inspected_until",
+          "veh_camper_type"
+        ],
+        "storable": false
+      }
+    ],
+    "states": {
+      "words": {
+        "expected": {
+          "en": "On its way",
+          "sv": "På väg in"
+        },
+        "received": {
+          "en": "Arrived",
+          "sv": "Ankommen"
+        },
+        "in_preparation": {
+          "en": "In the workshop",
+          "sv": "I verkstaden"
+        },
+        "for_sale": {
+          "en": "For sale",
+          "sv": "Till salu"
+        },
+        "delivered": {
+          "en": "Handed over",
+          "sv": "Utlämnad"
+        }
+      },
+      "hidden": [],
+      "forbidden": []
+    },
+    "equipment": [
+      {
+        "key": "veh_air_conditioning",
+        "name": {
+          "en": "Air conditioning",
+          "sv": "Luftkonditionering"
+        },
+        "group": "comfort",
+        "important": true
+      },
+      {
+        "key": "veh_heated_seats",
+        "name": {
+          "en": "Heated seats",
+          "sv": "Stolsvärme"
+        },
+        "group": "comfort",
+        "important": true
+      },
+      {
+        "key": "veh_heated_steering_wheel",
+        "name": {
+          "en": "Heated steering wheel",
+          "sv": "Rattvärme"
+        },
+        "group": "comfort",
+        "important": false
+      },
+      {
+        "key": "veh_leather_seats",
+        "name": {
+          "en": "Leather seats",
+          "sv": "Skinnklädsel"
+        },
+        "group": "comfort",
+        "important": false
+      },
+      {
+        "key": "veh_electric_seats",
+        "name": {
+          "en": "Electric seats",
+          "sv": "Elmanövrerade stolar"
+        },
+        "group": "comfort",
+        "important": false
+      },
+      {
+        "key": "veh_parking_heater",
+        "name": {
+          "en": "Parking heater",
+          "sv": "Parkeringsvärmare"
+        },
+        "group": "comfort",
+        "important": true
+      },
+      {
+        "key": "veh_engine_heater",
+        "name": {
+          "en": "Engine block heater",
+          "sv": "Motorvärmare"
+        },
+        "group": "comfort",
+        "important": true
+      },
+      {
+        "key": "veh_heated_grips",
+        "name": {
+          "en": "Heated grips",
+          "sv": "Värmehandtag"
+        },
+        "group": "comfort",
+        "important": false
+      },
+      {
+        "key": "veh_parking_sensors",
+        "name": {
+          "en": "Parking sensors",
+          "sv": "Parkeringssensorer"
+        },
+        "group": "safety",
+        "important": false
+      },
+      {
+        "key": "veh_reversing_camera",
+        "name": {
+          "en": "Reversing camera",
+          "sv": "Backkamera"
+        },
+        "group": "safety",
+        "important": true
+      },
+      {
+        "key": "veh_adaptive_cruise",
+        "name": {
+          "en": "Adaptive cruise control",
+          "sv": "Adaptiv farthållare"
+        },
+        "group": "safety",
+        "important": false
+      },
+      {
+        "key": "veh_cruise_control",
+        "name": {
+          "en": "Cruise control",
+          "sv": "Farthållare"
+        },
+        "group": "safety",
+        "important": false
+      },
+      {
+        "key": "veh_lane_assist",
+        "name": {
+          "en": "Lane assist",
+          "sv": "Filhållningsassistent"
+        },
+        "group": "safety",
+        "important": false
+      },
+      {
+        "key": "veh_blind_spot",
+        "name": {
+          "en": "Blind spot warning",
+          "sv": "Dödavinkelvarnare"
+        },
+        "group": "safety",
+        "important": false
+      },
+      {
+        "key": "veh_alarm",
+        "name": {
+          "en": "Alarm",
+          "sv": "Larm"
+        },
+        "group": "safety",
+        "important": false
+      },
+      {
+        "key": "veh_navigation",
+        "name": {
+          "en": "Navigation",
+          "sv": "Navigation"
+        },
+        "group": "technology",
+        "important": false
+      },
+      {
+        "key": "veh_phone_integration",
+        "name": {
+          "en": "Phone screen mirroring",
+          "sv": "Skärmspegling från mobil"
+        },
+        "group": "technology",
+        "important": false
+      },
+      {
+        "key": "veh_digital_dashboard",
+        "name": {
+          "en": "Digital instrument panel",
+          "sv": "Digital instrumentpanel"
+        },
+        "group": "technology",
+        "important": false
+      },
+      {
+        "key": "veh_keyless",
+        "name": {
+          "en": "Keyless entry and start",
+          "sv": "Nyckelfri låsning och start"
+        },
+        "group": "technology",
+        "important": false
+      },
+      {
+        "key": "veh_charging_cable",
+        "name": {
+          "en": "Charging cable",
+          "sv": "Laddkabel"
+        },
+        "group": "technology",
+        "important": false
+      },
+      {
+        "key": "veh_towbar",
+        "name": {
+          "en": "Towbar",
+          "sv": "Dragkrok"
+        },
+        "group": "outside",
+        "important": true
+      },
+      {
+        "key": "veh_extra_wheels",
+        "name": {
+          "en": "Extra set of wheels",
+          "sv": "Extra hjuluppsättning"
+        },
+        "group": "outside",
+        "important": true
+      },
+      {
+        "key": "veh_alloy_wheels",
+        "name": {
+          "en": "Alloy wheels",
+          "sv": "Lättmetallfälgar"
+        },
+        "group": "outside",
+        "important": false
+      },
+      {
+        "key": "veh_led_headlights",
+        "name": {
+          "en": "LED headlights",
+          "sv": "LED-strålkastare"
+        },
+        "group": "outside",
+        "important": false
+      },
+      {
+        "key": "veh_roof_rails",
+        "name": {
+          "en": "Roof rails",
+          "sv": "Takrails"
+        },
+        "group": "outside",
+        "important": false
+      },
+      {
+        "key": "veh_sunroof",
+        "name": {
+          "en": "Sunroof",
+          "sv": "Taklucka"
+        },
+        "group": "outside",
+        "important": false
+      },
+      {
+        "key": "veh_partition",
+        "name": {
+          "en": "Bulkhead",
+          "sv": "Skiljevägg"
+        },
+        "group": "loading",
+        "important": false
+      },
+      {
+        "key": "veh_load_fittings",
+        "name": {
+          "en": "Load space fittings",
+          "sv": "Inredning i lastutrymmet"
+        },
+        "group": "loading",
+        "important": false
+      },
+      {
+        "key": "veh_side_cases",
+        "name": {
+          "en": "Side cases",
+          "sv": "Sidoväskor"
+        },
+        "group": "loading",
+        "important": false
+      },
+      {
+        "key": "veh_awning",
+        "name": {
+          "en": "Awning",
+          "sv": "Markis"
+        },
+        "group": "camping",
+        "important": false
+      },
+      {
+        "key": "veh_solar_panel",
+        "name": {
+          "en": "Solar panel",
+          "sv": "Solpanel"
+        },
+        "group": "camping",
+        "important": false
+      },
+      {
+        "key": "veh_fridge",
+        "name": {
+          "en": "Fridge",
+          "sv": "Kylskåp"
+        },
+        "group": "camping",
+        "important": false
+      },
+      {
+        "key": "veh_shower",
+        "name": {
+          "en": "Shower",
+          "sv": "Dusch"
+        },
+        "group": "camping",
+        "important": false
+      },
+      {
+        "key": "veh_toilet",
+        "name": {
+          "en": "Toilet",
+          "sv": "Toalett"
+        },
+        "group": "camping",
+        "important": false
+      }
+    ]
+  },
+  "fields": [
+    {
+      "id": "01a2adda-6270-76fd-bf44-bb7c2242f583",
+      "on": "unit",
+      "key": "veh_fuel",
+      "type": "choice",
+      "name": {
+        "en": "Fuel",
+        "sv": "Drivmedel"
+      },
+      "order": 210,
+      "group": "engine",
+      "unitOf": null,
+      "options": [
+        {
+          "id": "petrol",
+          "label": {
+            "en": "Petrol",
+            "sv": "Bensin"
+          }
+        },
+        {
+          "id": "diesel",
+          "label": {
+            "en": "Diesel",
+            "sv": "Diesel"
+          }
+        },
+        {
+          "id": "electric",
+          "label": {
+            "en": "Electric",
+            "sv": "El"
+          }
+        },
+        {
+          "id": "hybrid",
+          "label": {
+            "en": "Hybrid",
+            "sv": "Hybrid"
+          }
+        },
+        {
+          "id": "plug_in_hybrid",
+          "label": {
+            "en": "Plug-in hybrid",
+            "sv": "Laddhybrid"
+          }
+        },
+        {
+          "id": "gas",
+          "label": {
+            "en": "Gas (CNG, LPG)",
+            "sv": "Fordonsgas"
+          }
+        },
+        {
+          "id": "ethanol",
+          "label": {
+            "en": "Ethanol (E85)",
+            "sv": "Etanol (E85)"
+          }
+        },
+        {
+          "id": "other",
+          "label": {
+            "en": "Other",
+            "sv": "Annat"
+          }
+        }
+      ],
+      "indexed": true
+    },
+    {
+      "id": "01a2adda-6270-76fe-ac94-4b6434fb36f5",
+      "on": "unit",
+      "key": "veh_gearbox",
+      "type": "choice",
+      "name": {
+        "en": "Gearbox",
+        "sv": "Växellåda"
+      },
+      "order": 220,
+      "group": "engine",
+      "unitOf": null,
+      "options": [
+        {
+          "id": "manual",
+          "label": {
+            "en": "Manual",
+            "sv": "Manuell"
+          }
+        },
+        {
+          "id": "automatic",
+          "label": {
+            "en": "Automatic",
+            "sv": "Automat"
+          }
+        }
+      ],
+      "indexed": true
+    },
+    {
+      "id": "01a2adda-6270-76ff-8cd6-7f521b3c2e8a",
+      "on": "unit",
+      "key": "veh_drive",
+      "type": "choice",
+      "name": {
+        "en": "Drive",
+        "sv": "Drivning"
+      },
+      "order": 230,
+      "group": "engine",
+      "unitOf": null,
+      "options": [
+        {
+          "id": "front",
+          "label": {
+            "en": "Front-wheel drive",
+            "sv": "Framhjulsdrift"
+          }
+        },
+        {
+          "id": "rear",
+          "label": {
+            "en": "Rear-wheel drive",
+            "sv": "Bakhjulsdrift"
+          }
+        },
+        {
+          "id": "all",
+          "label": {
+            "en": "All-wheel drive",
+            "sv": "Fyrhjulsdrift"
+          }
+        }
+      ],
+      "indexed": true
+    },
+    {
+      "id": "01a2adda-6270-7700-a87d-d5e0283b54f9",
+      "on": "unit",
+      "key": "veh_body",
+      "type": "choice",
+      "name": {
+        "en": "Body type",
+        "sv": "Karosstyp"
+      },
+      "order": 240,
+      "group": "body",
+      "unitOf": null,
+      "options": [
+        {
+          "id": "saloon",
+          "label": {
+            "en": "Saloon",
+            "sv": "Sedan"
+          }
+        },
+        {
+          "id": "estate",
+          "label": {
+            "en": "Estate",
+            "sv": "Kombi"
+          }
+        },
+        {
+          "id": "hatchback",
+          "label": {
+            "en": "Hatchback",
+            "sv": "Halvkombi"
+          }
+        },
+        {
+          "id": "suv",
+          "label": {
+            "en": "SUV",
+            "sv": "SUV"
+          }
+        },
+        {
+          "id": "coupe",
+          "label": {
+            "en": "Coupé",
+            "sv": "Coupé"
+          }
+        },
+        {
+          "id": "convertible",
+          "label": {
+            "en": "Convertible",
+            "sv": "Cabriolet"
+          }
+        },
+        {
+          "id": "people_carrier",
+          "label": {
+            "en": "People carrier",
+            "sv": "Familjebuss"
+          }
+        },
+        {
+          "id": "pickup",
+          "label": {
+            "en": "Pick-up",
+            "sv": "Pickup"
+          }
+        },
+        {
+          "id": "other",
+          "label": {
+            "en": "Other",
+            "sv": "Annan"
+          }
+        }
+      ],
+      "indexed": true
+    },
+    {
+      "id": "01a2adda-6270-7701-80b7-0ef87c4c9e91",
+      "on": "unit",
+      "key": "veh_motorcycle_type",
+      "type": "choice",
+      "name": {
+        "en": "Type of motorcycle",
+        "sv": "Typ av motorcykel"
+      },
+      "order": 250,
+      "group": "body",
+      "unitOf": null,
+      "options": [
+        {
+          "id": "naked",
+          "label": {
+            "en": "Naked",
+            "sv": "Naked"
+          }
+        },
+        {
+          "id": "sport",
+          "label": {
+            "en": "Sport",
+            "sv": "Sport"
+          }
+        },
+        {
+          "id": "touring",
+          "label": {
+            "en": "Touring",
+            "sv": "Touring"
+          }
+        },
+        {
+          "id": "cruiser",
+          "label": {
+            "en": "Cruiser",
+            "sv": "Custom"
+          }
+        },
+        {
+          "id": "adventure",
+          "label": {
+            "en": "Adventure",
+            "sv": "Adventure"
+          }
+        },
+        {
+          "id": "off_road",
+          "label": {
+            "en": "Off-road",
+            "sv": "Offroad"
+          }
+        },
+        {
+          "id": "scooter",
+          "label": {
+            "en": "Scooter",
+            "sv": "Scooter"
+          }
+        },
+        {
+          "id": "other",
+          "label": {
+            "en": "Other",
+            "sv": "Annan"
+          }
+        }
+      ],
+      "indexed": true
+    },
+    {
+      "id": "01a2adda-6271-77f4-a124-2d15886f5358",
+      "on": "unit",
+      "key": "veh_power",
+      "type": "number",
+      "name": {
+        "en": "Power",
+        "sv": "Effekt"
+      },
+      "order": 260,
+      "group": "engine",
+      "unitOf": {
+        "en": "kW",
+        "sv": "kW"
+      },
+      "indexed": true
+    },
+    {
+      "id": "01a2adda-6271-77f5-b08d-7d05d5078f1a",
+      "on": "unit",
+      "key": "veh_engine_size",
+      "type": "number",
+      "name": {
+        "en": "Engine size",
+        "sv": "Cylindervolym"
+      },
+      "order": 270,
+      "group": "engine",
+      "unitOf": {
+        "en": "cm³",
+        "sv": "cm³"
+      }
+    },
+    {
+      "id": "01a2adda-6271-77f6-8899-cbab0c68ac4c",
+      "on": "unit",
+      "key": "veh_battery",
+      "type": "number",
+      "name": {
+        "en": "Battery capacity",
+        "sv": "Batterikapacitet"
+      },
+      "order": 280,
+      "group": "engine",
+      "unitOf": {
+        "en": "kWh",
+        "sv": "kWh"
+      }
+    },
+    {
+      "id": "01a2adda-6271-77f7-83dd-cbc145c6cad2",
+      "on": "unit",
+      "key": "veh_range",
+      "type": "number",
+      "name": {
+        "en": "Electric range",
+        "sv": "Räckvidd på el"
+      },
+      "order": 290,
+      "group": "engine",
+      "unitOf": {
+        "en": "km",
+        "sv": "km"
+      }
+    },
+    {
+      "id": "01a2adda-6271-77f8-835d-91aefbda98f2",
+      "on": "unit",
+      "key": "veh_seats",
+      "type": "number",
+      "name": {
+        "en": "Seats",
+        "sv": "Antal säten"
+      },
+      "order": 300,
+      "group": "body",
+      "unitOf": null,
+      "indexed": true
+    },
+    {
+      "id": "01a2adda-6271-77f9-bb9d-d667c0e00ad4",
+      "on": "unit",
+      "key": "veh_doors",
+      "type": "number",
+      "name": {
+        "en": "Doors",
+        "sv": "Antal dörrar"
+      },
+      "order": 310,
+      "group": "body",
+      "unitOf": null
+    },
+    {
+      "id": "01a2adda-6271-77fa-89c8-d6706009b520",
+      "on": "unit",
+      "key": "veh_sleeps",
+      "type": "number",
+      "name": {
+        "en": "Sleeping places",
+        "sv": "Sovplatser"
+      },
+      "order": 320,
+      "group": "body",
+      "unitOf": null,
+      "indexed": true
+    },
+    {
+      "id": "01a2adda-6271-77fb-867b-93197cf00e12",
+      "on": "unit",
+      "key": "veh_length",
+      "type": "number",
+      "name": {
+        "en": "Length",
+        "sv": "Längd"
+      },
+      "order": 330,
+      "group": "body",
+      "unitOf": {
+        "en": "m",
+        "sv": "m"
+      }
+    },
+    {
+      "id": "01a2adda-6271-77fc-b2af-4be2b6205ee9",
+      "on": "unit",
+      "key": "veh_towing",
+      "type": "number",
+      "name": {
+        "en": "Max. towed weight",
+        "sv": "Max. släpvagnsvikt"
+      },
+      "order": 340,
+      "group": "loading",
+      "unitOf": {
+        "en": "kg",
+        "sv": "kg"
+      }
+    },
+    {
+      "id": "01a2adda-6271-77fd-b1a5-29081f2dc4fe",
+      "on": "unit",
+      "key": "veh_load",
+      "type": "number",
+      "name": {
+        "en": "Payload",
+        "sv": "Maxlast"
+      },
+      "order": 350,
+      "group": "loading",
+      "unitOf": {
+        "en": "kg",
+        "sv": "kg"
+      }
+    },
+    {
+      "id": "01a2adda-6271-77fe-93d4-7a0338b0a336",
+      "on": "unit",
+      "key": "veh_load_volume",
+      "type": "number",
+      "name": {
+        "en": "Load volume",
+        "sv": "Lastvolym"
+      },
+      "order": 360,
+      "group": "loading",
+      "unitOf": {
+        "en": "m³",
+        "sv": "m³"
+      }
+    },
+    {
+      "id": "01a2adda-6271-77ff-8f08-fbb45a5b8a0d",
+      "on": "unit",
+      "key": "veh_owners",
+      "type": "number",
+      "name": {
+        "en": "Number of owners",
+        "sv": "Antal ägare"
+      },
+      "order": 370,
+      "group": "history",
+      "unitOf": null
+    },
+    {
+      "id": "01a2adda-6271-7800-b8f7-cb6f1beb5ace",
+      "on": "unit",
+      "key": "veh_service_history",
+      "type": "choice",
+      "name": {
+        "en": "Service history",
+        "sv": "Servicehistorik"
+      },
+      "order": 380,
+      "group": "history",
+      "unitOf": null,
+      "options": [
+        {
+          "id": "full",
+          "label": {
+            "en": "Complete",
+            "sv": "Komplett"
+          }
+        },
+        {
+          "id": "partial",
+          "label": {
+            "en": "Partial",
+            "sv": "Delvis"
+          }
+        },
+        {
+          "id": "none",
+          "label": {
+            "en": "None",
+            "sv": "Saknas"
+          }
+        }
+      ]
+    },
+    {
+      "id": "01a2adda-6271-7801-80b6-dda3c431206b",
+      "on": "unit",
+      "key": "veh_inspected_until",
+      "type": "date",
+      "name": {
+        "en": "Inspection valid until",
+        "sv": "Besiktigad till och med"
+      },
+      "order": 390,
+      "group": "history",
+      "unitOf": null
+    },
+    {
+      "id": "01a2ade1-4613-72ac-882d-db4534a0c650",
+      "on": "unit",
+      "key": "veh_camper_type",
+      "type": "choice",
+      "name": {
+        "en": "Type of motorhome",
+        "sv": "Typ av husbil"
+      },
+      "order": 400,
+      "group": "body",
+      "unitOf": null,
+      "options": [
+        {
+          "id": "low_profile",
+          "label": {
+            "en": "Low-profile",
+            "sv": "Halvintegrerad"
+          }
+        },
+        {
+          "id": "coachbuilt",
+          "label": {
+            "en": "Coachbuilt",
+            "sv": "Alkov"
+          }
+        },
+        {
+          "id": "integrated",
+          "label": {
+            "en": "Integrated",
+            "sv": "Helintegrerad"
+          }
+        },
+        {
+          "id": "panel_van",
+          "label": {
+            "en": "Van conversion",
+            "sv": "Plåtis"
+          }
+        },
+        {
+          "id": "other",
+          "label": {
+            "en": "Other",
+            "sv": "Annan"
+          }
+        }
+      ]
+    }
+  ],
+  "sections": {
+    "suppliers": {
+      "register": [],
+      "risk": []
+    }
+  }
+}
