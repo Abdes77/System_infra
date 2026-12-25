@@ -15,7 +15,7 @@
 //   suite <suite id>          accept:run of one suite; stopped by its time limit only: the same command to its end
 //   ready                     main is merged, the K6 start reading T15IMAIN is there
 //   k6                        shell size against T15IMAIN (navigation has its own absolute target in K6)
-//   retention                 what T11F and T12I need of invoices, when they are in the tree
+//   retention                 payments kept at a deletion once S5a of T15D is in the tree, else the waiting line; T12I's mark
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -493,24 +493,48 @@ function floor() {
 
 // ---------- retention and erasure (design section 10) ----------
 
+/**
+ * T15D's step S5a keeps the posted documents with their files. This track adds the payments, and only once S5a
+ * is in the tree: its migration sets the check of the kinds anew and would drop a kind added before it. Run it
+ * after every merge: it turns red when S5a has come and the payments are not kept yet.
+ */
 function retention() {
   const why = [];
-  const said = (track) => lines('docs/DECISIONS.md').some((l) => l.startsWith(`- T15IS17: owed to ${track}:`));
+  const decided = (start) => lines('docs/DECISIONS.md').some((l) => l.startsWith(start));
   const kept = 'packages/server-admin/src/lifecycle/retained.ts';
-  if (existsSync(join(root, kept))) {
-    // Only the list itself counts, not a comment that names a table.
-    const list = /RETAINED_ON_DELETION[^=]*=([\s\S]*?)\];/.exec(text(kept))?.[1] ?? '';
-    for (const table of ['rt_invoice', 'rt_invoice_line', 'rt_invoice_tax', 'invoicing_payments', 'document_renders', 'period_locks']) {
-      if (!new RegExp(`table: '${table}'`).test(list)) why.push(`${kept} does not keep ${table}`);
+  const platform = 'packages/db/migrations/platform';
+  // Only the list itself counts, not a comment that names a table.
+  const list = /RETAINED_ON_DELETION[^=]*=\s*(\[[\s\S]*?\]);/.exec(text(kept))?.[1] ?? stop(`${kept} has no list RETAINED_ON_DELETION`);
+  const entries = (list.match(/\{[^}]*\}/g) ?? []).map((e) => ({ kind: /\bkind: '([^']+)'/.exec(e)?.[1], table: /\btable: '([^']+)'/.exec(e)?.[1] }));
+  const payments = entries.find((e) => e.table === 'invoicing_payments');
+  // As plain rows these would bring drafts along and keep every document twice.
+  for (const table of ['rt_invoice', 'rt_invoice_line', 'rt_invoice_tax', 'document_renders', 'period_locks']) {
+    if (entries.some((e) => e.table === table)) why.push(`${kept} lists ${table}: S5a of T15D keeps the documents, not this list`);
+  }
+  const places = [platform, 'packages/server-admin/src/lifecycle'].filter((path) => inTree('documentfiles', path));
+  const s5a = places.length === 2;
+  if (places.length === 1) why.push(`only ${places[0]} knows the kind documentfiles: S5a of T15D is in the tree in part`);
+  if (s5a) {
+    if (!payments) why.push(`S5a of T15D is in the tree, but ${kept} does not keep invoicing_payments (T15IS17, point 4)`);
+    else {
+      // The last migration that sets the check decides which kinds the table takes.
+      const last = readdirSync(join(root, platform))
+        .filter((f) => f.endsWith('.sql') && /add\s+constraint\s+retained_archives_kind_check/i.test(text(`${platform}/${f}`)))
+        .sort()
+        .at(-1);
+      if (!last || !text(`${platform}/${last}`).includes(`'${payments.kind}'`)) why.push(`${last ?? 'no migration'} does not let platform.retained_archives take the kind ${payments.kind}`);
     }
-  } else if (!said('T11F')) why.push('T11F is not merged: docs/DECISIONS.md needs the line "- T15IS17: owed to T11F: ..."');
+  } else {
+    if (payments) why.push(`${kept} names invoicing_payments before S5a of T15D is in the tree`);
+    if (!decided('- T15IS17: waits for S5a of T15D:')) why.push('S5a of T15D is not in the tree: docs/DECISIONS.md needs the line "- T15IS17: waits for S5a of T15D: ..."');
+  }
   if (inTree('retainOnErasure', 'packages/config/src')) {
     for (const t of ['invoice', 'invoice_line', 'invoice_tax']) {
       if (!holds(`templates/crm/objects/${t}.json`, /"retainOnErasure": true/)) why.push(`the type ${t} is not marked retainOnErasure`);
     }
-  } else if (!said('T12I')) why.push('T12I is not merged: docs/DECISIONS.md needs the line "- T15IS17: owed to T12I: ..."');
+  } else if (!decided('- T15IS17: owed to T12I:')) why.push('T12I is not merged: docs/DECISIONS.md needs the line "- T15IS17: owed to T12I: ..."');
   if (why.length) stop(why.join('; '));
-  ok('retention and erasure are set, or written down as owed');
+  ok(s5a ? 'documents and payments are kept when a workspace is deleted; erasure is set or written down as owed' : 'the payments wait for S5a of T15D, as written down: no workspace gets posting before it is in main');
 }
 
 const commands = { verify, wait, verified, report, needs, beside, alone, side, contract, balance, kinv, k4, suite, floor, ready, k6, retention };

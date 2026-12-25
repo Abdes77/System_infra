@@ -13,7 +13,7 @@
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYhXR8TouPNe3pRWQwa",
   "requirements": {
     "Q15.60": "Template types invoice, invoice_line, invoice_tax with every column mapped, product, the company's invoicing fields, the role rules with post and pay only for admin and finance",
-    "Q15.61": "Feature key invoicing.core, in no plan",
+    "Q15.61": "Feature key invoicing.core, in no plan. Hard rule: T15I switches posting on for a workspace only when S5a of T15D (the posted documents are kept when a workspace is deleted) is in main",
     "Q15.62": "Tenant migrations 1520 (payments, two triggers) and 1521 (settings), lists, factories, tenancy.md 1.4 with its record line",
     "Q15.63": "invoicing.documents.calculate through the caller's store, refused when the totals are hidden",
     "Q15.64": "Job invoicing.recalc: type first, drafts only, no VIES call, writes only what changed, one change",
@@ -106,50 +106,16 @@
   ],
   "merge_points": [
     {
-      "id": "1",
-      "after": "T15IS16a",
-      "merge": "T15K at daeda956e, T15KS02 to T15KS08 with reviews (rehearsed; it carries T14K)",
-      "line": "- T15I merge1:"
-    },
-    {
-      "id": "2a",
-      "after": "T15IS05b",
-      "merge": "T15D at 3b1fec3e1 (T15DS02: review)",
-      "line": "- T15I merge2a:"
-    },
-    {
-      "id": "2b",
-      "after": "T15IS02b",
-      "merge": "T15D through T15DS09 with reviews and with its change of PERIOD_AREAS (planned in T15DS11), one ref (it carries T12D, T14N and T14F with main 7e4746361); three facts shown by a named test each, and the column posted_tax_code",
-      "line": "- T15I merge2b:"
+      "id": "1, 2a, 2b, 4, 5",
+      "after": "done",
+      "merge": "T15K, T14K, T14F, T14N, T12D and T15D up to 3e9fce74e, with main dc560ea14",
+      "line": "- T15I merge1: to - T15I merge 5:"
     },
     {
       "id": "3",
       "after": "T15IS16",
-      "merge": "origin/main; K6 reading T15IMAIN with every merge",
+      "merge": "origin/main, only if T15D is in it or it holds something this track needs; otherwise at closing. The line and the K6 reading T15IMAIN are written in both cases (autobuild/steps/NEEDS.md)",
       "line": "- T15I merge3:"
-    }
-  ],
-  "side_by_side": [
-    {
-      "main": "T15IS05a",
-      "side": "T15IS02a"
-    },
-    {
-      "main": "T15IS06a",
-      "side": "T15IS01a"
-    },
-    {
-      "main": "T15IS04a",
-      "side": "T15IS11a"
-    },
-    {
-      "main": "T15IS07",
-      "side": "T15IS08"
-    },
-    {
-      "main": "T15IS12",
-      "side": "T15IS13"
     }
   ],
   "steps": [
@@ -2132,7 +2098,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A legal document, a gap-free number and system writes in one transaction under concurrency; the review the spec gives to fable runs on opus at high.",
+      "why": "A legal document, a gap-free number and system writes in one transaction under concurrency; it needs one independent review of money and permissions.",
       "depends_on": [
         "T15IS04",
         "T15IS08"
@@ -2145,10 +2111,6 @@
       "checks": [
         "node autobuild/steps/t15i-checks.mjs needs T15IS06",
         "node autobuild/steps/t15i-checks.mjs report T15IS06 --owed 'K1 seconds:'",
-        {
-          "cmd": "node autobuild/steps/t15i-checks.mjs verified T15IS06",
-          "timeout_s": 1800
-        },
         "node autobuild/steps/t15i-checks.mjs contract T15IS06 docs/contracts/permissions.md packages/server/src/invoicing/post.ts",
         "node autobuild/steps/t15i-checks.mjs contract T15IS06 packages/permissions/test/contract/system-importers.allow.json",
         "node autobuild/steps/t15i-checks.mjs balance",
@@ -2268,7 +2230,7 @@
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "Tests of concurrency and refusal inside a transaction are easy to write so that they prove nothing; opus writes them and the review checks that they fail on a broken posting.",
+      "why": "Tests of concurrency and refusal inside a transaction are easy to write so that they prove nothing; the review checks that they fail on a broken posting.",
       "depends_on": [
         "T15IS06"
       ],
@@ -2277,10 +2239,6 @@
       ],
       "checks": [
         "node autobuild/steps/t15i-checks.mjs report T15IS07 --owed",
-        {
-          "cmd": "node autobuild/steps/t15i-checks.mjs verified T15IS07",
-          "timeout_s": 1800
-        },
         "for k in KINV1 KINV2 KINV3; do grep -qE \"\\| T15IS07 \\| $k \\|\" docs/KPI_LOG.md || { echo \"docs/KPI_LOG.md has no row $k of T15IS07\"; exit 1; }; done",
         "test -z \"$(git status --porcelain -- autobuild/kpi.json)\" || { echo \"autobuild/kpi.json holds KI1, KI2 and KD2 of other parts: leave it\"; exit 1; }",
         "node autobuild/steps/t15i-checks.mjs balance",
@@ -2334,7 +2292,6 @@
         "playwright.config.ts",
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
-        ".env.example",
         ".env.test",
         ".env.test.split",
         ".env.e2e",
@@ -2402,7 +2359,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Two documents change under locks and money must not be credited twice; the review the spec gives to fable runs on opus at high.",
+      "why": "Two documents change under locks and money must not be credited twice; it needs one independent review of money.",
       "depends_on": [
         "T15IS06",
         "T15IS08"
@@ -2412,10 +2369,6 @@
       ],
       "checks": [
         "node autobuild/steps/t15i-checks.mjs report T15IS09 --owed 'K1 seconds:'",
-        {
-          "cmd": "node autobuild/steps/t15i-checks.mjs verified T15IS09",
-          "timeout_s": 1800
-        },
         "node autobuild/steps/t15i-checks.mjs balance",
         {
           "cmd": "node autobuild/steps/t15i-checks.mjs beside packages/server/test/invoicing packages/api-contract/",
@@ -2535,7 +2488,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Money kept under concurrency against locked periods, written as the system; the review the spec gives to fable runs on opus at high.",
+      "why": "Money kept under concurrency against locked periods, written as the system; it needs one independent review of money and permissions, and its full verify proves T15IS06, 07 and 09 too.",
       "depends_on": [
         "T15IS02b",
         "T15IS09"
@@ -2669,9 +2622,8 @@
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "Attacks across tenants and roles need judgment about what is still unproven; the review the spec gives to fable runs on opus at high and removes conditions to see the cases fail.",
+      "why": "Attacks across tenants and roles need judgment about what is still unproven; the independent review takes conditions out to see the cases fail.",
       "depends_on": [
-        "T15IS08",
         "T15IS10"
       ],
       "covers": [
@@ -2679,10 +2631,6 @@
       ],
       "checks": [
         "node autobuild/steps/t15i-checks.mjs report T15IS12 --owed 'K1 seconds:' 'Repairs:'",
-        {
-          "cmd": "node autobuild/steps/t15i-checks.mjs verified T15IS12",
-          "timeout_s": 1800
-        },
         "for n in 8 9 10 11; do grep -q \"part 15 case $n:\" packages/server/test/isolation/part-15-invoicing.test.ts || { echo \"no title part 15 case $n:\"; exit 1; }; done; for n in 4 5 6; do grep -q \"part 15 K2 case $n:\" packages/permissions/test/matrix/part-15-invoicing.test.ts || { echo \"no title part 15 K2 case $n:\"; exit 1; }; done",
         "node autobuild/steps/t15i-checks.mjs balance",
         {
@@ -2802,7 +2750,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "It spans blocks, runtime and i18n and fixes the contract the deferred screens are built on, so opus builds it; the review also reads the shell size.",
+      "why": "It spans blocks, runtime and i18n and fixes the contract the deferred screens are built on; the review also reads the shell size.",
       "depends_on": [
         "T15IS10"
       ],
@@ -2811,10 +2759,6 @@
       ],
       "checks": [
         "node autobuild/steps/t15i-checks.mjs report T15IS13 'Shell:'",
-        {
-          "cmd": "node autobuild/steps/t15i-checks.mjs verified T15IS13",
-          "timeout_s": 1800
-        },
         "test -z \"$(git status --porcelain -- packages/blocks/src/standard.ts packages/blocks/src/blocks apps)\" || { echo \"a block or an app changed: the invoice screens are built by TUI12\"; exit 1; }",
         {
           "cmd": "node autobuild/steps/t15i-checks.mjs beside packages/blocks/test/invoicing packages/runtime packages/i18n",
@@ -2929,9 +2873,8 @@
       "kind": "test",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One test file along a named staff path with every case written out; an opus review judges what a clash of keys and a rollback do to a tenant.",
+      "why": "One test file along a named staff path with every case written out; the review judges what a clash of keys and a rollback do to a tenant.",
       "depends_on": [
-        "T15IS14",
         "T15IS10"
       ],
       "covers": [
@@ -2939,10 +2882,6 @@
       ],
       "checks": [
         "node autobuild/steps/t15i-checks.mjs report T15IS15 'Upgrade order:'",
-        {
-          "cmd": "node autobuild/steps/t15i-checks.mjs verified T15IS15",
-          "timeout_s": 1800
-        },
         {
           "cmd": "node autobuild/steps/t15i-checks.mjs beside packages/server-admin/test/invoicing-upgrade.test.ts packages/server-admin/test/crm-upgrade.test.ts packages/config/test/templates",
           "timeout_s": 3600
@@ -3057,7 +2996,7 @@
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "One walk over tax, periods, numbering, jobs and rights with repairs where the seams fail; the build tool issues nothing after it, which is where main is merged before hardening.",
+      "why": "One walk over tax, periods, numbering, jobs and rights with repairs where the seams fail; its full verify proves T15IS12, 13 and 15 too, and the build tool issues nothing after it, so a merge of main fits there.",
       "depends_on": [
         "T15IS07",
         "T15IS08",
@@ -3202,7 +3141,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "It decides which country's VAT a service gets, over template, engine input, posting and credit notes; reviewed on opus at high by an agent that did not see the work.",
+      "why": "It decides which country's VAT a service gets, over template, engine input, posting and credit notes; it needs one independent review of money.",
       "depends_on": [
         "T15IS16"
       ],
@@ -3211,11 +3150,7 @@
         "Q15.64"
       ],
       "checks": [
-        "node autobuild/steps/t15i-checks.mjs report T15IS16b 'Amounts by hand:'",
-        {
-          "cmd": "node autobuild/steps/t15i-checks.mjs verified T15IS16b",
-          "timeout_s": 1800
-        },
+        "node autobuild/steps/t15i-checks.mjs report T15IS16b --owed 'Amounts by hand:'",
         "node autobuild/steps/t15i-checks.mjs balance",
         {
           "cmd": "node autobuild/steps/t15i-checks.mjs beside packages/server/test/invoicing packages/server/test/crm-template.test.ts packages/server-admin/test/invoicing-upgrade.test.ts packages/config/test/templates",
@@ -3327,7 +3262,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Attacks on rights, system writes and money over the merged code need judgment; reviewed on opus at high by an agent that did not see the work.",
+      "why": "Attacks on rights, system writes and money over the merged code need judgment; it needs one independent review, and its full verify proves T15IS16b too.",
       "depends_on": [
         "T15IS16b"
       ],
@@ -3349,7 +3284,7 @@
       ],
       "checks": [
         "node autobuild/steps/t15i-checks.mjs ready",
-        "node autobuild/steps/t15i-checks.mjs report T15IS17 'Notes answered:' 'Repairs:' 'Deploy:' 'K1 seconds:'",
+        "node autobuild/steps/t15i-checks.mjs report T15IS17 --owed 'Notes answered:' 'Repairs:' 'Deploy: no workspace gets posting before S5a of T15D is in main' 'K1 seconds:'",
         {
           "cmd": "node autobuild/steps/t15i-checks.mjs verified T15IS17",
           "timeout_s": 1800
@@ -3612,7 +3547,7 @@
       ],
       "checks": [
         "node autobuild/steps/t15i-checks.mjs ready",
-        "node autobuild/steps/t15i-checks.mjs report T15IS19 'Start readings:' 'KI1:' 'KI2:' 'KD2:' 'Not verified:' 'Deploy:' 'Servers left running: none'",
+        "node autobuild/steps/t15i-checks.mjs report T15IS19 'Start readings:' 'KI1:' 'KI2:' 'KD2:' 'Not verified:' 'Deploy: no workspace gets posting before S5a of T15D is in main' 'Servers left running: none'",
         {
           "cmd": "node autobuild/steps/t15i-checks.mjs verified T15IS19",
           "timeout_s": 1800
@@ -3759,7 +3694,7 @@
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "It writes down what the code and the reports already say; an opus review compares each sentence and number with its source.",
+      "why": "It writes down what the code and the reports already say; the review compares each sentence and number with its source.",
       "depends_on": [
         "T15IS19"
       ],
@@ -3769,6 +3704,7 @@
       "checks": [
         "node autobuild/steps/t15i-checks.mjs report T15IS20",
         "for f in ARCHITECTURE RUNBOOK; do grep -qE '^## .*track T15I' docs/$f.md || { echo \"docs/$f.md has no section of track T15I\"; exit 1; }; done; grep -q '^## Final build, track T15I' docs/BUILD_REPORT.md && [ \"$(grep -c '(from T15I)' docs/HUMAN_TODO.md)\" -ge 2 ] || { echo 'the build report section or the two owner lines (from T15I) are missing'; exit 1; }",
+        "for f in RUNBOOK BUILD_REPORT HUMAN_TODO; do grep -q 'S5a of T15D' docs/$f.md || { echo \"docs/$f.md does not say that posting waits for S5a of T15D\"; exit 1; }; done",
         "test -z \"$(git status --porcelain -- packages apps tools templates e2e)\" || { echo \"a file outside the documents changed\"; exit 1; }",
         "node tools/checks/report.mjs",
         "node tools/checks/report.mjs --extras",
