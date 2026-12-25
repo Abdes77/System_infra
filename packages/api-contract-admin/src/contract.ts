@@ -8,6 +8,7 @@ import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
 import { advertisingManagers } from './advertising/managers.ts';
 import { finder } from './finder.ts';
+import { intakeProfiles } from './intake-profiles.ts';
 import { adminProcedure } from './meta.ts';
 import { recordTypeMovesContract } from './record-type-moves.ts';
 import { STAFF_PERMISSIONS } from './roles.ts';
@@ -244,6 +245,7 @@ const staff = {
   me: adminProcedure('tenants.read').output(staffMeSchema),
   settingPresets,
   playbooks,
+  intakeProfiles,
 };
 
 /** One approved kind of outside system, read from the code registry (no tenant data). */

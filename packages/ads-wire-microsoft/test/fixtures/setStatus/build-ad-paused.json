@@ -1,0 +1,36 @@
+{
+  "operation": "setStatus",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/updateads?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The kind of the ad goes with it: the template has it and msads 13.0.31 always sends it. Our ads are all of this kind.",
+  "input": {
+    "kind": "ad",
+    "id": "9000000501",
+    "parentId": "9000000401",
+    "status": "paused"
+  },
+  "request": {
+    "method": "PUT",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Ads",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "AdGroupId": "9000000401",
+      "Ads": [
+        {
+          "Type": "ResponsiveSearch",
+          "Id": "9000000501",
+          "Status": "Paused"
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

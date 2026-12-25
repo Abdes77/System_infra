@@ -1,0 +1,55 @@
+{
+  "operation": "downloadReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/reporting-service/campaignperformancereportcolumn?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page: a decimal number. Half up is our choice: 4.50 is 5, 4.49 is 4, 0.5 is 1.",
+  "input": {
+    "level": "campaign",
+    "from": "2027-01-02",
+    "to": "2027-01-04",
+    "downloadUrl": "https://example0001.blob.core.windows.net/reports/901.zip?sig=example"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-zip-compressed"
+    },
+    "base64": "UEsDBBQAAAAIAABgJF4oKdvFkQAAAEMBAAAVAAAAMzAwMDAwMDAwMDAwMDA5MDEuY3N2lYy7DsIwDEV3PiMzrZw0FeqImLrx+oEoGGTRPJSQfj9JGGAAiXqwfY+uDjuTwT0Gche2ZlutXbKPsfw7Zbyim63h5NGWOxofMEZyNpbKRPpeH2dnDBUfkproSljaR5zRJmQrJkBsGuANyIwHqMOBv0NXAxdtD/lKKLsrSL5IrrUZ/mUSv0xyWGjqvpug7T9ET1BLAQIUABQAAAAIAABgJF4oKdvFkQAAAEMBAAAVAAAAAAAAAAAAAAAAAAAAAAAzMDAwMDAwMDAwMDAwMDkwMS5jc3ZQSwUGAAAAAAEAAQBDAAAAxAAAAAAA"
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "day": "2027-01-04",
+        "level": "campaign",
+        "id": "9000000301",
+        "spendMinor": 1250,
+        "impressions": 400,
+        "clicks": 31,
+        "leads": 5,
+        "valueMinor": 90000
+      },
+      {
+        "day": "2027-01-04",
+        "level": "campaign",
+        "id": "9000000302",
+        "spendMinor": 1250,
+        "impressions": 400,
+        "clicks": 31,
+        "leads": 4,
+        "valueMinor": 90000
+      },
+      {
+        "day": "2027-01-04",
+        "level": "campaign",
+        "id": "9000000303",
+        "spendMinor": 1250,
+        "impressions": 400,
+        "clicks": 31,
+        "leads": 1,
+        "valueMinor": 90000
+      }
+    ]
+  }
+}

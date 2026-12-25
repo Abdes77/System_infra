@@ -1,0 +1,32 @@
+{
+  "texts": [
+    {
+      "headlines": ["Taller para comprar casa", "Aparta tu lugar", "Compra con buena guía"],
+      "longHeadlines": [],
+      "descriptions": ["En San Antonio, Texas", "Pregunta por el taller", "Con Marisol Quiroga"],
+      "primaryTexts": [
+        "Taller gratis para comprar casa en San Antonio. Ven con tus preguntas y conoce cada paso de la compra. Escríbeme para apartar tu lugar.",
+        "¿Por dónde se empieza a comprar una casa? En el taller lo vemos con calma, desde la búsqueda hasta la firma.",
+        "Soy Marisol Quiroga y te explico la compra de una casa con palabras claras. Mándame un mensaje y te cuento del taller."
+      ],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": ["Casas en San Antonio", "Hablemos de tu casa", "Compra, venta y renta"],
+      "longHeadlines": [],
+      "descriptions": [
+        "Más de 180 casas vendidas",
+        "Mándame un mensaje",
+        "Trato directo y cercano"
+      ],
+      "primaryTexts": [
+        "Más de 180 casas vendidas. Cuéntame qué casa buscas en San Antonio y vemos juntos las opciones.",
+        "¿Quieres comprar, vender o rentar en San Antonio? Escríbeme y platicamos de lo que necesitas, sin prisa.",
+        "Recorrer casas, revisar papeles, hacer una propuesta: te acompaño en cada parte de la compra. Haz tu pregunta hoy."
+      ],
+      "paths": [],
+      "businessName": ""
+    }
+  ]
+}

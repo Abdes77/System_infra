@@ -32,6 +32,7 @@ const OWNER_BY_DEFINITION: readonly string[] = [
   'experiments.manage',
   'experiments.limits',
   'advertising.money',
+  'intake.profiles',
 ];
 
 const EIGHT = [

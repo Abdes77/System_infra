@@ -1,0 +1,36 @@
+{
+  "operation": "createCampaign",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/ad-languages?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "name": "Spring [AB12CD34EF56]",
+    "marker": "AB12CD34EF56",
+    "kind": "search",
+    "goal": "leads",
+    "status": "paused",
+    "dailyMinor": 1250,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [],
+      "excludedPlaces": [],
+      "languages": ["en", "tlh"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "code": "unknown_language",
+  "field": "targeting.languages"
+}
