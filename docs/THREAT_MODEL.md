@@ -1052,7 +1052,7 @@ reference in it; a member without `customize`; a member of the platform's staff 
 session; SQL run as one of the app's roles; somebody who has a secret of the platform. The attacks
 are `TWS9 attack 1` to `12` in `packages/server/test/isolation/payments.test.ts` (`pnpm kpi:k1`),
 the matrix is `packages/permissions/test/matrix/part-45-payments.test.ts` (`pnpm kpi:k2`), and
-1,000 random histories with killed processes are `pnpm kpi:payments` (KWS20).
+1,000 random histories with killed processes are `node tools/kpi/payments.mjs --only KWS20 --gate` (KWS20).
 
 | Row | Threat | Control | Proof | What remains |
 | --- | --- | --- | --- | --- |

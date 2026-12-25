@@ -3318,4 +3318,6 @@ A key that Stripe does not know (mistyped, replaced or expired) raises **no** al
 
 **A tenant removed the platform at Stripe.** The account becomes `closed`; open payments end as `expired` a day later, at the next look. A refund is refused with `account_closed`; Stripe's dashboard is the way.
 
+**A workspace that took payments is closed or deleted.** From the closing on its jobs do not run and the event address ignores events about its payments: an open payment is not looked at, and a refund that is still `asked` is not sent. Before you close such a workspace, look for those refunds (`select payment_id, amount_minor, updated_at from tenant.payment_refunds where tenant_id = '<tenant>' and state = 'asked';`) and tell the tenant to give that money back in Stripe's dashboard; the account at Stripe is its own and stays. The deletion waits for no payment and no refund: the rows go with the tenant, the audit rows are kept with the audit log. A workspace opened again is looked at as after a time without the key (above).
+
 **`SITES_SIGNING_KEY` changed.** Addresses given out before go on working. Repeating an order made before the change answers `pay_key_missing` instead of its address. It matters for one hour, as long as the old address makes a page.

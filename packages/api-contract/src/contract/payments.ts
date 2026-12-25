@@ -43,7 +43,11 @@ export const paymentStateSchema = z.enum([
 /** What the payer's bank does about a payment, beside its state. */
 export const paymentDisputeSchema = z.enum(['open', 'won', 'lost']);
 
-/** Amounts are whole minor units. */
+/**
+ * Amounts are whole minor units. When `receivedCurrency` is not `currency`, `receivedMinor`,
+ * `refundedMinor` and the `amountMinor` given to `refund` count in Stripe's own smallest unit of that
+ * currency, which for some (HUF, ISK, UGX and others) is not the minor unit of `@erp/money`.
+ */
 export const refundedPaymentSchema = z.object({
   paymentId: z.string(),
   state: paymentStateSchema,

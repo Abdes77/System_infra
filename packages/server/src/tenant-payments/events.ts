@@ -144,6 +144,11 @@ async function workOff(
   }
   // What else happens to the account is no payment.
   if (type.startsWith('account.')) return 'ignored';
+  // A closed workspace takes no event, as with the hooks of the inbox and of Calendly: its jobs do
+  // not run, and its rows wait for the deletion (`lifecycle/delete.ts` of the staff app), which
+  // empties the tables one after the other and expects nobody to write beside it. The account
+  // events above write in the platform database only, where the deletion locks the tenant first.
+  if ((await platformApi().tenant_runtime(tenantId))?.status !== 'active') return 'ignored';
 
   const db = getTenantDb(tenantId);
   const actor: Actor = { userId: null, staffId: null, requestId: options.requestId };

@@ -23,7 +23,10 @@ export type DisputeState = 'open' | 'won' | 'lost';
 
 /**
  * A payment as callers see it. Amounts are whole minor units: `amountMinor` of `currency` (upper
- * case), what came in and what was given back of `receivedCurrency`.
+ * case), what came in and what was given back of `receivedCurrency`. Of a `receivedCurrency` that is
+ * not `currency` they are Stripe's own smallest units, as they came: for a currency whose digits
+ * differ at Stripe and in `@erp/money` (`adapters/stripe-decimals.ts`: HUF, ISK, UGX and others)
+ * `currencyDigits` reads them wrongly by a factor, and `fromStripe` is the way to show them.
  */
 export interface PaymentRow {
   id: string;

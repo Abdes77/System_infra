@@ -154,6 +154,31 @@ describe('a payment that was paid', () => {
     expect(await effectsOf(p)).toEqual(PAID_ONCE);
   });
 
+  it('of a closed workspace is ignored, and worked off once the workspace is open again', async () => {
+    const t = await payingTenant(rig);
+    const p = await rig.opened(t);
+    const event = await paidEvent(p);
+    const setStatus = (status: 'active' | 'closed') =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('update platform.tenants set status = $2 where id = $1::uuid', [
+          t.tenantId,
+          status,
+        ]),
+      );
+    await setStatus('closed');
+    try {
+      // Its rows wait for the deletion, which nobody writes beside: nobody is asked, nothing stored.
+      expect(await sent(event)).toEqual(IGNORED);
+      await untouched(p);
+      expect(await effectsOf(p)).toEqual([]);
+    } finally {
+      await setStatus('active');
+    }
+    expect((await sent(event)).status).toBe(200);
+    expect(await storedPayment(p)).toMatchObject({ state: 'paid' });
+    expect(await effectsOf(p)).toEqual(PAID_ONCE);
+  });
+
   it('is worked off on the account it was made on, also when that was replaced', async () => {
     const t = await payingTenant(rig);
     const p = await rig.opened(t);
