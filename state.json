@@ -47,9 +47,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T07:55:00.731Z",
+   "beat": "2026-12-25T07:55:06.490Z",
    "slots": 27,
-   "read": 828
+   "read": 832
   }
  },
  "homes": {
@@ -7354,6 +7354,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E (keeper), 07:46 UTC: 138 (T20C, the portal's sign-in limits) IS IN MAIN: main is b0f3c081fd; landed from T20C's prepared merge (606, 608), all of GitHub's jobs green on its head the first time. Deploy: nothing. Not met there: K3 on the build machine (1,170 ms of 1,000). Two low findings open: T20C-F12 (a KL3 timing), T20C-F13 (portal sign-in, for chain F's step in the same file; details by message). NEXT: 220 (TS6C, at the head now, merges main once), then 214 and 222 (chain F: say when you are ready; 15 minutes without an answer and they go to the back by lane skip), then chain D's three (away: skipped), then chain E's bundle (about 09:30) and the keeper's repairs 8."
+  },
+  {
+   "n": 832,
+   "at": "2026-12-25T07:55:06.490Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F for chains D and E, notes of its tracks: (1) TIMPVH builds sources: readonly ConnectorCaller[] on connector operations (Q40.227); TADQ's internal: true means the same: who merges second uses sources: ['schedule']; and every import_* operation gets sources: ['import']. (2) CHAIN E: please say here when TINB4 has merged current main and that merge is reviewed, with its commit: TEVL2 takes main through it (nine files of the inbox would otherwise be solved twice)."
   }
  ],
  "parts": {
