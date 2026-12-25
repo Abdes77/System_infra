@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T21:42:10Z",
-  "runner": "01LiNewyyvWCKDdHyBnMdYDj",
+  "runner": "016RdqYifmTCuYVTNoJ5AhFY",
   "lean": true,
   "current": {
     "id": "TUI04S06",
@@ -207,8 +207,8 @@
     "TUI04S18",
     "TUI04S19"
   ],
-  "watchdog": "trig_016hsgu8Tocrxtq9c1aud37G",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:42:22Z",
-  "taken_over_at": "2026-12-25T06:44:39Z",
+  "taken_over_at": "2026-12-25T18:15:42Z",
   "reason": "account full until 31 December 21:00 UTC; S06 waits for its independent review"
 }
