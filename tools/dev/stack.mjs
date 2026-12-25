@@ -45,6 +45,8 @@ const env = {
   APP_ENV: 'development',
   RESEND_API_KEY: '', // the fake inbox, never a real mailbox
   STRIPE_SECRET_KEY: '', // mock payment: tools/stripe-mock
+  STRIPE_CONNECT_SECRET_KEY: '', // connected accounts: the same stand-in
+  STRIPE_CONNECT_WEBHOOK_SECRET: '',
   AZURE_SPEECH_KEY: '', // the speech stand-in (adapters/speech-fixtures.ts), never the vendor
   AZURE_SPEECH_REGION: '',
   STRIPE_MOCK_URL: `http://127.0.0.1:${PORTS.stripeMock}`,
@@ -169,6 +171,8 @@ try {
     `http://127.0.0.1:${PORTS.clientApi}/api/auth/stripe/webhook`,
     '--webhook-host',
     `app.localhost:${PORTS.clientApp}`,
+    '--connect-webhook-url',
+    `http://127.0.0.1:${PORTS.clientApi}/api/hooks/payments`,
   ]);
   await ready(PORTS.stripeMock, '/health');
   // The identity provider stand-in (target dev only): the client API reads its addresses.

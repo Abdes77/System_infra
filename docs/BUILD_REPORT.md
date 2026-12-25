@@ -194,6 +194,10 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the slow tests of the dated log tables and the switch (track T11A; reading of `docs/acceptance/suites.json`) |
 | test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the test suite with the logs flag on `v2` (track T11A; reading of `docs/acceptance/suites.json`) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1, KX2 and KX7 of the AI evaluation (track T13C); reading of `docs/acceptance/suites.json` of 2026-12-22, row added by track TINB2 because the report check reads every entry |
+| signin:takeover | `pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts` | pass | 25.9 | a sign-in cannot take over another account; reading of `docs/acceptance/suites.json` of 23 December 2026 (main's entry; row added by TWS9S10b) |
+| signin:routes | `pnpm test packages/server/test/auth/signin-routes.test.ts` | pass | 7.9 | the sign-in routes; reading of `docs/acceptance/suites.json` of 23 December 2026 (main's entry; row added by TWS9S10b) |
+| signin:existing-sessions | `pnpm test packages/server/test/auth/signin-existing-sessions.test.ts` | pass | 18.6 | sessions that exist keep working; reading of `docs/acceptance/suites.json` of 23 December 2026 (main's entry; row added by TWS9S10b) |
+| signin:library-facts | `pnpm test packages/server/test/auth/signin-library-facts.test.ts` | pass | 19.8 | what the sign-in library does; reading of `docs/acceptance/suites.json` of 23 December 2026 (main's entry; row added by TWS9S10b) |
 | lifecycle:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts packages/db/test/lifecycle/purge-all.slow.test.ts packages/server-admin/test/lifecycle/archive.slow.test.ts packages/server-admin/test/lifecycle/delete-all.slow.test.ts packages/server-admin/test/lifecycle/export-full.slow.test.ts` | pass | 24.4 | the slow tests of the data lifecycle (track T11F) |
 | kpi:lifecycle:kl3 | `pnpm kpi:lifecycle --only KL3 --gate` | pass | 29.5 | T11F-KL3: list speed and deletion transactions while a tenant is deleted (track T11F) |
 | kpi:lifecycle:kl4 | `pnpm kpi:lifecycle --only KL4 --gate` | pass | 150 | T11F-KL4: export slices, counts and memory (track T11F) |
@@ -7761,6 +7765,87 @@ Left open:
 - `packages/server/test/sso/entry.test.ts`, "the code is mailed only once the answer has been
   sent", failed in 1 of 3 full runs of TS6CS14b and passes alone; not traced.
 
+## Final build, track TWS18
+
+Two guards for the websites of part 45 were built (`docs/ARCHITECTURE.md`, "The public door and safe pictures"):
+the public door (`packages/server/src/sites/door/`: signed single-use tickets, one endpoint a ticket, counters per
+address and site in a table of its own, a self-hosted sum, a way without script; the browser script's part in
+`packages/site/src/client/ticket.ts`) and `safePicture` (`packages/server/src/images/`: a foreign JPEG, PNG or WebP
+becomes new WebP files within fixed limits of time and memory). Nothing changes for people using the app yet: no
+route calls either, and there is no screen, API procedure or feature key. TWS1 and TWS8 are among the callers to
+come. No file was copied; the runtime packages added are `altcha-lib` (MIT) and `@jsquash/jpeg`, `png`, `resize`,
+`webp` (Apache-2.0).
+
+The first build (TWS18S01 to S07b) followed a spec that the repair of the design, order 41, replaced while the track
+was being built. It was rebuilt in TWS18S08 to S16: the measurement runs through TWS7's runner; the door counts in
+`platform.door_marks` (migrations 4578 and 4579, functions for the app's role, the job `door-clean`) instead of the
+table of the sign-in; `countDoor` is new; the site's limit marks `suspect` and no longer refuses; a ticket opens one
+endpoint and is used once at every one (`usedBy`); KWS9 gained (d) and (e); the script moved to `@erp/site`.
+
+Deploy: migrations 4578 and 4579 before the release, no variable needed to start; the project site needs SITES_SIGNING_KEY when TWS1 creates it; the cron of the client app cleans the table from then on.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TWS18S01 | The door and its tickets (first build) | done | exit 0, 1124 s |
+| TWS18S02 | The sum, without script, the script's part | done | exit 0, 1133 s |
+| TWS18S03 | Safe pictures | done | exit 0, 1114 s |
+| TWS18S03b | 500 hostile pictures | done | exit 0, 1232 s |
+| TWS18S03c | Pictures in a hosted function | done | exit 0, 1074 s |
+| TWS18S04 | Measuring the door | done | exit 0, 1079 s |
+| TWS18S05 | Independent review of the first door (no MUST; 4 SHOULD, 5 NOTE) | done | not run, tests and report only |
+| TWS18S05b | Repairs (8 findings repaired, 1 noted) | done | exit 0, 1103 s |
+| TWS18S06, S07, S07b | Documents and acceptance of the first build | done | exit 0, 1168 s (S07) |
+| TWS18S08 | KWS9 on TWS7's runner | done | exit 0, 1138 s |
+| TWS18S09 | The door's table, its functions, the job | done | exit 0, 1333 s |
+| TWS18S10 | `countDoor`, the counters, fail closed | done | exit 0, 1398 s |
+| TWS18S11, S11b | One ticket, one endpoint, once | done | exit 0, 1202 s |
+| TWS18S12 | Where the WebAssembly comes from, `picture_unavailable` | done | exit 0, 1180 s |
+| TWS18S13 | KWS9 (d) and (e), first method | done | exit 0, 1179 s |
+| TWS18S13a | A method for (e) that says how sure it is | its counted run gave no reading; finished in S13c | exit 0, 1142 s |
+| TWS18S13c | What the door costs the sign-in; `door_count_all` (4579) | done | exit 0, 1612 s |
+| TWS18S13b | The browser part moves into `@erp/site` | done | exit 0, 1640 s |
+| TWS18S14 | Independent review of the rebuilt door (Fable; no MUST; 2 SHOULD, 2 NOTE) | done | not run, report only |
+| TWS18S14b | Repairs (3 findings repaired, one of them in the documents; 1 noted) | done | exit 0, 1404 s |
+| TWS18S15 | Documents | this section | not run, documents only |
+| TWS18S16c | Acceptance | after this section | in its report |
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KWS9 (a): sendings straight to the address | 0 of 10,000 stored | 0 | target met |
+| KWS9 (b): programs without a browser, 50 addresses | at most 1 % stored as not suspect | 94 of 10,000 (773 more stored as suspect) | target met, with little room |
+| KWS9 (c): real browsers, and a program that solves | held by the limits: at most 20 stored from each address | 500 of 1,000 (25 addresses), 200 of 500 (10 addresses) | target met |
+| KWS9: 200 people, 20 without script | refused 0, suspect at most 1 %, nothing twice | refused 0, suspect 1, twice 0 | target met for the measurement's rule only (400 an hour on the site without a check); with TWS8's 30, 20 of the 20 without script are suspect beside the robots, 15 without any |
+| KWS9 (d): one ticket twice, a double press, at the two sample endpoints | 0 done or noted twice | 0 of 5,000 | target met |
+| KWS9 (e): p95 of sign-in under 200 sendings a second, over without | code asked for and code entered at most 1.05, each interval at most 0.03 to either side; 0 rows in `auth.verification`; under 1,000 expired rows after two minutes | asked for 1.019 (1.004 to 1.037), entered 1.034 (1.017 to 1.054); quiet ratio 1.027 (without load, the second half of the turns over the first); over turns with nothing sent at all 1.032 and 1.038; 203.3 sendings a second for 600 s, 0 rows, 0 left; one machine, 4 cores | target met; the door does cost the sign-in 2 to 3 hundredths, and a true value a little over 1.05 is not shut out |
+| Hostile pictures: 500 files | 0 exceptions, none over 10 s or 512 MB | 0 exceptions, slowest 9,517 ms, most memory added 450 MB | target met |
+| K1 | pass | see autobuild/kpi.json, measured by TWS18S16c | - |
+| K2 | pass | see autobuild/kpi.json, measured by TWS18S16c | - |
+| K4 | pass | see autobuild/kpi.json, measured by TWS18S16c | - |
+
+**Closing run** (25 December 2026, after the merge of main 25691b4a5 and 0f415bde3): `pnpm verify` exit 0 in 3,228 s (114,826 tests passed, 63 skipped, 0 failed); `pnpm test:e2e` exit 0 in 2,189 s (212 passed); `pnpm kpi:k1 --gate` 0 leaks in 4,006 cases (170 s run directly); `pnpm kpi:k2 --gate` 23,864 of 23,864; `pnpm kpi:k4 --gate` 0 failed of 5,111 requests with 4578 and 4579 applied under load; KWS9 met in 4,530 s, (e) asked for 1.014 (0.995 to 1.035), entered 1.026 (1.004 to 1.047), after 1.009 and 1.021 in the acceptance run TWS18S16c before the merge. Red on main 0f415bde3 as well and not repaired here: `node tools/checks/report.mjs --extras` (the row of the suite `kpi:k1`). Found in the review of the merge, for the track that mounts the first endpoint (TWS1): the door and main's tenant touches may each hold two of the four platform connections, so together all four for up to 5 s while the database is slow.
+
+The KWS9 readings are those of TWS18S13c's counted run, taken before TWS18S13b moved the script and TWS18S14b changed
+the counters; a later run replaces them in `autobuild/kpi.json`. Earlier runs of (e) read otherwise: one of the first
+method missed (1.116 for the code entered), and the counted run of S13a gave no reading: 1.060 for the code
+entered, over the target, with an interval too wide to count (1.032 to 1.091; `docs/KPI_LOG.md`, `docs/DECISIONS.md`).
+The picture readings are of the first build; after TWS18S12 changed where the WebAssembly comes from its review read
+9,511 ms and 445 MB, and the test holds the limits in every verify. The door's cases in the isolation suites are
+`sites-door.test.ts`, the swaps of `platform-api.test.ts` and the "CF-8 admitted" case of `client-functions.test.ts`.
+Without a KWS9 gate, held by unit tests only: the 2 seconds, the limit of a site and the one over all sites.
+
+Not verified: no hosting, no real phone, no caller. Q45.1805 is open until TWS1 puts `doorState()` into the health
+answer. Sign-in under load was read on one machine with four cores, not on the hosted database; the times of the sum,
+of the pictures and their memory are of this machine too. How long a process stays closed after a network swallowed
+its packets was not measured. What to do when the table grows or a process stays closed is in
+`docs/RUNBOOK.md`, "The public door's table grows, or a process stays closed".
+
+A suite of an earlier track that `docs/acceptance/suites.json` holds and no table of this report named
+(`node tools/checks/report.mjs` asks for one); this track did not run it:
+
+| Suite | Result recorded on 22 December 2026 |
+| --- | --- |
+| kpi:ai | pass |
+
 ## Chain F: the automatic deletion of closed accounts, made safe to switch on (chain-f-lifecycle-1)
 
 The deletion of T11F ran by itself as soon as its bucket existed. Now it is off for every account until
@@ -8135,4 +8220,86 @@ Known and open (details in the step reports, `autobuild/reports/`):
 Not verified: a real iPhone's safe area, a real screen reader, Safari, a real Stripe price; the pictures for the owner's page were taken before main 0f415bde3 was merged.
 
 Deploy: nothing to set. `pnpm seed:templates`, then the template upgrade of existing workspaces.
+
+## Final build, track TWS9
+
+**KWS20 is not in the acceptance run yet.** The core list of `tools/accept/suites.json` is full (order 764 of the board, 25 December 2026), so the money check runs by its own command, `node tools/kpi/payments.mjs --only KWS20 --gate` (200 to 231 s on four CPUs), and `pnpm accept:run` does not run it. Its reading is in `autobuild/kpi.json`. Whoever changes `packages/server/src/tenant-payments` runs it by hand.
+
+A tenant can take money from its own customers through its own Stripe account (`docs/ARCHITECTURE.md`, "Tenant
+payments (track TWS9)"; how to use it: `docs/HOWTO.md`, "Take a payment for a module"; how to run it:
+`docs/RUNBOOK.md`). Nothing changes for people using the app: `payments.tenant` is off, no module takes a payment
+yet, and no payment can start until TWS1 fills the seam `isActiveSiteAddress`. **Nothing was compared with the real
+Stripe**: there is no account and no key.
+
+| Step | What | State |
+| --- | --- | --- |
+| TWS9S01, S01b | The names of the track, the stand-in, the adapter | done, reviewed |
+| TWS9S02, S02b | The account of a tenant (4530), the payment tables (4531 to 4533) | done, reviewed |
+| TWS9S03 to S07 | Connecting, starting a payment, events, looking again, refunds | done, reviewed |
+| TWS9S08, S08b | The measurement KWS20 and proof that it can fail | done, reviewed |
+| TWS9S09 | Independent attacks on the whole track | done, reviewed; no attack got through |
+| TWS9S11 to S15 | Changes by the repaired spec: account and tax, pay address, states, refunds and accepting, KWS20 | done, reviewed |
+| TWS9S16, S17 | Strangers at the pay address counted over all processes; an older refund list never wins | done, reviewed |
+| TWS9S18 | The track on the `main` of 24 December (`d156b873f`) | done, reviewed; its checks were run by the track session (`autobuild/archive/TWS9/reports/TWS9S18.gate.md`) |
+| TWS9S10 | The full runs and readings | done; no reviewer of its own |
+| TWS9S10b | These documents | this section; `autobuild/archive/TWS9/reports/TWS9S10b.md` |
+
+Readings of TWS9S10 (25 December 2026, the tree with `main` at `d156b873f`):
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KWS20: paid without effect, effect without payment, another tenant's account, refunded beyond, wrong state | 0 | 0, 0, 0, 0, 0 in 1000 histories (seed 639931), 193 kills | met |
+| K1: tenant isolation leaks | 0 over at least 40 cases | 0 leaks, 3469 cases, run directly (245.8 s) | **missed on time, complete run passed**: stopped at the suite's 240 s |
+| K2 | 100 % of at least 500 cases | 19895 of 19895 | met |
+| K3 | list p95 300 ms, total 1000 ms | 53.3 ms, 686.6 ms | met (second run; the first was stopped while building its data) |
+| K4 | 0 failed of at least 5000 | 0 of 5112; 0 jobs lost or run twice | met |
+| K5 | signup 60 s, provisioning 5 s | 6.9 s, 1.26 s | met |
+| K6 | p95 150 ms, shell 350 kB | 97.5 ms, 331.55 kB | met; the shell is 10.78 kB above the `main` of that day (320.77 kB) |
+| K7 | 100 % | 70 of 70 | met |
+| Browser suite | all pass | 191 passed, 0 failed | met |
+
+In the table of suites above, the result and seconds of the suites named there are those of
+`docs/acceptance/suites.json`; the last column of a row may describe an older reading. The `kpi:k1:selftest` row
+says fail: that reading is of 23 December (main's), and this track did not run it.
+
+Not verified: everything of `docs/HUMAN_TODO.md`, 12.TWS9-1 (the real Stripe, the two runs of
+`pnpm test:live payments`), and the lookup of a site's address, which does not exist.
+
+Closing merge of `main` f4948a84c (25 December 2026, `autobuild/reports/TWS9merge.md`): K1 0 leaks in 3,924 cases
+(133 of 133 tables, 310 of 310 procedures, 73 of 73 jobs), run directly in 283 s, so **missed on time, complete run
+passed**; K2 24,131 of 24,131 in 101 s against 100 s; KWS20 all five counts 0 in two runs (206.7 and
+199.9 s). The other readings above are of the tree before that merge.
+
+**Known gap: a refund asked for before a workspace is closed is never sent today** (finding TWS9-F1 in
+`autobuild/FINDINGS.md`). The jobs of a closed workspace are skipped, and the row goes with the workspace. The rule and
+the follow-up are in `docs/DECISIONS.md`; until then `docs/HUMAN_TODO.md`, 12.TWS9-1, says what not to do.
+
+Closing runs on the final code (25 December 2026, four CPUs, `main` f4948a84c merged in):
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 2,998 s on 55f51c59b: 112,224 passed, 68 skipped, 0 failed. After it only documents and one test case changed (`hook.test.ts`, 45 passed) |
+| `pnpm test:e2e` | exit 0 in 2,109 s: 209 passed, 0 failed |
+| K1 | 0 leaks in 3,924 cases, 133 of 133 tables, 310 of 310 procedures, 73 of 73 jobs; 273 s against 240 s: **missed on time, complete run passed** |
+| K2 | 24,131 of 24,131 in 92 s of 100 s |
+| KWS20 | 0, 0, 0, 0, 0 in 1,000 histories (seed 920501), 202 kills, 221 s |
+| K3, K4 | list p95 45.2 ms, total 695.5 ms; 0 of 5,115 requests failed, 0 jobs lost or run twice |
+| K5, K6, K7 | sign-up 6.69 s, provisioning 1.31 s; navigation p95 72.2 ms, shell 320.85 kB; 70 of 70 |
+
+Merge at the head of the lane (25 December 2026, TWS18's pull request 252 with `main` 495fd18879; `autobuild/reports/TWS9head.md`,
+`TWS9head.review.md`): 9,189 touched tests passed; K1 0 leaks in 4,218 cases, 140 of 140 tables, 327 of 327 procedures, 74 of
+74 jobs in 251 s of 240 s, and K2 24,205 of 24,205 in 108 s of 100 s, both **missed on time, complete run passed**; KWS20
+all five counts 0. The whole `pnpm verify` and the browser suite of that tree are GitHub's run on the pull request.
+
+After a closed workspace is opened again, a first refund made in Stripe's dashboard, or a dispute, on a payment older
+than three days that came while it was closed stays unknown (`autobuild/reports/TWS9closed.review.md`); the follow-up
+of TWS9-F1 can end this too.
+
+Not built: screens (`autobuild/UI_DEFERRED.md`, "Track TWS9"), a procedure that lists payments, a procedure that
+accepts a sum that differs (TWS10 offers it).
+
+Deploy: variables `STRIPE_CONNECT_SECRET_KEY` (client and worker), `STRIPE_CONNECT_WEBHOOK_SECRET` (client),
+`RESEND_API_KEY` and `EMAIL_FROM` (worker, for the notices), `SITES_SIGNING_KEY` (the project `site` alone, when
+TWS1 makes it). None is needed to start and there is no start-up check. Migrations 4530 to 4533; 4578 and 4579 are
+track TWS18's.
 

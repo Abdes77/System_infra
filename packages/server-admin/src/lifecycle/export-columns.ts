@@ -135,6 +135,11 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   org_units: 'tenant_id id parent_id kind code name archived_at version created_at updated_at',
   outbox: 'tenant_id id topic payload created_at available_at attempts processed_at',
   outbox_v2: 'tenant_id id topic payload created_at available_at attempts processed_at',
+  payment_events: 'tenant_id event_id payment_id type outcome at created_at',
+  payment_refunds:
+    'tenant_id id payment_id command_id amount_minor state error_code provider_refund_id created_by created_at updated_at',
+  payments:
+    'tenant_id id purpose reference_id command_id amount_minor currency lines email automatic_tax success_url cancel_url account_id pay_until session_id intent_id paid_at expired_at waiting_at received_minor received_currency refunded_minor refund_pending refunds_listed refunds_failed refunded_at dispute state alarm_code merged_look_at looked_at look_at created_at updated_at',
   portal_codes: 'tenant_id id portal_user_id created_at expires_at attempts used_at',
   portal_sessions: 'tenant_id id portal_user_id host remember user_agent created_at expires_at',
   portal_settings:
@@ -226,6 +231,8 @@ export const COLUMNS_LEFT_OUT: readonly { table: string; column: string; reason:
     column: 'secret_box',
     reason: 'sealed secrets, OAuth tokens',
   },
+  { table: 'payments', column: 'pay_token_hash', reason: 'hash of the token of a pay address' },
+  { table: 'payments', column: 'session_url', reason: 'who knows it can open the payment page' },
   { table: 'portal_codes', column: 'code_hash', reason: 'hash of a one-time sign-in code' },
   { table: 'portal_sessions', column: 'token_hash', reason: 'hash of the token of a session' },
   {

@@ -13,6 +13,7 @@ import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
 import { over } from '../limits/mode.ts';
 import { reportError } from '../middleware/report.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
+import { registerPaymentJobs } from '../tenant-payments/jobs.ts';
 import { registerWebhookJobs } from '../webhooks/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
 import { SERVER_JOB_ACCOUNTS } from './accounts.ts';
@@ -115,6 +116,7 @@ export function registerServerJobs(): void {
   registerApiKeysAuditJob();
   registerSsoDomainsRecheckJob();
   registerWebhookJobs();
+  registerPaymentJobs();
   registerTotalsSyncJob();
   registerTotalsCheckJob();
   registerTotalsPlanJob();

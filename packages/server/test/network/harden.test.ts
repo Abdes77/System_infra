@@ -302,6 +302,9 @@ describe('a later way in cannot be forgotten', () => {
       'authenticate in finishOAuthFlow',
     ],
     [`${SERVER}/routes/openapi.ts openapi`]: ['none', 'the description of the API'],
+    [`${SERVER}/routes/payments-hook.ts payments-hook`]: ['none', 'signed by the payment provider'],
+    // A customer of the workspace, sent on to the payment page: no member.
+    [`${SERVER}/routes/payments-pay.ts payments-pay`]: ['none', 'the token of a pay address'],
     [`${SERVER}/routes/schedule-hooks.ts schedule-hooks`]: ['none', 'signed by the scheduler'],
     // The directory's vendor calls from its own cloud: the list is for the members' own requests.
     [`${SERVER}/routes/scim.ts scim`]: ['none', "the bearer token of the workspace's directory"],

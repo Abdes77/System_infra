@@ -852,6 +852,34 @@ export interface PlatformApi {
   schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
   /** The tenant and connection holding a route key; null for an unknown one. */
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+  /**
+   * Counts one more under `key` in the door's own table (`platform.door_marks`) and answers the
+   * count with the end of its window; a window that is over starts again with 1. Null, and nothing
+   * counted, for a key shorter than 16 or longer than 200 characters or in the form of a ticket's
+   * id, and for a window outside 1 to 86,400 seconds: the caller treats null as over its limit.
+   * With `limitMs`, a call that takes longer, the wait for a connection included, is cancelled and
+   * throws `PlatformTimeout`; whether it was counted is then unknown.
+   */
+  door_count(key: string, seconds: number, limitMs?: number): Promise<DoorCount | null>;
+  /**
+   * Counts one more under each of 1 to 8 keys, one after the other as `door_count` does, and stops
+   * after the first count over its `max`: the answer has one count for each key counted, in their
+   * order. All or nothing: a call that fails has counted none of them. Name what many callers share
+   * last. Empty, and nothing counted, when `door_count` would answer null for one of them.
+   * `limitMs` as for `door_count`.
+   */
+  door_count_all(counters: readonly DoorCounter[], limitMs?: number): Promise<DoorCount[]>;
+  /**
+   * Uses a ticket of the door up: true the first time, false ever after. The id is kept until
+   * `until`, at most 26 hours. `limitMs` as for `door_count`; whether the ticket was used up is
+   * then unknown.
+   */
+  door_use(ticketId: string, until: Date, limitMs?: number): Promise<boolean>;
+  /**
+   * Deletes at most `limit` (1 to 10,000) rows of the door whose end is past, the oldest first,
+   * and answers how many; it waits for no row a sending holds. `INVALID_LIMIT`.
+   */
+  door_clean(limit: number): Promise<number>;
   /** Every open test of the platform (`running`, `waits` or `watching`), by id (design part 43). */
   experiments_open(): Promise<ExperimentRow[]>;
   /**
@@ -894,6 +922,41 @@ export interface PlatformApi {
    * erp_client, `admin` for erp_admin); null when that role has none there.
    */
   database_endpoint(databaseId: string): Promise<string | null>;
+  /**
+   * The tenant's payment account that is not `closed`, else the one that was closed last, and the
+   * time of this look (`askedAt`, for `payment_account_set`: take it before asking the provider);
+   * null for a tenant that never had one.
+   */
+  payment_account_get(tenantId: string): Promise<PaymentAccount | null>;
+  /**
+   * The tenant an account belongs to, also after it was closed or replaced, with its state; null
+   * for an unknown one.
+   */
+  payment_account_find(accountId: string): Promise<PaymentAccountOwner | null>;
+  /**
+   * Stores a new account of the tenant and answers the tenant's account that is not `closed`. A
+   * tenant that has one keeps it, and the new one is stored as `closed`: the answer then names
+   * another account than the one given. `ACCOUNT_TAKEN` when another tenant has the account,
+   * closed or not, or when it is a closed one of this tenant, which never opens again;
+   * `TENANT_NOT_FOUND` for an unknown or closed tenant.
+   */
+  payment_account_put(
+    tenantId: string,
+    provider: PaymentAccountProvider,
+    accountId: string,
+  ): Promise<PaymentAccountRow>;
+  /**
+   * Stores the state of an account of the tenant; true when it has that state afterwards. `closed`
+   * is stored whatever the time, and a closed account never changes again; another state only when
+   * `askedAt` (of `payment_account_get`, never the caller's own clock) is not older than the
+   * stored `checkedAt`.
+   */
+  payment_account_set(
+    tenantId: string,
+    accountId: string,
+    state: PaymentAccountState,
+    askedAt: Date,
+  ): Promise<boolean>;
   /**
    * Notes that the dedicated database was written to (`touched_at`, part 30, 3.4); any other kind or
    * an unknown id changes nothing. Rejects, its statement cancelled, without an answer in 5 seconds.
@@ -1005,6 +1068,19 @@ export interface PlatformApi {
    * nothing and says nothing: a caller with more tables than that asks more than once.
    */
   intake_profiles_by_signature(signatures: string[]): Promise<IntakeProfile[]>;
+}
+
+/** A counter `door_count_all` counts: `max` is a whole number from 0. */
+export interface DoorCounter {
+  key: string;
+  seconds: number;
+  max: number;
+}
+
+/** What `door_count` answers: the count with this call, and the end of its window. */
+export interface DoorCount {
+  count: number;
+  expiresAt: Date;
 }
 
 /** The advertising platforms the checks of migrations 4100 and 4101 know. */
@@ -1279,6 +1355,33 @@ export interface ScheduleRouteTarget {
   connectionId: string;
 }
 
+export type PaymentAccountProvider = 'stripe';
+/** What the tenant's payment account may do; `closed` is disconnected. */
+export type PaymentAccountState = 'open' | 'ready' | 'limited' | 'closed';
+/** What `payment_account_find` answers: whose account it is, and its state. */
+export interface PaymentAccountOwner {
+  tenantId: string;
+  state: PaymentAccountState;
+  /** When the state was last stored; of a `closed` account: when it was closed. */
+  updatedAt: Date;
+}
+/** The payment account of a tenant (`platform.payment_accounts`), as `payment_account_put` answers it. */
+export interface PaymentAccountRow {
+  provider: PaymentAccountProvider;
+  accountId: string;
+  state: PaymentAccountState;
+  /** When the stored state was asked for, by the platform database's clock. */
+  checkedAt: Date;
+  updatedAt: Date;
+}
+/** What `payment_account_get` answers. */
+export interface PaymentAccount extends PaymentAccountRow {
+  /** How many accounts the tenant ever had, this one included. */
+  accounts: number;
+  /** The platform database's time of this look, in whole milliseconds. */
+  askedAt: Date;
+}
+
 /** What a registry database holds: tenants of many (`shared`), one, or a restored copy. */
 export type DatabaseKind = 'shared' | 'dedicated' | 'restore';
 /** Where a registry database runs; `local` is the stand-in. */
@@ -1465,6 +1568,7 @@ export type PlatformErrorCode =
   | 'DOMAIN_NOT_FOUND'
   | 'UNKNOWN_PROVIDER'
   | 'ROUTE_TAKEN'
+  | 'ACCOUNT_TAKEN'
   | 'SIGNUP_NOT_STARTED'
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'
@@ -1669,6 +1773,24 @@ export class PlatformApiError extends Error {
   constructor(readonly code: PlatformErrorCode) {
     super(code);
     this.name = 'PlatformApiError';
+  }
+}
+/**
+ * The platform database did not answer within the limit the caller gave: the query was cancelled
+ * and its connection goes back to the pool. Whether the query took effect is unknown.
+ */
+export class PlatformTimeout extends Error {
+  readonly code = 'PLATFORM_TIMEOUT';
+  /**
+   * `released`: fulfilled (never rejected) once the cancelled call holds no connection any more,
+   * for a caller that bounds how many connections it takes.
+   */
+  constructor(
+    readonly limitMs: number,
+    readonly released: Promise<void> = Promise.resolve(),
+  ) {
+    super(`the database did not answer within ${limitMs} ms`);
+    this.name = 'PlatformTimeout';
   }
 }
 export type UnsafeDbRoleReason =
