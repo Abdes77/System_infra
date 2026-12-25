@@ -461,6 +461,38 @@ describe('the totals', () => {
     }
   });
 
+  it('go on after a failed automation only from the last try, so that the queue tries it again', async () => {
+    const [first, second] = [newKey(), newKey()].sort() as [string, string];
+    let down = true;
+    let asked = 0;
+    await planted(async (db, units) => {
+      asked += 1;
+      if (down) throw secretError('E_DOWN');
+      return all(1)(db, units);
+    }, first);
+    await planted(all(1), second);
+    const { tenantId } = await createTestTenant();
+    await addUnit(tenantId, first, { hoursAgo: 25 });
+    await addUnit(tenantId, second, { hoursAgo: 25 });
+    const topic = `job.${AUTOMATIONS_RESULTS_JOB}`;
+    const attempt = (lastAttempt: boolean) =>
+      automationsResultsRun(runContext(tenantId, { lastAttempt }), { budgetMs: 0 });
+    const failed = { code: 'results_failed' };
+    await expect(attempt(false)).rejects.toMatchObject(failed);
+    await expect(attempt(false)).rejects.toMatchObject(failed);
+    expect(asked).toBe(2);
+    expect(await eventsOf(tenantId, topic)).toEqual([]);
+    // The last try leaves the rest to a run of its own, once.
+    await expect(attempt(true)).rejects.toMatchObject(failed);
+    const rest = { key: first, day: dayText(25) };
+    expect(await eventsOf(tenantId, topic)).toEqual([rest]);
+    // A try that succeeds goes on as ever.
+    down = false;
+    expect(await attempt(false)).toBeUndefined();
+    expect(await figuresOf(tenantId, first)).toEqual([{ unit: 'u1', opened: { value: 1 } }]);
+    expect(await eventsOf(tenantId, topic)).toEqual([rest, rest]);
+  });
+
   it('are not made for a day older than they are kept', async () => {
     const { key } = await planted(all(1));
     const { tenantId } = await createTestTenant();

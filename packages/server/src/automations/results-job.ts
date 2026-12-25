@@ -272,7 +272,9 @@ export async function automationsResultsRun(
 
   // The next run meets a failed automation again, and the last one fails.
   if (full) return { again: { afterSeconds: 1 } };
-  if (next) await goOn(ctx, next);
+  // Going on ends the event of this run, so nothing would try the failed automation again; and
+  // without an event every try would start one more run for the rest. So the last try goes on.
+  if (next && (!failed || ctx.lastAttempt)) await goOn(ctx, next);
   if (failed) throw new AutomationFault('results_failed');
 }
 
