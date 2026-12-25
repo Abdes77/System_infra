@@ -1994,6 +1994,58 @@
       "skip_verify": true
     },
     {
+      "id": "TADF2S17a",
+      "title": "[after TADR] The door: finding TADF2-door-2",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A change to the check that keeps one tenant from another: opus at high, an opus review, and Fable reads it directly after in TADF2S18.",
+      "depends_on": [
+        "TADF2S17"
+      ],
+      "covers": [
+        "Q41.1552"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf2-checks.mjs untouched",
+        "node autobuild/steps/tadf2-checks.mjs scope TADF2S17a",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S17a 'For the screens:' 'Rule 14:' 'Red before:' 'Merge notes:'",
+        "node autobuild/steps/tadf2-checks.mjs verified TADF2S17a",
+        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/transport/door-2.test.ts",
+        {
+          "cmd": "pnpm test packages/server/test/advertising",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf2-checks.mjs",
+        "autobuild/specs",
+        "packages/ads-wire-meta",
+        "packages/server/src/advertising/transport/reach.ts",
+        "packages/server/src/advertising/transport/request.ts",
+        "packages/server/test/advertising/transport/meta-lead-id.test.ts",
+        "packages/server/test/advertising/transport/accounts.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TADF2S18",
       "title": "[after TADR] Review 1: can one tenant reach another",
       "milestone": "M4",
@@ -2002,7 +2054,7 @@
       "effort": "high",
       "why": "The spec names fable at high for this one reading on isolation; it changes no code, and S20 repairs and is reviewed.",
       "depends_on": [
-        "TADF2S17"
+        "TADF2S17a"
       ],
       "covers": [
         "Q41.1509"
@@ -2033,7 +2085,7 @@
       "effort": "high",
       "why": "The spec names fable at high for this one reading on money; it changes no code, and S20 repairs and is reviewed.",
       "depends_on": [
-        "TADF2S17"
+        "TADF2S17a"
       ],
       "covers": [
         "Q41.1508"

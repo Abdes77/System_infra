@@ -210,3 +210,5 @@ For the chain session to pass on; nothing here was sent by this agent. TADS as r
 **TADC** (open list, 25 December 2026)
 
 32. Results with lead ids above 9,007,199,254,740,991 leave the door only with TADF2S04i in `main`; before it such a batch is refused whole, with the alarm `wrong_account` for the tenant. Give each lead id of a batch in `objectIds`, as **text** and never as a number, beside the dataset, and only when it is a lead of this tenant's own account. One that is not vouched for stops the whole request, so leave it out before the batch is built.
+
+**25 December 2026, 08:45 UTC.** S04g is closed; its saved patch is taken out again (its content is in the step's commit; order 13: no patches of failed attempts are archived). New step **S17a**, finding TADF2-door-2, right before the two Fable reviews; its details are with the chain session, not here (order 685). TADF2-door-3 (low, money, a manager call) is with the chain session for TADM.
