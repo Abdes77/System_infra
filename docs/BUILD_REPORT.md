@@ -8152,3 +8152,66 @@ Not solved:
 Not verified: that a panel's code stays off a device until its tab is opened. The service worker
 (`apps/client/src/pwa/sw.ts`) fetches every file of the build after installing, lazy chunks too, so a
 panel's code reaches the device in the background; the page did not ask for it.
+
+## Final build, track TIMPVD
+
+Reading from monday.com: the connector and the source `monday` behind the interface of TIMPV1
+(`docs/ARCHITECTURE.md`, "Reading from monday.com (track TIMPVD)"). Nothing changes for people using the app:
+`intake.monday` is off and nothing starts a read. No migration, procedure, job or screen; no file was copied; one
+development dependency (`graphql` 17.1.0, MIT), for one test.
+
+| Step | What | Result | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TIMPVDS01a | Facts of monday.com and of the code | done | not run; covered by the run of 02 |
+| TIMPVDS01b | The made-up monday.com | done | not run; covered by the run of 02 |
+| TIMPVDS02 | Connector, feature key, labels | done | exit 0, 3853 s |
+| TIMPVDS03a | Fields, options and cells | done | not run; covered by the run of 04 |
+| TIMPVDS03b | Boards, users, a board by its cursor | done | not run; covered by the run of 04 |
+| TIMPVDS03c | Rows that move and long boards | done | not run; covered by the run of 04 |
+| TIMPVDS03d | Subitems, levels, the cases of the kit, notices | done | not run; covered by the run of 04 |
+| TIMPVDS04 | Harden; nothing open at high after the review | done | exit 0, 3523 s; the review's repairs came later and are covered by the run of 05a |
+| TIMPVDS05a | Acceptance: live test file, readings, commands | done | exit 0, 4518 s; the review's repairs came later and touch only the live test, which that run skips, and `docs/DECISIONS.md` |
+| TIMPVDS05b | Documents | this section | not run, documents only |
+
+| Measure | Target | Reading (TIMPVDS05a) | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: 1,737 rows, 0 missing, 0 repeated; 16 pages, 16 stops | target met, against the made-up vendor only |
+| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (949 requests; two of seven runs of the review counted 950, cause not found) | target met, against the made-up vendor only |
+| KIMP22: secrets | 0 planted secrets found | 0 of 1 planted | target met, against the made-up vendor only |
+| K6 bundle | SPEC: not worse than at the start | navigation p95 68.7 ms, shell 324.66 kB gzip. `Shell against main: +0.03 kB gzip (main 324.63, here 324.66)` | a difference of 0.03 kB over main (the connector's texts, its notices and one feature key), within the 2 kB the gate allows; the limits of 350 kB and 150 ms are met |
+
+| Command (TIMPVDS05a) | Result |
+| --- | --- |
+| `env -u INTAKE_MONDAY_TOKEN pnpm test:live intake-monday` | exit 0: skipped, no token |
+| `pnpm test packages/server/test/intake/sources` | exit 0: 19 files, 1,439 tests |
+| `git rev-parse --is-shallow-repository` | `false`, so no fetch |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
+| `K6_STEP=TIMPVDS05a pnpm kpi:k6 --gate` | exit 0 |
+| `typecheck` with `lint` (`tools/verify.mjs --only`) | exit 0 |
+| `node tools/verify.mjs --only check` | exit 0: 41 checks, 219 fixtures |
+| `taskset -c 0-2 pnpm verify` | exit 0 in 4518 s: 2,663 test files and 115,505 tests passed, 35 files and 64 tests skipped, none failed |
+
+Not verified:
+
+- **Nothing was checked against monday.com.** No request, account or token. Everything is proven against a made-up
+  vendor built from the public documentation. monday.com's terms wait for a lawyer (`docs/HUMAN_TODO.md`, 12.TIMPVD-1);
+  the facts to check are 12.TIMPVD-4.
+- `pnpm test:a11y` was not run. This track adds no screen.
+- Open points of other tracks (F8, F9 of TIMPVDS04), and two sister changes that are not in `main` today (TIMPVG's
+  `call.ts`, TIMPVH's `sources`), are in `docs/ARCHITECTURE.md`, "Known limits", and `docs/HUMAN_TODO.md`, 12.TIMPVD-5.
+
+Closing runs, 25 December 2026, on `9dd9e79d0` (`main` 1a94b9df1 merged; it covers the repairs of the last reviews):
+`pnpm verify` exit 0 in 4,267 s, 2,696 test files and 116,396 tests passed, 35 files and 64 tests skipped, none failed;
+`pnpm test:e2e` exit 0, 216 passed; `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` exit 0; K6 navigation p95
+82.3 ms, shell 326.90 kB gzip, where that `main` itself has 326.88 kB: 0.02 kB more, so SPEC's "not worse" is missed by that.
+
+Screens owed (for TIMPVW, orders 471 and 507; this track builds none, `docs/DECISIONS.md`, TIMPVDS01a):
+
+- monday.com in the platform picker.
+- The field for its token, with where to find it.
+- Its list of boards, with counts, the calls a read takes and what is left out.
+- Reading progress, the reason for a wait, and "read again from the start".
+
+Frozen clauses changed: none.
+
+Deploy: nothing.

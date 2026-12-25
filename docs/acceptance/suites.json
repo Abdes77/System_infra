@@ -446,9 +446,9 @@
     "command": "node tools/checks/frozen.mjs --reviewed",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 2.2,
-    "at": "2026-12-24T21:31:44.324Z",
-    "tail": "frozen ok: 53 frozen files match the manifest and are reviewed"
+    "seconds": 1.9,
+    "at": "2026-12-25T12:49:02.214Z",
+    "tail": "frozen ok: 54 frozen files match the manifest and are reviewed"
   },
   {
     "id": "e2e-gate:reviewed",
@@ -456,7 +456,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-24T21:31:44.361Z",
+    "at": "2026-12-25T12:49:02.255Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {

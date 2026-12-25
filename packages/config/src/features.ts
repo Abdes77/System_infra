@@ -469,6 +469,11 @@ export const FEATURES = [
       'A closed workspace is deleted by itself after its retention and a notice; staff only, never shown to customers; off unless granted',
   },
   { key: 'assistant.voice', description: 'Speaking to the assistant; off unless granted' },
+  {
+    key: 'intake.monday',
+    description:
+      "Reading a customer's boards from monday.com for an import, with a pasted token and never writing; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

@@ -1796,3 +1796,47 @@ Nothing here is needed to start any app; without the two variables a hosted app 
    - Open check: which events Stripe sends for a refund that succeeds at once (`refund.created` and `charge.refunded` are expected; point 3 shows it).
    - Open check: Stripe's currencies without decimals and with three, UGX and ISK in hundredths (from its documentation; one test invoice in HUF shows it).
    - Open check: that the staff process's key may list events, invoices, refunds and disputes, and that `events.list` with a `starting_after` it dropped, and `invoices.list` with an unknown `subscription`, answer `resource_missing`.
+
+## Connected platforms: monday.com (track TIMPVD)
+
+Nothing here was tried against monday.com. Keep the order.
+
+12.TIMPVD-1 (**owner, first**) **Have a lawyer read monday.com's terms.** The clause that matters most is Terms of Service 5.4 (viii) and (ix): the customer may not "use the Services or Sites for competitive purposes, including to develop or enhance a competing service or product", nor "encourage or assist any third party" to do so. The Developer Terms, section 2, bar using the API for a "competitive purpose". The question: may a competing CRM, at a customer's written request, read that customer's own boards through the API to move the data over? All clauses, word for word with addresses: `autobuild/archive/TIMPVD/VENDOR_TERMS.md`. Until you have answered, the monday.com connection stays off, no app is registered and no live check is run. The import from an exported file does not wait for this.
+   - Ask too: may the customer paste a personal token? monday.com's developer page on its MCP server says "Never share your API token", and an app that works that way is not approved for its marketplace; the contracts themselves do not mention tokens.
+   - Ask too: which written consent the customer gives, and who signs it (Developer Terms 4 and 7(e); Terms of Service 2.4 and 2.7).
+   - On the customer's side: it keeps "all right, title, interest and control" in its data (3.1) and must export it itself before leaving (11.4).
+   - Confirm: a yes or no for monday.com is an `OWNER:` line of `docs/DECISIONS.md`. On a no, the connection stays off.
+   - The clause's address is https://monday.com/l/legal/tos/, read on 24 December 2026; item 12.TIMP-1 asks the same for eight vendors.
+
+12.TIMPVD-2 (**owner**, only after a yes to 12.TIMPVD-1) **A monday.com test account with sample data**, as section 6 of `docs/design/part-40-vendors/monday-com.md` lists it: the ready CRM boards, two boards that link, a mirror column, classic and multi-level subitems, files, updates, a logged e-mail, call and meeting; one board with over 100 items. A second test account in the EU as well, since one address for every region has to be shown.
+   - Confirm: both accounts exist and hold the data.
+
+12.TIMPVD-3 (after 12.TIMPVD-2) **Run the live check.** Set the account's personal token as `INTAKE_MONDAY_TOKEN` (never in the repository), run `pnpm db:setup`, then `pnpm test:live intake-monday`; run it again with the token of the EU account. It only reads and prints counts, our own codes and lengths. The token can write, so regenerate it afterwards, which ends the old one.
+   - Confirm: both runs pass, and both tokens have been regenerated.
+
+12.TIMPVD-4 (Claude, with 12.TIMPVD-3, before `intake.monday` is switched on) **Check what no live answer has shown.** Not all of it is in the live check.
+   - The largest page of boards (100 is asked).
+   - The error code of an expired cursor (not in the live check: use a cursor after 61 minutes and read the code).
+   - The default order of items (two pages without a lost row do not prove that it is stable).
+   - Whether a cursor takes another `limit` than the one that made it.
+   - Whether `boards(ids:)` answers for a board of subitems.
+   - Whether nested `subitems` are cut (compare with `subitems_ids`).
+   - What `items_count` counts.
+   - One address for EU accounts.
+   - The form of an item's `updated_at`.
+   - The size of an answer (4,194,304 bytes are accepted).
+   - Whether the `key` of a `BatteryValue` is the label's `id`.
+   - The HTTP status of `FIELD_LIMIT_EXCEEDED` and `DAILY_LIMIT_EXCEEDED` (cannot be provoked safely; the call record has it when it happens).
+   - Whether an item's `updated_at` moves when it is dragged to another group or place; the notice `rows_moved` stands on this.
+   - Whether `items_count` counts archived items, whether it is given for small boards, and whether the vendor leaves out empty values: each would put a notice on boards that lost nothing.
+   - What `support.monday.com` says on the rights of administrators and the types of users: it answered 403 and was not tried another way.
+   - Confirm: each point is noted in the head of `connectors/types/monday.ts` or `intake/sources/monday.ts`, or the code is corrected.
+
+12.TIMPVD-5 (Claude, before `intake.monday` is granted to any customer) **Three things must hold.**
+   - TIMPVH is in `main`, and every `import_*` operation of `monday` says `sources: ['import']`: without it a workflow step can call one. On 25 December 2026 (`main` at 1a94b9df16) TIMPVH is **not** in `main`; its brief (Q40.227) names the operations that are in `main`, and those of `monday` are not there yet.
+   - TIMPVG's change of `connectors/call.ts` is in `main`: without it a token sent back in JSON `\u` escapes reaches a page. On 25 December 2026 (`main` at 1a94b9df16) it is **not** in `main`.
+   - The `API-Version` constant (`MONDAY_VERSION`, `2026-10`) is one the vendor still serves: it leaves "current" on 15 January 2027 and is served after that as "maintenance", with no end dated on any page.
+   - Confirm: both changes are in `main`, the operations have the member, and the vendor's versioning page still lists the pinned version.
+
+12.TIMPVD-6 (Claude, before the pinned API version ends) **The end of the pasted token.** From API version `2027-04` the vendor's API "accepts only OAuth 2.1 tokens", and no page says whether personal tokens still work then. Before the pinned version ends, the sign-in of TIMPVO must be there, or the vendor must be asked.
+   - Confirm: the sign-in is built and in use, or the vendor's written answer is recorded in `docs/DECISIONS.md`.

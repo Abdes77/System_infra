@@ -2960,3 +2960,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TIP14S05b | KTIP14B | 0 serious findings | target 0 met; pnpm test:a11y, 31 passed |
 | 2026-12-25 | TIP14close | K5 | signup 5.96 s; provisioning 1.09 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-25 | TIP14close | K6 | navigation p95 57.7 ms; shell 328.18 kB gzip | target met; visited p95 57.7 ms, hovered p95 37.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPVDS05a | K6 | navigation p95 68.7 ms; shell 324.66 kB gzip | target met; visited p95 68.7 ms, hovered p95 56.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPVDS05a | KIMP20 | 100 % (1,737 rows read, 0 missing, 0 repeated; 16 pages, 16 stops) | target met; `pnpm test packages/server/test/intake/sources`, the source `monday` against the made-up vendor; fake only: monday.com was not called |
+| 2026-12-25 | TIMPVDS05a | KIMP21 | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another (949 requests; badRequests 0, badBuilds 0) | target met; the same run; fake only: monday.com was not called |
+| 2026-12-25 | TIMPVDS05a | KIMP22 | 0 planted secrets found (1 planted) | target met; the same run; fake only: monday.com was not called |
+| 2026-12-25 | TIMPVD-closing | K6 | navigation p95 82.3 ms; shell 326.9 kB gzip | target met; visited p95 82.3 ms, hovered p95 46.1 ms; browser test e2e/perf/navigation.spec.ts |
