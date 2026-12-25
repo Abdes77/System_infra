@@ -785,7 +785,7 @@ describe('a Word file', () => {
       'two',
       'three',
       'Hose\t£5 & <up>',
-      'a b\u200b',
+      'a b',
       'co-op',
       '5μg',
       '5 kg',

@@ -143,12 +143,21 @@ export interface Glyph {
   layer: boolean;
   /** Part of a mask, which is not painted itself. */
   mask: boolean;
-  /** Painted through a mask, with a blend mode, or by a glyph that shows nothing or has colours of
-   * its own: only a drawing says whether anything is seen. */
+  /** Painted through a mask or a shape that cuts, with a blend mode or a pattern, or by a glyph that
+   * shows nothing or has colours of its own: only a drawing says whether anything is seen. */
   unsure: boolean;
   /** Its operator, and the number of that operator among those that show text. */
   order: number;
   show: number;
+}
+
+/** What is painted and is neither text nor a picture with colours of its own. */
+export interface Shape {
+  /** The box around it. */
+  box: Box;
+  /** Null: of more than one colour, or of one that is not known, as of a shape one can look through. */
+  color: Color;
+  order: number;
 }
 
 export interface Picture {
@@ -203,13 +212,15 @@ interface State {
   inMask: boolean;
   clip: Box;
   cut: boolean;
+  /** Of a line, in the units of its path. */
+  lineWidth: number;
   mode: number;
   charSpacing: number;
   wordSpacing: number;
   scale: number;
   leading: number;
   rise: number;
-  font: PageFont | undefined;
+  font: PageFont | 'failed' | undefined;
   size: number;
 }
 
@@ -223,10 +234,14 @@ const moved = (m: Matrix, x: number, y: number): Matrix => [m[0], m[1], m[2], m[
 export interface Drawn {
   glyphs: Glyph[];
   pictures: Picture[];
+  /** Filled areas and lines, thin ones too: many beside each other cover a text. */
+  shapes: Shape[];
   /** The box around everything painted that is no text; null when there is nothing. */
   ink: Box | null;
   /** A colour is set. */
   colored: boolean;
+  /** Text is shown in a font that pdf.js could not load: it gives no glyph of it. */
+  lost: boolean;
 }
 
 /**
@@ -245,11 +260,25 @@ export function walk(
     OPS: Ops;
     base: Matrix;
     page: Box;
-    fontOf: (id: string) => PageFont | undefined;
+    /** `failed`: pdf.js could not load it. */
+    fontOf: (id: string) => PageFont | 'failed' | undefined;
     layerOn: (layer: unknown) => boolean;
   },
 ): Drawn {
-  const out: Drawn = { glyphs: [], pictures: [], ink: null, colored: false };
+  const out: Drawn = {
+    glyphs: [],
+    pictures: [],
+    shapes: [],
+    ink: null,
+    colored: false,
+    lost: false,
+  };
+  /** The operators that paint a path. */
+  const fills = new Set<unknown>([OPS.fill, OPS.eoFill]);
+  const strokes = new Set<unknown>([OPS.stroke, OPS.closeStroke]);
+  const both = new Set<unknown>([
+    ...[OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke],
+  ]);
   const begin = (ctm: Matrix): State => ({
     ctm,
     text: IDENTITY,
@@ -266,6 +295,7 @@ export function walk(
     inMask: false,
     clip: page,
     cut: false,
+    lineWidth: 1,
     mode: 0,
     charSpacing: 0,
     wordSpacing: 0,
@@ -308,9 +338,28 @@ export function walk(
         }
       : box;
   };
+  const shape = (around: Box | null, color: Color, alpha: number, order: number) => {
+    if (!around || s.inMask) return;
+    const box = meet(around, s.clip);
+    const isPlain = alpha * s.groupAlpha >= SOLID && !s.blended && !s.masked && !s.groupUnsure;
+    if (box.x1 >= box.x0 && box.y1 >= box.y0) {
+      out.shapes.push({ box, color: isPlain ? color : null, order });
+    }
+  };
+  /** A path, `box` around it, painted by the operator `how`. */
+  const painted = (box: Box | null, how: unknown, order: number) => {
+    if (fills.has(how)) return shape(box, s.fill, s.fillAlpha, order);
+    if (!box || !(strokes.has(how) || both.has(how))) return;
+    const { ctm, lineWidth } = s;
+    const by = (lineWidth / 2) * Math.max(Math.hypot(ctm[0], ctm[1]), Math.hypot(ctm[2], ctm[3]));
+    const wide = { x0: box.x0 - by, y0: box.y0 - by, x1: box.x1 + by, y1: box.y1 + by };
+    shape(wide, strokes.has(how) ? s.stroke : null, s.strokeAlpha, order);
+  };
   const picture = (kind: Picture['kind'], data: unknown, order: number) => {
-    inked(boxThrough(s.ctm, [0, 0, 1, 1]));
+    const box = boxThrough(s.ctm, [0, 0, 1, 1]);
+    inked(box);
     if (s.inMask) return;
+    if (kind !== 'image') shape(box, s.fill, s.fillAlpha, order);
     out.pictures.push({
       matrix: s.ctm,
       clip: s.clip,
@@ -330,6 +379,11 @@ export function walk(
 
   const show = (items: unknown, order: number) => {
     const { font, scale, size } = s;
+    if (font === 'failed') {
+      // Not when it is neither filled nor outlined, as what a scanner read is.
+      out.lost ||= s.mode % 4 !== 3;
+      return;
+    }
     const vertical = font?.vertical === true;
     const type3 = font?.isType3Font ? type3Of(font, OPS) : null;
     const unit = Math.abs(number(font?.fontMatrix?.[0], 0.001)) || 0.001;
@@ -390,6 +444,10 @@ export function walk(
           s.filtered ||
           s.masked ||
           s.groupUnsure ||
+          // Of a shape that cuts, only the box around it is known; of a pattern not even that.
+          s.cut ||
+          // Of one that lets something through, what is under it says how it looks.
+          paints.some(({ color, alpha }) => color === null || alpha < SOLID) ||
           tiny ||
           (type3 !== null && (!proc?.painted || proc.colored)),
         order,
@@ -504,8 +562,12 @@ export function walk(
           else if (key === 'BM') s.blended = value !== 'source-over';
           else if (key === 'SMask') s.masked = value !== false;
           else if (key === 'TR') s.filtered = value !== null;
+          else if (key === 'LW') s.lineWidth = number(value, 1);
           else if (key === 'Font') setFont(...(value as [unknown, unknown]));
         }
+        break;
+      case OPS.setLineWidth:
+        s.lineWidth = number(a[0], 1);
         break;
       case OPS.setFont:
         setFont(a[0], a[1]);
@@ -567,6 +629,7 @@ export function walk(
         // How it is painted, the path, and the box around it.
         const box = boxThrough(s.ctm, a[2]);
         if (a[0] !== OPS.endPath) inked(box);
+        painted(box, a[0], i);
         if (clips) {
           s.clip = meet(s.clip, box);
           s.cut ||= !isBox(s.ctm, (a[1] as unknown[] | undefined)?.[0]);
@@ -574,6 +637,9 @@ export function walk(
         clips = false;
         break;
       }
+      case OPS.shadingFill:
+        shape(s.clip, null, 1, i);
+        break;
       case OPS.paintImageXObject:
       case OPS.paintInlineImageXObject:
         picture('image', a[0], i);
@@ -591,6 +657,8 @@ export function walk(
 
 /** Text drawn smaller than this, in points, is not read (D8). */
 export const SMALL = 2;
+/** What is painted lets nothing through from this opacity on. */
+export const SOLID = 0.95;
 
 interface Type3 {
   /** The height of the tallest glyph, for a font size of 1. */

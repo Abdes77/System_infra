@@ -21,6 +21,8 @@ export interface PageLine {
   /** Around the runs, in fractions of the upright page. */
   box: Box;
   role: DocLine['role'];
+  /** It cannot be told of a part of it whether a person sees it. */
+  maybeHidden?: true;
 }
 
 const LETTER = /\p{L}/u;
@@ -56,6 +58,10 @@ function withItsMark(runs: TextRun[]): TextRun[] {
   if (!first || rest.length === 0 || !sign) return runs;
   return [{ ...first, text: `${digits}${sign === '.' ? '.' : ')'}` }, ...rest];
 }
+
+/** One of them is perhaps hidden. */
+export const isMarked = (runs: readonly TextRun[]): boolean =>
+  runs.some(({ maybeHidden }) => maybeHidden);
 
 /** Around the runs, in fractions of the upright page. */
 export function boxOf(runs: readonly TextRun[], page: Pick<PageRead, 'width' | 'height'>): Box {
@@ -109,7 +115,8 @@ export function lineOf(row: readonly TextRun[], page: PageText): PageLine {
   // Sizes are sums of what the page says, so an exact one can come a little short.
   const isHeading = usualHeight(row) >= LINE_RULES.heading * page.usual - 0.01;
   const role = isHeading ? 'heading' : LIST_MARK.test(text) ? 'item' : 'text';
-  return { runs: own, text, box: boxOf(row, page), role };
+  const mark = isMarked(row) && { maybeHidden: true as const };
+  return { runs: own, text, box: boxOf(row, page), role, ...mark };
 }
 
 /** A part of the page that was looked at as a table. */

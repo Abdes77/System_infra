@@ -3,7 +3,7 @@
 // every tenant database, the job rows, the platform and sign-in rows) and never touches anything
 // but a local test database (assertLocalTestDatabases).
 import { randomUUID } from 'node:crypto';
-import { afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createTestTenant, tenantDatabases, withConn } from '../../packages/db/src/testing.ts';
 import { SETUP_DELETE } from './global-setup.mjs';
 import { literal, psql, TEST_LOCKS } from './lib.mjs';
@@ -112,9 +112,18 @@ const YEARS = 365 * 24 * 60;
  * Cutoffs that reach only the tenants this file moved ten years back: the rest of the shared
  * database (other files' tenants, the closed tenants of earlier runs) is neither deleted nor
  * counted, so the counts below are this file's own (docs/HOWTO.md, "Write a test that runs beside
- * the whole suite"). Only the test of the setup's and `--all`'s cutoffs runs with those.
+ * the whole suite").
  */
 const OWN = { closedMinutes: 5 * YEARS };
+
+/**
+ * The test of the setup's and `--all`'s cutoffs runs with those, both the cutoffs and the ages of
+ * its tenants moved back by this much: `now() - cutoff` is compared in the same way, and only its
+ * own tenants are in reach. Unmoved, it deleted every closed tenant of the shared database (all
+ * those the setup had closed, over 1,000 after a full run or two, at 11 to 33 ms each alone and
+ * more beside the suite). Less than `OWN`, so no other test of this file meets what it leaves.
+ */
+const SHIFT = 2 * YEARS;
 
 async function present(id: string): Promise<boolean> {
   return withConn('migrator', 'platform', async (conn) => {
@@ -123,7 +132,7 @@ async function present(id: string): Promise<boolean> {
   });
 }
 
-/** Rows of the tenant in every table of the schema `tenant` (read from the catalog) of every tenant database, and in `jobs`. */
+/** Rows of the tenant in every table of the schema `tenant` (read from the catalog) of every tenant database, in `jobs` and in `hosting.tenants`. */
 function tenantSideRows(id: string): Record<string, number> {
   const out: Record<string, number> = {};
   for (const db of tenantDbNames()) {
@@ -140,7 +149,10 @@ function tenantSideRows(id: string): Record<string, number> {
                  format('select count(*) as n from jobs.%I where tenant_id = %L', t, '${id}'),
                  false, true, '')))[1]::text
          from unnest(array['due', 'failures']) t
-        where to_regclass('jobs.' || t) is not null`,
+        where to_regclass('jobs.' || t) is not null
+       union all
+       select 'hosting.tenants|' || count(*)::text
+         from hosting.tenants where tenant_id = '${id}'`,
       { db },
     ).split('\n');
     for (const line of lines.filter(Boolean)) {
@@ -187,7 +199,7 @@ const allRows = (id: string): Record<string, number> => ({
   ...platformSideRows(id),
 });
 
-/** A tenant with rows in several tenant tables of every tenant database, job rows and sign-in rows. */
+/** A tenant with rows in several tenant tables of every tenant database, job rows, an `active` hosting row and sign-in rows. */
 async function seedTenant(): Promise<string> {
   const { tenantId } = await createTestTenant();
   for (const db of tenantDatabases()) {
@@ -220,7 +232,8 @@ async function seedTenant(): Promise<string> {
     psql(
       `insert into jobs.due (tenant_id, outbox_id, topic) values (${literal(tenantId)}, gen_random_uuid(), 'x.test');
        insert into jobs.failures (id, queue, job, tenant_id, attempts, code, message)
-       values (gen_random_uuid(), 'q', 'j', ${literal(tenantId)}, 1, 'c', 'm')`,
+       values (gen_random_uuid(), 'q', 'j', ${literal(tenantId)}, 1, 'c', 'm');
+       insert into hosting.tenants (tenant_id, state) values (${literal(tenantId)}, 'active')`,
       { db },
     );
   }
@@ -281,6 +294,62 @@ describe('deleteClosedTestTenants: what is deleted', () => {
   });
 });
 
+/** The tenant's `hosting.tenants` states, one per tenant database that holds a row. */
+function hostingStates(id: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const db of tenantDbNames()) {
+    const state = psql(`select state from hosting.tenants where tenant_id = ${literal(id)}`, {
+      db,
+    });
+    if (state) out[db] = state;
+  }
+  return out;
+}
+
+describe('deleteClosedTestTenants: hosting rows (design part 30, 2.4)', () => {
+  let active = '';
+  let moved = '';
+
+  afterAll(() => {
+    for (const db of tenantDbNames()) {
+      psql(
+        `delete from hosting.tenants where tenant_id = any(array[${literal(active)}, ${literal(moved)}]::uuid[])`,
+        {
+          db,
+        },
+      );
+    }
+  });
+
+  it('deletes the active hosting row of a deleted tenant and keeps a moved one', async () => {
+    active = await seedTenant();
+    moved = await seedTenant();
+    for (const db of tenantDbNames()) {
+      psql(
+        `update hosting.tenants set state = 'moved', moved_to = 'elsewhere'
+          where tenant_id = ${literal(moved)}`,
+        { db },
+      );
+    }
+    const every = Object.fromEntries(tenantDbNames().map((db) => [db, 'moved']));
+    expect(hostingStates(moved)).toEqual(every);
+    expect(Object.values(hostingStates(active))).toEqual(tenantDbNames().map(() => 'active'));
+    await age(active, 10 * YEARS, 10 * YEARS - 60);
+    await age(moved, 10 * YEARS, 10 * YEARS - 60);
+
+    const result = await deleteClosedTestTenants(OWN);
+    expect(result).toEqual({ deleted: 2, failed: 0, left: 0 });
+    expect(await present(active)).toBe(false);
+    expect(await present(moved)).toBe(false);
+    expect(hostingStates(active)).toEqual({});
+    // The row that refuses a stale route outlives the tenant's other rows.
+    expect(hostingStates(moved)).toEqual(every);
+    expect(tenantSideRows(moved)).toEqual(
+      Object.fromEntries(tenantDbNames().map((db) => [`${db}.hosting.tenants`, 1])),
+    );
+  }, 120_000);
+});
+
 describe('deleteClosedTestTenants: cutoffs and the time limit', () => {
   /** A clock that lets `allow` checks of the time limit pass, then runs past any limit. */
   function clockAllowing(allow: number): () => number {
@@ -290,21 +359,25 @@ describe('deleteClosedTestTenants: cutoffs and the time limit', () => {
 
   it('touches no tenant inside a cutoff, and the long cutoffs differ from the short one (d)', async () => {
     const justClosed = await seedTenant();
-    await age(justClosed, 3 * 60, 0);
+    await age(justClosed, SHIFT + 3 * 60, SHIFT);
     const active = await seedTenant();
-    await age(active, 3 * 60, null);
+    await age(active, SHIFT + 3 * 60, null);
     const closed30 = await seedTenant();
-    await age(closed30, 3 * 60, 30);
+    await age(closed30, SHIFT + 3 * 60, SHIFT + 30);
     const created90 = await seedTenant();
-    await age(created90, 90, 70);
+    await age(created90, SHIFT + 90, SHIFT + 70);
     const old = await seedTenant();
-    await age(old, 4 * 60, 3 * 60);
+    await age(old, SHIFT + 4 * 60, SHIFT + 3 * 60);
     const before = Object.fromEntries(
       [justClosed, active, closed30, created90].map((t) => [t, allRows(t)]),
     );
 
     const { timeLimitMs: _unused, ...setupCutoffs } = SETUP_DELETE;
-    const first = await deleteClosedTestTenants(setupCutoffs);
+    const first = await deleteClosedTestTenants({
+      ...setupCutoffs,
+      closedMinutes: SHIFT + setupCutoffs.closedMinutes,
+      createdMinutes: SHIFT + setupCutoffs.createdMinutes,
+    });
     expect(first.failed).toBe(0);
     expect(await present(old)).toBe(false);
     for (const t of [justClosed, active, closed30, created90]) {
@@ -313,8 +386,8 @@ describe('deleteClosedTestTenants: cutoffs and the time limit', () => {
     }
 
     const second = await deleteClosedTestTenants({
-      closedMinutes: 5,
-      createdMinutes: 0,
+      closedMinutes: SHIFT + 5,
+      createdMinutes: SHIFT,
     });
     expect(second.failed).toBe(0);
     expect(await present(closed30)).toBe(false);
@@ -654,6 +727,19 @@ describe('deleteClosedTestTenants: the delete lock and parallel work', () => {
       left: 0,
     });
     expect(await present(old)).toBe(false);
+  });
+
+  it('with nothing past the cutoffs answers at once, also while another process holds the lock', async () => {
+    const young = await seedTenant();
+    await age(young, 60, 60);
+    const lock = await holdDeleteLock();
+    try {
+      // `wait` is the default: asking for the lock would hang until the release below.
+      expect(await deleteClosedTestTenants(OWN)).toEqual({ deleted: 0, failed: 0, left: 0 });
+      expect(await present(young)).toBe(true);
+    } finally {
+      await lock.release();
+    }
   });
 
   it('with wait (the default) waits for the lock, then deletes', async () => {

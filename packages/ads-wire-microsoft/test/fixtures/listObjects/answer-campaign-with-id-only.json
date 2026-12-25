@@ -1,0 +1,72 @@
+{
+  "operation": "listObjects",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaignsbyaccountid?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "One object that cannot be read hides nothing and is not dropped: it gets the careful readings. A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "cursor": null,
+    "kind": "campaign",
+    "parentId": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Campaigns": [
+        {
+          "Id": "9000000309"
+        },
+        {
+          "Id": "9000000301",
+          "Name": "Whole",
+          "CampaignType": "Search",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "campaign",
+          "id": "9000000309",
+          "parentId": null,
+          "name": "",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000301",
+          "parentId": null,
+          "name": "Whole",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

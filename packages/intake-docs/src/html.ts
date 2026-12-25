@@ -8,6 +8,20 @@ import { decodeText } from './kind.ts';
 import type { DocLimits } from './limits.ts';
 import type { Outcome } from './process/entry.ts';
 import type { ReadContext } from './reader.ts';
+import { seenSigns } from './signs.ts';
+
+/** So much of a text is looked at once: what the patterns below make of 20 MB takes 300 MB. */
+const STEP = 65_536;
+
+/** `text` in pieces of `STEP`, none of which ends in half of a character. */
+function* piecesOf(text: string): Generator<string, void> {
+  for (let at = 0; at < text.length; ) {
+    let end = at + STEP;
+    if (/[\ud800-\udbff]/.test(text.charAt(end - 1))) end++;
+    yield text.slice(at, end);
+    at = end;
+  }
+}
 
 export async function readHtml({ bytes, limits, resume, emit }: ReadContext): Promise<Outcome> {
   const { text, guessed } = decodeText(bytes);
@@ -25,18 +39,20 @@ export async function readHtml({ bytes, limits, resume, emit }: ReadContext): Pr
  * Gives the lines, tables and notices of `pages` to `collect`; the last of them wait there for a
  * `send`. Each page, or piece of one, ends for itself: what is left open in it, and its styles, do
  * not reach the next. Null when they have more than `maxElements` elements together: then what was
- * given so far does not count (`visit`).
+ * given so far does not count (`visit`). `elements` is how many they had.
  */
 export async function giveHtml(
   pages: readonly string[],
   collect: Collector,
   { maxElements }: Pick<DocLimits, 'maxElements'>,
-): Promise<Given | null> {
+): Promise<(Given & { elements: number }) | null> {
   const reading = new Reading(collect);
   for (const html of pages) {
     if (!(await visit(html, maxElements - reading.elements, reading))) return null;
+    // A style can make parts of a line of all elements, the page itself among them.
+    reading.lineEnd();
   }
-  return reading.finish();
+  return { ...reading.finish(), elements: reading.elements };
 }
 
 class Reading implements Visitor {
@@ -51,6 +67,10 @@ class Reading implements Visitor {
   #text = '';
   #role: Line['role'] = 'text';
   #space = false;
+  /** Some of it is perhaps not seen. */
+  #unsure = false;
+  /** It is the first line of its block: only that one begins off its place. */
+  #isFirst = true;
 
   /** The open tables, from the outermost. The first `#plain` of them are given as lines. */
   readonly #grids: Grid[] = [];
@@ -76,11 +96,13 @@ class Reading implements Visitor {
   }
 
   open(element: Element): void {
-    this.elements++;
+    if (!element.isImplied) this.elements++;
     const { name, attributes, look } = element;
     if (look.none || element.text !== 'page') return;
-    if (element.isBlock) this.lineEnd();
-    else if (element.isApart) this.#space = true;
+    if (element.isBlock) {
+      this.lineEnd();
+      this.#isFirst = name !== 'br';
+    } else if (element.isApart) this.#space = true;
     const grid = this.#grids.at(-1);
     if (name === 'table') this.#grids.push(new Grid());
     else if (name === 'caption') this.#inCaption = true;
@@ -98,8 +120,10 @@ class Reading implements Visitor {
       this.#drawn = false;
     }
     if (element.text !== 'page') return;
-    if (element.isBlock) this.lineEnd();
-    else if (element.isApart) this.#space = true;
+    if (element.isBlock) {
+      this.lineEnd();
+      this.#isFirst = false;
+    } else if (element.isApart) this.#space = true;
     const grid = this.#grids.at(-1);
     if (name === 'table') this.#endTable();
     else if (name === 'caption') this.#inCaption = false;
@@ -108,9 +132,16 @@ class Reading implements Visitor {
     else if (name === 'thead' || name === 'tbody' || name === 'tfoot') grid?.endGroup();
   }
 
-  text(text: string, { look, role, text: kind }: Element): void {
-    if (kind === 'dropped') return;
-    if (look.hidden) {
+  text(text: string, element: Element): void {
+    if (element.text === 'dropped') return;
+    for (const piece of piecesOf(text)) this.#piece(piece, element);
+  }
+
+  #piece(text: string, { look, role, text: kind }: Element): void {
+    // Of a text whose first line begins off the page the others do not.
+    const isIndented = look.hidden && look.room < Number.POSITIVE_INFINITY;
+    const isLong = isIndented && (!this.#isFirst || text.length > look.room);
+    if (look.hidden && !isLong) {
       this.#give.given.hidden += text.replace(UNSEEN, '').length;
       // It leaves its room on the page.
       if (!look.none) this.#space = true;
@@ -120,40 +151,49 @@ class Reading implements Visitor {
       this.#drawn ||= /\S/.test(text);
       return;
     }
+    const unsure = look.unsure || isLong;
+    if (unsure) this.#give.given.unsure += text.replace(UNSEEN, '').length;
     if (look.breaks) {
       const [first = '', ...others] = text.split(/\r\n|[\r\n]/);
-      this.#add(first, role);
+      this.#add(first, role, unsure);
       for (const other of others) {
         this.lineEnd();
-        this.#add(other, role);
+        this.#add(other, role, unsure);
       }
       return;
     }
-    const words = text.replace(/\s+/g, ' ');
+    // U+FEFF counts as white space here and has no width: it is no gap in a word.
+    const words = text.replace(/[^\S\ufeff]+/g, ' ');
     if (words.startsWith(' ')) this.#space = true;
     if (words === ' ' || words === '') return;
-    this.#add(words.trim(), role);
+    this.#add(words.trim(), role, unsure);
     this.#space = words.endsWith(' ');
   }
 
   lineEnd(): void {
-    const text = this.#text.trim();
+    // Of the whole line: a sign written by its number comes as a text of its own.
+    const { text: seen, hidden } = seenSigns(this.#text);
+    this.#give.given.hidden += hidden;
+    const text = seen.trim();
+    const mark = this.#unsure && { maybeHidden: true as const };
+    this.#unsure = false;
     this.#text = '';
     this.#space = false;
     if (!SEEN.test(text)) return;
-    const line: Line = { text, role: this.#role };
+    const line: Line = { text, role: this.#role, ...mark };
     // A table with a table in it is there for the layout, but only when something stands in the
     // inner one.
     while (this.#plain < this.#grids.length - 1) this.#giveUp();
     const inner = this.#grids.at(-1);
-    if (this.#inCaption && inner) inner.caption ||= text;
+    if (this.#inCaption && inner && !mark) inner.caption ||= text;
     const grid = this.#grids[this.#plain];
     if (!grid?.inCell) this.#give.line(line);
     else if (!grid.line(line)) this.#giveUp();
   }
 
-  #add(text: string, role: Line['role']): void {
+  #add(text: string, role: Line['role'], unsure: boolean): void {
     if (text === '') return;
+    this.#unsure ||= unsure && SEEN.test(text);
     if (this.#text === '') this.#role = role;
     else if (this.#space) this.#text += ' ';
     this.#text += text;

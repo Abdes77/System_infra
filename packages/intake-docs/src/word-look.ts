@@ -18,6 +18,15 @@ export interface RunLook {
   /** Null for the automatic one, which is always seen. */
   color?: Color | null;
   shade?: Shade;
+  /** Painted with nothing, by the text effects of later Words. */
+  isClear?: boolean;
+  /** Of a filling that goes over from colour to colour: how many of them, and how many are glass. */
+  stops?: { all: number; clear: number };
+  /** Drawn around its letters or beside them: one can read letters of no colour by it. */
+  hasOutline?: boolean;
+  hasShadow?: boolean;
+  /** How wide its letters are, in percent. */
+  scale?: number;
   /** The id of its character style. */
   style?: string;
 }
@@ -27,6 +36,8 @@ export interface ParagraphLook {
   outline?: number;
   /** The number of its list; '0' for none. */
   list?: string;
+  /** Its lines are of a fixed height in which nothing can be read. */
+  isFlat?: boolean;
 }
 
 const WHITE: Color = 'FFFFFF';
@@ -47,54 +58,157 @@ const isSame = (a: Color, b: Color): boolean => {
 export const isOn = (element: XmlElement): boolean =>
   !/^(?:0|false|off)$/.test(element.get('w:val') ?? '');
 
-/** The colour that `val` names, or the theme colour `theme` with its tint and shade. Of the theme
- * only its white and its black are known; for the others the file names the colour too. */
-function colorOf(element: XmlElement, val: string, theme: string): Color | null {
-  const themed = element.get(`w:${theme}Color`) ?? element.get(`w:${theme}`);
-  const base = /^(?:background|light)1$/.test(themed ?? '')
-    ? 255
-    : /^(?:text|dark)1$/.test(themed ?? '')
-      ? 0
-      : null;
-  if (base !== null) {
-    const part = (name: string) => {
-      const value = Number.parseInt(element.get(`w:${theme}${name}`) ?? 'FF', 16);
-      return value >= 0 && value <= 255 ? value / 255 : 1;
-    };
-    const gray = Math.round(255 - (255 - base * part('Shade')) * part('Tint'));
-    return gray.toString(16).padStart(2, '0').repeat(3);
+const hexOf = (parts: number[]): Color =>
+  parts
+    .map((value) => Math.round(Math.min(255, Math.max(0, value))))
+    .map((value) => value.toString(16).padStart(2, '0'))
+    .join('');
+const isColor = (value: string | undefined): value is Color => /^[0-9a-f]{6}$/i.test(value ?? '');
+
+/** The short names of the theme's colours, by the long ones that a text uses. */
+const SHORT: ReadonlyMap<string, string> = new Map(
+  ['dark1 dk1', 'light1 lt1', 'dark2 dk2', 'light2 lt2', 'hyperlink hlink']
+    .concat(['followedHyperlink folHlink', 'text1 t1', 'background1 bg1', 'text2 t2'])
+    .concat(['background2 bg2', 'tx1 t1', 'tx2 t2'])
+    .map((pair) => pair.split(' ') as [string, string]),
+);
+const shortOf = (name: string): string => SHORT.get(name) ?? name;
+
+/** The colours a file gives to the names of its theme. Word goes by them and not by the colour that
+ * is written beside such a name. */
+export class Theme implements Visitor {
+  readonly #colors = new Map([
+    ['dk1', BLACK],
+    ['lt1', WHITE],
+  ]);
+  readonly #meant = new Map(
+    ['t1 dk1', 'bg1 lt1', 't2 dk2', 'bg2 lt2'].map((p) => p.split(' ') as [string, string]),
+  );
+
+  /** Goes through the part of the theme. */
+  open({ name, parent, attributes }: XmlElement): undefined {
+    if (parent?.parent?.name !== 'a:clrScheme') return;
+    const color = name === 'a:sysClr' ? attributes.lastClr : attributes.val;
+    if (isColor(color)) this.#colors.set(parent.name.slice(2), color);
   }
-  const own = element.get(`w:${val}`) ?? '';
-  return /^[0-9a-f]{6}$/i.test(own) ? own : null;
+
+  /** Takes `w:clrSchemeMapping` of the settings: what the text and the background are. */
+  map(element: XmlElement): void {
+    for (const name of ['t1', 'bg1', 't2', 'bg2']) {
+      const meant = element.get(`w:${name}`);
+      if (meant) this.#meant.set(name, shortOf(meant));
+    }
+  }
+
+  color(name: string): Color | undefined {
+    const short = shortOf(name);
+    return this.#colors.get(this.#meant.get(short) ?? short);
+  }
 }
 
-export function shadeOf(element: XmlElement): Shade {
+/** The colour that `val` names, or the theme colour `kind` with its tint and shade. */
+function colorOf(element: XmlElement, val: string, kind: string, theme: Theme): Color | null {
+  const base = theme.color(element.get(`w:${kind}Color`) ?? element.get(`w:${kind}`) ?? '');
+  if (base !== undefined) {
+    const part = (name: string) => {
+      const value = Number.parseInt(element.get(`w:${kind}${name}`) ?? 'FF', 16);
+      return value >= 0 && value <= 255 ? value / 255 : 1;
+    };
+    const [shade, tint] = [part('Shade'), part('Tint')];
+    return hexOf(channels(base).map((value) => 255 - (255 - value * shade) * tint));
+  }
+  const own = element.get(`w:${val}`);
+  return isColor(own) ? own : null;
+}
+
+export function shadeOf(element: XmlElement, theme: Theme): Shade {
   const kind = element.get('w:val') ?? 'clear';
   if (kind === 'nil') return null;
-  const fill = colorOf(element, 'fill', 'themeFill');
+  const fill = colorOf(element, 'fill', 'themeFill', theme);
   if (kind === 'clear') return fill;
-  if (kind === 'solid') return colorOf(element, 'color', 'theme') ?? BLACK;
+  if (kind === 'solid') return colorOf(element, 'color', 'theme', theme) ?? BLACK;
   return 'pattern';
 }
 
-/** Points; a bare number counts halves of them. */
-function pointsOf(element: XmlElement): number | undefined {
-  const [, number = '', unit] =
-    /^(\d+(?:\.\d+)?)(mm|cm|in|pt|pc|pi)?$/.exec(element.get('w:val') ?? '') ?? [];
-  if (number === '') return undefined;
-  const units: Record<string, number> = {
-    mm: 72 / 25.4,
-    cm: 72 / 2.54,
-    in: 72,
-    pt: 1,
-    pc: 12,
-    pi: 12,
-  };
-  return Number(number) * (unit ? (units[unit] as number) : 0.5);
+const UNITS: Readonly<Record<string, number>> = {
+  mm: 72 / 25.4,
+  cm: 72 / 2.54,
+  in: 72,
+  pt: 1,
+  pc: 12,
+  pi: 12,
+};
+
+/** Points; a bare number counts parts of them, `bare` each. */
+function pointsOf(length: string | undefined, bare: number): number | undefined {
+  const [, number = '', unit = ''] =
+    /^(\d+(?:\.\d+)?)(mm|cm|in|pt|pc|pi)?$/.exec(length ?? '') ?? [];
+  return number === '' ? undefined : Number(number) * (UNITS[unit] ?? bare);
 }
 
-/** Takes one element of a `w:rPr`. */
-export function addToRun(look: RunLook, element: XmlElement): void {
+/** Of so much transparency, in thousandths of a percent, a text is not seen: as in html-style.ts. */
+const CLEAR = 94_000;
+
+/** Text effects that show where the letters are. */
+const SHADOWS = new Set(['other:glow', 'other:shadow', 'other:reflection']);
+
+/** Takes one element of a text effect. `w14:textFill` lies over the colour of the text. */
+function addEffect(look: RunLook, element: XmlElement, theme: Theme): void {
+  const { name } = element;
+  const around: string[] = [];
+  // A file can open a thousand elements in each other; no filling is that deep.
+  for (
+    let at = element.parent;
+    at?.name.startsWith('other:') && around.length < 6;
+    at = at.parent
+  ) {
+    around.push(at.name);
+  }
+  if (around.length === 0) {
+    if (name === 'other:textOutline') look.hasOutline = true;
+    else if (SHADOWS.has(name)) look.hasShadow = true;
+  } else if (around.at(-1) === 'other:textOutline' && name === 'other:noFill') {
+    look.hasOutline = false;
+  }
+  if (around.at(-1) !== 'other:textFill') return;
+  const val = element.get('other:val') ?? '';
+  const inGradient = around.at(-2) === 'other:gradFill';
+  // In a gradient a colour stands in a stop of a list of them.
+  const depth = around.length - (inGradient ? 2 : 0);
+  if (name === 'other:noFill') look.isClear = true;
+  else if (name === 'other:gradFill') look.stops = { all: 0, clear: 0 };
+  else if (/^other:(?:srgb|scheme|sys|prst)Clr$/.test(name) && depth === 2) {
+    const color = isColor(val) ? val : (theme.color(val) ?? null);
+    const isNext = inGradient && look.stops && look.stops.all++ > 0;
+    if (!isNext) look.color = color;
+    else if (!look.color || !color || !isSame(look.color, color)) look.color = null;
+    look.isClear = false;
+  } else if (depth === 3) {
+    if (name === 'other:alpha') {
+      const isGlass = Number(val) >= CLEAR;
+      if (!inGradient) look.isClear = isGlass;
+      else if (look.stops && isGlass) look.isClear = ++look.stops.clear === look.stops.all;
+    } else if (look.color) {
+      // Of a gradient the first colour is no longer known here.
+      look.color = inGradient ? null : changed(look.color, name, Number(val) / 100_000);
+    }
+  }
+}
+
+/** Lighter or darker, as a file says it of a colour of its theme; exact for the greys. */
+function changed(color: Color, how: string, by: number): Color {
+  if (!Number.isFinite(by)) return color;
+  const change = {
+    'other:lumMod': (value: number) => value * by,
+    'other:lumOff': (value: number) => value + 255 * by,
+    'other:shade': (value: number) => value * by,
+    'other:tint': (value: number) => 255 - (255 - value) * by,
+  }[how];
+  return change ? hexOf(channels(color).map(change)) : color;
+}
+
+/** Takes one element of a `w:rPr`, or of what stands in it. */
+export function addToRun(look: RunLook, element: XmlElement, theme: Theme): void {
   switch (element.name) {
     case 'w:vanish':
       look.hidden = isOn(element);
@@ -105,12 +219,12 @@ export function addToRun(look: RunLook, element: XmlElement): void {
       break;
     case 'w:sz':
     case 'w:szCs': {
-      const points = pointsOf(element);
+      const points = pointsOf(element.get('w:val'), 1 / 2);
       if (points !== undefined) look[element.name === 'w:sz' ? 'size' : 'complexSize'] = points;
       break;
     }
     case 'w:color':
-      look.color = colorOf(element, 'val', 'theme');
+      look.color = colorOf(element, 'val', 'theme', theme);
       break;
     case 'w:highlight': {
       const name = element.get('w:val');
@@ -121,20 +235,42 @@ export function addToRun(look: RunLook, element: XmlElement): void {
     }
     case 'w:shd':
       // A highlight lies over it.
-      if (look.shade === undefined || look.shade === null) look.shade = shadeOf(element);
+      if (look.shade === undefined || look.shade === null) look.shade = shadeOf(element, theme);
+      break;
+    case 'w:w':
+      look.scale = Number.parseFloat(element.get('w:val') ?? '') || 100;
+      break;
+    case 'w:outline':
+      look.hasOutline = isOn(element);
+      break;
+    case 'w:shadow':
+    case 'w:emboss':
+    case 'w:imprint':
+      look.hasShadow = isOn(element) || look.hasShadow === true;
       break;
     case 'w:rStyle':
       look.style = element.get('w:val') ?? '';
       break;
+    default:
+      if (element.name.startsWith('other:')) addEffect(look, element, theme);
   }
 }
 
 /** Takes one element of a `w:pPr`. */
-export function addToParagraph(look: ParagraphLook, element: XmlElement): void {
-  if (element.name === 'w:shd') look.shade = shadeOf(element);
-  else if (element.name === 'w:numId') look.list = element.get('w:val') ?? '0';
+export function addToParagraph(look: ParagraphLook, element: XmlElement, theme: Theme): void {
+  if (element.name === 'w:shd') look.shade = shadeOf(element, theme);
+  else if (element.name === 'w:spacing' && element.get('w:line') !== undefined) {
+    // Without a rule the height is a part of the usual one.
+    look.isFlat = element.get('w:lineRule') === 'exact' && isLow(element.get('w:line'));
+  } else if (element.name === 'w:numId') look.list = element.get('w:val') ?? '0';
   else if (element.name === 'w:outlineLvl') look.outline = Number(element.get('w:val'));
 }
+
+/** A height in twentieths of a point, or with its unit, in which nothing can be read. */
+export const isLow = (height: string | undefined): boolean => {
+  const points = pointsOf(height, 1 / 20);
+  return points !== undefined && points > 0 && points < MIN_POINTS;
+};
 
 // ---------- styles ----------
 
@@ -156,11 +292,17 @@ export const NO_STYLE: Style = { run: {}, paragraph: {}, isHeading: false, shade
 /** The styles of a file; it goes through their part itself. */
 export class Styles implements Visitor {
   readonly defaults: RunLook = {};
+  readonly paragraph: ParagraphLook = {};
+  readonly theme: Theme;
   readonly #said = new Map<string, Said>();
   readonly #whole = new Map<Said, Style>();
   /** The ids of the styles that hold when none is named, by type. */
   readonly #default = new Map<string, string>();
   #open: Said | null = null;
+
+  constructor(theme: Theme) {
+    this.theme = theme;
+  }
 
   open(element: XmlElement): (() => void) | false | undefined {
     const { name, parent } = element;
@@ -194,18 +336,21 @@ export class Styles implements Visitor {
         return false;
     }
     if (said && name === 'w:shd' && parent?.name !== 'w:rPr') {
-      const shade = shadeOf(element);
+      const shade = shadeOf(element, this.theme);
       if (shade !== null && (shade === 'pattern' || !isSame(shade, WHITE))) said.shades = true;
     }
-    const group = parent?.name === 'w:numPr' ? parent.parent : parent;
+    let group = parent?.name === 'w:numPr' ? parent.parent : parent;
+    while (group?.name.startsWith('other:')) group = group.parent;
     const owner = group?.parent;
     if (group?.name === 'w:rPr') {
-      if (owner?.name === 'w:rPrDefault') addToRun(this.defaults, element);
+      if (owner?.name === 'w:rPrDefault') addToRun(this.defaults, element, this.theme);
       // What a table style says of its first row or last column alone is not followed.
       else if (said && (owner?.name === 'w:style' || isWholeTable(owner)))
-        addToRun(said.run, element);
-    } else if (said && group?.name === 'w:pPr' && owner?.name === 'w:style') {
-      addToParagraph(said.paragraph, element);
+        addToRun(said.run, element, this.theme);
+    } else if (group?.name === 'w:pPr') {
+      if (owner?.name === 'w:pPrDefault') addToParagraph(this.paragraph, element, this.theme);
+      else if (said && owner?.name === 'w:style')
+        addToParagraph(said.paragraph, element, this.theme);
     }
     return undefined;
   }
@@ -248,11 +393,18 @@ export function nearest<K extends keyof RunLook>(looks: RunLook[], key: K): RunL
 /** Too small to be read. */
 export function isTiny(looks: RunLook[]): boolean {
   const key = nearest(looks, 'isComplex') ? 'complexSize' : 'size';
-  return (nearest(looks, key) ?? 10) < MIN_POINTS;
+  // Or so narrow, as text of a PDF can be.
+  const scale = Math.min(100, nearest(looks, 'scale') ?? 100) / 100;
+  return (nearest(looks, key) ?? 10) * scale < MIN_POINTS;
 }
 
-/** In the colour of what is behind it; without a shading that is white. */
+/** In the colour of what is behind it, without a shading that is white; or in none. */
 export function isBlank(looks: RunLook[], behind: Shade): boolean {
+  if (nearest(looks, 'isClear')) return true;
   const color = nearest(looks, 'color');
   return !!color && behind !== 'pattern' && isSame(color, behind ?? WHITE);
 }
+
+/** What is drawn around letters that are blank themselves may show them. */
+export const hasEdge = (looks: RunLook[]): boolean =>
+  nearest(looks, 'hasOutline') === true || nearest(looks, 'hasShadow') === true;

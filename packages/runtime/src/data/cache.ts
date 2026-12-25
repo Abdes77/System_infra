@@ -1,7 +1,22 @@
 // The in-memory cache. One QueryClient per provider, no persistence plug-in, no `localStorage`,
 // no IndexedDB: the cache dies with the page. `clearRuntimeCache()` empties it when it could
-// show the wrong user's data (sign-out, tenant switch, a new `permissionsVersion`).
-import { type Query, QueryClient } from '@tanstack/react-query';
+// show the wrong user's data (sign-out, a new `permissionsVersion`); when `me` names another user
+// or tenant, `followOwner` empties it in that same tick.
+// A client with offline use (docs/design/part-21.md 2.13, 2.14; `serveOffline`) also knows which of
+// its queries hold what this device answered, so that nothing of it is shown once the offline
+// window has closed and the device copy never stores it as an answer of the server.
+import {
+  hashKey,
+  onlineManager,
+  type Query,
+  QueryClient,
+  type QueryFilters,
+  type QueryKey,
+  type SetDataOptions,
+} from '@tanstack/react-query';
+import type { Connection } from '../offline/connection.ts';
+import type { OfflineRuntime } from '../offline-app/runtime.ts';
+import { errorCodeOf } from './errors.ts';
 import { ME_KEY } from './keys.ts';
 
 /** Refresh period of visible data and of `me.get`. */
@@ -24,9 +39,20 @@ const feedOn = new WeakSet<QueryClient>();
 export const feedPolling = (client: QueryClient): boolean => feedOn.has(client);
 
 /**
+ * A total whose last answer came from stored totals (it has `computedAt`). The feed announces a
+ * save before the upkeep added it to the stored totals, and announces nothing when the upkeep did:
+ * the re-read may answer the old number, and no later signal would correct it.
+ */
+const fromStoredTotals = (query: Query): boolean =>
+  query.queryKey[0] === 'records' &&
+  query.queryKey[3] === 'totals' &&
+  (query.state.data as { computedAt?: string } | undefined)?.computedAt !== undefined;
+
+/**
  * Puts the polling switch into `client`'s defaults: its `refetchInterval` and
- * `refetchOnWindowFocus` stay what they were and become `false` while the feed runs. Queries
- * mounted from then on get the switch, so the provider calls it before anything is mounted.
+ * `refetchOnWindowFocus` stay what they were and become `false` while the feed runs, except that
+ * a total from stored totals is then asked every `POLL_MS`, until an answer is not from them.
+ * Queries mounted from then on get the switch, so the provider calls it before anything is mounted.
  */
 export function gateFeedPolling(client: QueryClient): void {
   if (gated.has(client)) return;
@@ -40,7 +66,7 @@ export function gateFeedPolling(client: QueryClient): void {
     queries: {
       ...queries,
       refetchInterval: (query) => {
-        if (feedOn.has(client)) return false;
+        if (feedOn.has(client)) return fromStoredTotals(query) ? POLL_MS : false;
         return typeof interval === 'function' ? interval(query) : interval;
       },
       refetchOnWindowFocus: (query) => {
@@ -78,6 +104,8 @@ export function setFeedPolling(client: QueryClient, on: boolean): () => void {
 export interface RuntimeQueryClientOptions {
   /** The tenant is known to have the change feed: no polling from the start. */
   feed?: boolean;
+  /** Whose client it is, for a client that is read into before `me` is in it. */
+  owner?: Me;
 }
 
 /**
@@ -94,13 +122,206 @@ export function createRuntimeQueryClient(options: RuntimeQueryClientOptions = {}
         staleTime: 0,
         retry: false,
       },
-      mutations: { retry: false },
+      // Never held back for want of a connection: a held write would be sent when the connection
+      // returns, by then perhaps under the session of another user. It fails at once instead.
+      // (What offline use keeps on purpose is in its own queue, sealed and bound to its user.)
+      mutations: { retry: false, networkMode: 'always' },
     },
   });
   gateFeedPolling(client);
+  followOwner(client, options);
   if (options.feed) feedOn.add(client);
   return client;
 }
+
+// ---------- offline use ----------
+
+/** The clients with offline use, and the defaults they had before it. */
+const served = new WeakMap<
+  QueryClient,
+  { offline: OfflineRuntime; before: ReturnType<QueryClient['getDefaultOptions']>; stop(): void }
+>();
+
+/** Offline runtimes taken away from their client: a read begun before that asks them no more. */
+const ended = new WeakSet<OfflineRuntime>();
+
+/** True when offline use through `offline` ended (`serveOffline` without it). */
+export const hasEnded = (offline: OfflineRuntime): boolean => ended.has(offline);
+
+/** The offline runtime `client` reads through, if any (`serveOffline`). */
+export const offlineOf = (client: QueryClient): OfflineRuntime | undefined =>
+  served.get(client)?.offline;
+
+/** The poll period `interval`, or no polling while `client` has offline use and no connection. */
+export const pollEvery = (client: QueryClient, interval: number): number | false =>
+  offlineOf(client)?.connection.state() === 'offline' ? false : interval;
+
+/**
+ * Gives `client` offline use (design 2.14), or takes it away (`undefined`): its queries run
+ * whatever the browser says of the network, so that their query functions can answer from this
+ * device; they do not poll while the connection is `offline`, and they are read again when it
+ * returns. Safe to call on every render. Call `gateFeedPolling` before it.
+ */
+export function serveOffline(client: QueryClient, offline: OfflineRuntime | undefined): void {
+  const held = served.get(client);
+  if (offline) ended.delete(offline);
+  if (held && offline) {
+    held.offline = offline;
+    return;
+  }
+  if (held) {
+    held.stop();
+    ended.add(held.offline);
+    served.delete(client);
+    client.setDefaultOptions(held.before);
+    emptyWithoutOffline(client);
+  }
+  if (!offline) return;
+  const before = client.getDefaultOptions();
+  const interval: IntervalOption = before.queries?.refetchInterval;
+  client.setDefaultOptions({
+    ...before,
+    queries: {
+      ...before.queries,
+      networkMode: 'always',
+      // TanStack Query turns this off by itself for `networkMode: 'always'`.
+      refetchOnReconnect: before.queries?.refetchOnReconnect ?? true,
+      refetchInterval: (query) => {
+        if (offlineOf(client)?.connection.state() === 'offline') return false;
+        return typeof interval === 'function' ? interval(query) : interval;
+      },
+    },
+  });
+  const stop = client.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'success') return;
+    if (!event.action.manual) answeredByServer(event.query);
+  });
+  served.set(client, { offline, before, stop });
+}
+
+/** Queries on screen that `emptyWithoutOffline` emptied, until `rereadEmptied` reads them. */
+const emptied = new WeakMap<QueryClient, Set<Query>>();
+
+/**
+ * Offline use ended: what this device answered, and what the server refused, may not be shown any
+ * more, and no window is asked for it from now on. Such queries lose their data before anything
+ * renders again; those on screen are read from the server by `rereadEmptied`.
+ */
+function emptyWithoutOffline(client: QueryClient): void {
+  const marked = client
+    .getQueryCache()
+    .getAll()
+    .filter((query) => deviceHeld.has(query) || refused.has(query));
+  const again = new Set<Query>();
+  for (const query of marked) {
+    deviceHeld.delete(query);
+    refused.delete(query);
+    if (query.getObserversCount() === 0) {
+      client.getQueryCache().remove(query);
+    } else {
+      query.reset();
+      again.add(query);
+    }
+  }
+  if (again.size > 0) emptied.set(client, again);
+}
+
+/** Reads the emptied queries again: call it once they have the options without offline use. */
+export function rereadEmptied(client: QueryClient): void {
+  const queries = emptied.get(client);
+  if (!queries) return;
+  emptied.delete(client);
+  void client.refetchQueries({ type: 'active', predicate: (query) => queries.has(query) });
+}
+
+/** Stops and starts the polling of `client`'s mounted queries as `connection` changes. */
+export const followPolling = (client: QueryClient, connection: Connection): (() => void) =>
+  connection.subscribe(() => retime(client));
+
+/**
+ * Makes TanStack Query's `onlineManager` follow `connection` (`online` and `weak` are online) in
+ * place of the browser's events, which say "online" on a dead Wi-Fi. Returns the way back to them.
+ */
+export function followConnection(connection: Connection): () => void {
+  onlineManager.setEventListener((setOnline) => {
+    setOnline(connection.state() !== 'offline');
+    return connection.subscribe((state) => setOnline(state !== 'offline'));
+  });
+  return () => {
+    // What TanStack Query does by itself.
+    onlineManager.setEventListener((setOnline) => {
+      if (typeof window === 'undefined') return undefined;
+      const online = () => setOnline(true);
+      const offline = () => setOnline(false);
+      window.addEventListener('online', online);
+      window.addEventListener('offline', offline);
+      return () => {
+        window.removeEventListener('online', online);
+        window.removeEventListener('offline', offline);
+      };
+    });
+    onlineManager.setOnline(true);
+  };
+}
+
+/** Fetches (by their promise) of which some answer did not come from the server. */
+const localFetches = new WeakSet<Promise<unknown>>();
+/** Queries that hold what this device answered (its stores), not the server. */
+const deviceHeld = new WeakSet<Query>();
+/** Queries whose last answer of the server was a refusal. */
+const refused = new WeakSet<Query>();
+/** Answers that say the user may not have (or no longer has) what the query asks for. */
+const REFUSALS = new Set([
+  'UNAUTHENTICATED',
+  'SIGNIN_REQUIRED',
+  'FORBIDDEN',
+  'NETWORK_NOT_ALLOWED',
+  'NOT_FOUND',
+  'VALIDATION',
+  'TENANT_LOCKED',
+]);
+
+/** The query of `key` in `client`'s cache. */
+export const queryOf = (client: QueryClient, key: QueryKey): Query | undefined =>
+  client.getQueryCache().get(hashKey(key));
+
+/** The fetch `fetch` was answered from the cache, or (`device`) from this device's stores. */
+export function noteLocalAnswer(
+  query: Query,
+  fetch: Promise<unknown> | undefined,
+  device: boolean,
+): void {
+  if (fetch) localFetches.add(fetch);
+  if (device) deviceHeld.add(query);
+}
+
+/** The server answered `query` with an error: after a refusal nothing kept may answer for it. */
+export function noteServerError(query: Query, error: unknown): void {
+  if (REFUSALS.has(errorCodeOf(error) ?? '')) refused.add(query);
+}
+
+/** True when the server refused `query` and has not answered it since. */
+export const wasRefused = (query: Query): boolean => refused.has(query);
+
+/**
+ * Asked while a success of a fetch of `query` is notified: true when all the query holds now
+ * is the server's answer.
+ */
+export function answeredByServer(query: Query): boolean {
+  if (query.promise && localFetches.has(query.promise)) return false;
+  // One more page of a list says nothing of the pages before it.
+  if (query.state.fetchMeta?.fetchMore) return !deviceHeld.has(query);
+  deviceHeld.delete(query);
+  refused.delete(query);
+  return true;
+}
+
+/**
+ * True when the data `query` holds may not be shown: the server refused it, or it came from this
+ * device and the offline window has closed.
+ */
+export const isWithheld = (query: Query, offline: OfflineRuntime): boolean =>
+  refused.has(query) || (deviceHeld.has(query) && !offline.source.open());
 
 // ---------- the own-write window ----------
 
@@ -149,7 +370,205 @@ export function clearClient(client: QueryClient, keepMe: boolean): void {
   void client.resetQueries({ type: 'active', predicate });
 }
 
+/** One entry per call of `onRuntimeCacheCleared`: a function given twice is held twice. */
+const cleared = new Set<{ listener: () => void }>();
+
+/**
+ * Calls `listener` each time `clearRuntimeCache()` has run, for what is kept beside the query
+ * clients (typed text) and must go with them; returns the way to take it back. Not called by
+ * `clearClient`, which also runs on a new `permissionsVersion`: what was typed survives that.
+ */
+export function onRuntimeCacheCleared(listener: () => void): () => void {
+  const entry = { listener };
+  cleared.add(entry);
+  return () => {
+    cleared.delete(entry);
+  };
+}
+
+// ---------- whose cache it is ----------
+
+/** What `me.get` says of who is signed in. */
+export interface Me {
+  tenant: { id: string };
+  user: { id: string };
+}
+
+/** One user's time with a client; the next user's is a new object. */
+interface Tenure {
+  owner: Me | null;
+  /** 0 for the first user of the client, one more for each after. */
+  count: number;
+  /** How the client is emptied for the next (`followOwner`). */
+  forget: (client: QueryClient) => void;
+}
+
+const tenures = new WeakMap<QueryClient, Tenure>();
+const tenureListeners = new WeakMap<QueryClient, Set<() => void>>();
+
+/** True when both name the same user of the same tenant. */
+export const sameOwner = (a: Me, b: Me): boolean =>
+  a.user.id === b.user.id && a.tenant.id === b.tenant.id;
+
+const ownerIn = (data: unknown): Me | null => {
+  const me = data as { tenant?: { id?: unknown }; user?: { id?: unknown } } | undefined;
+  return typeof me?.tenant?.id === 'string' && typeof me.user?.id === 'string' ? (me as Me) : null;
+};
+
+/** How many users `client` had before the one it holds data for. */
+export const tenureOf = (client: QueryClient): number => tenures.get(client)?.count ?? 0;
+
+/** The user `client` holds data for; null until its `me` is known. */
+export const ownerOf = (client: QueryClient): Me | null => tenures.get(client)?.owner ?? null;
+
+/** Calls `listener` in the tick in which `client` gets an owner; answers the way to stop it. */
+export function onOwner(client: QueryClient, listener: () => void): () => void {
+  const listeners = tenureListeners.get(client);
+  listeners?.add(listener);
+  return () => void listeners?.delete(listener);
+}
+
+const otherUserListeners = new Set<(now: Me) => void>();
+
+/**
+ * Calls `listener` in the tick in which ANY client of the page learns from its `me` that somebody
+ * else is signed in than before, after that client was emptied; answers the way to stop it. `now`
+ * tells who, nothing more: a preview as other roles has other roles in its `me`. A page has more
+ * than one client, and each reads `me` itself: whoever owns the others (the shell) has them left to
+ * `now` (`leaveTo`), so that all change at one moment.
+ */
+export function onOtherUser(listener: (now: Me) => void): () => void {
+  otherUserListeners.add(listener);
+  return () => void otherUserListeners.delete(listener);
+}
+
+/** Removes everything but `me`: what is on screen is drawn anew and reads again. */
+function forgetAll(client: QueryClient): void {
+  const cache = client.getQueryCache();
+  for (const query of cache.getAll()) if (!isMe(query)) cache.remove(query);
+}
+
+/**
+ * Watches the `me` of `client` from now on. In the tick in which it names another user or tenant
+ * than before (somebody else signed in in another tab), everything but that `me` leaves the client:
+ * every answer, also of a read that is on screen or under way (it is dropped when it comes), and
+ * every write that waits. The keys carry no user, so nothing else would tell the two apart. The
+ * provider hears it in the same tick (`onOwner`) and draws everything anew for the new user.
+ * Call it before anything else listens to the cache; safe to call again. `owner` is who the client
+ * is for before its `me` is read. `forget` empties the client in the caller's own way.
+ */
+export function followOwner(
+  client: QueryClient,
+  { owner, forget = forgetAll }: { owner?: Me; forget?: (client: QueryClient) => void } = {},
+): void {
+  if (tenures.has(client)) return;
+  tenures.set(client, { owner: owner ?? ownerIn(client.getQueryData(ME_KEY)), count: 0, forget });
+  const listeners = new Set<() => void>();
+  tenureListeners.set(client, listeners);
+  client.getQueryCache().subscribe(({ type, query }) => {
+    if (type !== 'updated' || !isMe(query)) return;
+    const now = ownerIn(query.state.data);
+    const { owner: before, count } = tenures.get(client) as Tenure;
+    if (!now || (before && sameOwner(before, now))) return;
+    tenures.set(client, { owner: now, count: before ? count + 1 : count, forget });
+    if (before) empty(client, forget);
+    for (const listener of [...listeners]) listener();
+    if (before) for (const listener of [...otherUserListeners]) listener(now);
+  });
+}
+
+const leftListeners = new Set<(client: QueryClient) => void>();
+
+/**
+ * Calls `listener` when a client is emptied for another user, before anything is drawn for them: for
+ * what is kept beside its cache (typed text). For the life of the page.
+ */
+export function onClientLeft(listener: (client: QueryClient) => void): void {
+  leftListeners.add(listener);
+}
+
+function empty(client: QueryClient, forget: (client: QueryClient) => void): void {
+  forget(client);
+  for (const listener of leftListeners) {
+    try {
+      listener(client);
+    } catch (error) {
+      // One that fails must not keep the page from going to the next user.
+      console.warn('a listener of a client left for another user failed', error);
+    }
+  }
+  client.getMutationCache().clear();
+  freshUntil.delete(client);
+  emptied.delete(client);
+}
+
+/**
+ * Empties `client`, its `me` included, because another client of the page learned that `now` is
+ * signed in (`onOtherUser`): whoever draws from it draws anew, and it reads `me` itself. An answer to
+ * a `me` asked before is dropped when it comes. Nothing happens to a client that is `now`'s already.
+ */
+export function leaveTo(client: QueryClient, now: Me): void {
+  const tenure = tenures.get(client);
+  if (!tenure || (tenure.owner && sameOwner(tenure.owner, now))) return;
+  tenures.set(client, { ...tenure, owner: now, count: tenure.count + 1 });
+  empty(client, tenure.forget);
+  client.removeQueries({ queryKey: ME_KEY, type: 'inactive' });
+  void client.resetQueries({ queryKey: ME_KEY, type: 'active' });
+  for (const listener of [...(tenureListeners.get(client) ?? [])]) listener();
+}
+
+/** The part of a query client that a change of records reads and writes. */
+export type RecordCache = Pick<
+  QueryClient,
+  | 'cancelQueries'
+  | 'getQueriesData'
+  | 'getQueryData'
+  | 'invalidateQueries'
+  | 'setQueriesData'
+  | 'setQueryData'
+>;
+
+/** A `RecordCache` for the work of one user (`ownCache`). */
+export type OwnCache = RecordCache & {
+  /** False once `client` belongs to another user. */
+  mine(): boolean;
+};
+
+/**
+ * `client` for the user it has now. Once it is another user's, this finds nothing in it and puts
+ * nothing into it: an answer, a rollback or a server's row that comes late is the earlier user's.
+ */
+export function ownCache(client: QueryClient): OwnCache {
+  const tenure = tenureOf(client);
+  const mine = () => tenureOf(client) === tenure;
+  return {
+    mine,
+    cancelQueries: async (...args) => {
+      if (mine()) await client.cancelQueries(...args);
+    },
+    invalidateQueries: async (...args) => {
+      if (mine()) await client.invalidateQueries(...args);
+    },
+    getQueryData: (key: QueryKey) => (mine() ? client.getQueryData(key) : undefined),
+    getQueriesData: (filters: QueryFilters) => (mine() ? client.getQueriesData(filters) : []),
+    setQueryData: (key: QueryKey, updater: never, options?: SetDataOptions) =>
+      mine() ? client.setQueryData(key, updater, options) : undefined,
+    setQueriesData: (filters: QueryFilters, updater: never, options?: SetDataOptions) =>
+      mine() ? client.setQueriesData(filters, updater, options) : [],
+  } as OwnCache;
+}
+
 /** Empties every runtime cache: call it on sign-out. */
 export function clearRuntimeCache(): void {
   for (const client of live) clearClient(client, false);
+  // Over a copy: a listener that takes itself back and registers anew is not called again now.
+  for (const entry of [...cleared]) {
+    if (!cleared.has(entry)) continue;
+    try {
+      entry.listener();
+    } catch (error) {
+      // One that fails must not keep the others from emptying what they hold.
+      console.warn('a listener of the emptied runtime cache failed', error);
+    }
+  }
 }

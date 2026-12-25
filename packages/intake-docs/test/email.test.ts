@@ -26,13 +26,17 @@ const SECRET = 'SECRET';
 /** Small limits, so that a few small files pass them. */
 const LIMITS = { maxBytes: 100_000, maxElements: 5_000 };
 
-/** Ends the process when it asks for a connection or for the address of a host. */
+/** Ends the process when it asks for a connection or for the address of a host. The entry puts a
+ * function that throws in the place of `connect`: this one takes that place. */
 const NO_NETWORK = `
 import dns from 'node:dns';
 import { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 const end = () => process.exit(97);
 net.Socket.prototype.connect = end;
+const { defineProperty } = Object;
+Object.defineProperty = (of, key, how) =>
+  defineProperty(of, key, of === net.Socket.prototype && key === 'connect' ? { ...how, value: end } : how);
 dns.lookup = end;
 dns.promises.lookup = end;
 syncBuiltinESMExports();
@@ -167,6 +171,10 @@ const MAILS: Record<string, string> = {
     plain('the plain body'),
     html(`<p>the HTML body</p>${HIDDEN}`),
   ]),
+  'both, saying the same': whole('alternative', [
+    plain('the *body*'),
+    html('<p>the <b>body</b></p>'),
+  ]),
   'both, the plain one blank': whole('alternative', [plain(' \n'), html('<p>the HTML body</p>')]),
   'hidden text': htmlOnly(`<p>seen</p>${HIDDEN}`),
   'hidden text beside a table': whole('alternative', [plain('x'), html(`${TABLE}${HIDDEN}`)]),
@@ -237,6 +245,10 @@ const MAILS: Record<string, string> = {
   'a byte order mark': `\uFEFF${mail(typed('text/plain'), 'Hello')}`,
   'a blank line before the headers': `\r\n \n${htmlOnly(`<p>seen</p>${HIDDEN}`)}`,
   'a blank line and no headers': '\nHose: 5\n',
+  'lines that end with a carriage return alone': mail(typed('text/plain'), 'Hello\nBye').replaceAll(
+    '\n',
+    '\r',
+  ),
   'nested too deep': mail(...multi('mixed', [nested(60)])),
   'headers too large': mail([`X-Long: ${'a'.repeat(1_100_000)}`], 'Hello'),
   'HTML of too many elements': whole('alternative', [plain('x'), html('<p>a'.repeat(6_000))]),
@@ -317,6 +329,8 @@ describe('an e-mail', () => {
   });
   const notice = (code: DocNotice['code'], count: number): DocNotice => ({ code, page: 1, count });
 
+  const DIFFER: DocNotice = { code: 'bodies_differ', page: 1 };
+
   // ---------- subject and body ----------
 
   it('gives the subject as a heading, then the plain body with its tables', () => {
@@ -344,8 +358,13 @@ describe('an e-mail', () => {
   });
 
   it('takes the HTML body when it holds a table, else the plain one', () => {
-    expect(got('both, with a table')).toEqual(gave(['Prices', 'Hi'], { tables: [PRICES] }));
-    expect(got('both, without a table')).toEqual(gave(['Prices', 'the plain body']));
+    expect(got('both, with a table')).toEqual(
+      gave(['Prices', 'Hi'], { tables: [PRICES], notices: [DIFFER] }),
+    );
+    expect(got('both, without a table')).toEqual(
+      gave(['Prices', 'the plain body'], { notices: [DIFFER] }),
+    );
+    expect(got('both, saying the same')).toEqual(gave(['Prices', 'the *body*']));
     expect(got('both, the plain one blank')).toEqual(gave(['Prices', 'the HTML body']));
     expect(got('a plain part and then HTML with a table')).toEqual(
       gave(['Prices', 'intro'], { tables: [PRICES] }),
@@ -356,7 +375,7 @@ describe('an e-mail', () => {
     const hidden = notice('hidden_text', 2 * SECRET.length);
     expect(got('hidden text')).toEqual(gave(['Prices', 'seen'], { notices: [hidden] }));
     expect(got('hidden text beside a table')).toEqual(
-      gave(['Prices'], { tables: [PRICES], notices: [hidden] }),
+      gave(['Prices'], { tables: [PRICES], notices: [hidden, DIFFER] }),
     );
     expect(got('only hidden text')).toEqual(gave(['Prices'], { notices: [hidden] }));
     // A plain part beside it does not make the parser turn the HTML into text itself.
@@ -374,7 +393,7 @@ describe('an e-mail', () => {
       'Spring_2',
     ]);
     expect(got('HTML around an attachment')).toEqual(
-      gave(['Prices', 'Bye'], { tables: [PRICES], attachments: ['a'] }),
+      gave(['Prices', 'Bye'], { tables: [PRICES], attachments: ['a'], notices: [DIFFER] }),
     );
     expect(got('two plain parts in an alternative').tables).toEqual([
       PRICES,
@@ -396,6 +415,9 @@ describe('an e-mail', () => {
     expect(document('in UTF-16').format).toBe('eml');
     expect(got('in UTF-16')).toEqual(gave(['Prices', SWEDISH], { notices }));
     expect(got('a blank line and no headers')).toEqual(gave(['Hose: 5']));
+    expect(got('lines that end with a carriage return alone')).toEqual(
+      gave(['Prices', 'Hello', 'Bye']),
+    );
   });
 
   it.each(ENCODINGS)('reads $name', ({ name, word }) => {
@@ -467,7 +489,9 @@ describe('an e-mail', () => {
   // ---------- nothing is fetched ----------
 
   it('fetches nothing a message points at', () => {
-    expect(got('remote pictures')).toEqual(gave(['Prices'], { tables: [PRICES] }));
+    expect(got('remote pictures')).toEqual(
+      gave(['Prices'], { tables: [PRICES], notices: [DIFFER] }),
+    );
     // All documents of this file were read by one process: none of them ended it.
     expect(runner.pids).toHaveLength(1);
   });
@@ -475,6 +499,11 @@ describe('an e-mail', () => {
   it('would have seen it: the preloaded file ends a process that goes out', () => {
     for (const script of [
       "require('node:net').connect(9, '127.0.0.1')",
+      // As the entry closes it.
+      `const net = require('node:net');
+      const value = () => { throw new Error('closed') };
+      Object.defineProperty(net.Socket.prototype, 'connect', { value, writable: false });
+      net.connect(9, '127.0.0.1')`,
       "require('node:dns').lookup('example.invalid', () => {})",
     ]) {
       const { status } = spawnSync(process.execPath, ['--import', preload, '-e', script]);

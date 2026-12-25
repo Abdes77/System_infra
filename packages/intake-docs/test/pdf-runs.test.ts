@@ -2,9 +2,13 @@
 // PDFs opened, and what a person sees on their pages (TIMPU1S07): runs, hidden text, kinds of
 // pages. Most files are written here; the made-up documents are read whole.
 import { afterAll, describe, expect, it } from 'vitest';
+import { Collector } from '../src/collect.ts';
+import { DOC_LIMITS } from '../src/limits.ts';
 import { type OpenPdf, openPdf } from '../src/pdf/open.ts';
 import { lookAtPage, type PageRead, pageNotices, readPage, type TextRun } from '../src/pdf/runs.ts';
+import { givePage } from '../src/pdf/table-pages.ts';
 import { HIDDEN_FORMS, type HiddenForm } from '../src/pdf/visible.ts';
+import type { ReadPart } from '../src/process/protocol.ts';
 import {
   borderDocuments,
   documentBytes,
@@ -167,18 +171,22 @@ describe('text a person cannot see', () => {
     expect(read).toMatchObject({ texts: ['Head', 'Photo', 'Outline'], why: [], hidden: 0 });
   });
 
-  it('is kept in a pattern, whose colour cannot be read', async () => {
+  it.each([
+    [0, { texts: ['Pattern'], hidden: 0 }],
+    // White on white paper: a person sees nothing of it.
+    [1, { texts: [], hidden: 7 }],
+  ])('is judged by how a pattern is drawn: grey %s', async (grey, expected) => {
     const writer = new PdfWriter();
     const shading =
       '<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 400 0] ' +
-      '/Function << /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [1] /N 1 >> /Extend [true true] >>';
+      `/Function << /FunctionType 2 /Domain [0 1] /C0 [${grey}] /C1 [${grey}] /N 1 >> /Extend [true true] >>`;
     const resources = `/Pattern << /P << /Type /Pattern /PatternType 2 /Shading ${shading} >> >>`;
     const read = await look(
       write('Pattern', 100, 100, '/Pattern cs /P scn'),
       { resources },
       writer,
     );
-    expect(read).toMatchObject({ texts: ['Pattern'], hidden: 0 });
+    expect(read).toMatchObject(expected);
   });
 
   it('unseen: by a blend mode or a mask that leaves nothing of it; else it is kept', async () => {
@@ -238,9 +246,110 @@ describe('text a person cannot see', () => {
     expect(read.runs.map(({ height }) => height)).toEqual([12, 12, 7]);
   });
 
+  /** What is marked, what is not, and the notices of the page. */
+  const told = (read: PageRead) => ({
+    seen: read.runs.filter(({ maybeHidden }) => !maybeHidden).map(({ text }) => text),
+    marked: read.runs.filter(({ maybeHidden }) => maybeHidden).map(({ text }) => text),
+    notices: pageNotices(1, read),
+  });
+
+  it('is marked, letter by letter, where nobody can tell it', async () => {
+    const writer = new PdfWriter();
+    const fonts = { F: writer.font({ W: 'Nine more' }) };
+    const read = await look(SEEN + write('to W pay', 100, 100), { fonts }, writer);
+    expect(told(read)).toEqual({
+      seen: ['Seen', 'to', 'pay'],
+      marked: ['Nine more'],
+      notices: [{ code: 'hidden_unsure', page: 1, count: 8 }],
+    });
+  });
+
+  it('is marked when the page cannot be drawn', async () => {
+    const writer = new PdfWriter().page(
+      `${SEEN}${bar('0 0 0')}${write('Dark', 100, 100)}${write('White', 100, 200, '1 g')}`,
+    );
+    const pdf = await open(writer.bytes());
+    const page = await pdf.document.getPage(1);
+    const own = <T extends object>(from: T, instead: object): T =>
+      new Proxy(from, {
+        get: (_, key) => {
+          const value = Reflect.get(key in instead ? instead : from, key);
+          return typeof value === 'function' ? value.bind(from) : value;
+        },
+      });
+    const render = () => {
+      throw new Error('no picture');
+    };
+    const document = own(pdf.document, { getPage: async () => own(page, { render }) });
+    const read = await lookAtPage({ ...pdf, document }, 1);
+    expect([...read.why.keys()]).toEqual([]);
+    expect(told(read)).toEqual({
+      seen: ['Seen'],
+      marked: ['White', 'Dark'],
+      notices: [{ code: 'hidden_unsure', page: 1, count: 9 }],
+    });
+  });
+
+  it('is marked on a page with too much on it, and what is certain still left out', async () => {
+    const rows = [
+      ['Item', 'Price'],
+      ['Hose', '5'],
+      ['Rake', '7'],
+      ['Spade', '9'],
+    ].flatMap((row, r) => row.map((text, c) => write(text, 100 + 100 * c, 200 - 20 * r)));
+    const shapes = Array.from({ length: 2_100 }, (_, i) => bar(`${i / 2_100} 0 0`, i % 90));
+    const content = [...shapes, ...rows, write('Planted', 20, 280, '3 Tr')].join('');
+    const pdf = await open(new PdfWriter().page(content).bytes());
+    const read = await readPage(pdf, 1, 0);
+    expect(told(read)).toEqual({
+      seen: [],
+      marked: rows.map((row) => /\((\w+)\)/.exec(row)?.[1]),
+      notices: [
+        { code: 'hidden_text', page: 1, count: 7 },
+        {
+          code: 'hidden_unsure',
+          page: 1,
+          count: 25,
+          detail: 'page too dense to check for hidden text',
+        },
+      ],
+    });
+    const parts: ReadPart[] = [];
+    const emit = { part: async (part: ReadPart) => void parts.push(part) };
+    const collect = new Collector({ emit, limits: DOC_LIMITS, resume: null });
+    await givePage(collect, { number: 1, read, isLast: true }, {});
+    await collect.send();
+    expect(parts.flatMap(({ tables = [] }) => tables)).toEqual([]);
+    const lines = parts.flatMap(({ lines = [] }) => lines);
+    expect(lines.map(({ text, maybeHidden }) => [text, maybeHidden])).toEqual([
+      ['Item Price', true],
+      ['Hose 5', true],
+      ['Rake 7', true],
+      ['Spade 9', true],
+    ]);
+    // With the time it needs nothing on it is marked.
+    expect(told(await readPage(pdf, 1)).marked).toEqual([]);
+  });
+
   it('has a case here for every form', () => {
     const tried = [...HIDDEN.map(([form]) => form), 'opacity', 'layer', 'covered', 'unseen'];
     expect([...new Set(tried)].sort()).toEqual([...HIDDEN_FORMS].sort());
+  });
+
+  it('is not the same as text in a damaged font, of which nothing is known', async () => {
+    const writer = new PdfWriter();
+    const type = '/Type /Font /Subtype /Type1 /BaseFont /Helvetica';
+    const fonts = { F: writer.font(), Bad: writer.add(`<< ${type} /ToUnicode /Unknown >>`) };
+    const bad = 'BT /Bad 12 Tf 20 150 Td (Total) Tj ET';
+    const read = await look(SEEN + bad, { fonts }, writer);
+    expect([read.texts, read.hidden]).toEqual([['Seen'], 0]);
+    expect(pageNotices(3, read)).toEqual([{ code: 'page_unread', page: 3 }]);
+    // What a scanner read, which nobody sees anyway.
+    const page = new PdfWriter();
+    const other = { F: page.font(), Bad: page.add(`<< ${type} /ToUnicode /Unknown >>`) };
+    expect(pageNotices(3, await look(`${SEEN}q 3 Tr ${bad} Q`, { fonts: other }, page))).toEqual(
+      expect.not.arrayContaining([expect.objectContaining({ code: 'page_unread' })]),
+    );
   });
 
   it('is told by page and count, never by its words', async () => {
@@ -353,6 +462,18 @@ describe('runs', () => {
     const [run] = read.runs as [TextRun];
     expect([run.height, run.baseline].map((value) => Math.round(value * 10) / 10)).toEqual([
       12, 200,
+    ]);
+  });
+
+  it('whose font says that its letters take no room have a box around them', async () => {
+    const writer = new PdfWriter();
+    const font = writer.type3({ A: '0 0 0 0 500 700 d1 0 0 500 700 re f' }, { width: 0 });
+    const content = 'BT /F 20 Tf 60 100 Td (A) Tj 0 1 -1 0 200 100 Tm (AA) Tj ET';
+    const read = await look(content, { fonts: { F: font } }, writer);
+    expect(read.texts).toEqual(['A', 'A']);
+    expect(read.runs.map(({ box }) => rounded(box))).toEqual([
+      [60, 184, 62, 205],
+      [184, 198, 205, 200],
     ]);
   });
 
@@ -611,15 +732,25 @@ describe('the made-up PDFs', () => {
     expect(values).toBeGreaterThan(1_500);
   });
 
-  it('are picture pages when they are scans, with none of the words under them', async () => {
+  // A case for each: read in one they took near its 5 s when other test files ran beside this one.
+  describe('are picture pages when they are scans, with none of the words under them', () => {
     let hidden = 0;
-    for (const document of pdfs.filter(({ group }) => group === 'scan' || group === 'hand')) {
-      for (const page of await readAll(document)) {
-        expect(page, document.id).toMatchObject({ kind: 'picture', runs: [], pictures: 1 });
-        hidden += page.hidden;
-      }
-    }
-    expect(hidden).toBeGreaterThan(100); // one of them has the layer of a scanner
+    const scans = pdfs.filter(({ group }) => group === 'scan' || group === 'hand');
+    it.each(scans.map((document) => [document.id, document] as const))(
+      '%s',
+      async (id, document) => {
+        const pages = await readAll(document);
+        expect(pages.length, id).toBeGreaterThan(0);
+        for (const page of pages) {
+          expect(page, id).toMatchObject({ kind: 'picture', runs: [], pictures: 1 });
+          hidden += page.hidden;
+        }
+      },
+    );
+
+    it('one of them has the layer of a scanner', () => {
+      expect(hidden).toBeGreaterThan(100);
+    });
   });
 });
 

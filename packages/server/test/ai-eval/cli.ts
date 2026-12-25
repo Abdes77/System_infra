@@ -1,6 +1,6 @@
 // `pnpm ai:eval` (design part 13, 2.20 and 4.2): runs the evaluation cases of a task through the
 // real procedures of a test app (`chat`, `builder.propose`) or the AI step's own `askAiStep`
-// (`workflow.step`), as `eval.test.ts` does, and writes the report that is the evidence
+// (`workflow.step`) or `proposeWithModel` (`intake.map`, `intake-map-run.ts`), as the tests do, and writes the report that is the evidence
 // for moving a task to another model. Live (`--live`, needs ANTHROPIC_API_KEY), every model and
 // effort of the matrix is set through `AI_TASK_OVERRIDES`; without it one pass of the stand-in
 // runs. `runEval` is exported for the test. Started by `tools/ai-eval/run.mjs`.
@@ -12,10 +12,20 @@ import { join } from 'node:path';
 import type { ReadDocument } from '@erp/intake-docs';
 import { p95 } from '../../../../tools/kpi/jobs.mjs';
 import { median } from '../../../../tools/kpi/k3-compare.mjs';
+import { FRESH } from '../../../intake/test/fixtures/fresh/index.ts';
+import { type FixtureTable, HELD_OUT } from '../../../intake/test/fixtures/index.ts';
 import { costOf } from '../../src/ai/prices.ts';
 import { testApp } from '../../src/testing.ts';
+import { runAdsTextEval } from './ads-text/eval.ts';
 import { ArgError, type EvalOptions, parseEvalArgs } from './args.ts';
-import { type EvalKind, loadCases, loadStepCases } from './case.ts';
+import {
+  type EvalKind,
+  intakeMapTables,
+  loadActionCases,
+  loadCases,
+  loadIntakeMapCases,
+  loadStepCases,
+} from './case.ts';
 import { checkStepCase, type ModelUse, type StepOutcome } from './checks.ts';
 import { type ExtractCase, halfOf, loadExtractCases } from './intake-extract-case.ts';
 import {
@@ -27,6 +37,16 @@ import {
 } from './intake-extract-checks.ts';
 import { runExtractCase } from './intake-extract-run.ts';
 import { shareWithin } from './intake-extract-sizes.ts';
+import {
+  type FileRun,
+  judgeMapRun,
+  type Mapping,
+  mappingOf,
+  mapTable,
+  type PerFile,
+  perFileOf,
+  runIntakeMapCase,
+} from './intake-map-run.ts';
 import { clearModelSettings, evaluateCase, runStepCase } from './runner.ts';
 import { type EvalWorld, seedEvalWorld } from './world.ts';
 
@@ -59,8 +79,20 @@ export interface ReportRow {
   costUsd: number | null;
   medianSeconds: number;
   p95Seconds: number;
+  // Only in the report of `intake.map`:
+  mapping?: Mapping;
+  turnsPerFile?: PerFile['turnsPerFile'];
+  secondsPerFile?: PerFile['secondsPerFile'];
+  tokensPerFile?: PerFile['tokensPerFile'];
+  costPerFile?: PerFile['costPerFile'];
   /** Only for `intake.extract`. */
   reading?: ExtractReading;
+}
+
+/** The tables a live run of `intake.map` maps beside its cases, one a file. */
+export interface MapSets {
+  heldOut: readonly FixtureTable[];
+  fresh: readonly FixtureTable[];
 }
 
 /** The rows of the quality cases of one group, language or half. */
@@ -296,6 +328,22 @@ export interface EvalRunResult {
   lines: string[];
 }
 
+/** The figures of `intake.map`: figures only, never a name of a table. */
+function mappingLines(mapping: Mapping, row: ReportRow): string[] {
+  const sides = (['all', 'heldOut', 'fresh'] as const).flatMap((side) => {
+    const s = mapping[side];
+    if (s === null) return [];
+    return [`  ${side}: type ${s.typeShare}%, right ${s.rightShare}%, wrong ${s.wrongShare}%`];
+  });
+  return [
+    ...sides,
+    `  files of 3 tables: ${row.turnsPerFile ?? '-'} turns, ${row.secondsPerFile ?? '-'} s, ` +
+      `${row.tokensPerFile ?? '-'} tokens, cost ${row.costPerFile ?? '-'}; splits ${mapping.splits}, ` +
+      `files not asked ${mapping.notAsked}`,
+    ...(mapping.note === undefined ? [] : [`  ${mapping.note}`]),
+  ];
+}
+
 /** A run that threw before it could be judged: a failed run. */
 const thrown = (error: unknown, seconds: number): Awaited<ReturnType<typeof evaluateCase>> => ({
   outcome: {
@@ -331,6 +379,8 @@ interface Runnable {
     usage: RunRecord['usage'];
     seconds: number;
     extract?: ExtractRun;
+    /** `intake.map` only: what its figures are made of. */
+    file?: FileRun;
   }>;
 }
 
@@ -386,8 +436,33 @@ function runnables(task: string): Runnable[] {
       },
     }));
   }
+  if (task === 'intake.map') {
+    return loadIntakeMapCases().map((c) => ({
+      id: c.id,
+      kind: c.kind,
+      run: async (world, live) => {
+        const started = performance.now();
+        const file = {
+          side: 'case' as const,
+          quality: c.kind === 'quality',
+          tables: intakeMapTables(c),
+        };
+        try {
+          const outcome = await runIntakeMapCase(world, c, { live });
+          const { model, usage, seconds } = outcome;
+          const failures = judgeMapRun(c, outcome);
+          return { failures, model, usage, seconds, file: { ...file, outcome } };
+        } catch (error) {
+          const { outcome, failures } = thrown(error, (performance.now() - started) / 1000);
+          const { model, usage, seconds } = outcome;
+          return { failures, model, usage, seconds, file: { ...file, outcome: null } };
+        }
+      },
+    }));
+  }
   const app = testApp();
-  return loadCases(task).map((c) => ({
+  const cases = task === 'chat' ? [...loadCases('chat'), ...loadActionCases()] : loadCases(task);
+  return cases.map((c) => ({
     id: c.id,
     kind: c.kind,
     run: async (world, live) => {
@@ -401,6 +476,21 @@ function runnables(task: string): Runnable[] {
 }
 
 /**
+ * The held-out and fresh tables of a live run, each as a file of its own. Nothing of a table is
+ * kept in a message: a run that threw counts as nothing mapped.
+ */
+async function mapSets(world: EvalWorld, sets: MapSets): Promise<FileRun[]> {
+  const files: FileRun[] = [];
+  for (const side of ['heldOut', 'fresh'] as const) {
+    for (const table of sets[side]) {
+      const outcome = await mapTable(world, table, { live: true }).catch(() => null);
+      files.push({ side, quality: true, tables: [table], outcome });
+    }
+  }
+  return files;
+}
+
+/**
  * Runs the cases of a task and, for a live run or `standInReport`, writes the report. The world is
  * seeded once. Without `live` the stand-in answers, after every key, model and route setting was
  * removed from the process; the matrix is then run only when a report is asked for.
@@ -408,10 +498,14 @@ function runnables(task: string): Runnable[] {
 export async function runEval(
   options: EvalOptions,
   now: Date = new Date(),
+  sets: MapSets = { heldOut: HELD_OUT, fresh: FRESH },
 ): Promise<EvalRunResult> {
   const { live, task } = options;
   const matrix = live || options.standInReport;
   if (!live) clearModelSettings();
+  if (task === 'ads.text') {
+    return runAdsTextEval(options, now, { buildRow, reportName, cellOverrides });
+  }
   let cases = runnables(task);
   if (options.caseIds) {
     const known = new Set(cases.map((c) => c.id));
@@ -433,11 +527,13 @@ export async function runEval(
       for (const effort of efforts) {
         if (live) process.env.AI_TASK_OVERRIDES = cellOverrides(task, model, effort);
         const runs: RunRecord[] = [];
+        const files: FileRun[] = [];
         const readings: ExtractRun[] = [];
         for (let at = 0; at < repeat; at++) {
           for (const c of cases) {
             const outcome = await c.run(world, live);
             const { failures } = outcome;
+            if (outcome.file) files.push(outcome.file);
             if (failures.length > 0 && results.length === 0 && at === 0) {
               failed.push({ id: c.id, kind: c.kind, failures });
             }
@@ -450,8 +546,12 @@ export async function runEval(
               seconds: outcome.seconds,
             });
           }
+          if (live && task === 'intake.map') files.push(...(await mapSets(world, sets)));
         }
         const row = buildRow({ model, effort, repeats: repeat }, runs);
+        if (task === 'intake.map') {
+          Object.assign(row, { mapping: mappingOf(files, live), ...perFileOf(files) });
+        }
         if (task === 'intake.extract') row.reading = buildReading(readings, live);
         results.push(row);
       }
@@ -484,6 +584,7 @@ export async function runEval(
         `${r.tokensIn} in / ${r.tokensOut} out, cost ${r.costUsd === null ? '-' : `$${r.costUsd}`}, ` +
         `median ${r.medianSeconds} s, p95 ${r.p95Seconds} s`,
     );
+    if (r.mapping) lines.push(...mappingLines(r.mapping, r));
   }
   lines.push(`report: ${file}`);
   return { report, file, failed, lines };

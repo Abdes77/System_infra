@@ -281,6 +281,59 @@ describe('the clocks', () => {
   });
 });
 
+// ---------- what no honest reader sends (TIMPU1S17) ----------
+
+describe('the caller refuses what no honest reader sends', () => {
+  it('a page it already finished is not counted twice: the process is ended there', async () => {
+    const { runner, started } = madeRunner((made, input) => {
+      made.open(input, 2);
+      made.page(1, 2);
+      made.page(1, 2); // again, which no reader that keeps its order sends
+    });
+    const { result } = await call(runner);
+    expect(texts(result)).toEqual(['line 1']); // once, not 'line 1' twice
+    expect(kindsOf(result)).toEqual(['text', 'empty']);
+    expect(documentOf(result).notices).toEqual([unread(2)]);
+    expect(started[0]?.killed).toBe(true);
+  });
+
+  it('a page that finishes one past the pages it promised ends the process', async () => {
+    const { runner, started } = madeRunner((made, input) => {
+      made.open(input, 2);
+      made.page(1, 2).page(2, 2);
+      made.page(3, 2); // page 3 of a document of 2 pages
+    });
+    const { result } = await call(runner);
+    // Both pages read; the extra page is refused, not added.
+    expect(kindsOf(result)).toEqual(['text', 'text']);
+    expect(result).toMatchObject({ resume: null });
+    expect(started[0]?.killed).toBe(true);
+  });
+
+  it('parts do not restart the page clock: a page is fed at most maxPageMs after the last finished one', async () => {
+    let fed = 0;
+    const { runner } = madeRunner((made, input) => {
+      made.open(input, 3);
+      if (!input.resume) made.page(1, 3); // only the first process finishes a page
+      // Busy for ever, but never finishing a page: a stream of parts is not a finished page.
+      const feed = () => {
+        fed++;
+        made.part({ lines: [line(99, input.resume?.page ?? 2)] });
+        setTimeout(feed, 400);
+      };
+      setTimeout(feed, 400);
+    });
+    const { result, ms } = await call(runner, { maxPageMs: 1_500, maxMs: 60_000 });
+    // Page 1 read; pages 2 and 3 are each ended for time about maxPageMs after the last finished
+    // page, however busy the reader stayed; parts never pushed the clock out.
+    expect(kindsOf(result)).toEqual(['text', 'empty', 'empty']);
+    expect(texts(result)).toEqual(['line 1']);
+    expect(documentOf(result).notices).toEqual([unread(2), unread(3)]);
+    expect(fed).toBeGreaterThan(2);
+    expect(ms).toBeLessThanOrEqual(2 * 1_500 + 1_500);
+  });
+});
+
 // ---------- pages that end the process ----------
 
 describe('a page of a PDF that ends the process', () => {
@@ -731,7 +784,39 @@ describe('frames', () => {
     ],
     ['an unknown notice', [TEXT, { ...part, notices: [{ code: 'x' }] }]],
     ['a count below nothing', [TEXT, { ...part, notices: [{ code: 'text_cut', count: -1 }] }]],
+    ['a mark that says no', [TEXT, { ...part, lines: [{ ...line(1), maybeHidden: false }] }]],
     ['a text that is not there', [TEXT, { ...part, lines: [{ ...line(1), text: 0 }] }]],
+    [
+      'a long text that stands in two places',
+      [
+        TEXT,
+        { type: 'text', text: 'a', end: true },
+        { ...part, lines: [1, 2].map((n) => ({ ...line(n), text: 0 })) },
+      ],
+    ],
+    ['a line of a page there is not', [TEXT, { ...part, lines: [line(1, 501)] }]],
+    [
+      'a notice of a page there is not',
+      [TEXT, { ...part, notices: [{ code: 'text_cut', page: 501 }] }],
+    ],
+    [
+      'a value of a page there is not',
+      [
+        TEXT,
+        {
+          ...part,
+          tables: [{ ...good, places: good.places.map((row) => row.map(() => ({ page: 501 }))) }],
+        },
+      ],
+    ],
+    [
+      'a box outside of its page',
+      [TEXT, { ...part, lines: [{ ...line(1), box: { x0: 0, y0: 0, x1: 2, y1: 1 } }] }],
+    ],
+    [
+      'a box from right to left',
+      [TEXT, { ...part, lines: [{ ...line(1), box: { x0: 0.5, y0: 0, x1: 0.4, y1: 1 } }] }],
+    ],
     ['a text that does not end', [TEXT, { type: 'text', text: 'a', end: false }, part]],
     ['an unknown code', [TEXT, { type: 'failed', code: 'x' }]],
     ['a picture of a document', [TEXT, { type: 'picture', width: 1, height: 1, page: 1, turn: 0 }]],
@@ -813,6 +898,12 @@ describe('the document', () => {
     const { tables } = documentOf((await call(runner)).result);
     const rows = [['1', '2'], ['3', '4'], ['5', '6'], ['7', '8']]; // biome-ignore format: a table
     expect(tables).toEqual([table(1, rows), table(2, [['x']])]);
+  });
+
+  it('a notice says no more than 200 characters, whatever the process sent', async () => {
+    const notices = [{ code: 'hidden_text' as const, count: 1, detail: 'x'.repeat(500) }];
+    const { result } = await call(giving({ lines: [], tables: [], notices }).runner);
+    expect(documentOf(result).notices).toEqual([{ ...notices[0], detail: 'x'.repeat(200) }]);
   });
 
   it('a table that began in an earlier call keeps continues', async () => {

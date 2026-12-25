@@ -6,11 +6,14 @@ import { createHash, randomBytes } from 'node:crypto';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SUPPORT_SESSION_SECONDS } from '../../src/auth/index.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
 import { cookieOf, unique } from '../contract/support.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
+import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
+
+afterAll(removeSupportStaff);
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 const REDEEM = '/api/handoff/redeem?token=';
@@ -29,6 +32,7 @@ async function supportTicket(
 ): Promise<Ticket> {
   const token = randomBytes(32).toString('hex');
   const handoffId = newId();
+  await supportStaffMember(staffId);
   await withConn('admin', 'platform', (c) =>
     c.query(
       `insert into platform.handoffs

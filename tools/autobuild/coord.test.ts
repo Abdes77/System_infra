@@ -272,6 +272,44 @@ describe('holds', () => {
       "C1 is chain c's",
     );
   });
+
+  it('keep work a chain left behind out of next, as claim refuses it', () => {
+    const state = joined();
+    ops.claim(state, { chain: 'b', track: 'B1' }, view());
+    ops.claim(state, { chain: 'a', track: 'A1' }, view());
+    ops.order(state, { chain: 'a', text: 'wait with B1' }, view());
+    ops.hold(state, { chain: 'a', targets: ['B1'], order: 1 }, view());
+    ops.away(state, { chain: 'b', targets: ['b'], until: at(40) }, view());
+    const v = view(1, { branches: { 'claude/final-build-b1': at(0) } });
+    ops.beat(state, { chain: 'c' }, v);
+    const take = { chain: 'c', track: 'B1', branch: 'claude/final-build-b1-c' };
+    expect(() => ops.claim(state, take, v)).toThrow(/held by order 1/);
+    expect(next(state, v, 'c').map((x: { id: string }) => x.id)).not.toContain('B1');
+    expect(board(state, v)).toMatch(/B1 +stranded .*held by order 1/);
+    ops.order(state, { chain: 'a', text: 'go on with B1' }, v);
+    ops.hold(state, { chain: 'a', targets: ['B1'], order: 2, lift: true }, v);
+    expect(next(state, v, 'c').map((x: { id: string }) => x.id)).toContain('B1');
+    expect(ops.claim(state, take, v)).toBe('B1 taken over from chain b by chain c');
+  });
+
+  it('next never offers what claim refuses, for every chain and state of the tracks', () => {
+    const state = joined();
+    ops.claim(state, { chain: 'b', track: 'B1' }, view());
+    ops.claim(state, { chain: 'a', track: 'A1' }, view());
+    ops.order(state, { chain: 'a', text: 'hold accounting' }, view());
+    ops.hold(state, { chain: 'a', targets: ['part:5'], order: 1 }, view());
+    const asked = { ...track('Q1', 2), owner_answer: 'which bank' };
+    const cat = [...catalog, asked];
+    for (const h of [0, 5, 30, 100]) {
+      const v = view(h, { catalog: cat, branches: { 'claude/final-build-a1': at(0) } });
+      for (const chain of ['a', 'b', 'c']) {
+        for (const x of next(state, v, chain)) {
+          const args = { chain, track: x.id, ...(x.base ? { branch: x.branch } : {}) };
+          expect(() => ops.claim(structuredClone(state), args, v)).not.toThrow();
+        }
+      }
+    }
+  });
 });
 
 describe('the lane into main', () => {
@@ -905,6 +943,30 @@ describe('two chains on one repository', () => {
     expect(text).toContain('e  heard from 0.0 h ago; orders read 0 of 1');
     expect(text).toContain('second  chain b and e, weekly limit resets thu 21:00 UTC, next in ');
     expect(Object.keys(store(one).read().state.chains)).toEqual(['e']);
+  });
+
+  it('reads and writes a board that has grown past 1 MiB', () => {
+    const { one, two } = chains();
+    expect(coord(one, 'beat', '--chain', 'a').code).toBe(0);
+    // 800 long orders in one commit, through the tool's own rule and its own push.
+    const board = store(one);
+    const { parent, state } = board.read();
+    const v = board.view(state);
+    for (let n = 1; n <= 800; n++)
+      ops.order(state, { chain: 'owner', text: `long order ${n} ${'x'.repeat(1500)}` }, v);
+    expect(board.write(parent, state, 'many orders')).toBe(true);
+    const size = () => Number(sh(two, 'cat-file', '-s', 'origin/claude/coord:state.json'));
+    sh(two, 'fetch', '--quiet', 'origin');
+    expect(size()).toBeGreaterThan(1024 * 1024);
+
+    expect(coord(two, 'board').out).toContain('Orders of the owner: 800');
+    expect(coord(two, 'beat', '--chain', 'b').code).toBe(0);
+    expect(coord(two, 'order', 'the order after the megabyte', '--chain', 'b').out).toBe(
+      'order 801 recorded for every chain',
+    );
+    const orders = coord(one, 'orders').out;
+    expect(orders).toContain('long order 1 ');
+    expect(orders).toContain('the order after the megabyte');
   });
 
   it('refuses the second of two writes made on the same state', () => {

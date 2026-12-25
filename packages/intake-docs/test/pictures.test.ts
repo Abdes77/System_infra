@@ -14,8 +14,23 @@ import { type DrawResult, openReader } from '../src/process/parent.ts';
 import type { DrawInput, ReadInput } from '../src/process/protocol.ts';
 import { documentBytes, type ExpectedDocument, madeUpDocuments } from '../src/testing/index.ts';
 import type { Band, Box, DocResult, PageImage, Turn } from '../src/types.ts';
+import { expectLong, FLATE, longPictures } from './long-pictures.ts';
 import { nodeRunner } from './node-runner.ts';
 import { PdfWriter, write } from './pdf-write.ts';
+import {
+  BLACK,
+  BLUE,
+  find,
+  GREEN,
+  has,
+  look,
+  type Pixels,
+  RED,
+  type Rgb,
+  size,
+  WHITE,
+  YELLOW,
+} from './pixels.ts';
 import { readMany } from './read-many.ts';
 
 /** docs/DECISIONS.md, "Tests that start an entry": the machine may be slow to start a process. */
@@ -25,13 +40,6 @@ const MARKER = 'Planted words 7391';
 
 // ---------- pictures and pages made here ----------
 
-type Rgb = readonly [number, number, number];
-const WHITE: Rgb = [255, 255, 255];
-const RED: Rgb = [230, 20, 20];
-const GREEN: Rgb = [20, 160, 20];
-const BLUE: Rgb = [20, 20, 230];
-const BLACK: Rgb = [0, 0, 0];
-const YELLOW: Rgb = [240, 200, 0];
 type Rect = [number, number, number, number, Rgb];
 type Format = 'jpeg' | 'png' | 'webp';
 
@@ -102,8 +110,8 @@ function scan(data: Uint8Array, entries: string, box = [0, 0, 595, 842]): Uint8A
   const content = `q ${box[2]} 0 0 ${box[3]} 0 0 cm /P Do Q`;
   return writer.page(content, { box, resources: `/XObject << /P ${picture} >>` }).bytes();
 }
-const sized = (width: number, height: number, more: string) =>
-  `/Width ${width} /Height ${height} /BitsPerComponent 8 /ColorSpace /DeviceRGB ${more}`;
+const sized = (width: number, height: number, more: string, colours = '/DeviceRGB') =>
+  `/Width ${width} /Height ${height} /BitsPerComponent 8 /ColorSpace ${colours} ${more}`;
 
 const rows = (page: number, text = 'Milk 1 l 12,50') =>
   Array.from({ length: Math.floor(page / 20) }, (_, i) => write(text, 5, 20 * i + 5)).join('');
@@ -135,54 +143,6 @@ const placeOf = ([x0, y0, x1, y1]: number[]): Box => ({
 
 // ---------- looking at pictures ----------
 
-interface Pixels {
-  width: number;
-  height: number;
-  /** Red, green, blue and opacity of each pixel. */
-  data: Uint8ClampedArray;
-}
-const looked = new WeakMap<Uint8Array, Pixels>();
-function look(jpeg: Uint8Array): Pixels {
-  const before = looked.get(jpeg);
-  if (before) return before;
-  const image = new Image();
-  image.src = jpeg;
-  const { width, height } = image;
-  const canvas = createCanvas(width, height);
-  const context = canvas.getContext('2d');
-  context.drawImage(image, 0, 0);
-  const pixels = { width, height, data: context.getImageData(0, 0, width, height).data };
-  looked.set(jpeg, pixels);
-  return pixels;
-}
-/** Whether the pixel has this colour, up to `by` in each part. */
-function has({ width, data }: Pixels, x: number, y: number, color: Rgb, by = 40): boolean {
-  const i = 4 * (y * width + x);
-  for (let part = 0; part < 3; part++) {
-    if (Math.abs((data[i + part] as number) - (color[part] as number)) >= by) return false;
-  }
-  return true;
-}
-
-/** The box around the pixels of a colour, in pixels; null when there is none. */
-function find(pixels: Pixels, color: Rgb): [number, number, number, number] | null {
-  const { width, height, data } = pixels;
-  const [red, green, blue] = color;
-  const found = [width, height, 0, 0] as [number, number, number, number];
-  for (let i = 0; i < data.length; i += 4) {
-    // As `has`, but a page has millions of them.
-    if (Math.abs((data[i] as number) - red) >= 60) continue;
-    if (Math.abs((data[i + 1] as number) - green) >= 60) continue;
-    if (Math.abs((data[i + 2] as number) - blue) >= 60) continue;
-    const [x, y] = [(i >> 2) % width, Math.floor((i >> 2) / width)];
-    found[0] = Math.min(found[0], x);
-    found[1] = Math.min(found[1], y);
-    found[2] = Math.max(found[2], x + 1);
-    found[3] = Math.max(found[3], y + 1);
-  }
-  return found[2] > 0 ? found : null;
-}
-
 const madeImage = (width: number, height: number): PageImage => ({
   width,
   height,
@@ -209,7 +169,6 @@ function image(result: DrawResult | undefined): PageImage {
   return result.image;
 }
 const code = (result: DrawResult | DocResult | undefined) => (result?.ok ? 'ok' : result?.code);
-const size = ({ width, height }: { width: number; height: number }) => [width, height];
 
 /** Cases that are drawn or read in the process they share, by name. */
 function shared<Input, Result>(run: (inputs: Input[]) => Promise<Result[]>) {
@@ -314,36 +273,14 @@ drawn.add('very wide, turned', { bytes: textPage(100_000, 100), page: 1, turn: 9
 for (const kind of ['ccitt', 'jbig2', 'jpx']) {
   drawn.add(kind, { bytes: fixture(`picture-${kind}.pdf`), page: 1 });
 }
-const FLATE = '/Filter /FlateDecode';
 const JPEG = '/Filter /DCTDecode';
 const small = encode(300, 200, [[30, 20, 60, 40, RED]]);
-/** Three pictures beside each other that pdf.js makes smaller, as it does with one over 32,768 pixels
- * a side or 12.5 megapixels, and that are no JPEG: of one bit, a mask that is painted red, and of
- * three colours. Each has a box from about 1/10 to 2/10 of its sides. */
-function longPictures(): Uint8Array {
-  const [across, down] = [33_000, 200];
-  const pixels = (bytes: number, ink: number[]) => {
-    const out = Buffer.alloc((across * down * bytes) | 0, 255);
-    const box = Buffer.alloc((across / 10) * bytes, Buffer.from(ink));
-    const row = across * bytes;
-    for (let y = 20; y < 40; y++) box.copy(out, y * row + Math.ceil(row / 10));
-    return deflateSync(out, { level: 1 });
-  };
-  const writer = new PdfWriter();
-  const kinds: [string, Uint8Array][] = [
-    ['/BitsPerComponent 1 /ColorSpace /DeviceGray', pixels(1 / 8, [0])],
-    ['/BitsPerComponent 1 /ImageMask true', pixels(1 / 8, [0])],
-    ['/BitsPerComponent 8 /ColorSpace /DeviceRGB', pixels(3, [...BLUE])],
-  ];
-  const names = kinds.map(([kind, data], i) => {
-    const entries = `/Type /XObject /Subtype /Image /Width ${across} /Height ${down}`;
-    return `/P${i} ${writer.stream(`${entries} ${kind} ${FLATE}`, data)}`;
-  });
-  const content = names.map((_, i) => `q .9 .08 .08 rg 100 0 0 52 ${100 * i} 0 cm /P${i} Do Q\n`);
-  const resources = `/XObject << ${names.join(' ')} >>`;
-  return writer.page(content.join(''), { box: [0, 0, 300, 52], resources }).bytes();
-}
-drawn.add('long pictures', { bytes: longPictures(), page: 1 });
+// pdf.js takes calibrated colours pixel by pixel, too slow for a scan of 600 dots an inch. These
+// would make red blue: it stays red only when they are taken as plain ones, at once.
+const CALIBRATED = '[ /CalRGB << /WhitePoint [1 1 1] /Matrix [0 0 1 0 1 0 1 0 0] >> ]';
+drawn.add('calibrated', { bytes: scan(small, sized(300, 200, JPEG, CALIBRATED)), page: 1 });
+const long = longPictures().onThree;
+for (const page of [1, 2, 3]) drawn.add(`long picture ${page}`, { bytes: long, page });
 drawn.add('60 megapixels', {
   bytes: scan(deflateSync(new Uint8Array(100)), sized(10_000, 6_000, FLATE)),
   page: 1,
@@ -372,19 +309,57 @@ for (const format of ['jpeg', 'png'] as const) {
   drawn.add(`60,000 by 60,000, ${format}`, { bytes, page: 1 });
   read.add(`60,000 by 60,000, ${format}`, { bytes });
 }
-drawn.add('a picture that is none', {
-  bytes: scan(latin1('no JPEG'), sized(300, 200, JPEG)),
-  page: 1,
+const NO_PICTURE = sized(300, 200, JPEG);
+drawn.add('a picture that is none', { bytes: scan(latin1('no JPEG'), NO_PICTURE), page: 1 });
+const beside = new PdfWriter();
+const none = beside.stream(`/Type /XObject /Subtype /Image ${NO_PICTURE}`, 'no JPEG');
+beside.page('q 100 0 0 50 0 0 cm /P Do Q 0 0 1 rg 200 0 100 50 re f', {
+  box: [0, 0, 300, 100],
+  resources: `/XObject << /P ${none} >>`,
 });
+drawn.add('one beside a blue shape', { bytes: beside.bytes(), page: 1, width: 300 });
 
 const whole = encode(600, 800, [[0, 600, 600, 100, BLACK]]);
+const progressive = fixture('progressive.jpg');
+drawn.add('a JPEG in passes', { bytes: progressive, page: 1 });
 const CUT: Record<string, Uint8Array> = {
   'a JPEG cut off': whole.subarray(0, whole.length / 2),
   'a JPEG with nothing behind its header': whole.subarray(0, 620),
+  // It has every row, but blurred.
+  'a JPEG in passes cut off': progressive.subarray(0, progressive.length * 0.6),
   'a PNG cut off': encode(600, 800, [[9, 9, 99, 99, RED]], 'png').subarray(0, 900),
   'a WebP cut off': encode(600, 800, [[9, 9, 99, 99, RED]], 'webp').subarray(0, 200),
 };
 for (const [name, bytes] of Object.entries(CUT)) {
+  drawn.add(name, { bytes, page: 1 });
+  read.add(name, { bytes });
+}
+
+/** A GIF that says it has 40 by 40 pixels, with frames of other sizes, each with its own colours and
+ * some of them not in its corner. */
+function gif(...frames: [width: number, height: number, x?: number, y?: number][]): Uint8Array {
+  const sizes = (...all: number[]) => all.flatMap((n) => [n & 255, n >> 8]);
+  const colours = [255, 255, 255, 0, 0, 0];
+  // A remark, then the frame with one pixel in it.
+  const parts = frames.flatMap(([width, height, x = 0, y = 0]) => [
+    ...[0x21, 0xfe, 2, 0x2c, 0x2c, 0],
+    ...[0x2c, ...sizes(x, y, width, height), 0x80, ...colours, 2, 2, 0x44, 1, 0],
+  ]);
+  const head = [...latin1('GIF89a'), ...sizes(40, 40), 0x80, 0, 0, ...colours];
+  return new Uint8Array([...head, ...parts, 0x3b]);
+}
+const GIFS: Record<string, [bytes: Uint8Array, code: string]> = {
+  'a GIF': [gif([40, 40], [20, 20]), 'ok'],
+  'a GIF with a frame of 480 megapixels': [gif([24_000, 20_000]), 'picture_too_large'],
+  'a GIF whose second frame has them': [gif([40, 40], [24_000, 20_000]), 'picture_too_large'],
+  'a GIF whose frame of one pixel is far outside': [
+    gif([1, 1, 24_000, 20_000]),
+    'picture_too_large',
+  ],
+  'a GIF with a frame as wide and one as high': [gif([24_000, 1, 0, 20_000]), 'picture_too_large'],
+  'a GIF without an end': [gif([40, 40]).subarray(0, 25), 'corrupt'],
+};
+for (const [name, [bytes]] of Object.entries(GIFS)) {
   drawn.add(name, { bytes, page: 1 });
   read.add(name, { bytes });
 }
@@ -491,11 +466,30 @@ const answer = (input: DrawPageInput, own: Partial<DocLimits> = {}) =>
     (one) => one,
     (error: Error) => error,
   );
-let alone: Record<string, PageImage | Error> = {};
+const alone: Record<string, PageImage | Error> = {};
 function aloneImage(name: string): PageImage {
   const page = alone[name];
   if (page instanceof Error || !page) throw page;
   return page;
+}
+/** Side by side. */
+const drawEach = (cases: Record<string, () => Promise<PageImage | Error>>) =>
+  Promise.all(
+    Object.entries(cases).map(async ([name, run]) => {
+      alone[name] = await run();
+    }),
+  );
+/** The two that take most of the 5 s of a page, also when other test files run beside this one: they
+ * begin while little else of this file is at work. */
+async function drawLarge(): Promise<void> {
+  const start = performance.now();
+  await drawEach({
+    'A4 at 600 dots an inch': () =>
+      answer({ bytes: largeScan('scan-600.jpg.z', 4_960, 7_016), page: 1 }),
+    'just under maxPixels': () =>
+      answer({ bytes: largeScan('scan-max.jpg.z', 5_940, 8_416), page: 1 }),
+  });
+  console.log(`Speed large scans: ${Math.round(performance.now() - start)} ms with the start`);
 }
 async function drawAlone(): Promise<void> {
   const aborted = new AbortController();
@@ -504,24 +498,22 @@ async function drawAlone(): Promise<void> {
   setTimeout(() => later.abort(), 300);
   const lines = manyLines();
   const small = textPage(200, 100);
-  const cases = {
-    'A4 at 600 dots an inch': () =>
-      answer({ bytes: largeScan('scan-600.jpg.z', 4_960, 7_016), page: 1 }),
-    'just under maxPixels': () =>
-      answer({ bytes: largeScan('scan-max.jpg.z', 5_940, 8_416), page: 1 }),
+  await drawEach({
     '2 million lines': () => answer({ bytes: lines, page: 1 }, { maxPageMs: 700 }),
     'aborted before': () => answer({ bytes: small, page: 1, signal: aborted.signal }),
     'aborted while it is drawn': () => answer({ bytes: lines, page: 1, signal: later.signal }),
     'no such page': () => answer({ bytes: small, page: 2 }),
     'over maxMemory': () => answer({ bytes: small, page: 1 }, { maxMemory: 90 * 2 ** 20 }),
-  };
-  const done = await Promise.all(Object.values(cases).map((run) => run()));
-  alone = Object.fromEntries(Object.keys(cases).map((name, i) => [name, done[i] as Error]));
+  });
 }
 
 beforeAll(async () => {
   const half = (rest: number) => drawMadeUp(PICTURED.filter((_, i) => i % 2 === rest));
-  const [one, two] = await Promise.all([half(0), half(1), drawn.run(), read.run(), drawAlone()]);
+  const others = async () => {
+    await drawLarge();
+    return Promise.all([half(0), half(1), drawAlone()]);
+  };
+  const [[one, two]] = await Promise.all([others(), drawn.run(), read.run()]);
   const times = [...one, ...two];
   const mean = times.reduce((sum, ms) => sum + ms, 0) / times.length;
   console.log(`Speed drawing: ${Math.round(mean)} ms a page`);
@@ -630,15 +622,16 @@ describe('pictures in a PDF', () => {
     });
   });
 
+  it('of calibrated colours is drawn with plain ones', () => {
+    // The box from 30, 20 to 90, 60 of a picture of 300 by 200.
+    const pixels = look(image(drawn.get('calibrated')).jpeg);
+    expect(has(pixels, 269, 380, RED) && has(pixels, 900, 1_500, WHITE)).toBe(true);
+  });
+
   it('that are made smaller and are no JPEG keep their place and colour', () => {
-    const pixels = look(image(drawn.get('long pictures')).jpeg);
-    expect(size(pixels)).toEqual([1_344, 233]);
-    [BLACK, RED, BLUE].forEach((color, i) => {
-      const box = find(pixels, color) as number[];
-      [448 * i + 45, 23, 448 * i + 90, 47].forEach((side, j) => {
-        expect(Math.abs((box[j] as number) - side), `${i}`).toBeLessThanOrEqual(2);
-      });
-    });
+    for (const i of [0, 1, 2]) {
+      expectLong(look(image(drawn.get(`long picture ${i + 1}`)).jpeg), i);
+    }
   });
 
   it('of 60 megapixels is picture_too_large', () => {
@@ -648,6 +641,9 @@ describe('pictures in a PDF', () => {
 
   it('that cannot be decoded is no white page', () => {
     expect(code(drawn.get('a picture that is none'))).toBe('corrupt');
+    // The rest of a page is drawn.
+    const pixels = look(image(drawn.get('one beside a blue shape')).jpeg);
+    expect(has(pixels, 250, 75, BLUE) && has(pixels, 50, 75, WHITE)).toBe(true);
   });
 });
 
@@ -702,6 +698,16 @@ describe('a photo', () => {
       expect(code(read.get(`60,000 by 60,000, ${format}`))).toBe('picture_too_large');
       expect(code(drawn.get(`60,000 by 60,000, ${format}`))).toBe('picture_too_large');
     }
+  });
+
+  it.each(Object.entries(GIFS))('%s is told by its frames', (name, [, wanted]) => {
+    expect([code(read.get(name)), code(drawn.get(name))]).toEqual([wanted, wanted]);
+  });
+
+  it('that comes in passes is drawn when it is whole', () => {
+    const pixels = look(image(drawn.get('a JPEG in passes')).jpeg);
+    expect(size(pixels)).toEqual([800, 400]);
+    expect(has(pixels, 240, 180, BLACK) && has(pixels, 600, 180, WHITE)).toBe(true);
   });
 
   it.each(Object.keys(CUT))('%s is corrupt', (name) => {
@@ -839,6 +845,8 @@ describe('bands', () => {
       [{ ...page, width: 699 }, 'corrupt'],
       [{ ...page, jpeg: encode(700, 453, [], 'png') }, 'corrupt'],
       [{ ...page, jpeg: page.jpeg.subarray(0, 100) }, 'corrupt'],
+      // Its header is right, but the rows below would be white paper.
+      [{ ...page, jpeg: page.jpeg.subarray(0, page.jpeg.length / 2) }, 'corrupt'],
       [
         { ...page, width: 60_000, height: 60_000, jpeg: stating(page.jpeg, 60_000, 60_000) },
         'picture_too_large',
@@ -913,6 +921,18 @@ describe('a crop', () => {
     expect(of([90, 80, 30, 40])).toEqual(of([30, 40, 90, 80]));
     expect(of([0, 0, 595, 842], 5)).toEqual([1_344, 950]);
     expect(of([Number.NaN, 0, Number.NaN, 0], Number.NaN)).toEqual([1, 1]);
+  });
+});
+
+describe('the memory of the caller', () => {
+  it('is given back after each crop', () => {
+    // 44 MB when it is decoded, and nothing here lets the garbage collector run.
+    const page = image(drawn.get('strip'));
+    const crop = () => cropPlace(page, { x0: 0.1, y0: 0.1, x1: 0.2, y1: 0.101 });
+    crop();
+    const before = process.memoryUsage().rss;
+    for (let i = 0; i < 3; i++) crop();
+    expect((process.memoryUsage().rss - before) / 2 ** 20).toBeLessThan(80);
   });
 });
 

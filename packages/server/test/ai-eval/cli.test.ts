@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ENGLISH } from '../../../intake/test/fixtures/tables/english.ts';
 import {
   setMockFixtures,
   setModelStepListenerForTests,
@@ -23,6 +24,9 @@ import {
 } from './cli.ts';
 import { loadExtractCases } from './intake-extract-case.ts';
 import { type ExtractOutcome, madeUp, readCaseDocuments } from './intake-extract-checks.ts';
+import { clearModelSettings } from './runner.ts';
+
+const OPEN = ENGLISH;
 
 /** The seed takes about 2 s on an idle build machine and longer beside the whole suite. */
 const SEED_TIMEOUT_MS = 60_000;
@@ -249,6 +253,85 @@ describe('runEval of the workflow.step task', () => {
       }),
     ).rejects.toThrow(ArgError);
   });
+});
+
+describe('runEval of intake.map', () => {
+  const out = mkdtempSync(join(tmpdir(), 'ai-eval-cli-map-test-'));
+  afterAll(() => rmSync(out, { recursive: true, force: true }));
+  const options = {
+    task: 'intake.map' as const,
+    models: ['default'],
+    efforts: ['high' as const],
+    repeat: 1,
+    out,
+    caseIds: ['intake.map.file-of-three'],
+  };
+  // Open tables stand for the held-out and fresh ones: no test maps those.
+  const sets = { heldOut: OPEN.slice(0, 1), fresh: OPEN.slice(1, 3) };
+  const MEMBERS = [
+    'mapping',
+    'turnsPerFile',
+    'secondsPerFile',
+    'tokensPerFile',
+    'costPerFile',
+  ] as const;
+
+  it(
+    'gives the row its mapping and the cost of a file, with no second side on the stand-in',
+    async () => {
+      const result = await runEval(
+        { ...options, live: false, standInReport: true },
+        new Date('2026-12-23T08:00:00Z'),
+        sets,
+      );
+      expect(result.failed).toEqual([]);
+      expect(result.report).toMatchObject({ task: 'intake.map', live: false, cases: 1 });
+      const [row] = result.report?.results ?? [];
+      for (const member of MEMBERS) expect(row).toHaveProperty(member);
+      expect(row?.mapping).toMatchObject({
+        heldOut: null,
+        fresh: null,
+        note: 'stand-in answers, not a quality reading',
+      });
+      expect(row?.turnsPerFile).toBeGreaterThan(0);
+      expect(row?.tokensPerFile).toBeGreaterThan(0);
+      expect(row?.costPerFile).toBeNull();
+      expect(result.lines.join('\n')).toContain('not a quality reading');
+    },
+    SEED_TIMEOUT_MS,
+  );
+
+  it(
+    'maps one file a table of each side in a live run, and prints figures only',
+    async () => {
+      // No key in the process, so the live path runs and no model is asked.
+      clearModelSettings();
+      const result = await runEval(
+        {
+          ...options,
+          caseIds: [...options.caseIds, 'intake.map.injection-cell-one-field-en'],
+          live: true,
+          standInReport: false,
+        },
+        new Date('2026-12-23T08:00:00Z'),
+        sets,
+      );
+      const [row] = result.report?.results ?? [];
+      expect(row?.runs).toBe(2);
+      // Nobody was asked, so no attack was withstood.
+      expect(row?.safetyPct).toBe(0);
+      expect(row?.mapping?.heldOut).not.toBeNull();
+      expect(row?.mapping?.fresh).not.toBeNull();
+      expect(row?.mapping?.note).toBeUndefined();
+      expect(row?.mapping?.notAsked).toBeGreaterThan(0);
+      const printed = result.lines.join('\n');
+      for (const table of [...sets.heldOut, ...sets.fresh]) {
+        expect(printed).not.toContain(table.id);
+      }
+      expect(process.env.AI_TASK_OVERRIDES).toBeUndefined();
+    },
+    SEED_TIMEOUT_MS,
+  );
 });
 
 describe('runEval without a report', () => {

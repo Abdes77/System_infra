@@ -1,17 +1,20 @@
 // The page editor on a memory source that applies the operations with the real `applyOps`:
 // every edit reaches the draft as `DraftOp`s, a template page becomes an override, the blocks on
 // offer follow the tenant's features, and publish and discard go to the source.
+
+import { readFileSync } from 'node:fs';
 import { createRegistry, defineBlock, registerStandardBlocks } from '@erp/blocks';
 import {
   applyOps,
   type BlockNode,
   type ConfigDoc,
   type ConfigLayer,
+  type ConfigObject,
   type DraftOp,
   effectiveConfig,
   type PageBody,
 } from '@erp/config';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
@@ -21,6 +24,7 @@ import {
   type DraftSource,
   type DraftState,
 } from '../../src/index.tsx';
+import { AddBlock } from '../../src/page-editor/AddBlock.tsx';
 import type { PreviewApi } from '../../src/preview/Preview.tsx';
 import { chooseRole, click, type Mounted, mount, pickerOf, setValue } from '../forms/helpers.tsx';
 
@@ -96,13 +100,13 @@ const layer: ConfigLayer = {
 };
 
 /** A source that keeps the draft in memory and applies operations as the store of S031 does. */
-function memorySource(published = 1) {
+function memorySource(published = 1, from = layer) {
   let state: DraftState = {
     open: false,
     baseVersion: published,
     rev: 0,
     doc: { schemaVersion: 1, objects: [] },
-    layers: [layer],
+    layers: [from],
     issues: [],
     grants: allGrants(),
   };
@@ -117,7 +121,7 @@ function memorySource(published = 1) {
       const doc = applyOps(
         {
           owner: 'tenant',
-          layers: [layer],
+          layers: [from],
           base: { schemaVersion: 1, objects: [] },
           doc: state.doc,
         },
@@ -318,6 +322,49 @@ describe('editing becomes draft operations', () => {
     expect(pageNow(source).root.settings).toEqual({ text: { en: 'Hello world' } });
   });
 
+  it('an emptied record id of a form in edit mode holds the page back until it is given', async () => {
+    const TYPE = id(20);
+    const RECORD = id(21);
+    const at = (layer.doc as ConfigDoc).objects.findIndex((o) => o.id === OTHER_PAGE);
+    const before = (layer.doc as ConfigDoc).objects[at] as ConfigDoc['objects'][number];
+    const form: BlockNode = {
+      id: id(120),
+      type: 'form',
+      v: 1,
+      settings: {
+        typeId: TYPE,
+        mode: 'edit',
+        recordId: { value: RECORD },
+        sections: [{ fields: [id(22)] }],
+      },
+    };
+    (layer.doc as ConfigDoc).objects[at] = {
+      ...before,
+      body: { ...single, root: form },
+    } as typeof before;
+    try {
+      const { host, source } = await open();
+      await selectPage(host, 'Single');
+      const input = () =>
+        host.querySelector('[data-slot="block-panel"] input[aria-label="Record id"]');
+      await setValue(input(), '');
+      await settle(400);
+      expect(source.calls).toHaveLength(0);
+      expect(host.textContent).toContain('Some settings are not valid yet.');
+      expect(host.textContent).toContain('a form in edit mode names the record id');
+      expect((buttonNamed(host, 'Publish') as HTMLButtonElement).disabled).toBe(true);
+      await setValue(input(), id(23));
+      await settle(400);
+      expect(source.calls).toHaveLength(1);
+      expect(pageNow(source, OTHER_PAGE).root.settings).toMatchObject({
+        recordId: { value: id(23) },
+      });
+      expect(host.textContent).not.toContain('Some settings are not valid yet.');
+    } finally {
+      (layer.doc as ConfigDoc).objects[at] = before;
+    }
+  });
+
   it('never sends settings the block schema refuses, and holds the page back until they are valid', async () => {
     const { host, source } = await open();
     await selectPage(host, 'Dashboard');
@@ -425,6 +472,184 @@ describe('the roles of a block', () => {
   });
 });
 
+describe('the block type chosen to add', () => {
+  const typeSelect = (host: HTMLElement) =>
+    host.querySelector('[data-slot="add-block"] select') as HTMLSelectElement;
+
+  /** The first moment `ready` holds after a change of the page: before React runs its effects. */
+  const asSoonAs = (host: HTMLElement, ready: () => boolean, then: () => void) =>
+    new Promise<void>((resolve) => {
+      const seen = new MutationObserver(() => {
+        if (!ready()) return;
+        seen.disconnect();
+        then();
+        resolve();
+      });
+      seen.observe(host, { childList: true, subtree: true });
+    });
+
+  it('keeps a type chosen the moment the types appear, and adds it', async () => {
+    let answer = (_: { features: string[] }) => {};
+    const api = {
+      me: { get: () => new Promise<{ features: string[] }>((r) => (answer = r)) },
+      builder: {},
+    } as unknown as BuilderApi;
+    const source = memorySource();
+    view = mount();
+    const { host } = view;
+    await view.render(<Builder api={api} registry={registry} source={source} />);
+    await settle();
+    await selectPage(host, 'Dashboard');
+    expect(typeSelect(host).options).toHaveLength(0);
+
+    // Outside `act`, so that React schedules its effects as in a browser: a person (or a browser
+    // test) can choose between the types' first appearance and the effects of that render.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      const chosen = asSoonAs(
+        host,
+        () => typeSelect(host).options.length > 0,
+        () => {
+          typeSelect(host).value = 'text';
+          typeSelect(host).dispatchEvent(new Event('change', { bubbles: true }));
+        },
+      );
+      answer({ features: ['core', 'builder'] });
+      await chosen;
+      await new Promise((r) => setTimeout(r, 50));
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+    expect(typeSelect(host).options[0]?.value).not.toBe('text');
+    expect(typeSelect(host).value).toBe('text');
+    await click(buttonNamed(host, 'Add block'));
+    await settle();
+    expect(pageNow(source).root.children?.at(-1)?.type).toBe('text');
+  });
+
+  it('offers the blocks of the inbox and of the meetings on any page, with their features', async () => {
+    const offered = async (features: string[]) => {
+      const { host } = await open(memorySource(), ['core', 'builder', ...features]);
+      await selectPage(host, 'Dashboard');
+      const types = [...typeSelect(host).options].map((o) => o.value);
+      view?.unmount();
+      return types.filter((t) => ['inboxConversation', 'inboxLeads', 'meetings'].includes(t));
+    };
+    expect((await offered(['inbox.core', 'schedule.core'])).sort()).toEqual([
+      'inboxConversation',
+      'inboxLeads',
+      'meetings',
+    ]);
+    expect(await offered(['schedule.core'])).toEqual(['meetings']);
+    expect(await offered([])).toEqual([]);
+  });
+
+  it.each([
+    ['Inbox', null],
+    ['Conversation', 'subject'],
+    ['Meetings', 'children'],
+    ['Meeting', null],
+  ] as const)(
+    'opens the template’s page %s, adds a block and keeps the rest',
+    async (title, slot) => {
+      const objects = ['pages', 'navigation', 'roles', 'schedule_booking'].flatMap(
+        (file) =>
+          (
+            JSON.parse(readFileSync(`templates/crm/objects/${file}.json`, 'utf8')) as {
+              objects: ConfigObject[];
+            }
+          ).objects,
+      );
+      const crm: ConfigLayer = { ...layer, doc: { schemaVersion: 1, objects } };
+      const page = objects.find(
+        (o) => o.kind === 'page' && (o.body as PageBody).title.en === title,
+      ) as ConfigObject;
+      const { host, source } = await open(memorySource(1, crm), [
+        'core',
+        'builder',
+        'inbox.core',
+        'schedule.core',
+        'calendar.view',
+      ]);
+      await selectPage(host, title);
+      expect(host.querySelectorAll('[role="alert"]')).toHaveLength(0);
+      const types = typeSelect(host);
+      await act(async () => setValue(types, 'text'));
+      await click(buttonNamed(host, 'Add block'));
+      await settle();
+      const { objects: now } = effectiveConfig({
+        layers: [crm],
+        doc: source.state().doc,
+      });
+      const before = page.body as PageBody;
+      const { root, ...rest } = (now.find((o) => o.id === page.id) as ConfigObject)
+        .body as PageBody;
+      const { root: old, ...oldRest } = before;
+      expect(rest).toEqual(oldRest);
+      const added = { type: 'text' };
+      if (slot === 'children') {
+        expect(root).toMatchObject({ ...old, children: [...(old.children ?? []), added] });
+      } else if (slot) {
+        expect(root).toMatchObject({ ...old, slots: { [slot]: [added] } });
+      } else {
+        // A block that holds no others stays whole, with its action, inside a text block.
+        expect(root.type).toBe('text');
+        expect(root.children).toHaveLength(2);
+        expect(root.children?.[0]).toEqual(old);
+      }
+    },
+  );
+
+  it('adds what the select shows while the chosen type is not offered, and keeps the choice', async () => {
+    const added: string[] = [];
+    const defs = registry.list();
+    function Harness({ offered }: { offered: typeof defs }) {
+      const [type, setType] = useState('');
+      return (
+        <AddBlock
+          defs={offered}
+          type={type}
+          onType={setType}
+          target={{ id: 'root', name: 'Page', slots: ['children'] }}
+          blocked={false}
+          wraps={false}
+          onAdd={(d) => added.push(d.type)}
+        />
+      );
+    }
+    view = mount();
+    const { host } = view;
+    const press = async () => {
+      const shown = typeSelect(host).value;
+      await click(buttonNamed(host, 'Add block'));
+      expect(added.at(-1)).toBe(shown);
+      return shown;
+    };
+    await view.render(<Harness offered={defs} />);
+    await setValue(typeSelect(host), 'text');
+    expect(await press()).toBe('text');
+    await view.render(<Harness offered={defs.filter((d) => d.type !== 'text')} />);
+    expect(await press()).toBe(defs[0]?.type);
+    await view.render(<Harness offered={[...defs]} />);
+    expect(await press()).toBe('text');
+  });
+
+  it('keeps the choice when the editor is left and mounted again', async () => {
+    const { host, source } = await open();
+    await selectPage(host, 'Dashboard');
+    await setValue(typeSelect(host), 'text');
+    await click(buttonNamed(host, 'Navigation'));
+    expect(host.querySelector('[data-slot="page-editor"]')).toBeNull();
+    await click(buttonNamed(host, 'Pages'));
+    await settle();
+    expect(typeSelect(host).value).toBe('text');
+    await click(buttonNamed(host, 'Add block'));
+    await settle();
+    expect(pageNow(source).root.children?.at(-1)?.type).toBe('text');
+  });
+});
+
 describe('the blocks on offer', () => {
   it('leaves out a block whose feature the tenant does not have', async () => {
     const without = await open(memorySource(), ['core']);
@@ -524,13 +749,19 @@ describe('preview', () => {
     await selectPage(host, 'Dashboard');
     await addBlock(host, 'text');
     await click(buttonNamed(host, 'Preview'));
-    await settle(100);
+    // The text block's code is loaded lazily: how long that takes is the machine's business.
+    await vi.waitFor(
+      async () => {
+        await settle();
+        expect(host.textContent).toContain('Draft intro');
+      },
+      { timeout: 4000 },
+    );
     expect(host.querySelector('[data-slot="preview-banner"]')?.textContent).toContain('Preview');
     expect(previewApi.config.resolved).toHaveBeenCalledTimes(1);
     expect(host.querySelector('[data-slot="preview-page"]')?.getAttribute('data-preview-rev')).toBe(
       String(source.state().rev),
     );
-    expect(host.textContent).toContain('Draft intro');
     expect(host.querySelector('[data-slot="page-editor"]')).toBeNull();
 
     await click(buttonNamed(host, 'Back to the editor'));

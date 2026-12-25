@@ -132,3 +132,36 @@ describe('readOnlyPolicy with link rules (design part 12, 2.10)', () => {
     expect(policy).toEqual(before);
   });
 });
+
+describe('readOnlyPolicy with named actions (design part 12, 2.14)', () => {
+  it('keeps `export`, refuses every other key, and adds no `actions` to a policy without them', () => {
+    const named: RoleDef[] = [
+      {
+        id: '0190e000-0000-7000-8000-000000000003',
+        grants: {},
+        rules: {
+          [T1]: {
+            read: { allow: true },
+            actions: { export: { allow: true, when: own }, approve: { allow: true } },
+          },
+          [T2]: { read: { allow: true, when: own } },
+        },
+      },
+    ];
+    const policy = buildAccessPolicy(named, { id: USER });
+    const before = structuredClone(policy);
+    const out = readOnlyPolicy(policy);
+    expect(out.types[T1]?.actions).toEqual({
+      approve: DENY,
+      export: { allow: true, when: own },
+    });
+    expect(out.types[T1]?.actions?.export).not.toBe(policy.types[T1]?.actions?.export);
+    expect('actions' in (out.types[T2] as TypePolicy)).toBe(false);
+    expect(policy).toEqual(before);
+    const all = readOnlyPolicy({
+      types: {},
+      all: { ...(systemPolicy().all as TypePolicy), actions: { post: { allow: true } } },
+    });
+    expect(all.all?.actions).toEqual({ post: DENY });
+  });
+});

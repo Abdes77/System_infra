@@ -10,7 +10,7 @@ const MAX_CELL_CHARS = 500;
 const MAX_COLSPAN = 1_000;
 const MAX_ROWSPAN = 65_534;
 
-export type Line = Pick<DocLine, 'role' | 'text'>;
+export type Line = Pick<DocLine, 'role' | 'text' | 'maybeHidden'>;
 
 interface GridCell {
   /** Columns from `from` to before `to`. */
@@ -60,6 +60,8 @@ export class Grid {
   readonly #rows: GridRow[] = [];
   /** Columns in which a cell begins. */
   readonly #columns = new Set<number>();
+  /** The last cell of each column that was given with its cell. */
+  readonly #lowest = new Map<number, GridCell>();
   #group: Group = { kind: '', tall: [] };
   #row: GridRow | null = null;
   #cell: GridCell | null = null;
@@ -123,11 +125,18 @@ export class Grid {
     this.#next = from + Math.max(1, spanOf(colspan, MAX_COLSPAN));
     this.#cell = { from, to: this.#next, last, isHeader, lines: [] };
     this.#chars = 0;
+    if (column !== undefined) this.#lowest.set(column, this.#cell);
     // Wider than any table that is given: then nobody asks for its places.
     if (this.#columns.size > MAX_COLUMNS) this.#cell.last = index;
     else this.#columns.add(from);
     if (this.#cell.last > index) this.#group.tall.push(this.#cell);
     cells.push(this.#cell);
+  }
+
+  /** The last cell that was begun in `column`, which was given then, reaches into the open row. */
+  reachOn(column: number): void {
+    const cell = this.#lowest.get(column);
+    if (cell) cell.last = this.#rows.length - 1;
   }
 
   endCell(): void {
@@ -153,7 +162,8 @@ export class Grid {
   }
 
   /** The table, or why it is none: `lines` when it is there for the layout, `uncertain` when it
-   * looks like a table whose columns nobody can name or that is too wide. `between` stands between
+   * looks like a table whose columns nobody can name, that is too wide, or of which nobody can tell
+   * whether all of it is seen. `between` stands between
    * the lines of a cell. */
   judge(between = '\n'): FoundRows | 'lines' | 'uncertain' {
     this.endGroup();
@@ -165,6 +175,7 @@ export class Grid {
       for (const cell of cells) if (hasText(cell)) places.add(cell.from);
     if (rows.length < 2 || places.size < 2) return 'lines';
     if (this.#columns.size > MAX_COLUMNS || namesRows(rows)) return 'uncertain';
+    for (const { maybeHidden } of this.lines()) if (maybeHidden) return 'uncertain';
 
     // A column in which no cell with text begins is none: a `colspan` of a million makes one.
     const columns = [...places].sort((a, b) => a - b);

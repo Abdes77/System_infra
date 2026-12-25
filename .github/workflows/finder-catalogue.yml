@@ -1,0 +1,125 @@
+# The finder's catalogue of businesses (part 39): the monthly import of Overture Maps, theme
+# "places", into the file bucket. It runs by itself after the publisher's monthly release and by
+# hand. Until the four secrets of the first step are set (docs/HUMAN_TODO.md, 39.TLFC-1) that step
+# names what is missing and nothing else runs. They are secrets of the ENVIRONMENT `finder-import`, which
+# only the branch main may use, never of the repository: those are given to a workflow of any branch, and
+# a branch can change this file, its `if:` too. The workflow only imports and cleans: putting a
+# release into use is left to staff. It holds no address of the database's owner: the one it has signs
+# in as erp_finder_import, which may note a release and nothing else, and the command refuses any other;
+# it also refuses a key of the bucket that reaches a tenant's file (docs/RUNBOOK.md, "The catalogue of
+# businesses"). tools/finder/test/workflow.test.ts holds its rules; check `ci-workflow` holds this file to
+# its reviewed copy.
+name: finder-catalogue
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release to import (yyyy-mm-dd.n or latest)
+        type: string
+        default: latest
+      countries:
+        description: Countries to import (SE,FI,...); empty for all open ones
+        type: string
+        # biome-ignore format: a plain value or single quotes, as check `ci-workflow` reads its copy
+        default: ''
+      clean:
+        description: Remove the files of releases nobody can go back to, instead of importing
+        type: boolean
+        default: false
+  # The 24th, after the publisher's release of the month.
+  schedule:
+    - cron: 17 3 24 * *
+
+permissions:
+  contents: read
+
+# One run at a time; a run is never cancelled.
+concurrency:
+  group: finder-catalogue
+  cancel-in-progress: false
+
+jobs:
+  # Main branch only, as the jobs of ci.yml that hold a secret: a run by hand can name any branch,
+  # and that branch's code would be given the bucket's key and the address of the hosted database.
+  # A scheduled run is always one of the default branch.
+  import:
+    if: github.ref == 'refs/heads/main'
+    # Holds the secrets. GitHub makes an environment that is missing without any limit: it is made by
+    # hand first, limited to main (docs/HUMAN_TODO.md, 39.TLFC-1).
+    environment: finder-import
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Check the secrets
+        id: gate
+        env:
+          FINDER_S3_BUCKET: ${{ secrets.FINDER_S3_BUCKET }}
+          FINDER_S3_ACCESS_KEY_ID: ${{ secrets.FINDER_S3_ACCESS_KEY_ID }}
+          FINDER_S3_SECRET_ACCESS_KEY: ${{ secrets.FINDER_S3_SECRET_ACCESS_KEY }}
+          FINDER_IMPORT_DATABASE_URL: ${{ secrets.FINDER_IMPORT_DATABASE_URL }}
+        run: |
+          missing=""
+          for name in FINDER_S3_BUCKET FINDER_S3_ACCESS_KEY_ID FINDER_S3_SECRET_ACCESS_KEY FINDER_IMPORT_DATABASE_URL; do
+            if [ -z "${!name}" ]; then
+              echo "$name is not set"
+              missing="yes"
+            fi
+          done
+          if [ -z "$missing" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The import of the catalogue is skipped"
+          fi
+
+      # v4 (v4.4.0)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: steps.gate.outputs.run == 'true'
+
+      # v4 (v4.3.0)
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        if: steps.gate.outputs.run == 'true'
+
+      # v4 (v4.4.0)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install packages
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      # The inputs reach the shell as variables only, never as part of the script's text. A
+      # scheduled run has none: it takes the newest release.
+      - name: Import or clean
+        if: steps.gate.outputs.run == 'true'
+        env:
+          APP_ENV: production
+          FINDER_S3_BUCKET: ${{ secrets.FINDER_S3_BUCKET }}
+          FINDER_S3_REGION: ${{ secrets.FINDER_S3_REGION || 'eu-central-1' }}
+          FINDER_S3_ACCESS_KEY_ID: ${{ secrets.FINDER_S3_ACCESS_KEY_ID }}
+          FINDER_S3_SECRET_ACCESS_KEY: ${{ secrets.FINDER_S3_SECRET_ACCESS_KEY }}
+          FINDER_IMPORT_DATABASE_URL: ${{ secrets.FINDER_IMPORT_DATABASE_URL }}
+          RELEASE: ${{ inputs.release || 'latest' }}
+          COUNTRIES: ${{ inputs.countries }}
+          CLEAN: ${{ inputs.clean }}
+        run: |
+          if [ "$CLEAN" = "true" ]; then
+            pnpm finder:import --clean
+          else
+            args=(--release "$RELEASE" --if-new --report "$RUNNER_TEMP/finder-report.md")
+            if [ -n "$COUNTRIES" ]; then
+              args+=(--countries "$COUNTRIES")
+            fi
+            pnpm finder:import "${args[@]}"
+          fi
+
+      # Also after a failed run: the report says which country did not finish.
+      - name: Put the report into the summary
+        if: always() && steps.gate.outputs.run == 'true'
+        run: |
+          if [ -f "$RUNNER_TEMP/finder-report.md" ]; then
+            cat "$RUNNER_TEMP/finder-report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi

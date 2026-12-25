@@ -36,6 +36,64 @@ export function headerSize(bytes: Uint8Array): Size | null {
   }
 }
 
+/** Fixed room, above the markers and tables our encoder writes (about 660 bytes), for the smallest
+ * JPEG; the rest of `oneBaselineJpeg`'s cap grows with the pixels. */
+const JPEG_OVERHEAD = 65_536;
+/** The marker of each segment our encoder (Skia) writes between the start and the scan, and no
+ * other: APP0 (JFIF), APP2 (our colour profile), DQT, DHT, the baseline frame (SOF0), the scan
+ * (SOS). A progressive frame (SOF2), an EXIF or Adobe block, a comment or a thumbnail is none of
+ * these. */
+const OWN_SEGMENTS = new Set([0xe0, 0xe2, 0xdb, 0xc4, 0xc0, 0xda]);
+
+/** Whether `bytes` are one whole baseline JPEG as our own encoder writes it (`encoded` below, Skia):
+ * the two-byte start, then only the segments it writes each whole and in bounds, one baseline frame
+ * and one scan, the entropy with every `0xff` stuffed by `0x00` (it uses no restart markers), the
+ * end marker, and nothing after it. A picture the reading process drew passes; a stranger's JPEG, a
+ * progressive one, one carrying an EXIF, Adobe, comment, thumbnail or a second profile, or bytes
+ * behind the end, does not. The caller holds this against a picture that a taken-over reader may
+ * have made, before the native decoder sees it. `maxBytes` bounds it against a compressed bomb. */
+export function oneBaselineJpeg(bytes: Uint8Array, width: number, height: number): boolean {
+  const maxBytes = JPEG_OVERHEAD + 3 * width * height;
+  const n = bytes.length;
+  if (n < 4 || n > maxBytes || bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
+  let at = 2;
+  let frame = false;
+  const once = new Set<number>();
+  for (; at + 1 < n; ) {
+    if (bytes[at] !== 0xff) return false;
+    const marker = bytes[at + 1] as number;
+    if (marker === 0xff) {
+      at++; // a fill byte before a marker
+      continue;
+    }
+    if (!OWN_SEGMENTS.has(marker) || at + 3 >= n) return false;
+    const length = ((bytes[at + 2] as number) << 8) | (bytes[at + 3] as number);
+    if (length < 2 || at + 2 + length > n) return false;
+    // It writes one JFIF head (APP0) and one colour profile (APP2); a second of either is foreign.
+    if (marker === 0xe0 || marker === 0xe2) {
+      if (once.has(marker)) return false;
+      once.add(marker);
+    }
+    if (marker === 0xc0) {
+      if (frame) return false; // one frame only
+      frame = true;
+    }
+    if (marker === 0xda) {
+      if (!frame) return false;
+      // The entropy to the end marker; no marker in it but stuffing, and the end is the last byte.
+      for (let p = at + 2 + length; p + 1 < n; p++) {
+        if (bytes[p] !== 0xff) continue;
+        const next = bytes[p + 1];
+        if (next === 0x00) p++;
+        else return next === 0xd9 && p + 2 === n;
+      }
+      return false; // no end marker
+    }
+    at += 2 + length;
+  }
+  return false; // no scan
+}
+
 /** Null when the bytes are no picture by their header. The pixels are decoded when it is first drawn,
  * and one whose pixels cannot be decoded draws nothing, without a word: see `decoded`. Only bytes: a
  * string would be an address. */
@@ -53,6 +111,23 @@ export const decoded = (image: Image): Promise<boolean> =>
     () => true,
     () => false,
   );
+
+/** Whether a JPEG has all its rows: the canvas leaves those that are missing empty and says
+ * nothing. */
+export function hasLastRow(image: Image): boolean {
+  const { context, canvas } = whiteCanvas({ width: image.width, height: 1 });
+  context.clearRect(0, 0, image.width, 1);
+  context.drawImage(image, 0, image.height - 1, image.width, 1, 0, 0, image.width, 1);
+  const { data } = context.getImageData(0, 0, image.width, 1);
+  release(canvas); // it holds the picture
+  for (let i = 3; i < data.length; i += 4) if (data[i] !== 255) return false;
+  return true;
+}
+
+/** Gives the pixels of a decoded picture back now, not when it is collected. */
+export function forget(image: Image): void {
+  image.src = new Uint8Array();
+}
 
 /** A white canvas. */
 export function whiteCanvas({ width, height }: Size): { canvas: Canvas; context: SKRSContext2D } {

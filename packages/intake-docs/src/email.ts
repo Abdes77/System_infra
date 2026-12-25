@@ -3,11 +3,13 @@
 // fetched, and no attachment is opened.
 import type { Attachment, Email, PostalMimeOptions } from 'postal-mime';
 import { Collector } from './collect.ts';
+import { type Body, lookAtBodies } from './email-bodies.ts';
 import { giveHtml } from './html.ts';
 import { decodeText, kindOf } from './kind.ts';
 import type { DocLimits } from './limits.ts';
 import type { Outcome } from './process/entry.ts';
 import type { ReadContext } from './reader.ts';
+import { seenSigns } from './signs.ts';
 import { giveText } from './text.ts';
 import type { DocAttachment } from './types.ts';
 
@@ -28,11 +30,6 @@ const OPTIONS: PostalMimeOptions = {
 /** What the parser says when a message passes one of its limits. */
 const OVER_A_LIMIT = new Set(['EMAXNESTINGDEPTH', 'EMAXHEADERSIZE', 'EMAXPARTCOUNT']);
 
-/** The plain and the HTML texts of one place in the body, each with something to see in it. */
-interface Body {
-  plain: string[];
-  html: string[];
-}
 /** Neighbouring texts of the body that are read by one reader. */
 interface Piece {
   isHtml: boolean;
@@ -47,18 +44,19 @@ export async function readEmail({ bytes, limits, resume, emit }: ReadContext): P
   const { email, bodies } = parsed;
   const collect = new Collector({ emit, limits, resume });
 
-  const subject = (email.subject ?? '').replace(/[\s\p{Cc}]+/gu, ' ').trim();
+  const { text, hidden: hiddenSigns } = seenSigns(email.subject ?? '');
+  const subject = text.replace(/(?:[^\S\ufeff]|\p{Cc})+/gu, ' ').trim();
+  if (hiddenSigns > 0) collect.notice({ code: 'hidden_text', page, count: hiddenSigns });
   if (SEEN.test(subject)) collect.line({ text: subject, role: 'heading', page });
 
   // The HTML body when it holds a table, else the plain one, else the HTML one.
   let preferHtml = true;
+  let differ = false;
   if (bodies.some(({ plain }) => plain.length > 0)) {
-    const tables = await tablesIn(
-      bodies.flatMap(({ html }) => html),
-      limits,
-    );
-    if (tables === null) return { code: 'too_large' };
-    preferHtml = tables > 0;
+    const found = await lookAtBodies(bodies, limits);
+    if (!found) return { code: 'too_large' };
+    preferHtml = found.tables > 0;
+    differ = found.differ;
   }
 
   const before = collect.numbers;
@@ -73,6 +71,7 @@ export async function readEmail({ bytes, limits, resume, emit }: ReadContext): P
     hidden += given.hidden;
   }
   const after = collect.numbers;
+  if (differ) collect.notice({ code: 'bodies_differ', page });
 
   const { attachments, pictures, skipped } = attachmentsOf(email.attachments, limits);
   if (pictures > 0) collect.notice({ code: 'pictures_skipped', page, count: pictures });
@@ -108,6 +107,7 @@ async function parse(bytes: Uint8Array): Promise<{ email: Email; bodies: Body[] 
   };
   const seen = (parts: { value: string }[] = []) =>
     parts.map(({ value }) => value).filter((text) => SEEN.test(text));
+  /** Each place of the body, with what has something to see in it. */
   const bodies = [...textMap.values()].map(({ plain, html }) => ({
     plain: seen(plain),
     html: seen(html),
@@ -116,9 +116,9 @@ async function parse(bytes: Uint8Array): Promise<{ email: Email; bodies: Body[] 
 }
 
 /**
- * The message as the parser needs it: in single bytes, with the first header at its start. After a
- * byte order mark or a blank line it takes the headers, and the HTML source with what is hidden in
- * it, for a plain body, while `kindOf` looks past both.
+ * The message as the parser needs it: in single bytes and in lines, with the first header at its
+ * start. After a byte order mark or a blank line it takes the headers, and the HTML source with
+ * what is hidden in it, for a plain body, while `kindOf` looks past both.
  */
 async function fromFirstHeader(bytes: Uint8Array): Promise<Uint8Array> {
   let message = bytes;
@@ -126,19 +126,13 @@ async function fromFirstHeader(bytes: Uint8Array): Promise<Uint8Array> {
   if ((a === 0xff && b === 0xfe) || (a === 0xfe && b === 0xff)) {
     message = new TextEncoder().encode(decodeText(bytes).text);
   } else if (a === 0xef && b === 0xbb && c === 0xbf) message = bytes.subarray(3);
+  // Lines that end with a carriage return alone are none to the parser, and `kindOf` knows them.
+  if (!message.includes(10)) message = message.map((byte) => (byte === 13 ? 10 : byte));
   const start = message.findIndex((byte) => byte !== 32 && (byte < 9 || byte > 13));
   if (start <= 0) return message;
   // Without headers the blank line is the one before the body.
   const kind = await kindOf(message);
   return 'format' in kind && kind.format === 'eml' ? message.subarray(start) : message;
-}
-
-/** How many tables the reader of HTML finds in `html`; null when it is too large. */
-async function tablesIn(html: string[], limits: DocLimits): Promise<number | null> {
-  // A trial: nothing of what it gives is kept.
-  const trial = new Collector({ emit: { part: async () => {} }, limits, resume: null });
-  const given = await giveHtml(html, trial, limits);
-  return given?.tables ?? null;
 }
 
 /** The body in its order: of each place the kind that is preferred, or the one it has. */
@@ -184,11 +178,12 @@ function attachmentsOf(
   return { attachments, pictures, skipped };
 }
 
-/** The name of a file without its path, control characters and line ends; '' when none is left. */
+/** The name of a file without its path, control characters, line ends and signs that show nothing;
+ * '' when none is left. */
 function nameOf(filename: string | null): string {
-  const name = (filename ?? '')
-    .replace(/^.*[/\\]/s, '')
-    .replace(/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu, '')
+  const name = seenSigns(filename ?? '')
+    .text.replace(/^.*[/\\]/s, '')
+    .replace(/[\p{Cc}\u2028\u2029]/gu, '')
     .trim()
     .slice(0, MAX_NAME)
     // Half of a pair.

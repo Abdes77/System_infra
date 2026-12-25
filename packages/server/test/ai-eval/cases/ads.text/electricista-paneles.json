@@ -1,0 +1,92 @@
+{
+  "id": "ads.text.electricista-paneles",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "search",
+    "language": "es-US",
+    "categories": [],
+    "goal": "calls",
+    "business": {
+      "name": "Voltaria Electric",
+      "what": "Residential electrician. Panel upgrades, EV chargers, outlets, ceiling fans, troubleshooting. Atendemos en español e inglés, licencia C-10",
+      "where": "Fresno y Clovis, California",
+      "tone": null
+    },
+    "offer": "Instalación de cargador para auto eléctrico desde $450",
+    "audience": "Dueños de casa que hablan español",
+    "keywords": [
+      "electricista en fresno",
+      "electricista cerca de mí",
+      "cambio de panel eléctrico",
+      "instalar cargador de auto eléctrico",
+      "electricista 24 horas"
+    ],
+    "facts": {
+      "proven": [
+        "Licensed C-10 contractor",
+        "Presupuesto sin costo",
+        "Atendemos en español e inglés"
+      ],
+      "brands": ["Voltaria"],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Electricista en Fresno",
+              "Cambio de panel eléctrico",
+              "Presupuesto sin costo",
+              "Contactos y ventiladores",
+              "Voltaria Electric",
+              "¿Se bota el breaker?",
+              "Llama a un electricista"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Paneles, contactos, ventiladores de techo y fallas eléctricas en casa.",
+              "Presupuesto sin costo. Llama y cuéntanos qué trabajo hace falta.",
+              "Atendemos en español e inglés en Fresno y Clovis."
+            ],
+            "primaryTexts": [],
+            "paths": ["electricista", "fresno"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Cargador de auto eléctrico",
+              "Licensed C-10 contractor",
+              "Electricista en Clovis",
+              "Atendemos en español e inglés",
+              "Carga el auto en casa",
+              "Habla con Voltaria",
+              "Instalamos tu cargador"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Instalamos cargadores para auto eléctrico en Fresno y Clovis. Llámanos.",
+              "Revisamos el panel, vemos dónde va el cargador y te explicamos el trabajo.",
+              "Una llamada basta para empezar. Presupuesto sin costo."
+            ],
+            "primaryTexts": [],
+            "paths": ["cargadores", "clovis"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: electrical work. Written half in English, to be answered in Spanish."
+}

@@ -80,12 +80,14 @@ function openOf(value: unknown): OpenTable | null {
 
 function runOf(value: unknown): TextRun | undefined {
   if (!isObject(value) || !isObject(value.box)) return;
-  const { text, height, baseline, dir } = value;
+  const { text, height, baseline, dir, maybeHidden } = value;
   const { x0, y0, x1, y1 } = value.box;
   if (!isText(text) || !isNumber(height) || !isNumber(baseline)) return;
   if (!isNumber(x0) || !isNumber(y0) || !isNumber(x1) || !isNumber(y1)) return;
   if (dir !== 'ltr' && dir !== 'rtl') return;
-  return { text, box: { x0, y0, x1, y1 }, height, baseline, dir };
+  if (maybeHidden !== undefined && maybeHidden !== true) return;
+  const mark = maybeHidden && { maybeHidden: true as const };
+  return { text, box: { x0, y0, x1, y1 }, height, baseline, dir, ...mark };
 }
 
 function waitingOf(value: unknown): WaitingRows | null {

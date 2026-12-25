@@ -361,7 +361,7 @@ function askOnce(
     signal?.addEventListener('abort', cut, { once: true });
     const work = async (): Promise<ModelTurn> =>
       (intakeExtractHooks.ask ?? askModel)({ ...input, timeoutMs: ms, abortSignal: own.signal });
-    work()
+    void work()
       .then((turn): Outcome => {
         const usage = told(turn.usage, worst);
         if (turn.stop === 'refusal' || turn.object === undefined) return { how: 'failed', usage };

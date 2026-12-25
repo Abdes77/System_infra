@@ -119,7 +119,15 @@ async function readAll(
     if (page === 'unread') kept = endOf(collect, kept);
     else {
       const read: PageRead = Array.isArray(page)
-        ? { width: WIDTH, height: HEIGHT, kind: 'text', runs: page, hidden: 0, pictures: 0 }
+        ? {
+            width: WIDTH,
+            height: HEIGHT,
+            kind: 'text',
+            runs: page,
+            hidden: 0,
+            unsure: 0,
+            pictures: 0,
+          }
         : page;
       const isLast = i === pages.length - 1;
       kept = await givePage(collect, { number: i + 1, read, isLast }, kept);
@@ -884,6 +892,33 @@ describe('a table over pages', () => {
     expect(read.notices.map(({ page }) => page)).toEqual([1, 2]);
   });
 
+  it('is no table with text in it that is perhaps hidden: its rows are marked lines', async () => {
+    const all = [HEADER, ...parts(4)];
+    const mark = (runs: TextRun[], at: number) =>
+      runs.map((one, i): TextRun => (i === at ? { ...one, maybeHidden: true } : one));
+    const marked = ({ lines }: Read) =>
+      lines.filter(({ maybeHidden }) => maybeHidden).map(({ text }) => text);
+    // In a cell and in the header.
+    for (const [at, text] of [
+      [4, 'Part a1 large wheels 1.50'],
+      [1, 'Part Fits Price'],
+    ] as const) {
+      const read = await overCalls([mark(rowsAt(all), at)]);
+      expect(read.tables).toEqual([]);
+      expect(read.lines).toHaveLength(all.length);
+      expect(marked(read)).toEqual([text]);
+      expect(read.notices).toEqual([{ code: 'table_uncertain', page: 1, count: all.length }]);
+    }
+    // In a row on the next page, and in rows that wait there for the header to end.
+    const next = await overCalls([page(all), mark(page(parts(3, 5)), 2)]);
+    expect(grids(next)).toEqual([all]);
+    expect(marked(next)).toHaveLength(1);
+    expect(next.notices).toEqual([{ code: 'table_uncertain', page: 2, count: 3 }]);
+    const waits = await overCalls([mark(page([HEADER, ...parts(1)]), 4), page(parts(3, 2))]);
+    expect(waits.tables.flatMap(({ table }) => table.rows.flat())).not.toContain('large wheels');
+    expect(marked(waits)).toHaveLength(1);
+  });
+
   it('ends when what is known of it does not fit into the state', async () => {
     const long = (n: number) => `${'long name '.repeat(300)}${'abcdef'[n]}`;
     const x = [50, 20_000, 40_000, 60_000, 80_000, 100_000];
@@ -949,6 +984,7 @@ it('a state of a table is checked member by member', () => {
   };
   const edge = [{ text: 'Page #', baseline: 9, foot: true }];
   const [line] = waiting.lines;
+  const one = { text, box, height, baseline, dir };
   const held = {
     ...waiting,
     lines: [{ ...line, runs: [{ text, box: { ...box, x0: 1, x1: 2 }, height, baseline, dir }] }],
@@ -958,6 +994,7 @@ it('a state of a table is checked member by member', () => {
     { waiting },
     { open, edge },
     { open: { ...open, held, under: waiting } },
+    { waiting: { ...waiting, lines: [{ ...line, runs: [{ ...one, maybeHidden: true }] }] } },
   ]) {
     expect(restOf({ numbers, tables: { ...tables, more: 1 } })).toEqual({ numbers, tables });
   }
@@ -986,6 +1023,7 @@ it('a state of a table is checked member by member', () => {
     { waiting: { ...waiting, lines: [] } },
     { waiting: { ...waiting, lines: [{ ...line, runs: [] }] } },
     { waiting: { ...waiting, lines: [{ ...line, runs: [{ text: 'a' }] }] } },
+    { waiting: { ...waiting, lines: [{ ...line, runs: [{ ...one, maybeHidden: false }] }] } },
     { waiting: { ...waiting, text: {} } },
   ];
   expect(wrong.map((tables) => restOf({ numbers, tables }))).toEqual(wrong.map(() => null));
@@ -998,7 +1036,8 @@ interface Known {
   pages: PageRead[];
 }
 let reading: Promise<Known[]> | undefined;
-/** The runs of the made-up PDFs, read once. */
+/** The runs of the made-up PDFs, read once. The page of a scan has none, whatever lies under it, as
+ * pdf-runs.test.ts reads it: here it is only measured, for its picture takes long to be decoded. */
 function madeUp(): Promise<Known[]> {
   reading ??= (async () => {
     const known: Known[] = [];
@@ -1006,7 +1045,14 @@ function madeUp(): Promise<Known[]> {
       if (document.format !== 'pdf') continue;
       const pdf = (await openPdf(documentBytes(document), DOC_LIMITS)) as OpenPdf;
       const pages: PageRead[] = [];
-      for (let page = 1; page <= pdf.pages; page++) pages.push(await readPage(pdf, page));
+      for (let page = 1; page <= pdf.pages; page++) {
+        if (document.group !== 'scan' && document.group !== 'hand') {
+          pages.push(await readPage(pdf, page));
+          continue;
+        }
+        const { width, height } = (await pdf.document.getPage(page)).getViewport({ scale: 1 });
+        pages.push({ width, height, kind: 'picture', runs: [], hidden: 0, unsure: 0, pictures: 1 });
+      }
       await pdf.close();
       known.push({ document, pages });
     }

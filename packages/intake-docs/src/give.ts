@@ -20,12 +20,14 @@ export interface Given {
   tables: number;
   /** Characters of hidden text, without white space. */
   hidden: number;
+  /** Of text that is perhaps hidden. */
+  unsure: number;
   pictures: number;
 }
 
 export class Giver {
   readonly #collect: Collector;
-  readonly given: Given = { lines: 0, tables: 0, hidden: 0, pictures: 0 };
+  readonly given: Given = { lines: 0, tables: 0, hidden: 0, unsure: 0, pictures: 0 };
   /** The heading nearest above, and the names of tables with the times each was used. */
   #heading = '';
   readonly #names = new Map<string, number>();
@@ -34,10 +36,11 @@ export class Giver {
     this.#collect = collect;
   }
 
-  line({ text, role }: Line): void {
-    this.#collect.line({ text, role, page });
+  line({ text, role, maybeHidden }: Line): void {
+    this.#collect.line({ text, role, page, ...(maybeHidden && { maybeHidden }) });
     this.given.lines++;
-    if (role === 'heading') this.#heading = text;
+    // A name is no place for a text that is perhaps not seen.
+    if (role === 'heading') this.#heading = maybeHidden ? '' : text;
   }
 
   /** All lines of a table that is none; answers how many. */
@@ -81,8 +84,9 @@ export class Giver {
 
   /** The notices of the whole page, at its end. */
   finish(): Given {
-    const { hidden, pictures } = this.given;
+    const { hidden, unsure, pictures } = this.given;
     if (hidden > 0) this.#collect.notice({ code: 'hidden_text', page, count: hidden });
+    if (unsure > 0) this.#collect.notice({ code: 'hidden_unsure', page, count: unsure });
     if (pictures > 0) this.#collect.notice({ code: 'pictures_skipped', page, count: pictures });
     return this.given;
   }

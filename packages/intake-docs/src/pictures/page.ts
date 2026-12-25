@@ -15,7 +15,7 @@ import {
   whiteCanvas,
 } from './canvas.ts';
 import { NO_SUCH_PAGE } from './errors.ts';
-import { channel, likeABrowser, MAX_KEPT_PIXELS } from './pdf-pictures.ts';
+import { channel, likeABrowser, MAX_KEPT_PIXELS, withPlainColours } from './pdf-pictures.ts';
 import { drawPicture, openPicture } from './picture.ts';
 
 interface Wanted {
@@ -74,7 +74,8 @@ async function drawPdf({ bytes, page: number, width, turn, limits }: Wanted): Pr
     else if (FAILED.test(text)) hasFailed = true;
   };
   const task = pdfjs.getDocument({
-    data: new Uint8Array(bytes), // a copy: pdf.js takes the bytes over, and wants no `Buffer`
+    // A copy: pdf.js takes the bytes over, and wants no `Buffer`.
+    data: withPlainColours(new Uint8Array(bytes)),
     worker,
     ...PDF_ASSETS,
     useWorkerFetch: false,

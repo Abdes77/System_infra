@@ -24,6 +24,8 @@ export interface DocLine {
   text: string;
   box?: Box;
   role: 'text' | 'heading' | 'item'; // only lines outside found tables
+  /** Perhaps no person sees it, or a part of it (`hidden_unsure`). Absent otherwise. */
+  maybeHidden?: true;
 }
 /** `number`: 1 to n through the document. `continues`: more rows of the table of that number. */
 export interface FoundTable {
@@ -70,6 +72,8 @@ export type DocErrorCode =
   | 'time';
 export type DocNoticeCode =
   | 'hidden_text'
+  | 'hidden_unsure'
+  | 'bodies_differ'
   | 'pictures_skipped'
   | 'attachment_skipped'
   | 'table_uncertain'
@@ -103,18 +107,23 @@ export interface Band {
   toPage(box: Box): Box; // band fractions to page fractions
 }
 
-// The runner of the reading process. The package starts no process itself: whoever calls it
-// brings a runner.
+// The runner of the reading process. Whoever calls the package brings one: `processRunner` of
+// `@erp/intake-docs/process` on a server.
 
 /**
- * Starts `entry`, a TypeScript file, with plain Node in a process of its own. The package ships none.
+ * Starts `entry`, a TypeScript file, with plain Node in a process of its own.
  * The process reads bytes a stranger made, so a runner sees to it that it
- * - reads only the package's folder and the packages it depends on, and writes nothing;
- * - starts no process and no worker, and runs no code made from strings;
+ * - reads only the package's own files and the packages it depends on, and writes nothing;
+ * - starts no process and no worker, and refuses `eval` and `new Function`;
  * - has an empty environment;
  * - has a heap limit under `maxMemory`, and is ended with the reason `memory` when it reaches that
- *   limit or `maxMemory` bytes of resident memory (typed arrays are outside the heap);
- * - is gone when the caller ends, however that ends.
+ *   limit, or a mark a little under `maxMemory` in resident memory (typed arrays are outside the
+ *   heap). It passes the mark, and `maxMemory` too, while a busy caller does not look: about 4 MB
+ *   for each millisecond;
+ * - is gone when the caller ends. When the caller is killed, a busy process ends itself a second
+ *   after `maxPageMs`; one inside a call to native code may stay until that comes back.
+ * What keeps it from the network and what does not, and what its native code (the canvas) could
+ * still do with files, is told in process/host.ts.
  * Its standard input and output are `send` and `onData`; its standard error is read and thrown
  * away. `start` throws when there is no process to be had; that error reaches the caller.
  */

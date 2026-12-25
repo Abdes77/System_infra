@@ -13,6 +13,7 @@ import type {
   DocResult,
   FoundTable,
   PageImage,
+  Place,
   ReaderProcess,
   ReaderRunner,
 } from '../types.ts';
@@ -21,6 +22,7 @@ import {
   type DrawJob,
   MAX_ANSWER,
   MAX_CELLS,
+  MAX_DETAIL,
   MAX_ITEMS,
   type Message,
   MessageReader,
@@ -34,7 +36,6 @@ import {
 export const MAX_ENDED = 3;
 /** Notices of a call that differ in page or detail. Further ones count together, by their code. */
 export const MAX_NOTICES = 1_000;
-const MAX_DETAIL = 200;
 
 export type DrawResult =
   | { ok: true; image: PageImage }
@@ -203,8 +204,11 @@ class Gathered {
   /** `#counts` when the last page was finished. */
   #kept: Counts;
 
-  constructor(state: ReadState | null) {
+  readonly #maxPages: number;
+
+  constructor(state: ReadState | null, maxPages: number) {
     this.state = state;
+    this.#maxPages = maxPages;
     this.#kept = {
       cells: state?.cells ?? 0,
       items: 0,
@@ -237,7 +241,16 @@ class Gathered {
     return false;
   }
 
+  /** The caller goes to the page that is named here, so there has to be one. */
+  #check(places: readonly (Place | { page?: number } | null)[]): void {
+    const last = this.state?.pages ?? this.#maxPages;
+    for (const place of places) {
+      if ((place?.page ?? 1) > last) throw new ProtocolError('a page the document has not');
+    }
+  }
+
   part(part: Message & { type: 'part' }): void {
+    this.#check([...part.lines, ...part.tables, ...part.notices]);
     for (const line of part.lines) {
       if (this.#fits('items', 1, line.page)) this.#staged.lines.push(line);
     }
@@ -273,6 +286,7 @@ class Gathered {
     }
     for (let i = 0; i < rows.length; i++) {
       const places = part.places[i] ?? [];
+      this.#check(places);
       const page = places.find((place) => place !== null)?.page ?? part.page;
       if (!this.#fits('cells', columns.length, page)) continue;
       into.table.rows.push(rows[i] as FoundTable['table']['rows'][number]);
@@ -496,7 +510,7 @@ class OpenReader implements Reader {
     const { bytes, hint, resume } = input;
     const from = resume === undefined ? null : readState(resume);
     if (resume !== undefined && from === null) return no('corrupt');
-    const all = new Gathered(from);
+    const all = new Gathered(from, this.#limits.maxPages);
 
     for (;;) {
       let open = false;

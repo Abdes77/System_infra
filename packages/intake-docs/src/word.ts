@@ -11,8 +11,8 @@ import type { DocLimits } from './limits.ts';
 import type { Outcome } from './process/entry.ts';
 import type { ReadContext } from './reader.ts';
 import { WordFile } from './word-file.ts';
-import { isOn, Styles } from './word-look.ts';
-import { type Found, PIECE, type Piece, Story } from './word-story.ts';
+import { isOn, Styles, Theme } from './word-look.ts';
+import { DOUBT, type Found, type Notes, PIECE, type Piece, Story } from './word-story.ts';
 import { type Budget, Stop, walk } from './word-xml.ts';
 
 export async function readWord({ bytes, limits, resume, emit }: ReadContext): Promise<Outcome> {
@@ -57,26 +57,30 @@ function seenIn(bytes: Uint8Array, limits: DocLimits, found: Found): Piece[] {
   const relations = file.relations(main);
   const partOf = (type: string) => file.part(keyOfType(relations, type) ?? '');
 
-  const styles = new Styles();
-  const stylesPart = partOf('styles');
-  if (stylesPart) walk(stylesPart, budget, styles);
+  const theme = new Theme();
+  const themePart = partOf('theme');
+  if (themePart) walk(themePart, budget, theme);
   let hasEvenPages = false;
   const settings = partOf('settings');
   if (settings) {
     walk(settings, budget, {
       open: (element) => {
         if (element.name === 'w:evenAndOddHeaders') hasEvenPages = isOn(element);
+        else if (element.name === 'w:clrSchemeMapping') theme.map(element);
       },
     });
   }
+  const styles = new Styles(theme);
+  const stylesPart = partOf('styles');
+  if (stylesPart) walk(stylesPart, budget, styles);
 
-  const read = (part: Uint8Array, options: { isHidden?: boolean; notes?: Set<string> } = {}) => {
+  const read = (part: Uint8Array, options: { isHidden?: boolean; notes?: Notes } = {}) => {
     const story = new Story({ styles, found, maxChars: limits.maxChars, ...options });
     walk(part, budget, story);
     return story;
   };
   const story = read(body);
-  const notesOf = (type: string, notes: Set<string>) => {
+  const notesOf = (type: string, notes: Notes) => {
     const part = partOf(type);
     return part ? read(part, { notes }).finish() : [];
   };
@@ -93,11 +97,13 @@ function seenIn(bytes: Uint8Array, limits: DocLimits, found: Found): Piece[] {
     const placeOf = (id: string) => order.get(id) ?? order.size;
     parts.sort(([a], [b]) => placeOf(a) - placeOf(b));
     for (const isHidden of [false, true]) {
+      const targets = new Set<string>();
       for (const [id, { target }] of parts) {
-        if (done.has(target) || isShown(id) === isHidden) continue;
+        if (!done.has(target) && isShown(id) !== isHidden) targets.add(target);
+      }
+      for (const [target, part] of file.parts([...targets])) {
         done.add(target);
-        const part = file.part(target);
-        if (part) edges[kind].push(...read(part, { isHidden }).finish());
+        edges[kind].push(...read(part, { isHidden }).finish());
         for (const chunk of keysOfType(file.relations(target), 'aFChunk')) chunks.add(chunk);
       }
     }
@@ -157,6 +163,12 @@ const RELATIONS =
   '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
 const WORD = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
+/**
+ * The parser puts simple stand-ins for these into the process. pdf.js would take them for the ones
+ * of a browser, and a PDF read by the same process afterwards would lose text that is seen.
+ */
+const STAND_INS = ['DOMMatrix', 'ImageData'];
+
 /** What the parser finds in a body: paragraphs, headings, list items and tables. */
 async function parse(body: string, limits: DocLimits): Promise<OfficeContentNode[]> {
   const { OfficeParser } = await import('officeparser');
@@ -170,6 +182,7 @@ async function parse(body: string, limits: DocLimits): Promise<OfficeContentNode
     },
     { level: 0 },
   );
+  const added = STAND_INS.filter((name) => !(name in globalThis));
   const { content } = await OfficeParser.parseOffice(Buffer.from(file.buffer), {
     fileType: 'docx',
     ocr: false,
@@ -182,6 +195,8 @@ async function parse(body: string, limits: DocLimits): Promise<OfficeContentNode
       maxXmlElements: limits.maxElements * 2,
       maxTableCells: limits.maxElements,
     },
+  }).finally(() => {
+    for (const name of added) Reflect.deleteProperty(globalThis, name);
   });
   return content;
 }
@@ -194,7 +209,10 @@ function* linesOf(nodes: readonly OfficeContentNode[]): Generator<Line> {
       continue;
     }
     const role = type === 'heading' ? 'heading' : type === 'list' ? 'item' : 'text';
-    for (const line of text.split('\n')) if (line !== '') yield { role, text: line };
+    for (const line of text.split('\n')) {
+      if (line.startsWith(DOUBT)) yield { role, text: line.slice(1), maybeHidden: true };
+      else if (line !== '') yield { role, text: line };
+    }
   }
 }
 
@@ -208,8 +226,12 @@ class Table {
     for (const row of table.children ?? []) {
       grid.beginRow();
       for (const { metadata, children = [] } of row.children ?? []) {
-        const { col, colSpan, rowSpan, style } = metadata as CellMetadata;
-        grid.beginCell(style === 'header', colSpan, rowSpan, col);
+        const { col, colSpan, style } = metadata as CellMetadata;
+        if (children.length === 0) {
+          grid.reachOn(col);
+          continue;
+        }
+        grid.beginCell(style === 'header', colSpan, 1, col);
         for (const line of linesOf(children)) this.#isLayout = !grid.line(line) || this.#isLayout;
         this.#isLayout ||= children.some(
           (inner) => inner.type === 'table' && !linesOf([inner]).next().done,
