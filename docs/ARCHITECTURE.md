@@ -11290,12 +11290,12 @@ By default nothing: neither the sound nor the text is in a table, a log line, an
 
 With the setting `voice.keep_recordings` of module `assistant` (off; scope tenant only, so no staff preset; staff in a support session may neither set nor reset it) the sound of a successful `voice.transcribe` is kept for 30 days, never the text. It needs the object store, room under `storage.bytes` and a speaker who is still a member. The order (`voice/recordings.ts`):
 
-- Writing: the rows (`tenant.file_objects` of kind `voice_recording`, status `uploading`, and `tenant.voice_recordings`, migration 4620), then the object, then status `clean`. All of it has 4 s; after that, or on any failure, the text is answered with `kept: false`.
-- Removing: the object first, then the rows.
+- Writing: the rows (`tenant.file_objects` of kind `voice_recording`, status `uploading`, and `tenant.voice_recordings`, migration 4620), then the object, then status `clean`. All of it has 4 s; after that, or on any failure, the text is answered with `kept: false`. (Only when the last commit itself passes the 4 s is a recording listed although the answer said `false`.) Without the object store nothing is kept, while the page and `keeping` still say that the setting is on.
+- Removing: the object first, then the rows: the row of `voice_recordings` is deleted, the row of `file_objects` gets `deleted_at` and stays (who, when, kind and size, no sound).
 
 Only the speaker lists and removes a recording, and no procedure plays one. The workspace's administrators see in the audit log that somebody was recorded (who, when, kept or removed), with the id alone; platform staff can see those rows in their own audit list, and so can staff in a support session who have the right to the audit log. Recordings of a person removed from the workspace stay until their last day, seen by nobody. A removed recording is gone from the app at once; where the bucket keeps old versions (`docs/HUMAN_TODO.md`, item 2.11) a copy stays up to 30 days more.
 
-The daily job `voice.recordings.sweep` (feature `core`, so it runs without `assistant.voice`; at most 200 a run) removes recordings past their day and files still `uploading` after an hour, sound first. Because it only deletes, it shall run in every billing stage, by `defineJob({ account: 'records' })`: wanted, not built.
+The daily job `voice.recordings.sweep` (feature `core`, so it runs without `assistant.voice`; at most 200 a run) removes recordings past their day and files still `uploading` after an hour, sound first. Jobs run in active workspaces only, so in a closed one the recordings stay past their day, until it is opened again or deleted. Because it only deletes, it shall run in every billing stage, by `defineJob({ account: 'records' })`: wanted, not built.
 
 ### Restore and staff export
 

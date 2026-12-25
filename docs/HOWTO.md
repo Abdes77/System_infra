@@ -939,7 +939,7 @@ logos (`logo`) are the two that exist.
 4. The sweep `files.sweep` asks for `kind = 'attachment'`, so a new kind is not cleaned up: write
    its own rule if its files can be abandoned. The daily metric `storage_bytes`, the staff export
    and tenant deletion already cover every kind. The one exception: the staff export leaves out
-   `voice_recording`, which only the person who spoke may know of.
+   `voice_recording`, which only the person who spoke may list and remove.
 5. Add an entry to `packages/server/test/isolation-inputs/files.ts` (or a case in
    `packages/server/test/isolation-jobs/files.ts` for a job) with an input that names B's ids as
    A, and run `pnpm kpi:k1 --gate`, `pnpm test packages/server/test/files` and `pnpm verify`.
@@ -2843,7 +2843,8 @@ Only `packages/server/src/adapters/speech.ts` talks to Azure Speech; the names o
 `packages/server/src/voice/voices.ts` (`docs/ARCHITECTURE.md`, "Voice in and out").
 
 1. Write a new file beside it behind `SpeechAdapter` (`transcribe`, `speak`) and let `choose` in `speech.ts` pick it
-   by its own variables, checked at each call and never at start-up; add them to `.env.example`. Keep: an EU
+   by its own variables, checked at each call and never at start-up; add them to `.env.example`, and empty to `env` in
+   `tools/dev/stack.mjs`, so that a local stack never asks the provider. Keep: an EU
    endpoint, requests through `vendor-http.ts` (time and byte bounds, no redirect), one second try on 429 and 5xx,
    only `SpeechUnavailableError` out, no log line, and the stand-in's rule. It takes the five sound kinds of
    `SoundType`, and its `seconds` is what it measured, because that is counted.

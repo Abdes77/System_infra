@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T04:11:16Z",
   "runner": "01LiNex1x3CZtFyqE5GYmP5Q",
   "lean": true,
-  "current": {
-    "id": "TAS3S10",
-    "phase": "review",
-    "attempt": 2,
-    "base": "e4d66fe8459532812e85629aa5b90d9370912b40",
-    "issued": false,
-    "issued_at": "2026-12-25T04:32:52Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS3S01": {
       "status": "done",
@@ -109,8 +100,12 @@
       "review": "none"
     },
     "TAS3S10": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T04:42:39Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS3S06b": {
       "status": "done",
@@ -137,13 +132,5 @@
   ],
   "watchdog": "trig_014V3F2rNQp6eX88beDjW4cW",
   "runner_started_at": "2026-12-23T04:11:18Z",
-  "taken_over_at": "2026-12-24T21:39:05Z",
-  "last_failure": {
-    "id": "TAS3S10",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"grep -q '^## Voice in and out (track TAS3)' docs/ARCHITECTURE.md && grep -q '^## Replace the voice provider' docs/HOWTO.md && grep -q '^## Final build, track TAS3' docs/BUILD_REPORT.md && grep -q '^## Final build, track TAS3' docs/DECISIONS.md && grep -q 'settings/voice' docs/ARCHITECTURE.md && git diff --quiet \"$(git merge-base HEAD origin/main)\" -- autobuild/UI_DEFERRED.md && test \"$(grep -c '^12.TAS3-' docs/HUMAN_TODO.md)\" -ge 4 && grep -q 'AZURE_SPEECH_REGION' docs/HUMAN_TODO.md\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/TAS3S10.build.1.log",
-    "at": "2026-12-25T04:32:51Z"
-  }
+  "taken_over_at": "2026-12-24T21:39:05Z"
 }
