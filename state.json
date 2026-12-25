@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T08:56:54.858Z",
+   "beat": "2026-12-25T09:00:48.389Z",
    "slots": 26,
    "read": 846
   },
@@ -692,6 +692,14 @@
    "chain": "d",
    "deploy": "nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET",
    "at": "2026-12-25T05:27:02.656Z"
+  },
+  {
+   "pr": 244,
+   "what": "Advertising contract types (TADS step 25a), types and forms only, nothing mounted",
+   "branch": "claude/friendly-knuth-ssi1kl",
+   "chain": "e",
+   "deploy": "nothing",
+   "at": "2026-12-25T09:00:48.389Z"
   }
  ],
  "laneHeadSince": "2026-12-25T08:56:54.858Z",
