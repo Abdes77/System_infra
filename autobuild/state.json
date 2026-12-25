@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:04:00Z",
   "runner": "016RdqYjbC8paE51AJYa3d73",
   "lean": false,
-  "current": null,
+  "current": {
+    "id": "TUI05S19",
+    "phase": "build",
+    "attempt": 1,
+    "base": "d2d9410f6eab3eb676b5785eed3c930ebfc950bb",
+    "issued": true,
+    "issued_at": "2026-12-25T14:02:33Z"
+  },
   "steps": {
     "TUI05S00": {
       "status": "done",
@@ -172,7 +179,7 @@
     },
     "TUI05S19": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI05S20": {
       "status": "done",
@@ -318,5 +325,6 @@
   ],
   "watchdog": "trig_01X1h5wfkEtJi7ojnrf2g9XM",
   "runner_started_at": "2026-12-23T21:04:05Z",
-  "taken_over_at": "2026-12-25T09:35:47Z"
+  "taken_over_at": "2026-12-25T09:35:47Z",
+  "reason": "S19 is built ahead"
 }
