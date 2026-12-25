@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T10:42:00.464Z",
+   "beat": "2026-12-25T10:43:15.699Z",
    "slots": 26,
    "read": 880
   },
@@ -705,6 +705,14 @@
    "chain": "e",
    "deploy": "nothing",
    "at": "2026-12-25T09:50:21.341Z"
+  },
+  {
+   "pr": 250,
+   "what": "BUNDLE E1 of chain E: nine tracks (212, 228, 231, 235, 236, 239, 240, 241, 242); verify 127,724, e2e 213, K1 0 leaks on main 9d38f8b31",
+   "branch": "claude/chain-e-bundle-1",
+   "chain": "e",
+   "deploy": "tenant migrations 4311, 4540 to 4543, 4620; platform 0670, 4310, 4312, 4313 (index built concurrently), 4314; all additive; workers before the web apps",
+   "at": "2026-12-25T10:43:15.699Z"
   }
  ],
  "laneHeadSince": "2026-12-25T10:42:00.464Z",
