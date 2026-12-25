@@ -145,7 +145,7 @@ export async function layersOf(pins: readonly Pin[]): Promise<ConfigLayer[]> {
 
 // ---------- the view ----------
 
-interface Shown {
+export interface Shown {
   open: boolean;
   baseVersion: number;
   pins: Pin[];
@@ -332,6 +332,8 @@ async function runPublishCheck(
 
 async function viewOf(state: State, published: PublishedConfig): Promise<DraftView> {
   const shown = shownOf(state, published);
+  // The rules on the whole stack: several readings of every document. A reader that shows no
+  // issues takes `shownOf`.
   return { ...shown, issues: await issuesOf(shown.pins, shown.doc, published) };
 }
 
@@ -767,7 +769,7 @@ export function commitVersion(
 }
 
 // What `object-store.ts` (storage 2) and the dispatcher (`store.ts`) share with this store.
-export type { Locked, Shown, State };
+export type { Locked, State };
 export {
   checkNote,
   conflict,

@@ -331,6 +331,26 @@ export async function draftWithLayers(
   throw new Error('the configuration kept changing while its draft was read');
 }
 
+/**
+ * The stack `draftWithLayers` gives, for a procedure that shows no issue and nothing else of the
+ * draft: one read, so its document and layers are of one moment, and no issue is looked for (which
+ * reads the draft and the published stack several times more). Null for a tenant without a
+ * configuration.
+ */
+export async function draftStackOf(
+  db: TenantDb,
+): Promise<(Pick<LoadedConfig, 'layers'> & { draft: Pick<LoadedConfig, 'doc'> }) | null> {
+  try {
+    const { layers, doc } = await loadConfigInput(db.tenantId, {
+      preview: { stack: 'full', readOnly: true },
+    });
+    return { layers, draft: { doc } };
+  } catch (error) {
+    if (error instanceof ConfigConflictError && error.reason === 'not_provisioned') return null;
+    throw error;
+  }
+}
+
 export const builder = {
   draftGet: impl.builder.draftGet.handler(({ context, errors }) =>
     mapped(errors, async () => {

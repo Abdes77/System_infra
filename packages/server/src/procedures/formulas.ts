@@ -40,7 +40,7 @@ import { tenantContext } from '../middleware/context.ts';
 import { callerHolder } from '../workflows/caller-holder.ts';
 import { hiddenFor, type PublishHolder } from '../workflows/publish-check.ts';
 import { impl } from './base.ts';
-import { draftWithLayers } from './builder.ts';
+import { draftStackOf } from './builder.ts';
 import { mapped } from './records.ts';
 import { visibleSchema } from './workflows.ts';
 
@@ -344,7 +344,7 @@ export const formulas = {
   check: impl.formulas.check.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
-      const found = await draftWithLayers(t.db);
+      const found = await draftStackOf(t.db);
       if (!found) throw (errors as unknown as Raise).NOT_FOUND?.();
       const draft: ConfigStack = { layers: found.layers, doc: found.draft.doc };
       const schema = draftSchemaFor(effectiveConfig(draft), await callerHolder(t));

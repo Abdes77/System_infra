@@ -569,25 +569,31 @@ const exceeds = (...roleIds: string[]) =>
   roleIds.sort().map((id) => ({ path: `roleIds.${id}`, code: 'exceeds_own_rights' }));
 
 describe('a lesser admin against a greater one', () => {
-  it('cannot strip or raise anybody, in no preview of a draft that would allow it either', async () => {
-    const WIDE = newId();
-    const everything = { read: yes, create: yes, update: yes, delete: yes };
-    // The draft gives the lesser admin everything, and there is a role only the draft has.
-    await drafted([
-      {
-        op: 'update',
-        id: LESSER,
-        body: {
-          name: en('x_lesser'),
-          grants: { customize: true, manageMembers: true },
-          rules: { [DEAL]: everything, [COMPANY]: everything },
+  // One case per way of asking: the published version, and each preview of a draft that would allow it.
+  it.each<[string, Headers]>([
+    ['published', {}],
+    ['a read-only preview', READ_ONLY],
+    ['a live preview', LIVE],
+    ['a live preview as the owner', { ...LIVE, 'x-config-preview-roles': ROLE_IDS.admin }],
+  ])(
+    'cannot strip or raise anybody, in no preview of a draft that would allow it either: %s',
+    async (_way, headers) => {
+      const WIDE = newId();
+      const everything = { read: yes, create: yes, update: yes, delete: yes };
+      // The draft gives the lesser admin everything, and there is a role only the draft has.
+      await drafted([
+        {
+          op: 'update',
+          id: LESSER,
+          body: {
+            name: en('x_lesser'),
+            grants: { customize: true, manageMembers: true },
+            rules: { [DEAL]: everything, [COMPANY]: everything },
+          },
         },
-      },
-      addOp(roleObject(WIDE, 'x_wide', {})),
-    ]);
-    const before = await Promise.all([greater(), lesser(), mover()].map(held));
-    const asOwner = { ...LIVE, 'x-config-preview-roles': ROLE_IDS.admin };
-    for (const headers of [{}, READ_ONLY, LIVE, asOwner]) {
+        addOp(roleObject(WIDE, 'x_wide', {})),
+      ]);
+      const before = await Promise.all([greater(), lesser(), mover()].map(held));
       const label = JSON.stringify(headers);
       const refused = async (path: string, input: unknown, issues: unknown) => {
         const res = await call(lesser(), path, input, headers);
@@ -616,9 +622,9 @@ describe('a lesser admin against a greater one', () => {
         headers,
       );
       expect(wide.status, label).toBe(422);
-    }
-    expect(await Promise.all([greater(), lesser(), mover()].map(held))).toEqual(before);
-  });
+      expect(await Promise.all([greater(), lesser(), mover()].map(held))).toEqual(before);
+    },
+  );
 
   it('inviting the address of a greater admin again, or of an open invitation, replaces no role', async () => {
     const again = await call(lesser(), 'members.invite', {

@@ -22,7 +22,7 @@ export interface Delegation {
    * The live roles whose grants hold `manageMembers` (`customize` does not imply it); never a
    * portal role, which no member holds.
    */
-  managers: string[];
+  managers: readonly string[];
   /** The ids of the live portal roles (design part 20, 2.10): no member is given one. */
   portalRoles: ReadonlySet<string>;
   /**
@@ -39,8 +39,26 @@ export interface Delegation {
   ): ValidationIssue[];
 }
 
+type Published = Awaited<ReturnType<typeof loadConfigInput>>;
+/**
+ * The rule of a loaded stack, made once per stack object: `loadConfigInput` keeps one per tenant
+ * and published version and asks the database for that version each time, so a publish, a rollback
+ * or another tenant is another object and never reads this one's rule. Reading the whole stack
+ * again for every role write cost more than the write itself.
+ */
+const delegations = new WeakMap<Published, Delegation>();
+
 export async function delegationOf(tenantId: string): Promise<Delegation> {
   const loaded = await loadConfigInput(tenantId);
+  let delegation = delegations.get(loaded);
+  if (!delegation) {
+    delegation = delegationIn(loaded);
+    delegations.set(loaded, delegation);
+  }
+  return delegation;
+}
+
+function delegationIn(loaded: Published): Delegation {
   const effective = effectiveConfig({ layers: loaded.layers, doc: loaded.doc });
   let schema: ReturnType<typeof toSchemaView> | undefined;
   const schemaOf = () => {
