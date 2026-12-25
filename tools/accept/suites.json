@@ -563,7 +563,7 @@
       "id": "regions-messages",
       "command": "pnpm test packages/regions",
       "step": "TS7DS01",
-      "timeout": 16
+      "timeout": 15
     },
     {
       "id": "kpi:logs",
@@ -606,7 +606,7 @@
       "id": "portal:rate",
       "command": "pnpm test packages/server/test/portal/rate.test.ts packages/server/test/portal/quota.test.ts",
       "step": "T20CS01",
-      "timeout": 40
+      "timeout": 41
     },
     {
       "id": "portal:matrix",

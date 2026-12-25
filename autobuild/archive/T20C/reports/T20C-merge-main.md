@@ -109,3 +109,17 @@ Decisions: the `- T20C merge (24 December 2026):` lines at the end of `docs/DECI
 - Behaviour change against main, sign-in: while a tenant is at its cap on database work, a portal sign-in start answers `{ challengeId }` and a verify `CODE_INVALID`, for everybody, where main answered `429 TENANT_BUSY`. A right code refused this way is not used up and not counted as a failed try; it works again.
 - Known and not repaired here (T20C-F10): five sign-in starts by a stranger leave a portal user without a mailed code for the hour, as on main; with T20C, disabling and enabling the user no longer frees the person. The repair is a step of its own right after this pull request.
 - K3 is not met: grouped total 1,170 ms against 1,000 ms on the build machine, where the start of the track missed it too; not measured again on the merged tree.
+
+## Acceptance time budget, final (track session, 25 December 2026)
+
+It replaces the limits named above. Readings of 25 December: 02:10 to 02:15 UTC, on the tree with main fccd63fb6
+merged, 4 CPUs, nothing else running.
+
+| Suite | Main | Now | All known readings (s) | Limit over the slowest |
+| --- | --- | --- | --- | --- |
+| `portal:rate` (new) | - | 41 | 16.9, 26.8 (23 December, `accept:run`), 22.5 (24 December) | 1.53 |
+| `egress:attacks` | 40 | 22 | 14.6 (18 December); 9.6, 10.3, 9.8, 8.5, 9.2 (24 December); 10.5, 10.2, 10.0 (25 December) | 1.51 |
+| `blocks:chat` | 30 | 18 | 4.1 (recorded); 7.0, 4.9, 4.7 (25 December) | 2.6 |
+| `regions-messages` | 20 | 15 | 1.3 (recorded); 2.9, 2.6, 2.9 (25 December) | 5.2 |
+
+`check:selftest` is back at main's 70 s. Core 12,600 of 12,600 s, all 15,855 of 16,200 s.
