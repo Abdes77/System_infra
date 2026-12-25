@@ -1,0 +1,54 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "A page token lives about two hours; the caller starts again. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "kind": "keyword",
+    "parentId": null,
+    "cursor": {
+      "$cursor": {
+        "stage": "keyword",
+        "token": "ExamplePageToken0002"
+      }
+    }
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00048"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "requestError": "EXPIRED_PAGE_TOKEN"
+              },
+              "message": "Next page token specified in user request has expired."
+            }
+          ],
+          "requestId": "exampleRequestId00048"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "requestError.EXPIRED_PAGE_TOKEN",
+      "message": "Next page token specified in user request has expired.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

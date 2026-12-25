@@ -10,6 +10,7 @@
 import { authDb } from '@erp/db';
 import { moduleSettingsRegistry } from '@erp/server';
 import { KEY_PATTERN, MODULE_PATTERN, validateSetting } from '@erp/settings-registry';
+import { lockTenant } from '../tenant-lock.ts';
 import { impl } from './base.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -176,10 +177,9 @@ export const settingPresetsAssign = impl.staff.settingPresets.assign.handler(
       if (!NAMED_PRESET.test(input.preset)) invalid(errors, 'preset', 'invalid_preset');
     }
     await authDb('admin').transaction(async (tx) => {
-      const [tenant] = await tx.query('select 1 from platform.tenants where id = $1::uuid', [
-        input.tenantId,
-      ]);
-      if (!tenant) throw (errors as Raise).NOT_FOUND?.();
+      if (!(await lockTenant(tx, input.tenantId, 'no key update'))) {
+        throw (errors as Raise).NOT_FOUND?.();
+      }
       await tx.query(
         `insert into platform.tenant_overrides (tenant_id, setting_preset) values ($1::uuid, $2)
          on conflict (tenant_id) do update set setting_preset = excluded.setting_preset`,

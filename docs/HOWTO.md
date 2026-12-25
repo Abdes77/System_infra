@@ -620,6 +620,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm build:site-script` | builds the browser scripts of the public sites into `packages/site/dist/`, prints size, limit and hash; exits 1 over a limit |
 | `pnpm kpi:k3 --scoped [--gate]` | the scoped-read benchmark: a list under the role scopes `orgUnits` and `orgUnitsBelow` at 13, 201, 2,000 and 10,000 unit ids over a ready indexed `orgUnit` field; writes `docs/acceptance/k3-scoped.json`; `--gate` exits 1 when a size needs more than 300 ms (list p95 plus policy build) |
 | `node tools/kpi/k4-compare.mjs --base <commit> [--head <commit>] [--rounds <n>] [--gate]` | runs K4 on a base commit and on the head (default: the working tree) in alternating rounds (default 3) on this machine and writes `docs/acceptance/k4-vs-base.json`; `--gate` exits 1 when the verdict is `above level` |
+| `node tools/kpi/ads-kernel.mjs [--histories <n>] [--seed <n>] [--plant <name>\|all] [--gate]` | KAD1: the spending guard of `@erp/ads` against the simulated platforms, 100,000 histories by default (seed 17; about 8 to 12 minutes on 4 processors), with `autobuild/kpi.json` and a row in `docs/KPI_LOG.md` (step from `KL_STEP`; neither under 100,000 histories); `--plant` plays at most 20,000 histories and writes no reading; a fault not found exits 1; `--gate` also exits 1 on a violation, a missed share, a `guardChanges` over 5 ms or a run over 30 minutes ("Read a failing KAD1 history") |
 | `pnpm exec tsx tools/db/prune-test-tenants.mjs --all` | deletes the closed test tenants past the cutoff from the local test databases; refuses any hosted URL or host; prints `deleted <n>, failed <n>, left <n>` |
 | `pnpm kpi:k1:selftest` | plants four leaks and requires the isolation suite to fail on each; a leak of the request path runs only the files listed for it (`FAULT_CASES` in `tools/kpi/k1-selftest.mjs`); `pnpm kpi:k1:selftest --whole` runs every leak over the whole suite (about 20 minutes): run it before a release and when you add a file under `packages/server/test/isolation` |
 | `pnpm accept:run [--extras]` | runs every suite and records `pass`, `fail`, `missed`, `not built` or `skipped` in `docs/acceptance/suites.json` |
@@ -635,6 +636,8 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm isolation:probe [--role admin\|client\|migrator] [--target <t>] [--json]` | reads the catalog and probes every tenant database for the tenant-isolation rules; read-only; exits 1 on a defect (`docs/RUNBOOK.md`, "Check tenant isolation on a running database") |
 | `pnpm perf:fleet-seed --tenants <level>` | seeds `fleet-<n>` tenants into `erp_perf` for KF1; `pnpm kpi:fleet` removes them |
 | `pnpm kpi:fleet [--gate]` | the fleet reading KF1: p95 of the staff tenant list at 5,000 and 50,000 tenants on `erp_perf`; `--gate` exits 1 when it misses 200 ms |
+| `pnpm finder:import --release <r \| latest>`, `pnpm finder:import --clean` | imports a release of the catalogue of businesses, or removes the files of releases nobody can go back to (`docs/RUNBOOK.md`, "The catalogue of businesses") |
+| `node tools/kpi/finder-catalogue.mjs [--gate] [--only search,kill]` | KLF13 (speed of a search on an invented catalogue) and KLF13b (an import killed 20 times); writes `autobuild/kpi.json` and `docs/KPI_LOG.md` |
 | `pnpm contract:record` | rebuilds the frozen-contract manifest and prints the record lines (after a real merge, the merge lines) to append to `docs/DECISIONS.md` |
 | `node tools/checks/frozen.mjs --reviewed` | the frozen check, plus the review report of every record line and the merge commit of every merge line |
 | `node tools/checks/e2e-gate.mjs --reviewed` | the review report of every entry of `tools/e2e-gate-allow.json` |
@@ -1251,7 +1254,7 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **One phase alone:** `node tools/verify.mjs --only <ensure|typecheck|lint|check|test>` (runs `ensure` and that phase). The test phase writes `.tmp/verify/vitest.json`.
 - **On GitHub** the same gate runs on four machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in three shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/3`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job.
 - **The browser suite on GitHub** runs in three parts, one machine each: job `browser`, and job `e2e` is green only when all of them are. Run one part here with `node tools/e2e/shard.mjs 2/3`, and see its tests with `--list` behind it (no server, no database). Every part starts from a fresh `erp_e2e`, so a spec file must pass without the files before it (`e2e/README.md`). A new spec file is in one part by itself: nothing to register.
-- **Change a GitHub workflow:** make the same change in `.github/workflows/<file>` and in its reviewed copy `tools/checks/ci-workflow/<file>`: check `ci-workflow` compares them byte for byte and refuses any other workflow file. Then change the literal in `tools/checks/test/ci-workflow/ci-workflow.test.ts`, which holds every key of the copies; the rules beside it say why a shape is right, and a change that breaks one needs a reason, not a new rule.
+- **Change a GitHub workflow:** make the same change in `.github/workflows/<file>` and in its reviewed copy `tools/checks/ci-workflow/<file>`: check `ci-workflow` compares them byte for byte and refuses any other workflow file. Then change the literal in `tools/checks/test/ci-workflow/ci-workflow.test.ts`, which holds every key of the copies; the rules beside it say why a shape is right, and a change that breaks one needs a reason, not a new rule. The list is `ci.yml`, `generated-migrations.yml` and `finder-catalogue.yml` (the last also has `tools/finder/test/workflow.test.ts`). A new workflow needs all of it: its name in `names` of `tools/checks/ci-workflow.mjs`, its copy, its literal, its place in the rules for every workflow, and rules of its own with a case that breaks each. Write it as the test's parser reads it: plain values, no comment behind a value, and the version of a pinned action in the line above it (`# v4 (v4.4.0)`).
 - **The slowest files:** `node tools/test/count.mjs --slowest 20 .tmp/verify`.
 - **Prove that no test was lost:** `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify` lists every added test and fails for a baseline test that is missing, renamed, newly skipped or failed. When you moved tests between files, pass `--moves <json>` with the listed moves; prefer repairing a file to splitting it.
 - **A test under load:** `node tools/test/under-load.mjs --runs 20 --file <test file> --name '<test name>'` runs it 20 times with typecheck, lint, check and the whole vitest suite beside it; every run must pass in under 5 s.
@@ -1750,6 +1753,8 @@ or the block finds no view. Whatever gets a portal role is then hidden from memb
 - Live, with `ANTHROPIC_API_KEY` and `AI_MODEL` set:
   `pnpm ai:eval --task chat --live --models default,<model id> --efforts high,medium --repeat 3`.
 - A workflow step's task: `pnpm ai:eval --task workflow.step` (stand-in), and with `--live` as above.
+- The mapping of a file: `pnpm ai:eval --task intake.map` (stand-in), with `--live` as above; the readings KIMP8 and KIMP2: `node tools/kpi/intake-map.mjs` (KIMP2 only with `--report <a live report>`).
+- A case of `intake.map`: one JSON file in `packages/server/test/ai-eval/cases/intake-map/` (no dot in the name before `.json`; fields: `intakeMapCaseSchema` in `case.ts`), then `pnpm test packages/server/test/ai-eval`.
 - The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
   and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
   (`costOf`), and the median and p95 time of a case.
@@ -1983,6 +1988,70 @@ TikTok names no end (doc 1740578661644289, read 22 December 2026). Look there fi
 5. A point no page settles stays `confirmed: false` and gets a `TADT-5` line in `docs/HUMAN_TODO.md`.
 6. Run `pnpm test packages/ads-wire-tiktok` (add `--reporter=default --silent=false` for the KAD14 table), then
    `pnpm verify`.
+
+## Give a record another owner
+
+`setRecordOwner` of `@erp/records` (contract: `docs/contracts/records.md` §6.17; built:
+`docs/ARCHITECTURE.md` section 6). Use it when the person who made a record, and still owns it, hands it
+to a colleague. It is not for taking a record, for passing on someone else's, or for the records of a
+person who left: each of those needs its own clause and review. `update` cannot change the owner.
+
+The function does not know who is a member. The caller checks that the new owner is one, and compares
+the owner first: handing a record to the owner it already has is written like any other hand-over (a new
+version, a history row, an audit row and an event).
+
+```ts
+import {
+  createRecordStore,
+  type RecordRow,
+  type RecordStoreDeps,
+  setRecordOwner,
+  ValidationError,
+} from '@erp/records';
+
+export async function giveRecord(
+  deps: RecordStoreDeps,
+  typeId: string,
+  id: string,
+  input: { expectedVersion: number; ownerId: string; commandId: string },
+  isMember: (userId: string) => Promise<boolean>,
+): Promise<RecordRow> {
+  const record = await createRecordStore(deps).get(typeId, id);
+  // Nothing to do. This also answers a repeat of a hand-over that went through.
+  if (record !== null && record.ownerId === input.ownerId) return record;
+  if (!(await isMember(input.ownerId))) {
+    throw new ValidationError([{ path: 'ownerId', code: 'not_a_member' }]);
+  }
+  return setRecordOwner(deps, typeId, id, input);
+}
+```
+
+`deps` are those of `createRecordStore` for the signed-in person. `expectedVersion` is the version the
+person saw; there is no merge.
+
+Errors, in this order:
+
+- `NotFoundError`: no such type or record, or one the person may not read.
+- `ForbiddenError`: the person did not make the record or no longer owns it, or the `update` rule does not
+  hold on the stored row or on the row with the new owner (a person whose rule admits only their own
+  records cannot give one away).
+- `ValidationError`: `expectedVersion` `out_of_range`, `ownerId` `invalid_id` (a lower-case UUID).
+- `ConflictError`: the stored version is another; it carries the current row as the person may see it.
+- `ValidationError` of a `save` field or a rule of the type on the new row (`currency_mix`,
+  `rule_failed`, `rule_error`). A `commandId` used for something else is `key_reused`.
+
+Two do not stand in that order. The `update` rule on the row with the new owner is tested on the written
+row, so that `ForbiddenError` comes last, after the conflict and the rules of the type; nothing is kept.
+The `commandId` is claimed first, so for a known type `key_reused` comes before every other refusal, and a repeat of a
+hand-over that went through is answered before the input is looked at: with the record, or with
+`NotFoundError` when the giver may no longer read it. So a `NotFoundError` on a retry does not mean that the
+hand-over failed. A repeat sent with another `ownerId` is no error either: compare `ownerId` of the answer
+with the one you wanted.
+
+A new caller needs three things before it merges: its line in the frozen list
+`packages/records/test/contract/owner-callers.allow.json`, a change of records.md §6.17 (both with their
+record lines, "How to change a frozen contract"), and an independent review. A workflow on `updated` with neither `fields` nor
+`when` starts on a hand-over (design case 52): settle that first.
 
 ## Add a component to answers
 
@@ -2668,3 +2737,305 @@ A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (
 1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id }`. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
 2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists `audit` and your kind (additive; never edit `1130`).
 3. Add a test that deletes a tenant with rows in the table and finds them, once, in `retained/<tenant>/<kind>/` and in the certificate.
+
+## Add a profile of a system's export
+
+A profile says what the tables of one system's export become (`docs/ARCHITECTURE.md`, section 30). It is data in `templates/crm/intake/`; no code changes, but a field the template lacks is listed in `tools/seed/crm-new-fields.ts` (step 3). In this order:
+
+1. **The note first.** Write in `docs/design/part-40-vendors/` what the vendor's own pages say about the export: files, headers in each language, date and number forms, links, what is private. Mark what is not read at the source.
+2. **Then the fixture with its expected values.** A maker in `templates/crm/intake/fixtures/make/`, added to `index.ts`, from the invented people of `make/people.ts`. Expected values come from the invented person, never from code of `@erp/intake`. Write `pnpm exec tsx templates/crm/intake/fixtures/write.ts` and commit `files/` and `expected/`.
+3. **Then `profiles/<id>.json`**, naming **every column the note knows** in the tables that give records, in each language. A column without a field needs one of four reasons: `system` (the old system's bookkeeping), `duplicate` (says what a mapped column says), `private` (nobody should import it unasked), `scale` (a unit the field does not mean). Tables that must not become records are `leaveOut` with a reason. A field the template does not have is a `newField` whose key and type stand in `tools/seed/crm-new-fields.ts`, with the same label in every profile; add it there first if it is missing, or the tests refuse the fixture and the profile. The rules are no safety net: on tables nobody had seen `proposePlan` found 49 % of the fields at best (33 % with its limits as merged), so what a profile does not name is more often lost to a question than mapped. A name from memory is a further alias after the noted ones, marked `memory`.
+4. **The README section** `## <id>` in `templates/crm/intake/README.md`, in the form its part "Profiles" describes: each column with where its name comes from and, without a field, which of the four reasons; the left-out tables; `Limits:`; the sentence `No real export file was available.`
+5. **The tests and the figure:** `pnpm test tools/seed/crm-profiles.test.ts tools/seed/crm-exports.test.ts tools/seed/crm-exports-run.test.ts`, then `pnpm exec tsx tools/kpi/crm-exports.ts --print` (or `--gate`). Every export must be read, recognised and at its targets.
+
+**How to correct a name** after a real export: add the header the file really has as an alias in the group of `profiles/<id>.json` (normalized as `normalizeHeader` gives it; the group's id stays its first alias, so no other place changes), change its row in the README (the alias and its source, no longer `memory`), rename the column in the maker of the fixture if the old name was wrong, write the fixtures again and run step 5. Never commit the customer's file: this repository is public.
+
+**A new record type of the template** needs its bindings in `templates/crm/intake/concepts.json`, or `targetsOf` gives it without concepts and neither the rules nor a profile's unknown columns find its fields.
+
+## Read the catalogue of businesses
+
+The reader is in `packages/server/src/finder/catalogue/index.ts` (`docs/ARCHITECTURE.md`, "The catalogue of
+businesses"), and `@erp/server/finder/catalogue` for another package.
+
+- `catalogueReader()` gives the one reader of the process: `release()`, `count(search)`,
+  `page(search, salt, cursor)`, `describePlace(place)`, and for staff `holdsPlace({ id, country, lat, lng })`. A search is `{ categories, places }`; a place is
+  `{ country, region, city, postalPrefix, radiusKm }`, and a radius (1 to 100 km) needs a city. No categories means
+  every category. At most 100 places and 400 categories.
+- **`page` can answer no place and still give a `next`.** Loop until `next` is null, not until a page is empty.
+  Keep the same search and salt (1 to 200 characters) with a cursor. A new release starts again from the front, so
+  a caller drops repeats by the place's `id`.
+- `count` is an upper limit, not a promise of that many places: it also counts places staff took out.
+- **Do not keep the places of a page.** Staff can take a business out at any time (`finder.removals.add`); only a new
+  `page` leaves it out. Whatever is stored of one is asked again with `platformApi().finder_removed(ids)`.
+- Errors: `CatalogueError` with `catalogue_missing`, `search_invalid` or `cursor_invalid`. A missing file can also
+  come as `ObjectStoreError` `store_failed`, because S3 answers 403 to a key that may not list. Handle both; neither
+  means "no places".
+- **In tests** write the invented catalogue with `writeInventedCatalogue` (`tools/finder/invented/README.md`), point
+  `FILES_DIR` at its folder, and give `createCatalogueReader` an `inUse` (release and the hash of each index) and a
+  `removed` of your own, so that no database row is needed. `packages/server/test/finder/catalogue/support.ts` has a
+  store in memory and `readerOptions`, which makes both.
+
+## Add a change that staff can undo
+
+For a value of lead finding that holds for all tenants (`packages/server-admin/src/finder/`).
+
+1. In a file of your own, export a `FinderChangeKind` (`types.ts`): the staff `permission` the change needs, and
+   `undo`, which reads the present value under a lock and puts `before` back only when the value is still `after`. It
+   answers `undone`, `changed_since` or `not_undoable`. What it needs from outside the database is read by
+   `prepare`, before the transaction. `removals.ts` is the plain example, `catalogue.ts` the one with `prepare`.
+2. The change itself runs in one transaction and calls `noteFinderChange` (from `note.ts`, not `changes.ts`) in it,
+   with `kind`, `subject` (1 to 200 characters), `before`, `after` (JSON, or null for no value), `reason` (1 to 500
+   characters) and `by`. In a procedure, also `context.audit.record(tx, ...)`.
+3. Add one line to `FINDER_CHANGE_KINDS` in `kinds.ts`. The name is 2 to 40 lower-case letters or `_`. Without the
+   line the change is listed and cannot be undone. `finder.changes.list` and `undo` then work for it with no further
+   code.
+4. A new permission follows "Add a staff permission". A new procedure also goes into the lists of
+   `packages/server-admin/test/gate/gate.test.ts` and `test/overrides/no-record-data.test.ts`, and one that only reads
+   into `READ_ONLY_PROCEDURES` (`packages/server-admin/src/audit.ts`).
+5. Tests as in `packages/server-admin/test/finder/`: the undo, `changed_since`, a second undo, a role without the
+   permission. A test that commits rows in `platform.finder_catalogues`, `finder_changes` or `finder_removals` of `erp_test`
+   holds the lock of `packages/db/test/finder-catalogue.ts`, briefly; better roll the transaction back.
+
+## Add a sign-in dialect
+
+A dialect is what an advertising vendor wants otherwise than the standard code flow. A connector without one signs in as before.
+
+1. Read the vendor's page and note address, members, answer and errors in `docs/research/advertising-sign-in.md`, with what is not confirmed.
+2. Add the entry to `OAUTH_DIALECTS` in `packages/server/src/connectors/oauth/dialects.ts` (`clientIdParam`, `codeParam`, `token`, `pkce`, `paramsFromEnv`). A new kind of difference is a new member of `OAuthDialect`, honoured in `flow.ts` and, for the callback's code, `callback.ts`.
+3. A token answer of another shape: write its fixtures first, then the branch in `flow.ts`. No vendor's message goes into an error.
+4. Give the fake vendor the behaviour from the vendor's page, not from the table (`packages/server/test/connectors/ads-fake.ts`), and add cases in `oauth-dialects.test.ts`, with attacks on state, session and repeated parameters.
+5. A new variable of `paramsFromEnv` goes into `.env.example`.
+6. Run `pnpm test packages/server/test/connectors`. `oauth-golden.test.ts` and `oauth-golden.json` must pass unchanged: other connectors sign in as before. A change to sign-in is reviewed independently.
+
+## Add a platform to the advertising door
+
+All files are under `packages/server/src/advertising/transport/` unless named.
+
+1. Add the connector `packages/server/src/connectors/types/<platform>-ads.ts` (API host first, `operations: []`, `clientAuth: 'body'`), export it in `connectors/index.ts`, its texts in the catalogs, its feature key (off) and its variables in `.env.example`.
+2. `platforms.ts`: the entry in `ADS_PLATFORMS` (connector, key, variables, hosts). `wire-types.ts` stays byte for byte as the contract file.
+3. A platform name that the check lists of `4100` and `4101` do not know needs a new additive migration (`amazon` is in them already).
+4. `secrets.ts` (which secrets it has), `request.ts` (download hosts, uploads), `accounts.ts` (every place a request can name an account, object or identity; manager calls), `pacing.ts` (`ADS_APP_RATE`), `reduces.ts` (only what a request alone proves to be a pause or removal).
+5. `reach.ts`: what an account under our manager may ask. **A new path for an account under our manager is added to `transport/reach.ts`, after a look at what its answer can hold; without that nothing leaves.** A new header or id goes into `reach.ts` or `accounts.ts` the same way.
+6. `managers.ts` and `tools/ads/manager-sign-in.mjs`: what kind of credential it is (refresh token or token without an end) and where its redirect goes.
+7. Tests: samples and swapped forms in `packages/server/test/advertising/transport/requests.ts`, one line per sample in `door.test.ts`, then `accounts`, `reach`, `send-wire`, `managed` and `leak` tests, and `packages/server/test/isolation/advertising-transport.test.ts`.
+8. Run `pnpm test packages/server/test/advertising/transport`, `pnpm kpi:k1 --gate` and `pnpm verify`. A change to this folder is reviewed independently.
+
+## Renew a manager credential
+
+**From `setCredential` until the new credential is opened and proven, no managed request of that platform is sent, pauses included.** Check the new value first, do it when nobody needs a pause, and stop the platform before if in doubt: pause the managed campaigns that could overspend, while the old credential still works or on the platform's own screen (this track has no stop switch of its own).
+
+1. Check the value first: the account you sign in with is our manager account, and you know its id. For a Meta system-user token pasted by hand, look at it in Meta's Access Token Debugger: it never expires. `--dry-run` shows the steps and the redirect address and sends nothing.
+2. On your own machine set the sign-in variables of the platform (`docs/HUMAN_TODO.md`, 41-TADH-12) and run, as staff with `advertising.money`:
+
+   `node tools/ads/manager-sign-in.mjs <google|meta|microsoft|tiktok|linkedin> --external-id <id> [--billing-id <id>] --admin https://admin.<domain> [--paste]`
+
+   It asks for your e-mail code and authenticator code, prints the platform's address, takes the answer and prints "stored". It never takes a credential as an argument and writes no file. Microsoft asks for a second factor on its page.
+3. On test hosting set `DEPLOY_MODE`, `APP_ENV`, `TENANT_DOMAIN`, `APP_DOMAIN` and `ADMIN_HOST` too (`.env.example`): with `APP_DOMAIN` alone Meta, TikTok and LinkedIn get a wrong redirect address, and the tool does not warn.
+4. Wait for the job `ads-managers` (the cron run of the client side, about a minute), then look at `advertisingManagers.list`: `state` is `ready`. `advertisingManagers.check` asks for another look. For Meta and TikTok the check is the shape only; `verifiedAt` is set by the first accepted request.
+5. `failed`: read `lastError` (`sign_in_again`, `inbox_mismatch`, `inbox_unreadable`, `bad_shape`, `secrets_unavailable`) and run step 2 again; a temporary failure is retried after 15 minutes.
+
+The key pair is made once with `node tools/ads/manager-key.mjs` (public key in the admin project, private key in the client project and the worker, never the other way round). With a new pair, set again any credential still in state `received`; one already `ready` is sealed with the master key and stays.
+
+## Raise the API version of an advertising wire (`ads-wire-microsoft`)
+
+`packages/ads-wire-microsoft` speaks version 13 of Microsoft Advertising's REST interface. Microsoft names no
+end for it (`API_VERSION_SUNSET` is null).
+
+1. **Release notes.** Read Microsoft's release notes and migration guide of the new version on
+   learn.microsoft.com.
+2. **Research document.** Change `docs/research/advertising-wire-microsoft.md` first: per operation its page,
+   the day read, the request and `Confirmed:`; also the error codes, time zones, languages and open points.
+3. **Fixtures.** Change the version in the addresses of the `build` fixtures, and for every shape that changed
+   write the fixture from the new page, with the new `page`, `read` day and `confirmed`. See it fail. No
+   fixture is deleted. Each changed fixture gets a row in `test/fixtures/CORRECTIONS.md` with the page that
+   proves the old value wrong. Tests that name `v13` themselves change with it.
+4. **Code.** Change the operations, the tables in `src/vendor/`, the codes in `src/errors.ts` and the notes
+   (page, day, `confirmed`, text) until the fixtures pass.
+5. **Version.** Then `API_VERSION` and `API_VERSION_SUNSET` in `src/constants.ts`.
+6. **Proof.** `pnpm test packages/ads-wire-microsoft` and `pnpm verify`. Add a line to `docs/DECISIONS.md`.
+   Both prove that the code fits the fixtures, not that Microsoft accepts the requests: see `docs/HUMAN_TODO.md`,
+   TADB-1.
+
+## Raise the Google Ads API version
+
+The package is `packages/ads-wire-google` (what it does: `docs/ARCHITECTURE.md`, "Google Ads wire"). It is on
+`v26`. `src/wire.ts` is never changed here: it is the frozen contract.
+
+1. **Release notes.** Read Google's release notes (<https://developers.google.com/google-ads/api/docs/release-notes>)
+   for every version from ours to the new one, and the end days
+   (<https://developers.google.com/google-ads/api/docs/sunset-dates>). Note what touches an operation, an error
+   code or a field, and add it to `docs/research/advertising-wire-google.md`.
+2. **Definitions.** Download the two definition documents, the first with the new version in its address
+   (`https://googleads.googleapis.com/$discovery/rest?version=v<n>` and
+   `https://datamanager.googleapis.com/$discovery/rest?version=v1`) into `.tmp/`. The script takes only `v26`: in
+   `test/extract-fields.mjs` change `googleads:v26` and `GoogleAdsGoogleadsV26` to the new version first. Then run
+   `node packages/ads-wire-google/test/extract-fields.mjs <ads.json> <datamanager.json>`, then
+   `pnpm exec biome check --write packages/ads-wire-google/test/fixtures/v26-fields.json` (the file keeps its name).
+3. **Constants.** `API_VERSION` in `src/request.ts` (`wire.apiVersion` in `src/index.ts` is that constant) and
+   `apiVersionSunset` in `src/index.ts`: the first day of the month Google names.
+4. **Addresses in the tests.** Change `/v26/` in `test/fields.ts` and in the fixtures, and the `v26` that other
+   test files name themselves (error types, addresses; `test/account-of.test.ts` also has `v25` as "another version").
+   `test/conformance.test.ts` also expects the end day, `apiVersionSunset`.
+5. **Run** `pnpm test packages/ads-wire-google`. An unknown name shows a field or value that is gone or renamed.
+   The extract holds names only, so a changed meaning does not show there: step 1 is for that.
+6. **Fixtures.** Read the pages of the changed operations again. For every shape that changed, write the fixture
+   from the new page first, see it fail, then change the code. Set `read` (and `page`, `confirmed`) in the
+   fixtures, and page, day and note in `src/notes.ts`. The day stands there once for all notes, in `open`: a note
+   whose fixtures were all read again needs a day of its own. No fixture is deleted.
+7. **Live check.** Run `node tools/ads/live-google.mjs` when it exists (TADG2 builds it), see `docs/HUMAN_TODO.md`,
+   TADG-1. Then `pnpm verify`, and add a line to `docs/DECISIONS.md`.
+
+## Add or change an advertising text rule
+
+The package is `packages/ads-text` (what it does: `docs/ARCHITECTURE.md`, "Ad text"). Rules are data: no number or
+word of a platform stands in the code.
+
+1. **The page.** Open the vendor's page (or the authority's, where a law is behind the rule): the rule's
+   `source.page`, or the tables of `docs/research/advertising-text-rules.md`. Read what it says today.
+2. **The JSON.** Edit `src/rules/length.<platform>.json`, `style.json`, `words.en.json` or `words.es.json`. The
+   shape is `test/rule-schema.ts`: ids are unique, words are plain text (no patterns), and no word is listed twice
+   for one code, language and platform. A word usually belongs in both languages.
+3. **`source`.** Set `page`, `read` (the day) and `confirmed`: `true` only when the page states what the rule
+   checks.
+4. **Research file.** Add or correct the row in `docs/research/advertising-text-rules.md`.
+5. **Examples.** In `test/fixtures/examples/<code>.json` add a line that the rule must refuse (`bad`) and a near
+   miss that must pass (`near`, with a `note` that says why). A changed length or number of lines also changes the
+   expected table in `test/lengths.test.ts`. See the new tests fail before the rule, when you can.
+6. **Run** `pnpm test packages/ads-text` (the example set must pass no bad line and refuse at most 5 % of the good
+   ones: `.tmp/ads-text-examples.json`), then `node tools/kpi/ads-text.mjs --gate` (it needs the local database and
+   records a KAD9 reading), then `pnpm verify`.
+7. **The prompt.** `packages/server/src/ai/ads-text/prompt.ts` says in words what the checker judges. A new word
+   rule may also fail a recorded answer: 57 of the 60 briefs must pass at the first try, and today exactly 57 do.
+
+**A change of a length or of the prompt changes the requests**, and the test of the recorded answers then fails.
+The answers are recorded again, as a new round `<n>`, by an agent that sees only the rendered prompts and neither
+the rules, the checker nor the repository. No answer is edited by hand.
+
+```
+pnpm exec tsx --tsconfig packages/server/tsconfig.json \
+  packages/server/test/ai-eval/ads-text/recording.ts render --round <n>
+# the agent reads .tmp/ads-text/round-<n>/prompts/<number>.txt and writes
+# packages/server/test/ai-eval/ads-text/recorded/round-<n>/<number>.json
+… recording.ts check --round <n>
+… recording.ts assemble --round <n>
+… first-try.ts --gate
+```
+
+## Add a language to the ad text rules
+
+Today the checker reads English and Spanish (`CHECKED_LANGUAGES`); any other language is `not_supported`, so the
+steps below are all needed before a language is switched on. A language in another script than Latin needs more:
+the matcher and its look-alike tables are built for Latin letters, and letters of another script are refused as
+words the checker cannot read (`unreadable` in `src/check.ts`).
+
+1. **Examples first** (Q41.310): lines in the language that must be refused and lines that must pass, written by
+   someone who does not write the rules. In `test/examples.ts` allow the language in the `language` member of
+   `exampleSchema` and give it a text in `FRAMES`.
+2. **Word lists.** `src/rules/words.<language>.json` with every code the other two have, all errors, for all
+   platforms, each rule with its `source` and a row in `docs/research/advertising-text-rules.md`. Decide which
+   claim words are also looked for in texts of the other languages (`languages` of the rule).
+3. **Code.** In `src/check.ts` import the file into `WORD_RULES` and add the language to `CHECKED_LANGUAGES`. Look
+   at the patterns that hold words of the two languages (`src/facts.ts`, `src/contacts.ts`).
+4. **Data.** Add the language's words to `src/data/figures.json` (currencies, per cent, scales, units, terms,
+   discounts, credit), `contacts.json` (number words, "dot", words before a document number), `small-words.json`
+   (small words and ordinary pairs) and, where needed, `acronyms.json` and `lookalikes.json`.
+5. **Tests that name the two languages:** `test/check.test.ts` (the list), `test/categories.test.ts` (each code in
+   each language, accents). `loop-language-without-rules` in `cases/ads.text` uses `fr`: if French is added, give
+   that case a language that still has no rules, and say so in `docs/DECISIONS.md`.
+6. **Prompt.** The "Language" part of `prompt.ts` names the words that need a proven claim; add the language's.
+7. **Briefs.** Add quality briefs in the language. The number 60 and the floor are fixed in several places, which
+   change together: `BRIEFS` in `tools/kpi/ads-text.mjs`, `FIRST_TRY_FLOOR` in `ads-text/first-try.ts`, and the
+   counts in `ads-text-cases.test.ts`, `ads-text-eval.test.ts`, `ads-text.test.ts` and
+   `tools/kpi/test/ads-text.test.ts`. Then record a new round (above), because the requests changed.
+8. Run `pnpm test packages/ads-text`, `node tools/kpi/ads-text.mjs --gate` and `pnpm verify`.
+
+## Change a platform's spending rule
+
+For `packages/ads` (`docs/ARCHITECTURE.md`, "The kernel of advertising"). A money rule that the guard uses may become
+stricter on a page's word. Making it milder lets more money be spent: take the reading with the higher worst case when
+pages disagree or say nothing.
+
+1. **Source page.** Read the vendor's own page (the list: `CAPABILITIES.<platform>.sources` in `src/capabilities.ts`,
+   and the pages named beside the constants of `src/spend.ts`). Note the address, the day and the sentence.
+2. **Table.** `CAPABILITIES` in `src/capabilities.ts`: `spend` (`dayPerMille`, `period`, `settleHours`,
+   `effectMinutes`), `figureDelayMinutes`, `edits`, `minDailyUsdCents`, and the platform's `sources` (`page`, `read`,
+   `confirmed`; `false` when the page does not confirm the value). Raise a number when the page allows more than
+   stands there; when it allows less, leave it. `test/capabilities.test.ts` holds the numbers of design 14.4: change
+   them there with the page. The type is fixed by design 14.4, so no member is added.
+   "Leave it" is for `spend` and `figureDelayMinutes`, where a higher number is the stricter one. `edits` and
+   `minDailyUsdCents` are what the platform refuses: there a stricter page (fewer edits, a longer gap, a higher
+   smallest budget) is taken over.
+3. **The two kinds of constants.** What the table cannot say stands in `src/spend.ts`, each with its page: what a change
+   starts anew (`AFTER_NEW_BUDGET`, `END_DAY_STARTS_ANEW`) and what only one platform has (`META_EXTRA`,
+   `NO_WEEK_WITH_END_DAY`). The dearest month of Q41.119 is worked out from the table and these; `FULL_WEEK` is the
+   7,000 of every weekly platform.
+4. **The other writings**, each from the page and never from `spend.ts`: the simulated platform (`RULES` in
+   `src/simulate/world.ts`), the independent proof (`PAGES` in `test/independent/pages.ts`, which has its own day
+   factor and delays) and, where the cost changes, `test/reference/spend.ts`.
+5. **Fixtures.** Write the case for the new rule first, with its arithmetic in `why`
+   (`test/fixtures/{spend,item,guard,watch}`), see it fail, then change the code. An old case that is now wrong is
+   corrected by hand, never removed, with a line `Fixture corrected: <kind>/<name>: <arithmetic>` in
+   `docs/DECISIONS.md`.
+6. **Run.** `pnpm test packages/ads/`; `node tools/kpi/ads-kernel.mjs --gate` and
+   `node tools/kpi/ads-kernel.mjs --plant all --histories 20000 --gate`; then
+   `node --import tsx packages/ads/test/independent/run.ts --histories 20000 --seed <n>`; then `pnpm verify`. The first
+   of the KAD1 commands writes `autobuild/kpi.json` and a row of `docs/KPI_LOG.md`: set `KL_STEP` to your step, else
+   the row names TADKS17B. KAD1
+   cannot see a wrong day factor or delay (its simulator reads them from `CAPABILITIES`): the independent proof with
+   `PAGES` is what can.
+7. **Independent review** by a Claude that did not see the work, before real money is spent: it reads the page, works
+   results out by hand and plants a fault. Record the change, with page and day, in `docs/DECISIONS.md`, and look at
+   `docs/HUMAN_TODO.md`, TADK-1.
+
+## Read a failing KAD1 history
+
+`node tools/kpi/ads-kernel.mjs` prints each history in which something did not hold as one line of JSON:
+`{"chunk":…,"seed":…,"index":…,"violation":{"property":…,"at":…,"accountId":…,"month":…,"text":…},"isShrunk":…,"history":{…}}`.
+The first history of each property is made smaller first (`isShrunk: true`); of several lines with one property use that one.
+
+1. **What broke.** `property`: 1 an account's month over the limit of the last allowed raise; 2 the total of a month
+   over the tenant's budget; 3 managed spending over the money received; 4 spending after a stop; 5 spending from the
+   36th day after the last raise with our side dead; 6 another answer for the same input in another order, or an error
+   thrown; 7 two live campaigns of one path. A month above a limit that was lowered after the last raise is no
+   violation (the reading counts it apart).
+2. **The same history again.** `node --import tsx packages/ads/test/kad1/worker.ts --seed <the run's --seed, 17 by
+   default> --first <chunk> --chunks 1 --size 100` (100 histories; the `seed` in the line is the chunk's own, not the
+   one to give).
+3. **Keep it.** Write `packages/ads/test/kad1/cases/<what-was-wrong>.json` as
+   `{"name": "…", "wrong": "…", "history": <the history of the line>}`. `pnpm test packages/ads/test/kad1/kad1.test.ts`
+   plays it, red until it is mended and from then on for ever.
+4. **Look inside.** The history holds the accounts, the events (`events`), what becomes of each request (`fates`),
+   whether the watchdog lives (`hasWatchdog`), the limits and the rates. This script, saved as `.tmp/tadk/replay.ts`
+   (not committed), prints every answer of the guard, every request sent and the violations; run it with
+   `node --import tsx .tmp/tadk/replay.ts packages/ads/test/kad1/cases/<name>.json [planted fault]`:
+
+   ```ts
+   import { readFileSync } from 'node:fs';
+   import { checkHistory } from '../../packages/ads/test/kad1/checks.ts';
+   import { isFault, planted } from '../../packages/ads/test/kad1/plant.ts';
+
+   const [file = '', fault] = process.argv.slice(2);
+   const { history } = JSON.parse(readFileSync(file, 'utf8'));
+   const checked = checkHistory(history, {
+     ...(fault !== undefined && isFault(fault) ? planted(fault) : {}),
+     onGuard: (input, verdicts) => {
+       for (const [n, { verdict, reasons }] of verdicts.entries()) {
+         console.log(input.now, input.changes[n]?.action.kind, verdict, reasons.join(','));
+       }
+     },
+     onSend: (change, _, at) => console.log(new Date(at).toISOString(), 'sent', change.action.kind),
+   });
+   console.log(checked.violations);
+   ```
+
+5. **Whose fault.** Find the last allowed raise before `violation.at`: its limit is the one compared. Then ask, by hand
+   from the vendor's page, whether the platform may spend that (`src/simulate`), whether the stand-in gave the guard
+   something a real server could not know, or left out something it does know (`test/kad1/pipeline.ts`), whether the
+   check reads Q41.129 rightly (`test/kad1/checks.ts`), or whether the guard counted too little (`src`). A fault of the
+   stand-in is also a duty of the real server: write it in `docs/DECISIONS.md`. No check, share or planted fault is
+   loosened.
+6. **A planted fault that is not found** (`--plant <name>|all`, at most 20,000 histories) means that the generator
+   became weaker or the guard changed: make the histories stronger, never take the fault off the list.
+
+A failure of the independent proof is played again with
+`node --import tsx packages/ads/test/independent/run.ts --seed <n> --only <number>`.

@@ -1,0 +1,27 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/conversion_action",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The next page begins after the last id.",
+  "context": {},
+  "input": {
+    "cursor": {
+      "$cursor": {
+        "stage": "conversion",
+        "token": "889"
+      }
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT conversion_action.id, conversion_action.name FROM conversion_action WHERE conversion_action.type = 'UPLOAD_CLICKS' AND conversion_action.status = 'ENABLED' AND conversion_action.owner_customer = 'customers/1234567890' AND conversion_action.id > 889 ORDER BY conversion_action.id LIMIT 500"
+    }
+  }
+}

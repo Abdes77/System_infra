@@ -1,0 +1,31 @@
+{
+  "operation": "listObjects",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaignsbyaccountid?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The one string with \", \" between the values: msads 13.0.31; the page gives the names only.",
+  "input": {
+    "cursor": null,
+    "kind": "campaign",
+    "parentId": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns/QueryByAccountId",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "AccountId": "9000000101",
+      "CampaignType": "App, Audience, DynamicSearchAds, Hotel, ObjectiveBased, PerformanceMax, Search, Shopping",
+      "ReturnAdditionalFields": "LifetimeBudgetFields, CpvCpmBiddingScheme, BidStrategyId, CostPerSaleBiddingScheme, CrossAccountBidStrategyFields, ManualCpc, ManualCpi, MaxConversionValueBiddingScheme, MaxConversionValueWithMaxCpc, TargetCpaInMaxConversion, TargetImpressionShareBiddingScheme, PmaxAppCampaign, PmaxXboxCampaign, UnifiedCampaignFields"
+    },
+    "secrets": ["oauthAccessToken", "developerToken"],
+    "maxResponseBytes": 8388608
+  },
+  "account": "9000000101"
+}
