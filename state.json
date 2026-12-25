@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T09:40:30.487Z",
+   "beat": "2026-12-25T09:44:57.533Z",
    "slots": 26,
    "read": 854
   },
@@ -666,6 +666,15 @@
    "chain": "f",
    "deploy": "no migration; the script dispatch Worker is deployed again when script steps go online",
    "at": "2026-12-25T02:32:50.420Z"
+  },
+  {
+   "pr": 246,
+   "what": "Keeper's repairs 7 and 8: refused reads leave the cache; tests that count work instead of time; mail events of a closed workspace",
+   "branch": "claude/keeper-repairs-8-e",
+   "chain": "e",
+   "deploy": "nothing",
+   "at": "2026-12-25T09:44:57.533Z",
+   "repair": true
   },
   {
    "pr": 232,
