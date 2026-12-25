@@ -5,7 +5,8 @@
 // after a refusal or a failure; the state judged under the lock that writes it; and when the same
 // condition opens an alert again (migration 5982).
 import { readFileSync } from 'node:fs';
-import { ALERT_NOTE_MAX } from '@erp/api-contract-admin';
+import { contract } from '@erp/api-contract';
+import { ALERT_NOTE_MAX, type AlertEntry } from '@erp/api-contract-admin';
 import {
   type BillingUnattachedReason,
   platformApi,
@@ -16,6 +17,7 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { staffAudit } from '../../src/audit.ts';
+import { ensureStaffUser } from '../../src/auth/users.ts';
 import { FLEET_RULES } from '../../src/fleet/alert-rules.ts';
 import {
   type Alert,
@@ -27,7 +29,7 @@ import {
   resolveAlert,
   resolveAlertByHand,
 } from '../../src/fleet/alerts.ts';
-import { type AdminCallResult, adminTestApp } from '../../src/testing.ts';
+import { type AdminCallResult, adminTestApp, staffTestAuth } from '../../src/testing.ts';
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const CODE = `tui08_close${SUFFIX}`;
@@ -40,6 +42,7 @@ const sql = (text: string, params: unknown[] = []) =>
 const tenants: string[] = [];
 const signups: string[] = [];
 const sessions: string[] = [];
+const staffIds: string[] = [];
 const stripeId = () => `sub_close_${newId().replaceAll('-', '')}`;
 
 const appOf = (staffId: string) =>
@@ -242,6 +245,7 @@ afterAll(async () => {
   await sql('delete from auth.subscription where reference_id = any($1::uuid[])', [tenants]);
   await sql('delete from auth.organization where id = any($1::uuid[])', [tenants]);
   await sql('delete from platform.signups where id = any($1::uuid[])', [signups]);
+  await sql('delete from staff."user" where id = any($1::uuid[])', [staffIds]);
   for (const id of tenants) await purgeTenant(id);
 }, 30_000);
 
@@ -717,6 +721,68 @@ describe('the same condition again', () => {
     );
     expect(await raiseAlert(rule, condition, { now: new Date() })).toMatchObject({ opened: true });
     expect((await alertsOf(condition.key)).map((a) => a.resolved)).toEqual([true, false]);
+  });
+});
+
+describe('alerts.list says who closed an alert by hand, and the note', () => {
+  const listOf = async (who: typeof app, tenantId: string | undefined) =>
+    ((await who.call('alerts.list', { tenantId, state: 'all' })).data as { items: AlertEntry[] })
+      .items;
+  /** An alert of a tenant of its own, closed by a staff member who exists. */
+  async function closedByAda() {
+    const staffId = await ensureStaffUser(
+      { email: `ada.${newId()}@example.test`, name: 'Ada', roleKey: 'support', totpSecret: null },
+      staffTestAuth(),
+    );
+    staffIds.push(staffId);
+    const { id } = await unattached();
+    expect((await appOf(staffId).call('alerts.resolve', { id, note: NOTE })).status).toBe(200);
+    return { id, staffId, tenantId: (await getAlert(id))?.subjectId ?? undefined };
+  }
+
+  it('the staff member, their name and the whole note; a name that is gone is null', async () => {
+    const { id, staffId, tenantId } = await closedByAda();
+    const [item] = await listOf(app, tenantId);
+    expect(item).toEqual({
+      ...(await getAlert(id)),
+      closedBy: { staffId, name: 'Ada', note: NOTE },
+    });
+    await sql('delete from staff."user" where id = $1::uuid', [staffId]);
+    expect((await listOf(app, tenantId))[0]?.closedBy).toEqual({ staffId, name: null, note: NOTE });
+  });
+
+  it('nothing for one that is open, or that ended by itself', async () => {
+    const t = await tenant();
+    const [open, ended] = [stripeId(), stripeId()];
+    for (const sub of [open, ended]) await api().billing_duplicate_open(t, sub, null);
+    // Seen by a person first, which leaves an audit row of the same target.
+    const seen = await app.call('alerts.acknowledge', { id: await newest(duplicateKey(ended)) });
+    expect(seen.status).toBe(200);
+    await sql('update platform.alerts set resolved_at = now() where key = $1', [
+      duplicateKey(ended),
+    ]);
+    const items = await listOf(app, t);
+    expect(items).toHaveLength(2);
+    for (const item of items) expect(item).not.toHaveProperty('closedBy');
+  });
+
+  it('nothing for a caller who may not read the audit log', async () => {
+    const { id, tenantId } = await closedByAda();
+    const reader = adminTestApp({
+      session: { staffId: newId(), roleKey: 'watcher', secondFactor: true },
+      rolePermissions: async () => ['fleet.read'],
+    });
+    const [item] = await listOf(reader, tenantId);
+    expect(item).toEqual(await getAlert(id));
+    expect(JSON.stringify(item)).not.toContain(NOTE);
+  });
+
+  it('never for a customer: no such call in their API, no right in their database role', async () => {
+    expect(Object.keys(contract)).not.toContain('alerts');
+    for (const table of ['staff_audit', 'alerts'])
+      await expect(
+        withConn('client', 'platform', (c) => c.query(`select 1 from platform.${table} limit 1`)),
+      ).rejects.toThrow('permission denied');
   });
 });
 

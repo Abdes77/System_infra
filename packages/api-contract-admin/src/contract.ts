@@ -1476,6 +1476,13 @@ export const alertSchema = z.object({
   body: z.string(),
   /** True when `alerts.resolve` closes it as it stands now; absent or false: it cannot. */
   resolvable: z.boolean().optional(),
+  /**
+   * In `alerts.list` only: who closed the alert by hand (`alerts.resolve`) and the note, from the
+   * staff audit log, so only for a caller with `audit.read`. `name` null: that staff member is gone.
+   */
+  closedBy: z
+    .object({ staffId: z.string(), name: z.string().nullable(), note: z.string() })
+    .optional(),
 });
 export type AlertEntry = z.infer<typeof alertSchema>;
 
