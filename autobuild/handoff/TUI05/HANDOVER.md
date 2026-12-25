@@ -2,13 +2,13 @@
 
 Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/final-build-tui05` only. Read CLAUDE.md, autobuild/CHAIN.md ("A track session, step by step"), CHAIN_D.md, then this file; notes and all findings: `NOTES.md` beside it. Plan: autobuild/plan.json (37 steps, order as there), SPEC: autobuild/SPEC.md, briefs: autobuild/steps/TUI05S*.md.
 
-## Where it stands (02:05 UTC, 25 December)
-- Closed (gated, reviewed, pushed; 21 of 37): S00 S01 S04 S06 S03 S01b S20 S05 S08 S10 S07 S09 S23 S07b S12 S14 S12b S11 S11b S15 S21. `ab.mjs` is PAUSED between two steps ("merge of main"): `ab.mjs resume` first.
+## Where it stands (02:50 UTC, 25 December)
+- Closed (gated, reviewed, pushed; 23 of 37): S00 S01 S04 S06 S03 S01b S20 S05 S08 S10 S07 S09 S23 S07b S12 S14 S12b S11 S11b S15 S21 S11c S22. `ab.mjs` is PAUSED between two steps ("merge of main"): `ab.mjs resume` first.
 - In the branch as merges: main 3ba862cac; TUI09S01 to S07 (a133c6562).
-- Built and reviewed, not gated: S11c, S22 (full verify V9 running since 01:22), S22b (needs a verify of its own).
-- Half built: S24 (proposed page, apply or discard; code there, tests under way), S30 (form and detail; just begun).
+- Built and reviewed, not gated: S22b (full verify V10 running since 02:47).
+- Built, in review: S24 (S24.patch, on top of S22b). Half built: S30 (form and detail; its code and tests stand, being run).
 - Not begun: S25, S31, S13, S16, S17, S18, S19, S26, S27, S29, S28 (in this order).
-- Next three things: (1) gate S11c, S22; (2) verify and gate S22b; (3) finish, review and verify S24 with S30 (no common file), then S25.
+- Next three things: (1) gate S22b; (2) verify and gate S24 together with S30 (no common file); (3) K1 (next line), then S25.
 - After S11c: `pnpm kpi:k1 --gate` once for S11b and S11c together (owed to the chain; alone on the machine, exit 0).
 
 ## Where the unfinished work lies: autobuild/ahead/
@@ -35,5 +35,5 @@ Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/f
 - No server code beyond what a screen proves missing, told to chain D first. No money field is saved before `money.context` has answered (order 286; TUI09's guard is in).
 
 ## For the closing (CHAIN.md step 6)
-- Deploy line: nothing to deploy beyond the build; no migration, no new variable; block versions of list, board, chart and figure are 2, so `MIN_CLIENT_BUILD` goes to the new build's id at release (RUNBOOK; HUMAN_TODO item `5.TUI05-1`, written by S29). The features `records.formulas`, `views.core`, `ai.builder` stay off.
-- FINDINGS of NOTES.md go into autobuild/FINDINGS.md (F1 to F3 are there). Archive, remove autobuild/ahead and autobuild/handoff/TUI05 and TUI09's, merge main, full verify, KPIs, pictures, pull request "Final build, TUI05: ...", message "ready"; then nothing until "at the head, merge main". Never merge your own pull request.
+- Deploy line: nothing to deploy beyond the build; no migration, no new variable; block versions of list, board, chart and figure are 2, so `MIN_CLIENT_BUILD` goes to the new build's id at release (RUNBOOK; HUMAN_TODO item `5.TUI05-1`, written by S29). The features `records.formulas`, `views.core`, `ai.builder` stay off. HUMAN_TODO also: the time limit of the hosted function before `ai.builder` goes into a plan (SPEC C7).
+- FINDINGS of NOTES.md go into autobuild/FINDINGS.md (F1 to F3 are there). Archive, remove autobuild/ahead and autobuild/handoff/TUI05 (never TUI09's files), merge main, full verify, KPIs, pictures, pull request "Final build, TUI05: ...", message "ready"; then nothing until "at the head, merge main". Never merge your own pull request.
