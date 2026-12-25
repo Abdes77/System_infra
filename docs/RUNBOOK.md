@@ -3961,7 +3961,17 @@ Drafts are not kept, nor are files attached to an invoice by hand, nor invoices 
 | `no_file_store` | there are stored files, but no file storage is set up here | set `FILES_S3_BUCKET` in the admin project and the staff worker |
 | `documents_incomplete` | the documents were not those written, three times over; or a finished file was not the one that was written, or a posted document has no time of posting (`progress.documentIds`); or the deletion was begun by a release that did not keep them | run `tenants.delete` again; when it comes back, look for who writes them; when `progress.removalStartedAt` is there, export what is left of them before you go on |
 
-The file ids of a document, in the tenant's database as its owner: `select document_id, kind, file_id, bytes, sha256 from tenant.document_renders where tenant_id = '<tenant>' and document_id = any('{<document id>}');`
+The file ids of a document, in the tenant's database as `erp_admin`, the lines together and `<database_id>` found as for the count of posted documents above:
+
+```
+begin read only;
+select hosting.enter('<tenant id>', '<database_id>', false);
+select document_id, kind, file_id, bytes, sha256 from tenant.document_renders
+  where tenant_id = '<tenant id>' and document_id = any('{<document id>}');
+rollback;
+```
+
+Without the second line nobody is shown a row, the owner of the table neither, so an empty answer then says nothing. After a second line without an error it means that the document has no stored files.
 
 There is no way yet to delete a tenant whose file is lost for good; keep the tenant until there is.
 
