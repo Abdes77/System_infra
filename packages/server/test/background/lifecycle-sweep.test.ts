@@ -12,6 +12,7 @@ import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/d
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { UNITS_EXPIRE_BATCH } from '../../src/automations/retention.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import {
   LIFECYCLE_SWEEP_JOB,
@@ -256,4 +257,79 @@ describe('lifecycle.sweep', () => {
     expect((await audits(t)).length - before).toBe(3);
     expect(await outboxIds(t)).toEqual([]);
   }, 120_000);
+});
+
+// TSI1S07: the units of automations go 180 days after they began, after the logs, in the same time.
+describe('lifecycle.sweep and the units of automations', () => {
+  /** `count` units that began `ageDays` ago, written just now. */
+  const plantUnits = (tt: TestTenant, key: string, ageDays: number, count = 1) =>
+    inTenant(
+      tt,
+      `insert into tenant.automation_units (tenant_id, key, unit, number, runs, began_at)
+       select $1::uuid, $2, 'd' || $3::text || '-' || n, 1, 1, $4::timestamptz
+         from generate_series(1, $5::int) n`,
+      [tt.tenantId, key, String(ageDays), ago(ageDays), count],
+    );
+  const unitsLeft = async (tt: TestTenant) =>
+    (
+      await inTenant<{ name: string }>(
+        tt,
+        `select key || ' ' || unit as name from tenant.automation_units order by 1`,
+      )
+    ).map((r) => r.name);
+  const expired = async (tt: TestTenant) => {
+    const audit = await inTenant<{ detail: unknown }>(
+      tt,
+      `select detail from (select id, action, detail from tenant.audit_log
+                           union all select id, action, detail from tenant.audit_log_v2) a
+        where action = 'automations.units.expire' order by id`,
+    );
+    const sent = await inTenant<{ payload: unknown }>(
+      tt,
+      `select payload from (select id, topic, payload from tenant.outbox
+                            union all select id, topic, payload from tenant.outbox_v2) e
+        where topic = 'automations.units.expired' order by id`,
+    );
+    expect(sent.map((e) => e.payload)).toEqual(audit.map((a) => a.detail));
+    return audit.map((a) => a.detail);
+  };
+
+  it('deletes those older than 180 days, also of an automation nobody knows, in a change of its own', async () => {
+    const [mine, theirs] = [await createTestTenant(), await createTestTenant()];
+    for (const tt of [mine, theirs]) {
+      await plantUnits(tt, 'sweep.one', 181);
+      await plantUnits(tt, 'sweep.one', 179);
+      await plantUnits(tt, 'sweep.two', 400);
+    }
+    await oldOutbox(mine, [{ ageDays: 20, processed: true }]);
+    expect(await lifecycleSweepRun(runContext(mine.tenantId))).toBeUndefined();
+    expect(await unitsLeft(mine)).toEqual(['sweep.one d179-1']);
+    expect(await expired(mine)).toEqual([{ units: 2 }]);
+    expect((await audits(mine)).map((a) => a.detail)).toEqual([{ outbox: 1, jobsDone: 0 }]);
+    expect(await unitsLeft(theirs)).toHaveLength(3);
+
+    // Nothing left: nothing is written. Two days later on the clock the last one goes.
+    expect(await lifecycleSweepRun(runContext(mine.tenantId))).toBeUndefined();
+    expect(await expired(mine)).toHaveLength(1);
+    const now = new Date(Date.now() + 2 * DAY);
+    expect(await lifecycleSweepRun(runContext(mine.tenantId), { now })).toBeUndefined();
+    expect(await unitsLeft(mine)).toEqual([]);
+  }, 60_000);
+
+  it('takes 1,000 per change, after the logs, and again when the time is up', async () => {
+    const mine = await createTestTenant();
+    await plantUnits(mine, 'sweep.one', 200, UNITS_EXPIRE_BATCH + 500);
+    await oldOutbox(
+      mine,
+      Array.from({ length: SWEEP_BATCH }, () => ({ ageDays: 15, processed: true })),
+    );
+    const again = { again: { afterSeconds: 1 } };
+    const run = () => lifecycleSweepRun(runContext(mine.tenantId), { budgetMs: 0 });
+    expect(await run()).toEqual(again);
+    expect(await expired(mine)).toEqual([]);
+    expect(await run()).toEqual(again);
+    expect(await run()).toBeUndefined();
+    expect(await expired(mine)).toEqual([{ units: UNITS_EXPIRE_BATCH }, { units: 500 }]);
+    expect(await unitsLeft(mine)).toEqual([]);
+  }, 60_000);
 });

@@ -1,0 +1,119 @@
+// The hourly pass of the results job (track TSI1, docs/design/part-44.md sections 5.5 and 10): the
+// fleet tick queues `automations.results` for the tenants whose totals say that a counted unit of a
+// trial is due. The daily schedule of the job does the others. At most 200 tenants a minute, in
+// order of their ids; a pass begins an hour after the one before began.
+//
+// The cursor `<prefix>.automations.results` holds the pass, the last tenant queued, and when the
+// last page was claimed. A page is claimed before it is sent and the position moves after it, so a
+// process that dies in between leaves its page to the next minute: a tenant may be queued twice
+// then (the queue keeps one waiting job per tenant, and a second run finds nothing), never missed.
+import { authDb } from '@erp/db';
+import { dispatchConfigured, type Queue, type QueueJobData } from '@erp/db/queue';
+import { AUTOMATIONS_RESULTS_JOB } from '@erp/server';
+import { type CursorDbOption, updateCursor } from '../fleet/cursors.ts';
+import { type FleetContext, fleetErrorCode } from '../fleet/tick.ts';
+import { jobsQueueOf } from '../procedures/jobs.ts';
+
+export const RESULTS_PAGE = 200;
+const MINUTE_MS = 60_000;
+const PASS_EVERY_MS = 3_600_000;
+
+export interface QueueResultsDeps extends CursorDbOption {
+  /** Default: the staff process's one opener. */
+  queueOf?: (databaseId: string) => Promise<Pick<Queue, 'send'>>;
+}
+
+interface PassState extends Record<string, unknown> {
+  /** When the pass began. */
+  start: string;
+  /** The last tenant that was queued. */
+  after: string | null;
+  done: boolean;
+  /** When the last page was claimed; it also names the claim. */
+  at: string;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isTime = (value: unknown): value is string =>
+  typeof value === 'string' && Number.isFinite(Date.parse(value));
+
+function stateOf(old: Record<string, unknown> | null): PassState | null {
+  if (!old) return null;
+  const { start, after, done, at } = old;
+  if (!isTime(start) || !isTime(at) || typeof done !== 'boolean') return null;
+  if (after !== null && !(typeof after === 'string' && UUID.test(after))) return null;
+  return { start, after, done, at };
+}
+
+const minuteOf = (ms: number) => Math.floor(ms / MINUTE_MS);
+
+/**
+ * The claim of a page at `now`, or null when none is due. A page per minute of the clock, not 60
+ * seconds after the last one: ticks that come a little early would miss every second minute.
+ */
+function nextPage(old: PassState | null, now: Date): PassState | null {
+  const at = now.toISOString();
+  if (old && minuteOf(now.getTime()) <= minuteOf(Date.parse(old.at))) return null;
+  if (old && !old.done) return { ...old, at };
+  if (old && now.getTime() < Date.parse(old.start) + PASS_EVERY_MS) return null;
+  return { start: at, after: null, done: false, at };
+}
+
+/**
+ * Queues the next page when one is due, as long as `left` says that there is time. A tenant whose
+ * queue cannot be reached is counted and passed over: it has the next pass and the daily run.
+ */
+export async function queueResults(
+  ctx: Pick<FleetContext, 'now' | 'cursorPrefix' | 'tenantIds'>,
+  left: () => number,
+  deps: QueueResultsDeps = {},
+): Promise<{ queued: number; failed: number }> {
+  const counts = { queued: 0, failed: 0 };
+  if (left() <= 0 || !dispatchConfigured()) return counts;
+  const name = `${ctx.cursorPrefix}.automations.results`;
+  const claim = await updateCursor(name, (old) => nextPage(stateOf(old), ctx.now), deps);
+  if (!claim) return counts;
+  const { value: page } = claim;
+  const tenants = await (deps.db ?? authDb('admin')).query<{ id: string; database_id: string }>(
+    `select n.id::text as id, n.database_id
+       from platform.tenants n
+      where n.status = 'active' and ($2::uuid is null or n.id > $2::uuid)
+        and ($3::uuid[] is null or n.id = any($3::uuid[]))
+        and n.id in (select t.tenant_id from platform.automation_totals t
+                      where t.due_at < $1::text::timestamptz and t.counted > 0
+                        and t.trial_id <> '00000000-0000-0000-0000-000000000000')
+      order by n.id limit $4::int`,
+    [ctx.now.toISOString(), page.after, ctx.tenantIds ? [...ctx.tenantIds] : null, RESULTS_PAGE],
+  );
+  const queueOf = deps.queueOf ?? jobsQueueOf;
+  const unreachable = new Set<string>();
+  let { after } = page;
+  let sent = 0;
+  for (const { id: tenantId, database_id: databaseId } of tenants) {
+    // The first one always goes, so that every claim gets on.
+    if (sent > 0 && left() <= 0) break;
+    sent += 1;
+    after = tenantId;
+    if (unreachable.has(databaseId)) {
+      counts.failed += 1;
+      continue;
+    }
+    const data: QueueJobData = { v: 1, job: AUTOMATIONS_RESULTS_JOB, tenantId, ref: null, n: 0 };
+    try {
+      await (await queueOf(databaseId)).send('bulk', data);
+      counts.queued += 1;
+    } catch (error) {
+      counts.failed += 1;
+      unreachable.add(databaseId);
+      console.error(`automations.results: not queued ${fleetErrorCode(error)}`);
+    }
+  }
+  const done = sent === tenants.length && tenants.length < RESULTS_PAGE;
+  // Another process may have claimed the page again when this one took more than a minute.
+  await updateCursor<PassState>(
+    name,
+    (old) => (stateOf(old)?.at === page.at ? { ...page, after, done } : null),
+    deps,
+  );
+  return counts;
+}

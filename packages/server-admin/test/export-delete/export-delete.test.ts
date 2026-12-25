@@ -908,7 +908,7 @@ describe('tenant export and deletion', () => {
     expect(await routesOfB()).toEqual(before);
   });
 
-  it('deletes the automation totals and switches of the tenant (TSI1S03) and keeps those of B and of no tenant', async () => {
+  it('deletes the automation units, totals and switches of the tenant (TSI1S03, TSI1S07) and keeps those of B and of no tenant', async () => {
     const { tenantId } = await seedTenant({
       subdomain: unique('xa'),
       plan: 'standard',
@@ -941,6 +941,23 @@ describe('tenant export and deletion', () => {
     await flag('tenant', key, tenantId);
     await flag('tenant', key, b.tenantId);
     await flag('automation', key, ZERO);
+    const unitsOf = (owner: string, insert = false) =>
+      withConn('migrator', TARGET, async (c) => {
+        await c.query(`select set_config('app.tenant_id', $1, false)`, [owner]);
+        if (insert) {
+          await c.query(
+            `insert into tenant.automation_units (tenant_id, key, unit, number)
+             values ($1::uuid, $2, 'one', 1), ($1::uuid, $2, 'two', 1)`,
+            [owner, key],
+          );
+        }
+        return c.query(
+          'select x::text as r from tenant.automation_units x where tenant_id = $1::uuid and key = $2 order by 1',
+          [owner, key],
+        );
+      });
+    expect(await unitsOf(tenantId, true)).toHaveLength(2);
+    const unitsOfB = await unitsOf(b.tenantId, true);
     const others = () =>
       plant(
         `select x::text as r from platform.automation_totals x
@@ -959,6 +976,8 @@ describe('tenant export and deletion', () => {
     }
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await others()).toEqual(before);
+    expect(await unitsOf(tenantId)).toEqual([]);
+    expect(await unitsOf(b.tenantId)).toEqual(unitsOfB);
   });
 
   it('leaves no automation totals that were being written while the tenant was deleted (TSI1S03)', async () => {

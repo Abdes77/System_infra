@@ -14,7 +14,8 @@ function budget(leftMs: number, each: number) {
   let left = leftMs;
   const db = authDb('admin');
   return {
-    ctx: { now: at(0), left: () => left, cursorPrefix },
+    // No tenant: the totals of a trial that other tests write are not queued for (queue-results.ts).
+    ctx: { now: at(0), left: () => left, cursorPrefix, tenantIds: [] },
     db: {
       ...db,
       transaction: ((fn) => {
@@ -47,6 +48,7 @@ describe('the part', () => {
         budgetMs: 20_000,
         now: at(0),
         cursorPrefix,
+        tenantIds: [],
         parts: [automationsPart({ definitions })],
       });
     const first = await run();

@@ -16,6 +16,7 @@ import {
 } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import {
+  type AutomationServer,
   contentSha256,
   type PickedVersion,
   registerAutomation,
@@ -29,7 +30,11 @@ export const newKey = (): string =>
   `t${[...randomBytes(16)].map((b) => String.fromCharCode(97 + (b % 26))).join('')}.unit`;
 
 /** An automation of this process with the base `{ prompt }`, one limit of each kind, registered. */
-export function automation(prompt = 'own', key = newKey()): AutomationDef {
+export function automation(
+  prompt = 'own',
+  key = newKey(),
+  results: AutomationServer['results'] = async () => [],
+): AutomationDef {
   const def = defineAutomation({
     key,
     format: 1,
@@ -71,7 +76,7 @@ export function automation(prompt = 'own', key = newKey()): AutomationDef {
       { key: 'grade', type: 'grade', better: 'more', after: 2 },
     ],
   });
-  registerAutomation(def, { results: async () => [] });
+  registerAutomation(def, { results });
   return def;
 }
 
@@ -151,8 +156,11 @@ export const setSwitch = (
   );
 
 /** An automation whose base is version 1, with staff's version 2 in use. */
-export async function planted(): Promise<AutomationDef> {
-  const def = automation();
+export async function planted(
+  results?: AutomationServer['results'],
+  key = newKey(),
+): Promise<AutomationDef> {
+  const def = automation('own', key, results);
   await pointTo(def.key, 2, 1);
   await addVersion(def.key, 1, def.base, { origin: 'code' });
   await addVersion(def.key, 2, { prompt: 'two' }, { state: 'in_use' });

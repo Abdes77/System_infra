@@ -13,6 +13,7 @@ export {
 export { countDailyKey } from './ai-limit.ts';
 export { type AppDeps, createApp } from './app.ts';
 export { AUTOMATION_DEFINITIONS, baseSha256, contentSha256 } from './automations/index.ts';
+export { AUTOMATIONS_RESULTS_JOB } from './automations/results-job.ts';
 export {
   DEFAULT_GRACE_DAYS,
   DEFAULT_SHUT_DAYS,

@@ -328,6 +328,90 @@ describe('the sweep part', () => {
     // Once a day: the second tick of the day does nothing.
     expect((await tick()).parts.sweep).toEqual({ ran: false, units: 0 });
   });
+
+  describe('and the automation totals (TSI1S07)', () => {
+    // The clock stands in 2001, where only this file's key has totals: every test shares the table.
+    const now = new Date('2001-01-15T03:00:00.000Z');
+    const key = `t${[...newId().replaceAll('-', '')].map((c) => String.fromCharCode(97 + Number.parseInt(c, 16))).join('')}.unit`;
+    const plantTotals = (daysAgo: number, count = 1) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.automation_totals
+             (key, number, trial_id, stage, tenant_id, day, seq, units, counted, runs, failures,
+              touches, mosts, quiet, figures)
+           select $1, 1, '00000000-0000-0000-0000-000000000000', 0, gen_random_uuid(),
+                  $2::text::date - $3::int, 1, 1, 0, 1, 0, 0, 0, '{}', '{}'
+             from generate_series(1, $4::int)`,
+          [key, now.toISOString().slice(0, 10), daysAgo, count],
+        ),
+      );
+    const agesLeft = () =>
+      withConn('admin', 'platform', (c) =>
+        c.query<{ age: number }>(
+          `select $2::text::date - day as age from platform.automation_totals
+            where key = $1 order by 1`,
+          [key, now.toISOString().slice(0, 10)],
+        ),
+      ).then((rows) => rows.map((r) => r.age));
+    afterEach(async () => {
+      await withConn('admin', 'platform', (c) =>
+        c.query('delete from platform.automation_totals where key = $1', [key]),
+      );
+    });
+
+    it('deletes those of days more than 180 days back', async () => {
+      for (const days of [0, 179, 180, 181, 400]) await plantTotals(days);
+      const { parts } = await runFleetTick({
+        budgetMs: 10_000,
+        now,
+        cursorPrefix: `${PREFIX}.sweep2`,
+        parts: [sweepPart()],
+      });
+      expect(parts.sweep).toEqual({ ran: true, units: 1, detail: { deleted: 0, totals: 2 } });
+      expect(await agesLeft()).toEqual([0, 179, 180]);
+    });
+
+    it('goes on in batches while there is time, always does the first, and says when it stopped', async () => {
+      await plantTotals(181, 10);
+      const { clock, advance } = fakeClock();
+      const statements = vi.fn();
+      const run = (day: number, eachMs: number) =>
+        withConn('admin', 'platform', (c) =>
+          runFleetTick({
+            budgetMs: 5_000,
+            now: new Date(now.getTime() + day * 86_400_000),
+            clock,
+            cursorPrefix: `${PREFIX}.sweep3`,
+            parts: [
+              sweepPart({
+                totalsBatch: 3,
+                db: {
+                  query: (text, params) => {
+                    if (text.includes('automation_totals')) {
+                      statements();
+                      advance(eachMs);
+                    }
+                    return c.query(text, params);
+                  },
+                },
+              }),
+            ],
+          }),
+        );
+      // 5,000 ms: a batch at 5,000 and one at 3,000 left; at 1,000 none begins.
+      const first = await run(0, 2_000);
+      expect(statements).toHaveBeenCalledTimes(2);
+      expect(first.parts.sweep?.detail).toMatchObject({ totals: 6, stopped: 'budget' });
+      expect(first.stoppedEarly).toBe(true);
+      expect(await agesLeft()).toHaveLength(4);
+      // Short of time after the first batch: that one is done all the same.
+      expect((await run(1, 4_000)).parts.sweep?.detail).toMatchObject({ totals: 3 });
+      const last = await run(2, 0);
+      expect(last.parts.sweep?.detail).toMatchObject({ totals: 1 });
+      expect(last.parts.sweep?.detail).not.toHaveProperty('stopped');
+      expect(await agesLeft()).toEqual([]);
+    });
+  });
 });
 
 describe('the admin cron route', () => {

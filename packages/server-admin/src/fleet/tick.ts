@@ -8,7 +8,8 @@
 // A part that throws is reported by a code and the tick goes on with the next part.
 //
 // This file holds the frame and the parts `credits` (the daily call of `runMonthlyCredits`) and
-// `sweep` (the daily delete of `isolation_checks` rows older than 90 days). `health` lives in
+// `sweep` (the daily delete of `isolation_checks` rows older than 90 days and of
+// `automation_totals` older than 180 days). `health` lives in
 // `health.ts` (T11DS02), `rules` in `alert-rules.ts`, `isolation` in `isolation.ts` (T11DS03b) and
 // `automations` in `../automations/part.ts` (TSI1S05).
 import { authDb } from '@erp/db';
@@ -80,6 +81,10 @@ export const FLEET_WORKER_BUDGET_MS = 20_000;
 export const CREDITS_MIN_LEFT_MS = FLEET_STOP_MARGIN_MS + 1_000;
 /** `isolation_checks` rows older than this many days are deleted by the sweep. */
 export const ISOLATION_CHECKS_KEEP_DAYS = 90;
+/** `automation_totals` rows of a day older than this many days are deleted by the sweep (TSI1). */
+export const AUTOMATION_TOTALS_KEEP_DAYS = 180;
+/** The most `automation_totals` rows one statement deletes. */
+export const AUTOMATION_TOTALS_BATCH = 10_000;
 /** The report of a part that left due work for want of time. */
 export const STOPPED_FOR_BUDGET = 'budget';
 
@@ -211,21 +216,47 @@ export function creditsPart(
 
 // ---- sweep: once a day ----
 
-/** The daily delete of `platform.isolation_checks` rows older than 90 days (Q11.41). */
-export function sweepPart(deps: CursorDbOption = {}): FleetPart {
+/**
+ * The daily delete of `platform.isolation_checks` rows older than 90 days (Q11.41) and of
+ * `platform.automation_totals` of days more than 180 days back (TSI1), these in batches while there
+ * is time. The first batch always runs, so a tick short of time every day still gets on; the rest
+ * goes the next day.
+ */
+export function sweepPart(deps: { totalsBatch?: number } & CursorDbOption = {}): FleetPart {
+  const batch = deps.totalsBatch ?? AUTOMATION_TOTALS_BATCH;
   return {
     name: 'sweep',
     async run(ctx) {
       if (!(await claimSlot(`${ctx.cursorPrefix}.sweep`, dayOf(ctx.now), deps))) {
         return { ran: false, units: 0 };
       }
-      const rows = await (deps.db ?? authDb('admin')).query<{ id: string }>(
+      const db = deps.db ?? authDb('admin');
+      const rows = await db.query<{ id: string }>(
         `delete from platform.isolation_checks
           where checked_at < $1::timestamptz - make_interval(days => $2::int)
           returning id::text as id`,
         [ctx.now.toISOString(), ISOLATION_CHECKS_KEEP_DAYS],
       );
-      return { ran: true, units: 1, detail: { deleted: rows.length } };
+      let totals = 0;
+      let left = true;
+      do {
+        const [gone] = await db.query<{ n: number }>(
+          `with gone as (
+             delete from platform.automation_totals
+              where ctid = any(array(select t.ctid from platform.automation_totals t
+                                      where t.day < $1::text::date - $2::int limit $3::int))
+              returning 1)
+           select count(*)::int as n from gone`,
+          [dayOf(ctx.now), AUTOMATION_TOTALS_KEEP_DAYS, batch],
+        );
+        totals += gone?.n ?? 0;
+        left = gone?.n === batch;
+      } while (left && ctx.left() >= FLEET_STOP_MARGIN_MS);
+      return {
+        ran: true,
+        units: 1,
+        detail: { deleted: rows.length, totals, ...(left ? { stopped: STOPPED_FOR_BUDGET } : {}) },
+      };
     },
   };
 }
