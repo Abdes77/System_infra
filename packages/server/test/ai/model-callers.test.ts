@@ -22,8 +22,10 @@ const CALLERS: Record<string, Asked> = {
   'packages/server/src/ai/loop.ts': { by: 'request', procedures: ['ai.ask', 'ai.converse'] },
   'packages/server/src/procedures/ai.ts': { by: 'request', procedures: ['ai.ask', 'ai.converse'] },
   'packages/server/src/ai/builder-help.ts': { by: 'request', procedures: ['aiBuilder.propose'] },
-  // The assistant's turns: `assistant.send` and `assistant.continue` come with TAS1S04.
-  'packages/server/src/assistant/turns/call.ts': { by: 'nobody', starts: /\brunCall\b/ },
+  'packages/server/src/assistant/turns/call.ts': {
+    by: 'request',
+    procedures: ['assistant.send', 'assistant.continue'],
+  },
   'packages/server/src/workflows/ai-step.ts': {
     by: 'job',
     in: 'packages/server/src/workflows/steps/ai.ts',

@@ -1599,6 +1599,10 @@ async function buildTenant(
     );
   }
   const aiSpareConversationId = (askedSpare.data as { conversationId: string }).conversationId;
+  const assistantTurns = await seedAssistantTurns(seeded.tenantId, sentinel, user(ownerEmail), {
+    assistantTurnId: aiMessageId,
+    conversationId: aiConversationId,
+  });
   // A single sign-on connection (part 12), a draft: no discovery, no event that ends a session.
   const ssoConnection = await saveSsoConnection(
     db,
@@ -1655,6 +1659,7 @@ async function buildTenant(
     staleFileId,
     keptFileId,
     ...assistantFiles,
+    ...assistantTurns,
     staffAccessId,
     connectionId: connection.id,
     oauthConnectionId: oauthConnection.id,
@@ -1765,6 +1770,7 @@ async function buildTenant(
       ids.keptFileId,
       ids.assistantFileId,
       ids.expiredAssistantFileId,
+      ids.assistantWorkingTurnId,
       ids.staffAccessId,
       ids.connectionId,
       ids.oauthConnectionId,
@@ -1987,6 +1993,36 @@ export async function seedKnowledge(
     await c.query('commit');
   });
   return ids;
+}
+
+/**
+ * Two turns of the owner with the assistant (TAS1S04), as plain rows, so that building a world asks
+ * no model and does not depend on the stop that staff set for everyone: one that is done, with the
+ * stored answer of `conversationId` to the message of its id, and one that is `working`.
+ */
+async function seedAssistantTurns(
+  tenantId: string,
+  sentinel: string,
+  ownerId: string,
+  { assistantTurnId, conversationId }: { assistantTurnId: string; conversationId: string },
+): Promise<{ assistantTurnId: string; assistantWorkingTurnId: string }> {
+  const assistantWorkingTurnId = newId();
+  await onHeld('tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `insert into tenant.assistant_turns
+         (tenant_id, id, user_id, conversation_id, state, text, access_digest, created_at, expires_at)
+       select $1::uuid, t.id, $2::uuid, $3::uuid, t.state, t.text, c.access_digest, now(),
+              now() + interval '1 day'
+         from tenant.ai_conversations c,
+              (values ($4::uuid, 'done', ''), ($5::uuid, 'working', $6 || ' turn')) t(id, state, text)
+        where c.tenant_id = $1::uuid and c.id = $3::uuid`,
+      [tenantId, ownerId, conversationId, assistantTurnId, assistantWorkingTurnId, sentinel],
+    );
+    await c.query('commit');
+  });
+  return { assistantTurnId, assistantWorkingTurnId };
 }
 
 /**
