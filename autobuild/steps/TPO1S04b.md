@@ -9,11 +9,11 @@ product yet; this is the first one.
 
 - docs/design/part-58.md section 4 (5804) and section 8 "Costs"; autobuild/SPEC.md Q58.110
 - packages/db/migrations/platform/4100_ads_pace.sql lines 92 to 250 (`ads_pace_take`: insert on conflict, `for update`, compare, the clock read after the lock) and 4101 (an id made by the caller, compare-and-set on it)
-- what TPO1S04 added, in the same lists; packages/db/test/ads-managers-lock.ts (tests that share a closed list); packages/db/test/ads-pace.test.ts lines 190 to 330
+- what TPO1S04 added, in the same lists (`git show fdc83e19a`, and the commit of its review), first `post_expiry_put` in 5805 and its cases "a put that waited for …" in packages/db/test/post-platform.test.ts; packages/db/test/ads-managers-lock.ts (tests that share a closed list); packages/db/test/ads-pace.test.ts lines 190 to 330
 
 ## Owns
 
-- packages/db/migrations/platform/5804_post_costs.sql; packages/db/src/{schema/platform,contract,platform-api}.ts; packages/db/test/{post-costs.test,post-costs-lock}.ts; one entry in each list TPO1S04 names, `packages/server/test/isolation/world.ts` included (`post_costs`, never `NOT_COMPARED`)
+- packages/db/migrations/platform/5804_post_costs.sql; packages/db/src/{schema/platform,contract,platform-api}.ts; packages/db/test/{post-costs.test,post-costs-lock}.ts; one entry in each list TPO1S04 names, `packages/server/test/isolation/world.ts` included (`post_costs`, never `NOT_COMPARED`; the row it plants for each tenant is **settled and of a past month**, else `posts.status` of TPO1S10 counts it as not settled while its test runs beside it), and the rows `CF-TPO1-4` and `-5` of docs/THREAT_MODEL.md with their names in `ThreatRow`
 - packages/server-admin/test/trials/lock-order.test.ts: one row of `post_costs` planted in the case TPO1S04 extended, and none left after the deletion
 
 ## Do not change
@@ -32,6 +32,7 @@ Rules, each with its test:
 
 - **One lock per purpose, taken before the month is read**: `pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('platform.post_costs:' || <purpose>, 0))`, **in begin, in end and in staff's change alike** (TPO1S10 writes the same text). There is no row of the
   purpose, only one for each month: without this lock a caller that waits over midnight decides on a month's row it never locked, and staff's 0 of 31 December is lost when January's row is copied from the ceiling before it.
+  **Nothing computed before a wait is stored** (found in TPO1S04): an insert that waited for a row which was then deleted or undone stores the values from before the wait. So month, `at` and `ended_at` are read from `clock_timestamp()` in a statement after the last lock.
   **One lock order everywhere**: tenant (`for key share`, an unknown one raises), the purpose's lock, then the month, then the month's row (`for update`), then the ledger row. End finds purpose and month of its reservation without a lock first (they never change), then takes the locks in this order and reads the ledger row again.
 - **Decided after the lock**: `(used + new <= ceiling) is true`, evaluated in a statement after `select … for update` of the month's row. In plpgsql
   `if used + new > null` is not true, so the plain comparison would let a missing ceiling through. No row, null and 0 all refuse.
@@ -53,7 +54,7 @@ Rules, each with its test:
 - **End for a company deleted meanwhile raises**: the reservation stays in `used` in full, a cost above it is lost. Say so in the comment of the function: the caller counts it as booked and does not repeat it.
 - **Tests share the ceiling of the whole test database.** The isolation input passes `k1-<tenant id>` as purpose, as those of `ads_manager_*` do, so it touches no real row; every test that sets a ceiling takes the lock of `post-costs-lock.ts` (form: `ads-managers-lock.ts`). The lock empties `post_cost_limits` only, never `post_costs`: a file deletes only the ledger rows of its own tenants.
 - `RESTORE_OUTSIDE`, and the deletion after the tenant's own row, beside what TPO1S04 put there (`lockTenant` at the start of `deleteTenant` has waited for a begin or end under way): `post_costs`; `post_cost_limits` has no tenant.
-- The frozen test: the two names join the list and the `erp_client` answer of `grantees` that TPO1S04 made; its record line and both reports say so.
+- The frozen files: the two names join the list `FUNCTIONS` and the third answer of `grantees`, `erp_client`, which TPO1S04 made for exactly three names and now holds for five; docs/contracts/tenancy.md gets two rows in section 3 that end with "`EXECUTE`: `erp_client` only." Its clause 1.7 already covers "those §3 marks so" and stays. The record lines (`pnpm contract:record`) and both reports say so.
 
 ## Verify on this machine
 

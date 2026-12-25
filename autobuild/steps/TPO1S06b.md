@@ -35,7 +35,8 @@ automatic posting and comments, and pauses a channel.
   again asks as `test` does, through answer.ts, since a sign-in can have died while the channel was paused; it asks for this channel's network and changes **this channel only**. Not listed, not allowed or a refused renewal: it stays `paused` and the answer has the reason
   (`sign_in_again`, `permission_missing`). Pausing asks no network. A stale `rev` is `CONFLICT`.
 - **What `set` may write into `org_unit_ids`** (5808 checks the column; `set` refuses first, with a code of ours, never by the constraint): each id once, no null, at most `ORG_MEMBERSHIP_ITEMS_MAX` (200) after that. One id that is unknown or gone refuses the whole call: none is left out silently, since a list that becomes empty would open the channel to all.
-  Only `[]` as sent means everybody; without `orgUnitIds` the column stays. **`automatic`** stands apart from the consent in 5808, on purpose: `set` writes it either way and never touches the three `consent_*`. It starts nothing: TPO5 asks for the consent before the first automatic post and before each one.
+  **`orgUnitIds` is `'everybody'` or a list with at least one id; an empty list is refused** (`no_branch`). In the column `{}` means everybody, so with `[]` as input a page that lost its last branch by mistake would look like somebody who chose everybody. `'everybody'` alone writes `{}`; without `orgUnitIds` the column stays. The administrator's row gives the same two forms back (DECISIONS line: design section 8 leaves `[]` to mean it).
+  **An archived unit is not a gone one**: `set` keeps it when the channel has it already and refuses it as a new one (the rule of `setMembership`, packages/permissions/src/server/org.ts lines 600 to 620), both judged by the row as read under its lock in this change. Every refusal names the ids it is about: unknown or gone, archived and new. **`automatic`** stands apart from the consent in 5808, on purpose: `set` writes it either way and never touches the three `consent_*`. It starts nothing: TPO5 asks for the consent before the first automatic post and before each one.
 - `can: { connect, change }` and `blocked` (`stage`, `support`, null): one function from the same rules the procedures use. A support sign-in and a preview get all false
   and `support`. It moves to `posts/can.ts` with TPO2.
 
@@ -65,7 +66,7 @@ automatic posting and comments, and pauses a channel.
 
 - of all planted words the members' answer holds only names of channels; asked as a member of the branch, of a unit above with and without `include_below`, without units, in a support sign-in, a preview, as a portal visitor, with an API key
 - the only unit of a channel is removed: nobody without it may use the channel, and the admin sees why
-- `set` refuses a unit of tenant B, one that is gone beside a good one, a null and 201 units, each with a code of ours and the row unchanged; one unit named twice is stored once
+- `set` refuses a unit of tenant B, one that is gone beside a good one, a null and 201 units, each with a code of ours and the ids it is about, and the row unchanged; one unit named twice is stored once; **`orgUnitIds: []` is refused, also on a channel open to all; `'everybody'` opens it**; an archived unit the channel has is kept beside a new one and alone, an archived one it does not have is refused
 - a member of an archived unit may use its channel, a member of none may not
 - two paused channels on one sign-in, both listed: going on with one leaves the other `paused`; paused, its connection deleted, `add` on a new one, then going on: `active`; a renewal refused while the access token lives, then going on: `paused`, with the reason
 - every reason and the order in which they hide each other, in one table

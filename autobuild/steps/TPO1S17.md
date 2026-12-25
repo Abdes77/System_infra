@@ -13,7 +13,7 @@ Staff see on `/posts` what posting may do and may cost, stop it for all, one net
 
 ## Owns
 
-- apps/admin/src/routes/posts/** (`apps/admin/src/routes/posts/page.tsx` is the page); one route in apps/admin/src/router.tsx, one menu line in apps/admin/src/views/shell.tsx (and its test); e2e/admin/posts.spec.ts; one page in e2e/a11y/admin.spec.ts; the admin texts it needs
+- apps/admin/src/routes/posts/** (`apps/admin/src/routes/posts/page.tsx` is the page); one route in apps/admin/src/router.tsx, one menu line in apps/admin/src/views/shell.tsx (and its test); apps/admin/test/posts.test.tsx (the states, *on* with its reason, `month_over`, `stale`, `other_staff`); e2e/admin/posts.spec.ts; one page in e2e/a11y/admin.spec.ts; the admin texts it needs
 
 ## Do not change
 
@@ -24,11 +24,12 @@ Staff see on `/posts` what posting may do and may cost, stop it for all, one net
 - Who: `posts.read` sees the page and its menu line; without `posts.manage` there is no switch and no field, not a greyed one. Without `posts.read`: as the other pages do it.
 - **Switches**: all, each of the seven networks, and the companies that are switched off with their reason, who and when. Off asks for a reason (3 to 500 characters) and
   asks first, with the number of companies it touches (`posts.status`): "Nothing is sent to {network} for {count} companies, taking back included. Works within 10 seconds." A company is added by the search the console has.
+  **On asks for a reason too**, since the server takes none without (TPO1S10), but no second question. Never a fixed text of ours: the audit row would name a reason nobody gave.
 - **Networks**: configured, not configured, or "Not known yet: no company has opened the page", with the time (5806). No variable's name or value.
 - **Ceiling** per purpose (X, pictures): ceiling, used, of it not settled, the month. Entered in US dollars with at most six decimals, sent as whole millionths: 12.34 is
   12,340,000, computed on the digits and not with floating point; 0.0000001 is refused in the field. "No ceiling: nothing that costs money is sent" when there is
   none. Lower than used: a sentence says that everything stops now. The month shown goes along with the change; when it is over, the server answers `CONFLICT` `month_over`: the page loads the new month, says so and keeps what was typed.
-- **Both saves send `staffId`**: `knownStaffId()` taken when the typing begins, not when the button is pressed (form: `typedBy` in apps/admin/src/routes/email/page.tsx; its test apps/admin/test/typed-by.test.tsx). `CONFLICT` `other_staff`: the page says that another staff member is signed in now, and nothing was changed.
+- **Both saves send `staffId`**: `knownStaffId()` taken when the question or form opens, else at the first key, never when it is sent (form: `typedBy` in apps/admin/src/routes/email/page.tsx; its test apps/admin/test/typed-by.test.tsx). `CONFLICT` `other_staff`: the page says that another staff member is signed in now, and nothing was changed, and reads `me` again, as that page does, so that it learns who.
 - `CONFLICT` `stale`: says that somebody changed it meanwhile, keeps what was typed. States: loading, error, empty; 360 px; keyboard; tokens; catalog; `ar-XB`.
 - **A save that writes its answer or a rollback into a query cache** has `onMutate: sameSession` and writes only when `isMine()`: an answer that comes after another staff member signed in lands nowhere.
 - **Browser time**: `pnpm test:e2e` has little room: 2,180 s for 216 tests on 25 December 2026 of the 2,400 its suite allows, and one suite differs by 200 s between two containers. This step adds **at most 40 s**, measured: the line `Browser seconds:` in the report. One sign-in and
@@ -58,7 +59,7 @@ Staff see on `/posts` what posting may do and may cost, stop it for all, one net
 
 ## Done when
 
-- the browser flow: switch LinkedIn off with a reason after the question that names the number of companies, on again, set a ceiling, meet a conflict; as `support`: everything read, nothing to press (in the component test where the seconds need it)
+- the browser flow: switch LinkedIn off with a reason after the question that names the number of companies, on again with a reason, set a ceiling, meet a conflict; as `support`: everything read, nothing to press (in the component test where the seconds need it)
 - 12.34 is stored as 12,340,000; 0.0000001, a negative one and a text are refused by the form and by the server
 - the scan of the page has 0 serious findings, English and `ar-XB`
 - a change from a page of last month: the sentence, the new month, the typed amount kept (component test)

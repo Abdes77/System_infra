@@ -1680,22 +1680,22 @@
     },
     {
       "id": "TPO1S12",
-      "title": "What must be gone: the entry before the row, and the sweep",
+      "title": "What must be gone: the entry before the row",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A law sets the hour, a race between put, write and sweep would keep data for ever unseen, and it deletes from the staff side beside a running deletion.",
+      "why": "A process that dies or stands still between put and write would leave a row that is kept for ever unseen; the bound of time has to hold against both clocks.",
       "depends_on": [
         "TPO1S04",
-        "TPO1S04b"
+        "TPO1S10"
       ],
       "covers": [
         "Q58.111"
       ],
       "checks": [
         {
-          "cmd": "test -f packages/server/src/posts/expiry.ts && test -f packages/server-admin/src/posts/expire.ts && test -f packages/server-admin/src/posts/feature-off.ts && test -f packages/server/test/posts/expiry.test.ts && test -f packages/server/test/posts/expiry-writers.test.ts && test -f packages/server-admin/test/posts/expire.test.ts && test -f packages/server-admin/test/posts/feature-off.test.ts",
+          "cmd": "test -f packages/server/src/posts/expiry.ts && test -f packages/server/test/posts/expiry.test.ts && test -f packages/server/test/posts/expiry-writers.test.ts",
           "timeout_s": 30
         },
         {
@@ -1703,8 +1703,8 @@
           "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts/expiry.test.ts packages/server/test/posts/expiry-writers.test.ts packages/server-admin/test/posts packages/server-admin/test/fleet/tick.test.ts packages/server-admin/test/experiments/tick.test.ts packages/server-admin/test/playbooks/work.test.ts packages/server-admin/test/plans packages/server-admin/test/overrides packages/server-admin/test/lifecycle/delete.test.ts packages/server-admin/test/export-delete",
-          "timeout_s": 1200
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts/expiry.test.ts packages/server/test/posts/expiry-writers.test.ts",
+          "timeout_s": 600
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1728,6 +1728,72 @@
         },
         {
           "cmd": "f=autobuild/reports/TPO1S12.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/db/migrations",
+        "packages/db/src",
+        "packages/server-admin",
+        "packages/server/src/billing",
+        "packages/server/test/connectors/send/moved-golden.json"
+      ]
+    },
+    {
+      "id": "TPO1S12b",
+      "title": "What must be gone: the sweep",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A law sets the hour, a race between put, write and sweep would keep data for ever unseen, and it deletes from the staff side beside a running deletion.",
+      "depends_on": [
+        "TPO1S12",
+        "TPO1S04b"
+      ],
+      "covers": [
+        "Q58.111"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server-admin/src/posts/expire.ts && test -f packages/server-admin/src/posts/feature-off.ts && test -f packages/server-admin/test/posts/expire.test.ts && test -f packages/server-admin/test/posts/feature-off.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '^- TPO1S12b:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts/expiry.test.ts packages/server/test/posts/expiry-writers.test.ts packages/server-admin/test/posts packages/server-admin/test/fleet/tick.test.ts packages/server-admin/test/experiments/tick.test.ts packages/server-admin/test/playbooks/work.test.ts packages/server-admin/test/plans packages/server-admin/test/overrides packages/server-admin/test/lifecycle/delete.test.ts packages/server-admin/test/export-delete",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S12b.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S12b.md; for w in 'Open points' 'For Fable' 'For the live check' 'Plan changes needed'; do grep -q \"^$w:\" $f || { echo \"$f lacks the line $w:\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S12b.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
           "timeout_s": 30
         }
       ],
@@ -2212,6 +2278,10 @@
           "timeout_s": 30
         },
         {
+          "cmd": "f=apps/admin/test/posts.test.tsx; test -f $f && for w in month_over stale other_staff; do grep -q $w $f || { echo \"$f lacks $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/admin",
           "timeout_s": 900
         },
@@ -2266,7 +2336,7 @@
       "effort": "high",
       "why": "It searches every sink for tokens and network texts under every failure; a sink that is not really read would prove nothing.",
       "depends_on": [
-        "TPO1S12",
+        "TPO1S12b",
         "TPO1S13",
         "TPO1S16",
         "TPO1S17",
@@ -2357,6 +2427,10 @@
       "checks": [
         {
           "cmd": "test -f packages/server/test/isolation/posts-channels.test.ts && test -f packages/server-admin/test/posts/attack.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '(F3)' packages/server/test/posts/tell.test.ts || { echo 'the cases of TPO1S08c marked (F3) are missing: packages/server/test/posts/tell.test.ts'; exit 1; }",
           "timeout_s": 30
         },
         {
@@ -2497,7 +2571,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "for s in TPO1S01 TPO1S02 TPO1S03 TPO1S04 TPO1S04b TPO1S05 TPO1S14 TPO1S10 TPO1S01b TPO1S07d TPO1S07 TPO1S07e TPO1S07b TPO1S07c TPO1S06 TPO1S06c TPO1S06b TPO1S08 TPO1S08c TPO1S08b TPO1S09 TPO1S09d TPO1S09e TPO1S12 TPO1S11 TPO1S09b TPO1S09c TPO1S13 TPO1S15 TPO1S16 TPO1S17 TPO1S18b TPO1S18; do test -f autobuild/reports/$s.review.md || { echo \"no review of $s\"; exit 1; }; done",
+          "cmd": "for s in TPO1S01 TPO1S02 TPO1S03 TPO1S04 TPO1S04b TPO1S05 TPO1S14 TPO1S10 TPO1S01b TPO1S07d TPO1S07 TPO1S07e TPO1S07b TPO1S07c TPO1S06 TPO1S06c TPO1S06b TPO1S08 TPO1S08c TPO1S08b TPO1S09 TPO1S09d TPO1S09e TPO1S12 TPO1S12b TPO1S11 TPO1S09b TPO1S09c TPO1S13 TPO1S15 TPO1S16 TPO1S17 TPO1S18b TPO1S18; do test -f autobuild/reports/$s.review.md || { echo \"no review of $s\"; exit 1; }; done",
           "timeout_s": 30
         },
         {

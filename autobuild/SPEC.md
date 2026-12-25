@@ -108,7 +108,8 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
 | TPO1S09 | What an answer turns | build | dead token, lost page, the signal of a call | Opus, high | Opus, high | Q58.107 |
 | TPO1S09d | The check every ten hours | build | the job, what is due, one chain a company, `endsAt` | Opus, high | Opus, high | Q58.107 |
 | TPO1S09e | Unused sign-ins go by themselves | build | the daily job `posts.sign_ins.unused` | Opus, high | Opus, high | Q58.108 |
-| TPO1S12 | What must be gone: the entry before the row, and the sweep | build | `withExpiry`, the fleet part, `onFeatureOff`, closed and deleted companies | Opus, high | Opus, high | Q58.111 |
+| TPO1S12 | What must be gone: the entry before the row | build | `withExpiry`, `EXPIRY_TABLES` and its scan, `registerExpiry` | Opus, high | Opus, high | Q58.111 |
+| TPO1S12b | What must be gone: the sweep | build | the fleet part, `onFeatureOff`, closed and deleted companies | Opus, high | Opus, high | Q58.111 |
 | TPO1S11 | Ceiling of costs: the reservation in the door | build | reserve and settle per attempt, the alert | Opus, high | Opus, high | Q58.110 |
 | TPO1S09b | The measure of the ceiling: KPO15, and the runner | test | the runner with a database, KPO15 | Opus, high | Opus, high | Q58.110 |
 | TPO1S09c | The measure of a dead sign-in: KPO11 | test | KPO11 | Opus, high | Opus, high | Q58.107 |

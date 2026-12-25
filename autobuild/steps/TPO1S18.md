@@ -15,6 +15,7 @@ whole branch as an attacker before it is merged (`docs/REQUIREMENTS.md` section 
 
 - packages/server/test/isolation/posts-channels.test.ts; packages/server-admin/test/posts/attack.test.ts
 - the new isolation file takes `it` and `casesEnded()` from packages/server/test/isolation/cases.ts when its cases share a world and run jobs: a case that runs out of time must not go on writing into the next one's
+- packages/server/test/posts/tell.test.ts, for case 10
 - repairs in the track's own files, each with its test, shown line by line in the report
 
 ## Do not change
@@ -33,6 +34,7 @@ whole branch as an attacker before it is merged (`docs/REQUIREMENTS.md` section 
 7. Advertising beside posting: a seal of the vendor holds both; `post_switches` off for `facebook` holds posting only; a flood of posts leaves the reserve to a `safety` call.
 8. 18 and 18b, the platform's half, with a kind the test registers: the feature taken away at hour 1, the company closed, the sweep standing still for a day.
 9. Read-only policy with `readonly_features: []`, `featuresForRemoval` registered by the test: `remove`, and its `look`, with `'removal'` send and renew; the same with `'now'` do not; `publish` with `'removal'` is a `TypeError`; a feature staff took is missing in both.
+10. **The cases of TPO1S08c marked (F3)**, when its report names them as owed: add them to packages/server/test/posts/tell.test.ts, each with `(F3)` in its name, as that brief's "Done when" has them. First see that `main`'s repair of TPO1-F3 is in the branch: `markRefreshFailed` no longer hands all administrators to one `notify`. If it is not: `STATUS: BLOCKED`, and nothing in its place.
 
 ## Verify on this machine
 
@@ -61,25 +63,26 @@ the commits. Your report has one line `Q1:` to `Q14:` each, with what you **trie
 - Q4 (S06b; channels/{list,units,set,can}.ts) Who sees and who uses a channel: `yoursOf`, a unit archived or gone, a list of units that becomes empty and so opens the channel, a support sign-in, a preview? Plant a marked word in every column, unit and connection name and read the members' answer as text.
 - Q5 (S13; procedures/posts.ts, part-58.test.ts) Does each procedure refuse what `can` and `blocked` say, for every kind of session?
 - Q6 (S10; 5807, roles.ts, server-admin/src/procedures/posts.ts) What do `posts.read` and `posts.manage` open, and to whom? `support` reads and gets `FORBIDDEN` from the other two. Does an error, a hang or a strange answer of the switch count as "on"?
-- Q7 (S03, S04, S04b; 5800 to 5806, 5808) Row security, the connection and the checks of 5802 and 5808; does every writer of `post_channels` keep them, and lock the connection's row before it writes `connection_id`? The definer functions: owner, `search_path`, grants, nulls, another tenant's id.
-- Q8 (S08, S08b; connectors/down.ts, store.ts, revoke.ts) Is there a way a connection dies and a channel stays active, or a removal that ends another module's sign-in? What changed for connectors that have nothing to do with posting?
-  TPO1-F1 to F8 (autobuild/FINDINGS.md, proven in autobuild/reports/TPO1.proven.md) are known and older than this track: report one only where the track makes it worse, or where a report claims a repair that is not there. TPO1-F3 is repaired by chain F ("repairs 21"), not here: is its repair in this branch, and did S08c leave it whole? If it is not, say so under `Open points:`.
+- Q7 (S03, S04, S04b; 5800 to 5806, 5808) Row security, the connection and the checks of 5802 and 5808; does every writer of `post_channels` keep them, and lock the connection's row before it writes `connection_id`? The definer functions: owner, `search_path`, grants, nulls, another tenant's id. **The locks of `post_expiry_put` (5805)**: company, advisory lock on company and kind, entry, and those of 5804: company, purpose, month, ledger row. Can either stand in a ring with `deleteTenant`, with the sweep, which changes only the entry, with staff's ceiling, or with each other? Does each store only what it read after its last wait?
+- Q8 (S08, S08b, S08c, S09, S09d, S09e; connectors/down.ts, store.ts, revoke.ts) Is there a way a connection dies and a channel stays active, or a removal that ends another module's sign-in? What changed for connectors that have nothing to do with posting?
+  TPO1-F1 to F8 (autobuild/FINDINGS.md, proven in autobuild/reports/TPO1.proven.md) are known and older than this track: report one only where the track makes it worse, or where a report claims a repair that is not there. TPO1-F3 is repaired by chain F ("repairs 21"), not here: is its repair in this branch, did S08c leave it whole, and do the (F3) cases of `tell.test.ts` prove it?
+  **And S08c, S09, S09d, S09e** (channels/{tell,check}.ts, posts/jobs.ts, channels/remove.ts): can the check ask a network without end, or never (kill it at each await, let a vendor hang)? Can the deletion of unused sign-ins take one that a channel uses, is about to use, or that belongs to another module? Is anybody told whose sign-in lives, or nobody when it is dead?
 - Q9 (S01, S01b, S02; connectors/send/**) Is the moved sender the same for advertising, byte for byte? Is `moved-golden.json` from before the move, but for the five rows "401, then the seal" of S01b? Can a renewal that a send starts still leave under a seal (the others: TPO1-F8): put the seal on at each await between a 401 and the second request. Can a caller widen the gate's policy, stop a whole vendor by a key, or get the uncleaned answer?
 - Q10 (S11, S10, S04b) Can two calls pass the ceiling, a priced request leave without a reservation, less be settled than was spent, or `used` fall? Try 5804 with a script of your own: calls at once, a kill between begin and commit, a rollback of the first, a deleted tenant, a change of month.
-- Q11 (S12) Does the sweep reach every company, and nothing but what is due? Can a row exist without its entry?
+- Q11 (S12, S12b) Does the sweep reach every company, and nothing but what is due? Can a row exist without its entry? **CF-TPO1-2** (docs/THREAT_MODEL.md): SQL run as `erp_client` repeats the put every second. Are the due rows emptied all the same, is only the entry left as it is, and do the other companies still get their turn?
 - Q12 (S18b) Can a token, an address with a token, or a network's text appear in an answer, log, error or row? Is there a sink the leak test does not read?
 - Q13 Does any check of advertising, of connections or of a frozen test hold less than before? The changed clauses: `ads-pace.test.ts`, `oauth-dialects.test.ts`, `registry.test.ts`, `platform-api.test.ts`, `posts.test.ts`.
 - Q14 (S07c, S07) Are `POSTS_FAKE` or the test seams reachable in production, or anything of them from a browser?
 
 Repair what you find, with a test; what you change, TPO1S19b reads. A finding that needs a new design is `STATUS: BLOCKED`. Then: did the step test the code or its own stand-ins? Break the product code in one line
-for three of the nine cases and see the test fail; put it back. If you changed code, run the tests of what you touched and write `Verify: not run, <the commands>`, or `Verify: exit 0` after a full run. **Name every changed frozen file of the track by its full path, with your verdict
+for three of the cases and see the test fail; put it back. If you changed code, run the tests of what you touched and write `Verify: not run, <the commands>`, or `Verify: exit 0` after a full run. **Name every changed frozen file of the track by its full path, with your verdict
 on its clause**: `node tools/checks/frozen.mjs --reviewed` looks for it.
 - When Fable stands above 70 % of its use, this review runs on Opus at high and `autobuild/FABLE_OWED.md` gets a line with TPO1S18 and its commits.
 
 ## Done when
 
 - each case has its test, named by its number
-- every open point of the earlier reports is a test, or is listed with the step or track that owns it
+- every open point of the earlier reports is a test, or is listed with the step or track that owns it; the (F3) cases are tests, not a listed point
 - every finding is repaired with a test, or listed with its severity, file and line
 
 ## Out of scope

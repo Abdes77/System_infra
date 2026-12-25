@@ -30,8 +30,7 @@ An administrator sees the state of each channel in words, signs in again, sets i
 - **Remove**: a dialog (`useReturnFocus`; it does not close while the removal runs; afterwards the focus goes to the sentence that says it is gone, since its button is gone too) from `removePreview`: what stops, what is deleted, and when the permission has to be taken away at the network by hand: the place from the server's answer, a link only for Google, words for Meta and LinkedIn. For Meta it says that removing our app there ends advertising too. No number
   before TPO2 and TPO6 give one.
 - A **paused** channel stays paused after a sign-in; its button is *Go on*, which asks the network and says why when it cannot. With the network switched off for the company *Pause* and *Remove* still work, *Sign in again* is not shown.
-- **Pause** and **branches** with `rev`: on `CONFLICT` the page says that somebody changed it meanwhile, keeps the choice and shows the new state. A branch that no longer
-  exists is shown as such; the channel is closed, not open.
+- **Pause** and **branches** with `rev`: on `CONFLICT` the page says that somebody changed it meanwhile, keeps the choice and shows the new state. **An archived or gone branch stays in the list, marked**, as `member-org.tsx` shows an archived unit: an archived one can stay chosen; a gone one has to be taken out before saving, since the server refuses it. When no branch is left, *Save* is off until another branch or *Everybody* is chosen on purpose; *Everybody* is a choice of its own and sends `'everybody'`, never an empty list (TPO1S06b). The channel of a gone branch is closed, not open. A refusal marks the branches it names.
 - A change that arrives by itself is said once in a polite live region. Phone, keyboard, focus, direction, catalog and tokens as in TPO1S15.
 - **A save that writes its answer or a rollback into a query cache** does so through `ownCache(queryClient)` of `@erp/runtime`, taken in `onMutate` before anything else (models: `views/settings/members.tsx` line 92, `device.tsx` line 61): an answer that comes after somebody else signed in lands nowhere. A test does that with a held answer.
 - The browser file grows by: lose the sign-in, sign in again, remove, in the same session and page as the flow of TPO1S15.
@@ -65,6 +64,7 @@ An administrator sees the state of each channel in words, signs in again, sets i
 
 - the flow connect, choose, add, lose the sign-in, sign in again, remove passes on the desktop and at 390 px
 - a sign-in without the page leaves the channel as it was, with the sentence for it
+- a channel whose only branch is archived: saving something else sends no `orgUnitIds`, the branch stays; whose only branch is gone, or whose last one is unticked: *Save* is off until a choice is made, and no request ever holds an empty list
 - every state has its component test; the page with the states side by side and the dialog have 0 serious findings, in English and `ar-XB`
 - a support sign-in and a company in `restricted` see no button that changes anything, and why
 - pictures lie in `.tmp/screens/TPO1S16/`; the report has the lines `Pictures:` and `Browser seconds:` (at most 30)

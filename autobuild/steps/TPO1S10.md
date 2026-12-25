@@ -7,7 +7,7 @@ nothing is sent. Staff set the ceiling of costs.
 
 ## Read
 
-- docs/design/part-58.md section 10 (row "Off without a deployment"), 14.3 screen 8; autobuild/SPEC.md Q58.109, Q58.110; 5804 (TPO1S04b)
+- docs/design/part-58.md section 10 (row "Off without a deployment"), 14.3 screen 8; autobuild/SPEC.md Q58.109, Q58.110; 5800, 5806 (TPO1S04), 5804 (TPO1S04b); `post_switch` in packages/db/src/platform-api.ts
 - packages/server-admin/src/procedures/experiments.ts lines 505 to 565 (the model) and packages/db/migrations/platform/4302_experiments_staff_permissions.sql
 - packages/db/src/logs.ts around line 134 (an answer with an age); packages/server/src/experiments/open.ts around line 172 (what **not** to copy)
 - docs/HOWTO.md: "Add a staff permission"; packages/api-contract-admin/src/roles.ts, contract.ts (search `experiments`); packages/server-admin/src/audit.ts (`READ_ONLY_PROCEDURES`)
@@ -31,7 +31,7 @@ nothing is sent. Staff set the ceiling of costs.
 
 - An answer is used for less than 10 s counted from the **start** of its read, **by a monotonic clock** (`performance.now()`), and only while the wall clock agrees (`now >= at && now - at < 10_000`): a wall clock set back by 9 s would make an answer live 19 s, and a process
   that was frozen can wake with a monotonic clock that stood still. One of the two says no: read again.
-- An error, no answer within 2 s, or anything but a boolean is **off** and is not kept: the next call reads again. Never the old answer on an error, as
+- An error, no answer within 2 s, or anything but a boolean is **off** and is not kept: the next call reads again. `platformApi().post_switch` already answers off for anything but a clear `false`, but **a failed call throws**: the reader catches it, and `isPostingOff` itself never rejects. Never the old answer on an error, as
   `experiments/open.ts` does.
 - **One read at a time** for each company and network: who comes meanwhile shares it, each waiting at most 2 s from its own start. An answer that comes later counts for nobody and is not kept. A read still running after 10 s no longer holds up a new one. Else 100 sends
   on a hanging database open 100 reads.
@@ -42,7 +42,8 @@ nothing is sent. Staff set the ceiling of costs.
 
 **Staff**: permissions `posts.read` and `posts.manage`; `support` gets `posts.read` by 5807 and in `STAFF_ROLES`, in the same change.
 
-- `posts.switch({ scope, off, reason })`, `posts.manage`: `all`, `network:<one of the seven>`, `tenant:<id>` in lower case; reason 3 to 500 characters; the row and its audit row in one transaction.
+- Staff read and write the tables of 5800, 5804 and 5806 directly: `erp_admin` may call none of their functions.
+- `posts.switch({ scope, off, reason })`, `posts.manage`: `all`, `network:<one of the seven>`, `tenant:<id>` in lower case; reason 3 to 500 characters; the row and its audit row in one transaction; `at` is `clock_timestamp()`, also when the row was there.
   For `tenant:<id>` that transaction first calls `lockTenant(tx, id, 'no key update')` (packages/server-admin/src/tenant-lock.ts: the one lock order of staff transactions, and not the `for key share` of the model); null is `NOT_FOUND`. It holds up no send: the functions of 5804 and 5805 ask for `key share`, which passes beside it.
 - The inputs of `posts.switch` and `posts.costs.set` are `z.strictObject`, as in packages/api-contract-admin/src/intake-profiles.ts: the audit keeps the raw request, so a member nobody knows would be stored there.
 - **Both take `staffId`, required: who typed it.** When the session is another's by now (two people, one browser), the answer is `CONFLICT` `other_staff` before anything is written, in the form of `support.start` (packages/server-admin/src/procedures/support.ts lines 127 to 132; on `main` since 25 December): else an emergency stop or a ceiling is kept as somebody else's.
@@ -77,7 +78,7 @@ nothing is sent. Staff set the ceiling of costs.
 
 ## Done when
 
-- with fake clocks, both: read at 0 s, the database away: 9.9 s is used, 10.0 s is off; back: read at once; a hanging read is off within 2 s; the wall clock set back by an hour, and by 8.9 s after 9 s, and a monotonic clock that stood still for an hour read anew
+- with fake clocks, both: read at 0 s, the database away (the call throws): 9.9 s is used, 10.0 s is off, no rejection; back: read at once; a hanging read is off within 2 s; the wall clock set back by an hour, and by 8.9 s after 9 s, and a monotonic clock that stood still for an hour read anew
 - 100 calls with a read that hangs: one read, 100 times off, its late "on" is used by nobody
 - `network:facebok` is `VALIDATION`, an unknown tenant `NOT_FOUND`, an upper-case id is stored in lower case or refused; no row from a refusal; both procedures with another's `staffId`: `CONFLICT` `other_staff`, without one: `VALIDATION`, no row and no audit row
 - a company's deletion under way, then its switch: `NOT_FOUND` and no row; the switch under way, then the deletion: both end, no row is left (`interleaved` in lock-order.test.ts; its `it.each` sends `tenantId`, which this input refuses)
