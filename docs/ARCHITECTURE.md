@@ -4551,7 +4551,7 @@ answer 503 `tenant-domain-invalid`); `HOSTING_CNAME_TARGET` (client; the DNS tar
 tenants for custom domains, §5; required in production once `HOSTING_API_TOKEN` is set, or the
 client API answers 503 `hosting-cname-missing`); `AUTH_CENSUS_FILE` (tests only; the file the
 sign-in adapter's census appends to, §11; empty writes nothing). The CI job `deploy` reads the
-secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`, `VERCEL_ADMIN_PROJECT_ID`
+secrets `RELEASE_VERCEL_TOKEN` (as `VERCEL_TOKEN`), `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`, `VERCEL_ADMIN_PROJECT_ID`
 (§16).
 
 Track T11C adds three variables for the admin project only: `UPTIME_SOURCE` (`file:<path>` to a

@@ -412,7 +412,7 @@ echo "version=$version" >> "$GITHUB_OUTPUT"`,
           'Check the secrets and the migration',
           `|
 if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_CLIENT_PROJECT_ID" ] || [ -z "$VERCEL_ADMIN_PROJECT_ID" ]; then
-  echo "A Vercel secret is not set: deployment skipped"
+  echo "::notice::A Vercel secret is not set (RELEASE_VERCEL_TOKEN and three ids, docs/HUMAN_TODO.md 10.2): deployment skipped"
 elif [ "$OVERTAKEN" = "true" ]; then
   echo "::notice::A newer commit was noted as released before this one (see job migrate): deployment skipped"
 elif [ "$MIGRATED" != "true" ]; then
