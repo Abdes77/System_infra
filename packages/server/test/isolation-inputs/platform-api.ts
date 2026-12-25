@@ -13,6 +13,8 @@ const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
 /** The start of the current UTC hour. */
 const wholeHour = (): string => new Date(Math.floor(Date.now() / HOUR) * HOUR).toISOString();
 const k1Email = (): string => `k1.${newId().slice(-12)}@example.test`;
+/** The first day of the running UTC month, as the meter's rows are keyed. */
+const thisMonth = (): string => `${new Date().toISOString().slice(0, 7)}-01`;
 /** The SHA-256 (hex) of a text, as OAuth states are stored. */
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
@@ -29,6 +31,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
   intake_profiles_by_signature:
     'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
+  meter_due:
+    'the AI use beyond the allowance that is due, per tenant and month (migration 0670): its id only says where a page starts, answers amounts, plan key, customer and subscription id, writes nothing',
   post_network_note:
     'whether a client process is set up for a network (migration 5806): takes no id, writes one yes or no per network and answers nothing',
 };
@@ -174,6 +178,49 @@ export const functions: PlatformInputs = {
       { type: 'text', value: () => 'k1:notice' },
     ],
   },
+  // The meter (migration 0670). `meter_open` takes no argument: the generic case and a rolled-back
+  // one of its own in platform-api.test.ts. `meter_due` takes no tenant to act on
+  // (ACROSS_TENANTS): its own case there. `meter_subscribed` trusts the tenant id, as
+  // `auth_subscription_seats`, and answers yes or no. The other three take the tenant id the meter job read
+  // from `meter_due`, as `billing_notice_sent`; B's ids of another kind name no row, and none is
+  // created.
+  meter_open: { args: [] },
+  meter_due: {
+    args: [
+      { type: 'int', value: () => 0 },
+      { type: 'uuid', value: () => null },
+    ],
+  },
+  meter_subscribed: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  meter_item_noted: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ai_tokens' },
+      { type: 'date', value: thisMonth },
+      { type: 'text', value: () => 'sub_k1:isolation' },
+    ],
+  },
+  meter_claim: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ai_tokens' },
+      { type: 'date', value: thisMonth },
+      { type: 'bigint', value: () => 1 },
+      { type: 'text', value: () => 'cus_k1' },
+    ],
+  },
+  meter_reported: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ai_tokens' },
+      { type: 'date', value: thisMonth },
+      { type: 'bigint', value: () => 1 },
+    ],
+  },
   handoff_create: {
     args: [
       { type: 'uuid', value: (t) => t.ownerId },
@@ -282,6 +329,33 @@ export const functions: PlatformInputs = {
     args: [{ type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN }],
     // Event ids are Stripe's and global: the first call with any id answers true.
     trusted: FOREIGN,
+  },
+  // What a company paid (migration 4312): the Stripe subscription id is the one the webhook passes,
+  // trusted as the tenant id of `billing_set_past_due` is: with B's own Stripe id a row of B would
+  // be written (client-functions.test.ts, "CF-7 recommended"). It takes no tenant, user or signup
+  // id. B's ids of another kind name no subscription and no stored invoice: both rows are counted
+  // as unknown and nothing is written.
+  revenue_put: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) =>
+          (['invoice', 'refund'] as const).map((source) => ({
+            source,
+            source_id: source === 'invoice' ? t.subscriptionId : `k1-re-${newId()}`,
+            line: 'k1-line',
+            invoice: t.subscriptionId,
+            subscription: t.subscriptionId,
+            amount_minor: source === 'invoice' ? 100 : -100,
+            currency: 'EUR',
+            paid_at: '2026-01-02T00:00:00.000Z',
+            period_from: '2026-01-02T00:00:00.000Z',
+            period_to: '2026-02-02T00:00:00.000Z',
+          })),
+        id: 'subscriptionId',
+        swap: FOREIGN,
+      },
+    ],
   },
   // Both take A's own host: it is reserved or taken, so a swapped tenant id (B's) still changes
   // nothing of B; `domain_activate` answers the custom domains of the tenant named, none for B.
@@ -1431,6 +1505,45 @@ export const functions: PlatformInputs = {
         id: 'tenantId',
         swap: ['tenantId', ...FOREIGN],
       },
+    ],
+  },
+  // The door's own table (TWS18S09, migration 4578) names no tenant: its keys are hashes of
+  // counters and ids of used tickets. B's id inside a counter's key, or as a ticket's id, reaches
+  // only that counter or mark and answers a number, a time or a yes.
+  door_count: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-door-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'int', value: () => 60 },
+    ],
+  },
+  // Migration 4579: as `door_count`, for each of its keys.
+  door_count_all: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => [[`k1-doors-${t.tenantId}`, 60, 5]],
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  door_use: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'timestamptz', value: () => later(HOUR) },
+    ],
+  },
+  // Takes a number and no id: an id of B in its place is refused (22P02) and changes nothing. What
+  // a call that is let in does, for all callers alike, is the door's CF-8 case of
+  // isolation/client-functions.test.ts.
+  door_clean: {
+    args: [
+      { type: 'int', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the

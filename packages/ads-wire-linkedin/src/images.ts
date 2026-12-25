@@ -1,13 +1,14 @@
+// Q41.1586: whether an uploaded picture is ready is asked with `imageState`, below.
 // Q41.1020: a picture goes up in two requests. LinkedIn's answer to the first names the address of
 // the second, and the second carries the access token. So an address is taken only when it is
 // certainly LinkedIn's, by one rule for both operations.
 import { parsing, unreadable } from './errors.ts';
-import { identityUrn, idOf, urn } from './ids.ts';
+import { bareId, identityUrn, idOf, urn } from './ids.ts';
 import { isObject, readJson } from './json.ts';
 import { filled } from './names.ts';
 import { BEARER, MAX_ADDRESS, MAX_BODY, MAX_QUERY, restRequest } from './request.ts';
 import { value } from './restli.ts';
-import type { WireOperations } from './wire.ts';
+import type { WireOperation, WireOperations } from './wire.ts';
 
 const ORIGIN = 'https://www.linkedin.com';
 const FOLDER = '/dms-uploads/';
@@ -68,13 +69,18 @@ export const startImageUpload: NonNullable<WireOperations['startImageUpload']> =
   }),
 };
 
+/**
+ * The address of one picture. LinkedIn's page has it without a word before the id; its answers of
+ * today have `sp/v2/`, and the name of a file, which ends in `-`, before the number. The door of the
+ * server reads it by the same rule (`transport/accounts.ts`): another form names no image for either.
+ */
+const PICTURE =
+  /^\/dms-uploads\/(?:sp\/(?:sync\/)?(?:v2\/)?)?([A-Z]\d[A-Za-z0-9_-]{8,98})\/[a-z][A-Za-z-]*(?:\/[A-Za-z0-9._]{8,16}-)?\/\d+$/;
+
 const readUpload: WireOperations['uploadImage']['parse'] = parsing([201], (_ctx, input) => {
   const address = input.uploadUrl;
-  const segment = isUploadAddress(address)
-    ? address.slice(ORIGIN.length + FOLDER.length).split(/[/?]/, 1)[0]
-    : '';
-  const id = idOf(`urn:li:image:${segment}`, 'image');
-  return id === null
+  const id = isUploadAddress(address) ? PICTURE.exec(new URL(address).pathname)?.[1] : undefined;
+  return id === undefined
     ? unreadable('The address of the upload names no image')
     : { ok: true, value: { id } };
 });
@@ -103,4 +109,29 @@ export const uploadImage: WireOperations['uploadImage'] = {
   },
   // No page shows the body of an error here, so none is read: the status alone gives the class.
   parse: (ctx, input, response) => readUpload(ctx, input, { ...response, body: new Uint8Array() }),
+};
+
+export const imageState: WireOperation<
+  { imageId: string },
+  { id: string; state: 'waiting' | 'ready' | 'failed' }
+> = {
+  effect: 'read',
+  build: (_, { imageId }) =>
+    restRequest({ method: 'GET', path: ['images', value(urn('image', imageId))] }),
+  parse: parsing([200], (_ctx, { imageId }, { body }) => {
+    const id = bareId('image', imageId);
+    const json = readJson(body);
+    if (!json.ok || !isObject(json.value)) return unreadable('The answer is not one JSON object');
+    if (idOf(json.value.id, 'image') !== id) {
+      return unreadable('The answer is about another image, or names none');
+    }
+    const { status } = json.value;
+    if (typeof status !== 'string' || status === '') {
+      return unreadable('The answer has no status that can be read');
+    }
+    // Only these two words end the wait: a word nobody knows is no picture to use, and no failure.
+    const state =
+      status === 'AVAILABLE' ? 'ready' : status === 'PROCESSING_FAILED' ? 'failed' : 'waiting';
+    return { ok: true, value: { id, state } };
+  }),
 };

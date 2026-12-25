@@ -52,6 +52,8 @@ export const EMPTY_FORMS: Readonly<
   module_settings: { key: ['module', 'key'], empty: { cleared_at: 'now()' } },
   schedule_settings: { key: [], empty: {} },
   inbox_settings: { key: [], empty: {} },
+  // No field told: `readProfile` gives an empty profile.
+  knowledge_profile: { key: [], empty: {} },
   // Of no country pack (`zz` is never a country), so it says nothing of the entity's own
   // (`rowOfPack`), and a save counts its version on.
   tax_entity_settings: { key: ['legal_entity_id'], empty: { pack_id: "'zz'" } },

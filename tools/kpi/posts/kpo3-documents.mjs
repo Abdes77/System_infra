@@ -10,6 +10,7 @@ import {
   goodOptions,
   goodPicture,
   goodVideo,
+  LINKS,
   NETWORKS,
   NO_ACCOUNT_FACTS,
   newCase,
@@ -362,6 +363,14 @@ const SPOILERS = {
     for (const [id, channel] of Object.entries(kase.doc.channels)) {
       const { rules, account } = kase.ctx.channels[id];
       if (rules.choices.length === 0) continue;
+      const button = rules.choices.find((one) => one.key === 'button');
+      if (button !== undefined && chance(next, 0.8)) {
+        // Each answer is right, and they need not go with each other or with the link.
+        const offer = { topic: 'offer', heading: 'Sale', from: '2027-02-01', to: '2027-02-02' };
+        channel.options = { ...(chance(next, 0.4) ? offer : {}), button: pick(next, button.of) };
+        channel.link = chance(next, 0.5) ? pick(next, LINKS) : null;
+        continue;
+      }
       if (rules.choices.some((one) => one.key === 'topic') && chance(next, 0.8)) {
         channel.options = { topic: 'offer', heading: 'Sale', from: '2027-02-01', to: '2027-02-02' };
       } else channel.options = goodOptions(next, rules, account);

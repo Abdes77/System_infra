@@ -1,5 +1,5 @@
 // Where the addresses, hashtags and mentions of a text stand: one rule for all
-// (autobuild/steps/TPO9-DEFINITIONS.md, rules 1 to 5). Not exported by the entry.
+// (autobuild/archive/TPO9/steps/TPO9-DEFINITIONS.md, rules 1 to 5). Not exported by the entry.
 //
 // Every function is linear in the length of the text: each scan moves forward only, and no pattern
 // can walk back over more than the run it has just read.

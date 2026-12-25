@@ -6,6 +6,7 @@ import { msOf } from '../time.ts';
 import type { WireRequest } from '../wire.ts';
 import { hostOf, lastPartPublishes, type PostBody, uploadHostOf } from './form.ts';
 import type { PretendedOp } from './network.ts';
+import type { Refusal } from './refusals.ts';
 
 export interface PartCall {
   do: 'part';
@@ -17,7 +18,7 @@ export interface PartCall {
   name: string | null;
 }
 export type Ask =
-  | { do: 'refuse'; code: string }
+  | { do: 'refuse'; code: Refusal }
   | { do: 'accounts'; from: number }
   | { do: 'granted' }
   | { do: 'facts' }
@@ -95,7 +96,7 @@ const EDIT = exact({ text: words });
 const ANSWER = exact({ post: words, text: words });
 const HIDE = exact({ hidden: flag });
 
-const refuse = (code: string): Ask => ({ do: 'refuse', code });
+const refuse = (code: Refusal): Ask => ({ do: 'refuse', code });
 const bytesOf = (text: string): number => new TextEncoder().encode(text).length;
 
 /** All bytes a request brings, those around a part of a file too. */
@@ -283,7 +284,7 @@ const PLACEHOLDER = 'Bearer {{secret:oauthAccessToken}}';
 
 /** What `r` asks of `network`. `token`: the one the server put in the place of the secret. */
 export function readCall(r: WireRequest, token: string | null, network: Network): Call {
-  const none = (code: string): Call => ({ account: null, token, ask: refuse(code) });
+  const none = (code: Refusal): Call => ({ account: null, token, ask: refuse(code) });
   const url = addressOf(r);
   if (url === null || url.protocol !== 'https:') return none('unknown_address');
   if (r.body !== undefined && r.bodyOf !== undefined) return none('two_bodies');

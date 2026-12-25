@@ -8,6 +8,7 @@ const expected = {
   apps: ['client', 'admin', 'portal', 'worker'],
   packages: [
     'ads-signals',
+    'finder',
     'automations',
     'experiment-rules',
     'experiments',
@@ -53,8 +54,8 @@ const expected = {
     'ads-wire-meta',
     'ads-wire-tiktok',
     'inbox-widget-client',
-    'site',
     'posts',
+    'site',
     'ads-wire-microsoft',
     'ads-wire-google',
   ],

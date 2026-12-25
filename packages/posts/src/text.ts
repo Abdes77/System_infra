@@ -1,5 +1,5 @@
 // A text counted as each network counts, and arranged without ever being cut
-// (autobuild/steps/TPO9-DEFINITIONS.md, rules 8, 9, 10 and 15; design part 58, 3.3 and "Fitting").
+// (autobuild/archive/TPO9/steps/TPO9-DEFINITIONS.md, rules 8, 9, 10 and 15; design part 58, 3.3 and "Fitting").
 import emojiRegex from 'emoji-regex';
 import type { FitParts, FitResult, MediaFacts } from './doc.ts';
 import { addressesIn, hashtagsIn } from './finders.ts';

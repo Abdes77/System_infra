@@ -19,7 +19,7 @@ import {
 import { newId } from '../src/id.ts';
 import { connect, defaultMigrationsDir } from '../src/migrate.ts';
 import { platformApi } from '../src/platform-api.ts';
-import { createTestTenant, newTenantId, withConn } from '../src/testing.ts';
+import { createTestTenant, newTenantId, unsafeDbEnv, withConn } from '../src/testing.ts';
 import {
   createScratch,
   dropScratch,
@@ -1086,10 +1086,15 @@ describe('ads_alarm_note', () => {
   it('does not read the other tenants to lock its own, also when the index looks dearer than the table', async () => {
     const ROWS = 5000;
     const { tenantId } = await createTestTenant();
-    // One transaction, rolled back: no other file sees the rows, and the counts are its own.
-    await withConn('migrator', 'platform', async (c) => {
+    // One transaction, rolled back: no other file sees the rows, and the counts are its own. As the
+    // local superuser, who alone may seed without the table's triggers; the rest runs as the migrator.
+    const asSuperuser = { ...process.env, ...unsafeDbEnv('superuser') };
+    const seededAndMeasured = async (c: SqlRunner) => {
       await c.query('begin');
       try {
+        // For the seed alone, in this session alone: a trigger of the meter (0670) looks each new
+        // tenant up, which is nothing for one and seconds for thousands in one statement.
+        await c.query('set local session_replication_role = replica');
         await c.query(
           `insert into platform.tenants (id, name, subdomain, region, database_id, plan_key)
            select gen_random_uuid(), 'Crowd', 'crowd-' || $2 || '-' || i, t.region, t.database_id,
@@ -1098,6 +1103,8 @@ describe('ads_alarm_note', () => {
             where t.id = $1::uuid`,
           [tenantId, RUN],
         );
+        await c.query('set local session_replication_role = origin');
+        await c.query('set local role erp_migrator');
         await c.query('set local random_page_cost = 100000');
         // An id that names no tenant ends early: the caller's settings are back then too.
         for (const id of [tenantId, newTenantId()]) {
@@ -1112,6 +1119,7 @@ describe('ads_alarm_note', () => {
       } finally {
         await c.query('rollback');
       }
-    });
+    };
+    await withConn('admin', 'platform', seededAndMeasured, asSuperuser);
   });
 });

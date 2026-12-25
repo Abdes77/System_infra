@@ -1,7 +1,7 @@
 // CSV import keeps the shared record index (step T01BS01, docs/design/part-01.md §4.7): it writes
 // every row through `store.create` or `store.update`, so an import in `create` and `upsert` mode
 // leaves the same index entries as the same writes through the record procedures. The CRM deal
-// flags its `stage` choice `indexed`.
+// flags its `stage` choice and its `owner` `indexed`; an entry is there for a field with a value.
 
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -40,6 +40,7 @@ interface Entry {
 }
 
 const CLOSE = objectOf('field', 'expected_close', DEAL).id;
+const OWNER = objectOf('field', 'owner', DEAL).id;
 
 let ws: Workspace;
 const app = testApp();
@@ -167,12 +168,16 @@ describe('records.importCsv and the record index', () => {
       await c.query('begin');
       await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
       const found = await c.query(
-        `select field_id::text, ready from tenant.record_index_fields where type_id = $1::uuid`,
+        `select field_id::text, ready from tenant.record_index_fields
+          where type_id = $1::uuid order by field_id`,
         [DEAL],
       );
       await c.query('rollback');
       return found;
     });
-    expect(rows).toEqual([{ field_id: STAGE, ready: false }]);
+    expect(rows).toEqual([
+      { field_id: STAGE, ready: false },
+      { field_id: OWNER, ready: false },
+    ]);
   });
 });

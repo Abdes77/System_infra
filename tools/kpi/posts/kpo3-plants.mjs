@@ -44,6 +44,17 @@ export function plantsOf() {
       path: 'choices',
       rules: changed(network, (r) => r.choices.push(FURTHER_CHOICE)),
     },
+    // Every answer that says something of the link asks for one, or bars it.
+    ...(rulesOf(network).choices.some((one) => one.link)
+      ? ['needs', 'bars'].map((way) => ({
+          name: `${network}:choices.link.${way}`,
+          network,
+          path: 'choices',
+          rules: changed(network, (r) => {
+            for (const one of r.choices) if (one.link) one.link[way] = one.of;
+          }),
+        }))
+      : []),
     ...(rulesOf(network).text.count === 'x_weighted'
       ? [
           {

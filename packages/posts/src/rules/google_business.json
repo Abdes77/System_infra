@@ -69,7 +69,11 @@
       "of": ["standard", "offer", "event"],
       "max": null,
       "required": false,
-      "when": null
+      "when": null,
+      "link": {
+        "needs": [],
+        "bars": ["offer"]
+      }
     },
     {
       "key": "button",
@@ -77,7 +81,15 @@
       "of": ["learn_more", "book", "call"],
       "max": null,
       "required": false,
-      "when": null
+      "when": null,
+      "unless": {
+        "key": "topic",
+        "is": ["offer"]
+      },
+      "link": {
+        "needs": ["learn_more", "book"],
+        "bars": ["call"]
+      }
     },
     {
       "key": "heading",
@@ -186,6 +198,27 @@
       "what": "choices",
       "page": "https://developers.google.com/my-business/content/posts-data",
       "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "choices.0.link",
+      "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": "the field callToAction is ignored for an offer; an example of posts-data shows one there all the same, so none is built"
+    },
+    {
+      "what": "choices.1.unless",
+      "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": "as choices.0.link: an offer has no button of ours"
+    },
+    {
+      "what": "choices.1.link",
+      "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts",
+      "read": "2026-12-24",
       "confirmed": true,
       "note": null
     },

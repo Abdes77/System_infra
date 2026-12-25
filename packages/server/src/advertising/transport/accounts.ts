@@ -140,8 +140,21 @@ const HEADERS: Readonly<Partial<Record<BuiltAdsPlatform, ReadonlyMap<string, Nam
   microsoft: members({ account: 'customeraccountid', manager: 'customerid' }),
 };
 
+/** LinkedIn: members whose value is a text of a person or a mark of its own, not its notation. */
+const LINKEDIN_TEXTS: ReadonlySet<string> = new Set(['query', 'pagetoken']);
+/** What stands in a list of LinkedIn: an object of an account by its whole URN, or a word. */
+const LISTED_URN = /^urn:li:sponsored(?:Account|CampaignGroup|Campaign|Creative):\d+$/;
+const LISTED_WORD = /^[A-Z]+(?:_[A-Z]+)*$/;
+
 /** Five digits or more in a row: an id where nothing else is expected. */
 const DIGITS = /\d{5}/;
+/** The same at LinkedIn, in the digits of any script. */
+const LINKEDIN_DIGITS = /\p{Nd}{5}/u;
+/**
+ * LinkedIn: a whole part of an address with digits of any script and no letter, so also with a sign
+ * or a blank. Where ids stand it is an id of any length, compared as it is written.
+ */
+const NUMBER = /^(?=.*\p{Nd})\P{L}+$/su;
 
 // ---------------------------------------------------------------------------------------------
 // Reading
@@ -165,8 +178,9 @@ class Look {
     const at = addressParts(request.url);
     if (at === null) throw new Unreadable();
     // An upload address of LinkedIn and a download address are opaque: only what stands around
-    // them is read, and an upload's bytes are no text.
+    // them is read, and of the first the picture it is for. An upload's bytes are no text.
     const opaque = isOpaque(this.platform, at);
+    if (opaque && isUpload(at)) this.add('object', pictureOf(at.path));
     if (!opaque) {
       this.path = at.path;
       this.readPath(at.path);
@@ -195,6 +209,7 @@ class Look {
       // A second layer of encoding, or a sign that would split or end the segment at the far end:
       // Java servers cut a segment at `;`.
       if (/[%/\\;\p{Cc}]/u.test(segment)) throw new Unreadable();
+      if (this.platform === 'linkedin') checkLists('', raw);
       this.readSegment(segment, before);
       before = segment.toLowerCase();
     }
@@ -210,6 +225,8 @@ class Look {
       // The URNs of the segment are its ids.
     } else if (this.platform === 'linkedin' && before === 'adaccounts') {
       this.add('account', segment);
+    } else if (this.platform === 'linkedin') {
+      if (LINKEDIN_DIGITS.test(segment) || NUMBER.test(segment)) this.add('object', segment);
     } else if (DIGITS.test(segment)) this.add('object', segment);
   }
 
@@ -222,6 +239,7 @@ class Look {
       if (name === null || decoded(rawName).includes('[')) throw new Unreadable();
       const value = decoded(rawValue.replaceAll('+', ' '));
       this.noteName(decoded(rawName).trim(), value, '');
+      if (this.platform === 'linkedin') checkLists(name, rawValue);
       // A search word may begin like JSON; with a quoted member in it, it is JSON.
       if (/^\s*[[{]/.test(value) && (isJson(value) || value.includes('"')))
         this.walk(parsed(value), name, []);
@@ -237,14 +255,16 @@ class Look {
     if (/urn%/i.test(value)) throw new Unreadable();
     const found = this.readUrns(value);
     const role = MEMBERS.linkedin.get(name);
-    if (role === undefined || (role === 'account' && found)) return;
+    if (role === undefined) return;
     const rest = value.replace(URN, '');
-    if (role === 'account') this.add('account', value);
+    if (role === 'account' && !found) this.add('account', value);
     else if (name === 'ids')
       for (const id of rest.replace(/^List\(|\)$/g, '').split(',')) {
         if (id !== '') this.add('object', id);
       }
-    else if (DIGITS.test(rest)) this.add('object', rest);
+    else if (LINKEDIN_DIGITS.test(rest)) this.add('object', rest);
+    else
+      for (const part of rest.split(/[(),:\s]+/)) if (NUMBER.test(part)) this.add('object', part);
   }
 
   /** Reads every URN of a text, and a number left beside one; false when there is none. */
@@ -256,7 +276,7 @@ class Look {
       if (!URN_CONSTANTS.has(word)) this.add(URN_ROLES.get(word) ?? 'object', id);
     }
     const rest = text.replace(URN, '');
-    if (found && DIGITS.test(rest)) this.add('object', rest);
+    if (found && LINKEDIN_DIGITS.test(rest)) this.add('object', rest);
     return found;
   }
 
@@ -303,7 +323,7 @@ class Look {
   /** The members of LinkedIn's `entities` are the ids of a batch; others can be ids too. */
   private readMemberName(member: string, parent: string): void {
     if (/^\s*urn[:%]/i.test(member)) this.readUrns(decoded(member));
-    else if (parent === 'entities' || DIGITS.test(member)) this.add('object', member);
+    else if (parent === 'entities' || LINKEDIN_DIGITS.test(member)) this.add('object', member);
   }
 
   /**
@@ -388,10 +408,95 @@ class Look {
   }
 }
 
+/** A value without any layer of encoding. One that has more than a few, or a broken one, is not read. */
+function bare(raw: string): string {
+  let text = raw;
+  for (let layer = 0; layer < 5; layer += 1) {
+    const next = decoded(text);
+    if (next === text) return text;
+    text = next;
+  }
+  throw new Unreadable();
+}
+
+/**
+ * Holds every list in a value of a LinkedIn address to the way its wire writes one (`restli.ts` of
+ * `@erp/ads-wire-linkedin`). Where ids stand each entry is a whole URN, or in `ids` itself each a
+ * number, so that `Look` reads every one of them; elsewhere each is a word. A value with brackets
+ * that holds ids or a list and is not in that notation, each sign plain and all else encoded, is not
+ * read. Other values with brackets (a projection) hold neither, and `reach.ts` looks at them.
+ */
+function checkLists(member: string, raw: string): void {
+  if (LINKEDIN_TEXTS.has(member) && !/[()]/.test(raw)) return;
+  const plain = bare(raw);
+  if (!/[()]/.test(plain)) return;
+  if (!MEMBERS.linkedin.has(member) && !/list|urn:/i.test(plain)) return;
+  let rest = raw;
+  const take = (form: RegExp): string => {
+    const hit = form.exec(rest)?.[0];
+    if (hit === undefined) throw new Unreadable();
+    rest = rest.slice(hit.length);
+    return hit;
+  };
+  const text = (): string => {
+    const entry = decoded(take(/^[\w.~%-]+/));
+    if (/[(),%\s\p{Cc}]/u.test(entry)) throw new Unreadable();
+    return entry;
+  };
+  const value = (name: string): void => {
+    if (rest.startsWith('List(')) {
+      const isWhole = rest === raw;
+      take(/^List/);
+      const entries: string[] = [];
+      do {
+        take(/^[(,]/);
+        entries.push(text());
+      } while (rest.startsWith(','));
+      const all = (form: RegExp) => entries.every((entry) => form.test(entry));
+      const fits =
+        all(LISTED_URN) ||
+        (isWhole && name === 'ids' && all(/^\d+$/)) ||
+        (!MEMBERS.linkedin.has(name) && all(LISTED_WORD));
+      if (!fits) throw new Unreadable();
+    } else if (rest.startsWith('(')) {
+      do {
+        take(/^[(,]/);
+        const inner = lower(take(/^[A-Za-z]\w*/));
+        take(/^:/);
+        // `search=(campaignGroup:(values:List(...)))`: the ids are those of `campaignGroup`.
+        value(inner === 'values' ? name : inner);
+      } while (rest.startsWith(','));
+    } else {
+      text();
+      return;
+    }
+    take(/^\)/);
+  };
+  value(member);
+  if (rest !== '') throw new Unreadable();
+}
+
 const lower = (name: string): string => name.trim().toLowerCase();
 
 const TIKTOK_BALANCES = '/open_api/v1.3/advertiser/balance/get/';
 const URN = /urn:[a-z]+:([a-z]+):([^,()\s[\]{}"']*)/gi;
+
+/**
+ * One picture's own address below LinkedIn's folder, in the forms it is known to have and no other:
+ * the words `sp`, `sync` and `v2`, or none; the picture; what it is (`uploaded-image`), at times a
+ * file of it, whose name ends in `-`; a number. A picture's id begins with a capital and a digit, so
+ * no word is taken for one, and no second id has a place. The wire has the same rule (`images.ts`
+ * of `@erp/ads-wire-linkedin`); `platforms/linkedin/door.test.ts` holds the two together.
+ */
+const PICTURE =
+  /^\/dms-uploads\/(?:sp\/(?:sync\/)?(?:v2\/)?)?([A-Z]\d[A-Za-z0-9_-]{8,98})\/[a-z][A-Za-z-]*(?:\/[A-Za-z0-9._]{8,16}-)?\/\d+$/;
+
+/** The picture whose bytes go to an upload address. An address that does not name one is not read. */
+function pictureOf(path: string): string {
+  const id = PICTURE.exec(path)?.[1];
+  if (id === undefined) throw new Unreadable();
+  return id;
+}
 
 const isOpaque = (platform: BuiltAdsPlatform, at: AddressParts): boolean =>
   isDownloadHost(platform, at.host) || (platform === 'linkedin' && isUpload(at));
@@ -682,11 +787,39 @@ const isManagerOnly = (platform: BuiltAdsPlatform, method: string, address: stri
  * The one form in which a `DELETE` may leave for LinkedIn: one campaign group, LinkedIn campaign or
  * creative below an account, named as the wire names it (TADL2 Q41.1586, `deleteDraft`). A server
  * may read any other address as that of the account itself, which only our manager closes, by a
- * `POST`; or it holds an id that is not read here (fewer than five digits) and was compared with
- * nothing.
+ * `POST`. An id of fewer than five digits is refused here whoever vouched for it.
  */
 export const LINKEDIN_DRAFT =
   /^\/rest\/adAccounts\/\d+\/(?:(?:adCampaignGroups|adCampaigns)\/\d{5,}|creatives\/urn%3Ali%3AsponsoredCreative%3A\d{5,})$/;
+
+/** Whether a `DELETE` removes that one object: `?ids=` or a body could name more beside it. */
+export function isLinkedinDraft({ method, url, body }: WireRequest): boolean {
+  const at = addressParts(url);
+  return (
+    method === 'DELETE' &&
+    at?.host === 'api.linkedin.com' &&
+    at.query === null &&
+    body === undefined &&
+    LINKEDIN_DRAFT.test(at.path)
+  );
+}
+
+const LINKEDIN_TIE =
+  /^\/rest\/campaignConversions\/\(campaign:(urn%3Ali%3AsponsoredCampaign%3A\d+),conversion:(urn%3Alla%3AllaPartnerConversion%3A\d+)\)$/;
+
+/**
+ * Whether the request ties one LinkedIn campaign to one conversion rule, exactly as the wire writes
+ * it (TADL2 Q41.1586, `tieConversion`): the two members in this order, no query, and a body that says
+ * what the path says and nothing else. It is the one `PUT` at LinkedIn's API for a tenant's account.
+ * It names no account, so all that stands behind it is that both ids are vouched for; and ids have no
+ * kind here, so that the first is a LinkedIn campaign and the second a rule is for `owned` to say.
+ */
+export function isLinkedinTie({ method, url, body }: WireRequest): boolean {
+  const at = addressParts(url);
+  if (method !== 'PUT' || at?.host !== 'api.linkedin.com' || at.query !== null) return false;
+  const [, campaign, conversion] = (LINKEDIN_TIE.exec(at.path) ?? []).map(decoded);
+  return conversion !== undefined && bodyText(body) === JSON.stringify({ campaign, conversion });
+}
 
 /** TikTok's paths of a Business Center: under ours, its answers name every tenant's account. */
 const OF_BUSINESS_CENTER =
@@ -816,8 +949,10 @@ function checkTenant(
   // Its path has been read, so it can be decoded, unless it is opaque and no API's.
   if (!isOpaque(platform, at)) {
     if (isManagerOnly(platform, request.method, address)) return no('manager_call');
-    if (platform === 'linkedin' && request.method === 'DELETE' && !LINKEDIN_DRAFT.test(at.path))
+    if (platform === 'linkedin' && request.method === 'DELETE' && !isLinkedinDraft(request))
       return no('manager_call');
+    if (platform === 'linkedin' && request.method === 'PUT' && !isLinkedinTie(request))
+      return no('not_listed');
     // Naming the own account beside it does not turn a listing into a request for that account.
     if (LISTINGS.has(`${request.method} ${widened(address)}`)) return no('not_listed');
   }
@@ -856,9 +991,7 @@ function checkTenant(
   }
 
   if (platform === 'linkedin' && isUpload(at))
-    return request.method === 'PUT' && objects !== undefined && objects.ids.length > 0
-      ? FINE
-      : no('no_account');
+    return request.method === 'PUT' && objects !== undefined ? FINE : no('no_account');
   if (rest.length > 0) return objects === undefined ? no('no_account') : FINE;
   const nothing =
     NAMES_NOTHING.has(`${request.method} ${address}`) ||
