@@ -79,6 +79,8 @@ export function CodeReader({ label, onCode }: CodeReaderProps) {
           ref={field}
           id={id}
           type="text"
+          // In an Arabic page "123-ABC" would otherwise be drawn as "ABC-123", another code.
+          dir="ltr"
           autoComplete="off"
           autoCapitalize="none"
           autoCorrect="off"

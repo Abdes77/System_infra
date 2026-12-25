@@ -4,20 +4,15 @@
   "started_at": "2026-12-24T23:50:05Z",
   "runner": "016RdqYjjaQxgH3BgHzgpWfJ",
   "lean": true,
-  "current": {
-    "id": "TIP10S01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "bac3c73a4e242c7b6ef064a5d219742b44c98c02",
-    "issued": false,
-    "issued_at": "2026-12-24T23:50:11Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIP10S01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:42:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIP10S02": {
       "status": "todo",

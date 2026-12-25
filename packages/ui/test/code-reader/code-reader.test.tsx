@@ -91,6 +91,15 @@ describe('CodeReader, the field to type in', () => {
     expect(host.querySelector('form')).toBeNull();
   });
 
+  it('draws the typed code from left to right in a page that runs the other way', () => {
+    render(
+      <div dir="rtl">
+        <CodeReader label="Serial number" onCode={onCode} />
+      </div>,
+    );
+    expect(field().dir).toBe('ltr');
+  });
+
   it('reads two whole codes of 40 keys sent without a pause', () => {
     mount();
     const first = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ01234567890123';
