@@ -229,5 +229,6 @@
   "watchdog": "trig_01UhDjh9gxTABYf1LNH7fato",
   "runner_started_at": "2026-12-23T07:50:22Z",
   "taken_over_at": "2026-12-24T21:19:15Z",
-  "reason": "park of the account until Thursday 31 December 2026, 21:10 UTC; read autobuild/handoff/TAB3/HANDOVER.md"
+  "reason": "park of the account until Thursday 31 December 2026, 21:10 UTC; read autobuild/handoff/TAB3/HANDOVER.md",
+  "push_failures": 1
 }
