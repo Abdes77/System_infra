@@ -10,10 +10,8 @@ const parse = JSON.parse;
 const NativeResponse = Response;
 const NativePromise = Promise;
 const defineProperty = Object.defineProperty;
-const race = Promise.race.bind(Promise);
 const clock = Date.now;
 const startTimer = setTimeout;
-const stopTimer = clearTimeout;
 
 // From here on only the listed globals are left, for this module too.
 closeGlobals();
@@ -22,6 +20,8 @@ closeGlobals();
 const WALL_CEILING_MS = 15_000;
 /** How long past its own wall clock a run may keep the next one waiting. */
 const GRACE_MS = 1_000;
+/** How often a waiting request looks whether the isolate is free. */
+const LOOK_AGAIN_MS = 10;
 
 // One run at a time per isolate: concurrent runs would share `globalThis` (the replaced `fetch`
 // and `console`), so each request waits for the run before it to finish. A run that never
@@ -46,24 +46,17 @@ async function turn(wallMs) {
     const held = current;
     if (held === null || held.until <= now) {
       // Checked and taken in the same step: no other request can slip in between.
-      let release;
-      const done = new NativePromise((resolve) => {
-        release = resolve;
-      });
       const until = now + wallMs + GRACE_MS;
-      const slot = { __proto__: null, until, done, release, end: undefined };
+      const slot = { __proto__: null, until, end: undefined };
       current = slot;
       // A run that is past its time and never settled ends here: what it left behind meets its own
       // closed state, never this run's.
       if (held !== null && held.end !== undefined) held.end();
       return slot;
     }
-    let timer;
-    const due = new NativePromise((resolve) => {
-      timer = startTimer(resolve, held.until - now);
-    });
-    await own(race([own(held.done), due]));
-    stopTimer(timer);
+    // Looks again with a timer of its own request. A promise of the run before it would tie this
+    // request to that one: when the runtime ends a hung request, whoever waits on it fails too.
+    await own(new NativePromise((resolve) => startTimer(resolve, LOOK_AGAIN_MS)));
   }
 }
 
@@ -98,7 +91,6 @@ export default {
       await own(runText(body, deliver, { __proto__: null, started }));
     } finally {
       if (current === slot) current = null;
-      slot.release();
     }
     return respond(answer, 200);
   },

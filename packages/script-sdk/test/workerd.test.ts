@@ -323,4 +323,19 @@ export default async () => ({
       }
     },
   );
+
+  it(
+    'a request that waits behind a run with nothing to wait for gets its turn',
+    TIMEOUT,
+    async () => {
+      const script = await isolate(
+        `export default (ctx) => (ctx.input.hang ? new Promise(() => {}) : 'my turn');\n`,
+      );
+      const limits = { cpuMs: 200, wallMs: 300, calls: 50 };
+      const hung = script.run({ hang: true }, { limits }).catch(() => null);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(await script.run({ hang: false })).toMatchObject({ status: 'ok', output: 'my turn' });
+      await hung;
+    },
+  );
 });
