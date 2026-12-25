@@ -2591,8 +2591,8 @@
       "title": "Seven alert rules",
       "milestone": "M4",
       "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
+      "model": "opus",
+      "effort": "high",
       "why": "Seven rules after a how-to and five examples, each one statement with its tests named, so sonnet at medium; opus reviews at high whether an alert can miss its case. Built before the procedures, because it needs nothing of TAB1S09.",
       "depends_on": [
         "TAB3S09d"
