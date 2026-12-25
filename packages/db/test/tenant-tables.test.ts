@@ -121,7 +121,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // which version are a record of what happened outside.
   // T13BS01 adds T13B's proposals, `ai_proposals`, as `keep`.
   // TAS1S01b: the assistant's turns, `assistant_turns`, are `transient`: what a user typed is kept
-  // for a day and never in an archive.
+  // for a day and never in the export of a tenant.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
   // guard, one transient.

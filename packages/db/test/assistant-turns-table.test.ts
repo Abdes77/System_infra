@@ -1,8 +1,9 @@
 // The tables of the assistant's turns (TAS1S01, TAS1S01b): `tenant.assistant_turns` (migration 4610)
 // and what 4611 to 4613 add to `tenant.ai_proposals`, written as erp_client inside a tenant context.
-// Each check refuses a bad value, by its name, and accepts the value at its limit. That no archive
-// holds a turn is proven in packages/server-admin/test/export-delete/export-delete.test.ts, that a
+// Each check refuses a bad value, by its name, and accepts the value at its limit. That no export of a
+// tenant holds a turn is proven in packages/server-admin/test/export-delete/export-delete.test.ts, that a
 // restore leaves it in packages/server-admin/test/restore/swap.test.ts.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { JsonObject, SqlRunner } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
@@ -503,6 +504,26 @@ describe('tenant.ai_proposals after 4611 to 4613', () => {
     const alone = 'ai_proposals_turn_key_turn';
     const want = ['stored', UNIQUE, 'stored', 'stored', 'stored', 'stored', alone, alone];
     await everywhere(tenant, putAll(tenant, overs), want);
+  });
+
+  it('read no row under the exclusive lock of 4611: 4613 alone validates its checks', () => {
+    // Only the slow upgrade test would notice such a scan on a table with rows.
+    const statements = (file: string) =>
+      readFileSync(new URL(`../migrations/tenant/${file}`, import.meta.url), 'utf8')
+        .replace(/--.*$/gm, '')
+        .replace(/\s+/g, ' ');
+    const named = (sql: string, what: RegExp) => [...sql.matchAll(what)].map((m) => m[1]).sort();
+    const adding = statements('4611_ai_proposals_actions.sql');
+    const validating = statements('4613_ai_proposals_validate.sql');
+    const added = named(adding, /\badd constraint (\w+)/gi);
+    expect(added).toHaveLength(12);
+    expect(adding).not.toMatch(/\bvalidate\b/i);
+    // Each statement part from one `add constraint` to the next ends `not valid`.
+    for (const part of adding.split(/\badd constraint /i).slice(1)) {
+      expect(part.trim()).toMatch(/\) not valid[,;]/i);
+    }
+    expect(named(validating, /\bvalidate constraint (\w+)/gi)).toEqual(added);
+    expect(validating).not.toMatch(/\b(add|drop|alter column)\b/i);
   });
 
   it('have every check validated and the unique index valid', async () => {

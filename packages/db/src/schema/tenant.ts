@@ -2763,7 +2763,7 @@ export const experimentEvents = tenantSchema.table(
  * One turn of the assistant (migration 4610, docs/design/part-46.md section 3): a message of
  * `userId` and what was done about it, worked on by the call that holds the lease, kept for one
  * day. `calls` never holds a result; `parts` holds no text of the answer and `grounds` ids only.
- * `erp_admin` has no right on it and no archive holds it.
+ * `erp_admin` has no right on it and no export of a tenant holds it.
  */
 export const assistantTurns = tenantSchema.table(
   'assistant_turns',

@@ -231,8 +231,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // The app roles may read them, unlike the two tables above.
   totals_rollup_rows: { restore: 'transient' },
   totals_rollup_members: { restore: 'transient' },
-  // TAS1: a turn of the assistant, kept for one day; it holds what a user typed. Never in an
-  // archive, never rewound; the conversation keeps the question and the answer.
+  // TAS1: a turn of the assistant, kept for one day; it holds what a user typed. Never in the
+  // export of a tenant, never rewound; the conversation keeps the question and the answer. A backup
+  // of the whole database holds the turns of its moment for as long as the backup is kept.
   assistant_turns: { restore: 'transient' },
 };
 

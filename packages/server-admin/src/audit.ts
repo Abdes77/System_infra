@@ -9,6 +9,7 @@
 // more, so a row recorded in a transaction that rolled back (a retry, a caught failure) is not lost.
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { storableJson } from '@erp/server/storable-text';
 
 /**
  * The procedures of the staff contract that change nothing. Every other procedure is audited, so a
@@ -109,18 +110,11 @@ export function storableText(text: string): string {
 }
 
 /**
- * JSON text as `jsonb` can hold it. `jsonb` refuses the escapes `\u0000` and half a surrogate pair
- * (`\ud800` to `\udfff`; `JSON.stringify` writes a whole pair as the character itself), and a
- * refused row would leave a change that already committed without its audit row. Staff choose the
- * input, also fields the contract does not know, and the cut of a long text can halve a pair, so
- * every such escape, in a key or a value, becomes U+FFFD. The pattern reads each escape from its
- * backslash, so the text `\\u0000` (an escaped backslash, then `u0000`) is kept.
+ * A row refused by `jsonb` would leave a change that already committed without its audit row. Staff
+ * choose the input, also fields the contract does not know, and the cut of a long text can halve a
+ * surrogate pair, so the detail goes through this.
  */
-export function storableJson(json: string): string {
-  return json.replace(/\\(?:u(?:0000|[dD][89a-fA-F][0-9a-fA-F]{2})|[\s\S])/g, (found) =>
-    found.length === 6 ? UNSTORABLE : found,
-  );
-}
+export { storableJson };
 
 /**
  * Writes one audit row on `conn` (default: the admin role's platform connection); a row with the
