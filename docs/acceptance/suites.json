@@ -841,5 +841,14 @@
     "at": "2026-12-23T22:07:28.314Z",
     "kpi": "T11F-KL4",
     "tail": "kl4: slice 2: 12589 ms, 23.8 MB above 276.3 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 3: 12554 ms, 22.3 MB above 278.5 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 4: 12605 ms, 89.8 MB above 279 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 5: 12997 ms, 19.9 MB above 275.7 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 6: 13108 ms, 19.6 MB above 274.2 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 7: 12507 ms, 78.1 MB above 277.4 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 8: 12523 ms, 74.7 MB above 275.4 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 9: 6776 ms, 64.7 MB above 279.6 MB\nKL4_RESULT {\"records\":2000000,\"snapshot\":\"live\",\"slices\":9,\"budgetMs\":20000,\"maxSliceMs\":13108,\"maxPeakMb\":89.8,\"startMb\":279.6,\"durationMs\":108273,\"wallMs\":134871,\"bytes\":161417023,\"tables\":109,\"differences\":[],\"sliceMs\":[12614,12589,12554,12605,12997,13108,12507,12523,6776],\"peakMb\":[27.7,23.8,22.3,89.8,19.9,19.6,78.1,74.7,64.7]}\nT11F-KL4: longest of 9 slices 13.1 s; the manifest's counts of 109 tables equal the database's and the lines in the file; peak memory of a slice 89.8 MB above the at most 279.6 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 108.3 s of slices, 154 MB; target met\nkpi:lifecycle: KL4 took 149 s\nk3-ready: ready (3003 of 3003 index fields ready, fields status, amount, day)\nkpi:lifecycle: all took 150 s"
+  },
+  {
+    "id": "test:replica",
+    "command": "pnpm test:replica",
+    "result": "fail",
+    "exitCode": 1,
+    "seconds": 60.2,
+    "at": "2026-12-25T21:24:07.325Z",
+    "tail": "\n ❯ packages/db/test/reporting.replica.test.ts:256:30\n    254|         await setState('active');\n    255|         expect(await reportingState('main')).toMatchObject({ usable: t…\n    256|         expect(await read()).toBe('main');\n       |                              ^\n    257|         expect(runs).toBe(1);\n    258|       } finally {\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed (1)\n      Tests  1 failed | 5 passed (6)\n   Start at  21:23:59\n   Duration  3.75s (tests 88%, import 7%, transform 5%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-25 07:35 UTC checkpoints 45 timed, 2681 asked for, writing 6203.6 s, flushing 197.5 s; log of changes 274111 MB, writing 13.4 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s\nreplica: stopped\n ELIFECYCLE  Command failed with exit code 1."
   }
 ]
