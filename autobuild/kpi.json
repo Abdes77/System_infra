@@ -423,7 +423,7 @@
     "value": 0,
     "target": "0 of 100000 histories of the model break a rule",
     "pass": true,
-    "detail": "model half: 0 of 100000 histories broken; 2841580 events, 261367 of them refused; seed 39109; 7.0 s; accounts outside UTC and killed jobs come with TLFM"
+    "detail": "model half: 0 of 100000 histories broken; 2841580 events, 261367 of them refused; seed 39109; 5.9 s; accounts outside UTC and killed jobs come with TLFM"
   },
   "KLF2": {
     "value": 0,

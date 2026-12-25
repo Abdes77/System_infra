@@ -28,8 +28,12 @@ const RIGHTS = [
 ] as const;
 const COMPLAINTS: Record<string, Partial<Record<FinderLanguage, string>>> = raw.complaint;
 
-const textsOf = (language: FinderLanguage) =>
-  Object.hasOwn(raw, language) ? raw[language] : raw.en;
+/** The language of a code or of the tag a plan has (`sv-FI`); null for anything else, never throws. */
+const languageIn = (wanted: unknown): FinderLanguage | null =>
+  typeof wanted === 'string' ? toFinderLanguage(wanted) : null;
+
+// Not `raw[language]` alone: the file has more groups than languages (`complaint`).
+const textsOf = (language: FinderLanguage) => raw[languageIn(language) ?? 'en'];
 
 /** A copy of the groups of one language. */
 export function fixedTexts(language: FinderLanguage) {
@@ -43,8 +47,7 @@ export function fixedTexts(language: FinderLanguage) {
  */
 export function fixedLanguageOf(country: string, wanted: string): FinderLanguage {
   const languages = languagesOf(country);
-  // `String`: the stop page never throws, whatever language it is given.
-  const asked = toFinderLanguage(String(wanted));
+  const asked = languageIn(wanted);
   return languages.find((language) => language === asked) ?? languages[0] ?? 'en';
 }
 

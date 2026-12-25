@@ -11289,8 +11289,8 @@ largest whole amount that the budget and the money leave beside advertising. A r
 - *A law row* (`src/data/law.json`), with the page, section and day it was read, or *a fixed text*
   (`src/data/fixed-texts.json`), or how `fixed.ts` joins them: `ruleHash` of each country that uses it changes, the new
   value goes into `src/data/rule-hashes.json`, and **the country is closed until a lawyer's approval of the new hash is
-  entered** (`docs/HUMAN_TODO.md`, 39-1). A new country also needs its languages (`src/internal/languages.ts`), a
-  complaint line, holidays, zones and legal forms.
+  entered** (`docs/HUMAN_TODO.md`, 39-1); TLFG has to hold that, `mayApproach` alone does not. A new
+  country also needs its languages (`src/internal/languages.ts`), a complaint line, holidays, zones and legal forms.
 - *Any answer that changes on purpose*: `same-answer` fails and prints the new line for `test/same-answer.jsonl`.
 
 **For whoever calls it.**

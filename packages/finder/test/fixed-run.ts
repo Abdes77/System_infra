@@ -122,9 +122,12 @@ export function registerFixedTests(windowType: 'object' | 'undefined'): void {
       expect(fixedLanguageOf(country, wanted)).toBe(got);
     });
 
-    it('does not throw for a language that is no text', () => {
-      expect(fixedLanguageOf('FI', null as unknown as string)).toBe('fi');
-    });
+    it.each([null, undefined, 1, Object.create(null)])(
+      'does not throw for a language that is no text (%#)',
+      (wanted) => {
+        expect(fixedLanguageOf('FI', wanted as string)).toBe('fi');
+      },
+    );
   });
 
   describe('finishLetter', () => {
@@ -293,6 +296,18 @@ export function registerFixedTests(windowType: 'object' | 'undefined'): void {
 
     it('takes a language of the country', () => {
       expect(stopPage(null, 'en', 'FI')).toEqual(stopPage(null, 'fi', 'FI'));
+    });
+
+    it('never throws for its language: a tag is read, anything else is English', () => {
+      const page = (language: unknown, country: string | null) =>
+        stopPage(null, language as FinderLanguage, country);
+      expect(page('sv-SE', null)).toEqual(page('sv', null));
+      // `complaint` is a group of the file of texts and no language.
+      for (const language of ['complaint', 'toString', '', null, undefined, Object.create(null)]) {
+        expect(page(language, null)).toEqual(page('en', null));
+        expect(page(language, 'DE')).toEqual(page('en', 'DE'));
+        expect(page(language, 'FI')).toEqual(page('fi', 'FI'));
+      }
     });
 
     it.each([null, 'DE', 'toString'])(

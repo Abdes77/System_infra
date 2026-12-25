@@ -7310,6 +7310,7 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TLFKS14: the clock moves at the same places of every history, so that each sees three months; accounts outside UTC, killed jobs and the 24 hours of a pending share are left to the database half (TLFM).
 - TLFKS14: `test/same-answer.jsonl` holds 340 calls of the 27 functions; the three constants are covered by the functions that read them. Texts are compared, so the order of members counts too.
 - TLFKS14a: (decided by the calling session) the plan's acceptance step lacked `skip_verify` with a check of the proof of a full run, as every other track has it, so the gate gave the full `pnpm verify` 1,000 s where it takes about 3,200 s. The step was cut anew as TLFKS14a: the builder runs `pnpm verify` to its end and the gate reads that run's log and results. No limit was raised and no test changed.
+- TLFKS14a: (review) the fixed texts read their language in one place (`languageIn` in `fixed.ts`): a code or a tag, anything else is English. `stopPage` threw for the text `complaint`, a group of the file of texts, when the country was unknown, and gave `sv-SE` the English page there; it never throws for its language now.
 
 ## Final build, track T12F
 

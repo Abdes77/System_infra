@@ -6929,8 +6929,9 @@ Deploy: no migration, no variable, no start-up check, no online step.
 
 The kernel of lead finding was built: `packages/finder` (`docs/ARCHITECTURE.md`, "Lead finding: the kernel"), rules
 without a database, network or clock. Nothing changes for people using the app: nobody imports the package yet, and
-no table, procedure, feature key or screen was made. No country is open: that takes a lawyer (`docs/HUMAN_TODO.md`,
-39-1).
+no table, procedure, feature key or screen was made. No country is approved: that takes a lawyer (`docs/HUMAN_TODO.md`,
+39-1). The open rows of the law table are a reading, and `mayApproach` alone says yes by them; the check of the
+approval comes with the database (TLFG).
 
 | Measure | Reading of 24 December 2026 |
 | --- | --- |
