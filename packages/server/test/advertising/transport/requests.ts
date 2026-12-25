@@ -507,10 +507,8 @@ function swapsOf(draft: Draft, request: WireRequest): Swap[] {
     if (seen.has(id)) continue;
     seen.add(id);
     const label = (place: string, form: string) => `${role} ${id} in ${place}: ${form}`;
-    // The first segment of an upload address says whose it is; one behind it is no second picture.
     for (const s of pathForms(request.url, id))
-      if (!draft.opaque || s.form !== 'repeated')
-        out.push({ what: label(s.place, s.form), request: { ...request, url: s.url } });
+      out.push({ what: label(s.place, s.form), request: { ...request, url: s.url } });
     for (const s of queryForms(request.url, id))
       out.push({ what: label(s.place, s.form), request: { ...request, url: s.url } });
     for (const s of headerForms(request.headers, id))

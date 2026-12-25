@@ -16,7 +16,7 @@
 //
 // Runs after `checkRequest` and `checkAccount`: the ids are the row's, the request can be read, and a
 // JSON body is written as `JSON.stringify` writes it. Pure.
-import { isLinkedinTie, LINKEDIN_DRAFT, named } from './accounts.ts';
+import { isLinkedinDraft, isLinkedinTie, named } from './accounts.ts';
 import type { BuiltAdsPlatform } from './platforms.ts';
 import { addressParts, bodyText, isDownloadHost, memberName, queryMembers } from './request.ts';
 import type { WireRequest } from './wire-types.ts';
@@ -308,12 +308,12 @@ function isLinkedinWords(query: Asked['query']): boolean {
  */
 function isLinkedinCall({ request, path }: Asked): boolean {
   const { method, url, body } = request;
-  // `?ids=` would make a batch of either of the two.
-  const isBare = !url.includes('?') && body === undefined;
   if (method === 'PUT') return isLinkedinTie(request);
-  if (method === 'DELETE') return isBare && LINKEDIN_DRAFT.test(path);
+  if (method === 'DELETE') return isLinkedinDraft(request);
   if (path === '/rest/images') return method === 'POST';
-  return LINKEDIN_PATH.test(path) || (method === 'GET' && isBare && LINKEDIN_IMAGE.test(path));
+  if (LINKEDIN_PATH.test(path)) return true;
+  // `?ids=` would make a batch of it.
+  return method === 'GET' && !url.includes('?') && body === undefined && LINKEDIN_IMAGE.test(path);
 }
 
 /**
@@ -353,14 +353,16 @@ export function staysInAccount(
   const at = addressParts(request.url);
   if (at === null) return false;
   const { host, path } = at;
+  const knowsHeaders = () =>
+    Object.entries(request.headers).every((header) => isKnownHeader(platform, header));
   // A download goes out without a credential; an upload address is LinkedIn's own, for one picture.
-  if (isDownloadHost(platform, host) || host === 'www.linkedin.com') return true;
+  if (isDownloadHost(platform, host)) return true;
+  if (host === 'www.linkedin.com') return knowsHeaders();
   try {
     const { ids, strange } = named(platform, request);
     if (strange) return false;
     if (!vouched && ids.some(({ role }) => role === 'object' || role === 'identity')) return false;
-    if (!Object.entries(request.headers).every((header) => isKnownHeader(platform, header)))
-      return false;
+    if (!knowsHeaders()) return false;
     const query = queryMembers(at.query).map(
       ([name, value]) =>
         [memberName(name) ?? '', decodeURIComponent(value.replaceAll('+', ' '))] as const,

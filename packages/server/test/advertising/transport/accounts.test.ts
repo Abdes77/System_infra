@@ -625,7 +625,7 @@ describe('the door of discovery', () => {
       ['google', 'datamanager.googleapis.com/v1/x'],
       ['tiktok', 'business-api.tiktok.com/open_api/v1.2/bc/get/'],
       ['linkedin', 'api.linkedin.com/v2/adAccountsV2'],
-      ['linkedin', 'www.linkedin.com/dms-uploads/x'],
+      ['linkedin', 'www.linkedin.com/dms-uploads/C5600FAKE0000000001/uploaded-image/0'],
       ['microsoft', 'fakereports0001.blob.core.windows.net/x.zip'],
     ] as const)
       expect(get(platform, address), address).toBe('not_listed');

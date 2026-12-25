@@ -127,7 +127,7 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     page: UPLOADS,
     read: '2026-12-22',
     confirmed: false,
-    note: 'Not confirmed: no page shows Content-Type for an image, and none promises that the path of the address holds the id of the image, so use the id that startImageUpload gave. The token goes to uploadUrl: only an address under https://www.linkedin.com/dms-uploads/ is accepted, and the call must not follow a redirect. url is not used. Errors are read by their status alone. After the answer LinkedIn can still be processing the image.',
+    note: 'Not confirmed: no page shows Content-Type for an image, and none promises that the path of the address holds the id of the image, so use the id that startImageUpload gave. The token goes to uploadUrl: only an address under https://www.linkedin.com/dms-uploads/ is accepted, and the call must not follow a redirect. The answer names the image of the address in the forms seen so far, sp/v2/<id> among them, which no page shows; another form is class unknown. url is not used. Errors are read by their status alone. After the answer LinkedIn can still be processing the image.',
   },
   listLeadForms: {
     page: LEADS,

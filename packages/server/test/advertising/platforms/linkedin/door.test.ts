@@ -10,7 +10,7 @@ import {
   wire,
 } from '@erp/ads-wire-linkedin';
 import { describe, expect, it } from 'vitest';
-import { checkAccount } from '../../../../src/advertising/transport/accounts.ts';
+import { checkAccount, named } from '../../../../src/advertising/transport/accounts.ts';
 import { staysInAccount } from '../../../../src/advertising/transport/reach.ts';
 import { checkRequest } from '../../../../src/advertising/transport/request.ts';
 import { type Case, casesFor } from './cases.ts';
@@ -164,6 +164,10 @@ const TABLE = `
   setStatus/build POST ok ok ok reach not_listed not_listed
   startImageUpload/build POST ok ok objects_missing objects_missing not_listed not_listed
   tieConversion/build PUT ok ok no_account no_account not_listed not_listed
+  uploadImage/build-sp-sync-v2 PUT ok ok no_account no_account not_listed not_listed
+  uploadImage/build-sp-sync PUT ok ok no_account no_account not_listed not_listed
+  uploadImage/build-sp-v2 PUT ok ok no_account no_account not_listed not_listed
+  uploadImage/build-sp PUT ok ok no_account no_account not_listed not_listed
   uploadImage/build PUT ok ok no_account no_account not_listed not_listed
 `;
 /** What no managed row may send, by the operation or the fixture. Everything else it may. */
@@ -250,7 +254,10 @@ function withId({ operation, ctx, input }: BuildFixture, role: string, id: strin
     if (typeof spot?.owner[spot.key] === 'string') spot.owner[spot.key] = id;
   }
   if (role === 'image' && typeof changed.uploadUrl === 'string')
-    changed.uploadUrl = changed.uploadUrl.replace(/(?<=\/dms-uploads\/)[^/]+/, id);
+    changed.uploadUrl = changed.uploadUrl.replace(
+      /(?<=\/dms-uploads\/(?:[a-z0-9]+\/)*)[A-Z][^/]+/,
+      id,
+    );
   return build(operation, role === 'page' ? { ...ctx, identityId: id } : ctx, changed);
 }
 
@@ -415,6 +422,77 @@ describe('the attacks', () => {
       expect([asked.at, asked.role]).toEqual(['request', 'image']);
       attackByObject(one, asked, row);
     }
+  });
+});
+
+describe('an upload', () => {
+  const uploads = of('uploadImage');
+  const mine = 'C4E10AQExampleImage';
+  const { uploadImage } = wire.operations;
+  const read = ({ ctx, input }: BuildFixture, uploadUrl: string) => {
+    const { bytes, ...rest } = input as unknown as Parameters<typeof uploadImage.build>[1];
+    const response = { status: 201, headers: {}, body: new Uint8Array() };
+    const answer = uploadImage.parse(ctx, { ...rest, bytes: null, uploadUrl }, response);
+    return answer.ok ? answer.value.id : null;
+  };
+
+  it('names the same one picture to the door, the wire and the speaker, in every form', () => {
+    expect(uploads.length).toBe(5);
+    for (const one of uploads) {
+      const door = named('linkedin', one.request);
+      expect(door, one.name).toEqual({
+        ids: [{ role: 'object', id: mine, place: 'path' }],
+        unreadable: false,
+        strange: false,
+      });
+      expect(read(one, one.request.url), one.name).toBe(mine);
+      expect(vouched(one.request), one.name).toEqual([mine]);
+    }
+  });
+
+  it('is read by the wire as by the door, whatever its address', () => {
+    const [first] = uploads;
+    if (first === undefined) throw new Error('no upload');
+    const addresses = CASES.flatMap(({ asked }) =>
+      asked.operation === 'uploadImage' && asked.request?.url ? [asked.request.url] : [],
+    ).filter((url) => url.startsWith('https://www.linkedin.com/dms-uploads/'));
+    expect(addresses.length).toBeGreaterThan(40);
+    for (const url of addresses) {
+      const { ids, unreadable } = named('linkedin', { ...first.request, url });
+      expect(read(first, url), url).toBe(unreadable ? null : ids[0]?.id);
+    }
+  });
+
+  it('is not let out by a word of its address, or by any part of it but the picture', () => {
+    for (const { request, name } of uploads) {
+      const parts = new URL(request.url).pathname.split('/').filter((part) => part !== mine);
+      for (const origin of ORIGINS)
+        for (const objects of [...parts.map((part) => [part]), parts])
+          expect(atRow(request, origin, objects), `${name} ${objects}`).toBe('other_object');
+    }
+  });
+
+  it('carries our credential with the two headers of the wire and no other', () => {
+    for (const { request } of uploads) {
+      const more = (name: string, value: string) =>
+        atRow({ ...request, headers: { ...request.headers, [name]: value } }, 'managed', [mine]);
+      expect(atRow(request, 'managed', [mine])).toBe('ok');
+      expect(more('X-Other', 'urn:li:image:C4E10AQOtherImage')).toBe('reach');
+      expect(more('media-type-family', 'STILLIMAGE')).toBe('reach');
+    }
+  });
+});
+
+describe('a tie of two ids of the row in each other’s place', () => {
+  // Ids are bare here, so the door cannot see it. `owned` of the caller must: it answers yes only
+  // when the first is a LinkedIn campaign of the row and the second a rule of it (docs/DECISIONS.md).
+  it('passes the door, which knows no kind: `owned` has to refuse it', () => {
+    const [{ ctx, input, request } = { ctx: null, input: {}, request: null }] = of('tieConversion');
+    if (ctx === null || request === null) throw new Error('no tie');
+    const swapped = { adGroupId: input.conversionId, conversionId: input.adGroupId };
+    const attack = build('tieConversion', ctx, swapped as BuildFixture['input']);
+    expect(attack.url).not.toBe(request.url);
+    for (const origin of ORIGINS) expect(atRow(attack, origin, vouched(request))).toBe('ok');
   });
 });
 

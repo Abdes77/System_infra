@@ -718,7 +718,9 @@ function imageRead({ path, query }: Asked): Found {
   return { operation: 'imageState', objectIds: [imageId], input: { imageId } };
 }
 
-const UPLOADS = /^https:\/\/www\.linkedin\.com\/dms-uploads\/([A-Za-z0-9_-]+)\/[!$-;=?-Z_a-z~]+$/;
+/** The image is the first segment that is no word: `sp/v2/<image>/...` in the answers of today. */
+const UPLOADS =
+  /^https:\/\/www\.linkedin\.com\/dms-uploads\/(?:sp\/(?:sync\/|v2\/)*)?([A-Z][A-Za-z0-9_-]+)\/[!$-;=?-Z_a-z~]+$/;
 
 /** The address LinkedIn handed out, with the bytes and no header of the versioned API. */
 function uploaded(request: WireRequest, headers: Map<string, string>): Found {

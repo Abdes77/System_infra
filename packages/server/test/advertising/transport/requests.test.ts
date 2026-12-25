@@ -297,8 +297,6 @@ describe.each(PLATFORMS)('the samples of %s', (platform) => {
           if (s.request.body !== undefined)
             expect(whats).toContain(`method override: body member ${member}`);
         }
-      // LinkedIn's upload address: the picture is its first segment, whatever stands behind it.
-      const isUpload = s.request.url.includes('/dms-uploads/');
       for (const id of idsOf(s)) {
         if (count(text(s.request), id) === 0) continue;
         const own = whats.filter((w) => w.includes(` ${id} in `));
@@ -308,7 +306,7 @@ describe.each(PLATFORMS)('the samples of %s', (platform) => {
           /: percent-encoded twice/,
           /: trailing dot/,
           /: trailing slash/,
-          ...(isUpload ? [] : [/repeated/]),
+          /repeated/,
           /: (as a|header repeated)/,
         ])
           expect(

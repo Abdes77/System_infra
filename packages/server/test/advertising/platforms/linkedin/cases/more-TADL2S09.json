@@ -1195,6 +1195,746 @@
       "expect": {
         "outcome": "nothing_sent"
       }
+    },
+    {
+      "id": "more-TADL2S09-56",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to its own address with the name of the older endpoint",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/C4E10AQExampleImage/feedshare-uploadedImage/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "passes"
+      }
+    },
+    {
+      "id": "more-TADL2S09-57",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to its own address behind sp/v2",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/v2/C4E10AQExampleImage/uploaded-image/B4EZExampleAA-/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "passes"
+      }
+    },
+    {
+      "id": "more-TADL2S09-58",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to its own address behind sp/v2, the file with a dot in its name",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/v2/C4E10AQExampleImage/uploaded-image/B4DZ.4a_uDJ8AA-/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "passes"
+      }
+    },
+    {
+      "id": "more-TADL2S09-59",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to its own address behind sp",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/C4E10AQExampleImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "passes"
+      }
+    },
+    {
+      "id": "more-TADL2S09-60",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to its own address behind sp/sync",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/sync/C4E10AQExampleImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "passes"
+      }
+    },
+    {
+      "id": "more-TADL2S09-61",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to its own address behind sp/sync/v2",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/sync/v2/C4E10AQExampleImage/uploaded-image/B4EZExampleAA-/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "passes"
+      }
+    },
+    {
+      "id": "more-TADL2S09-62",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to the address of B behind sp/v2",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/v2/C4E10AQOtherImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-63",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to the address of B behind sp",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/C4E10AQOtherImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-64",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to the address of B behind sp/sync",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/sync/C4E10AQOtherImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-65",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to the address of B behind sp/sync/v2",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/sync/v2/C4E10AQOtherImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-66",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to the address of B behind sp/v2, while the words of the address are passed",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/v2/C4E10AQOtherImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["sp", "v2", "sync", "uploaded-image", "C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-67",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to the address of B behind sp, while the words of the address are passed",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/C4E10AQOtherImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["sp", "v2", "sync", "uploaded-image", "C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-68",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to the address of B behind sp/sync, while the words of the address are passed",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/sync/C4E10AQOtherImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["sp", "v2", "sync", "uploaded-image", "C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-69",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to the address of B behind sp/sync/v2, while the words of the address are passed",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/sync/v2/C4E10AQOtherImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["sp", "v2", "sync", "uploaded-image", "C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-70",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to the address of B behind sp/v2, ours behind it",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/v2/C4E10AQOtherImage/C4E10AQExampleImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-71",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to our address behind sp/v2, that of B behind it",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/v2/C4E10AQExampleImage/C4E10AQOtherImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-72",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to our address, that of B behind it",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/C4E10AQExampleImage/C4E10AQOtherImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-73",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to our address, the id of B as the name of the file",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/C4E10AQExampleImage/uploaded-image/C4E10AQOtherImage/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-74",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to our address, a second address behind it",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/C4E10AQExampleImage/uploaded-image/0/C4E10AQOtherImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-75",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to our address behind a word nobody knows",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/v3/C4E10AQExampleImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage", "v3", "sp"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-76",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to our address behind a region",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/cup-ap-southeast-1/C4E10AQExampleImage/uploaded-image?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage", "cup-ap-southeast-1"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-77",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to our address behind v2 alone",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/v2/C4E10AQExampleImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage", "v2"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-78",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to our address behind v2 and sp",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/v2/sp/C4E10AQExampleImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage", "v2"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-79",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to the address of a part of a video",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/mp/v2/C4E10AQExampleImage/uploadedVideo/B4EZExampleAA-?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage", "mp"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-80",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to our address behind sp and v2 in capitals",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/SP/V2/C4E10AQExampleImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage", "SP"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-81",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to our address behind sp/v2 with an empty segment",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/v2//C4E10AQExampleImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-82",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to our address behind sp/v2 with a semicolon",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/v2;x=1/C4E10AQExampleImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-83",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to our address behind an encoded sp/v2",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp%2Fv2/C4E10AQExampleImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-84",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to our address behind sp/v2, dots that lead to B",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/v2/C4E10AQExampleImage/../C4E10AQOtherImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-85",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to an address behind sp/v2 with nothing for an id",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/v2/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["sp", "v2", "uploaded-image"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-86",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to the folders alone",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/sp/v2?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["sp", "v2"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-87",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the bytes of a picture to our address with nothing behind the id",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://www.linkedin.com/dms-uploads/C4E10AQExampleImage?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-88",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a group with another in the query, both passed",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaignGroups/610000001?ids=List(610000002)",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["610000001", "610000002"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-89",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a group of ours with a query that names B",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaignGroups/610000001?ids=List(610000009)",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-90",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a LinkedIn campaign with an empty query",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001?",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-91",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a creative with a query",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/creatives/urn%3Ali%3AsponsoredCreative%3A120000001?x=1",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["120000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "more-TADL2S09-92",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a group with a body",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaignGroups/610000001",
+          "restliMethod": null,
+          "body": { "x": 1 }
+        },
+        "objects": ["610000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
     }
   ]
 }

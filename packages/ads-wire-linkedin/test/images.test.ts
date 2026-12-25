@@ -257,9 +257,12 @@ describe('uploadImage', () => {
 
   it.each<[string, string | null]>([
     ['C4E10AQExampleImage', GOOD],
-    ['a_-1', `${HOST}/dms-uploads/a_-1`],
-    ['a_-1', `${HOST}/dms-uploads/a_-1?ut=b/c`],
-    ['a'.repeat(100), `${HOST}/dms-uploads/${'a'.repeat(100)}/0`],
+    ['D4D10AQ_-x', `${HOST}/dms-uploads/D4D10AQ_-x/feedshare-uploadedImage/0`],
+    ['D4D10AQ_-x', `${HOST}/dms-uploads/D4D10AQ_-x/uploaded-image/0?ut=b/c`],
+    ['D4D10AQ_-x', `${HOST}/dms-uploads/sp/v2/D4D10AQ_-x/uploaded-image/B4DZ.4a_uDJ8AA-/0?ut=b`],
+    ['D4D10AQ_-x', `${HOST}/dms-uploads/sp/D4D10AQ_-x/uploaded-image/0?ut=b`],
+    ['D4D10AQ_-x', `${HOST}/dms-uploads/sp/sync/D4D10AQ_-x/uploaded-image/0?ut=b`],
+    [`D4${'a'.repeat(98)}`, `${HOST}/dms-uploads/D4${'a'.repeat(98)}/uploaded-image/0`],
   ])('gives the id %s from the address', (id, address) => {
     expect(uploaded(address)).toEqual({ ok: true, value: { id } });
   });
@@ -267,7 +270,11 @@ describe('uploadImage', () => {
   it.each<[string, string | null]>([
     ['is empty', `${HOST}/dms-uploads/`],
     ['is empty before a slash', `${HOST}/dms-uploads//a`],
-    ['is too long', `${HOST}/dms-uploads/${'a'.repeat(101)}/0`],
+    ['is too long', `${HOST}/dms-uploads/D4${'a'.repeat(99)}/uploaded-image/0`],
+    ['is a word of the address', `${HOST}/dms-uploads/sp/v2/uploaded-image/0`],
+    ['stands behind a word nobody knows', `${HOST}/dms-uploads/sp/v3/D4D10AQ_-x/uploaded-image/0`],
+    ['has nothing behind it', `${HOST}/dms-uploads/D4D10AQ_-x`],
+    ['has a second one behind it', `${HOST}/dms-uploads/D4D10AQ_-x/D4D10AQ_-y/uploaded-image/0`],
     ['has another sign', `${HOST}/dms-uploads/a.b/0`],
     ['is a URN', `${HOST}/dms-uploads/urn:li:image:a/0`],
     ['is on another host', `https://example.com${REST}`],

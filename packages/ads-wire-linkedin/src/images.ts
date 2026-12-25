@@ -69,13 +69,18 @@ export const startImageUpload: NonNullable<WireOperations['startImageUpload']> =
   }),
 };
 
+/**
+ * The address of one picture. LinkedIn's page has it without a word before the id; its answers of
+ * today have `sp/v2/`, and the name of a file, which ends in `-`, before the number. The door of the
+ * server reads it by the same rule (`transport/accounts.ts`): another form names no image for either.
+ */
+const PICTURE =
+  /^\/dms-uploads\/(?:sp\/(?:sync\/)?(?:v2\/)?)?([A-Z]\d[A-Za-z0-9_-]{8,98})\/[a-z][A-Za-z-]*(?:\/[A-Za-z0-9._]{8,16}-)?\/\d+$/;
+
 const readUpload: WireOperations['uploadImage']['parse'] = parsing([201], (_ctx, input) => {
   const address = input.uploadUrl;
-  const segment = isUploadAddress(address)
-    ? address.slice(ORIGIN.length + FOLDER.length).split(/[/?]/, 1)[0]
-    : '';
-  const id = idOf(`urn:li:image:${segment}`, 'image');
-  return id === null
+  const id = isUploadAddress(address) ? PICTURE.exec(new URL(address).pathname)?.[1] : undefined;
+  return id === undefined
     ? unreadable('The address of the upload names no image')
     : { ok: true, value: { id } };
 });

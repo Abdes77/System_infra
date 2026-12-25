@@ -787,6 +787,10 @@ describe('the speaker hears every request of the wire', () => {
       'startImageUpload/build': [page],
       'tieConversion/build': ['337643194', '70203'],
       'uploadImage/build': [image],
+      'uploadImage/build-sp': [image],
+      'uploadImage/build-sp-sync': [image],
+      'uploadImage/build-sp-sync-v2': [image],
+      'uploadImage/build-sp-v2': [image],
     };
     const heard = fixtures.map(({ name, request }) => [
       name.replace('.json', ''),

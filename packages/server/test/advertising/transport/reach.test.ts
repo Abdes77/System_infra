@@ -916,10 +916,11 @@ describe('LinkedIn', () => {
       expect(staysInAccount('linkedin', request, true)).toBe(false);
     });
 
-    it('a body is refused here, the account itself before', () => {
+    it('a body and the account itself are refused by the look before, and here as well', () => {
       const headers = { ...READS.linkedin.request.headers, 'content-type': 'application/json' };
       const request = remove(`${base}/adCampaigns/55555`, { headers, body: '{}' });
-      expect(refusedBy(request)).toBe('reach');
+      expect(refusedBy(request)).toBe('account');
+      expect(staysInAccount('linkedin', request, true)).toBe(false);
       expect(refusedBy(remove(base))).toBe('account');
       expect(staysInAccount('linkedin', remove(base), true)).toBe(false);
     });
