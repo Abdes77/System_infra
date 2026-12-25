@@ -75,11 +75,12 @@ async function timed(work: () => Promise<unknown>): Promise<number> {
   await work();
   return performance.now() - from;
 }
-/** The rows of the door's table under these keys, read as the owner of the table. */
+/** The rows of the door's table under these keys, in JavaScript's order, read as the table's owner. */
 const marksOf = (keys: string[]) =>
   withConn('migrator', 'platform', (c) =>
     c.query<{ key: string; count: number }>(
-      'select key, count from platform.door_marks where key = any($1::text[]) order by key',
+      `select key, count from platform.door_marks where key = any($1::text[])
+        order by key collate "C"`,
       [keys],
     ),
   );
