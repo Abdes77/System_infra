@@ -34,7 +34,7 @@ The paths under `protect` of this step.
 - The gate's commands exit 0; `kpi` prints `11 of 11 (100 %)`; the package's tests stay under 30 s.
 - A planted fault in `src` for each of: a post of another place believed; another place believed by `readFacts`; `accountOf` with a pattern open at its end; `accountOf` believing the member `account`; Google's message put into a code; a member of `needs` not asked for: each is found by a test of this step (tried and restored; the report says which case fell).
 - The report has a table: Q58.1201 to Q58.1207, the test that proves it, what is left to the live check.
-- Lines `For TPO1:`, `For TPO2:`, `For TPO9:`, each at most eight lines, gathered from the reports so far and this one (`grep -h -A 8 '^For TPO' autobuild/reports/TPO12S0*.md`).
+- Lines `For TPO1:`, `For TPO2:`, `For TPO9:`, each at most eight lines, gathered from the reports so far and this one (`grep -h -A 8 '^For TPO' autobuild/reports/TPO12S0*.md`) and from the sections `## For TPO…` of the reviews (`grep -n '^## For' autobuild/reports/*.review.md`; that of TPO12S05 has four points for TPO2 about a removal answered 404, a look answered 404, pictures without words and an `at` that is null).
 - `Plan changes needed:` with the correction for TPO12S07 and TPO12S08, or `none`.
 
 ## Out of scope
