@@ -5,7 +5,7 @@ import { useTranslation } from '@erp/i18n';
 import { FIELD_TYPE_KEYS, type FieldTypeKey } from '@erp/records/model';
 import { Button, Input, Label } from '@erp/ui';
 import { useId, useMemo, useState } from 'react';
-import { useKeyPrefix } from '../context.tsx';
+import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
 import {
@@ -15,16 +15,19 @@ import {
   fullKey,
   OPTION_TYPES,
   slug,
+  tagsInUse,
+  tagTouches,
   textValid,
 } from './model.ts';
+import { TagsEditor } from './TagsEditor.tsx';
 
 /**
  * The types a person may choose; `multiReference` and `attachment` come with their feature
- * (T03S27), `orgUnit` with the unit picker (part 12) and `legalEntity` with the company picker
- * (part 14); the field editor's choice of both is deferred.
+ * (T03S27) and `legalEntity` with the company picker (part 14), whose choice here is deferred.
+ * `orgUnit` (part 12) is offered only where the workspace has units and access rules.
  */
 const OFFERED_TYPES: readonly FieldTypeKey[] = FIELD_TYPE_KEYS.filter(
-  (k) => k !== 'multiReference' && k !== 'attachment' && k !== 'orgUnit' && k !== 'legalEntity',
+  (k) => k !== 'multiReference' && k !== 'attachment' && k !== 'legalEntity',
 );
 
 export interface FieldFormProps {
@@ -34,12 +37,32 @@ export interface FieldFormProps {
   taken: ReadonlySet<string>;
   /** The record types a reference may point to. */
   targets: readonly { id: string; name: string }[];
+  /** The record type of the field, and the field itself while changing one. */
+  typeId: string;
+  fieldId?: string;
   onSubmit(draft: FieldDraft): void;
   onCancel(): void;
 }
 
-export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }: FieldFormProps) {
+export function FieldForm({
+  mode,
+  initial,
+  taken,
+  targets,
+  typeId,
+  fieldId,
+  onSubmit,
+  onCancel,
+}: FieldFormProps) {
   const { t } = useTranslation('builder');
+  const { store, features } = useBuilder();
+  // What the server refuses without its key (`feature_off`) is not offered to be changed.
+  const units = features.includes('access.rules') && features.includes('org.units');
+  const tagsOn = features.includes('access.tags');
+  const computed = store.objects.some(
+    (o) => o.kind === 'field' && o.id === fieldId && o.body.computed !== undefined,
+  );
+  const suggestions = useMemo(() => tagsInUse(store.objects), [store.objects]);
   const prefix = useKeyPrefix();
   const base = useId();
   const [draft, setDraft] = useState<FieldDraft>(initial ?? emptyDraft());
@@ -103,10 +126,14 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
               value={draft.type}
               onChange={(e) => {
                 const type = e.target.value as FieldTypeKey;
-                set({ type, options: OPTION_TYPES.includes(type) ? draft.options : [] });
+                set({
+                  type,
+                  options: OPTION_TYPES.includes(type) ? draft.options : [],
+                  orgUnitDefault: false,
+                });
               }}
             >
-              {OFFERED_TYPES.map((k) => (
+              {OFFERED_TYPES.filter((k) => k !== 'orgUnit' || units).map((k) => (
                 <option key={k} value={k}>
                   {t(`data.type.${k}`)}
                 </option>
@@ -210,6 +237,27 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
         </fieldset>
       ) : null}
 
+      {draft.type !== 'orgUnit' ? null : units ? (
+        <div className="flex flex-col gap-1.5">
+          <label className="flex min-h-9 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={draft.orgUnitDefault}
+              aria-describedby={`${base}-unit-hint`}
+              onChange={(e) => set({ orgUnitDefault: e.target.checked })}
+            />
+            {t('data.field.unitDefault')}
+          </label>
+          <p id={`${base}-unit-hint`} className="m-0 text-xs text-muted-foreground">
+            {t('data.field.unitDefaultHint')}
+          </p>
+        </div>
+      ) : draft.orgUnitDefault ? (
+        <p data-slot="unit-default" className="m-0 text-sm text-muted-foreground">
+          {t('data.field.unitDefault')}
+        </p>
+      ) : null}
+
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
@@ -219,11 +267,24 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
         {t('data.field.required')}
       </label>
 
+      <TagsEditor
+        tags={draft.tags}
+        editable={tagsOn}
+        computed={computed}
+        suggestions={suggestions}
+        touches={
+          tagsOn
+            ? tagTouches(store.objects, typeId, fieldId, initial?.tags ?? [], draft.tags, computed)
+            : []
+        }
+        onChange={(tags) => set({ tags })}
+      />
+
       <div className="flex gap-2">
         <Button
           type="button"
           size="sm"
-          disabled={issues.length > 0}
+          disabled={issues.length > 0 || store.saving}
           onClick={() => onSubmit(draft)}
         >
           {mode === 'add' ? t('data.field.addSubmit') : t('data.field.save')}

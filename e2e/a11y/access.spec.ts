@@ -1,6 +1,6 @@
 // Accessibility scans of the access screens of track TUI02, in the default language and in the
 // right-to-left test language. See e2e/a11y/scan.ts. Step TUI02S04b: the form with the open unit
-// picker, and the list filtered by a unit.
+// picker, and the list filtered by a unit. Step TUI02S06: the field form with units and with tags.
 import { expect, test } from '@playwright/test';
 import { signIn } from '../helpers';
 import { NORDIC, type UnitSetup, unitSetup } from '../unit-field';
@@ -35,4 +35,26 @@ test('the unit picker in the form and in the filter of the list', async ({ page 
   await list.getByRole('combobox', { name: 'Value' }).focus();
   await expect(list.getByRole('listbox')).toBeVisible();
   await scanBoth(page, 'list filtered by a unit');
+});
+
+test('the field form with a unit field and with tags', async ({ page }) => {
+  test.setTimeout(240_000);
+  await signIn(page, 'admin@nordic.test', NORDIC);
+  await page.goto(`http://${NORDIC}/builder`);
+  await page
+    .getByRole('navigation', { name: 'Sections' })
+    .getByRole('button', { name: 'Data', exact: true })
+    .click();
+  await page.locator('[data-slot="type-list"] [data-type-key="company"]').click();
+  await page.getByRole('button', { name: 'Add a field' }).click();
+  // Nothing is added: the form is only filled, so the draft stays as it was.
+  const form = page.locator('[data-slot="field-form"]');
+  await form.getByLabel('Text in en').fill('Branch');
+  await form.getByLabel('Type', { exact: true }).selectOption('orgUnit');
+  await form.getByLabel("A new record starts with the creator's unit").check();
+  await form.getByLabel('Personal data').check();
+  await form.getByLabel('Add a tag').fill('Salary data');
+  await form.getByLabel('Add a tag').press('Enter');
+  await expect(form.getByRole('button', { name: 'Remove tag salary_data' })).toBeVisible();
+  await scanBoth(page, 'field form with units and tags');
 });

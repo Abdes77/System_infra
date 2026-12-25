@@ -1244,13 +1244,55 @@
         "editShort": "Change",
         "remove": "Remove field {{name}}",
         "confirmRemove": "Remove the field {{name}}? Values already saved are kept but no longer shown.",
-        "add": "Add a field"
+        "add": "Add a field",
+        "unitDefault": "A new record starts with the creator's unit",
+        "unitDefaultHint": "That is the primary unit of the person who creates the record. Nothing is filled in when they have none."
       },
       "option": {
         "label": "Label of option {{n}}",
         "id": "Id of option {{n}}",
         "remove": "Remove option {{n}}",
         "add": "Add an option"
+      },
+      "tags": {
+        "title": "Tags",
+        "hint": "A tag says what kind of data a field holds. Role rules can hide or lock every field with a tag.",
+        "builtIn": {
+          "personal": {
+            "name": "Personal data",
+            "hint": "About a person, such as a name, an address or a phone number."
+          },
+          "financial": {
+            "name": "Financial data",
+            "hint": "Money matters, such as amounts or bank details."
+          },
+          "secret": {
+            "name": "Secret",
+            "hint": "Meant for few people only."
+          }
+        },
+        "own": "Other tags of this field",
+        "remove": "Remove tag {{tag}}",
+        "suggestions": "Tags used in this workspace",
+        "suggest": "Add {{tag}}",
+        "add": "Add a tag",
+        "addButton": "Add tag",
+        "preview": "“{{label}}” will be saved as {{tag}}.",
+        "added": "Added “{{label}}” as {{tag}}.",
+        "bad": "A tag starts with a letter and has at most 40 letters (a to z), digits or underscores.",
+        "full": "A field has at most {{max}} tags. Remove one first.",
+        "list": "Tags: {{tags}}",
+        "computed": "This field is computed, so it also carries the tags of the fields it reads.",
+        "aRole": "A role",
+        "touch": {
+          "hidden": "{{role}} will no longer see this field.",
+          "readonly": "{{role}} will no longer change this field.",
+          "visible": "{{role}} will see this field again.",
+          "visibleReadonly": "{{role}} will see this field again, but not change it.",
+          "writable": "{{role}} will be able to change this field again.",
+          "willHide": "{{role}} will not see this field.",
+          "willLock": "{{role}} will not be able to change this field."
+        }
       }
     },
     "roles": {

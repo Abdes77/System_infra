@@ -13,7 +13,7 @@ import {
   type RoleBody,
   TENANT_KEY_PREFIX,
 } from '@erp/config';
-import type { FieldTypeKey } from '@erp/records/model';
+import { BUILT_IN_TAGS, type FieldTypeKey, TAG_PATTERN } from '@erp/records/model';
 
 export const OPTION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const TEXT_MAX = 200;
@@ -30,6 +30,9 @@ export interface FieldDraft {
   required: boolean;
   options: FieldOption[];
   targetTypeId: string;
+  /** `orgUnit` only: a new record starts with the creator's primary unit. */
+  orgUnitDefault: boolean;
+  tags: string[];
 }
 
 export type Issue =
@@ -99,7 +102,16 @@ export function fieldIssues(
 }
 
 export function emptyDraft(type: FieldTypeKey = 'text'): FieldDraft {
-  return { shortKey: '', type, name: { en: '' }, required: false, options: [], targetTypeId: '' };
+  return {
+    shortKey: '',
+    type,
+    name: { en: '' },
+    required: false,
+    options: [],
+    targetTypeId: '',
+    orgUnitDefault: false,
+    tags: [],
+  };
 }
 
 /**
@@ -131,6 +143,10 @@ export function fieldBody(
   ) {
     body.targetTypeId = draft.targetTypeId;
   } else delete body.targetTypeId;
+  if (draft.type === 'orgUnit' && draft.orgUnitDefault) body.orgUnitDefault = 'creator';
+  else delete body.orgUnitDefault;
+  if (draft.tags.length > 0) body.tags = draft.tags;
+  else delete body.tags;
   return body;
 }
 
@@ -143,7 +159,103 @@ export function draftOf(shortKey: string, body: FieldBody): FieldDraft {
     required: body.required === true,
     options: body.options ?? [],
     targetTypeId: body.targetTypeId ?? '',
+    orgUnitDefault: body.orgUnitDefault === 'creator',
+    tags: body.tags ?? [],
   };
+}
+
+/** The name a typed label becomes as a tag; `undefined` when it cannot be one. */
+export function tagOf(label: string): string | undefined {
+  const tag = label
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return TAG_PATTERN.test(tag) ? tag : undefined;
+}
+
+/** The workspace's own tags, used on any field or in any role rule, sorted. */
+export function tagsInUse(objects: readonly LiveObject[]): string[] {
+  const found = new Set<string>();
+  for (const o of objects) {
+    if (o.kind === 'field') for (const tag of o.body.tags ?? []) found.add(tag);
+    if (o.kind !== 'role') continue;
+    for (const tag of Object.keys(o.body.tagRules ?? {})) found.add(tag);
+    for (const rule of Object.values(o.body.rules)) {
+      for (const tag of Object.keys(rule.tags ?? {})) found.add(tag);
+    }
+  }
+  for (const tag of BUILT_IN_TAGS) found.delete(tag);
+  return [...found].sort();
+}
+
+/** What a change of a field's tags does to one role. */
+export type TagEffect =
+  | 'hidden'
+  | 'readonly'
+  | 'visible'
+  | 'visibleReadonly'
+  | 'writable'
+  | 'willHide'
+  | 'willLock';
+
+export interface TagTouch {
+  roleId: string;
+  name: LocalizedText;
+  effect: TagEffect;
+}
+
+type Access = 'none' | 'readonly' | 'hidden';
+const RANK: Record<Access, number> = { none: 0, readonly: 1, hidden: 2 };
+
+/**
+ * The roles that see or change the field differently once its tags go from `before` to `after`,
+ * judged from the draft's roles alone, as `expandTagRules` does it: the strictest of the role's
+ * explicit entry, its `tagRules` and the type rule's `tags` wins. A role that cannot read the type
+ * is not named, and read-only means nothing to a role that writes nothing. A field not yet added
+ * has no `fieldId`. A computed field also carries the tags of what it reads, which are not known
+ * here, so for one only the stricter effects are said.
+ */
+export function tagTouches(
+  objects: readonly LiveObject[],
+  typeId: string,
+  fieldId: string | undefined,
+  before: readonly string[],
+  after: readonly string[],
+  computed = false,
+): TagTouch[] {
+  const out: TagTouch[] = [];
+  for (const role of objects) {
+    if (role.kind !== 'role') continue;
+    const rule = role.body.rules[typeId];
+    if (!rule?.read?.allow) continue;
+    const writes = rule.create?.allow === true || rule.update?.allow === true;
+    const accessOf = (tags: readonly string[]): Access => {
+      let access: Access = (fieldId && rule.fields?.[fieldId]) || 'none';
+      for (const tag of tags) {
+        for (const map of [role.body.tagRules, rule.tags]) {
+          const byTag = map && Object.hasOwn(map, tag) ? map[tag] : undefined;
+          if (byTag && RANK[byTag] > RANK[access]) access = byTag;
+        }
+      }
+      return access === 'readonly' && !writes ? 'none' : access;
+    };
+    const was = accessOf(before);
+    const is = accessOf(after);
+    if (was === is) continue;
+    const stricter = RANK[is] > RANK[was];
+    if (computed && !stricter) continue;
+    let effect: TagEffect;
+    if (stricter) {
+      const adding = fieldId === undefined;
+      if (is === 'hidden') effect = adding ? 'willHide' : 'hidden';
+      else effect = adding ? 'willLock' : 'readonly';
+    } else if (was === 'hidden') effect = is === 'readonly' ? 'visibleReadonly' : 'visible';
+    else effect = 'writable';
+    out.push({ roleId: role.id, name: role.body.name, effect });
+  }
+  return out;
 }
 
 export interface TypeView {

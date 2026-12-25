@@ -1,0 +1,256 @@
+// The tags of a field in the field editor (TUI02S06): editable only with `access.tags`, the
+// built-in ones, the workspace's others and new ones, the limits, and what a change does to the
+// roles whose rules name them.
+import { createRegistry, registerStandardBlocks } from '@erp/blocks';
+import type { DraftOp, FieldBody, RoleBody } from '@erp/config';
+import { act } from 'react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { Builder, type BuilderApi } from '../../src/index.tsx';
+import { tagOf, tagTouches } from '../../src/schema-editor/model.ts';
+import { click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
+import {
+  ADMIN,
+  byName,
+  COMPANY,
+  id,
+  live,
+  memorySource,
+  NAME_FIELD,
+  SALES,
+  type Source,
+  settle,
+} from './helpers.tsx';
+
+const registry = createRegistry();
+registerStandardBlocks(registry);
+const PHONE = id(600);
+
+let view: Mounted | undefined;
+afterEach(() => {
+  view?.unmount();
+  view = undefined;
+});
+
+const all = { read: { allow: true }, create: { allow: true }, update: { allow: true } };
+const roleOp = (roleId: string, name: string, extra: Partial<RoleBody>): DraftOp => ({
+  op: 'update',
+  id: roleId,
+  body: { name: { en: name }, grants: {}, rules: { [COMPANY]: all }, ...extra },
+});
+
+async function withPhone(body: Partial<FieldBody> = {}, roles: DraftOp[] = []) {
+  const source = memorySource();
+  const add: DraftOp = {
+    op: 'add',
+    object: {
+      id: PHONE,
+      kind: 'field',
+      key: 'x_phone',
+      body: { typeId: COMPANY, type: 'phone', name: { en: 'Phone' }, order: 20, ...body },
+    },
+  };
+  await source.apply(await source.load(), [add, ...roles]);
+  return source;
+}
+
+async function open(source: Source, features = ['access.tags']) {
+  view = mount();
+  const api = { me: { get: async () => ({ features: ['core', 'builder', ...features] }) } };
+  await view.render(
+    <Builder api={api as unknown as BuilderApi} registry={registry} source={source} />,
+  );
+  await settle();
+  const tab = [...view.host.querySelectorAll('nav button')].find((b) => b.textContent === 'Data');
+  await click(tab);
+  await click(view.host.querySelector('[data-type-key="company"]'));
+  await click(byName(view.host, 'Change field Phone'));
+  await settle();
+  return view.host.querySelector('[data-slot="field-form"]') as HTMLElement;
+}
+
+const button = (root: ParentNode, name: string) =>
+  [...root.querySelectorAll('button')].find((b) => b.textContent === name);
+const check = (root: ParentNode, name: string) =>
+  [...root.querySelectorAll('label')]
+    .find((l) => l.textContent === name)
+    ?.querySelector('input') as HTMLInputElement;
+const addBox = (form: ParentNode) =>
+  form.querySelector(
+    `[id="${[...form.querySelectorAll('label')].find((l) => l.textContent === 'Add a tag')?.htmlFor}"]`,
+  ) as HTMLInputElement;
+const addTag = async (form: ParentNode, label: string) => {
+  await setValue(addBox(form), label);
+  await click(button(form, 'Add tag'));
+};
+const said = (form: ParentNode) =>
+  [...form.querySelectorAll('[data-slot="tag-touches"] p')].map((p) => p.textContent);
+const problem = (form: ParentNode) =>
+  form.querySelector('[data-slot="field-tags"] [role="alert"]')?.textContent ?? '';
+const save = async (form: ParentNode, source: Source) => {
+  await click(button(form, 'Save field'));
+  await settle();
+  return live(source).find((o) => o.id === PHONE)?.body as FieldBody;
+};
+const many = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`);
+
+describe('tags of a field', () => {
+  it('turns a label into a tag, shows both and stores the tag', async () => {
+    const source = await withPhone();
+    const form = await open(source);
+    await setValue(addBox(form), 'Salary data');
+    const preview = () => form.querySelector('[data-slot="tag-preview"]')?.textContent;
+    expect(preview()).toBe('“Salary data” will be saved as salary_data.');
+    await click(button(form, 'Add tag'));
+    expect(preview()).toBe('Added “Salary data” as salary_data.');
+    await click(check(form, 'Personal data'));
+    expect((await save(form, source)).tags).toEqual(['salary_data', 'personal']);
+  });
+
+  it('adds with Enter and offers the tags used elsewhere in the workspace', async () => {
+    const source = await withPhone({}, [
+      roleOp(SALES, 'Sales', { tagRules: { payroll: 'hidden' } }),
+    ]);
+    const form = await open(source);
+    await click(button(form, 'Add payroll'));
+    await setValue(addBox(form), 'Extra');
+    await act(async () => {
+      addBox(form).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect((await save(form, source)).tags).toEqual(['payroll', 'extra']);
+  });
+
+  it('refuses a bad name at the box and keeps what was typed', async () => {
+    const form = await open(await withPhone());
+    for (const bad of ['1st', '!!!', 'x'.repeat(41)]) {
+      await addTag(form, bad);
+      expect(problem(form)).toContain('A tag starts with a letter');
+      expect(addBox(form).value).toBe(bad);
+    }
+    expect(tagOf('x'.repeat(40))).toBe('x'.repeat(40));
+    expect(tagOf('Données privées')).toBe('donnees_privees');
+  });
+
+  it('takes a 20th tag and refuses the 21st at the box', async () => {
+    const source = await withPhone({ tags: many(19) });
+    const form = await open(source);
+    await addTag(form, 'twentieth');
+    expect(problem(form)).toBe('');
+    await addTag(form, 'one more');
+    expect(problem(form)).toBe('A field has at most 20 tags. Remove one first.');
+    await click(check(form, 'Secret'));
+    expect(check(form, 'Secret').checked).toBe(false);
+    expect((await save(form, source)).tags).toHaveLength(20);
+  });
+
+  it('moves the focus to the next tag when one is removed, then to the box', async () => {
+    const form = await open(await withPhone({ tags: ['a', 'b'] }));
+    await click(byName(form, 'Remove tag a'));
+    expect(document.activeElement).toBe(byName(form, 'Remove tag b'));
+    await click(byName(form, 'Remove tag b'));
+    expect(document.activeElement).toBe(addBox(form));
+  });
+
+  it('without access.tags shows the tags as text and keeps them', async () => {
+    const source = await withPhone({ tags: ['personal', 'salary_data'] });
+    const form = await open(source, ['access.rules', 'org.units']);
+    expect(form.querySelector('[data-slot="field-tags"]')?.textContent).toBe(
+      'Tags: Personal data, salary_data',
+    );
+    expect(
+      form.querySelector('[data-slot="field-tags"] input, [data-slot="field-tags"] button'),
+    ).toBeNull();
+    expect((await save(form, source)).tags).toEqual(['personal', 'salary_data']);
+  });
+
+  it('says where a field is computed that it carries the tags it reads', async () => {
+    const form = await open(await withPhone({ computed: { formula: '"x"' } }));
+    expect(form.querySelector('[data-slot="tags-computed"]')?.textContent).toContain(
+      'tags of the fields it reads',
+    );
+  });
+});
+
+describe('what a tag touches', () => {
+  it('names the role whose own tag rule hides the field, and again when it is taken off', async () => {
+    const source = await withPhone({}, [
+      roleOp(SALES, 'Sales', { tagRules: { personal: 'hidden' } }),
+    ]);
+    const form = await open(source);
+    await click(check(form, 'Personal data'));
+    expect(said(form)).toEqual(['Sales will no longer see this field.']);
+    await click(check(form, 'Personal data'));
+    expect(said(form)).toEqual([]);
+    await click(check(form, 'Personal data'));
+    await save(form, source);
+    await click(byName(view?.host as HTMLElement, 'Change field Phone'));
+    const again = view?.host.querySelector('[data-slot="field-form"]') as HTMLElement;
+    await click(check(again, 'Personal data'));
+    expect(said(again)).toEqual(['Sales will see this field again.']);
+  });
+
+  it('follows the tag rule of the record type', async () => {
+    const source = await withPhone({}, [
+      roleOp(SALES, 'Sales', {
+        rules: { [COMPANY]: { ...all, tags: { financial: 'readonly' } } },
+      }),
+    ]);
+    const form = await open(source);
+    await click(check(form, 'Financial data'));
+    expect(said(form)).toEqual(['Sales will no longer change this field.']);
+  });
+
+  it('says nothing where an explicit entry stays stricter', async () => {
+    const source = await withPhone({ tags: ['personal'] }, [
+      roleOp(SALES, 'Sales', {
+        rules: { [COMPANY]: { ...all, fields: { [PHONE]: 'hidden' } } },
+        tagRules: { personal: 'readonly' },
+      }),
+    ]);
+    const form = await open(source);
+    await click(check(form, 'Personal data'));
+    expect(said(form)).toEqual([]);
+  });
+
+  it('says nothing for a tag no role has a rule for', async () => {
+    const form = await open(await withPhone({}, [roleOp(ADMIN, 'Admin', {})]));
+    await click(check(form, 'Secret'));
+    expect(said(form)).toEqual([]);
+  });
+
+  it('judges added, loosened and computed fields from the roles alone', () => {
+    const role = (body: Partial<RoleBody>) => [
+      {
+        id: SALES,
+        kind: 'role' as const,
+        key: 'sales',
+        rev: 1,
+        body: { name: { en: 'Sales' }, grants: {}, rules: { [COMPANY]: all }, ...body },
+      },
+    ];
+    const effects = (...args: Parameters<typeof tagTouches>) =>
+      tagTouches(...args).map((x) => x.effect);
+    const hide = role({ tagRules: { a: 'hidden', b: 'readonly' } });
+    expect(effects(hide as never, COMPANY, undefined, [], ['a'])).toEqual(['willHide']);
+    expect(effects(hide as never, COMPANY, undefined, [], ['b'])).toEqual(['willLock']);
+    expect(effects(hide as never, COMPANY, NAME_FIELD, ['a', 'b'], ['b'])).toEqual([
+      'visibleReadonly',
+    ]);
+    expect(effects(hide as never, COMPANY, NAME_FIELD, ['b'], [])).toEqual(['writable']);
+    expect(effects(hide as never, COMPANY, NAME_FIELD, ['a'], [], true)).toEqual([]);
+    // A role that reads nothing of the type is not named; read-only means nothing to a reader.
+    expect(
+      effects(
+        role({ rules: {}, tagRules: { a: 'hidden' } }) as never,
+        COMPANY,
+        NAME_FIELD,
+        [],
+        ['a'],
+      ),
+    ).toEqual([]);
+    const reader = role({
+      rules: { [COMPANY]: { read: { allow: true } } },
+      tagRules: { b: 'readonly' },
+    });
+    expect(effects(reader as never, COMPANY, NAME_FIELD, [], ['b'])).toEqual([]);
+  });
+});

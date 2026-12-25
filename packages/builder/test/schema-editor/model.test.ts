@@ -228,6 +228,8 @@ describe('record types and fields', () => {
       required: false,
       options: [],
       targetTypeId: '',
+      orgUnitDefault: false,
+      tags: [],
     });
     const doc = applyOps(target(EMPTY), change);
     expect(doc.objects[0]).toMatchObject({

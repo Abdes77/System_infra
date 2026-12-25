@@ -1,15 +1,21 @@
 // Access rules on `nordic` (track TUI02). The unit field (step TUI02S04b): chosen from the tree of
 // units by keyboard in the form, read by its name in the detail and the list, filtered by, and
-// still read by its name once the unit is archived.
+// still read by its name once the unit is archived. The field editor (step TUI02S06): a unit field
+// with its default added in the builder, filled with the creator's unit, and a tag on a field with
+// what it does to a role whose rules name it.
 import { expect, type Page, test } from '@playwright/test';
 import { picture } from './flow-picture';
-import { signIn, unique } from './helpers';
+import { type ApiSession, apiSignIn, call, signIn, unique } from './helpers';
 import { NORDIC, type UnitSetup, unitSetup } from './unit-field';
 
 let setup: UnitSetup | undefined;
+/** What the field editor test has to put back, last first. */
+let undo: (() => Promise<unknown>)[] = [];
 test.afterEach(async () => {
   await setup?.restore();
   setup = undefined;
+  for (const step of undo.reverse()) await step();
+  undo = [];
 });
 
 const main = (page: Page) => page.getByRole('main');
@@ -69,4 +75,154 @@ test('a unit field: choose, read, filter, archive', async ({ page }) => {
   await s.archive(s.lower);
   await page.reload();
   await expect(cell).toHaveText(`${lower} (archived)`);
+});
+
+/** Keeps `selector` at the top through the viewport changes of `picture`, so both widths show it. */
+const keepInView = (page: Page, selector: string) =>
+  page.evaluate((wanted) => {
+    const show = () => document.querySelector(wanted)?.scrollIntoView({ block: 'start' });
+    window.addEventListener('resize', show);
+    show();
+  }, selector);
+
+const COMPANY = '0190f200-0000-7000-8000-000000000101';
+
+async function ok(admin: ApiSession, procedure: string, input: unknown = {}) {
+  const r = await admin.call(procedure, input);
+  expect(r.status, `${procedure}: ${JSON.stringify(r.data)}`).toBe(200);
+  return r.data;
+}
+
+test('the field editor: a unit field with its default, and a tag', async ({ page, browser }) => {
+  test.setTimeout(240_000);
+  const admin = await apiSignIn('admin@nordic.test', NORDIC);
+  const start = await ok(admin, 'builder.draftGet');
+  if (start.draft.open) {
+    await ok(admin, 'builder.draftDiscard', { expectedRev: start.draft.rev });
+  }
+  const before = (await ok(admin, 'builder.versions')).versions[0]?.version as number;
+  undo.push(async () => {
+    const now = (await ok(admin, 'builder.draftGet')).draft;
+    if (now.open) await ok(admin, 'builder.draftDiscard', { expectedRev: now.rev });
+    const latest = (await ok(admin, 'builder.versions')).versions[0]?.version as number;
+    if (latest > before) await ok(admin, 'builder.rollback', { toVersion: before });
+  });
+
+  // The member who creates the company has a primary unit, set before they sign in (30 s cache).
+  const unitName = unique('Harbour');
+  const unit = await ok(admin, 'org.unitSave', {
+    parentId: null,
+    kind: 'branch',
+    name: { en: unitName },
+  });
+  const member = await (await browser.newContext()).newPage();
+  undo.push(() => member.context().close());
+  const userId = (await ok(admin, 'members.list')).members.find(
+    (m: { email: string }) => m.email === 'branch@nordic.test',
+  ).userId;
+  await ok(admin, 'org.membershipSet', {
+    userId,
+    units: [{ orgUnitId: unit.id, isPrimary: true, includeBelow: false }],
+    groupIds: [],
+  });
+  undo.push(() => ok(admin, 'org.membershipSet', { userId, units: [], groupIds: [] }));
+
+  // --- "Branch" on companies, with the default on, and pages that show every field.
+  await signIn(page, 'admin@nordic.test', NORDIC);
+  await page.goto(`http://${NORDIC}/builder`);
+  const openCompanies = async () => {
+    await page
+      .getByRole('navigation', { name: 'Sections' })
+      .getByRole('button', { name: 'Data', exact: true })
+      .click();
+    await page.locator('[data-slot="type-list"] [data-type-key="company"]').click();
+  };
+  await openCompanies();
+  const work = page.locator('[data-slot="type-work"]');
+  await work.getByRole('button', { name: 'Add a field' }).click();
+  const fieldForm = page.locator('[data-slot="field-form"]');
+  await fieldForm.getByLabel('Text in en').fill('Branch');
+  const key = unique('branch').replaceAll('-', '_').toLowerCase();
+  await fieldForm.getByLabel('Short key').fill(key);
+  await fieldForm.getByLabel('Type', { exact: true }).selectOption('orgUnit');
+  const preset = fieldForm.getByLabel("A new record starts with the creator's unit");
+  await preset.check();
+  await keepInView(page, '[data-slot="field-form"]');
+  await picture(page, 'field-editor-unit');
+  await fieldForm.getByRole('button', { name: 'Add field' }).click();
+  await expect(work.locator(`[data-field-key="x_${key}"]`)).toContainText('Org unit');
+  await work.getByRole('button', { name: 'Create list and form pages' }).click();
+  // A page opens only from the navigation: the new list gets an item, its form opens from it.
+  let listPage: string | undefined;
+  await expect
+    .poll(async () => {
+      const { draft } = await ok(admin, 'builder.draftGet');
+      // biome-ignore lint/suspicious/noExplicitAny: a configuration object is read as plain JSON
+      const all: any[] = draft.doc.objects;
+      listPage = all.find((o) => o.kind === 'page' && o.key === 'x_company_list')?.id;
+      return listPage;
+    })
+    .toBeDefined();
+  await page
+    .getByRole('navigation', { name: 'Sections' })
+    .getByRole('button', { name: 'Navigation', exact: true })
+    .click();
+  const add = page.locator('[data-slot="nav-add"]');
+  await add.getByLabel('Page', { exact: true }).selectOption(listPage as string);
+  await add.getByRole('button', { name: 'Add item' }).click();
+  await expect(page.locator('[data-slot="draft-state"]')).not.toHaveText('Saving…');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.locator('[data-slot="draft-state"]')).toHaveText('No unpublished changes');
+
+  // --- The member fills in the name only: the unit is theirs.
+  await signIn(member, 'branch@nordic.test', NORDIC);
+  const { config } = (await call(member, NORDIC, 'config.resolved')).data;
+  const company = config.recordTypes.find((t: { id: string }) => t.id === COMPANY);
+  const fieldId = (k: string) => company.fields.find((f: { key: string }) => f.key === k).id;
+  const pageId = (k: string) => config.pages.find((p: { key: string }) => p.key === k).id;
+  await member.goto(`http://${NORDIC}/p/${pageId('x_company_list')}`);
+  const list = member.getByRole('main').locator('[data-slot="list-block"]');
+  await list.getByRole('button', { name: 'New record' }).click();
+  const name = unique('Company');
+  await member.locator(`[data-field="${fieldId('name')}"] input`).fill(name);
+  await member.getByRole('button', { name: 'Save' }).click();
+  const row = list.locator('tbody tr').filter({ hasText: name });
+  await expect(row.locator(`td[data-column="${fieldId(`x_${key}`)}"]`)).toHaveText(unitName);
+  const stored = (await call(member, NORDIC, 'records.list', { typeId: COMPANY })).data.rows.find(
+    (r: { values: Record<string, unknown> }) => r.values[fieldId('name')] === name,
+  );
+  undo.push(async () => {
+    await ok(admin, 'records.remove', {
+      typeId: COMPANY,
+      id: stored.id,
+      expectedVersion: stored.version,
+    });
+  });
+
+  // --- A role of the draft hides personal data; tagging "Phone" says so before saving.
+  const draft = await ok(admin, 'builder.draftGet');
+  // biome-ignore lint/suspicious/noExplicitAny: a configuration object is edited as plain JSON
+  const objects: any[] = draft.layers.flatMap((l: any) => l.doc.objects);
+  const sales = objects.find((o) => o.kind === 'role' && o.key === 'sales');
+  await ok(admin, 'builder.draftApply', {
+    expectedRev: draft.draft.rev,
+    ops: [
+      { op: 'update', id: sales.id, body: { ...sales.body, tagRules: { personal: 'hidden' } } },
+    ],
+  });
+  await page.reload();
+  await openCompanies();
+  await work.getByRole('button', { name: 'Change field Phone' }).click();
+  const tags = fieldForm.locator('[data-slot="field-tags"]');
+  await tags.getByLabel('Personal data').check();
+  await expect(tags.locator('[data-slot="tag-touches"]')).toHaveText(
+    'Sales will no longer see this field.',
+  );
+  await tags.getByLabel('Add a tag').fill('Salary data');
+  await tags.getByLabel('Add a tag').press('Enter');
+  await expect(tags.getByRole('button', { name: 'Remove tag salary_data' })).toBeVisible();
+  await keepInView(page, '[data-slot="field-tags"]');
+  await picture(page, 'field-editor-tags');
+  await fieldForm.getByRole('button', { name: 'Save field' }).click();
+  await expect(fieldForm).toHaveCount(0);
 });
