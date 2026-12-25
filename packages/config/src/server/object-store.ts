@@ -73,6 +73,7 @@ import {
   noteOf,
   publishedEvents,
   runPublishCheck,
+  type Shown,
   STATE_COLUMNS,
   type State,
   shownOf,
@@ -218,9 +219,18 @@ export function wholeDoc(layers: readonly ConfigLayer[], stored: ConfigDoc): Con
  * only form of a storage-2 draft that leaves the store for the API.
  */
 export async function rowsViewOf(state: State, published: PublishedConfig): Promise<DraftView> {
-  const view = await viewOf(state, published);
-  return { ...view, doc: wholeDoc(await layersOf(view.pins), view.doc) };
+  return withWholeDoc(await viewOf(state, published));
 }
+
+/** What is shown of a storage-2 state, without its issues (`rowsViewOf`). */
+export async function rowsShownOf(state: State, published: PublishedConfig): Promise<Shown> {
+  return withWholeDoc(shownOf(state, published));
+}
+
+const withWholeDoc = async <T extends Shown>(shown: T): Promise<T> => ({
+  ...shown,
+  doc: wholeDoc(await layersOf(shown.pins), shown.doc),
+});
 
 /** For the dispatcher: the state and the published version of a storage-2 head (§7.11). */
 export async function draftOf(
