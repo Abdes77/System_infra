@@ -125,6 +125,8 @@ async function draw(cfg: ResolvedConfig, place: (typeof PLACES)[number]) {
     await settle();
     expect(document.querySelector('[data-slot="detail-block"]')).not.toBeNull();
     expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+    // A block that waits for its record says so in words only.
+    expect(document.body.textContent).not.toContain('Loading…');
   });
   const calls = [api.list, api.get, api.totals, api.labels].map((fn) => fn.mock.calls);
   return { host: app.host, html: plainIds(app.host.innerHTML), calls, component };
