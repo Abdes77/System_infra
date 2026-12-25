@@ -1,4 +1,4 @@
-Reviewed on: fable at high (claude-fable-5-2; high is the effort the plan sets for this review, the session does not show its own effort)
+Reviewed on: fable at high (fable; high is the effort the plan sets for this review, the session does not show its own effort)
 
 # TUI10S06b review: a page left empty goes, and so does a way to a page the person does not get
 

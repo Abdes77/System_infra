@@ -1,6 +1,6 @@
 No changes needed.
 
-Reviewed on: opus at high (claude-opus-5-6; high is the effort the plan sets for this step, the session does not show its own effort)
+Reviewed on: opus at high (opus; high is the effort the plan sets for this step, the session does not show its own effort)
 
 # TUI10S06c review: a control that leads nowhere is not drawn
 
