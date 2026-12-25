@@ -4603,11 +4603,12 @@ Deploy: migrations 4578 and 4579 before the release, no variable needed to start
 
 The KWS9 readings are those of TWS18S13c's counted run, taken before TWS18S13b moved the script and TWS18S14b changed
 the counters; a later run replaces them in `autobuild/kpi.json`. Earlier runs of (e) read otherwise: one of the first
-method missed (1.116 for the code entered), and the counted run of S13a gave no reading (`docs/KPI_LOG.md`,
-`docs/DECISIONS.md`). The picture readings are of the first build; TWS18S12 changed where the WebAssembly comes from,
-and the test holds the limits in every verify. The door's cases in the isolation suites are `sites-door.test.ts`, the
-swaps of `platform-api.test.ts` and the "CF-8 admitted" case of `client-functions.test.ts`. Without a KWS9 gate, held
-by unit tests only: the 2 seconds, the limit of a site and the one over all sites.
+method missed (1.116 for the code entered), and the counted run of S13a gave no reading: 1.060 for the code
+entered, over the target, with an interval too wide to count (1.032 to 1.091; `docs/KPI_LOG.md`, `docs/DECISIONS.md`).
+The picture readings are of the first build; after TWS18S12 changed where the WebAssembly comes from its review read
+9,511 ms and 445 MB, and the test holds the limits in every verify. The door's cases in the isolation suites are
+`sites-door.test.ts`, the swaps of `platform-api.test.ts` and the "CF-8 admitted" case of `client-functions.test.ts`.
+Without a KWS9 gate, held by unit tests only: the 2 seconds, the limit of a site and the one over all sites.
 
 Not verified: no hosting, no real phone, no caller. Q45.1805 is open until TWS1 puts `doorState()` into the health
 answer. Sign-in under load was read on one machine with four cores, not on the hosted database; the times of the sum,
