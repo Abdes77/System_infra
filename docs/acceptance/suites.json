@@ -12,18 +12,18 @@
   {
     "id": "test:e2e",
     "command": "pnpm test:e2e",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 1960.8,
-    "at": "2026-12-24T21:18:59.862Z",
+    "result": "fail",
+    "exitCode": 1,
+    "seconds": 2333.8,
+    "at": "2026-12-25T11:59:28.484Z",
     "counts": {
-      "passed": 199,
-      "failed": 0,
+      "passed": 215,
+      "failed": 1,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\",\"totals.sync\"],\"claimed\":2,\"sent\":0,\"waiting\":0}\n  ✓  198 [chromium] › e2e/inbox.spec.ts:40:1 › a customer is answered and a meeting is booked (8.6s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n  ✓  199 [chromium] › e2e/inbox.spec.ts:159:3 › on a phone › a long conversation on a phone (3.2s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n\n  199 passed (32.4m)"
+    "tail": "      - Expect \"toHaveText\" locator('[data-slot=\"sidebar\"]').first().getByRole('link') with timeout 5000ms\n      - waiting for locator('[data-slot=\"sidebar\"]').first().getByRole('link')\n        14 × locator resolved to 6 elements\n\n\n       99 |     await expect(sidebar(page).getByRole('link', { name, exact: true })).toBeVisible();\n      100 |   }\n    > 101 |   await expect(sidebar(page).getByRole('link')).toHaveText([\n          |                                                 ^\n      102 |     'Today',\n      103 |     'Dashboard',\n      104 |     'Tasks',\n        at /home/user/System_infra/e2e/crm.spec.ts:101:49\n\n    Error Context: .tmp/test-results/crm-sales-a-company-a-cont-3c611-board-the-dashboard-changes-chromium/error-context.md\n\n  1 failed\n    [chromium] › e2e/crm.spec.ts:81:1 › sales: a company, a contact and a deal; the deal moves on the board; the dashboard changes \n  215 passed (38.6m)\n ELIFECYCLE  Command failed with exit code 1."
   },
   {
     "id": "test:a11y",
