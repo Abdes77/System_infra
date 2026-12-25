@@ -34,7 +34,7 @@ const MAX_WORK_MS = 700;
  * The fewest turns before the time counts. The clock also runs while a busy machine gives this process
  * no processor; time that is gone after a few turns says something about the machine, not the file.
  */
-const MIN_TURNS = 14;
+const MIN_TURNS = 12;
 /** How long the parser works before the other requests get their turn. */
 const TURN_MS = 5;
 /**
