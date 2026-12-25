@@ -413,6 +413,15 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
   const requireRecordable = async (tenantId: string): Promise<void> =>
     assertTenantWritable(getTenantDb(tenantId), await currentActor(null));
 
+  /**
+   * A hook of an acceptance whose failure is noted (`noting`): a move may begin after
+   * `requireRecordable` was asked, and the library answers a refusal in the hook with its own 500.
+   */
+  const noted =
+    <A extends unknown[]>(hook: (...args: A) => Promise<void>) =>
+    (...args: A): Promise<void> =>
+      noting(() => hook(...args));
+
   /** Whether the sign-in store holds a member row with these values now. */
   async function hasMember(where: Record<string, string>): Promise<boolean> {
     if (!self.instance) throw new Error('the sign-in instance is not built yet');
@@ -894,7 +903,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           },
           // A new member starts with the roles of the invitation and no others: what an earlier
           // membership left (a removal cut short, a role given while it ran) goes first.
-          async beforeAcceptInvitation({ invitation, user }) {
+          beforeAcceptInvitation: noted(async ({ invitation, user }) => {
             const { organizationId } = invitation;
             const db = getTenantDb(organizationId);
             const actor = await currentActor(user.id);
@@ -927,8 +936,8 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             await clearLeftRoles(db, actor, user.id, isMemberNow);
             // So do the units and groups such a removal left: role rules read them.
             if (!(await isMemberNow())) await removeOrgMember(db, actor, user.id);
-          },
-          async afterAcceptInvitation({ invitation, member, user }) {
+          }),
+          afterAcceptInvitation: noted(async ({ invitation, member, user }) => {
             const actor = await currentActor(user.id);
             await recordChange(
               invitation.organizationId,
@@ -975,7 +984,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             }
             // What the directory gives someone it manages: nothing while they were no member.
             await recomputeMembers(db, actor, { by: 'user_id', ids: [user.id] });
-          },
+          }),
         },
       }),
       billingPlugin(deps.billing),

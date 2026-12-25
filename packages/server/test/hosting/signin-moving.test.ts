@@ -16,6 +16,7 @@ import {
   findOrCreateUser,
   isMember,
 } from '../../src/auth/index.ts';
+import { instanceOf } from '../../src/auth/instance.ts';
 import { hostingRefusal } from '../../src/middleware/hosting.ts';
 import {
   FEATURE_SIGNIN_NETWORK,
@@ -540,6 +541,45 @@ describe('a change of members', () => {
     expect((await accept(invited.id, '')).status).toBe(401);
     // An id that names nothing is told as always.
     expect((await accept(crypto.randomUUID())).status).toBe(400);
+  });
+
+  it('a move that begins during an acceptance: TENANT_MOVING, or a reported 500 once it changed something', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { id, email } = await invite();
+    const { cookie, userId } = await signInAs(email, w.host);
+    let begins: 'before' | 'after' = 'before';
+    const during = createAuth({
+      ...box,
+      // Asked by the library behind our own question, before it changes a row.
+      seatLimit: async () => {
+        if (begins === 'before') await setState(w, 'read_only');
+        return 1000;
+      },
+    });
+    const on = newApp(during);
+    const enter = () =>
+      send(w.host, '/organization/accept-invitation', { invitationId: id }, undefined, on, cookie);
+
+    const before = await people(w);
+    await moving(await enter());
+    expect(await people(w)).toEqual(before);
+    expect(reported).toEqual([]);
+
+    await setState(w, 'active');
+    begins = 'after';
+    const { adapter } = await instanceOf(during).$context;
+    // The library's first change: the invitation is accepted.
+    const change = adapter.incrementOne.bind(adapter);
+    vi.spyOn(adapter, 'incrementOne').mockImplementation(async (input) => {
+      const made = await change(input);
+      if (input.model === 'invitation') await setState(w, 'read_only');
+      return made;
+    });
+    const late = await enter();
+    expect([late.status, late.headers.get('retry-after')]).toEqual([500, null]);
+    expect(await late.text()).not.toContain('TENANT_MOVING');
+    expect(await isMember(w.tenantId, userId)).toBe(true);
+    expect(reported).toHaveLength(1);
   });
 
   it('active again, each is made once and has its row in the log', async () => {
