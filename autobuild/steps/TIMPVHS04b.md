@@ -33,7 +33,7 @@ Every existing test, account-oauth.test.ts, the isolation file, `packages/egress
   and `cleanSecrets` never get them. They are in no list, audit row, log or error text.
 - **A tenant cannot name one.** The gate fills `{{secret:<name>}}` wherever it stands, and `build` is made of the tenant's settings and input. For a connector with
   `platformSecrets` any text of a setting or an input that contains `{{` or `}}` (this includes `{{secret:`), also nested and also as the name of a member, is refused: in the settings at create and update (`invalid_setting` at
-  `settings.<name>`), and in settings and input at the call (`invalid_input`), before the refresh and before `build`. Other connectors stay as they are (V06), for there the name
+  `settings.<name>`), and in settings and input at the call (`invalid_input`), before the refresh and before `build`; only for the setting that names the account, changed in the database, S02's check in `prepare` answers first (`secrets_unavailable`). Other connectors stay as they are (V06), for there the name
   can only be the tenant's own. Texts are looked at one by one, as they came, never a JSON text made of the whole input. A comment at `platformSecrets` says that `build` never joins two tenant texts
   without a fixed character between them, and that a text of JSON may be refused here.
 

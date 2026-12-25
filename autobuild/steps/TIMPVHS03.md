@@ -36,10 +36,12 @@ Every existing test, `account.test.ts`, `oauth/dialects.ts`, advertising, `packa
   may not change, calls them so, as do existing tests. **The policy names `accountHosts(def, settings).oauth`, never the host read back from the filled URL**; a filled URL on another host is refused before the
   gate. Fixed connectors keep today's path.
 - **The state box already has a member `host`: the workspace's own host.** It stays. New members: `connector` (every connector), and for account hosts `apiHost` and
-  `oauthHost`. The finish compares them with the row as it is now, after the take and before any token call; a difference is `oauth_state_invalid`. A state without `connector` was
+  `oauthHost`. **They do not go into that sealed map:** `test/procedures/connections-oauth.test.ts:296` pins its names for a fixed connector (`host`, `userId`, `verifier`). They are sealed in a
+  second box with an owner of its own (`<oauthStateOwner(hash)>:connection`), stored as one more member of the same JSON (`openSecrets` ignores members it does not know; the column takes 2,048 bytes). A second box
+  that is there and does not open is `oauth_state_invalid`. The finish compares them with the row as it is now, after the take and before any token call; a difference is `oauth_state_invalid`. A state without `connector` was
   opened before the deploy and stays valid for fixed connectors; an account connector needs all three.
 - `storeTokens` gets an optional `apiHost` (optional in its type: S01's test and many older ones call without it): **the `api` host (`hostOf`) of the row the request was built from, not the host the token came from** (the sign-in host is often
-  another one). For account hosts it is required (`TypeError`). Under the row lock it must equal `row.host` and `hostOf` of the row's settings, else nothing is written.
+  another one). For account hosts it is required (`TypeError`). Under the row lock it must equal `row.host` and `hostOf` of the row's settings (S02's `storedHostFits` in store.ts compares these two), else nothing is written.
   It throws a new class **`OAuthHostChangedError`** (also when `hostOf` throws), never `SecretsUnavailableError` or `ConnectionInputError`: the finish would answer the first with the wrong code, and
   the refresh rethrows the second, which fails the job's run.
 - `storeTokens` also gets an optional **`connector`**; finish and refresh always pass the key the request was built with, for **every** connector. Under the lock it must equal `row.connector`, else the
@@ -53,7 +55,8 @@ Every existing test, `account.test.ts`, `oauth/dialects.ts`, advertising, `packa
 
   | Caller | Answer |
   | --- | --- |
-  | call, test, refresh, `openTokens` | `secrets_unavailable`, a lease given back, no failure marked |
+  | call, test (built in S02: `prepare` refuses before the refresh, so no lease is claimed), `openTokens` (built in S02) | `secrets_unavailable` |
+  | refresh | `secrets_unavailable`, a lease given back, no failure marked |
   | refresh, the connection moved through `updateConnection` meanwhile | `oauth_refresh_busy` (the lease is gone, nothing to give back) |
   | start | `ConnectionInputError` at `connectionId`, `secrets_unavailable` |
   | finish, also when `storeTokens` refuses | `oauth_state_invalid` |

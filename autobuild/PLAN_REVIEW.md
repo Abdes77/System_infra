@@ -125,3 +125,10 @@ The later briefs were fitted to `autobuild/reports/TIMPVHS01.md` and its review.
 - `oauthClient(def)`, `tokenRequest(def, client, grant)` and `readTokenAnswer(res, now, scopes)` keep working with these arguments (advertising, frozen); every new parameter and every new member of `storeTokens` is optional.
 - The two environment names stay `string` on `ConnectorOAuth`; the client of a connection is a second type. Tried with the type checker on a copy: only two functions of `flow.ts`, which S04a owns, need a change.
 - **Order 507:** S07 also adds TIMPVH-T1 to TIMPVH-T4 (four vendors' terms) under item 12.TIMP-1 of `docs/HUMAN_TODO.md`. `plan.json`: S07 has one more check (the four lines, no line removed); the file was not protected. S09 adds TIMPVH-1 only.
+
+## After S02 (25 December 2026)
+
+A reader checked the briefs of S03 to S06 against S02's code. S04a, S05 and S06 are sound. Changed:
+
+- **S03**: an existing test pins the sealed names of the sign-in state for fixed connectors, so the new members go into a second sealed box beside it, for every connector. One sealed box for account hosts only was weighed and refused: a client may choose a connection's id, so a connection can be made again under its id with another fixed connector. Known limit, for the independent review: someone who can write the state table could strip the second box of a fixed connector's state, which then passes as one from before this change; an account connector's state is refused.
+- **S03, S04b**: S02's check in `prepare` answers first (`secrets_unavailable`) for an account setting changed only in the database.

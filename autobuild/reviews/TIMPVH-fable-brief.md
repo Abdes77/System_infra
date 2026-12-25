@@ -43,3 +43,5 @@ of the work. It changes no file of the repository; its report becomes `autobuild
 
 After the repairs, at the end: what of the difference was read, which findings are closed, then `Reviewed on: fable at high` (or `Reviewed on: opus at high`), `Final commit: <40 hex>` and
 `Verdict: approved`. The verdict is given only when no `must` is open. Until then the word `approved` stands on no line of its own.
+
+Added after S02: the new members of the sign-in state are in a second sealed box (S03's brief, `autobuild/PLAN_REVIEW.md`, "After S02"). Judge that choice too: stripping, swapping or replaying the second box, a state from before the change, and a connection made again under its id with another connector.
