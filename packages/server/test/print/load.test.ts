@@ -9,17 +9,20 @@ import { setUserRoles } from '@erp/permissions/server';
 import { linesNeed } from '@erp/print/blocks';
 import type { LinesSettings } from '@erp/print/blocks/settings';
 import type { PrintNeed, Scope } from '@erp/print/walk';
-import type {
-  AccessPolicy,
-  ListQuery,
-  ListResult,
-  RecordRow,
-  RecordStore,
-  SchemaView,
+import {
+  type AccessPolicy,
+  ForbiddenError,
+  type ListQuery,
+  type ListResult,
+  QueryLimitError,
+  type RecordRow,
+  type RecordStore,
+  type SchemaView,
 } from '@erp/records';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listPeople } from '../../src/notifications/people.ts';
 import { loadPrintCtx, PRINT_LIST_PAGE } from '../../src/print/index.ts';
+import type { LoadPrintInput } from '../../src/print/load.ts';
 import { COMPANY, DEAL, NAME, objectOf, PROBABILITY, STAGE } from '../procedures/support.ts';
 import {
   accessOf,
@@ -203,6 +206,58 @@ describe('loadPrintCtx: lists', () => {
     expect(loaded.ctx.list(need)).toHaveLength(400);
     expect(loaded.truncated).toBe(1);
   });
+
+  it('holds a record once that moves from the first page to the second between two reads', async () => {
+    const name = (row: RecordRow) => String(row.values[LINE_NAME]);
+    const lines = async (max: number) => {
+      const held = (await listingStore(300).store.list({ typeId: LINE, limit: 300 })).rows.map(
+        (row, i) => ({ ...row, values: { [LINE_NAME]: `Line ${String(i).padStart(3, '0')}` } }),
+      );
+      const moved = held[10] as RecordRow;
+      let calls = 0;
+      // As the record store pages: the rows after the last one given, in the order of now.
+      const store = {
+        async list(q: ListQuery): Promise<ListResult> {
+          calls += 1;
+          const rest = held
+            .filter((row) => !q.cursor || name(row) > q.cursor)
+            .sort((a, b) => (name(a) < name(b) ? -1 : 1));
+          const rows = rest.slice(0, q.limit).map((row) => structuredClone(row));
+          const last = rows.at(-1);
+          if (calls === 1) moved.values[LINE_NAME] = 'Line 220 moved';
+          return { rows, nextCursor: rest.length > rows.length && last ? name(last) : null };
+        },
+      } as unknown as RecordStore;
+      const need = linesOf(max);
+      const { ctx, truncated } = await loadPrintCtx({
+        store,
+        schema: lineSchema,
+        policy: linePolicy,
+        needs: [need],
+        scope: scopeOf(newId(), 'order-1'),
+        lang: 'en',
+        timeZone: 'UTC',
+        tenantId: newId(),
+        db: undefined as never,
+        recordTypes: [],
+      });
+      const rows = ctx.list(need) ?? [];
+      return { rows, truncated, calls, moved: rows.filter((row) => row.id === moved.id) };
+    };
+    const all = await lines(400);
+    expect(all.calls).toBe(2);
+    expect(all.rows).toHaveLength(300);
+    expect(new Set(all.rows.map((row) => row.id)).size).toBe(300);
+    expect(all.truncated).toBe(0);
+    // The row that was read first stays, in its place.
+    expect(all.moved.map(name)).toEqual(['Line 010']);
+    expect(all.rows[10]).toBe(all.moved[0]);
+    // The row skipped does not count for the most a list may hold.
+    const some = await lines(250);
+    expect(new Set(some.rows.map((row) => row.id)).size).toBe(250);
+    expect(some.rows).toHaveLength(250);
+    expect(some.truncated).toBe(1);
+  });
 });
 
 // ---------- records, labels and people, through a person's store ----------
@@ -245,7 +300,12 @@ beforeEach(() => {
 });
 
 type As = Awaited<ReturnType<typeof accessOf>>;
-const load = (as: As, needs: PrintNeed[], userId: string | null = null) =>
+const load = (
+  as: As,
+  needs: PrintNeed[],
+  userId: string | null = null,
+  more: Partial<LoadPrintInput> = {},
+) =>
   loadPrintCtx({
     store: as.store,
     schema: as.access.schema,
@@ -257,6 +317,7 @@ const load = (as: As, needs: PrintNeed[], userId: string | null = null) =>
     tenantId: ws.tenantId,
     db: ws.db,
     recordTypes: as.access.config.recordTypes,
+    ...more,
   });
 
 const viaNeed: PrintNeed = {
@@ -338,5 +399,117 @@ describe('loadPrintCtx: records', () => {
     expect(
       ctx.image({ kind: 'field', typeId: DEAL, id: deal.id, fieldId: IMAGE_FIELD, index: 0 }),
     ).toBeNull();
+  });
+});
+
+describe('a read that fails', () => {
+  const lost = new Error('connection lost');
+  /** Loads as admin, whose store answers with `over` in the place of some of its reads. */
+  const loadWith = (
+    over: Partial<RecordStore>,
+    needs: PrintNeed[],
+    more: Partial<LoadPrintInput> = { failOnReadError: true },
+  ) => load({ ...admin, store: { ...admin.store, ...over } }, needs, null, more);
+  const failing = (error: Error) => vi.fn(() => Promise.reject(error));
+
+  const list = (more: object = {}) =>
+    ({
+      source: 'records',
+      kind: 'list',
+      typeId: DEAL,
+      fields: [NAME],
+      max: 10,
+      ...more,
+    }) as Extract<PrintNeed, { kind: 'list' }>;
+  const record = (id = deal.id): PrintNeed => ({
+    source: 'records',
+    kind: 'record',
+    typeId: DEAL,
+    id,
+    fields: [NAME],
+  });
+  const formula = (text: string): PrintNeed => ({
+    source: 'formula',
+    typeId: DEAL,
+    id: deal.id,
+    formula: text,
+  });
+  const none = { tooSlow: 0, refused: 0, groupsTruncated: 0 };
+
+  it('of a list stops the load with that error', async () => {
+    const read = failing(lost);
+    await expect(loadWith({ list: read }, [list()])).rejects.toBe(lost);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('of a record stops it, the printed one and one behind a reference', async () => {
+    await expect(loadWith({ get: failing(lost) }, [record()])).rejects.toBe(lost);
+    const get: RecordStore['get'] = (typeId, id) =>
+      typeId === COMPANY ? Promise.reject(lost) : admin.store.get(typeId, id);
+    await expect(loadWith({ get }, [{ ...viaNeed, id: deal.id }])).rejects.toBe(lost);
+  });
+
+  it('of the labels stops it', async () => {
+    const read = failing(lost);
+    await expect(loadWith({ labels: read }, [record()])).rejects.toBe(lost);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('of a formula stops it, for a record and for the rows of a list', async () => {
+    const text = 'company.name';
+    const { ctx } = await loadWith({}, [formula(text)]);
+    expect(ctx.formula(DEAL, deal.id, text)?.text).toBe('Acme Two');
+    const getMany = failing(lost);
+    await expect(loadWith({ getMany }, [formula(text)])).rejects.toBe(lost);
+    await expect(loadWith({ getMany }, [list({ formulas: [text] })])).rejects.toBe(lost);
+    expect(getMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not an error of the formula itself, whose value stays empty', async () => {
+    const text = 'probability * 2';
+    const row = { ...deal, values: { ...deal.values, [PROBABILITY]: { no: 'number' } } };
+    const { ctx } = await loadWith({ get: async () => row }, [formula(text), formula('1 / 0')]);
+    expect(ctx.record(DEAL, deal.id)).toBe(row);
+    expect(ctx.formula(DEAL, deal.id, text)).toBeNull();
+    expect(ctx.formula(DEAL, deal.id, '1 / 0')).toBeNull();
+  });
+
+  it('is not a limit or a refusal: a list is empty and counted, the rest falls back', async () => {
+    const slow = failing(new QueryLimitError('QUERY_TOO_SLOW', DEAL));
+    const refused = failing(new ForbiddenError());
+    for (const more of [{ failOnReadError: true }, {}]) {
+      const limited = await loadWith({ list: slow }, [list()], more);
+      expect(limited.ctx.list(list())).toBeNull();
+      expect(limited.empty).toEqual({ ...none, tooSlow: 1 });
+      const denied = await loadWith({ list: refused }, [list()], more);
+      expect(denied.ctx.list(list())).toBeNull();
+      expect(denied.empty).toEqual({ ...none, refused: 1 });
+      const over = { labels: refused, getMany: refused };
+      const { ctx, empty } = await loadWith(over, [record(), formula('company.name')], more);
+      expect(ctx.record(DEAL, deal.id)?.values[NAME]).toBe('Loaded deal');
+      expect(ctx.label(COMPANY, company.id)).toBeUndefined();
+      expect(ctx.formula(DEAL, deal.id, 'company.name')).toBeNull();
+      expect(empty).toEqual(none);
+      const gone = await loadWith({ get: refused }, [record()], more);
+      expect(gone.ctx.record(DEAL, deal.id)).toBeNull();
+    }
+  });
+
+  it('prints empty without the option: a list, a record, a label and a formula', async () => {
+    const read = failing(lost);
+    const text = 'company.name';
+    const lists = await loadWith({ list: read }, [list()], {});
+    expect(lists.ctx.list(list())).toBeNull();
+    expect(lists.empty).toEqual(none);
+    const records = await loadWith({ get: read }, [record()], {});
+    expect(records.ctx.record(DEAL, deal.id)).toBeNull();
+    const over = { labels: read, getMany: read };
+    const { ctx, empty } = await loadWith(over, [record(), formula(text)], {});
+    expect(ctx.record(DEAL, deal.id)?.values[NAME]).toBe('Loaded deal');
+    expect(ctx.label(COMPANY, company.id)).toBeUndefined();
+    expect(ctx.formula(DEAL, deal.id, text)).toBeNull();
+    expect(empty).toEqual(none);
+    // The list, the record, the read of the formula and the labels of the deal's two references.
+    expect(read).toHaveBeenCalledTimes(5);
   });
 });

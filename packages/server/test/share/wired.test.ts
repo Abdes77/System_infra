@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import type { ScreenDoc } from '@erp/api-contract/screen';
-import { type Json, OUTBOX_SOURCE, platformApi } from '@erp/db';
+import { type Json, OUTBOX_SOURCE, platformApi, TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { resetJobs } from '@erp/jobs/testing';
 import { createAttributeCache, createRoleCache } from '@erp/permissions/server';
@@ -19,6 +19,7 @@ import { outboxHandlers } from '../../src/cron.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { cutForSender } from '../../src/share/cut.ts';
+import { type CutForSender, shareSendRun } from '../../src/share/send.ts';
 import { testApp } from '../../src/testing.ts';
 import { setLimits } from '../email/tenant-support.ts';
 import { redeemedSupportHandoff } from '../notifications/support.ts';
@@ -32,6 +33,7 @@ import {
   dealScreen,
   dropQueued,
   holdRoles,
+  listFails,
   logOf,
   mailEnv,
   moveToNewUnit,
@@ -40,6 +42,7 @@ import {
   ROLES,
   removeDeal,
   rowOf,
+  runContext,
   runQueue,
   sendWorkspace,
   setDeal,
@@ -529,6 +532,104 @@ describe('the copy from end to end', () => {
         typeIds: [],
       });
     }
+  });
+});
+
+describe('a list that cannot be read', () => {
+  /** A copy with one deal as a block of its own, which the cut asks the store about, and lists. */
+  async function pressed(marks: string[]) {
+    const cards: string[] = [];
+    for (const mark of marks) cards.push(await deal(ws, mark, 'listed'));
+    const guest = outsider();
+    const screen = screenWith(card(cards[0] ?? '', [AMOUNT]), ...marks.map(names));
+    const id = await press(ws.members.sales, { screen, emails: [guest] });
+    return { guest, id };
+  }
+  /**
+   * One run of the job by hand with the real cut, in which the list of `mark` cannot be read. It
+   * fails with that very error, thrown by that very read, once, after the cut had answered whole.
+   */
+  async function failingRun(id: string, mark: string, error: Error, lastAttempt = false) {
+    const { db, failed, lists } = listFails(ws, mark, error);
+    const cuts: { removed: number; failed: number }[] = [];
+    const cut: CutForSender = async (...input) => {
+      const made = await cutForSender(...input);
+      cuts.push({ removed: made.removed, failed: failed() });
+      return made;
+    };
+    const ctx = runContext(ws, id, { db, attempt: lastAttempt ? 5 : 1, lastAttempt });
+    await expect(shareSendRun(ctx, { cut })).rejects.toBe(error);
+    expect(cuts).toEqual([{ removed: 0, failed: 0 }]);
+    expect(failed()).toBe(1);
+    return { lists };
+  }
+  async function nothingSent(guest: string, id: string): Promise<void> {
+    expect(pdfs()).toEqual([]);
+    expect(await inbox(guest)).toEqual([]);
+    expect(await logOf(ws, id)).toEqual([]);
+  }
+  /** The share is as it was before the run, and nobody was told anything. */
+  async function stillQueued(guest: string, id: string): Promise<void> {
+    await nothingSent(guest, id);
+    const row = await rowOf(ws, id);
+    expect(row).toMatchObject({ state: 'queued', code: null, sentAt: null });
+    expect(row.recipients.map((r) => r.state)).toEqual(['queued']);
+    expect(await toldOf(ws, id)).toEqual([]);
+  }
+
+  it('because the database is busy: nothing is sent, and the next run sends the rows', async () => {
+    const mark = newMark();
+    const { guest, id } = await pressed([mark]);
+    await failingRun(id, mark, new TenantBusyError(1));
+    await stillQueued(guest, id);
+    expect((await sentTo(guest, id)).html).toContain(`${mark} listed`);
+  });
+
+  it('because the database is busy on the last attempt: the share does not end', async () => {
+    const mark = newMark();
+    const { guest, id } = await pressed([mark]);
+    await failingRun(id, mark, new TenantBusyError(1), true);
+    await stillQueued(guest, id);
+    expect((await sentTo(guest, id)).html).toContain(`${mark} listed`);
+  });
+
+  it('because the connection broke: the run fails, and the next one sends the rows', async () => {
+    const mark = newMark();
+    const { guest, id } = await pressed([mark]);
+    await failingRun(id, mark, new Error('connection lost'));
+    await stillQueued(guest, id);
+    expect((await sentTo(guest, id)).html).toContain(`${mark} listed`);
+  });
+
+  it('because the connection broke on the last attempt: the share ends, the sender is told', async () => {
+    const mark = newMark();
+    const { guest, id } = await pressed([mark]);
+    await failingRun(id, mark, new Error('connection lost'), true);
+    await nothingSent(guest, id);
+    const row = await rowOf(ws, id);
+    expect(row).toMatchObject({ state: 'failed', code: 'copy_failed' });
+    expect(row.recipients.map((r) => r.state)).toEqual(['cancelled']);
+    expect(await toldOf(ws, id)).toEqual([
+      {
+        kind: 'screens.share.not_sent',
+        user_id: ws.members.sales.userId,
+        subject: { shareId: id, sent: 0, notSent: 1 },
+      },
+    ]);
+    // The run the press asked for finds the share ended.
+    expect(await runQueue(ws)).toEqual(['done']);
+    await nothingSent(guest, id);
+  });
+
+  it('the second of two, after the first was read: nothing is sent', async () => {
+    const [first, second] = [newMark(), newMark()];
+    const { guest, id } = await pressed([first, second]);
+    const { lists } = await failingRun(id, second, new Error('connection lost'));
+    expect(lists.filter((asked) => asked.includes(first))).toHaveLength(1);
+    await stillQueued(guest, id);
+    const { html } = await sentTo(guest, id);
+    expect(html).toContain(`${first} listed`);
+    expect(html).toContain(`${second} listed`);
   });
 });
 

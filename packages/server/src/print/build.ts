@@ -557,6 +557,8 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
     recordTypes: access.config.recordTypes,
     deadline: input.deadline,
     personVars: personVarsOf(page.root),
+    // Today only the copy of a screen that is mailed, and a mail cannot be called back.
+    failOnReadError: isGiven,
   });
   const { ctx } = loaded;
   // A given page is in no configuration: its title is the one its maker gave it.

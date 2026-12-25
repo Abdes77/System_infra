@@ -16,6 +16,7 @@ import type { ScreenTree } from '../../src/share/page.ts';
 import { accessOf, grantFeatures, type PrintWorkspace, printWorkspace } from '../print/support.ts';
 import { COMPANY } from '../procedures/support.ts';
 import { AMOUNT, DEAL, MARK, NAME, OWNER, reportEnv, STAGE } from '../reports/support.ts';
+import { listFails } from './send-support.ts';
 import { screenBlock as block, screenTree } from './support.ts';
 
 const stubEnv = reportEnv();
@@ -402,6 +403,22 @@ describe('the copy', () => {
     expect(html).not.toContain(MARK);
     expect(html).toContain(EXPORT_LINE);
     expect(missing).toBe(1);
+  });
+
+  it('is not made when a board, a list on paper, cannot be read: the error comes out as it is', async () => {
+    const board = block('board', {
+      typeId: DEAL,
+      filter: mine,
+      columnFieldId: STAGE,
+      titleFieldId: NAME,
+    });
+    expect((await copy('admin', screenTree([board]))).html).toContain(`${MARK} Alpha`);
+    const before = readFakePdfs().length;
+    const lost = new Error('connection lost');
+    const { db, failed } = listFails(ws, MARK, lost);
+    await expect(makeScreenCopy(input('admin', screenTree([board]), { db }))).rejects.toBe(lost);
+    expect(failed()).toBe(1);
+    expect(readFakePdfs()).toHaveLength(before);
   });
 });
 

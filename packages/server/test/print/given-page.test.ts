@@ -5,6 +5,7 @@
 // built as before and does not know the screen's two blocks.
 import type { ResolvedPage } from '@erp/config';
 import { newId } from '@erp/db/id';
+import { QueryLimitError } from '@erp/records';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type BuildPrintInput, buildPrint, PrintDeadlineError } from '../../src/print/index.ts';
 import {
@@ -55,6 +56,8 @@ const givenPage = (): ResolvedPage => ({
   ]),
 });
 
+/** A stored report page with a list of the suite's deals. */
+const LISTED = newId();
 /** A stored report page that names one of the screen's blocks. */
 const STORED = newId();
 
@@ -91,6 +94,14 @@ beforeAll(async () => {
         measures: [{ key: 'n', fn: 'count' }],
       }),
       figure({ fn: 'count' }, { label: { en: 'Open deals' } }),
+    ]),
+    reportPage(LISTED, 'x_report_listed', 'Listed page', [
+      block('report.list', {
+        typeId: DEAL,
+        title: { en: 'Every deal' },
+        filter: mine,
+        columns: [NAME, STAGE],
+      }),
     ]),
   ]);
   admin = await accessOf(ws, ws.members.admin.userId);
@@ -249,5 +260,36 @@ describe('a given page', () => {
     freeze(page);
     await build(admin, { page });
     expect(page).toEqual(copy);
+  });
+});
+
+describe('a read that fails', () => {
+  const lost = new Error('connection lost');
+  const listed = () => {
+    const page = admin.access.config.pages.find((p) => p.id === LISTED);
+    if (!page) throw new Error('the stored page is missing');
+    return page;
+  };
+
+  it('stops a given page with that error, and not the same page by its id', async () => {
+    const whole = await build(admin, { page: listed() });
+    expect(whole.document?.html).toContain(`${MARK} Alpha`);
+    const list = vi.fn(() => Promise.reject(lost));
+    const store = { ...admin.store, list };
+    await expect(build(admin, { page: listed(), store })).rejects.toBe(lost);
+    const stored = await build(admin, { pageId: LISTED, store });
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(stored.document?.html).toContain('Every deal');
+    expect(stored.document?.html).not.toContain(`${MARK} Alpha`);
+    expect(stored.notices).toEqual([]);
+  });
+
+  it('is no limit: a list the guard stopped is counted on a given page as on one by id', async () => {
+    const slow = () => Promise.reject(new QueryLimitError('QUERY_TOO_SLOW', DEAL));
+    const store = { ...admin.store, list: slow };
+    for (const which of [{ page: listed() }, { pageId: LISTED }]) {
+      const built = await build(admin, { ...which, store });
+      expect(built.notices).toEqual([{ key: 'reports:notice.tooSlow', count: 1 }]);
+    }
   });
 });

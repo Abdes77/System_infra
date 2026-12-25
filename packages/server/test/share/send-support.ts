@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BlockNode, ConfigObject } from '@erp/config';
-import { commitChange, type Json } from '@erp/db';
+import { commitChange, getTenantDb, type Json, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { enqueueJob, type JobContext } from '@erp/jobs';
@@ -340,6 +340,42 @@ export function runContext(
     commit: (change) => commitChange(ws.db, change),
     ...over,
   };
+}
+
+/**
+ * A database handle for one run whose lists of the records named `mark` cannot be read: the
+ * statement of such a list throws `error`, everything else goes to the database. `failed` counts
+ * those statements, and `lists` holds the text of the names in every list that was read.
+ */
+export function listFails(
+  ws: Pick<PrintWorkspace, 'tenantId'>,
+  mark: string,
+  error: Error,
+): { db: TenantDb; failed: () => number; lists: string[] } {
+  // A handle of its own, changed in place: a copy of a handle could not write.
+  const db = getTenantDb(ws.tenantId);
+  const read = db.read.bind(db);
+  const lists: string[] = [];
+  let failed = 0;
+  db.read = (fn) =>
+    read((tx) =>
+      fn({
+        ...tx,
+        query: async (text, params) => {
+          // The statement of a page of `store.list`; the filter's text is one of its parameters.
+          if (text.includes('as p(id, plan_pos)')) {
+            const asked = JSON.stringify(params ?? []);
+            if (asked.includes(mark)) {
+              failed += 1;
+              throw error;
+            }
+            lists.push(asked);
+          }
+          return tx.query(text, params);
+        },
+      }),
+    );
+  return { db, failed: () => failed, lists };
 }
 
 /** The environment of a run: a sender, a fresh fake inbox and no provider key. */
