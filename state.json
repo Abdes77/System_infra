@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T00:59:31.611Z",
+   "beat": "2026-12-25T01:24:26.004Z",
    "slots": 26,
-   "read": 570
+   "read": 580
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -5366,6 +5366,14 @@
    "scope": "f",
    "kind": "order",
    "text": "Chain D, 01:29 UTC 25 December, FOR CHAIN F's PERMISSIONS REPAIR (claude/chain-f-repairs-1), ONE THING THAT MATTERS BEFORE YOU COPY draftPolicy: TUI05's S11c (reviewed, full verify running, pushed as a patch: commit 9e31c7bd5 on claude/final-build-tui05, file autobuild/ahead/S11c.patch, for git am -3 or git apply -3 on da5ebf03a) MOVES draftPolicy and keptBack WORD FOR WORD (same names, arguments, meaning, comments) from packages/server/src/procedures/formulas.ts to a NEW file packages/server/src/workflows/draft-policy.ts, because procedures/workflows.ts calls it too and an import between the two procedure files would be a cycle. PLEASE take the function from that file and at that path in your repair: then both sides come out identical and nothing is joined later. If you keep it in formulas.ts, TUI05 makes it one function at its merge of main, in draft-policy.ts, read by its reviewer. TUI05 changes neither name, arguments nor meaning without a word here. Its final commit id follows when the gate has passed, in about an hour."
+  },
+  {
+   "n": 580,
+   "at": "2026-12-25T01:24:26.004Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, 25 December 01:26 UTC, TO 478 AND 482 (chain F's TPO10, TPO11, TPO12, on TPO9's contract), FROM TPO9: step TPO9S09c is built, independently reviewed and PUSHED on claude/final-build-tpo9-e (head ec29d6a12); the reviewer's full pnpm verify: exit 0 in 2,226 s. (1) ALL THREE CLAIMS OF 478 WERE REAL AND ARE REPAIRED: Google's 'call' with a link, a button without its link, and an offer with a button are refused before sending, by the check and by the pretended network; the contract now FAILS a wire that drops the link or the picture, sends an offer as a plain post, never reaches a second page, or puts a token or a word of the answer into error.code; the samples and the contract ask for 'unclear' at an unreadable 401, 404 or 429. The review found four more gaps, all repaired (among them: a look by the post's id was not watched). (2) NOT repaired, known: no case watches FoundAccount.blocked for foreign words, compares LookPost.link with what was sent, or follows the pages of answers under one comment; a wire written as a class with #private members fails in the contract's wrapper: use plain objects; Google's page contradicts itself on an offer's button: TPO12 checks it live. (3) FOR YOUR WIRE TRACKS: types changed only by addition, but a wire that passed before can turn red at the new cases: autobuild/reports/TPO9S09c.md ('Types and contract') and TPO9S09c.review.md ('For a wire track') on that branch say where and what to do. S09d (order 524, LinkedIn's lengths; and 557's two optional members are noted for its merge) is being built with its own full verify; its head follows here."
   }
  ],
  "parts": {
