@@ -17,7 +17,7 @@ packages/blocks/test/<type>/   unit tests
 
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
 `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
-`detail`, `figure`, `form`, `list`, `tabs`, `text` and `timeline`; `packages/blocks/test/standard.test.ts` holds
+`detail`, `figure`, `form`, `inboxConversation`, `inboxLeads`, `list`, `meetings`, `tabs`, `text` and `timeline`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -91,6 +91,9 @@ makes a record; without it "New record".
   (print does); a block that must type a value by its field (`calendar`) declares nothing
   without them. `views` are the saved views the user is given (the prefetch passes them): a block
   that names a view declares that view's queries, and nothing without the view.
+- `ahead(settings)` is optional: the names of the first reads that are no records (the inbox, the
+  meetings), offered by the data layer (HOWTO.md, "Add a block"); nothing is read for a
+  name nobody offers.
 - The component reads data only through the hooks of `@erp/blocks`: `useRecords` (pages,
   `hasMore`, `loadMore`), `useRecord`, `useTotals`, `useLabels`, `useAction`, `usePageScope`.
   No API client, no fetch, no TanStack Query.
@@ -176,6 +179,31 @@ Block `timeline` (feature `records.comments`, off unless granted; version 1) sho
 - States: skeleton lines (`role="status"`) for a feed that loads, beside what is there; one line with "Try again" for each feed that failed, which hides nothing else; `NOT_FOUND` or `FORBIDDEN` of either feed takes everything away and says `detail.notFound` until a read succeeds; no type or no record as `detail`.
 - Names: one `usePeopleNames` call for everybody shown, at most 100 ids.
 - Markup: `data-slot="timeline-block"`; one `<ol>`; each entry and reply `data-slot="timeline-entry"` with `data-kind` (`comment`, `event`, `change`) and `data-entry-id`; `timeline-loading`, `timeline-failed` (with `data-feed`) and `timeline-more`. Texts are `records:timeline.*`.
+
+## Inbox and meetings (track TUI17)
+
+Their data comes from `useInbox()` and `useMeetings()`; `docs/ARCHITECTURE.md`, "Inbox, conversation and
+meetings screens", says what is read when.
+
+### `inboxLeads`
+
+- Settings: `label` (optional heading).
+- Slots: none. Events: `open` with `{ id }` of the lead; the page decides what opens.
+- Feature: `inbox.core`.
+
+### `inboxConversation`
+
+- Settings: `leadId` (a value or a page variable, as the record id of `detail`).
+- Slot: `subject`, above the messages. Event: `conversation` with `{ id, channelKind }`, at the first choice
+  in "Answer on" and at each change.
+- Feature: `inbox.core`. Parts of it need `inbox.ai.reply` (AI state and drafts), `files.attachments` (files),
+  `inbox.whatsapp` (templates) and `schedule.core` ("Book a meeting").
+
+### `meetings`
+
+- Settings: `label` (optional heading), `bookingId` (optional: the block then shows that one booking).
+- Slots: none. Events: none.
+- Feature: `schedule.core`.
 
 ## Tests
 

@@ -10,6 +10,7 @@
 // until the next one has its blocks' code and declared data (QDSN.8, TDSNS15).
 import { type BlockNode, type DataNeed, knownSort, loadBlock, migrateNode } from '@erp/blocks';
 import type { FetchQueryOptions, QueryClient, QueryKey } from '@tanstack/react-query';
+import { readAhead } from '../data/ahead.ts';
 import { ME_KEY } from '../data/keys.ts';
 import { listOptions, recordOptions, totalsOptions } from '../data/queries.ts';
 import { isVisible } from '../render/BlockTree.tsx';
@@ -21,11 +22,17 @@ import { openablePage } from '../render/PageView.tsx';
 /** An answer this fresh is not asked for again by a prefetch. */
 export const PREFETCH_STALE_MS = 10_000;
 
-/** Every node of a block tree, parents first. */
-function nodesOf(node: BlockNode, into: BlockNode[] = []): BlockNode[] {
+/** The nodes of a block tree that `draws`, parents first; one that does not hides those inside it. */
+function nodesOf(
+  node: BlockNode,
+  draws: (node: BlockNode) => boolean,
+  into: BlockNode[] = [],
+): BlockNode[] {
+  if (!draws(node)) return into;
   into.push(node);
-  for (const child of node.children ?? []) nodesOf(child, into);
-  for (const nodes of Object.values(node.slots ?? {})) for (const n of nodes) nodesOf(n, into);
+  for (const child of node.children ?? []) nodesOf(child, draws, into);
+  for (const nodes of Object.values(node.slots ?? {}))
+    for (const n of nodes) nodesOf(n, draws, into);
   return into;
 }
 
@@ -81,13 +88,15 @@ function prefetchNeed(
  * Starts the work of the page behind `href`: the chunk of each of its blocks and the reads they
  * declare, as promises that never reject (a read already answered in the cache is refreshed without
  * a promise to wait for). Nothing for another address, a page that does not open,
- * or without a user (`me`, by default the `me.get` answer in `client`).
+ * or without a user (`me`, by default the `me.get` answer in `client`). `wide`: nobody pointed at the
+ * page, so what its blocks read beside records (`BlockDefinition.ahead`) is left to its opening.
  */
 function startPage(
   rt: PageSource,
   client: QueryClient,
   href: string,
   given?: PrefetchMe,
+  wide = false,
 ): Promise<void>[] {
   const work: Promise<void>[] = [];
   try {
@@ -101,13 +110,32 @@ function startPage(
       page: readParams(page.params, where.query),
       vars: initialVars(page.vars),
     };
-    for (const node of nodesOf(page.root)) {
+    const draws = (node: BlockNode): boolean => {
       const def = rt.registry.get(node.type);
-      if (!def || !me.features.includes(def.feature) || !isVisible(node.visibleWhen, scope))
-        continue;
+      return (
+        def !== undefined && me.features.includes(def.feature) && isVisible(node.visibleWhen, scope)
+      );
+    };
+    for (const node of nodesOf(page.root, draws)) {
+      const def = rt.registry.get(node.type);
+      if (!def) continue;
       work.push(loadBlock(def));
       try {
         const settings = migrateNode(def, node).settings;
+        for (const name of wide ? [] : (def.ahead?.(settings) ?? []))
+          work.push(
+            readAhead(
+              name,
+              {
+                api: rt.api,
+                client,
+                tenantId: me.tenant.id,
+                userId: me.user.id,
+                features: me.features,
+              },
+              PREFETCH_STALE_MS,
+            ),
+          );
         for (const need of def.data?.(settings, scope, undefined, rt.config.views) ?? []) {
           const read = prefetchNeed(rt, client, me.tenant.id, need, me.features);
           if (read) work.push(read);
@@ -122,14 +150,23 @@ function startPage(
   return work;
 }
 
+const cannotHover = (): boolean => globalThis.matchMedia?.('(hover: none)').matches === true;
+
 /**
  * Warms the page behind `href` (a `/p/<pageId>?…` link): loads the chunk of each of its blocks
  * and starts the reads they declare. Does nothing for another address, a page that does not
- * open, or before `me.get` has answered (the cache is keyed by tenant and user).
+ * open, or before `me.get` has answered (the cache is keyed by tenant and user). `wide`: see
+ * `startPage`; so is every call on a device that cannot hover, where a finger that scrolls the menu
+ * crosses its links and points at none (its tap reads what is left).
  */
-export function prefetchPage(rt: PageSource, client: QueryClient, href: string): void {
+export function prefetchPage(
+  rt: PageSource,
+  client: QueryClient,
+  href: string,
+  wide = false,
+): void {
   // Not waited for: none of its promises rejects (`startPage`).
-  void startPage(rt, client, href);
+  void startPage(rt, client, href, undefined, wide || cannotHover());
 }
 
 /**

@@ -1,0 +1,102 @@
+{
+  "id": "text-18",
+  "group": "text",
+  "language": "en",
+  "format": "eml",
+  "features": [
+    "new customers told in prose",
+    "an attachment",
+    "telephone numbers in the middle of sentences"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "11pt"
+  },
+  "email": {
+    "from": "Dana Whitfield <dana@prairiepoolcare.example>",
+    "to": "office@prairiepoolcare.example",
+    "date": "Fri, 08 May 2026 16:52:00 -0500",
+    "subject": "Four new pools for the route",
+    "bodies": ["plain"],
+    "charset": "utf-8",
+    "encoding": "quoted-printable",
+    "attachment": {
+      "name": "Welcome sheet.docx",
+      "language": "en",
+      "style": {
+        "look": "plain",
+        "size": "11pt",
+        "font": "Calibri"
+      },
+      "content": [
+        {
+          "title": "Welcome to Prairie Pool Care"
+        },
+        {
+          "text": "We come once a week, on the same day. Please leave the gate unlocked and keep pets indoors."
+        },
+        {
+          "text": "If the water turns green between two visits, call the office. Do not add chlorine yourself."
+        }
+      ]
+    }
+  },
+  "tables": [
+    {
+      "name": "Four new pools for the route",
+      "columns": {
+        "name": "Name",
+        "street": "Address",
+        "phone": "Phone",
+        "day": "Day",
+        "size": "Size"
+      },
+      "chosen": ["Name", "Address", "Phone", "Size"],
+      "rule": "One row for each new customer. The size is the number of gallons with its unit. The sheet attached is for the customers and holds none. Pete drives the route and is no customer. The day is the one promised: the motel also asked for Thursdays, which the text puts off, so its day is \"Mondays\" alone."
+    }
+  ],
+  "content": [
+    {
+      "text": "Hi all,"
+    },
+    {
+      "text": [
+        "good week! Four new pools, please add them before Pete plans the route. I put",
+        "each day the way they asked for it."
+      ]
+    },
+    {
+      "text": [
+        "First {+name|Marisol Vega} at {street|118 Cottonwood Drive}. It is a small one, {size|9,000 gallons},",
+        "and she would like {day|Tuesdays}. Her cell is {phone|(316) 555-0121}, best after five."
+      ]
+    },
+    {
+      "text": [
+        "The {+name|Lakeside Motel} on {street|2200 Route 54} has {size|42,000 gallons} and a manager who is",
+        "in a hurry. Call {phone|316-555-0122} and ask for the front desk. They want {day|Mondays} and",
+        "Thursdays, but I promised only the first until we have a second truck."
+      ]
+    },
+    {
+      "text": [
+        "{+name|Ed and Trudy Kessler}, {street|9 Quail Run}, about {size|15,000 gallons}. {day|Tuesdays} as well,",
+        "since they are round the corner from Marisol. They gave me no number, just",
+        "leave a note in the box."
+      ]
+    },
+    {
+      "text": [
+        "And {+name|Bluestem Swim School}, {street|77 Aldrich Avenue}. That is {size|60,000 gallons} indoors, so we",
+        "need the other pump. {day|Fridays} before seven; the caretaker picks up on",
+        "{phone|(316) 555-0124} from six."
+      ]
+    },
+    {
+      "text": ["The welcome sheet is attached, please print one for each of them."]
+    },
+    {
+      "text": ["Thanks,", "Dana"]
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "id": "text-17",
+  "group": "text",
+  "language": "sv",
+  "format": "eml",
+  "features": ["a table in the HTML body that code can find", "text around it"],
+  "style": {
+    "look": "grid",
+    "size": "11pt"
+  },
+  "email": {
+    "from": "Lars Öhman <lars@ohmansfarg.example>",
+    "to": "Butiken <butik@fargtorget.example>",
+    "date": "Mon, 16 Feb 2026 13:40:00 +0100",
+    "subject": "Nya priser på färg från 1 mars",
+    "bodies": ["plain", "html"],
+    "charset": "utf-8",
+    "encoding": "base64"
+  },
+  "content": [
+    {
+      "text": "Hej!"
+    },
+    {
+      "text": "Här kommer de nya priserna som vi pratade om. De gäller från 1 mars, beställningar som redan är lagda ändras inte."
+    },
+    {
+      "heading": "Priser inomhusfärg"
+    },
+    {
+      "table": {
+        "name": "Priser inomhusfärg",
+        "columns": [
+          {
+            "name": "Artikel",
+            "width": "16%"
+          },
+          {
+            "name": "Produkt",
+            "width": "36%"
+          },
+          {
+            "name": "Burk",
+            "width": "14%"
+          },
+          {
+            "name": "Pris",
+            "width": "17%",
+            "align": "end"
+          },
+          {
+            "name": "Ca-pris",
+            "width": "17%",
+            "align": "end"
+          }
+        ],
+        "rows": [
+          ["F-201", "Väggfärg, helmatt, vit", "3 liter", "219,00", "349,00"],
+          ["F-202", "Väggfärg, helmatt, vit", "10 liter", "589,00", "899,00"],
+          ["F-215", "Väggfärg, brytbar", "3 liter", "239,00", "379,00"],
+          ["F-230", "Takfärg", "10 liter", "498,00", "795,00"],
+          ["F-244", "Snickerifärg, halvblank", "1 liter", "149,00", "239,00"],
+          ["F-251", "Våtrumsfärg", "3 liter", "329,00", "519,00"],
+          ["F-270", "Grundfärg", "3 liter", "189,00", null]
+        ]
+      }
+    },
+    {
+      "text": "Grundfärgen har inget ca-pris eftersom den mest säljs ihop med annat. Hör av dig om du vill ha nya hyllkanter, numret är 08-465 004 61."
+    },
+    {
+      "text": ["Hälsningar", "Lars Öhman"]
+    }
+  ]
+}
