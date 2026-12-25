@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-24T23:54:46Z",
   "runner": "016RdqYiekRyqCdXyACGjXB7",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TPO11S02b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "adf5b4f405d4cbb0a259bebaad180178d6c59f03",
+    "issued": false,
+    "issued_at": "2026-12-25T10:07:04Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TPO11S01a": {
       "status": "done",
@@ -32,7 +41,7 @@
     },
     "TPO11S02b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TPO11S03": {
       "status": "todo",
@@ -89,6 +98,14 @@
     "TPO11S15": {
       "status": "todo",
       "attempts": 0
+    },
+    "TPO11S11a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO11S11b": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -110,6 +127,5 @@
     "TPO11S13"
   ],
   "watchdog": "trig_012a5FLAVjoJsxBMN12ko5vA",
-  "runner_started_at": "2026-12-24T23:54:49Z",
-  "reason": "boundary: merge TPO9 and main, install the corrected plan"
+  "runner_started_at": "2026-12-24T23:54:49Z"
 }
