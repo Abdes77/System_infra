@@ -11,12 +11,10 @@
 //   settle.ts            8 at the end of a run: which rows of the ledger count as written
 //   staging.ts           11, what is never read into staging; 1 at a staged table
 //   plan.ts              3, a plan that names something hidden
+//   answers.ts           15, who has an account here
 //
-// `BUILT` mounts the files whose part of the import is built: the step that builds a part adds its
-// import and its entry. With INTAKE_CASES=all every file is mounted, and the cases of what is not
-// built yet fail, each by an assertion of its own: every test makes the owner's own valid call (or
-// the import's own quiet write) first, since a procedure that does not exist refuses a colleague
-// just as well.
+// Every test makes the owner's own valid call (or the import's own quiet write) first, since a
+// procedure that does not work refuses a colleague just as well.
 import './faults.ts';
 import { createHash } from 'node:crypto';
 import { newId } from '@erp/db/id';
@@ -26,6 +24,7 @@ import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
 import type * as ScanModule from '../../src/adapters/scan.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { useLocalStore } from '../files/support.ts';
+import { cases as answers } from './intake-cases/answers.ts';
 import { cases as collect } from './intake-cases/collect.ts';
 import { cases as everyProcedure } from './intake-cases/every-procedure.ts';
 import { cases as mark } from './intake-cases/mark.ts';
@@ -82,8 +81,8 @@ vi.mock('../../src/adapters/scan.ts', async (importOriginal) => {
   return { ...real, scanFile: vi.fn(real.scanFile) };
 });
 
-/** The files of cases whose part of the import is built, by name. */
-const BUILT: Record<string, Cases> = {
+/** Every file of cases, by name. */
+const CASES: Record<string, Cases> = {
   'every-procedure': everyProcedure,
   projects,
   uploads,
@@ -92,23 +91,8 @@ const BUILT: Record<string, Cases> = {
   settle,
   staging,
   plan,
+  answers,
 };
-
-/** The files mounted: the built ones, or with INTAKE_CASES=all every file of the folder. */
-async function mounted(): Promise<[string, Cases][]> {
-  if (process.env.INTAKE_CASES !== 'all') return Object.entries(BUILT);
-  const files = import.meta.glob<{ cases?: Cases }>([
-    './intake-cases/*.ts',
-    '!./intake-cases/support.ts',
-  ]);
-  const all: [string, Cases][] = [];
-  for (const [file, load] of Object.entries(files)) {
-    const { cases } = await load();
-    if (!cases) throw new Error(`${file} exports no cases`);
-    all.push([file.replace(/^.*\/|\.ts$/g, ''), cases]);
-  }
-  return all;
-}
 
 let world: IntakeWorld;
 const at = () => world;
@@ -281,6 +265,6 @@ describe("the world's intake rows", () => {
   });
 });
 
-for (const [name, cases] of await mounted()) {
+for (const [name, cases] of Object.entries(CASES)) {
   describe(`attack cases: ${name}`, () => cases(at));
 }

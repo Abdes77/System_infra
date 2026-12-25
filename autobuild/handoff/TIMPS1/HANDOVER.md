@@ -8,7 +8,7 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 
 - 18 of 21 steps built, reviewed, closed and pushed: S01 to S05, S06a to S06e, S07, S08a, S08, S08b, S09a, S09b, S10a, S10b.
 - Merged on 24 December: main up to b069e2035 (PR 184, 197, 210, 213 in it). Typecheck, lint, check and 4,234 tests of the intake, the contract and the config pass; its whole verify is that of S10c's builder.
-- S10c is issued. The run is not paused. Its code is complete and in no commit yet: `git apply autobuild/handoff/TIMPS1/wip.patch` on this branch gives it (needed in a new container only). Missing: one whole `pnpm verify`, the report, gate, review.
+- S10c is built and in review. The run is not paused. Whole verify exit 0 in 3,480 s (97,577 tests), which covers the merge of b069e2035.
 - The account is cut off about 06:30 UTC on 25 December until 29 December 21:00 UTC. Before S12: put the condition of 23:50 UTC in `CLOSING_NOTES.md` into S12's brief.
 - `node autobuild/ab.mjs status` tells the open step; a check that this file is old: `git log -3 --oneline`.
 

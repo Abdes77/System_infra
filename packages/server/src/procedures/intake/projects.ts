@@ -4,8 +4,14 @@
 // is `../../intake/store.ts`: the first thing it asks is `ownProject`, so an administrator is
 // told of a colleague's project what an unknown id is told.
 //
+// Any other error of a call is a failure, and goes to the reporter. The database's own holds what was
+// written, a name of a file or a cell of a plan, so `answered` lets none out as it came (Q40.113).
+//
 // What changes something answers `FORBIDDEN` from a preview before it looks at anything (section
 // 4.3): the job behind it would act with the person's real rights, not with the previewed ones.
+import { DatabaseMismatchError, isDbUnavailable, TenantBusyError } from '@erp/db';
+import { reportableError } from '@erp/jobs';
+import { ORPCError } from '@orpc/server';
 import {
   cancelRun,
   createProject,
@@ -18,6 +24,7 @@ import {
   updateProject,
 } from '../../intake/store.ts';
 import { type TenantContext, tenantContext } from '../../middleware/context.ts';
+import { hostingRefusal } from '../../middleware/hosting.ts';
 import { impl } from '../base.ts';
 import { readOnlyPreview } from '../preview-guard.ts';
 import { mapped } from '../records.ts';
@@ -26,16 +33,41 @@ const PAGE = 25;
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
-/** Runs a call of the intake's store and answers its refusals with the contract's errors. */
-export function answered<T>(errors: Record<string, unknown>, run: () => Promise<T>): Promise<T> {
-  return mapped(errors, async () => {
-    try {
-      return await run();
-    } catch (error) {
-      if (!(error instanceof IntakeConflictError)) throw error;
-      throw (errors as Raise).CONFLICT?.({ data: { reason: error.reason } });
-    }
-  });
+/** Whether the request path has an answer of its own for the error: those hold ids and codes only. */
+const isAnswer = (error: unknown): boolean =>
+  error instanceof ORPCError ||
+  error instanceof TenantBusyError ||
+  error instanceof DatabaseMismatchError ||
+  hostingRefusal(error) !== null ||
+  isDbUnavailable(error);
+
+/** The error of a call that failed as it may be reported: its name, code and frames, not its text. */
+function withheld(error: unknown): Error {
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  const known = typeof code === 'string' && /^\w{1,40}$/.test(code);
+  return reportableError(error, `intake: the call failed${known ? ` (${code})` : ''}`);
+}
+
+/**
+ * Runs a call of the intake's store and answers its refusals with the contract's errors. Every other
+ * error leaves without its text, cause and parameters.
+ */
+export async function answered<T>(
+  errors: Record<string, unknown>,
+  run: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await mapped(errors, async () => {
+      try {
+        return await run();
+      } catch (error) {
+        if (!(error instanceof IntakeConflictError)) throw error;
+        throw (errors as Raise).CONFLICT?.({ data: { reason: error.reason } });
+      }
+    });
+  } catch (error) {
+    throw isAnswer(error) ? error : withheld(error);
+  }
 }
 
 /** `answered` for a call that changes something: refused from a preview. */

@@ -20,10 +20,10 @@ import { parts, rows, texts } from '../../../intake-files/test/make/workbook.ts'
 import { objectStore } from '../../src/adapters/object-store.ts';
 import { EICAR_TEST_STRING } from '../../src/adapters/scan.ts';
 import {
+  FILE_MAX,
   PAGE_BYTES,
   PROBLEM_COLUMN,
   READ_BUSY_SECONDS,
-  READ_MAX_CELLS,
   READ_MAX_UNPACKED_BYTES,
   readLimitsOf,
   registerReader,
@@ -37,7 +37,7 @@ import { neutralise } from '../../src/procedures/csv-import.ts';
 import { bytesOf } from '../files/support.ts';
 import type { PrintWorkspace } from '../print/support.ts';
 import { exportWorkspace, reportEnv, requestReport } from '../reports/support.ts';
-import { call, inChange, logOf, type Reply, refusalOf, sql } from './support.ts';
+import { book, call, inChange, logOf, type Reply, refusalOf, sql } from './support.ts';
 
 /** What a test changes at the reader of files; the reading itself is always the real one. */
 const reader = vi.hoisted(() => ({
@@ -79,6 +79,8 @@ beforeAll(async () => {
 }, 240_000);
 beforeEach(async () => {
   stubEnv();
+  vi.stubEnv('INTAKE_FILE_MAX_CELLS', '');
+  vi.stubEnv('INTAKE_FILE_MAX_ROWS', '');
   await setLimits({});
   Object.assign(reader, { lower: {}, asked: [], before: undefined });
 });
@@ -237,15 +239,6 @@ function fixture(group: GroupName, id: string) {
   if (!found || !('bytes' in found)) throw new Error(`no case ${group}/${id}`);
   return found;
 }
-const book = (...sheets: [name: string, ...rows: string[][]][]): Uint8Array =>
-  zipped(
-    parts({
-      sheets: sheets.map(([name, ...cells]) => ({
-        name,
-        rows: rows(...cells.map((row) => texts(...row))),
-      })),
-    }),
-  );
 const csv = (n: number, from = 1): string =>
   `Id,Name\n${Array.from({ length: n }, (_, i) => `${from + i},Person ${from + i}\n`).join('')}`;
 
@@ -540,19 +533,71 @@ describe('the limits', () => {
   it('the reader gets the lowest of its own, the server and the project, whole numbers all', async () => {
     const server = {
       maxBytes: 26_214_400,
-      maxRows: 250_000,
+      maxRows: FILE_MAX.rows,
       maxUnpackedBytes: READ_MAX_UNPACKED_BYTES,
-      maxCells: READ_MAX_CELLS,
+      maxCells: FILE_MAX.cells,
     };
     await collected([['a.csv', csv(1)]]);
     await setLimits({ 'intake.rows': 7, 'intake.staged_bytes': 1000 });
     await collected([['a.csv', csv(1)]]);
     expect(reader.asked).toEqual([server, { ...server, maxRows: 7, maxUnpackedBytes: 1000 }]);
     // A higher limit of the project raises none of the server's; no limit is left to a default.
-    expect(readLimitsOf({ 'intake.staged_bytes': 1e12, 'intake.file_bytes': 1 })).toEqual(server);
+    const higher = { 'intake.staged_bytes': 1e12, 'intake.file_bytes': 1, 'intake.rows': 1e9 };
+    expect(readLimitsOf(higher)).toEqual(server);
     for (const wrong of [Number.NaN, -1, 1.5, Number.POSITIVE_INFINITY]) {
       expect(readLimitsOf({ 'intake.rows': wrong, 'intake.staged_bytes': wrong })).toEqual(server);
     }
+  });
+
+  /** What a lowered variable of the worker makes of `content`: its end, and what was staged. */
+  async function withVariable(name: string, value: string, file: File) {
+    vi.stubEnv(name, value);
+    const { projectId } = await collected([file]);
+    const staged = Object.values(await rowsByKey(projectId)).reduce((sum, t) => sum + t.length, 0);
+    return [(await endsOf(projectId))[0]?.[1], staged];
+  }
+
+  it('cells of one file, lowered by the worker: at the limit, and one over it', async () => {
+    // Three rows of two cells: the one a short row lacks counts, the header does not.
+    const file: File = ['a.csv', 'Id,Name\n1,Ann\n2,Bo\n3\n'];
+    expect(await withVariable('INTAKE_FILE_MAX_CELLS', '6', file)).toEqual(['staged', 3]);
+    expect(await withVariable('INTAKE_FILE_MAX_CELLS', '5', file)).toEqual(['too_many_cells', 0]);
+  });
+
+  it('rows of one file, lowered by the worker: at the limit, and one over it', async () => {
+    const one: File = ['a.csv', csv(3)];
+    // The reader counts each table by itself, the limit is of the file.
+    const two: File = [
+      'a.zip',
+      zipped([
+        ['a.csv', csv(2)],
+        ['b.csv', 'X\n1\n'],
+      ]),
+    ];
+    for (const file of [one, two]) {
+      expect(await withVariable('INTAKE_FILE_MAX_ROWS', '3', file)).toEqual(['staged', 3]);
+      expect(await withVariable('INTAKE_FILE_MAX_ROWS', '2', file)).toEqual(['too_many_rows', 0]);
+    }
+    // The limit of the project holds beside it, whichever is less.
+    await setLimits({ 'intake.rows': 2 });
+    expect(await withVariable('INTAKE_FILE_MAX_ROWS', '3', two)).toEqual(['too_many_rows', 0]);
+    await setLimits({ 'intake.rows': 1e6 });
+    expect(await withVariable('INTAKE_FILE_MAX_ROWS', '2', two)).toEqual(['too_many_rows', 0]);
+  });
+
+  it('no value, a senseless one and one above the default give the default', () => {
+    const most = { maxCells: 1_500_000, maxRows: 250_000 };
+    for (const value of [undefined, '', '  ', '0', '-5', '1.5', '1e3', 'many', '9'.repeat(30)]) {
+      vi.stubEnv('INTAKE_FILE_MAX_CELLS', value);
+      vi.stubEnv('INTAKE_FILE_MAX_ROWS', value);
+      expect(readLimitsOf({}), String(value)).toMatchObject(most);
+    }
+    vi.stubEnv('INTAKE_FILE_MAX_CELLS', '1500001');
+    vi.stubEnv('INTAKE_FILE_MAX_ROWS', '250001');
+    expect(readLimitsOf({ 'intake.rows': 1e9 })).toMatchObject(most);
+    vi.stubEnv('INTAKE_FILE_MAX_CELLS', ' 1499999 ');
+    vi.stubEnv('INTAKE_FILE_MAX_ROWS', '249999');
+    expect(readLimitsOf({})).toMatchObject({ maxCells: 1_499_999, maxRows: 249_999 });
   });
 
   it('rows: all tables of a file with what stays, counted before the first is written', async () => {

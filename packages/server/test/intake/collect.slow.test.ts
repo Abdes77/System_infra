@@ -5,7 +5,7 @@
 // a run of a job has. A slow test: collected only with `ERP_SLOW_TESTS=1` (vitest.config.ts).
 //
 // The rows are Excel, the slowest format to read. One file may hold 1,500,000 cells
-// (`READ_MAX_CELLS`), so they come as two files of 125,000 rows.
+// (`FILE_MAX.cells`), so they come as two files of 125,000 rows.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
@@ -24,7 +24,7 @@ import {
   shared,
   text,
 } from '../../../intake-files/test/make/workbook.ts';
-import { READ_MAX_CELLS } from '../../src/intake/collect.ts';
+import { FILE_MAX } from '../../src/intake/collect.ts';
 import { COLLECT_JOB } from '../../src/intake/store.ts';
 import { runIntakeCollect } from '../../src/jobs/intake-collect.ts';
 import { testApp } from '../../src/testing.ts';
@@ -292,14 +292,14 @@ it(`stages ${ROWS} rows of ${COLUMNS} columns, and the same when it is killed ${
 const LONG = 'x'.repeat(790);
 const TEXTS = 300_000;
 it.each<[shape: string, file: () => File]>([
-  ['long', () => ['long.xlsx', book(READ_MAX_CELLS / 20, 20, mixed)]],
-  ['wide', () => ['wide.xlsx', book(READ_MAX_CELLS / 500, 500, mixed)]],
+  ['long', () => ['long.xlsx', book(FILE_MAX.cells / 20, 20, mixed)]],
+  ['wide', () => ['wide.xlsx', book(FILE_MAX.cells / 500, 500, mixed)]],
   [
     'shared strings',
     () => [
       'shared.xlsx',
       book(
-        READ_MAX_CELLS / 20,
+        FILE_MAX.cells / 20,
         20,
         (r, c) => (c % 5 === 4 ? num(r) : shared((r * 20 + c) % TEXTS)),
         Array.from({ length: TEXTS }, (_, i) => word(i)),
@@ -311,7 +311,7 @@ it.each<[shape: string, file: () => File]>([
     () => [
       'books.zip',
       zipped(
-        Array.from({ length: 10 }, (_, i) => [`${i}.xlsx`, book(READ_MAX_CELLS / 100, 10, mixed)]),
+        Array.from({ length: 10 }, (_, i) => [`${i}.xlsx`, book(FILE_MAX.cells / 100, 10, mixed)]),
         1,
       ),
     ],

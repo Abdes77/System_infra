@@ -3,20 +3,36 @@
 // is previewed. A restore point inside a running collect and a load that had written one of its
 // three rows; afterwards both went on. A goes back through `requestRun` and the staff job, C
 // through `pnpm tenant:restore`, B is never restored. One capture (tag `admin-restore-intake`).
+//
+// D has a real project (TIMPS1S10c), collected from three files before the point and changed after
+// it: what its owner sees and may do after the restore, through the API and the jobs of the intake.
 import { getTenantDb, type JsonObject, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature } from '@erp/db/testing';
-import { jobEvent } from '@erp/jobs';
+import { enqueueJob, jobEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRecordStore, type RecordStore } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { sampleSchema } from '@erp/records/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { signInAs, type TestSession } from '@erp/server/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { main } from '../../../../tools/tenant-restore/cli.ts';
 import { insertSql } from '../../../db/test/contract/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
+import { registerIntakeJobs } from '../../../server/src/intake/jobs.ts';
 import { ledgerOf, settleRun } from '../../../server/src/intake/settle.ts';
-import { runAtWork } from '../../../server/src/intake/store.ts';
+import { runAtWork, SWEEP_JOB } from '../../../server/src/intake/store.ts';
+import { bytesOf, useLocalStore } from '../../../server/test/files/support.ts';
+import {
+  call,
+  inChange,
+  type LogRow,
+  okOf,
+  type Reply,
+  refusalOf,
+  sql,
+  upload,
+} from '../../../server/test/intake/support.ts';
 import {
   registerTenantRestoreJob,
   setRestoreRuntime,
@@ -251,6 +267,76 @@ async function after(tenant: RestoreTestTenant, i: Ids): Promise<void> {
   await add(tenant, 'intake_objects', { project_id: i.late, object_key: 'late' });
 }
 
+// ---- the real project of D ----
+
+/** Each table begins with its header; no two are alike, so that a corrected file finds its own. */
+const people = [
+  ['First name', 'Email'],
+  ['Ada', 'ada@example.com'],
+  ['Bo', 'bo@example.com'],
+];
+const firms = [
+  ['Company', 'Email'],
+  ['Acme', 'info@acme.example'],
+  ['Bolt', 'info@bolt.example'],
+];
+const deals = [
+  ['Deal', 'Stage'],
+  ['Roof', 'New'],
+];
+const csv = (rows: string[][]) => bytesOf(rows.map((row) => `${row.join(',')}\n`).join(''));
+
+let d: RestoreTestTenant;
+let owner: TestSession;
+let projectId: string;
+const ask = (path: string, input: object = {}): Promise<Reply> =>
+  call(d, owner, `intake.${path}`, { projectId, ...input });
+const ok = async (path: string, input: object = {}) => okOf(await ask(path, input));
+const send = async (name: string, rows: string[][]): Promise<string> => {
+  const { sourceId, completed } = await upload(d, owner, projectId, name, csv(rows));
+  expect(completed.status).toBe(200);
+  return sourceId;
+};
+const jobsOfD = () => runJobsUntilIdle({ tenantIds: [d.tenantId] });
+async function collected(): Promise<Reply['data']> {
+  const { runId } = await ok('collect.start');
+  await jobsOfD();
+  return ok('runs.get', { runId });
+}
+/** The client's process: its role and its jobs. The staff job is registered again after `fn`. */
+async function asClient<T>(fn: () => Promise<T>): Promise<T> {
+  setDbRole('client');
+  resetJobs();
+  registerIntakeJobs();
+  try {
+    return await fn();
+  } finally {
+    setDbRole('admin');
+    resetJobs();
+    registerTenantRestoreJob();
+  }
+}
+/** The project as its owner sees it: its files with their state, its tables with theirs. */
+async function seen() {
+  const { name, sources, objects } = await ok('projects.get');
+  return {
+    name,
+    files: sources.map((f: LogRow['detail']) => `${f.name} ${f.errorCode ?? f.state}`).sort(),
+    tables: objects.map((o: LogRow['detail']) => `${o.key} ${o.state} ${o.rows}`).sort(),
+  };
+}
+const tableOf = (object: string) => ask('tables.get', { object, rows: 20 });
+/** The staged rows of D by the state of their table. */
+const stagedRows = () =>
+  sql(
+    d,
+    `select o.object_key as key, o.state, count(r.row_no)::int as rows
+       from tenant.intake_objects o
+       left join tenant.intake_rows r on r.tenant_id = o.tenant_id
+        and r.project_id = o.project_id and r.object_no = o.object_no
+      where o.tenant_id = $1::uuid group by 1, 2 order by 1, 2`,
+  );
+
 const own = { a: ids(), b: ids(), c: ids() };
 /** What A and C had at the restore point, and B when the restores begin. */
 const then = {} as Record<'a' | 'b' | 'c', Rows>;
@@ -258,20 +344,25 @@ const then = {} as Record<'a' | 'b' | 'c', Rows>;
 // ---- the two ways into a restore ----
 
 /** `requestRun` with the job's event, then the staff job until the run stops. */
-async function throughJob(request: DryRunRequest | RealRunRequest): Promise<RestoreRun> {
+async function throughJob(
+  request: DryRunRequest | RealRunRequest,
+  tenant = a,
+): Promise<RestoreRun> {
   const { runId } = await requestRun(request, staff.actor(), {
     source: kit.source,
     events: (id) => [jobEvent(TENANT_RESTORE_JOB, { runId: id })],
   });
   for (let waited = 0; waited < 45_000; waited += 200) {
-    await runJobsUntilIdle({ tenantIds: [a.tenantId] });
+    await runJobsUntilIdle({ tenantIds: [tenant.tenantId] });
     const run = (await loadRestoreRun(runId)) as RestoreRun;
     if (['done', 'failed', 'needs_command'].includes(run.state)) return run;
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
   throw new Error('the run did not stop');
 }
-const dryRunOfA = () => throughJob({ tenantId: a.tenantId, at: at.toISOString(), reason: REASON });
+const dryRunOf = (tenant: RestoreTestTenant) =>
+  throughJob({ tenantId: tenant.tenantId, at: at.toISOString(), reason: REASON }, tenant);
+const dryRunOfA = () => dryRunOf(a);
 
 /** `pnpm tenant:restore` in this process; the run it made. */
 async function throughCommand(...argv: string[]): Promise<RestoreRun> {
@@ -288,11 +379,12 @@ async function throughCommand(...argv: string[]): Promise<RestoreRun> {
 
 beforeAll(async () => {
   await kit.cleanUp();
-  [staff, a, b, c] = await Promise.all([
+  [staff, a, b, c, d] = await Promise.all([
     restoreStaffOwner(),
     seedRestoreTenant('na'),
     seedRestoreTenant('nb'),
     seedRestoreTenant('nc'),
+    seedRestoreTenant('nd'),
   ]);
   const all = [
     ['a', a],
@@ -306,11 +398,29 @@ beforeAll(async () => {
       then[name] = await rowsOf(tenant);
     }),
   );
+  useLocalStore();
+  for (const feature of ['tenant_restore', 'core', 'intake.core'])
+    await grantTenantFeature(d.tenantId, feature);
+  owner = await signInAs(d.ownerEmail, d.host);
+  resetJobs();
+  registerIntakeJobs();
+  ({ projectId } = okOf(await call(d, owner, 'intake.projects.create', { name: 'Old system' })));
+  await send('people.csv', people);
+  await send('firms.csv', firms);
+  const dealsFile = await send('deals.csv', deals);
+  expect((await collected()).state).toBe('done');
+
   const takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
   await kit.capture(takenAt);
   await Promise.all(all.map(([name, tenant]) => after(tenant, own[name])));
   then.b = await rowsOf(b);
+  // D went on: a corrected file in the place of the old one, a file taken out, another name.
+  await send('firms new.csv', [...firms, ['Cog', 'info@cog.example']]);
+  expect(await collected()).toMatchObject({ state: 'done', replaced: { count: 1 } });
+  await ok('files.remove', { sourceId: dealsFile });
+  await ok('projects.update', { name: 'Renamed' });
+  await jobsOfD();
   setRestoreRuntime({ source: kit.source });
   // The admin process's role: the staff job's event is queued from staff code only.
   setDbRole('admin');
@@ -323,6 +433,7 @@ afterAll(async () => {
   setDbRole('client');
   resetJobs();
   await closeJobsHarness();
+  vi.unstubAllEnvs();
   await kit.cleanUp();
   expect(await kit.leftovers()).toEqual([]);
 }, HOOK_MS);
@@ -457,4 +568,92 @@ describe('a restore to a moment inside an import', () => {
     expect(then.b.intake_runs[own.b.collect]?.state).toBe('running');
     expect(then.b.intake_objects[`${own.b.collecting} 1`]?.state).toBe('ready');
   });
+});
+
+describe('a real import after a restore to a point before its last changes', () => {
+  const FILES = ['deals.csv', 'firms.csv', 'people.csv'];
+
+  it(
+    'its files are to be read again, and none of its tables is given',
+    async () => {
+      await asClient(async () => {
+        expect(await seen()).toEqual({
+          name: 'Renamed',
+          files: ['firms new.csv staged', 'firms.csv staged', 'people.csv staged'],
+          tables: ['deals stale 1', 'firms ready 3', 'people ready 2'],
+        });
+      });
+      const dry = await dryRunOf(d);
+      expect([dry.state, dry.errorCode]).toEqual(['done', null]);
+      const run = await throughJob(
+        { previewRunId: dry.id, confirmSubdomain: d.subdomain, confirmAccessChanges: true },
+        d,
+      );
+      expect([run.state, run.errorCode, run.dryRun]).toEqual(['done', null, false]);
+      await asClient(async () => {
+        // A restore signs everybody out.
+        expect(refusalOf(await ask('projects.get'))).toBe('UNAUTHENTICATED');
+        owner = await signInAs(d.ownerEmail, d.host);
+        const now = await seen();
+        expect(now.name).toBe('Old system');
+        expect(now.files).toEqual(FILES.map((name) => `${name} uploaded`));
+        const rows = await stagedRows();
+        expect(rows).not.toEqual([]);
+        expect(rows.map(({ state }) => state)).toEqual(rows.map(() => 'stale'));
+        for (const table of ['deals', 'firms', 'people'])
+          expect(refusalOf(await tableOf(table)), table).toBe('CONFLICT object_stale');
+        expect(refusalOf(await ask('plan.propose', { expectedVersion: 0 }))).toBe(
+          'CONFLICT nothing_staged',
+        );
+      });
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a collect reads them again: the tables are as at first, a file without bytes is `file_gone`',
+    async () => {
+      await asClient(async () => {
+        expect(await collected()).toMatchObject({ state: 'done', errorCode: null });
+        const held = (await stagedRows()).filter(({ state }) => state === 'stale');
+        expect(
+          held.some(({ rows }) => Number(rows) > 0),
+          'the sweep has work',
+        ).toBe(true);
+        expect(await seen()).toMatchObject({
+          files: ['deals.csv file_gone', 'firms.csv staged', 'people.csv staged'],
+        });
+        for (const [table, rows] of [
+          ['firms', firms],
+          ['people', people],
+        ] as const)
+          expect(okOf(await tableOf(table))).toMatchObject({
+            columns: rows[0],
+            rows: rows.slice(1),
+          });
+        expect(refusalOf(await tableOf('deals'))).toBe('CONFLICT object_stale');
+      });
+    },
+    CASE_MS,
+  );
+
+  it(
+    'the sweep takes what is stale and leaves the tables read again',
+    async () => {
+      await asClient(async () => {
+        await inChange(d, (tx) => enqueueJob(tx, SWEEP_JOB, {}));
+        await jobsOfD();
+        const rows = await stagedRows();
+        expect(rows.filter(({ state }) => state === 'ready')).toEqual([
+          { key: 'firms', state: 'ready', rows: 2 },
+          { key: 'people', state: 'ready', rows: 2 },
+        ]);
+        const stale = rows.filter(({ state }) => state === 'stale');
+        expect(stale).not.toEqual([]);
+        expect(stale.map((table) => table.rows)).toEqual(stale.map(() => 0));
+        expect(okOf(await tableOf('firms')).rows).toEqual(firms.slice(1));
+      });
+    },
+    CASE_MS,
+  );
 });

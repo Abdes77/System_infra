@@ -120,6 +120,8 @@ const ENTRY_FUNCTIONS = [
   'pingDb',
   'planHash',
   'platformApi',
+  // TIMPS1S10c: a pure parse of a setting's text into a positive whole number; no database.
+  'positiveIntegerOr',
   'probeIsolation',
   'processOutbox',
   // T11FS01 (part 11, 2.10): one fixed owner-function call each on the admin pool of a tenant

@@ -8,7 +8,13 @@
 // goes on from the last one. It never calls `ctx.commit`: that records the event of the run done, and
 // the next slice would not run. A wait is an answer (`again` with seconds), never a sleep.
 import { INTAKE_LIMITS, intakeLimitsOf } from '@erp/config';
-import { type Change, commitChange, type JsonObject, type TenantWriteTx } from '@erp/db';
+import {
+  type Change,
+  commitChange,
+  type JsonObject,
+  positiveIntegerOr,
+  type TenantWriteTx,
+} from '@erp/db';
 import type { Cell, SourceTable } from '@erp/intake';
 import {
   type ReadLimits,
@@ -346,15 +352,27 @@ registerCollector('files', collectFiles);
 // ---------- a file of tables ----------
 
 /**
- * The most cells of one file, those a short row is padded with included. A workbook takes 4 to 5 us a
- * cell: this many are read in 6 to 7 s, so that a slice of 20 s has room for a slower machine and a
- * page. The reader's own limit, 5,000,000, would take more than the slice. A text file reads some 8
- * times faster, but what a file is, only the reader knows.
+ * The most cells and rows of one file, all its tables together; the one place that names them.
+ * `cells`, those a short row is padded with included: a workbook takes 4 to 5 us a cell, so this many
+ * are read in 6 to 7 s, and a slice of 20 s has room for a slower machine and a page. The reader's own
+ * limit, 5,000,000, would take more than the slice. A text file reads some 8 times faster, but what a
+ * file is, only the reader knows. `rows` is the reader's own limit of one table.
  */
-export const READ_MAX_CELLS = 1_500_000;
+export const FILE_MAX = { cells: 1_500_000, rows: 250_000 } as const;
+/**
+ * `FILE_MAX` as this process holds it. `INTAKE_FILE_MAX_CELLS` and `INTAKE_FILE_MAX_ROWS` lower it on a
+ * worker with less memory or time, without a change of code; neither raises it.
+ */
+function fileMax(): { cells: number; rows: number } {
+  const { cells, rows } = FILE_MAX;
+  return {
+    cells: Math.min(cells, positiveIntegerOr(process.env.INTAKE_FILE_MAX_CELLS, cells)),
+    rows: Math.min(rows, positiveIntegerOr(process.env.INTAKE_FILE_MAX_ROWS, rows)),
+  };
+}
 /**
  * The most bytes a file unpacks to, and the most characters its cells give out: a workbook of
- * `READ_MAX_CELLS` ordinary cells unpacks to 70 to 95 MB. The text files of a zip may unpack to
+ * `FILE_MAX.cells` ordinary cells unpacks to 70 to 95 MB. The text files of a zip may unpack to
  * `maxBytes` together only, which the reader sees to.
  */
 export const READ_MAX_UNPACKED_BYTES = 100_000_000;
@@ -375,11 +393,12 @@ const NOTICES_MAX = 100;
 /** What a file may use while it is read: the least of the reader's, the server's and the project's. */
 export function readLimitsOf(limits: Readonly<Record<string, number>>): Partial<ReadLimits> {
   const own = intakeLimitsOf(limits);
+  const max = fileMax();
   const asked: Partial<ReadLimits> = {
     maxBytes: INTAKE_LIMITS.fileBytes.default,
-    maxRows: own.rows,
+    maxRows: Math.min(max.rows, own.rows),
     maxUnpackedBytes: Math.min(READ_MAX_UNPACKED_BYTES, own.stagedBytes),
-    maxCells: READ_MAX_CELLS,
+    maxCells: max.cells,
   };
   // The reader takes its own, higher limit for a value that is no whole number.
   for (const [name, value] of Object.entries(asked)) {
@@ -518,7 +537,8 @@ async function stageTables(at: SourceRead): Promise<ReadAnswer> {
   if (isNew) {
     const old = sumOf(replaced);
     const rows = place.total - place.done;
-    if (held.rows - old.rows + rows > limits.rows)
+    // The reader counts the rows of each table by itself.
+    if (rows > fileMax().rows || held.rows - old.rows + rows > limits.rows)
       return { state: 'failed', code: 'too_many_rows' };
     let bytes = held.bytes - old.bytes;
     for (const table of tables) {

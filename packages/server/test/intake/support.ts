@@ -12,6 +12,8 @@ import {
 import { newId } from '@erp/db/id';
 import { grantTenantFeature } from '@erp/db/testing';
 import { type ColumnProfile, detectColumns, type SourceTable } from '@erp/intake';
+import { zipped } from '../../../intake-files/test/make/archive.ts';
+import { parts, rows as rowsOf, texts } from '../../../intake-files/test/make/workbook.ts';
 import type { MockStep } from '../../src/adapters/model.ts';
 import type { MapAnswer } from '../../src/intake/ai-map-answer.ts';
 import {
@@ -25,6 +27,7 @@ import type { NewRun, RunState } from '../../src/intake/store.ts';
 import { change, runChanged, saveProgress, startIntakeRun } from '../../src/intake/store.ts';
 import type { TestSession } from '../../src/testing.ts';
 import { testApp } from '../../src/testing.ts';
+import { sha256Hex } from '../files/support.ts';
 import { callAs } from '../isolation/api.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { asMigrator } from '../settings-module/fixtures.ts';
@@ -61,6 +64,12 @@ export function refusalOf({ status, data }: Reply): string {
   const why = data.data?.reason ?? issues.map((i) => `${i.path}:${i.code}`).join(' ');
   return why ? `${data.code} ${why}` : String(data.code);
 }
+
+/** The answer must be 200; its data. */
+export const okOf = (reply: Reply): Reply['data'] => {
+  if (reply.status !== 200) throw new Error(`${reply.status}: ${JSON.stringify(reply.data)}`);
+  return reply.data;
+};
 
 /** One statement on the workspace's rows; `$1` is the tenant's id. */
 export const sql = <T = Record<string, unknown>>(
@@ -171,6 +180,47 @@ export const pagesCollector =
     }
     return { state: 'done' };
   };
+
+// ---------- files ----------
+
+/** A workbook of texts: each sheet its name and its rows, the header first. */
+export const book = (...sheets: [name: string, ...rows: string[][]][]): Uint8Array =>
+  zipped(
+    parts({
+      sheets: sheets.map(([name, ...cells]) => ({
+        name,
+        rows: rowsOf(...cells.map((row) => texts(...row))),
+      })),
+    }),
+  );
+
+/**
+ * Sends a file to a project as a browser does: announced, the bytes put to the link, completed.
+ * `sent`: other bytes than the announced ones. Answers the source, and what `complete` said.
+ */
+export async function upload(
+  ws: { host: string },
+  who: TestSession,
+  projectId: string,
+  name: string,
+  bytes: Uint8Array,
+  sent: Uint8Array = bytes,
+): Promise<{ sourceId: string; completed: Reply }> {
+  const announced = { projectId, name, size: bytes.byteLength, sha256: sha256Hex(bytes) };
+  const { sourceId, upload: link } = okOf(await call(ws, who, 'intake.files.start', announced));
+  const put = await app.fetch(
+    new Request(new URL(link.url, `https://${ws.host}`), {
+      method: link.method,
+      headers: link.headers,
+      body: sent as BodyInit,
+    }),
+  );
+  await put.arrayBuffer();
+  return {
+    sourceId,
+    completed: await call(ws, who, 'intake.files.complete', { projectId, sourceId }),
+  };
+}
 
 // ---------- an answer of the model ----------
 

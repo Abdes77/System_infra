@@ -2926,6 +2926,20 @@ its first row. A file that fails is `failed` with a code, its tables
 `stale`, and the others go on; none read ends the run with `no_source_read`. Notices carry codes, counts
 and table names, never a name of a JSON key or a zip entry.
 
+The most one file may hold, all its tables together, is `FILE_MAX` in `collect.ts` (TIMPS1S10c):
+1,500,000 cells and 250,000 rows, also where a project may hold more. The two are above the 500,000
+cells and 100,000 rows that section 6k names for a server, so the worker can lower them without a
+change of code: `INTAKE_FILE_MAX_CELLS` and `INTAKE_FILE_MAX_ROWS`, read at every file. No value, one
+that is no positive whole number and one above the default give the default. What holds is the least of
+the variable, the project's limit and the reader's own.
+
+What leaves the intake about a failure (TIMPS1S10c, Q40.113): a job's error goes through
+`withholdJobMessage` and `reportableError` as every job's, and an error of a call that is none of the
+contract's through `answered` in `packages/server/src/procedures/intake/projects.ts`, which gives on its
+name, code and frames but not its text, cause or parameters: the database's own error quotes what was
+written, a file's name or a cell of the plan. `packages/server/test/intake/no-values.test.ts` holds the
+places where a name or a cell may stand.
+
 The clean-up of the intake (TIMPS1S10a, `docs/design/part-40-core.md` C20, 5.4 and 5.7): the job
 `intake.sweep` (`packages/server/src/jobs/intake-sweep.ts`, queue `bulk`, feature `core`, once a day
 and after `intake.projects.remove`) works in slices of `SLICE_MS` with at most 20,000 rows a commit

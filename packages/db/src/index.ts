@@ -38,6 +38,7 @@ export {
   datedPartsStatus,
 } from './dated-parts.ts';
 export { currentDbRole, setDbRole } from './db-role.ts';
+export { positiveIntegerOr } from './env.ts';
 export {
   type ApplyGeneratedOptions,
   type ApplyGeneratedResult,
