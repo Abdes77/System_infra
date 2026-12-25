@@ -2,7 +2,7 @@
 
 One problem fixed, two missing tests added. The resolver, the contract and the refusal rule were right as built.
 
-Reviewed on: opus at high (claude-opus-5-6; high is the effort the plan sets for this step, the session does not show its own effort)
+Reviewed on: opus at high (high is the effort the plan sets for this step, the session does not show its own effort)
 
 Verify: exit 0 in 2575 s
 
