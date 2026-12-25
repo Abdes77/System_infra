@@ -12,6 +12,7 @@ import {
   testPlatformDatabase,
 } from './prune-test-tenants.mjs';
 import { rebuildGrown, useTestDatabases } from './rebuild-grown.mjs';
+import { databaseReport } from './throwaway.mjs';
 
 function run(cmd, args) {
   const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit' });
@@ -353,6 +354,15 @@ async function claimTestDatabases(target, atEnd) {
   }
 }
 
+/** Says at the end of a run how the database fared; a report that fails never fails the run. */
+function reportDatabase() {
+  try {
+    console.log(`global setup: ${databaseReport()}`);
+  } catch (error) {
+    console.warn(`global setup: no report of the database: ${error?.message ?? error}`);
+  }
+}
+
 /** The setup's work, once per process: what it gives the projects. */
 async function prepare(atEnd) {
   const started = Date.now();
@@ -361,6 +371,7 @@ async function prepare(atEnd) {
   run('node', ['tools/db/ensure.mjs']);
   const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
   await claimTestDatabases(target, atEnd);
+  atEnd(reportDatabase);
   // Three targets at the same time: each has databases of its own, platform and tenant; the
   // migrator's locks are advisory locks, which count per database, and the roles, all that the
   // targets share, are there already (ensure.mjs).
