@@ -342,6 +342,15 @@ export async function fileStatus(ctx: FilesContext, fileId: string): Promise<Own
 }
 
 /**
+ * Refuses a file the caller did not hand over, as `fileStatus` does, and only looks: nothing is read
+ * from the object store and nothing is written.
+ */
+export async function checkFile(ctx: FilesContext, fileId: string): Promise<void> {
+  checkCall(ctx, fileId);
+  if (!(await find(ctx, fileId)).state) throw unknownFile();
+}
+
+/**
  * The caller's own file with its lines, handed over with `addFile` before and read now if it can
  * be. `NotFoundError` for every file the caller does not reach, `FilesNotConfiguredError` without
  * an object store.

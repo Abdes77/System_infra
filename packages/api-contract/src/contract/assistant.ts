@@ -39,7 +39,8 @@ export const assistant = {
    * `ai.actions`), `assistant_off` (switched off for everyone), `empty` (`text`),
    * `conversation_closed` and `conversation_full` (`conversationId`); `invalid` at `text` for
    * characters that cannot be stored; `NOT_FOUND` for a turn, conversation or file that is not the
-   * caller's. `QUOTA_EXCEEDED` as for `ai.ask`. `AI_UNAVAILABLE`: the provider is down; the turn stays
+   * caller's; `CONFLICT` `files_not_configured` for files without an object store.
+   * `QUOTA_EXCEEDED` as for `ai.ask`. `AI_UNAVAILABLE`: the provider is down; the turn stays
    * `working`.
    */
   send: procedure({ ...own, effect: 'spend', quota: 'ai.tokens_month' })
