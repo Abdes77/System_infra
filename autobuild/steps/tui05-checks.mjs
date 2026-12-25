@@ -42,7 +42,7 @@ const BASE = { shellKb: 321.27, navP95Ms: 69.5 };
  * What work of others added to the shell on this branch, in kB, by the merge that brought it; measured with `pnpm bundle:report`
  * before and after each (table "Shell" of autobuild/reports/TUI05S19.md). The track's own room stays 4 kB.
  */
-const MERGED_KB = { 'main 15f3e0857': 0.96, 'TUI09 e07185711': 1.72, 'main f77cb9a3d': 0.62, 'TUI02 5b1a18792': 1.02 };
+const MERGED_KB = { 'main 15f3e0857': 0.96, 'TUI09 e07185711': 1.72, 'main f77cb9a3d': 0.62, 'TUI02 5b1a18792': 1.02, 'main 55ff2d86d': 21.31 };
 const OWN_KB = 4;
 /** Browser seconds of the whole track (KU5a). The one place to change when the room changes: the shares follow. */
 const BUDGET = 60;
