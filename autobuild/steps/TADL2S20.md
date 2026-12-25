@@ -41,6 +41,9 @@ when it fails.
 - `capacity/defaults.ts`: LinkedIn's row becomes the number KAD30 measured, instead of 1,150.
 - Lines for `autobuild/UI_DEFERRED.md` (the two screens of the spec) go into the report.
 
+The screens of part 41 have tracks of their own (TADU1 to TADU5): write no row to `autobuild/UI_DEFERRED.md`; the report says under "For the screens" what a customer must be shown
+for LinkedIn (the spec's "Screens for later").
+
 ## Done when
 
 - every document of Q41.1518 has its part; no line of another track was lost (`git diff` shows additions, but for the

@@ -42,6 +42,9 @@ the binding can send.
 
 The binding is not registered for managed accounts without the rule "United States only" of S10 (board order 513): until S10 is built, creates of a managed row are refused. A test holds it.
 
+TADR's plan (25 December 2026): the entry in `platforms/index.ts` is `{ binding, live, raising, isUsPlace, start?, hardLimit? }`; `kit.ts` hands over `entry`; a binding never calls
+`registerAdsBinding` itself. `isUsPlace` (rule in S10) is built here, because the entry needs it. Compare with the merged code.
+
 ## Done when
 
 - each value of Q41.1501 compared with the wire, the features and `LEAD_RULES` when it is there

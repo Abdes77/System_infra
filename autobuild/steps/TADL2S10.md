@@ -54,6 +54,13 @@ a name whose last part, after the last comma, is `United States`. The plan's tex
 a code of its own, nothing sent. Excluded places are held to nothing. A connected row is not touched. A radius is refused by the wire already; a test keeps that.
 Cases: a US city; the country; "Georgia" the state and Georgia the country; a name with "United States" in the middle; a label of the plan that lies; the second of two places abroad.
 
+**Replaces the paragraph "United States only" above, as to who builds it** (chain session, 25 December 2026; TADR's plan): TADR's shared ground holds the rule once, around every
+binding's `nextStep` (refusal `place_not_allowed`). This step supplies only `isUsPlace({ id, label })` for LinkedIn, by the rule above, where `label` is LinkedIn's own **stored**
+answer for that id and never the plan's text; it builds no check of its own. The cases stay, as proof through TADR's wrapper. The names are TADR's once it is in `main`.
+
+TADS's plan (15614b35d): `fineWhen` with class `transient` is accepted only with `whenFine` (an alarm for staff), on a step with `after: 'repeat'` that sets no status, budget, end
+day or cap. So the `tie:` step carries `whenFine`; a pause never has `fineWhen`.
+
 ## Done when
 
 - `casesFor('TADL2S10')` pass with the real wire, speaker and simulated platform

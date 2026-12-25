@@ -71,6 +71,11 @@ margin of the rates. Settle where the proof of a US place (S10) comes from in th
 Reserve for surcharges abroad (chain session, 25 December 2026, board orders 534 and 545; money): at LinkedIn TADS must hold back the dearest rate of its table, whatever places the
 plan names, because a member with an American profile is served abroad too. If the merged TADS holds back nothing, say so to the chain session; S13 then ends `BLOCKED`.
 
+TADS's plan (15614b35d on `claude/final-build-tads-e`, `PLAN_REVIEW.md`, "Asked by the bindings and the screens") names what it takes for LinkedIn: the exception in
+`core/order-of-steps.ts` (TADSS09c), the settling of a half-done start (TADSS15d; then TADL2S07 only checks it), `owned` by kind and id (10d), `facts.foundPlaces` with the
+platform's own label, `readBack` also for `after: 'repeat'`, `DATE_TOO_EARLY` again for creates only (16), "lowers" as `spendEffect` in `facts.effect` (null is strict), LinkedIn's
+row `reserveOnly` of 5 % (07c, 13b), seen by a binding only in `facts.account.shareLeftMinor`. Compare each with the merged code.
+
 ## Done when
 
 - the report has `Names:`, `Q41.1519:` (member by member), `Exception:`, `Plan changes needed:` (step, old sentence, new

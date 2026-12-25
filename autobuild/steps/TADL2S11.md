@@ -63,6 +63,8 @@ From TADK's ready message, point 24: neither budget nor end day is changed while
 `set_status` to `removed`, of these two is read back with `readState` (an ad with `getObject`), by a `readBack` of the step with the `expect` and `keep` of the lines "TADL2S09a" in
 docs/DECISIONS.md. A case with a wrong pair: the pause goes out, is read back and is confirmed.
 
+"United States only" is held by TADR's shared ground (see S10); here only the cases for changes stand.
+
 ## Done when
 
 - `casesFor('TADL2S11')` and `casesOf('start')` pass through the real journal, wire, speaker and simulated platform
