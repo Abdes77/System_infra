@@ -460,7 +460,7 @@ export const inbox = {
      * Queues an AI draft for its channel (TINB3S08). An edited `text` replaces the draft and makes
      * the caller its author; an unedited draft stays the AI's, approved by the caller. Does not
      * pause the AI. `NOT_FOUND` (message or conversation not readable), `FORBIDDEN` (no update
-     * right on the conversation), `CONFLICT` (the draft changed meanwhile), `VALIDATION` codes
+     * right on the conversation, or an edited `text` without the right to create a message), `CONFLICT` (the draft changed meanwhile), `VALIDATION` codes
      * `inbox_not_draft`, `inbox_send_limit` (path `messageId`), `required`, `too_long` (path
      * `text`).
      */

@@ -936,12 +936,9 @@ describe('inbox.messages.retry', () => {
     conversationId: people.kim.conversations.email as string,
   });
   const as = (role: string) =>
-    setUserRoles(
-      ws.db,
-      { userId: null, staffId: null, requestId: 'inbox-test' },
-      ws.mover.userId,
-      [role],
-    );
+    setUserRoles(ws.db, { userId: null, staffId: null, requestId: 'inbox-test' }, ws.mover.userId, [
+      role,
+    ]);
 
   it('asks the rights of a send: a member who may not send does not send again', async () => {
     const theirs = await failedOf(ws.members.admin, kim());

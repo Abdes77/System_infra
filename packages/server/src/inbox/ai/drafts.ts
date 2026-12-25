@@ -10,7 +10,8 @@
 // (`mayWrite` of `@erp/records`: the read rule and the update rule on the stored row; else
 // `ForbiddenError`). A draft procedure also needs the message record from the caller's store (else
 // `NotFoundError`) and an outbound `draft` row of that conversation (else `ValidationError`
-// `inbox_not_draft`). Only then are records written through the inbox's system store
+// `inbox_not_draft`), and, to send a text of their own in the place of the draft's, the create right
+// on messages. Only then are records written through the inbox's system store
 // (`inboxRecords`): a member's store may not set the author fields of a message.
 //
 // What is answered of the operational rows (a hold's end, the AI's state) is the named
@@ -19,7 +20,6 @@
 import {
   commitChange,
   ForbiddenError,
-  type TenantDb,
   type TenantReadTx,
   type TenantWriteTx,
   ValidationError,
@@ -40,7 +40,12 @@ import {
   pauseLead,
   releaseLead,
 } from '../handoff/locks.ts';
-import { type InboxCaller, readable, readableConversation } from '../leads.ts';
+import {
+  assertMayWriteMessage,
+  type InboxCaller,
+  readable,
+  readableConversation,
+} from '../leads.ts';
 import { MAX_OUTBOUND_PER_CHANNEL_PER_DAY } from '../limits.ts';
 import { INBOX_SEND_JOB, mirrorHold, OUTBOUND_TEXT_MAX, outboundPreview } from '../outbound.ts';
 import { inboxRecords } from '../records.ts';
@@ -315,10 +320,25 @@ function editedText(text: string | undefined): string | undefined {
 }
 
 /**
+ * Refuses (`ForbiddenError`) a caller who may not create a message with a text of theirs. A create
+ * rule with a condition must hold on the draft: the draft has no owner and the AI as its author, so
+ * a rule for "my own messages" refuses it, and such a member sends their text as a message of theirs.
+ */
+async function assertMayAuthor(caller: InboxCaller, b: InboxBindings, id: string): Promise<void> {
+  assertMayWriteMessage(caller, b);
+  const { db, schema, policy, actor } = caller;
+  if (!(await mayWrite({ db, schema, policy, actor }, b.inbox_message.typeId, id, 'create'))) {
+    throw new ForbiddenError();
+  }
+}
+
+/**
  * `inbox.messages.approveDraft`: queues an AI draft for its channel. An edited `text` (one that
  * differs from the draft's body) replaces the record's body and preview and makes the caller its
  * author (`author` `member`, `author_user` the caller); an unedited draft keeps `author` `ai` and
  * gets the caller as `author_user`, which the send-time withhold reads as approved by a member.
+ * An edited text is the caller's own message, so it needs their create right on messages
+ * (`ForbiddenError`); the approval of an unedited draft does not.
  * The record is written through the system store after the caller's checks; then one change sets
  * the row `queued` (`payload` null, `queued_at`), adds the send job's event and marks the
  * conversation answered through its `message_seq`. The AI is not paused by an approval.
@@ -341,6 +361,9 @@ export async function approveDraft(
   const current = await store.get(m.typeId, draft.message.id);
   if (!current) throw notDraft();
   const edited = text !== undefined && text !== current.values[m.fields.body];
+  // An edited draft is a message the caller wrote: it needs what creating that message needs. The
+  // system store below asks nothing. An unedited one stays the AI's.
+  if (edited) await assertMayAuthor(caller, b, current.id);
   const values: Record<string, unknown> = edited
     ? {
         [m.fields.body]: text,
