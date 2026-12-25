@@ -175,7 +175,8 @@ const allowedMajor = {
   // Types of papaparse and yauzl, which ship none (MIT, development only).
   '@types/papaparse': '5',
   '@types/yauzl': '3',
-  // Property tests of @erp/experiment-rules (TAB7S01; MIT, development only).
+  // Property tests of @erp/experiment-rules (TAB7S01) and generated histories in the tests of
+  // @erp/ads (TADKS01); MIT, development only.
   'fast-check': '5',
   // The OIDC relying party of company sign-on (T12ES01, design part 12 2.16; MIT).
   'openid-client': '6',
