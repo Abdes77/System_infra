@@ -628,8 +628,8 @@ describe('what the reads do beside the order', () => {
       expect(seen.totals).toMatchObject({ status: 'success', groups: [{ values: [3] }], ...extra });
       api.totals.mockRejectedValue(new FakeApiError('FORBIDDEN'));
       await did(() => client.refetchQueries({ queryKey: KEYS.totals }));
-      // The answer is still in the cache; the hook shows none of it.
-      expect(client.getQueryData(KEYS.totals)).toMatchObject(extra);
+      // The answer left the cache with the refusal; the hook shows none of it.
+      expect(client.getQueryData(KEYS.totals)).toBeUndefined();
       expect(seen.totals).toMatchObject({ status: 'error', groups: [], truncated: false });
       expect(seen.totals).not.toHaveProperty(member);
     },
