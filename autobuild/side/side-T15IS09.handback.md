@@ -5,8 +5,11 @@
 - **Batch form:** the lines of a credit draft already went in one `insertSystemRows` call, which T15DS08b groups; `service_place` joins what is copied. Without the field in the template nothing is copied. Test: "takes over the place of a service, where the workspace has the field", with an own field `x_service_place` on that column.
 - **Repair, slow reads:** `everyRow` asks for its pages by id descending, as `rowsOf` of T15IS08 does. New test: a credit of 401 lines takes each over once, at its place, and its total is the invoice's.
 - **Midnight:** a credit draft gets its day from one reading; the figures of a note without a day have a test with the clock.
-- **The point "1,000 lines do not fit" below is closed.** Whole call with the 5 s limit on:
-@T9@
+- **The point "1,000 lines do not fit" below is closed.** Whole call with the 5 s limit on, load about 2, six each: credit draft 0.69 to 0.73 s, its posting 0.96 to 1.17 s.
+
+- `sales` and `viewer` may neither make a credit note nor post one that another member made (new in `credit.test.ts`).
+
+- **Events for every row (T15D's head a36d9255c, read, not run on it):** yes. The draft emits `record.created` for the head and each copied line; posting emits for its lines, tax rows, head and the head of the credited invoice, whose lines are not written. `expectEventPerVersion` compares, for the head, each line and each tax row, deleted ones too, every version of the history with its `record.*` event. Tests in `credit.test.ts`: after the draft, and after the posting for both documents. The copied head carries no number, which the new refusal of a number on a draft asks. `checkWrite` and `setRecordOwner` are not called; no write to a posted document goes past the system writes.
 
 Results on this tree, through the lock:
 @09@

@@ -1,10 +1,10 @@
 diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
-index 05c7bbe3d..aa7d774f3 100644
+index af32382da..f3e7656d3 100644
 --- a/autobuild/FABLE_OWED.md
 +++ b/autobuild/FABLE_OWED.md
-@@ -506,3 +506,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
- | T15I | T15IS14 | independent review of the roles that may post and pay | `git log --oneline --grep '^T15IS14'` |
+@@ -507,3 +507,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
  | T15I | T15IS06 | independent review of posting an invoice: who may, what is written as the system, the gap-free number | `git log --oneline --grep '^T15IS06'` |
+ | T15I | T15IS07 | independent review of the proof of gap-free numbers and balanced amounts | `git log --oneline --grep '^T15IS07'` |
  | T15I | T15IS09 | independent review of credit notes: rights, amounts, the change of the credited invoice | `git log --oneline --grep '^T15IS09'` |
 +| T15I | T15IS10 | independent review of who may record and void payments, and of the amounts kept | `git log --oneline --grep '^T15IS10'` |
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
@@ -87,7 +87,7 @@ index 7c6dc8faf..ab4acdb74 100644
      /** The defaults at `version` 0 while the entity has none saved. */
      get: procedure({ ...core, effect: 'read' })
 diff --git a/packages/api-contract/src/schemas/invoicing.ts b/packages/api-contract/src/schemas/invoicing.ts
-index 1822fadd3..42a44bd07 100644
+index ce3aa1bb7..dcf7096da 100644
 --- a/packages/api-contract/src/schemas/invoicing.ts
 +++ b/packages/api-contract/src/schemas/invoicing.ts
 @@ -127,6 +127,46 @@ export const invoicingCreditInputSchema = z.strictObject({
@@ -1425,7 +1425,7 @@ index 000000000..a0d3dc1d7
 +  });
 +});
 diff --git a/packages/server/test/isolation-inputs/invoicing.ts b/packages/server/test/isolation-inputs/invoicing.ts
-index 164fd4729..b023c6a5a 100644
+index cb72ead50..a3a65185d 100644
 --- a/packages/server/test/isolation-inputs/invoicing.ts
 +++ b/packages/server/test/isolation-inputs/invoicing.ts
 @@ -14,6 +14,30 @@ let version = 0;

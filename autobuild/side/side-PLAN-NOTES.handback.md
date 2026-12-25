@@ -140,3 +140,22 @@ The side agent is told to run nothing until 01b's verify is over: write to it th
 
 ## 24 December 22:05 UTC: the keeper repairs both store faults ("repairs 5"); for our next commit
 - autobuild/reports/finding-list-analyze.md (whole text) with the scripts' SQL from s09/listplan2.py, listplan4.py, plus: records_v2 of the seeded tenant has microseconds in 289 of 290 rows, 290 different times: "oldest first" repeats the last row at nearly every page end; FINDINGS.md rows point there; say which reads of ours avoid them (lines of an invoice: 04 load.ts, 08 recalc.ts, 09 credit draft: sort id desc, answer turned round) and that they can be simplified once main is repaired.
+
+## 24 December 22:58 UTC: PR 201 IS IN MAIN (b069e2035, bundle 213). Replaces the notes of 18:40.
+- Do NOT merge claude/repair-tax-oss-services-c. Merge 4 = origin/main, BEFORE T15IS06 is issued (its open condition "tax" is then met; after 04, and after 08 if that is ready first), independent review as always. T15IS16b then needs no merge of its own. Ready report: "rule 4 held through main".
+- Comes with it: `json-types` check (one JSON encoding on every connection; every `postgres(` call of ours must pass), stricter K1 of 184 (a table that names a tenant needs its entry in the fingerprint of packages/server/test/isolation/whole.ts: invoicing_payments, invoicing_settings), `checkWrite`, `fromRequest`, buttonConditions.
+- To change in the same gap: Needs of autobuild/steps/T15IS16b.md (through main only), the DECISIONS line on 16b.
+- The record store repair (repairs 5) is being built; once in main our `id desc` reads can be simplified.
+
+## 24 December 22:58 UTC: merge 4 through T15D
+T15D merges main (b069e2035 or newer) after T15DS12, about 02:00 to 03:00 UTC on 25 December; full verify and review about 05:00 to 06:00; it writes twice (merge commit; verified). REHEARSE in t15i-side-01a on the first line, merge for real after the second line, between 08 and 06. Until then: 04, then 08.
+
+## 24 December 23:10 UTC
+- T15IS08 patch final (22:41), after 04. The wrong total 450,000: the test read before a job of an earlier, timed-out test had written; forced order proven, the meeting of both in the red run concluded from the log. 08's reviewer judges that and must try himself to lose a saved line (save before, during, after the job; two jobs; job killed).
+- 1,000 lines: recalc 0.66 to 0.72 s, credit note 0.80 to 1.02 s, posting 0.81 to 0.88 s. Tell parent with 06.
+- T15IS07 is being side-built now.
+
+## 25 December 01:10 UTC: merge 4
+- T15D's head a36d9255c holds main 2e056ed73 (with 201); its verify and review still run, it writes a second line. Rehearsal of merge 4 started in t15i-side-01a, results in $S/merge4. The real merge: after T15D's second line, between 08 and 06, then an independent review.
+- T15D: checkWrite and setRecordOwner refuse posted documents and lines; stored totals follow the record.* events, a change with system writes must return them for every row: check in 08, 06, 09, 10.
+- T15IS08 patch adapted to f0f58effb, ready to issue after 04's review.

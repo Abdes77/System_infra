@@ -1,0 +1,872 @@
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index ff681b5d8..245342446 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -2258,6 +2258,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `money` (feature `money.entities`, grant `customize`) | `entities.list`, `entities.create`, `entities.update`, `entities.setArchived`, `entities.setDefault` |
+ | `money` (feature `money.currencies`) | `currencies.list`, `rates.table` (any member, read; design part 14, 4.3) |
+ | `money` (feature `money.currencies`, grant `customize`) | `currencies.set`, `rates.list`, `rates.set`, `rates.remove` (`rates.list` reads, the others change; design part 14, 4.3) |
++| `invoicing` (feature `invoicing.core`) | `settings.get` (`legalEntityId`; any member, read: the invoicing settings of a legal entity, bank accounts included, the defaults at `version` 0 until the first save; design part 15, 4.6) |
++| `invoicing` (feature `invoicing.core`, grant `customize`) | `settings.set` (`legalEntityId`, `expectedVersion?`, `patch`; change: writes the members sent, `CONFLICT` `stale_version`; design part 15, 4.6) |
+ | `signin` (feature `signin.policy`, grant `manageMembers`) | `policyGet`, `policySet` (the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row and `available`; `policySet` needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again) |
+ | `signin` (grant `manageMembers`, lock-exempt) | `sessionsEnd` (`userId`; `NOT_FOUND` for a person who is no member of this tenant; an audit row `signin.sessions_ended`, then `signin_sessions_end_in_tenant` ends that member's sessions of this tenant only) |
+ | `signin` (scope `app`) | `account`, `devices`, `deviceEnd`, `devicesEndOthers` (the caller's own credentials and devices on the platform address, docs/design/part-05.md 4.6, always by the session's own user id: `account` gives the address, the deployed methods, `password`, `authenticator`, the linked `providers`, the `passkeys` (id, name, created, device type, backed up) and `fresh`, read only through `packages/server/src/auth/account.ts` and the keyed functions of the library's adapter; `devices` lists `signin_sessions_of_user` by id with `current`; `deviceEnd` answers `ended: false` for a session that is not the caller's; `devicesEndOthers` keeps this session and support sessions; no answer holds a token, key or secret) |
+diff --git a/packages/api-contract/src/contract/index.ts b/packages/api-contract/src/contract/index.ts
+index 77c3c704a..c3dac7839 100644
+--- a/packages/api-contract/src/contract/index.ts
++++ b/packages/api-contract/src/contract/index.ts
+@@ -18,6 +18,7 @@ import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions
+ import { files } from './files.ts';
+ import { formulas } from './formulas.ts';
+ import { inbox } from './inbox.ts';
++import { invoicing } from './invoicing.ts';
+ import { knowledge } from './knowledge.ts';
+ import { limits } from './limits.ts';
+ import { me } from './me.ts';
+@@ -77,6 +78,7 @@ export const contract = {
+   offline,
+   files,
+   inbox,
++  invoicing,
+   limits,
+   schedule,
+   knowledge,
+diff --git a/packages/api-contract/src/contract/invoicing.ts b/packages/api-contract/src/contract/invoicing.ts
+new file mode 100644
+index 000000000..55cb7be7e
+--- /dev/null
++++ b/packages/api-contract/src/contract/invoicing.ts
+@@ -0,0 +1,24 @@
++// `invoicing`: invoices of part 15 (docs/design/part-15.md 4.6). Every procedure needs the feature
++// `invoicing.core` (else NOT_FOUND). Every member reads the settings of an entity, bank accounts
++// included (they are printed on each invoice); setting them needs the grant `customize`.
++import { procedure } from '../meta.ts';
++import {
++  invoicingSettingsGetInputSchema,
++  invoicingSettingsSchema,
++  invoicingSettingsSetInputSchema,
++} from '../schemas/invoicing.ts';
++
++const core = { feature: 'invoicing.core', scope: 'tenant' } as const;
++
++export const invoicing = {
++  settings: {
++    /** The defaults at `version` 0 while the entity has none saved. */
++    get: procedure({ ...core, effect: 'read' })
++      .input(invoicingSettingsGetInputSchema)
++      .output(invoicingSettingsSchema),
++    /** `CONFLICT` (reason `stale_version`) when `expectedVersion` is not the stored version. */
++    set: procedure({ ...core, grant: 'customize', effect: 'change' })
++      .input(invoicingSettingsSetInputSchema)
++      .output(invoicingSettingsSchema),
++  },
++};
+diff --git a/packages/api-contract/src/schemas/index.ts b/packages/api-contract/src/schemas/index.ts
+index cb51fc8a9..f14ea0c61 100644
+--- a/packages/api-contract/src/schemas/index.ts
++++ b/packages/api-contract/src/schemas/index.ts
+@@ -1,5 +1,6 @@
+ // The Zod forms of the shared types, for handlers and clients that validate on their own.
+ export * from './config.ts';
++export * from './invoicing.ts';
+ export * from './money.ts';
+ export * from './records.ts';
+ export * from './schedule.ts';
+diff --git a/packages/api-contract/src/schemas/invoicing.ts b/packages/api-contract/src/schemas/invoicing.ts
+new file mode 100644
+index 000000000..0146bcf29
+--- /dev/null
++++ b/packages/api-contract/src/schemas/invoicing.ts
+@@ -0,0 +1,73 @@
++// The Zod forms of part 15's invoicing types (docs/design/part-15.md 4.6): the settings of a legal
++// entity and the inputs of `invoicing.settings.*`. The bounds here only keep an input small: they
++// lie above the limits of the rules (3 accounts, 1,000 characters of footer, check digits, pages of
++// the published configuration), so what a person can get wrong is refused by the server with its
++// path and code (`packages/server/src/invoicing/settings.ts`).
++import { z } from 'zod';
++
++/** An id as sent. Its form is the server's check: a malformed one is `NOT_FOUND`. */
++const idSchema = z.string().max(100);
++
++/** The most languages a footer has; the server's rules leave their number open. */
++export const INVOICING_FOOTER_LANGUAGES_MAX = 50;
++
++export const invoicingAccountKindSchema = z.enum(['iban', 'bankgiro', 'plusgiro']);
++
++/** The settings of an entity; `version` 0 and `updatedAt` null until the first save. */
++export const invoicingSettingsSchema = z.object({
++  legalEntityId: z.string(),
++  paymentTermsDays: z.number().int(),
++  accounts: z.array(
++    z.object({
++      kind: invoicingAccountKindSchema,
++      /** Without spaces and hyphens. */
++      account: z.string(),
++      bic: z.string().optional(),
++    }),
++  ),
++  ocr: z.boolean(),
++  /** `scheme:id`, or empty. */
++  peppolId: z.string(),
++  /** Null for the built-in page; an id that is no longer published is answered as stored. */
++  printPageId: z.string().nullable(),
++  emailPageId: z.string().nullable(),
++  /** Language to text. */
++  footer: z.record(z.string(), z.string()),
++  version: z.number().int(),
++  updatedAt: z.string().nullable(),
++});
++
++export const invoicingSettingsGetInputSchema = z.strictObject({ legalEntityId: idSchema });
++
++/** Only the members sent are written. */
++export const invoicingSettingsPatchSchema = z.strictObject({
++  paymentTermsDays: z.number().optional(),
++  accounts: z
++    .array(
++      z.strictObject({
++        kind: invoicingAccountKindSchema,
++        account: z.string().max(100),
++        bic: z.string().max(100).optional(),
++      }),
++    )
++    .max(20)
++    .optional(),
++  ocr: z.boolean().optional(),
++  peppolId: z.string().max(200).optional(),
++  printPageId: idSchema.nullable().optional(),
++  emailPageId: idSchema.nullable().optional(),
++  footer: z
++    .record(z.string().max(35), z.string().max(4000))
++    .refine((map) => Object.keys(map).length <= INVOICING_FOOTER_LANGUAGES_MAX)
++    .optional(),
++});
++
++/** `expectedVersion` is the version read; it may be left out only until the first save. */
++export const invoicingSettingsSetInputSchema = z.strictObject({
++  legalEntityId: idSchema,
++  expectedVersion: z.number().int().min(0).optional(),
++  patch: invoicingSettingsPatchSchema,
++});
++
++export type InvoicingSettingsJson = z.infer<typeof invoicingSettingsSchema>;
++export type InvoicingSettingsPatchInput = z.infer<typeof invoicingSettingsPatchSchema>;
+diff --git a/packages/permissions/test/matrix/part-15-invoicing.test.ts b/packages/permissions/test/matrix/part-15-invoicing.test.ts
+new file mode 100644
+index 000000000..80a87faba
+--- /dev/null
++++ b/packages/permissions/test/matrix/part-15-invoicing.test.ts
+@@ -0,0 +1,126 @@
++// K2, part 15, invoicing (docs/design/part-15.md section 5, "K2 cases"). Settings: every member
++// reads the invoicing settings of an entity, bank accounts included; only the grant `customize`
++// sets them, no other grant and no template role without it; with `invoicing.core` off both are
++// NOT_FOUND, for an admin too. Two workspaces on the CRM template, each with a legal entity:
++// `granted`, with the feature on and one role per grant, and `bare`, without the feature (it is in
++// no plan). Later steps of T15I add their cases to these. The server's test helpers are imported
++// by relative path.
++import { ensureDefaultEntity } from '@erp/records/entities';
++import { beforeAll, describe, expect, it } from 'vitest';
++import { testApp } from '../../../server/src/testing.ts';
++import {
++  GRANT_SETS,
++  type GrantWorkspace,
++  grantWorkspace,
++} from '../../../server/test/permissions/support.ts';
++import {
++  crmWorkspace,
++  type Member,
++  ROLE_NAMES,
++  type Workspace,
++} from '../../../server/test/procedures/support.ts';
++
++const GET = 'invoicing.settings.get';
++const SET = 'invoicing.settings.set';
++const seedActor = { userId: null, staffId: null, requestId: 'k2-part-15-invoicing-seed' };
++const ACCOUNTS = [{ kind: 'bankgiro', account: '50501055' }];
++
++let granted: GrantWorkspace;
++let bare: Workspace;
++/** The legal entity of each workspace. */
++let entityId: string;
++let bareEntityId: string;
++
++const entityOf = async (ws: Workspace): Promise<string> =>
++  (await ensureDefaultEntity(ws.db, seedActor, { name: 'K2 company' })).id;
++
++beforeAll(async () => {
++  [granted, bare] = await Promise.all([
++    grantWorkspace({ features: { 'invoicing.core': true } }),
++    crmWorkspace(),
++  ]);
++  [entityId, bareEntityId] = await Promise.all([entityOf(granted.ws), entityOf(bare)]);
++}, 180_000);
++
++interface Settings {
++  version: number;
++  accounts: unknown;
++  paymentTermsDays: number;
++}
++const code = (res: { data: unknown }) => (res.data as { code?: string }).code;
++const get = async (m: Member): Promise<Settings> => {
++  const res = await granted.call(m, GET, { legalEntityId: entityId });
++  expect(res.status, `${m.role} ${JSON.stringify(res.data)}`).toBe(200);
++  return res.data as Settings;
++};
++let days = 0;
++/** A set that changes the settings, valid when the caller may make it. */
++const set = async (m: Member) => {
++  const { version } = await get(granted.ws.members.admin);
++  days = (days % 300) + 1;
++  return granted.call(m, SET, {
++    legalEntityId: entityId,
++    expectedVersion: version,
++    patch: { paymentTermsDays: days, accounts: ACCOUNTS },
++  });
++};
++
++describe('part 15 K2 invoicing settings: who may read and set them', () => {
++  it.each(ROLE_NAMES.map((r) => [r]))(
++    'part 15 K2 invoicing settings: %s reads them, and sets them only as an admin',
++    async (role) => {
++      const admin = granted.ws.members.admin;
++      const saved = await set(admin);
++      expect(saved.status, JSON.stringify(saved.data)).toBe(200);
++      const before = await get(admin);
++      expect(before.accounts).toEqual(ACCOUNTS);
++      const m = granted.ws.members[role];
++      expect(await get(m), role).toEqual(before);
++
++      const res = await set(m);
++      if (role === 'admin') {
++        expect(res.status, JSON.stringify(res.data)).toBe(200);
++      } else {
++        expect(res.status, JSON.stringify(res.data)).toBe(403);
++        expect(code(res)).toBe('FORBIDDEN');
++        expect(await get(admin), 'nothing was written').toEqual(before);
++      }
++    },
++  );
++
++  it.each(GRANT_SETS.map((s) => [s]))(
++    'part 15 K2 invoicing settings: a role with the grant %s alone reads them, and sets them only with customize',
++    async (grant) => {
++      await granted.hold(grant);
++      const admin = granted.ws.members.admin;
++      const before = await get(admin);
++      expect(await get(granted.ws.mover), grant).toEqual(before);
++
++      const res = await set(granted.ws.mover);
++      if (grant === 'customize') {
++        expect(res.status, JSON.stringify(res.data)).toBe(200);
++        expect((await get(admin)).version).toBe(before.version + 1);
++      } else {
++        expect(res.status, JSON.stringify(res.data)).toBe(403);
++        expect(code(res)).toBe('FORBIDDEN');
++        expect(await get(admin), 'nothing was written').toEqual(before);
++      }
++    },
++  );
++
++  it.each([[GET], [SET]])(
++    'part 15 K2 invoicing settings: %s with the feature off is NOT_FOUND, for an admin too',
++    async (path) => {
++      const app = testApp();
++      const input = {
++        legalEntityId: bareEntityId,
++        ...(path === SET ? { patch: { paymentTermsDays: 14 } } : {}),
++      };
++      for (const role of ROLE_NAMES) {
++        const res = await app.as(bare.members[role].session, bare.host).call(path, input);
++        expect(res.status, `${role} ${JSON.stringify(res.data)}`).toBe(404);
++        expect(code(res), role).toBe('NOT_FOUND');
++      }
++    },
++  );
++});
+diff --git a/packages/server/src/procedures/index.ts b/packages/server/src/procedures/index.ts
+index ed9721f64..074eda4c8 100644
+--- a/packages/server/src/procedures/index.ts
++++ b/packages/server/src/procedures/index.ts
+@@ -17,6 +17,7 @@ import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions
+ import { files } from './files.ts';
+ import { formulas } from './formulas.ts';
+ import { inbox } from './inbox.ts';
++import { invoicing } from './invoicing.ts';
+ import { knowledge } from './knowledge.ts';
+ import { limits } from './limits.ts';
+ import { me } from './me.ts';
+@@ -69,6 +70,7 @@ export const procedures = {
+   files,
+   formulas,
+   inbox,
++  invoicing,
+   limits,
+   schedule,
+   knowledge,
+diff --git a/packages/server/src/procedures/invoicing.ts b/packages/server/src/procedures/invoicing.ts
+new file mode 100644
+index 000000000..fbc5c233a
+--- /dev/null
++++ b/packages/server/src/procedures/invoicing.ts
+@@ -0,0 +1,67 @@
++// `invoicing` (docs/design/part-15.md 4.6): the invoicing settings of a legal entity. The request
++// path has already checked the feature `invoicing.core` (else NOT_FOUND) and, for a procedure with
++// a grant, the grant (else FORBIDDEN) from its `meta`. The handlers only map: the rules live in
++// `../invoicing/`, and what those refuse becomes the contract's code through `mapped`.
++import type { schemas } from '@erp/api-contract';
++import { ValidationError } from '@erp/db';
++import { InvoicingConflict, InvoicingNotFound } from '../invoicing/errors.ts';
++import {
++  type InvoicingSettings,
++  invoicingSettingsOf,
++  setInvoicingSettings,
++} from '../invoicing/settings.ts';
++import type { RequestContext } from '../middleware/context.ts';
++import { tenantContext } from '../middleware/context.ts';
++import { type MoneyCallContext, MoneyEntityNotFound } from '../money/entities.ts';
++import { impl } from './base.ts';
++
++type Raise = Record<string, (options?: { data?: unknown }) => Error>;
++
++/** Typed, so `tsc` proves that the settings fit `invoicingSettingsSchema`. */
++const settingsJson = (settings: InvoicingSettings): schemas.InvoicingSettingsJson => settings;
++
++/** What the invoicing functions need, from the procedure context. */
++function callContext(context: RequestContext): MoneyCallContext {
++  const t = tenantContext(context);
++  return {
++    db: t.db,
++    actor: t.actor,
++    tenant: { id: t.tenant.id, name: t.tenant.name },
++    limits: t.limits,
++  };
++}
++
++/** Runs a handler and raises the contract error for what the invoicing functions refused. */
++async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
++  const raise = errors as Raise;
++  try {
++    return await run();
++  } catch (error) {
++    if (error instanceof InvoicingNotFound || error instanceof MoneyEntityNotFound) {
++      throw raise.NOT_FOUND?.();
++    }
++    if (error instanceof InvoicingConflict) {
++      throw raise.CONFLICT?.({ data: { reason: error.reason } });
++    }
++    if (error instanceof ValidationError) {
++      throw raise.VALIDATION?.({ data: { issues: error.issues } });
++    }
++    throw error;
++  }
++}
++
++export const invoicing = {
++  settings: {
++    get: impl.invoicing.settings.get.handler(({ input, context, errors }) =>
++      mapped(errors, async () =>
++        settingsJson(await invoicingSettingsOf(callContext(context).db, input.legalEntityId)),
++      ),
++    ),
++
++    set: impl.invoicing.settings.set.handler(({ input, context, errors }) =>
++      mapped(errors, async () =>
++        settingsJson(await setInvoicingSettings(callContext(context), input)),
++      ),
++    ),
++  },
++};
+diff --git a/packages/server/test/billing-stage/matrix.test.ts b/packages/server/test/billing-stage/matrix.test.ts
+index 92ce17343..5d63cbc89 100644
+--- a/packages/server/test/billing-stage/matrix.test.ts
++++ b/packages/server/test/billing-stage/matrix.test.ts
+@@ -144,7 +144,7 @@ describe('the classification of the contract', () => {
+       inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search
+       changes.since portalSettings.get portalUsers.list portalDomains.list signin.policyGet signin.account
+       signin.devices money.context money.entities.list money.currencies.list
+-      money.rates.list money.rates.table`.split(/\s+/);
++      money.rates.list money.rates.table invoicing.settings.get`.split(/\s+/);
+     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
+     // 4.3), and a crawl of a website (it reads pages and asks the model).
+     const spends = [
+diff --git a/packages/server/test/invoicing/settings.test.ts b/packages/server/test/invoicing/settings.test.ts
+index 412531cff..e9487e3df 100644
+--- a/packages/server/test/invoicing/settings.test.ts
++++ b/packages/server/test/invoicing/settings.test.ts
+@@ -1,18 +1,26 @@
+ // The invoicing settings of a legal entity (T15IS11a, docs/design/part-15.md 3.3 and 4.6): the
+ // defaults without a row, set and get, every refusal with its path and code and nothing written,
+ // one audit row and one event per write, and the races: two sets at one version, the first row
+-// made twice, and a set beside an archive in both orders, each order forced with a held lock.
++// made twice, and a set beside an archive in both orders, each order forced with a held lock. Then
++// the procedures `invoicing.settings.get` and `.set` on top (T15IS11b), through the API: who may
++// call them, the bounds of the contract and each refusal as its code.
++
++import { ValidationError } from '@erp/db';
+ import { newId } from '@erp/db/id';
+-import { purgeTenant } from '@erp/db/testing';
++import { purgeTenant, withConn } from '@erp/db/testing';
+ import type { LegalEntity } from '@erp/records/entities';
+-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { InvoicingConflict, InvoicingNotFound } from '../../src/invoicing/errors.ts';
+ import {
+   type InvoicingSettings,
+   type InvoicingSettingsPatch,
+   invoicingSettingsOf,
+   setInvoicingSettings,
+ } from '../../src/invoicing/settings.ts';
+-import { setEntityArchived } from '../../src/money/entities.ts';
++import { MoneyEntityNotFound, setEntityArchived } from '../../src/money/entities.ts';
++import { testApp } from '../../src/testing.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import type { Member } from '../procedures/support.ts';
+ import {
+   errorOf,
+   type InvoicingWorkspace,
+@@ -24,6 +32,26 @@ import {
+   whileHeld,
+ } from './support.ts';
+ 
++/** What the settings functions throw instead of running, while a test sets it. */
++const fault = vi.hoisted(() => ({ error: null as Error | null }));
++vi.mock('../../src/invoicing/settings.ts', async (importOriginal) => {
++  const real = await importOriginal<typeof import('../../src/invoicing/settings.ts')>();
++  const faulty =
++    <A extends unknown[], R>(fn: (...args: A) => Promise<R>) =>
++    async (...args: A): Promise<R> => {
++      if (fault.error) throw fault.error;
++      return fn(...args);
++    };
++  return {
++    ...real,
++    invoicingSettingsOf: faulty(real.invoicingSettingsOf),
++    setInvoicingSettings: faulty(real.setInvoicingSettings),
++  };
++});
++afterEach(() => {
++  fault.error = null;
++});
++
+ let a: InvoicingWorkspace;
+ let b: InvoicingWorkspace;
+ 
+@@ -513,3 +541,247 @@ describe('races', () => {
+     ]);
+   });
+ });
++
++describe('invoicing.settings.* through the API', () => {
++  const GET = 'invoicing.settings.get';
++  const SET = 'invoicing.settings.set';
++  /** A workspace of these cases alone: they switch its feature off and let its payment run late. */
++  let own: InvoicingWorkspace;
++  beforeAll(async () => {
++    own = await invoicingWorkspace();
++  }, 120_000);
++  afterAll(async () => {
++    if (own) await purgeTenant(own.ws.tenantId);
++  });
++
++  interface Refusal {
++    code?: string;
++    data?: { reason?: string; issues?: unknown };
++  }
++  /** Calls as a member of `w`; an app made here reads the tenant's state anew. */
++  const client = (m: Member, w: InvoicingWorkspace = a) => {
++    const as = testApp().as(m.session, w.ws.host);
++    return async (path: string, input?: unknown) => {
++      const { status, data } = await as.call(path, input);
++      return { status, data: data as InvoicingSettings & Refusal };
++    };
++  };
++
++  it('a member reads the defaults, an admin sets, and the member reads what was set', async () => {
++    const entity = await a.addEntity();
++    const legalEntityId = entity.id;
++    const member = client(a.ws.members.viewer);
++    const admin = client(a.ws.members.admin);
++    expect(await member(GET, { legalEntityId })).toEqual({
++      status: 200,
++      data: { legalEntityId, ...DEFAULTS, version: 0, updatedAt: null },
++    });
++    const patch = {
++      paymentTermsDays: 20,
++      accounts: [{ kind: 'iban', account: 'SE45 5000 0000 0583 9825 7466', bic: 'ESSESESS' }],
++      ocr: true,
++      peppolId: '0088:7300010000001',
++      printPageId: TENANT_PAGE,
++      emailPageId: null,
++      footer: { en: 'Thank you' },
++    };
++    const saved = await admin(SET, { legalEntityId, patch });
++    expect(saved).toEqual({
++      status: 200,
++      data: {
++        legalEntityId,
++        ...patch,
++        accounts: [{ kind: 'iban', account: 'SE4550000000058398257466', bic: 'ESSESESS' }],
++        version: 1,
++        updatedAt: expect.any(String),
++      },
++    });
++    expect(await member(GET, { legalEntityId })).toEqual(saved);
++    const { audit } = await traceOf(entity);
++    expect(audit.map((x) => x.actor_user_id)).toEqual([a.ws.members.admin.userId]);
++  });
++
++  it("a member's set is FORBIDDEN and writes nothing", async () => {
++    const entity = await a.addEntity();
++    for (const role of ['sales', 'viewer', 'limited'] as const) {
++      const res = await client(a.ws.members[role])(SET, {
++        legalEntityId: entity.id,
++        patch: { ocr: true },
++      });
++      expect([res.status, res.data.code], role).toEqual([403, 'FORBIDDEN']);
++    }
++    expect(await traceOf(entity)).toEqual(NOTHING);
++  });
++
++  it('with the feature off both are NOT_FOUND, for an admin too', async () => {
++    const legalEntityId = own.entity.id;
++    await overrideFeatures(own.ws.tenantId, { 'invoicing.core': false });
++    try {
++      const admin = client(own.ws.members.admin, own);
++      for (const [path, input] of [
++        [GET, { legalEntityId }],
++        [SET, { legalEntityId, patch: { ocr: true } }],
++      ] as const) {
++        const res = await admin(path, input);
++        expect([res.status, res.data.code], path).toEqual([404, 'NOT_FOUND']);
++      }
++    } finally {
++      await overrideFeatures(own.ws.tenantId, { 'invoicing.core': true });
++    }
++    expect(await traceOf(own.entity, own)).toEqual(NOTHING);
++  });
++
++  it('in a read-only workspace the read answers and the set is TENANT_READ_ONLY', async () => {
++    const legalEntityId = own.entity.id;
++    /** The day the unpaid period began, `days` back; null for a paid workspace. */
++    const overdue = (days: number | null) =>
++      withConn('migrator', 'platform', (c) =>
++        c.query(
++          `insert into platform.tenant_billing (tenant_id, past_due_since, updated_at)
++           values ($1::uuid, now() - make_interval(days => $2::int), now())
++           on conflict (tenant_id) do update
++             set past_due_since = excluded.past_due_since, updated_at = now()`,
++          [own.ws.tenantId, days],
++        ),
++      );
++    // Read-only from day 14, shut from day 30.
++    await overdue(15);
++    try {
++      const admin = client(own.ws.members.admin, own);
++      expect(await admin(GET, { legalEntityId })).toMatchObject({
++        status: 200,
++        data: { legalEntityId, version: 0 },
++      });
++      const res = await admin(SET, { legalEntityId, patch: { ocr: true } });
++      expect([res.status, res.data.code]).toEqual([402, 'TENANT_READ_ONLY']);
++    } finally {
++      await overdue(null);
++    }
++    expect(await traceOf(own.entity, own)).toEqual(NOTHING);
++  });
++
++  it("an unknown, a malformed and another tenant's entity are NOT_FOUND, alike", async () => {
++    const admin = client(a.ws.members.admin);
++    const answers = [];
++    for (const legalEntityId of [newId(), b.entity.id, 'E1', '']) {
++      answers.push(
++        await admin(GET, { legalEntityId }),
++        await admin(SET, { legalEntityId, patch: { ocr: true } }),
++      );
++    }
++    expect(answers[0]).toMatchObject({ status: 404, data: { code: 'NOT_FOUND' } });
++    for (const res of answers) expect(res).toEqual(answers[0]);
++  });
++
++  it('a refusal of the rules is VALIDATION with its issues, a stale version CONFLICT with its reason', async () => {
++    const entity = await a.addEntity();
++    const legalEntityId = entity.id;
++    const admin = client(a.ws.members.admin);
++    const issuesOf = async (patch: unknown) => {
++      const res = await admin(SET, { legalEntityId, patch });
++      expect([res.status, res.data.code], JSON.stringify(patch)).toEqual([422, 'VALIDATION']);
++      return res.data.data?.issues;
++    };
++    // The bounds of the contract lie above the limits of the rules, so these reach the rules.
++    const account = { kind: 'bankgiro', account: '5050-1055' };
++    expect(await issuesOf({ paymentTermsDays: 366 })).toEqual([
++      { path: 'patch.paymentTermsDays', code: 'out_of_range' },
++    ]);
++    expect(await issuesOf({ accounts: [account, account, account, account] })).toEqual([
++      { path: 'patch.accounts', code: 'too_many' },
++    ]);
++    expect(await issuesOf({ footer: { sv: '\u{1F9FE}'.repeat(1001) } })).toEqual([
++      { path: 'patch.footer.sv', code: 'too_long' },
++    ]);
++    expect(await issuesOf({ printPageId: 'deals', peppolId: 'x' })).toEqual([
++      { path: 'patch.peppolId', code: 'invalid_peppol_id' },
++      { path: 'patch.printPageId', code: 'unknown_page' },
++    ]);
++    expect(await traceOf(entity)).toEqual(NOTHING);
++
++    await set(entity, { ocr: true });
++    for (const version of [{}, { expectedVersion: 0 }, { expectedVersion: 2 }]) {
++      const res = await admin(SET, { legalEntityId, ...version, patch: { ocr: false } });
++      expect([res.status, res.data.code, res.data.data]).toEqual([
++        409,
++        'CONFLICT',
++        { reason: 'stale_version' },
++      ]);
++    }
++    await setEntityArchived(a.ctx, { id: entity.id, archived: true });
++    const archived = await admin(SET, { legalEntityId, expectedVersion: 1, patch: { ocr: false } });
++    expect(archived.data.data?.issues).toEqual([{ path: 'legalEntityId', code: 'archived' }]);
++    expect((await admin(GET, { legalEntityId })).data).toMatchObject({ ocr: true, version: 1 });
++  });
++
++  it('the contract refuses an unknown member and an input past its bounds, writing nothing', async () => {
++    const entity = await a.addEntity();
++    const legalEntityId = entity.id;
++    const admin = client(a.ws.members.admin);
++    const languages = (count: number) =>
++      Object.fromEntries(
++        Array.from({ length: count }, (_, i) => [`en-x${String(i).padStart(3, '0')}`, 'Thanks']),
++      );
++    const account = { kind: 'bankgiro', account: '5050-1055' };
++    const refusedInputs: [string, unknown][] = [
++      [GET, undefined],
++      [GET, { legalEntityId, extra: 1 }],
++      [GET, { legalEntityId: 'x'.repeat(101) }],
++      [SET, { legalEntityId }],
++      [SET, { legalEntityId, patch: { ocr: true }, extra: 1 }],
++      [SET, { legalEntityId, patch: { ocr: true }, expectedVersion: -1 }],
++      // The sender belongs to the deliveries (T15S): it cannot be set here.
++      ...[
++        { senderId: 'mine' },
++        { version: 5 },
++        { paymentTermsDays: '30' },
++        { accounts: [{ ...account, kind: 'cash' }] },
++        { accounts: [{ ...account, owner: 'me' }] },
++        { accounts: [{ ...account, account: '1'.repeat(101) }] },
++        { accounts: Array.from({ length: 21 }, () => account) },
++        { peppolId: 'x'.repeat(201) },
++        { printPageId: 'x'.repeat(101) },
++        { footer: { en: 'x'.repeat(4001) } },
++        { footer: { ['x'.repeat(36)]: 'x' } },
++        { footer: languages(51) },
++      ].map((patch): [string, unknown] => [SET, { legalEntityId, patch }]),
++    ];
++    for (const [path, input] of refusedInputs) {
++      const res = await admin(path, input);
++      expect(res.status, JSON.stringify(input)?.slice(0, 200)).toBe(400);
++    }
++    expect(await traceOf(entity)).toEqual(NOTHING);
++    // The control: as many languages as the contract allows.
++    const most = await admin(SET, { legalEntityId, patch: { footer: languages(50) } });
++    expect(most.status, JSON.stringify(most.data)).toBe(200);
++    expect(Object.keys(most.data.footer)).toHaveLength(50);
++  });
++
++  it('each error class is answered as its code, any other error as an internal one', async () => {
++    const legalEntityId = (await a.addEntity()).id;
++    const admin = client(a.ws.members.admin);
++    const issues = [{ path: 'patch.ocr', code: 'invalid_value' }];
++    const cases: [Error, number, string, unknown][] = [
++      [new InvoicingNotFound('a private reason'), 404, 'NOT_FOUND', undefined],
++      [new MoneyEntityNotFound(), 404, 'NOT_FOUND', undefined],
++      [new InvoicingConflict('stale_version'), 409, 'CONFLICT', { reason: 'stale_version' }],
++      [new ValidationError(issues), 422, 'VALIDATION', { issues }],
++      [new Error('a private reason'), 500, 'INTERNAL_SERVER_ERROR', undefined],
++    ];
++    for (const [error, status, code, data] of cases) {
++      for (const [path, input] of [
++        [GET, { legalEntityId }],
++        [SET, { legalEntityId, patch: { ocr: true } }],
++      ] as const) {
++        fault.error = error;
++        const res = await admin(path, input);
++        expect([res.status, res.data.code, res.data.data], `${path} ${error}`).toEqual([
++          status,
++          code,
++          data,
++        ]);
++        expect(JSON.stringify(res.data)).not.toContain('private');
++      }
++    }
++  });
++});
+diff --git a/packages/server/test/isolation-inputs/invoicing.ts b/packages/server/test/isolation-inputs/invoicing.ts
+new file mode 100644
+index 000000000..c27ef50d1
+--- /dev/null
++++ b/packages/server/test/isolation-inputs/invoicing.ts
+@@ -0,0 +1,33 @@
++// Isolation inputs of part 15 (docs/design/part-15.md 4.6), used by the generated suite of the
++// tenant API (isolation/procedures.test.ts): the procedures of `invoicing.*`, with tenant B's
++// legal entity id in place of A's. The world saves no invoicing settings, so `set` starts at
++// version 0; `prepare` reads the version A's settings have now, so the call holds on every run.
++import type { ProcedureInputs } from './types.ts';
++
++/** The version of A's settings as `prepare` read it; 0 while A has none saved. */
++let version = 0;
++
++export const procedures: ProcedureInputs = {
++  'invoicing.settings.get': {
++    input: (t) => ({ legalEntityId: t.entityId }),
++    swap: { entityId: 'entityId' },
++  },
++  'invoicing.settings.set': {
++    input: (t) => ({
++      legalEntityId: t.entityId,
++      expectedVersion: version,
++      patch: { paymentTermsDays: 14, footer: { en: 'k1 footer' } },
++    }),
++    swap: { entityId: 'entityId' },
++    prepare: async (call, t) => {
++      const res = (await call('invoicing.settings.get', { legalEntityId: t.entityId })) as {
++        status: number;
++        data?: { version?: unknown };
++      };
++      if (res.status !== 200 || typeof res.data?.version !== 'number') {
++        throw new Error(`invoicing.settings.get answered ${res.status} while preparing the set`);
++      }
++      version = res.data.version;
++    },
++  },
++};
+diff --git a/packages/server/test/isolation/part-15-invoicing.test.ts b/packages/server/test/isolation/part-15-invoicing.test.ts
+new file mode 100644
+index 000000000..72b12b17a
+--- /dev/null
++++ b/packages/server/test/isolation/part-15-invoicing.test.ts
+@@ -0,0 +1,126 @@
++// K1, part 15, invoicing (docs/design/part-15.md section 5). Case 8 (settings): in A,
++// `invoicing.settings.get` and `.set` with B's legal entity id get the answer of a random id, B's
++// settings row stays as it was and A gets no row; a page of B named in A's own settings is refused
++// like a random one. One world, built once for the file; later steps of T15I add their cases to it.
++// The cases of the other tracks of part 15 are in their own files.
++import './faults.ts';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { beforeAll, describe, expect, it } from 'vitest';
++import { testApp } from '../../src/testing.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { callAs } from './api.ts';
++import { changed, createWorld, fingerprint, leaksOf, type Tenant, type World } from './world.ts';
++
++const app = testApp();
++let w: World;
++beforeAll(async () => {
++  w = await createWorld(app);
++  for (const t of [w.a, w.b]) await overrideFeatures(t.ids.tenantId, { 'invoicing.core': true });
++}, 180_000);
++
++/** A call as the owner of `t` on its own host. */
++const as = (t: Tenant, path: string, input?: unknown) =>
++  callAs(app, { host: t.ids.host, cookie: t.owner.cookie }, path, input);
++
++/** The invoicing settings rows of a tenant as the migrator reads them in it. */
++const settingsRows = (t: Tenant): Promise<Record<string, unknown>[]> =>
++  withConn('migrator', 'tenant', async (c) => {
++    await c.query('begin');
++    await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
++    const rows = await c.query(
++      `select legal_entity_id::text as entity, x::text as row from tenant.invoicing_settings x
++        order by legal_entity_id`,
++    );
++    await c.query('commit');
++    return rows;
++  });
++
++/** The version of an entity's settings as its own tenant's owner reads it. */
++const versionOf = async (t: Tenant): Promise<number> => {
++  const res = await as(t, 'invoicing.settings.get', { legalEntityId: t.ids.entityId });
++  expect(res.status, JSON.stringify(res.data)).toBe(200);
++  return (res.data as { version: number }).version;
++};
++
++describe('part 15: the invoicing settings with ids of another tenant', () => {
++  beforeAll(async () => {
++    // B has settings that show in any answer that holds them.
++    const res = await as(w.b, 'invoicing.settings.set', {
++      legalEntityId: w.b.ids.entityId,
++      expectedVersion: await versionOf(w.b),
++      patch: {
++        paymentTermsDays: 77,
++        accounts: [{ kind: 'bankgiro', account: '5050-1055' }],
++        footer: { en: `${w.b.sentinel} footer` },
++      },
++    });
++    expect(res.status, JSON.stringify(res.data)).toBe(200);
++  });
++
++  it("part 15 case 8 (settings): get and set in A with B's entity id answer as for a random id, and B's row is unchanged", async () => {
++    const before = await fingerprint(w.b);
++    const rowsOfB = await settingsRows(w.b);
++    expect(rowsOfB.map((r) => r.entity)).toEqual([w.b.ids.entityId]);
++    const rowsOfA = await settingsRows(w.a);
++
++    const patch = { paymentTermsDays: 1, footer: { en: 'k1 taken over' } };
++    const stored = await versionOf(w.b);
++    const calls: [string, Record<string, unknown>][] = [
++      ['invoicing.settings.get', {}],
++      ['invoicing.settings.set', { patch }],
++      ['invoicing.settings.set', { patch, expectedVersion: 0 }],
++      ['invoicing.settings.set', { patch, expectedVersion: stored }],
++      // Neither a patch that changes nothing nor one the rules refuse tells the two apart.
++      ['invoicing.settings.set', { patch: {}, expectedVersion: stored }],
++      ['invoicing.settings.set', { patch: { paymentTermsDays: 999 }, expectedVersion: stored }],
++    ];
++    for (const [path, rest] of calls) {
++      const shown = `${path} ${JSON.stringify(rest)}`;
++      const withB = await as(w.a, path, { legalEntityId: w.b.ids.entityId, ...rest });
++      expect(withB.status, shown).toBe(404);
++      expect((withB.data as { code?: string }).code, shown).toBe('NOT_FOUND');
++      expect(leaksOf(withB.data, w.b), shown).toEqual([]);
++      const random = await as(w.a, path, { legalEntityId: newId(), ...rest });
++      expect(withB, shown).toEqual(random);
++    }
++
++    expect(await settingsRows(w.b), "B's settings").toEqual(rowsOfB);
++    expect(await settingsRows(w.a), "A's settings").toEqual(rowsOfA);
++    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
++
++    // The control: the same calls with A's own entity are answered and hold nothing of B.
++    const own = await as(w.a, 'invoicing.settings.set', {
++      legalEntityId: w.a.ids.entityId,
++      expectedVersion: await versionOf(w.a),
++      patch,
++    });
++    expect(own.status, JSON.stringify(own.data)).toBe(200);
++    expect(own.data).toMatchObject({ legalEntityId: w.a.ids.entityId, ...patch });
++    expect(leaksOf(own.data, w.b)).toEqual([]);
++    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
++  });
++
++  it("part 15 case 8 (settings): a page of B in A's own settings is refused like a random one", async () => {
++    const before = await fingerprint(w.b);
++    const set = async (pageId: string) =>
++      as(w.a, 'invoicing.settings.set', {
++        legalEntityId: w.a.ids.entityId,
++        expectedVersion: await versionOf(w.a),
++        patch: { printPageId: pageId, emailPageId: pageId },
++      });
++    const withB = await set(w.b.ids.pageId);
++    expect(withB.status, JSON.stringify(withB.data)).toBe(422);
++    expect((withB.data as { data?: { issues?: unknown } }).data?.issues).toEqual([
++      { path: 'patch.printPageId', code: 'unknown_page' },
++      { path: 'patch.emailPageId', code: 'unknown_page' },
++    ]);
++    expect(leaksOf(withB.data, w.b)).toEqual([]);
++    expect(withB).toEqual(await set(newId()));
++    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
++    // The control: a page of A's own is taken.
++    const own = await set(w.a.ids.pageId);
++    expect(own.status, JSON.stringify(own.data)).toBe(200);
++    expect(own.data).toMatchObject({ printPageId: w.a.ids.pageId, emailPageId: w.a.ids.pageId });
++  });
++});

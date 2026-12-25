@@ -1,0 +1,947 @@
+diff --git a/packages/config/test/format/field-options.test.ts b/packages/config/test/format/field-options.test.ts
+index ffd5b7f56..09a0f3095 100644
+--- a/packages/config/test/format/field-options.test.ts
++++ b/packages/config/test/format/field-options.test.ts
+@@ -253,15 +253,24 @@ describe('existing documents', () => {
+     'template crm': { '0190f200-0000-7000-8000-000000011601': { pattern: 'Q-{YYYY}-{seq:4}' } },
+   };
+ 
++  // The unique fields a document sets on purpose: the CRM product's code (step T15IS01a).
++  // Every other field of every document has none.
++  const UNIQUES: Record<string, string[]> = {
++    'template crm': ['01a2a1e7-59bb-74c1-8970-95e2edf5a47b'],
++  };
++
+   it.each(stacks)(
+     '%s: no issue, and no field carries a new option it does not set on purpose',
+     (n, stack) => {
+       expect(stackIssues(stack)).toEqual([]);
+       const fields = toSchemaView(effectiveConfig(stack)).types.flatMap((t) => t.fields);
+       for (const f of fields) {
+-        expect(f).not.toHaveProperty('unique');
+         expect(['multiReference', 'attachment']).not.toContain(f.type);
+       }
++      const uniques = fields.filter((f) => f.unique !== undefined);
++      expect(uniques.map((f) => [f.id, f.unique])).toEqual(
++        (UNIQUES[n] ?? []).map((id) => [id, true]),
++      );
+       const numbers = Object.fromEntries(
+         fields.filter((f) => f.autoNumber !== undefined).map((f) => [f.id, f.autoNumber]),
+       );
+diff --git a/packages/config/test/integration/crm-roles.test.ts b/packages/config/test/integration/crm-roles.test.ts
+index 4b0e46aed..7ba5b5744 100644
+--- a/packages/config/test/integration/crm-roles.test.ts
++++ b/packages/config/test/integration/crm-roles.test.ts
+@@ -90,6 +90,7 @@ describe('a tenant pinned to the seeded crm template', () => {
+       'interaction',
+       'lead',
+       'note',
++      'product',
+       'quote',
+       'quote_line',
+       'schedule_booking',
+diff --git a/packages/config/test/templates/crm-product-upgrade.test.ts b/packages/config/test/templates/crm-product-upgrade.test.ts
+new file mode 100644
+index 000000000..341fa17ff
+--- /dev/null
++++ b/packages/config/test/templates/crm-product-upgrade.test.ts
+@@ -0,0 +1,226 @@
++// The CRM template's `product` type, the company's invoicing fields and the country rule arrive by
++// an upgrade (step T15IS01a, Q15.60): a tenant on the CRM version before, with a field of its own
++// on `company` and its own change to a role, is planned onto the full template with no issue, and
++// its own changes stay. A second tenant has its own "country" and "vat_number": a tenant's keys
++// start with `x_` (`reserved_key` otherwise), so those stand beside the template's. A document
++// that holds the bare keys all the same is a `duplicate_key` until the keys are renamed or the
++// fields removed.
++import { join } from 'node:path';
++import {
++  applyOps,
++  type ConfigDoc,
++  type ConfigLayer,
++  type ConfigObject,
++  effectiveConfig,
++  parseConfigDoc,
++  planUpgrade,
++  stackIssues,
++  type UpgradeCurrent,
++} from '@erp/config';
++import { newId } from '@erp/db/id';
++import { describe, expect, it } from 'vitest';
++import { readTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
++
++const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
++const full = parseConfigDoc(crm.doc);
++const typeIdOf = (o: ConfigObject): string | undefined => (o.body as { typeId?: string }).typeId;
++const find = (kind: ConfigObject['kind'], key: string, typeId?: string): ConfigObject => {
++  const found = full.objects.find(
++    (o) => o.kind === kind && o.key === key && (typeId === undefined || typeIdOf(o) === typeId),
++  );
++  if (!found) throw new Error(`crm has no ${kind} ${key}`);
++  return found;
++};
++const PRODUCT = find('record_type', 'product').id;
++const COMPANY = find('record_type', 'company').id;
++const VIEWER = find('role', 'viewer').id;
++const PHONE = find('field', 'phone', COMPANY).id;
++const UNIT_PRICE = find('field', 'unit_price', PRODUCT).id;
++const COMPANY_FIELDS = [
++  'vat_number',
++  'registration_number',
++  'country',
++  'billing_address',
++  'billing_email',
++  'peppol_id',
++  'payment_terms_days',
++];
++const NEW_FIELDS = COMPANY_FIELDS.map((key) => find('field', key, COMPANY).id);
++
++interface Rules {
++  rules: Record<string, { read?: unknown; fields?: Record<string, string> }>;
++}
++
++/** The CRM document as it was before this step. */
++function withoutProduct(doc: ConfigDoc): ConfigDoc {
++  const objects = doc.objects
++    .filter((o) => o.id !== PRODUCT && typeIdOf(o) !== PRODUCT && !NEW_FIELDS.includes(o.id))
++    .map((o) => {
++      if (o.id === COMPANY) {
++        const { rules: _rules, ...body } = o.body as Record<string, unknown>;
++        return { ...o, body } as ConfigObject;
++      }
++      if (o.kind !== 'role') return o;
++      const body = o.body as Rules;
++      const rules = Object.fromEntries(Object.entries(body.rules).filter(([id]) => id !== PRODUCT));
++      return { ...o, body: { ...body, rules } } as ConfigObject;
++    });
++  return { ...doc, objects };
++}
++
++const before = withoutProduct(full);
++const changed = new Set(
++  before.objects
++    .filter(
++      (o) =>
++        JSON.stringify(full.objects.find((x) => x.id === o.id)?.body) !== JSON.stringify(o.body),
++    )
++    .map((o) => o.id),
++);
++const target: ConfigLayer = {
++  templateId: crm.id,
++  version: 2,
++  doc: {
++    ...full,
++    objects: full.objects.map((o) => (changed.has(o.id) ? { ...o, rev: o.rev + 1 } : o)),
++  },
++};
++const layer: ConfigLayer = { templateId: crm.id, version: 1, doc: before };
++const empty: ConfigDoc = { schemaVersion: full.schemaVersion, objects: [] };
++/** A tenant's document as its builder writes it. */
++const tenantDoc = (ops: Parameters<typeof applyOps>[1], doc: ConfigDoc = empty): ConfigDoc =>
++  applyOps({ owner: 'tenant', layers: [layer], base: empty, doc, patches: true }, ops);
++const tenant = (doc: ConfigDoc): UpgradeCurrent => ({ layers: [layer], doc });
++const ownField = (id: string, key: string, name: string) => ({
++  op: 'add' as const,
++  object: {
++    id,
++    kind: 'field' as const,
++    key,
++    body: { typeId: COMPANY, type: 'text' as const, name: { en: name }, order: 900 },
++  },
++});
++const upgraded = (doc: ConfigDoc) => effectiveConfig({ layers: [target], doc }).objects;
++
++describe('the CRM upgrade that brings products and the invoicing fields of a company', () => {
++  it('knows which objects of the template it changes', () => {
++    expect([...changed].sort()).toEqual(
++      [COMPANY, find('role', 'admin').id, find('role', 'sales').id, VIEWER].sort(),
++    );
++  });
++
++  it('adds the type, the fields and the rule, and keeps the tenant changes', () => {
++    const viewer = before.objects.find((o) => o.id === VIEWER) as ConfigObject;
++    const body = viewer.body as Rules;
++    const source = newId();
++    const current = tenant(
++      tenantDoc([
++        ownField(source, 'x_source', 'Source'),
++        {
++          op: 'update',
++          id: VIEWER,
++          body: {
++            ...body,
++            rules: {
++              ...body.rules,
++              [COMPANY]: { ...body.rules[COMPANY], fields: { [PHONE]: 'hidden' } },
++            },
++          } as never,
++        },
++      ]),
++    );
++    expect(stackIssues(current)).toEqual([]);
++    const plan = planUpgrade(current, target);
++    expect(plan.issues).toEqual([]);
++    const added = plan.items.filter((i) => i.change === 'added');
++    expect(added.filter((i) => i.kind === 'record_type').map((i) => i.key)).toEqual(['product']);
++    expect(added.filter((i) => i.kind === 'field').map((i) => i.key)).toEqual(
++      expect.arrayContaining(COMPANY_FIELDS),
++    );
++    // Eight fields of `product` and seven of `company`.
++    expect(added).toHaveLength(1 + 8 + 7);
++    expect(
++      plan.items
++        .filter((i) => i.change !== 'added')
++        .map((i) => [i.key, i.change])
++        .sort(),
++    ).toEqual([
++      ['admin', 'changed'],
++      ['company', 'changed'],
++      ['sales', 'changed'],
++      ['viewer', 'merged'],
++    ]);
++
++    const live = upgraded(plan.doc);
++    const company = live.find((o) => o.id === COMPANY)?.body as { rules?: unknown[] };
++    expect(company.rules).toHaveLength(1);
++    expect(company.rules).toEqual(
++      (find('record_type', 'company').body as { rules?: unknown[] }).rules,
++    );
++    expect(live.filter((o) => o.kind === 'field' && typeIdOf(o) === PRODUCT)).toHaveLength(8);
++    expect(live.find((o) => o.id === source)?.key).toBe('x_source');
++    const { rules } = (live.find((o) => o.id === VIEWER) as ConfigObject).body as Rules;
++    expect(rules[COMPANY]?.fields).toEqual({ [PHONE]: 'hidden' });
++    expect(rules[PRODUCT]).toEqual({
++      read: { allow: true },
++      fields: { [UNIT_PRICE]: 'hidden' },
++    });
++  });
++
++  it('refuses a tenant the bare keys, so its own country and VAT number stand beside', () => {
++    expect(() => tenantDoc([ownField(newId(), 'country', 'Country')])).toThrow(
++      expect.objectContaining({ issues: [expect.objectContaining({ code: 'reserved_key' })] }),
++    );
++    const [country, vat] = [newId(), newId()];
++    const current = tenant(
++      tenantDoc([
++        ownField(country, 'x_country', 'Country'),
++        ownField(vat, 'x_vat_number', 'VAT number'),
++      ]),
++    );
++    const plan = planUpgrade(current, target);
++    expect(plan.issues).toEqual([]);
++    expect(plan.items.filter((i) => i.id === country || i.id === vat)).toEqual([]);
++    expect(plan.doc).toEqual(current.doc);
++    const live = upgraded(plan.doc);
++    expect(
++      live
++        .filter((o) => o.kind === 'field' && typeIdOf(o) === COMPANY)
++        .map((o) => o.key)
++        .filter((k) => k.endsWith('country') || k.endsWith('vat_number'))
++        .sort(),
++    ).toEqual(['country', 'vat_number', 'x_country', 'x_vat_number']);
++  });
++
++  it('answers duplicate_key for bare keys held all the same, until renamed or removed', () => {
++    // No builder writes such a document; ids made now sort after the template's.
++    const [country, vat] = [newId(), newId()];
++    const holding = (keys: [string, string]): ConfigDoc => ({
++      ...empty,
++      objects: [
++        { ...ownField(country, keys[0], 'Country').object, rev: 1 },
++        { ...ownField(vat, keys[1], 'VAT number').object, rev: 1 },
++      ],
++    });
++    const clash = planUpgrade(tenant(holding(['country', 'vat_number'])), target);
++    expect(clash.issues).toEqual(
++      [country, vat].sort().flatMap((id) => [
++        { path: `objects.${id}`, code: 'duplicate_key' },
++        { path: `objects.${id}`, code: 'reserved_key' },
++      ]),
++    );
++
++    // Renamed: no issue, and the fields keep their ids, under which the records hold the values.
++    const renamed = planUpgrade(tenant(holding(['x_country', 'x_vat_number'])), target);
++    expect(renamed.issues).toEqual([]);
++    expect(renamed.doc.objects.map((o) => [o.id, o.key])).toEqual(
++      [
++        [country, 'x_country'],
++        [vat, 'x_vat_number'],
++      ].sort(),
++    );
++
++    const removed = planUpgrade(tenant(empty), target);
++    expect(removed.issues).toEqual([]);
++  });
++});
+diff --git a/packages/config/test/templates/templates.test.ts b/packages/config/test/templates/templates.test.ts
+index 3150376a4..adf4361b8 100644
+--- a/packages/config/test/templates/templates.test.ts
++++ b/packages/config/test/templates/templates.test.ts
+@@ -215,7 +215,7 @@ describe('templates', () => {
+     ]);
+   });
+ 
+-  it('crm has the twelve record types, json storage, and three roles', () => {
++  it('crm has the thirteen record types, json storage, and three roles', () => {
+     const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
+     const doc = parseConfigDoc(t.doc);
+     const types = doc.objects.filter((o) => o.kind === 'record_type');
+@@ -228,6 +228,7 @@ describe('templates', () => {
+       'interaction',
+       'lead',
+       'note',
++      'product',
+       'quote',
+       'quote_line',
+       'schedule_booking',
+diff --git a/packages/server/test/crm-template.test.ts b/packages/server/test/crm-template.test.ts
+index 9b015f375..2c77ff78b 100644
+--- a/packages/server/test/crm-template.test.ts
++++ b/packages/server/test/crm-template.test.ts
+@@ -19,10 +19,13 @@ import { ForbiddenError, getTenantDb, type TenantDb, type TestTenant } from '@er
+ import { createTestTenant, purgeTenant } from '@erp/db/testing';
+ import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
+ import {
++  buildUniqueKeys,
+   createRecordStore,
+   NotFoundError,
+   type RecordStore,
++  reconcileFieldSettings,
+   type SchemaView,
++  ValidationError,
+   type Values,
+ } from '@erp/records';
+ import { formulaIssues, plansOf } from '@erp/records/formula/server';
+@@ -516,3 +519,202 @@ describe('the CRM roles on quotes, quote lines and interactions, as on deals', (
+     expect(line.values[fieldId(QUOTE_LINE, 'amount')]).toEqual(EUR(5397));
+   }, 30_000);
+ });
++
++// ---------- products and the company's invoicing fields (step T15IS01a) ----------
++
++describe('product', () => {
++  const PRODUCT = doc.objects.find((o) => o.kind === 'record_type' && o.key === 'product')
++    ?.id as string;
++  const UNIT_PRICE = fieldId(PRODUCT, 'unit_price');
++  const CODE = fieldId(PRODUCT, 'code');
++  const NAME = fieldId(PRODUCT, 'name');
++  const COUNTRY = fieldId(COMPANY, 'country');
++  const COMPANY_NAME = fieldId(COMPANY, 'name');
++
++  let tenant: TestTenant;
++  let db: TenantDb;
++  let n = 0;
++
++  const sys = (actor = OTHER): RecordStore =>
++    createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(actor) });
++  const as = (role: RoleKey): RecordStore =>
++    createRecordStore({
++      db,
++      schema,
++      policy: buildAccessPolicy([roleOf(role)], { id: USER }),
++      actor: actorOf(USER),
++    });
++  const valuesOf = (mark: string): Values => ({
++    [NAME]: mark,
++    [CODE]: `code ${mark}`,
++    [fieldId(PRODUCT, 'description')]: 'a product',
++    [UNIT_PRICE]: { amount: 1999, currency: 'EUR' },
++    [fieldId(PRODUCT, 'unit')]: 'HUR',
++    [fieldId(PRODUCT, 'tax_code')]: 'S',
++    [fieldId(PRODUCT, 'kind')]: 'service',
++    [fieldId(PRODUCT, 'active')]: true,
++  });
++
++  beforeAll(async () => {
++    tenant = await createTestTenant();
++    db = getTenantDb(tenant.tenantId);
++    // As the publish does: the `unique` mark of `code` gets its state row and is built.
++    for (const job of await reconcileFieldSettings({ db, schema })) {
++      if (job.fieldId !== CODE) continue;
++      while ((await buildUniqueKeys({ db, schema }, { fieldId: CODE, limit: 500 })).more);
++    }
++  }, 30_000);
++  afterAll(async () => {
++    await purgeTenant(tenant.tenantId);
++  });
++
++  it('has its ids, keys, field types and options, and the company its seven fields', () => {
++    expect(objectById(PRODUCT).body).toEqual({
++      name: { en: 'Product' },
++      pluralName: { en: 'Products' },
++      storage: 'json',
++      labelFieldId: NAME,
++    });
++    const fieldsOf = (typeId: string) =>
++      doc.objects
++        .filter((o) => o.kind === 'field' && (o.body as { typeId: string }).typeId === typeId)
++        .map((o) => ({ key: o.key, body: o.body as Record<string, unknown> & { order: number } }))
++        .sort((a, b) => a.body.order - b.body.order);
++    const shape = (typeId: string) =>
++      fieldsOf(typeId).map((f) => [
++        f.key,
++        f.body.type,
++        f.body.required === true,
++        f.body.unique === true,
++      ]);
++    expect(shape(PRODUCT)).toEqual([
++      ['name', 'text', true, false],
++      ['code', 'text', false, true],
++      ['description', 'longText', false, false],
++      ['unit_price', 'money', false, false],
++      ['unit', 'choice', false, false],
++      ['tax_code', 'text', false, false],
++      ['kind', 'choice', false, false],
++      ['active', 'boolean', false, false],
++    ]);
++    expect(shape(COMPANY).slice(8)).toEqual([
++      ['vat_number', 'text', false, false],
++      ['registration_number', 'text', false, false],
++      ['country', 'text', false, false],
++      ['billing_address', 'longText', false, false],
++      ['billing_email', 'email', false, false],
++      ['peppol_id', 'text', false, false],
++      ['payment_terms_days', 'number', false, false],
++    ]);
++    const options = (key: string) =>
++      (
++        objectById(fieldId(PRODUCT, key)).body as {
++          options: { id: string; label: { en: string } }[];
++        }
++      ).options.map((o) => [o.id, o.label.en]);
++    expect(options('unit')).toEqual([
++      ['C62', 'Piece'],
++      ['HUR', 'Hour'],
++      ['DAY', 'Day'],
++      ['MON', 'Month'],
++      ['KGM', 'Kilogram'],
++      ['MTR', 'Metre'],
++      ['LTR', 'Litre'],
++      ['KWH', 'Kilowatt hour'],
++    ]);
++    expect(options('kind')).toEqual([
++      ['goods', 'Goods'],
++      ['service', 'Service'],
++    ]);
++  });
++
++  it('lets admin do all, sales and viewer only read; viewer gets no unit price', async () => {
++    for (const role of ROLE_KEYS) {
++      const may = role === 'admin';
++      const attempt = async (work: () => Promise<unknown>) => {
++        try {
++          await work();
++          return 'done';
++        } catch (e) {
++          return refusal(e);
++        }
++      };
++      n += 1;
++      const record = await sys().create(PRODUCT, { values: valuesOf(`${role} ${n}`) });
++      const store = as(role);
++      const row = await store.get(PRODUCT, record.id);
++      const seen = Object.keys(record.values).filter(
++        (id) => role !== 'viewer' || id !== UNIT_PRICE,
++      );
++      expect(Object.keys(row.values).sort(), `${role} reads`).toEqual(seen.sort());
++      expect(UNIT_PRICE in row.values, `${role} price`).toBe(role !== 'viewer');
++      const page = await store.list({ typeId: PRODUCT });
++      expect(page.rows.map((r) => r.id)).toContain(record.id);
++      expect(page.rows.every((r) => UNIT_PRICE in r.values === (role !== 'viewer'))).toBe(true);
++
++      expect(
++        await attempt(() => store.create(PRODUCT, { values: valuesOf(`${role} made`) })),
++        `${role} creates`,
++      ).toBe(may ? 'done' : 'forbidden');
++      expect(
++        await attempt(() =>
++          store.update(PRODUCT, record.id, {
++            expectedVersion: record.version,
++            values: { [NAME]: `${role} saved` },
++          }),
++        ),
++        `${role} updates`,
++      ).toBe(may ? 'done' : 'forbidden');
++      const now = await sys().get(PRODUCT, record.id);
++      expect(now.values[NAME]).toBe(may ? `${role} saved` : record.values[NAME]);
++      expect(
++        await attempt(() => store.remove(PRODUCT, record.id, { expectedVersion: now.version })),
++        `${role} deletes`,
++      ).toBe(may ? 'done' : 'forbidden');
++    }
++  }, 30_000);
++
++  it('keeps the code unique', async () => {
++    const values = (code: string) => ({ [NAME]: 'Twin', [CODE]: code });
++    await sys().create(PRODUCT, { values: values('AB-1') });
++    for (const code of ['AB-1', 'ab-1']) {
++      await expect(sys().create(PRODUCT, { values: values(code) })).rejects.toMatchObject({
++        issues: [{ path: CODE, code: 'not_unique' }],
++      });
++    }
++    await sys().create(PRODUCT, { values: values('AB-2') });
++  });
++
++  it('takes a blank country or two capital letters, and nothing else', async () => {
++    const rule = (objectById(COMPANY).body as { rules: { id: string; message: unknown }[] }).rules;
++    expect(rule.map((r) => r.message)).toEqual([
++      { en: 'Use the two-letter country code, for example SE' },
++    ]);
++    const refused = [{ path: COUNTRY, code: 'rule_failed', ruleId: rule[0]?.id }];
++    for (const country of ['se', 'Se', 'sE', 'SWE', 'S', 'S1', '12', 'S-']) {
++      const made = sys().create(COMPANY, {
++        values: { [COMPANY_NAME]: country, [COUNTRY]: country },
++      });
++      await expect(made, country).rejects.toBeInstanceOf(ValidationError);
++      await expect(made, country).rejects.toMatchObject({ issues: refused });
++    }
++    for (const country of ['SE', 'DE', '', null]) {
++      const made = await sys().create(COMPANY, {
++        values: { [COMPANY_NAME]: `ok ${country}`, [COUNTRY]: country },
++      });
++      expect(made.values[COUNTRY] ?? '', String(country)).toBe(country ?? '');
++    }
++    // A company without a country, as each one is after the upgrade, is saved as before.
++    const old = await sys().create(COMPANY, { values: { [COMPANY_NAME]: 'Before' } });
++    const saved = await sys().update(COMPANY, old.id, {
++      expectedVersion: old.version,
++      values: { [COMPANY_NAME]: 'After' },
++    });
++    await expect(
++      sys().update(COMPANY, old.id, {
++        expectedVersion: saved.version,
++        values: { [COUNTRY]: 'se' },
++      }),
++    ).rejects.toMatchObject({ issues: refused });
++  });
++});
+diff --git a/packages/server/test/record-jobs/publish-unique.test.ts b/packages/server/test/record-jobs/publish-unique.test.ts
+index 41bc33b04..6b48f6d15 100644
+--- a/packages/server/test/record-jobs/publish-unique.test.ts
++++ b/packages/server/test/record-jobs/publish-unique.test.ts
+@@ -10,7 +10,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import { registerServerJobs } from '../../src/index.ts';
+ import { FIELDS_RECONCILE_JOB, UNIQUE_BUILD_JOB } from '../../src/jobs/record-jobs.ts';
+ import { testApp } from '../../src/testing.ts';
+-import { answer, crmWorkspace, DEAL, NAME, STAGE, type Workspace } from '../procedures/support.ts';
++import {
++  answer,
++  crmWorkspace,
++  DEAL,
++  NAME,
++  objectOf,
++  STAGE,
++  type Workspace,
++} from '../procedures/support.ts';
+ 
+ const CODE = '0190f300-0000-7000-8000-000000007101';
+ const body = (unique: boolean) => ({
+@@ -20,6 +28,9 @@ const body = (unique: boolean) => ({
+   order: 900,
+   unique,
+ });
++/** The CRM template's own unique field: the product's code (step T15IS01a). */
++const PRODUCT = objectOf('record_type', 'product').id;
++const PRODUCT_CODE = objectOf('field', 'code', PRODUCT).id;
+ const actor = { userId: null, staffId: null, requestId: 'publish-unique-test' };
+ 
+ interface Status {
+@@ -89,7 +100,14 @@ describe('a unique field, from the publish to the save', () => {
+     expect(ran.filter((r) => r.job === FIELDS_RECONCILE_JOB).map((r) => r.outcome)).toEqual([
+       'done',
+     ]);
+-    expect(ran.filter((r) => r.job === UNIQUE_BUILD_JOB).map((r) => r.outcome)).toEqual(['done']);
++    // One build for the deal's code and one for the product's.
++    expect(ran.filter((r) => r.job === UNIQUE_BUILD_JOB).map((r) => r.outcome)).toEqual([
++      'done',
++      'done',
++    ]);
++    expect((await call<Status>('records.uniqueStatus', { typeId: PRODUCT })).data.fields).toEqual([
++      { fieldId: PRODUCT_CODE, state: 'active', duplicates: 0, sample: [] },
++    ]);
+     expect(await statusOf()).toEqual({ fieldId: CODE, state: 'active', duplicates: 0, sample: [] });
+     expect(await keys()).toBe(2);
+     const refused = await create('Third', 'A');
+diff --git a/templates/crm/objects/company.json b/templates/crm/objects/company.json
+index 787c3c7ad..542378d0c 100644
+--- a/templates/crm/objects/company.json
++++ b/templates/crm/objects/company.json
+@@ -13,7 +13,17 @@
+           "en": "Companies"
+         },
+         "storage": "json",
+-        "labelFieldId": "0190f200-0000-7000-8000-000000011101"
++        "labelFieldId": "0190f200-0000-7000-8000-000000011101",
++        "rules": [
++          {
++            "id": "01a2a1e7-59bb-74cf-9d4f-dc023aca0fc3",
++            "check": "OR(ISBLANK(country), AND(LEN(country) = 2, country = UPPER(country), LEFT(country, 1) <> LOWER(LEFT(country, 1)), RIGHT(country, 1) <> LOWER(RIGHT(country, 1))))",
++            "message": {
++              "en": "Use the two-letter country code, for example SE"
++            },
++            "fieldId": "01a2a1e7-59bb-74ca-a294-a7953ad7d03b"
++          }
++        ]
+       }
+     },
+     {
+@@ -204,6 +214,104 @@
+         },
+         "order": 80
+       }
++    },
++    {
++      "id": "01a2a1e7-59bb-74c8-94f5-4231835050d3",
++      "kind": "field",
++      "key": "vat_number",
++      "rev": 1,
++      "body": {
++        "typeId": "0190f200-0000-7000-8000-000000000101",
++        "type": "text",
++        "name": {
++          "en": "VAT number"
++        },
++        "order": 90
++      }
++    },
++    {
++      "id": "01a2a1e7-59bb-74c9-9a89-f35fb88ed8bb",
++      "kind": "field",
++      "key": "registration_number",
++      "rev": 1,
++      "body": {
++        "typeId": "0190f200-0000-7000-8000-000000000101",
++        "type": "text",
++        "name": {
++          "en": "Registration number"
++        },
++        "order": 100
++      }
++    },
++    {
++      "id": "01a2a1e7-59bb-74ca-a294-a7953ad7d03b",
++      "kind": "field",
++      "key": "country",
++      "rev": 1,
++      "body": {
++        "typeId": "0190f200-0000-7000-8000-000000000101",
++        "type": "text",
++        "name": {
++          "en": "Country"
++        },
++        "order": 110
++      }
++    },
++    {
++      "id": "01a2a1e7-59bb-74cb-a03d-3cfb365c1b83",
++      "kind": "field",
++      "key": "billing_address",
++      "rev": 1,
++      "body": {
++        "typeId": "0190f200-0000-7000-8000-000000000101",
++        "type": "longText",
++        "name": {
++          "en": "Billing address"
++        },
++        "order": 120
++      }
++    },
++    {
++      "id": "01a2a1e7-59bb-74cc-ab77-1e65dea78372",
++      "kind": "field",
++      "key": "billing_email",
++      "rev": 1,
++      "body": {
++        "typeId": "0190f200-0000-7000-8000-000000000101",
++        "type": "email",
++        "name": {
++          "en": "Billing email"
++        },
++        "order": 130
++      }
++    },
++    {
++      "id": "01a2a1e7-59bb-74cd-96eb-dd9a595d3e2f",
++      "kind": "field",
++      "key": "peppol_id",
++      "rev": 1,
++      "body": {
++        "typeId": "0190f200-0000-7000-8000-000000000101",
++        "type": "text",
++        "name": {
++          "en": "Peppol ID"
++        },
++        "order": 140
++      }
++    },
++    {
++      "id": "01a2a1e7-59bb-74ce-b519-e2212ec5e604",
++      "kind": "field",
++      "key": "payment_terms_days",
++      "rev": 1,
++      "body": {
++        "typeId": "0190f200-0000-7000-8000-000000000101",
++        "type": "number",
++        "name": {
++          "en": "Payment terms (days)"
++        },
++        "order": 150
++      }
+     }
+   ]
+ }
+diff --git a/templates/crm/objects/product.json b/templates/crm/objects/product.json
+new file mode 100644
+index 000000000..fafcf8b4d
+--- /dev/null
++++ b/templates/crm/objects/product.json
+@@ -0,0 +1,198 @@
++{
++  "objects": [
++    {
++      "id": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
++      "kind": "record_type",
++      "key": "product",
++      "rev": 1,
++      "body": {
++        "name": {
++          "en": "Product"
++        },
++        "pluralName": {
++          "en": "Products"
++        },
++        "storage": "json",
++        "labelFieldId": "01a2a1e7-59bb-74c0-8c45-6390337ca110"
++      }
++    },
++    {
++      "id": "01a2a1e7-59bb-74c0-8c45-6390337ca110",
++      "kind": "field",
++      "key": "name",
++      "rev": 1,
++      "body": {
++        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
++        "type": "text",
++        "name": {
++          "en": "Name"
++        },
++        "order": 10,
++        "required": true
++      }
++    },
++    {
++      "id": "01a2a1e7-59bb-74c1-8970-95e2edf5a47b",
++      "kind": "field",
++      "key": "code",
++      "rev": 1,
++      "body": {
++        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
++        "type": "text",
++        "name": {
++          "en": "Code"
++        },
++        "order": 20,
++        "unique": true
++      }
++    },
++    {
++      "id": "01a2a1e7-59bb-74c2-ad5a-5a54ffd0645e",
++      "kind": "field",
++      "key": "description",
++      "rev": 1,
++      "body": {
++        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
++        "type": "longText",
++        "name": {
++          "en": "Description"
++        },
++        "order": 30
++      }
++    },
++    {
++      "id": "01a2a1e7-59bb-74c3-85a2-91384681d201",
++      "kind": "field",
++      "key": "unit_price",
++      "rev": 1,
++      "body": {
++        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
++        "type": "money",
++        "name": {
++          "en": "Unit price"
++        },
++        "order": 40
++      }
++    },
++    {
++      "id": "01a2a1e7-59bb-74c4-9a53-9616a8271aa9",
++      "kind": "field",
++      "key": "unit",
++      "rev": 1,
++      "body": {
++        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
++        "type": "choice",
++        "name": {
++          "en": "Unit"
++        },
++        "order": 50,
++        "options": [
++          {
++            "id": "C62",
++            "label": {
++              "en": "Piece"
++            }
++          },
++          {
++            "id": "HUR",
++            "label": {
++              "en": "Hour"
++            }
++          },
++          {
++            "id": "DAY",
++            "label": {
++              "en": "Day"
++            }
++          },
++          {
++            "id": "MON",
++            "label": {
++              "en": "Month"
++            }
++          },
++          {
++            "id": "KGM",
++            "label": {
++              "en": "Kilogram"
++            }
++          },
++          {
++            "id": "MTR",
++            "label": {
++              "en": "Metre"
++            }
++          },
++          {
++            "id": "LTR",
++            "label": {
++              "en": "Litre"
++            }
++          },
++          {
++            "id": "KWH",
++            "label": {
++              "en": "Kilowatt hour"
++            }
++          }
++        ]
++      }
++    },
++    {
++      "id": "01a2a1e7-59bb-74c5-a860-9ce5142fe961",
++      "kind": "field",
++      "key": "tax_code",
++      "rev": 1,
++      "body": {
++        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
++        "type": "text",
++        "name": {
++          "en": "Tax code"
++        },
++        "order": 60
++      }
++    },
++    {
++      "id": "01a2a1e7-59bb-74c6-8572-886bbe35c7f0",
++      "kind": "field",
++      "key": "kind",
++      "rev": 1,
++      "body": {
++        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
++        "type": "choice",
++        "name": {
++          "en": "Kind"
++        },
++        "order": 70,
++        "options": [
++          {
++            "id": "goods",
++            "label": {
++              "en": "Goods"
++            }
++          },
++          {
++            "id": "service",
++            "label": {
++              "en": "Service"
++            }
++          }
++        ]
++      }
++    },
++    {
++      "id": "01a2a1e7-59bb-74c7-a4b2-8565b54025fa",
++      "kind": "field",
++      "key": "active",
++      "rev": 1,
++      "body": {
++        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
++        "type": "boolean",
++        "name": {
++          "en": "Active"
++        },
++        "order": 80
++      }
++    }
++  ]
++}
+diff --git a/templates/crm/objects/roles.json b/templates/crm/objects/roles.json
+index 9476edb47..23b90dfe0 100644
+--- a/templates/crm/objects/roles.json
++++ b/templates/crm/objects/roles.json
+@@ -181,6 +181,20 @@
+             "delete": {
+               "allow": true
+             }
++          },
++          "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534": {
++            "read": {
++              "allow": true
++            },
++            "create": {
++              "allow": true
++            },
++            "update": {
++              "allow": true
++            },
++            "delete": {
++              "allow": true
++            }
+           }
+         }
+       }
+@@ -651,6 +665,11 @@
+                 }
+               }
+             }
++          },
++          "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534": {
++            "read": {
++              "allow": true
++            }
+           }
+         }
+       }
+@@ -735,6 +754,14 @@
+             "read": {
+               "allow": true
+             }
++          },
++          "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534": {
++            "read": {
++              "allow": true
++            },
++            "fields": {
++              "01a2a1e7-59bb-74c3-85a2-91384681d201": "hidden"
++            }
+           }
+         }
+       }

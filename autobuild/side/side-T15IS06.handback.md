@@ -1,3 +1,15 @@
+# T15IS06 on f0f58effb, after T15IS08 (25 December 2026)
+
+This part counts where it differs from what follows.
+
+- The exemption text is written in `loaded.language` (`documentLanguage` of T15IS04).
+- **`supply_required` refuses a posting:** customer and products are read with the poster's own store, so a poster who may not see `kind`, with a line whose `supply` was emptied, gets it at `lines.<id>`, as from `calculate`. Nothing is guessed on a legal document.
+- Results on this tree, through the lock: typecheck, lint, check 0; `invoicing` with `packages/api-contract` 421 of 421; isolation files and billing matrix 586 of 586; contract 831 of 831.
+- **Events for every row (T15D's head a36d9255c, read, not run on it):** yes, for lines, tax rows and head. `expectEventPerVersion` compares, for the head, each line and each tax row, deleted ones too, every version of the history with its `record.*` event. Test: "is cut from the log, which says who posted" in `post.test.ts`. The number is taken once and written in the call that posts, as the new refusals there ask. `checkWrite` and `setRecordOwner` are not called; no write to a posted document goes past the system writes.
+- **Tests whose tax changes with rule 4** (a service to a consumer in another member state): @RULE4@
+
+---
+
 # T15IS06, moved onto a95aa5541 with T15IS14, 04 and 08 (24 December 2026)
 
 `t15i-side-T15IS06.patch` applies plainly after T15IS08. Three `- CONTRACT` lines have the hashes of this tree (`pnpm contract:record`).
@@ -6,11 +18,13 @@
 - **Ranges before the call:** the rate as in T15IS08, the base amounts by `basesOf` (`out_of_range` at `total`), the exchange rate by `storedRate`. Test: one line among 1,000 with a rate no table holds is refused `lines.<id>`, `out_of_range`, nothing written.
 - An import that nothing used (`isRate`) is out of `post.ts`.
 - **Midnight:** the tax point is read once, as in T15IS04. `posted_at` is a second reading, on purpose: it is the moment of posting and decides no tax. An invoice without a day is refused `issue_date`, `required`.
-- **The point "1,000 lines do not fit" below is closed.** Whole call with the 5 s limit on, measured on the tree with T15IS09:
-@T6@
+- **The point "1,000 lines do not fit" below is closed.** Whole call with the 5 s limit on, measured on the tree with T15IS09, load about 2: 0.81 to 0.88 s in six postings, three on a table never analyzed and three with statistics older than the workspace.
+
+- `sales` and `viewer` are refused by the function and by the procedure; new is the procedure for `sales`.
 
 Results on this tree, through the lock:
-@06@
+- typecheck, lint and check (frozen among it) exit 0; `packages/server/test/invoicing` with `packages/api-contract` 416 of 416; the isolation files (`procedures`, `jobs`, `part-15`) and the billing matrix 586 of 586; `test:contract packages/permissions/test/contract` 831 of 831.
+- Not run: K1, K2, the full verify.
 
 What follows is the hand-back of the older base; where the two differ, the above counts.
 

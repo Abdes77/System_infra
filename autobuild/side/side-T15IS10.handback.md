@@ -2,6 +2,8 @@
 
 `t15i-side-T15IS10.patch` applies plainly after T15IS09; its code is the same. Three `- CONTRACT` lines have the hashes of this tree (`pnpm contract:record`).
 
+- **Events for every row (T15D's head a36d9255c, read, not run on it):** yes. Recording and voiding write only the head of the invoice and emit its `record.updated`; when nothing changed, no version and no event. `expectEventPerVersion` compares, for the head, each line and each tax row, deleted ones too, every version of the history with its `record.*` event. Tests in `payments.test.ts`: after recording and after voiding. `checkWrite` and `setRecordOwner` are not called; no write to a posted document goes past the system writes.
+
 Results on this tree, through the lock:
 @10@
 

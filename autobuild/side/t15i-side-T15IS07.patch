@@ -1,0 +1,410 @@
+diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
+index ad28fbfd8..5fc7a8b2a 100644
+--- a/autobuild/FABLE_OWED.md
++++ b/autobuild/FABLE_OWED.md
+@@ -505,3 +505,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
+ | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
+ | T15I | T15IS14 | independent review of the roles that may post and pay | `git log --oneline --grep '^T15IS14'` |
+ | T15I | T15IS06 | independent review of posting an invoice: who may, what is written as the system, the gap-free number | `git log --oneline --grep '^T15IS06'` |
++| T15I | T15IS07 | independent review of the proof of gap-free numbers and balanced amounts | `git log --oneline --grep '^T15IS07'` |
+diff --git a/packages/server/test/invoicing/gap-free.test.ts b/packages/server/test/invoicing/gap-free.test.ts
+new file mode 100644
+index 000000000..afd620788
+--- /dev/null
++++ b/packages/server/test/invoicing/gap-free.test.ts
+@@ -0,0 +1,191 @@
++// Gap-free numbers under load (step T15IS07, Q15.65; design part 15, D8; logged as KINV3): 200
++// drafts of one company and year are posted at once through the procedure, and 20 of them are
++// refused, before the number is taken and after it. The other 180 get the numbers 1 to 180.
++import { AsyncLocalStorage } from 'node:async_hooks';
++import { ValidationError } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { lockPeriod } from '../../src/finance/periods.ts';
++import { usePostingFaultForTests } from '../../src/invoicing/post.ts';
++import { testApp } from '../../src/testing.ts';
++import {
++  type DocumentMaker,
++  documentMaker,
++  type InvoicingWorkspace,
++  invoicingWorkspace,
++  memberOf,
++  postByCall,
++  SEK,
++  sql,
++  storedInvoice,
++  templateRole,
++} from './support.ts';
++
++const COUNT = 200;
++/** Every tenth is refused, by these causes in turn; the last two after the number was taken. */
++const CAUSES = [
++  'closed period',
++  'no price',
++  'stale version',
++  'no right',
++  'fault',
++  'cut off',
++] as const;
++type Cause = (typeof CAUSES)[number];
++const AFTER: readonly (Cause | null)[] = ['fault', 'cut off'];
++const CLOSED = '2026-01-31';
++
++let w: InvoicingWorkspace;
++let to: DocumentMaker;
++let tenantId = '';
++/** The company of the 200, and one beside it that must not notice. */
++let seller = '';
++let beside = '';
++
++beforeAll(async () => {
++  w = await invoicingWorkspace();
++  tenantId = w.ws.tenantId;
++  to = documentMaker(w, await memberOf(w, templateRole('admin')));
++  seller = await to.sweden();
++  beside = await to.sweden();
++  await lockPeriod(
++    { db: w.ws.db, actor: w.ctx.actor },
++    { legalEntityId: seller, area: 'sales', through: CLOSED },
++  );
++}, 120_000);
++afterAll(() => usePostingFaultForTests(null));
++
++const draftOf = async (cause: Cause | null, legalEntity = seller): Promise<string> => {
++  const header = {
++    legal_entity: legalEntity,
++    buyer_name: 'Kim Berg',
++    ...(cause === 'closed period' ? { issue_date: CLOSED } : {}),
++  };
++  const { id } = await to.draft(header);
++  if (cause === 'no price') {
++    // The template asks for a price, so it is taken away beneath the store.
++    const text = `update tenant.rt_invoice_line set unit_price = null, unit_price_currency = null
++                   where invoice_id = $1::uuid returning id`;
++    expect(await sql(tenantId, text, [id], true)).toHaveLength(1);
++  }
++  return id;
++};
++const call = async (id: string, cause: Cause | null = null) => {
++  const { version } = await storedInvoice(tenantId, id);
++  const member = cause === 'no right' ? w.ws.members.sales : w.ws.members.admin;
++  return () =>
++    postByCall(tenantId, testApp().as(member.session, w.ws.host), {
++      id,
++      commandId: newId(),
++      expectedVersion: Number(version) + (cause === 'stale version' ? 1 : 0),
++    } as { id: string });
++};
++const numberOf = async (id: string) => {
++  const { number, status } = await storedInvoice(tenantId, id);
++  return status === 'posted' ? Number(String(number).slice(-6)) : number;
++};
++/** The next number of the scope of each company that has one. */
++const counters = async () => {
++  const rows = await sql<{ scope: string; next: string }>(
++    tenantId,
++    'select scope, next_value::text as next from tenant.record_counter_scopes',
++    [],
++  );
++  const of = (entity: string) =>
++    rows.filter((row) => row.scope.includes(entity)).map((row) => Number(row.next));
++  return { seller: of(seller), beside: of(beside) };
++};
++
++describe('200 postings of one company at once, 20 of them refused', () => {
++  it('leave 180 numbers without a gap, and the refused ones take the next', async () => {
++    const first = await draftOf(null, beside);
++    expect((await (await call(first))()).status).toBe(200);
++    const made: { id: string; cause: Cause | null }[] = [];
++    for (let i = 0; i < COUNT; i += 10) {
++      const causes = Array.from({ length: 10 }, (_, k) =>
++        k === 9 ? (CAUSES[(i / 10) % CAUSES.length] as Cause) : null,
++      );
++      made.push(
++        ...(await Promise.all(causes.map(async (cause) => ({ id: await draftOf(cause), cause })))),
++      );
++    }
++    const refused = made.filter(({ cause }) => cause !== null);
++    expect(refused).toHaveLength(20);
++    expect(await counters()).toEqual({ seller: [], beside: [2] });
++
++    // Which posting runs is known by its own context; the number it took is on the counter by then.
++    const running = new AsyncLocalStorage<Cause | null>();
++    const taken: Cause[] = [];
++    usePostingFaultForTests(async (tx) => {
++      const cause = running.getStore() ?? null;
++      if (cause === null) return;
++      const rows = await tx.query<{ next: string }>(
++        'select next_value::text as next from tenant.record_counter_scopes where scope like $1',
++        [`%${seller}%`],
++      );
++      expect(Number(rows[0]?.next)).toBeGreaterThan(1);
++      taken.push(cause);
++      if (cause === 'fault') throw new ValidationError([{ path: 'id', code: 'planted' }]);
++      const [own] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
++      await withConn('admin', 'tenant', (c) =>
++        c.query('select pg_terminate_backend($1::int)', [Number(own?.pid)]),
++      );
++      // The connection is gone: the next statement of the posting finds out.
++    });
++    const calls = await Promise.all(
++      made.map(async ({ id, cause }) => ({ cause, send: await call(id, cause) })),
++    );
++    const answers = await Promise.all(calls.map(({ cause, send }) => running.run(cause, send)));
++    usePostingFaultForTests(null);
++
++    const said = (cause: Cause | null) =>
++      new Set(
++        answers.flatMap(({ status, data }, i) => {
++          if (made[i]?.cause !== cause) return [];
++          const { data: detail } = (data ?? {}) as {
++            data?: { reason?: string; issues?: { code: string }[] };
++          };
++          const why = detail?.reason ?? detail?.issues?.map((x) => x.code).join();
++          return [cause === null || why === undefined ? `${status}` : `${status} ${why}`];
++        }),
++      );
++    expect(said(null)).toEqual(new Set(['200']));
++    expect(said('closed period')).toEqual(new Set(['422 period_locked']));
++    expect(said('no price')).toEqual(new Set(['422 required']));
++    expect(said('stale version')).toEqual(new Set(['409 stale_version']));
++    expect(said('no right')).toEqual(new Set(['403']));
++    expect(said('fault')).toEqual(new Set(['422 planted']));
++    // A connection lost inside a started transaction is a 500 by the platform's rule (design part
++    // 31, 2.10): nobody can say to the caller that trying again is safe. No other answer is one.
++    expect(said('cut off')).toEqual(new Set(['500']));
++    const after = refused.filter(({ cause }) => AFTER.includes(cause));
++    expect(taken).toHaveLength(after.length);
++    expect(after.length).toBeGreaterThanOrEqual(6);
++
++    const numbers = await Promise.all(made.map(({ id }) => numberOf(id)));
++    const given = numbers.filter((n) => n !== null).map(Number);
++    expect(given.sort((a, b) => a - b)).toEqual(Array.from({ length: 180 }, (_, i) => i + 1));
++    expect(made.filter((_, i) => numbers[i] === null)).toEqual(refused);
++    expect(await counters()).toEqual({ seller: [181], beside: [2] });
++
++    // One refused after its number was taken, one before: each takes the next number later.
++    const again = async (cause: Cause) => {
++      const id = String(refused.find((x) => x.cause === cause)?.id);
++      if (cause === 'no price') {
++        const [line] = await sql<{ id: string }>(
++          tenantId,
++          'select id::text as id from tenant.rt_invoice_line where invoice_id = $1::uuid',
++          [id],
++        );
++        await to.change('line', String(line?.id), { unit_price: SEK(100) });
++      }
++      expect((await (await call(id))()).status).toBe(200);
++      return numberOf(id);
++    };
++    expect(await again('cut off')).toBe(181);
++    expect(await again('fault')).toBe(182);
++    expect(await again('no price')).toBe(183);
++    expect(await counters()).toEqual({ seller: [184], beside: [2] });
++  }, 180_000);
++});
+diff --git a/packages/server/test/invoicing/post-latency.test.ts b/packages/server/test/invoicing/post-latency.test.ts
+new file mode 100644
+index 000000000..ff4082793
+--- /dev/null
++++ b/packages/server/test/invoicing/post-latency.test.ts
+@@ -0,0 +1,107 @@
++// The time of a posting (step T15IS07, Q15.65; KI1 of design part 15, section 9, logged as KINV1):
++// an invoice of 50 lines with two rates, posted through the procedure, one after another.
++//   - With `ERP_KINV=1`: 100 postings; the last line printed is `KINV1 p95=<ms> max=<ms> n=100`. The
++//     target is a p95 of at most 800 ms. It is reported, never asserted.
++//   - Without it (`pnpm verify`): 3 postings and no word on the time, which says nothing there.
++import { newId } from '@erp/db/id';
++import { beforeAll, describe, expect, it } from 'vitest';
++import { testApp } from '../../src/testing.ts';
++import {
++  type DocumentMaker,
++  documentMaker,
++  type InvoicingWorkspace,
++  invoicingWorkspace,
++  memberOf,
++  postByCall,
++  sql,
++  storedInvoice,
++  TYPES,
++  templateRole,
++} from './support.ts';
++
++const LINES = 50;
++
++let w: InvoicingWorkspace;
++let to: DocumentMaker;
++let tenantId = '';
++let seller = '';
++
++beforeAll(async () => {
++  w = await invoicingWorkspace();
++  tenantId = w.ws.tenantId;
++  to = documentMaker(w, await memberOf(w, templateRole('admin')));
++  seller = await to.sweden();
++}, 120_000);
++
++/** A draft of 50 lines of 100.00 SEK, planted in one statement; every second one has 12 %. */
++async function draft(): Promise<string> {
++  const { id } = await to.draft({ legal_entity: seller, buyer_name: 'Kim Berg' }, []);
++  await sql(
++    tenantId,
++    `insert into tenant.rt_invoice_line
++       (tenant_id, id, type_id, invoice_id, position, description, quantity, unit_price,
++        unit_price_currency, tax_code)
++     select $1::uuid, gen_random_uuid(), $2::uuid, $3::uuid, n, 'Line ' || n, 1, 10000, 'SEK',
++            case n % 2 when 0 then 'S25' else 'S12' end
++       from generate_series(1, $4::int) n`,
++    [tenantId, TYPES.line, id, LINES],
++    true,
++  );
++  return id;
++}
++
++/** Posts `n` invoices one after another; the milliseconds of each call. */
++async function measure(n: number): Promise<number[]> {
++  const client = testApp().as(w.ws.members.admin.session, w.ws.host);
++  const times: number[] = [];
++  const timed = {
++    call: async (path: string, input: unknown) => {
++      const from = performance.now();
++      const answer = await client.call(path, input);
++      times.push(performance.now() - from);
++      return answer;
++    },
++  };
++  for (let i = 0; i < n; i += 1) {
++    const id = await draft();
++    const { version } = await storedInvoice(tenantId, id);
++    const input = { id, commandId: newId(), expectedVersion: Number(version) };
++    const answer = await postByCall(tenantId, timed, input);
++    expect(answer.status, JSON.stringify(answer.data)).toBe(200);
++    // 25 lines at 25 % and 25 at 12 %.
++    expect(await storedInvoice(tenantId, id)).toMatchObject({
++      status: 'posted',
++      net_total: 500_000,
++      tax_total: 92_500,
++      total: 592_500,
++    });
++  }
++  return times;
++}
++
++/** The value at fraction `p` of the sorted list (nearest rank). */
++function percentile(values: number[], p: number): number {
++  const sorted = [...values].sort((a, b) => a - b);
++  return sorted[Math.max(1, Math.ceil(p * sorted.length)) - 1] as number;
++}
++
++describe('KINV1: posting an invoice of 50 lines', () => {
++  it.runIf(process.env.ERP_KINV !== '1')(
++    'three are posted, with the right totals',
++    async () => {
++      expect(await measure(3)).toHaveLength(3);
++    },
++    30_000,
++  );
++
++  it.runIf(process.env.ERP_KINV === '1')(
++    '100 are posted and timed',
++    async () => {
++      const times = await measure(100);
++      expect(times).toHaveLength(100);
++      const p95 = Math.round(percentile(times, 0.95));
++      process.stdout.write(`KINV1 p95=${p95} max=${Math.round(Math.max(...times))} n=100\n`);
++    },
++    600_000,
++  );
++});
+diff --git a/packages/server/test/invoicing/post.test.ts b/packages/server/test/invoicing/post.test.ts
+index b0f9eab97..990724d26 100644
+--- a/packages/server/test/invoicing/post.test.ts
++++ b/packages/server/test/invoicing/post.test.ts
+@@ -5,6 +5,7 @@
+ import type { ConfigObject } from '@erp/config';
+ import { commitChange, type JsonObject, type TenantWriteTx } from '@erp/db';
+ import { newId } from '@erp/db/id';
++import { invoiceEntry } from '@erp/ledger';
+ import { convertAmount } from '@erp/money';
+ import type { RoleDef } from '@erp/permissions';
+ import { setUserRoles } from '@erp/permissions/server';
+@@ -647,6 +648,78 @@ describe('the payment reference', () => {
+   });
+ });
+ 
++// ---------- generated invoices ----------
++
++describe('30 generated invoices', () => {
++  /** A seeded generator (mulberry32): the same invoices on every run. */
++  const generator = (seed: number) => {
++    let state = seed >>> 0;
++    return (low: number, high: number): number => {
++      state = (state + 0x6d2b79f5) >>> 0;
++      let t = state;
++      t = Math.imul(t ^ (t >>> 15), t | 1);
++      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
++      return low + Math.floor((((t ^ (t >>> 14)) >>> 0) / 4_294_967_296) * (high - low + 1));
++    };
++  };
++
++  it('balance in the company`s currency, and the ledger takes each as an entry', async () => {
++    const next = generator(20_260_615);
++    const pick = <T>(of: readonly T[]) => of[next(0, of.length - 1)] as T;
++    const seen = { currencies: new Set<string>(), several: 0, discounts: 0 };
++    for (let n = 0; n < 30; n += 1) {
++      const currency = pick(['SEK', 'EUR', 'JPY', 'KWD'] as const);
++      const lines = Array.from({ length: next(1, 12) }, () => ({
++        quantity: next(1, 9_999) / 1_000,
++        unit_price: { amount: next(1, 1_000_000), currency },
++        // Buyers at home only: what a consumer abroad is charged is no matter of the balance.
++        tax_code: pick(['S25', 'S12', 'S6', 'E']),
++        ...(next(0, 2) === 0 ? { discount_percent: next(1, 9_900) / 100 } : {}),
++      }));
++      const { id } = await draft({ currency }, lines);
++      const rate = `${next(0, 20)}.${String(next(1, 999_999)).padStart(6, '0')}`;
++      // `post` checks the sums of the stored base amounts.
++      const { refused } = await post(admin, {
++        id,
++        ...(currency === 'SEK' ? {} : { exchangeRate: rate }),
++      });
++      const what = `invoice ${n}: ${currency} ${rate} ${JSON.stringify(lines)}`;
++      expect(refused, what).toBeNull();
++
++      const [header, own, taxes] = [await invoice(id), await linesOf(id), await taxesOf(id)];
++      const entry = invoiceEntry(
++        {
++          kind: 'invoice',
++          customerId: null,
++          buyerVatNumber: null,
++          totalBase: Number(header.total_base),
++          lines: own.map((line) => ({
++            netBase: Number(line.net_base),
++            taxCode: String(line.posted_tax_code),
++            category: String(line.tax_category),
++            supply: 'goods' as const,
++            revenueAccountId: null,
++          })),
++          taxRows: taxes.map((row) => ({
++            taxCode: String(row.tax_code),
++            category: String(row.category),
++            taxableBase: Number(row.taxable_base),
++            taxBase: Number(row.tax_base),
++          })),
++        },
++        { role: (key) => key, taxAccount: () => null },
++      );
++      expect(entry, what).toMatchObject({ ok: true });
++      seen.currencies.add(currency);
++      if (taxes.length > 1) seen.several += 1;
++      if (lines.some((line) => 'discount_percent' in line)) seen.discounts += 1;
++    }
++    // The seed gives what the case is about.
++    expect(seen.currencies.size).toBe(4);
++    expect(Math.min(seen.several, seen.discounts)).toBeGreaterThan(10);
++  }, 60_000);
++});
++
+ // ---------- currencies ----------
+ 
+ describe('an invoice in another currency', () => {

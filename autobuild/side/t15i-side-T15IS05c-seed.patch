@@ -1,0 +1,79 @@
+diff --git a/tools/seed/crm-seed.test.ts b/tools/seed/crm-seed.test.ts
+index 94c009bbe..0bb2edeb4 100644
+--- a/tools/seed/crm-seed.test.ts
++++ b/tools/seed/crm-seed.test.ts
+@@ -15,7 +15,7 @@ import {
+ } from '../../packages/records/src/formula/server.ts';
+ import type { RecordRow, RecordStore } from '../../packages/records/src/index.ts';
+ import { systemPolicy } from '../../packages/records/src/system.ts';
+-import { seedOrder, valueFor } from './index.mjs';
++import { seededTypes, seedOrder, valueFor } from './index.mjs';
+ import { readTemplate, templatesDir } from './templates.mjs';
+ 
+ const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
+@@ -48,6 +48,15 @@ describe('seed order of the CRM schema', () => {
+   });
+ });
+ 
++describe('the record types the seed fills', () => {
++  it('are all of the CRM but the invoice, its lines and its tax rows', () => {
++    const seeded = seededTypes(schema.types).map((t: { key: string }) => t.key);
++    const left = schema.types.map((t) => t.key).filter((k) => !seeded.includes(k));
++    expect(left.sort()).toEqual(['invoice', 'invoice_line', 'invoice_tax']);
++    expect(seeded).toHaveLength(schema.types.length - 3);
++  });
++});
++
+ describe('seed values of the CRM quote, quote line and interaction', () => {
+   for (const key of ['quote', 'quote_line', 'interaction']) {
+     it(`${key}: every required field gets a value and references point into the pool`, () => {
+diff --git a/tools/seed/index.mjs b/tools/seed/index.mjs
+index fc05ec428..d921e43af 100644
+--- a/tools/seed/index.mjs
++++ b/tools/seed/index.mjs
+@@ -6,7 +6,8 @@
+ // stored in (1 whole documents, 2 rows per object; default 2), so a rehearsal can seed tenants in
+ // the old form.
+ //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
+-//                 of that name, ten records per record type; acme also has sales2@acme.test
++//                 of that name, ten records per record type (none of a document table); acme
++//                 also has sales2@acme.test
+ //                 (for tests that change roles) and branding (logo and two colours)
+ //   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@
+ //   multi@demo.test belongs to acme and globex
+@@ -26,6 +27,7 @@ import {
+   loadDbEnv as readDbEnv,
+   targetFromArgs,
+ } from '../../packages/db/src/env.ts';
++import { typedTable } from '../../packages/records/src/model/index.ts';
+ import { LOCAL_ADMIN_AUTH_SECRET } from '../dev/lib.mjs';
+ import { errorText, standbyCleaner } from '../standby/secrets.mjs';
+ 
+@@ -125,6 +127,18 @@ export function seedOrder(types) {
+   return out;
+ }
+ 
++/**
++ * The record types the seed makes records of: all but documents, their lines and their rows. A
++ * document takes a legal entity and is numbered and posted, and its rows are the system's: made
++ * up values would be no invoice, and no role of the template may create one.
++ */
++export function seededTypes(types) {
++  return types.filter((t) => {
++    const table = t.storage === 'table' && t.table !== undefined ? typedTable(t.table) : null;
++    return !table?.document && !table?.parent;
++  });
++}
++
+ /** A value for a field of a seeded record; null where none is made. */
+ export function valueFor(field, type, i, ctx) {
+   const n = i + 1;
+@@ -346,7 +360,7 @@ async function main({ storage, target }) {
+       actor: actorOf(adminId),
+     });
+     const created = new Map();
+-    const types = seedOrder(access.schema.types);
++    const types = seedOrder(seededTypes(access.schema.types));
+     for (const type of types) {
+       if (onlyTypeKey && type.key !== onlyTypeKey) continue;
+       const have = await store.list({ typeId: type.id, limit: 200 });

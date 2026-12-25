@@ -1,0 +1,376 @@
+diff --git a/packages/server/src/invoicing/tax-context.ts b/packages/server/src/invoicing/tax-context.ts
+index 4cac13026..ca307bb85 100644
+--- a/packages/server/src/invoicing/tax-context.ts
++++ b/packages/server/src/invoicing/tax-context.ts
+@@ -58,7 +58,7 @@ export async function taxContextFor(
+   return {
+     entity,
+     pack,
+-    context: { pack, codes, find, defaultCode: settings.defaultSalesCode },
++    context: { pack, day, codes, find, defaultCode: settings.defaultSalesCode },
+     registrations,
+   };
+ }
+diff --git a/packages/server/src/invoicing/tax-engine.ts b/packages/server/src/invoicing/tax-engine.ts
+index 903fe301e..775662919 100644
+--- a/packages/server/src/invoicing/tax-engine.ts
++++ b/packages/server/src/invoicing/tax-engine.ts
+@@ -35,7 +35,7 @@ export interface TaxDocLine {
+ }
+ 
+ export interface TaxDoc {
+-  /** `YYYY-MM-DD`; the context is built for this day, so it alone picks the rates. */
++  /** `YYYY-MM-DD`; the context must be built for this day, which alone picks the rates. */
+   taxPoint: string;
+   seller: { country: string; registrations: SaleTaxInput['seller']['registrations'] };
+   buyer: SaleTaxInput['buyer'];
+@@ -45,6 +45,8 @@ export interface TaxDoc {
+ /** What an engine needs of a pack (or of an entity) on one day. */
+ export interface TaxContext {
+   pack: CountryPack;
++  /** `YYYY-MM-DD`: the day `codes` and `find` answer for; an engine takes no document of another */
++  day: string;
+   /** the sales codes valid on the day */
+   codes: PackTaxCodeInfo[];
+   find: DetermineInput['find'];
+@@ -100,6 +102,7 @@ export interface TaxEngine {
+ export function packContext(pack: CountryPack, day: string): TaxContext {
+   return {
+     pack,
++    day,
+     codes: taxCodesOn(pack, day, 'sales'),
+     find: findTaxCode(pack, day),
+     defaultCode: pack.tax?.defaults.sales ?? null,
+@@ -113,8 +116,18 @@ interface Judged {
+   reason: string;
+ }
+ 
+-/** Decides every line; a line is either judged or an issue, never both. */
++/** True for a code of a provider's pack: its rate `'0'` stands for "not known here", not for 0 %. */
++const isProviderRated = (code: TaxCodeInfo): boolean =>
++  (code as Partial<PackTaxCodeInfo>).providerRated === true;
++
++/**
++ * Decides every line; a line is either judged or an issue, never both. Throws when the context is
++ * of another day than the tax point: the caller's mistake, and its rates would look right.
++ */
+ function judge(ctx: TaxContext, doc: TaxDoc): { judged: Judged[]; issues: TaxIssue[] } {
++  if (ctx.day !== doc.taxPoint) {
++    throw new Error(`tax context of ${ctx.day} for a document with tax point ${doc.taxPoint}`);
++  }
+   const judged: Judged[] = [];
+   const issues: TaxIssue[] = [];
+   const regime = ctx.pack.tax?.regime;
+@@ -141,7 +154,7 @@ function judge(ctx: TaxContext, doc: TaxDoc): { judged: Judged[]; issues: TaxIss
+       refuse(answer.issue);
+       continue;
+     }
+-    if (answer.engine !== 'pack') {
++    if (answer.engine !== 'pack' || isProviderRated(answer.code)) {
+       refuse('regime_not_supported');
+       continue;
+     }
+diff --git a/packages/server/test/invoicing/compute.test.ts b/packages/server/test/invoicing/compute.test.ts
+index 934f2b72e..62ab20a8f 100644
+--- a/packages/server/test/invoicing/compute.test.ts
++++ b/packages/server/test/invoicing/compute.test.ts
+@@ -53,12 +53,13 @@ const vat = { country: 'SE', scheme: 'vat' as const };
+ const oss = { country: 'SE', scheme: 'oss' as const };
+ 
+ function input(lines: InvoiceLine[], over: Partial<InvoiceInput> = {}): InvoiceInput {
++  const header = over.header ?? { currency: null, issueDate: null, deliveryDate: null };
+   return {
+     kind: 'invoice',
+     engine: packEngine,
+-    taxContext: packContext(SE, DAY),
++    taxContext: packContext(SE, taxPointOf(header, DAY)),
+     entity: { country: 'SE', baseCurrency: 'SEK', registrations: [vat], today: DAY },
+-    header: { currency: null, issueDate: null, deliveryDate: null },
++    header,
+     buyer: buyer(),
+     vatValid: null,
+     lines,
+@@ -131,6 +132,14 @@ describe('computeInvoice', () => {
+     expect((await run([line('a')], { header })).taxPoint).toBe('2026-06-01');
+   });
+ 
++  it('throws for a tax context of another day than the tax point', async () => {
++    const header = { currency: null, issueDate: '2026-06-02', deliveryDate: '2026-06-01' };
++    const given = input([line('a')], { header, taxContext: packContext(SE, '2026-06-02') });
++    await expect(computeInvoice(given)).rejects.toThrow(/tax point 2026-06-01/);
++    const unchecked = { ...given, buyer: german() };
++    expect(() => vatQuestion(unchecked)).toThrow(/tax point 2026-06-01/);
++  });
++
+   it('takes the header currency, else the base currency', async () => {
+     const header = { currency: 'EUR', issueDate: null, deliveryDate: null };
+     const result = await run([line('a', { currency: 'EUR' })], { header });
+diff --git a/packages/server/test/invoicing/tax-context.test.ts b/packages/server/test/invoicing/tax-context.test.ts
+index 8de0424e0..1903966fe 100644
+--- a/packages/server/test/invoicing/tax-context.test.ts
++++ b/packages/server/test/invoicing/tax-context.test.ts
+@@ -101,6 +101,7 @@ describe('the context of an entity', () => {
+     expect(seller).toMatchObject({ id, country: 'SE', vatNumber: SELLER });
+     expect(pack).toEqual(SE);
+     expect(context.pack).toBe(pack);
++    expect(context.day).toBe(DAY);
+     expect(context.codes).toEqual(taxCodesOn(SE, DAY, 'sales'));
+     // The pack has codes for purchases only, and none of them is here.
+     expect(taxCodesOn(SE, DAY).length).toBeGreaterThan(context.codes.length);
+@@ -129,6 +130,16 @@ describe('the context of an entity', () => {
+     ]);
+   });
+ 
++  it('a new rate of another member state holds from its day, and the context names the day', async () => {
++    const f = await fresh();
++    const id = await sweden(f);
++    const from = { country: 'SE', scheme: 'oss' as const, validFrom: '2024-01-01' };
++    await createRegistration(f.ctx, { legalEntityId: id, ...from });
++    expect(await sold(f, id, '2024-08-31', 'FI')).toEqual(['OSS_FI_STD 24 oss']);
++    expect(await sold(f, id, '2024-09-01', 'FI')).toEqual(['OSS_FI_STD 25.5 oss']);
++    expect((await taxContextFor(f.db, id, '2024-08-31')).context.day).toBe('2024-08-31');
++  });
++
+   it('a code no longer offered still calculates, and a chosen default is used', async () => {
+     const f = await fresh();
+     const id = await sweden(f);
+diff --git a/packages/server/test/invoicing/tax-engine.test.ts b/packages/server/test/invoicing/tax-engine.test.ts
+index ab548c9dc..20b220e0b 100644
+--- a/packages/server/test/invoicing/tax-engine.test.ts
++++ b/packages/server/test/invoicing/tax-engine.test.ts
+@@ -85,11 +85,33 @@ const oss = {
+ 
+ describe('tax engine context', () => {
+   it('tax engine packContext holds the sales codes of the day and the default', () => {
++    expect(ctx.day).toBe(DAY);
+     expect(ctx.codes).toEqual(taxCodesOn(SE, DAY, 'sales'));
+     expect(ctx.codes.map((c) => c.code)).not.toContain('PEG25');
+     expect(ctx.defaultCode).toBe('S25');
+     expect(ctx.find('SE', { category: 'K' })?.code).toBe('K');
+   });
++
++  it('tax engine packContext takes the default of sales, not the one of purchases', async () => {
++    const pack: CountryPack = structuredClone(SE);
++    if (pack.tax) pack.tax.defaults = { ...pack.tax.defaults, sales: 'S12', purchases: 'S6' };
++    const own = packContext(pack, DAY);
++    expect(own.defaultCode).toBe('S12');
++    expect(await good(doc([line('a')]), own)).toMatchObject({ taxTotal: 2_400, total: 22_400 });
++  });
++
++  it('tax engine throws for a context of another day than the tax point', async () => {
++    const finn = { seller: oss, buyer: buyer({ country: 'FI' }) };
++    const before = doc([line('a')], { ...finn, taxPoint: '2024-08-31' });
++    const after = doc([line('a')], { ...finn, taxPoint: '2024-09-01' });
++    const [august, september] = [packContext(SE, '2024-08-31'), packContext(SE, '2024-09-01')];
++    await expect(compute(before, september)).rejects.toThrow(
++      'tax context of 2024-09-01 for a document with tax point 2024-08-31',
++    );
++    await expect(compute(after, august)).rejects.toThrow(/tax point 2024-09-01/);
++    expect(() => needsVatCheck(september, before)).toThrow(/tax point 2024-08-31/);
++    expect((await good(before, august)).lines[0]?.rate).toBe('24');
++  });
+ });
+ 
+ describe('tax engine reasons', () => {
+@@ -197,6 +219,33 @@ describe('tax engine issues', () => {
+   });
+ });
+ 
++describe('tax engine provider rates', () => {
++  // The `0` of a provider's code is no rate: as one it would be a sale without tax.
++  const rated: CountryPack = structuredClone(XU);
++  if (rated.tax) rated.tax.regime = 'eu_vat';
++  const context = packContext(rated, DAY);
++  const sale = (country: string, over: Partial<Buyer>, lineOver: Partial<TaxDocLine>) =>
++    doc([line('a', lineOver)], {
++      seller: { country: 'XU', registrations: [] },
++      buyer: buyer({ country, ...over }),
++    });
++  const refused = [{ lineId: 'a', code: 'regime_not_supported' }];
++
++  it('tax engine refuses a chosen code that a provider rates', async () => {
++    expect(context.codes.every((c) => c.providerRated && c.rate === '0')).toBe(true);
++    expect(await issues(sale('XU', {}, {}), context)).toEqual(refused);
++  });
++
++  it('tax engine refuses a code that a provider rates when the rules find it', async () => {
++    const abroad = sale('US', { vatNumber: 'US12345' }, { supply: 'services' });
++    expect(context.find('XU', { category: 'O' })?.code).toBe('US_NT');
++    expect(await issues(abroad, context)).toEqual(refused);
++    // The code the line asks for is rated here; only the found one is not.
++    const mixed = { ...ctx, find: context.find };
++    expect(await issues(abroad, mixed)).toEqual(refused);
++  });
++});
++
+ describe('tax engine rows', () => {
+   it('tax engine adds up two rates as calculateDocument does', async () => {
+     const lines = [
+@@ -219,6 +268,7 @@ describe('tax engine rows', () => {
+       })),
+     );
+     expect(result.lines.map((l) => l.net)).toEqual(direct.lines.map((l) => l.net));
++    expect(result.lines.map((l) => l.rate)).toEqual(['25', '12', '25']);
+     expect(result).toMatchObject({ netTotal: 19_001, taxTotal: 2_410, total: 21_411 });
+   });
+ 
+@@ -264,6 +314,62 @@ describe('tax engine rows', () => {
+     });
+   });
+ 
++  it('tax engine keeps rows of one rate and two categories apart', async () => {
++    const result = await good(doc([line('a', { taxCode: 'Z' }), line('b', { taxCode: 'E' })]));
++    expect(result.rows.map((r) => [r.category, r.rate, r.taxCode, r.exemptionCode])).toEqual([
++      ['E', '0', 'E', 'VATEX-EU-132'],
++      ['Z', '0', 'Z', null],
++    ]);
++  });
++
++  it('tax engine keeps the decimals of a rate', async () => {
++    const lines = [
++      line('a', { quantity: 3, unitPrice: 3_333 }),
++      line('b', { taxCode: 'S12', quantity: 1, unitPrice: 1_000 }),
++    ];
++    const result = await good(doc(lines, { seller: oss, buyer: buyer({ country: 'FI' }) }));
++    expect(result.lines.map((l) => [l.taxCode, l.rate, l.net])).toEqual([
++      ['OSS_FI_STD', '25.5', 9_999],
++      ['OSS_FI_RED', '13.5', 1_000],
++    ]);
++    // 9999 at 25.5 % is 2549.745.
++    expect(result.rows.map((r) => [r.rate, r.taxable, r.tax])).toEqual([
++      ['13.5', 1_000, 135],
++      ['25.5', 9_999, 2_550],
++    ]);
++    expect(result).toMatchObject({ netTotal: 10_999, taxTotal: 2_685, total: 13_684 });
++  });
++
++  it('tax engine keeps the sign of a negative line and a negative row', async () => {
++    const lines = [
++      line('a', { quantity: 2, unitPrice: 10_001 }),
++      line('b', { quantity: -1, unitPrice: 3_335 }),
++      line('c', { taxCode: 'S12', quantity: -1, unitPrice: 1_004 }),
++    ];
++    const result = await good(doc(lines));
++    expect(result.lines.map((l) => l.net)).toEqual([20_002, -3_335, -1_004]);
++    // -1004 at 12 % is -120.48; 16667 at 25 % is 4166.75.
++    expect(result.rows.map((r) => [r.rate, r.taxable, r.tax])).toEqual([
++      ['12', -1_004, -120],
++      ['25', 16_667, 4_167],
++    ]);
++    expect(result).toMatchObject({ netTotal: 15_663, taxTotal: 4_047, total: 19_710 });
++    expect(result.rows.reduce((sum, r) => sum + r.tax, 0)).toBe(result.taxTotal);
++  });
++
++  it('tax engine lets a VAT registration in the state of the buyer change nothing', async () => {
++    // Only a one-stop-shop registration does (docs/DECISIONS.md, T15TS06).
++    const seller = {
++      country: 'SE',
++      registrations: [
++        { country: 'SE', scheme: 'vat' as const },
++        { country: 'DE', scheme: 'vat' as const },
++      ],
++    };
++    const result = await good(doc([line('a')], { seller, buyer: buyer({ country: 'DE' }) }));
++    expect(result.lines[0]).toMatchObject({ taxCode: 'S25', rate: '25', reason: 'domestic' });
++  });
++
+   it('tax engine takes the default code for a line without one', async () => {
+     const result = await good(doc([line('a', { taxCode: null })]));
+     expect(result.lines[0]?.taxCode).toBe('S25');
+@@ -293,6 +399,17 @@ describe('tax engine rows', () => {
+     expect((await xa('2027-01-01')).lines[0]?.rate).toBe('21');
+     expect((await xa('2027-01-01')).taxTotal).toBe(4_200);
+   });
++
++  it('tax engine takes a rate change of another member state on its day', async () => {
++    const finn = (day: string) =>
++      good(
++        doc([line('a')], { taxPoint: day, seller: oss, buyer: buyer({ country: 'FI' }) }),
++        packContext(SE, day),
++      );
++    const [august, september] = [await finn('2024-08-31'), await finn('2024-09-01')];
++    expect([august.lines[0]?.rate, august.taxTotal]).toEqual(['24', 4_800]);
++    expect([september.lines[0]?.rate, september.taxTotal]).toEqual(['25.5', 5_100]);
++  });
+ });
+ 
+ describe('tax engine vat check', () => {
+diff --git a/tools/seed/crm-seed.test.ts b/tools/seed/crm-seed.test.ts
+index 94c009bbe..0bb2edeb4 100644
+--- a/tools/seed/crm-seed.test.ts
++++ b/tools/seed/crm-seed.test.ts
+@@ -15,7 +15,7 @@ import {
+ } from '../../packages/records/src/formula/server.ts';
+ import type { RecordRow, RecordStore } from '../../packages/records/src/index.ts';
+ import { systemPolicy } from '../../packages/records/src/system.ts';
+-import { seedOrder, valueFor } from './index.mjs';
++import { seededTypes, seedOrder, valueFor } from './index.mjs';
+ import { readTemplate, templatesDir } from './templates.mjs';
+ 
+ const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
+@@ -48,6 +48,15 @@ describe('seed order of the CRM schema', () => {
+   });
+ });
+ 
++describe('the record types the seed fills', () => {
++  it('are all of the CRM but the invoice, its lines and its tax rows', () => {
++    const seeded = seededTypes(schema.types).map((t: { key: string }) => t.key);
++    const left = schema.types.map((t) => t.key).filter((k) => !seeded.includes(k));
++    expect(left.sort()).toEqual(['invoice', 'invoice_line', 'invoice_tax']);
++    expect(seeded).toHaveLength(schema.types.length - 3);
++  });
++});
++
+ describe('seed values of the CRM quote, quote line and interaction', () => {
+   for (const key of ['quote', 'quote_line', 'interaction']) {
+     it(`${key}: every required field gets a value and references point into the pool`, () => {
+diff --git a/tools/seed/index.mjs b/tools/seed/index.mjs
+index fc05ec428..d921e43af 100644
+--- a/tools/seed/index.mjs
++++ b/tools/seed/index.mjs
+@@ -6,7 +6,8 @@
+ // stored in (1 whole documents, 2 rows per object; default 2), so a rehearsal can seed tenants in
+ // the old form.
+ //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
+-//                 of that name, ten records per record type; acme also has sales2@acme.test
++//                 of that name, ten records per record type (none of a document table); acme
++//                 also has sales2@acme.test
+ //                 (for tests that change roles) and branding (logo and two colours)
+ //   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@
+ //   multi@demo.test belongs to acme and globex
+@@ -26,6 +27,7 @@ import {
+   loadDbEnv as readDbEnv,
+   targetFromArgs,
+ } from '../../packages/db/src/env.ts';
++import { typedTable } from '../../packages/records/src/model/index.ts';
+ import { LOCAL_ADMIN_AUTH_SECRET } from '../dev/lib.mjs';
+ import { errorText, standbyCleaner } from '../standby/secrets.mjs';
+ 
+@@ -125,6 +127,18 @@ export function seedOrder(types) {
+   return out;
+ }
+ 
++/**
++ * The record types the seed makes records of: all but documents, their lines and their rows. A
++ * document takes a legal entity and is numbered and posted, and its rows are the system's: made
++ * up values would be no invoice, and no role of the template may create one.
++ */
++export function seededTypes(types) {
++  return types.filter((t) => {
++    const table = t.storage === 'table' && t.table !== undefined ? typedTable(t.table) : null;
++    return !table?.document && !table?.parent;
++  });
++}
++
+ /** A value for a field of a seeded record; null where none is made. */
+ export function valueFor(field, type, i, ctx) {
+   const n = i + 1;
+@@ -346,7 +360,7 @@ async function main({ storage, target }) {
+       actor: actorOf(adminId),
+     });
+     const created = new Map();
+-    const types = seedOrder(access.schema.types);
++    const types = seedOrder(seededTypes(access.schema.types));
+     for (const type of types) {
+       if (onlyTypeKey && type.key !== onlyTypeKey) continue;
+       const have = await store.list({ typeId: type.id, limit: 200 });

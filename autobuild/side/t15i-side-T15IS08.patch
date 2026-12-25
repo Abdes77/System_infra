@@ -41,10 +41,10 @@ index 71cc0fe29..525e50615 100644
        'packages/server/src/schedule/records.ts',
        'packages/server/src/usage-sweep.ts',
 diff --git a/packages/server/src/invoicing/calculate.ts b/packages/server/src/invoicing/calculate.ts
-index 72daf6fb7..3c9a1e005 100644
+index bb750a686..970284800 100644
 --- a/packages/server/src/invoicing/calculate.ts
 +++ b/packages/server/src/invoicing/calculate.ts
-@@ -2,11 +2,11 @@
+@@ -2,16 +2,15 @@
  // what stands against posting it, for one caller. Everything is read through the caller's own
  // store, nothing is written and VIES is never asked. Server only.
  import { ForbiddenError } from '@erp/db';
@@ -54,20 +54,24 @@ index 72daf6fb7..3c9a1e005 100644
 -import { type TaxCategory, toDecimalString } from '@erp/tax';
 +import type { TaxCategory } from '@erp/tax';
  import type { VatDeps } from '../finance/vat.ts';
--import { type ComputedInvoice, computeInvoice, inOrder, MAX_LINES, taxPointOf } from './compute.ts';
-+import { type ComputedInvoice, computeInvoice, inOrder, taxPointOf } from './compute.ts';
  import {
-   columns,
-   type InvoicingContext,
-@@ -15,6 +15,7 @@ import {
+   type ComputedInvoice,
+   computeInvoice,
+   exemptionTextOf,
+   inOrder,
+-  MAX_LINES,
+   taxPointOf,
+ } from './compute.ts';
+ import {
+@@ -22,6 +21,7 @@ import {
  } from './context.ts';
  import { InvoicingNotFound } from './errors.ts';
  import { cellsOf, hiddenOf, loadInvoiceContext } from './load.ts';
 +import { rateText, rowsOf } from './rows.ts';
  import type { TaxRow } from './tax-engine.ts';
- import { exemptionTextOf } from './terms.ts';
  
-@@ -25,9 +26,6 @@ export interface CalculatedInvoice extends Omit<ComputedInvoice, 'breakdown' | '
+ export interface CalculatedInvoice extends Omit<ComputedInvoice, 'breakdown' | 'complete'> {
+@@ -31,9 +31,6 @@ export interface CalculatedInvoice extends Omit<ComputedInvoice, 'breakdown' | '
    })[];
  }
  
@@ -77,15 +81,16 @@ index 72daf6fb7..3c9a1e005 100644
  /**
   * The columns the answer is made of, read or shown. A caller who may not see one of them gets no
   * answer: a hidden figure is not computed anew, and a hidden value taken as empty would give
-@@ -89,49 +87,6 @@ function assertVisible(ctx: InvoicingContext, types: InvoicingTypes): void {
+@@ -95,50 +92,6 @@ function assertVisible(ctx: InvoicingContext, types: InvoicingTypes): void {
    }
  }
  
 -/**
-- * The order in which the pages are asked for; the answer is turned round. By id ascending, which is
-- * the store's own order, the database may run the page's query again for every line of the workspace
-- * while it has no statistics of the table. By `createdAt` a page would repeat lines: a cursor holds
-- * milliseconds, the column more.
+- * The order in which the pages are asked for; the answer is turned round. It is a way around two
+- * faults of the record store's lists. By id ascending, the store's own order, the database may run
+- * the page's query again for every line of the workspace when its statistics of the table are older
+- * than the workspace's lines. By `createdAt` a page would repeat or lose lines: a cursor holds
+- * milliseconds, the column more. Once the store is repaired, this sort and the turning can go.
 - */
 -const FROM_LAST: Sort[] = [{ field: 'id', dir: 'desc' }];
 -
@@ -127,7 +132,7 @@ index 72daf6fb7..3c9a1e005 100644
  /** The figures a posted document was posted with. */
  function storedFigures(
    types: InvoicingTypes,
-@@ -194,9 +149,9 @@ export async function calculateInvoice(
+@@ -201,9 +154,9 @@ export async function calculateInvoice(
    const [header] = await ctx.store.getMany(types.invoice.id, [id]);
    if (header === undefined) throw new InvoicingNotFound();
    assertVisible(ctx, types);
@@ -137,13 +142,13 @@ index 72daf6fb7..3c9a1e005 100644
 -    return storedFigures(types, header, lines, await rowsOf(ctx, types.tax, header.id));
 +    return storedFigures(types, header, lines, await rowsOf(ctx.store, types.tax, header.id));
    }
-   const { input, packLanguage } = await loadInvoiceContext(
+   const { input, language } = await loadInvoiceContext(
      ctx,
 diff --git a/packages/server/src/invoicing/compute.ts b/packages/server/src/invoicing/compute.ts
-index f79ccfb76..2f240dfe8 100644
+index 8fa16831a..cf4e1136c 100644
 --- a/packages/server/src/invoicing/compute.ts
 +++ b/packages/server/src/invoicing/compute.ts
-@@ -26,6 +26,8 @@ import { supplyOf } from './terms.ts';
+@@ -27,6 +27,8 @@ import { supplyOf } from './terms.ts';
  /** The most lines a document may have. */
  export const MAX_LINES = 1000;
  const COUNTRY = /^[A-Z]{2}$/;
@@ -152,7 +157,7 @@ index f79ccfb76..2f240dfe8 100644
  
  export interface InvoiceLine {
    id: string;
-@@ -269,6 +271,12 @@ async function decideInvoice(input: InvoiceInput, lines: TaxDocLine[]): Promise<
+@@ -300,6 +302,12 @@ async function decideInvoice(input: InvoiceInput, lines: TaxDocLine[]): Promise<
      return answer;
    }
    for (const { lineId, category, rate, taxCode, reason } of result.lines) {
@@ -238,7 +243,7 @@ index 000000000..548c81e3f
 +  return job;
 +}
 diff --git a/packages/server/src/invoicing/load.ts b/packages/server/src/invoicing/load.ts
-index acb61dd53..6b9efedf1 100644
+index aea40f403..8934cf167 100644
 --- a/packages/server/src/invoicing/load.ts
 +++ b/packages/server/src/invoicing/load.ts
 @@ -4,6 +4,7 @@
@@ -249,7 +254,7 @@ index acb61dd53..6b9efedf1 100644
  import { ValidationError } from '@erp/db';
  import { localDay } from '@erp/money';
  import {
-@@ -59,6 +60,12 @@ export interface LoadedInvoice {
+@@ -60,6 +61,12 @@ export interface LoadedInvoice {
     * would only call it `vat_number_unchecked`, so a posting refuses with this one itself.
     */
    vatIssue?: BuyerVatAnswer['issue'];
@@ -262,7 +267,7 @@ index acb61dd53..6b9efedf1 100644
  }
  
  // ---------- values ----------
-@@ -223,51 +230,72 @@ export async function loadInvoiceContext(
+@@ -225,52 +232,72 @@ export async function loadInvoiceContext(
    { header: row, lines: lineRows, credited, schema, types, reader, vat }: LoadInput,
    deps: VatDeps = {},
  ): Promise<LoadedInvoice> {
@@ -333,7 +338,8 @@ index acb61dd53..6b9efedf1 100644
 +      ...(rows.credited === undefined ? {} : { credited: rows.credited }),
 +    };
    };
--  const loaded = { input, entity, packLanguage: pack.locale?.language ?? null };
+-  const language = documentLanguage(pack, input.entity.country, input.buyer.country);
+-  const loaded = { input, entity, language };
 -  const { vatNumber } = input.buyer;
 -  if (vatNumber === null || !vatQuestion(input)) return loaded;
 -  const answer = await buyerVatValid(ctx, { vatNumber, legalEntityId, ask: vat }, deps);
@@ -351,7 +357,7 @@ index acb61dd53..6b9efedf1 100644
 -    ...(answer.issue === undefined ? {} : { vatIssue: answer.issue }),
 +    input: { ...first, vatValid },
 +    entity,
-+    packLanguage: pack.locale?.language ?? null,
++    language: documentLanguage(pack, first.entity.country, first.buyer.country),
 +    ...(answer?.issue === undefined ? {} : { vatIssue: answer.issue }),
 +    inputFor: (rows) => {
 +      const at = cellsOf(types.invoice, rows.header);
@@ -368,10 +374,10 @@ index acb61dd53..6b9efedf1 100644
  }
 diff --git a/packages/server/src/invoicing/recalc.ts b/packages/server/src/invoicing/recalc.ts
 new file mode 100644
-index 000000000..e8d0efa1e
+index 000000000..c24892010
 --- /dev/null
 +++ b/packages/server/src/invoicing/recalc.ts
-@@ -0,0 +1,335 @@
+@@ -0,0 +1,331 @@
 +// The job `invoicing.recalc` (design part 15, D15 and 4.6; Q15.64): a draft's line amounts, tax rows
 +// and totals follow its lines within a moment. It takes every `record.*` event, so the type is
 +// judged first, before any read of the event's record. It reads and writes as the system, in one
@@ -407,7 +413,7 @@ index 000000000..e8d0efa1e
 +import type { VatDeps } from '../finance/vat.ts';
 +import { publishedSchemaIn } from '../packs/index.ts';
 +import { defaultSchemaOf } from '../usage-sweep.ts';
-+import { type ComputedInvoice, computeInvoice, MAX_LINES } from './compute.ts';
++import { type ComputedInvoice, computeInvoice, exemptionTextOf, MAX_LINES } from './compute.ts';
 +import { columns, type InvoicingTypes, invoicingTypes } from './context.ts';
 +import { recordDetail, rowEvents } from './events.ts';
 +import { cellsOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
@@ -421,7 +427,6 @@ index 000000000..e8d0efa1e
 +  taxRow,
 +  valuesByField,
 +} from './rows.ts';
-+import { exemptionTextOf } from './terms.ts';
 +
 +export const INVOICING_RECALC_JOB = 'invoicing.recalc';
 +
@@ -545,12 +550,7 @@ index 000000000..e8d0efa1e
 +  const money = (amount: number | null) => (amount === null ? null : { amount, currency });
 +  const byId = new Map(computed.lines.map((line) => [line.id, line]));
 +  const sound = issues.length === 0;
-+  const { packLanguage, input } = loaded;
-+  const at = {
-+    packLanguage,
-+    sellerCountry: input.entity.country,
-+    buyerCountry: input.buyer.country,
-+  };
++  const { language } = loaded;
 +  return {
 +    lines: lines.map((row) => {
 +      const line = byId.get(row.id);
@@ -560,7 +560,9 @@ index 000000000..e8d0efa1e
 +      return { row, values: { net_amount: money(line.net), ...tax } };
 +    }),
 +    taxes: sound
-+      ? breakdown.map((row) => taxRow(types.tax, row, currency, (t) => exemptionTextOf(t, at)))
++      ? breakdown.map((row) =>
++          taxRow(types.tax, row, currency, (t) => exemptionTextOf(t, language)),
++        )
 +      : [],
 +    totals: sound
 +      ? { net_total: money(netTotal), tax_total: money(taxTotal), total: money(total) }
@@ -709,10 +711,10 @@ index 000000000..e8d0efa1e
 +}
 diff --git a/packages/server/src/invoicing/rows.ts b/packages/server/src/invoicing/rows.ts
 new file mode 100644
-index 000000000..bc83ebf30
+index 000000000..758df8d94
 --- /dev/null
 +++ b/packages/server/src/invoicing/rows.ts
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,172 @@
 +// The rows of an invoice as this track reads and writes them (design part 15, 4.6): the document
 +// with its lines in one read transaction, and the values of its tax rows. The job, the posting and
 +// credits write tax rows through here only, so one key names a row everywhere. Server only; who
@@ -740,10 +742,11 @@ index 000000000..bc83ebf30
 +/** A page of `store.list`. */
 +const PAGE = 200;
 +/**
-+ * The order in which the pages are asked for; the answer is turned round. By id ascending, which is
-+ * the store's own order, the database may run the page's query again for every line of the workspace
-+ * while it has no statistics of the table. By `createdAt` a page would repeat lines: a cursor holds
-+ * milliseconds, the column more.
++ * The order in which the pages are asked for; the answer is turned round. It is a way around two
++ * faults of the record store's lists. By id ascending, the store's own order, the database may run
++ * the page's query again for every line of the workspace when its statistics of the table are older
++ * than the workspace's lines. By `createdAt` a page would repeat or lose lines: a cursor holds
++ * milliseconds, the column more. Once the store is repaired, this sort and the turning can go.
 + */
 +const FROM_LAST: Sort[] = [{ field: 'id', dir: 'desc' }];
 +
@@ -905,10 +908,10 @@ index 393692410..96d68d563 100644
    registerFormulaReconcileJob();
    registerFormulaRecalcJob();
 diff --git a/packages/server/test/invoicing/compute.test.ts b/packages/server/test/invoicing/compute.test.ts
-index 49fb4cded..f77c9965b 100644
+index 473668360..79507cf2d 100644
 --- a/packages/server/test/invoicing/compute.test.ts
 +++ b/packages/server/test/invoicing/compute.test.ts
-@@ -347,6 +347,31 @@ describe('computeInvoice', () => {
+@@ -349,6 +349,31 @@ describe('computeInvoice', () => {
      expect(unfit.issues).toEqual([{ path: 'lines.a', code: 'too_precise' }]);
    });
  
@@ -942,10 +945,10 @@ index 49fb4cded..f77c9965b 100644
      const most = await run(lines.slice(0, 1000));
 diff --git a/packages/server/test/invoicing/recalc.test.ts b/packages/server/test/invoicing/recalc.test.ts
 new file mode 100644
-index 000000000..529d882c1
+index 000000000..cfe3a6e0a
 --- /dev/null
 +++ b/packages/server/test/invoicing/recalc.test.ts
-@@ -0,0 +1,669 @@
+@@ -0,0 +1,711 @@
 +// The job `invoicing.recalc` (step T15IS08, Q15.64; design part 15, D15): a draft's line amounts, tax
 +// rows and totals follow its lines. Run through the real queue on records of a CRM workspace with
 +// the shipped Swedish pack. Its adapter for VIES counts its calls and must never get one. A posted
@@ -989,6 +992,7 @@ index 000000000..529d882c1
 +  templateRole,
 +  untilWaiting,
 +  vies,
++  whileHeld,
 +} from './support.ts';
 +
 +let w: InvoicingWorkspace;
@@ -1278,6 +1282,27 @@ index 000000000..529d882c1
 +    await to.change('line', (await lines(id))[1]?.id as string, { supply: 'goods' });
 +    await settle();
 +    expect((await same()).issues).toEqual([expect.objectContaining({ code: 'supply_mismatch' })]);
++  });
++
++  it('take an empty supply from the product`s kind, which the job always sees', async () => {
++    const lineOf = async (kind: string | null) => ({
++      product: await to.product(kind === null ? {} : { kind }),
++    });
++    const { id } = await draft({ buyer_country: 'NO' }, [
++      await lineOf('goods'),
++      await lineOf('service'),
++      await lineOf(null),
++    ]);
++    // The field starts as `services`, so it is emptied by hand.
++    for (const line of await lines(id)) await to.change('line', String(line.id), { supply: null });
++    await settle();
++    const wrote = (await lines(id)).map((line) => [line.supply, line.tax_category]);
++    // Goods are an export; a service, and what nobody said, is taxed at home.
++    expect(wrote).toEqual([
++      [null, 'G'],
++      [null, 'S'],
++      [null, 'S'],
++    ]);
 +  });
 +
 +  it('are those of one day when midnight falls between two readings of the clock', async () => {
@@ -1586,6 +1611,26 @@ index 000000000..529d882c1
 +    await settle();
 +    expect(await figures(id)).toEqual([70_000, 17_500, 87_500, 'S 25 70000 17500']);
 +    await expectEventPerVersion(tenantId, id);
++  }, 30_000);
++
++  it('a line whose save is under way when the job comes: the job waits, and reads what was saved', async () => {
++    const { id, lines: made } = await draft({}, [{}, {}]);
++    await settle();
++    const job = delivery(`job.${INVOICING_RECALC_JOB}`, { typeId: TYPES.invoice, id });
++    const { run } = await whileHeld(
++      tenantId,
++      'update tenant.rt_invoice_line set quantity = 5 where id = $1::uuid returning id',
++      [made[0]],
++      async ({ waiter }) => {
++        // It has read the old quantity by now, and waits for its lock.
++        const run = recalcInvoices(job, { adapter });
++        await waiter();
++        return { run };
++      },
++      true,
++    );
++    await run;
++    expect(await figures(id)).toEqual([60_000, 15_000, 75_000, 'S 25 60000 15000']);
 +  }, 30_000);
 +
 +  it('a person saving a line beside the job: no deadlock, nobody`s work is lost', async () => {

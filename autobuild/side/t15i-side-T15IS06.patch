@@ -69,7 +69,7 @@ index c54c88732..4aa4d81d5 100644
    settings: {
      /** The defaults at `version` 0 while the entity has none saved. */
 diff --git a/packages/api-contract/src/schemas/invoicing.ts b/packages/api-contract/src/schemas/invoicing.ts
-index 069cc1223..b006e8d0a 100644
+index 710213a79..500696c7d 100644
 --- a/packages/api-contract/src/schemas/invoicing.ts
 +++ b/packages/api-contract/src/schemas/invoicing.ts
 @@ -112,6 +112,14 @@ export const invoicingSettingsSetInputSchema = z.strictObject({
@@ -115,10 +115,10 @@ index 525e50615..bf7af4bb4 100644
        'packages/server/src/provision.ts',
        'packages/server/src/schedule/records.ts',
 diff --git a/packages/server/src/invoicing/load.ts b/packages/server/src/invoicing/load.ts
-index 6b9efedf1..3ca795231 100644
+index 8934cf167..be59a5416 100644
 --- a/packages/server/src/invoicing/load.ts
 +++ b/packages/server/src/invoicing/load.ts
-@@ -29,7 +29,12 @@ import {
+@@ -30,7 +30,12 @@ import {
    vatQuestion,
  } from './compute.ts';
  import { columns, type InvoiceReader, type InvoicingTypes } from './context.ts';
@@ -132,7 +132,7 @@ index 6b9efedf1..3ca795231 100644
  import { taxEngineFor } from './tax-engine.ts';
  import { supplyOf } from './terms.ts';
  
-@@ -50,6 +55,19 @@ export interface LoadInput extends InvoiceRows {
+@@ -51,6 +56,19 @@ export interface LoadInput extends InvoiceRows {
    vat: 'draft' | 'posting';
  }
  
@@ -152,7 +152,7 @@ index 6b9efedf1..3ca795231 100644
  export interface LoadedInvoice {
    input: InvoiceInput;
    entity: LegalEntity;
-@@ -60,6 +78,9 @@ export interface LoadedInvoice {
+@@ -61,6 +79,9 @@ export interface LoadedInvoice {
     * would only call it `vat_number_unchecked`, so a posting refuses with this one itself.
     */
    vatIssue?: BuyerVatAnswer['issue'];
@@ -162,7 +162,7 @@ index 6b9efedf1..3ca795231 100644
    /**
     * The input for rows of the same document read again, from what is loaded: pure, so it may run
     * inside a change. Null when they need something that was not loaded: another entity, customer,
-@@ -95,16 +116,37 @@ export const hiddenOf = (policy: AccessPolicy, type: RecordTypeDef): ReadonlySet
+@@ -96,16 +117,37 @@ export const hiddenOf = (policy: AccessPolicy, type: RecordTypeDef): ReadonlySet
  // ---------- the customer and the products ----------
  
  /** The fields read of a customer and a product: the template's keys, with the types it gives them. */
@@ -203,7 +203,7 @@ index 6b9efedf1..3ca795231 100644
  
  /**
   * Reads the records `ids` of a type as `reader` and answers their texts by field key: these types
-@@ -129,11 +171,12 @@ async function readBeside(
+@@ -130,11 +172,12 @@ async function readBeside(
    const rows = new Map(found.flat().map((row) => [row.id, row]));
    const hidden = hiddenOf(policy, type);
    return (id, key) => {
@@ -218,7 +218,7 @@ index 6b9efedf1..3ca795231 100644
    };
  }
  
-@@ -156,7 +199,7 @@ function buyerOf(
+@@ -157,7 +200,7 @@ function buyerOf(
  ): InvoiceInput['buyer'] {
    const typed = (column: string): Seen | null => {
      const value = cells.text(column);
@@ -227,7 +227,7 @@ index 6b9efedf1..3ca795231 100644
    };
    const country = typed('buyer_country') ?? customer('country');
    let vatNumber = typed('buyer_vat_number');
-@@ -164,7 +207,7 @@ function buyerOf(
+@@ -165,7 +208,7 @@ function buyerOf(
      vatNumber = customer('vat_number');
      // Only here: one typed on the invoice is kept as it stands, and so it counts as it stands.
      if (vatNumber.value !== null) {
@@ -236,7 +236,7 @@ index 6b9efedf1..3ca795231 100644
      }
    }
    return {
-@@ -252,6 +295,8 @@ export async function loadInvoiceContext(
+@@ -254,6 +297,8 @@ export async function loadInvoiceContext(
      readBeside(reader, policy, types.product, productIds),
    ]);
    const { entity, pack, context: taxContext, registrations, today } = seller;
@@ -245,7 +245,7 @@ index 6b9efedf1..3ca795231 100644
    const inputOf = (rows: InvoiceRows, vatValid: boolean | null): InvoiceInput => {
      const at = cellsOf(types.invoice, rows.header);
      return {
-@@ -267,7 +312,7 @@ export async function loadInvoiceContext(
+@@ -269,7 +314,7 @@ export async function loadInvoiceContext(
        },
        header: headerOf(at),
        // A person is invoiced by name, with no customer: a buyer without a VAT number.
@@ -254,9 +254,9 @@ index 6b9efedf1..3ca795231 100644
        vatValid,
        lines: rows.lines.map((line) => lineOf(types.line, line, product)),
        ...(rows.credited === undefined ? {} : { credited: rows.credited }),
-@@ -286,6 +331,15 @@ export async function loadInvoiceContext(
+@@ -288,6 +333,15 @@ export async function loadInvoiceContext(
      entity,
-     packLanguage: pack.locale?.language ?? null,
+     language: documentLanguage(pack, first.entity.country, first.buyer.country),
      ...(answer?.issue === undefined ? {} : { vatIssue: answer.issue }),
 +    ...(answer?.check === undefined ? {} : { vatCheck: answer.check }),
 +    customer: {
@@ -272,10 +272,10 @@ index 6b9efedf1..3ca795231 100644
        const input = inputOf(rows, vatValid);
 diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
 new file mode 100644
-index 000000000..b859478fb
+index 000000000..226f1e1f9
 --- /dev/null
 +++ b/packages/server/src/invoicing/post.ts
-@@ -0,0 +1,651 @@
+@@ -0,0 +1,648 @@
 +// Posting an invoice (design part 15, D12 to D16 and 4.6; Q15.65, Q15.70): a draft becomes a legal
 +// document with the next number of its company, or nothing changes. Two functions, one after the
 +// other: `preparePosting` reads what takes a connection of its own (the tax rules, the customer and
@@ -323,7 +323,7 @@ index 000000000..b859478fb
 +import { rateSourceFor } from '../money/rates.ts';
 +import { publishedSchemaIn } from '../packs/index.ts';
 +import { openAmount, paymentStateOf } from './amounts.ts';
-+import { type ComputedInvoice, computeInvoice, MAX_LINES } from './compute.ts';
++import { type ComputedInvoice, computeInvoice, exemptionTextOf, MAX_LINES } from './compute.ts';
 +import {
 +  columns,
 +  type InvoicingContext,
@@ -349,7 +349,7 @@ index 000000000..b859478fb
 +  valuesByField,
 +} from './rows.ts';
 +import { type InvoicingSettings, invoicingSettingsOf } from './settings.ts';
-+import { dueDate, exemptionTextOf, paymentReference, TermsError } from './terms.ts';
++import { dueDate, paymentReference, TermsError } from './terms.ts';
 +
 +export const POST_ACTION = 'invoicing.document.post';
 +
@@ -696,18 +696,15 @@ index 000000000..b859478fb
 +  });
 +  const written = await writeSystemRows(system, types.line.id, lineWrites, { fillEmpty: true });
 +
-+  const at = {
-+    packLanguage: loaded.packLanguage,
-+    sellerCountry: input.entity.country,
-+    buyerCountry: input.buyer.country,
-+  };
 +  const { changed } = await replaceSystemRows(
 +    system,
 +    types.tax.id,
 +    columns(types.tax).invoice_id as string,
 +    id,
 +    computed.breakdown.map((row) => {
-+      const { key, values } = taxRow(types.tax, row, currency, (text) => exemptionTextOf(text, at));
++      const { key, values } = taxRow(types.tax, row, currency, (text) =>
++        exemptionTextOf(text, loaded.language),
++      );
 +      const { taxable, tax } = bases.rows.get(taxRowKey(row)) as { taxable: number; tax: number };
 +      const base = { taxable_base: inBase(taxable), tax_base: inBase(tax) };
 +      return { key, values: { ...values, ...valuesByField(types.tax, base) } };
@@ -928,7 +925,7 @@ index 000000000..b859478fb
 +  return shown();
 +}
 diff --git a/packages/server/src/invoicing/rows.ts b/packages/server/src/invoicing/rows.ts
-index bc83ebf30..3d5ab4e60 100644
+index 758df8d94..1fc321cbf 100644
 --- a/packages/server/src/invoicing/rows.ts
 +++ b/packages/server/src/invoicing/rows.ts
 @@ -4,6 +4,7 @@
@@ -951,7 +948,7 @@ index bc83ebf30..3d5ab4e60 100644
  
  // ---------- reading ----------
  
-@@ -76,20 +78,42 @@ export interface InvoiceDocument {
+@@ -77,20 +79,42 @@ export interface InvoiceDocument {
    lines: RecordRow[];
  }
  
@@ -998,7 +995,7 @@ index bc83ebf30..3d5ab4e60 100644
  /**
   * How many lines the invoice `id` has, on `tx`: asked before `readChildren`, which throws above
   * `MAX_LINES`. Under the document's lock the number stays what it is.
-@@ -169,3 +193,64 @@ export function taxRow(
+@@ -170,3 +194,64 @@ export function taxRow(
      }),
    };
  }
@@ -1130,10 +1127,10 @@ index fd9248b26..cb11128a7 100644
    settings: {
 diff --git a/packages/server/test/invoicing/post.test.ts b/packages/server/test/invoicing/post.test.ts
 new file mode 100644
-index 000000000..5e04cebed
+index 000000000..b0f9eab97
 --- /dev/null
 +++ b/packages/server/test/invoicing/post.test.ts
-@@ -0,0 +1,1399 @@
+@@ -0,0 +1,1413 @@
 +// Posting an invoice (step T15IS06; design part 15, D12 to D16; Q15.65, Q15.70): every refusal
 +// leaves nothing behind, what a posted document holds, what a poster may learn, and postings at the
 +// same time as other work. Every posting goes through `post` of `support.ts`, which checks that the
@@ -2051,6 +2048,20 @@ index 000000000..5e04cebed
 +    }
 +  });
 +
++  it('is not guessed: an empty supply under a product whose kind they may not see', async () => {
++    const noKind = await memberOf(w, adminWithout({ product: ['kind'] }));
++    const { id, lines } = await draft({ buyer_country: 'NO' }, [
++      { product: await to.product({ kind: 'goods' }) },
++    ]);
++    // The field starts as `services`, so it is emptied by hand.
++    await to.change('line', String(lines[0]), { supply: null });
++    expect(await refusedPost(id, {}, undefined, noKind)).toEqual(
++      issue(`lines.${lines[0]}`, 'supply_required'),
++    );
++    await posted(id);
++    expect((await linesOf(id)).map((line) => line.tax_category)).toEqual(['G']);
++  });
++
 +  it('is cut from the log, which says who posted', async () => {
 +    const { id } = await draft();
 +    await posted(id);
@@ -2725,16 +2736,16 @@ index 1903966fe..e275835cb 100644
      expect(now.calls).toEqual([]);
      expect(await counted(f)).toEqual({ checks: 1, asked: 1 });
 diff --git a/packages/server/test/isolation-inputs/invoicing.ts b/packages/server/test/isolation-inputs/invoicing.ts
-index 75fdd2e93..bab3b8892 100644
+index 164cab213..4f88a757a 100644
 --- a/packages/server/test/isolation-inputs/invoicing.ts
 +++ b/packages/server/test/isolation-inputs/invoicing.ts
 @@ -2,12 +2,17 @@
  // tenant API (isolation/procedures.test.ts): the procedures of `invoicing.*`, with tenant B's
- // legal entity id or invoice id in place of A's. The world saves no invoicing settings, so `set` starts at
- // version 0; `prepare` reads the version A's settings have now, so the call holds on every run. The
--// draft invoice of the world is calculated once its entity has a country pack.
-+// draft invoice of the world is calculated once its entity has a country pack; a posting gets a draft
-+// of its own, so that one stays a draft.
+ // legal entity id or invoice id in place of A's. The world saves no invoicing settings, so `set`
+ // starts at version 0; `prepare` reads the version A's settings have now, so the call holds on every
+-// run. The draft invoice of the world is calculated once its entity has a country pack.
++// run. The draft invoice of the world is calculated once its entity has a country pack; a posting
++// gets a draft of its own, so that one stays a draft.
 +import { newId } from '@erp/db/id';
 +import { TYPES, valuesOf } from '../invoicing/support.ts';
  import { withPack } from './finance.ts';

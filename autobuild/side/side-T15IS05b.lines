@@ -1,0 +1,3 @@
+- T15IS05b: `taxContextFor` takes the codes from `packCodesAt` (the sales side) and not from the `taxCodesAt` the spec names: offered codes are a choice for forms, and a draft may hold a code the company no longer offers. The default code is `settingsOf(...).defaultSalesCode`.
+- T15IS05b: `buyerVatValid` has a third argument `deps` (adapter and clock) that goes on to `checkVatNumber` and `storedVatCheck`, and a draft names the seller as requester too, so that a draft and its posting go by the same stored checks.
+- T15IS05b: `checkVatNumber` and `storedVatCheck` refuse an archived company. The draft of one is still calculated, from any stored check of the number in the workspace; it cannot be posted (`archived`), so no posting can differ from it.

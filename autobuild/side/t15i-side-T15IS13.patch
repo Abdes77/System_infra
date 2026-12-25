@@ -224,10 +224,10 @@ index 000000000..53981f3e6
 +  });
 +});
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index babf4e153..6716cfc71 100644
+index babf4e153..e8cb6e45a 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -3265,5 +3265,81 @@
+@@ -3265,5 +3265,82 @@
    },
    "money": {
      "unknownEntity": "⟦Ûñķñöŵñ çöɱþáñý⟧"
@@ -278,6 +278,7 @@ index babf4e153..6716cfc71 100644
 +      "regime_not_supported": "⟦Ţĥé ţáẋ öƒ ţĥíš šáļé çáññöţ ƀé ŵöŕķéð öüţ ĥéŕé ýéţ.⟧",
 +      "required": "⟦Ţĥíš ṽáļüé íš ɱíššíñĝ.⟧",
 +      "supply_mismatch": "⟦Ţĥé ļíñé šáýš ĝööðš áñð ţĥé þŕöðüçţ íš á šéŕṽíçé, öŕ ţĥé öţĥéŕ ŵáý ŕöüñð. Ṁáķé ţĥéɱ ţĥé šáɱé.⟧",
++      "supply_required": "⟦Šáý öñ ţĥíš ļíñé ŵĥéţĥéŕ íţ íš ĝööðš öŕ á šéŕṽíçé.⟧",
 +      "tax_code_required": "⟦Çĥööšé á ţáẋ çöðé öñ ţĥíš ļíñé.⟧",
 +      "tax_engine_missing": "⟦Ţĥé ţáẋ šéŕṽíçé ƒöŕ ţĥé çöüñţŕý öƒ ţĥíš çöɱþáñý íš ñöţ šéţ üþ.⟧",
 +      "tax_waiting": "⟦Ţĥé ţáẋ šéŕṽíçé ĥáš ñöţ áñšŵéŕéð ýéţ. Ţŕý áĝáíñ íñ á ɱöɱéñţ.⟧",
@@ -310,10 +311,10 @@ index babf4e153..6716cfc71 100644
    }
  }
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index 4b9f1cdbb..ead95d4f6 100644
+index 4b9f1cdbb..2ac083ded 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -3265,5 +3265,81 @@
+@@ -3265,5 +3265,82 @@
    },
    "money": {
      "unknownEntity": "Unknown company"
@@ -364,6 +365,7 @@ index 4b9f1cdbb..ead95d4f6 100644
 +      "regime_not_supported": "The tax of this sale cannot be worked out here yet.",
 +      "required": "This value is missing.",
 +      "supply_mismatch": "The line says goods and the product is a service, or the other way round. Make them the same.",
++      "supply_required": "Say on this line whether it is goods or a service.",
 +      "tax_code_required": "Choose a tax code on this line.",
 +      "tax_engine_missing": "The tax service for the country of this company is not set up.",
 +      "tax_waiting": "The tax service has not answered yet. Try again in a moment.",
