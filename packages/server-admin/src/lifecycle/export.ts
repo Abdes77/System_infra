@@ -78,14 +78,102 @@ export const EXPORT_FORMAT = 2;
 /** The name a downloaded export is saved under. */
 export const archiveName = (subdomain: string): string => `tenant-${subdomain}.tar.gz`;
 
-/** The platform tables of a tenant that the archive holds, with the column that names the tenant. */
+/**
+ * The platform tables of a tenant that the archive holds, with the column that names the tenant and
+ * every column it holds: the archive goes to the customer, so a new column is left out until it is
+ * named here. One that must stay out is named in `PLATFORM_COLUMNS_LEFT_OUT` with its reason.
+ */
 export const PLATFORM_TABLES = [
-  { table: 'tenants', column: 'id', order: 'id' },
-  { table: 'tenant_domains', column: 'tenant_id', order: 'hostname' },
-  { table: 'portal_domains', column: 'tenant_id', order: 'hostname' },
-  { table: 'tenant_overrides', column: 'tenant_id', order: 'tenant_id' },
-  { table: 'tenant_billing', column: 'tenant_id', order: 'tenant_id' },
-  { table: 'usage_daily', column: 'tenant_id', order: 'day, metric' },
+  {
+    table: 'tenants',
+    column: 'id',
+    order: 'id',
+    columns: [
+      'id',
+      'name',
+      'subdomain',
+      'status',
+      'region',
+      'database_id',
+      'plan_key',
+      'branding',
+      'created_at',
+      'closed_at',
+    ],
+  },
+  {
+    table: 'tenant_domains',
+    column: 'tenant_id',
+    order: 'hostname',
+    columns: [
+      'hostname',
+      'tenant_id',
+      'kind',
+      'status',
+      'verified_at',
+      'requested_at',
+      'checked_at',
+      'failing_since',
+    ],
+  },
+  {
+    table: 'portal_domains',
+    column: 'tenant_id',
+    order: 'hostname',
+    columns: [
+      'hostname',
+      'tenant_id',
+      'status',
+      'requested_at',
+      'verified_at',
+      'checked_at',
+      'failing_since',
+    ],
+  },
+  {
+    table: 'tenant_overrides',
+    column: 'tenant_id',
+    order: 'tenant_id',
+    columns: [
+      'tenant_id',
+      'features',
+      'limits',
+      'grace_days',
+      'grace_until',
+      'shut_days',
+      'shut_until',
+      'billing_policy',
+      'override_at',
+      'setting_preset',
+    ],
+  },
+  {
+    table: 'tenant_billing',
+    column: 'tenant_id',
+    order: 'tenant_id',
+    columns: [
+      'tenant_id',
+      'billing_user_id',
+      'past_due_since',
+      'updated_at',
+      'trial_ends_at',
+      'trial_offer_id',
+      'state',
+      'state_since',
+    ],
+  },
+  {
+    table: 'usage_daily',
+    column: 'tenant_id',
+    order: 'day, metric',
+    columns: ['tenant_id', 'day', 'metric', 'value'],
+  },
+] as const;
+
+/** The columns of `PLATFORM_TABLES` that no archive holds: they are staff's, not the customer's. */
+export const PLATFORM_COLUMNS_LEFT_OUT = [
+  { table: 'tenant_overrides', column: 'override_reason', reason: 'a note staff wrote for staff' },
+  { table: 'tenant_overrides', column: 'override_by', reason: 'the id of a staff member' },
 ] as const;
 
 /** Tables derived from the records and rebuilt by the fill; the archive leaves both out together. */
@@ -551,9 +639,9 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
         }
         case 'platform': {
           const platform = authDb('admin');
-          for (const { table, column, order } of PLATFORM_TABLES) {
+          for (const { table, column, order, columns } of PLATFORM_TABLES) {
             const rows = await platform.query(
-              `select * from platform.${table} where ${column} = $1::uuid order by ${order}`,
+              `select ${columns.map(quote).join(', ')} from platform.${table} where ${column} = $1::uuid order by ${order}`,
               [tenantId],
             );
             c.counts[`platform.${table}`] = rows.length;
