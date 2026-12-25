@@ -11,6 +11,7 @@
 // - the staff id of a write never leaves the database, only whether there was one.
 import {
   AUDIT_LOG_SOURCE,
+  type JsonObject,
   type SqlRunner,
   type TenantDb,
   type TenantReadTx,
@@ -80,6 +81,50 @@ export async function writeVersion(tx: TenantWriteTx, row: VersionRow): Promise<
       row.actorStaffId ?? null,
       row.commandId ?? null,
     ],
+  );
+}
+
+/** The last delete row of a record, whole, as `carryDeletes` takes it. */
+export interface DeleteRow {
+  recordId: string;
+  row: JsonObject;
+}
+
+/** Inside a tenant transaction: the last delete row of each record (`typeIds` and `ids` in step). */
+export async function lastDeletes(
+  tx: SqlRunner & { readonly tenantId: string },
+  typeIds: readonly string[],
+  ids: readonly string[],
+): Promise<DeleteRow[]> {
+  if (ids.length === 0) return [];
+  const rows = await tx.query<{ id: string; row: JsonObject }>(
+    `select r.id::text as id, d.row
+       from unnest($2::uuid[], $3::uuid[]) as r(type_id, id)
+       join lateral (
+         select to_jsonb(v) as row from tenant.record_versions v
+          where v.tenant_id = $1::uuid and v.type_id = r.type_id and v.record_id = r.id
+            and v.action = 'delete'
+          order by v.version desc limit 1) d on true`,
+    [tx.tenantId, [...typeIds], [...ids]],
+  );
+  return rows.map((r) => ({ recordId: r.id, row: r.row }));
+}
+
+/**
+ * Writes delete rows of `lastDeletes` as they were, for a tenant restore that replaced the history
+ * and keeps the records deleted (docs/DECISIONS.md F12-23). A row that is there already stays.
+ */
+export async function carryDeletes(
+  tx: SqlRunner & { readonly tenantId: string },
+  rows: readonly JsonObject[],
+): Promise<void> {
+  if (rows.length === 0) return;
+  await tx.query(
+    `insert into tenant.record_versions
+     select v.* from jsonb_populate_recordset(null::tenant.record_versions, $2::text::jsonb) v
+      where v.tenant_id = $1::uuid and v.action = 'delete'
+     on conflict do nothing`,
+    [tx.tenantId, JSON.stringify(rows)],
   );
 }
 

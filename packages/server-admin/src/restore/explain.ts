@@ -11,7 +11,8 @@ const WORDS: Readonly<Record<string, string>> = {
   no_owner_after: `After the restore the workspace would have no owner. ${NOTHING} Make a new preview and start with --restore-removed-access, or give the workspace an owner first.`,
   feature_off: `Restores are switched off for this workspace. ${NOTHING} Switch the feature tenant_restore on for it, then begin again.`,
   deleted_review_required:
-    'Records and comments deleted since that moment, or files taken off a record, would come back; the preview names them (report, "deleted"). Ask the workspace which of them a person asked to have deleted. Start again with --keep-deleted <ids or all>, and with --confirm-deleted when the others may come back. A file always comes back with its record: confirm it, and have it taken off again after the restore.',
+    'Records and comments deleted since that moment, or files taken off a record, would come back; the preview names them (report, "deleted"). Ask the workspace which of them a person asked to have deleted. Start again with --keep-deleted <ids or all>, and with --confirm-deleted when the others may come back. A file always comes back with its record: confirm it, and have it taken off again after the restore. When a run ended with this code, a file was taken off after its preview; nothing was changed: make a new preview.',
+  delete_rules_waiting: `Many records are just being deleted together with one that stays deleted. ${NOTHING} Wait some minutes until that has ended, then make a new preview and start again.`,
   keep_deleted_unknown:
     'An id of --keep-deleted is not among the deleted records and comments of the preview (a file cannot be kept off its record). Copy the ids from the report of the preview.',
   preview_required:
@@ -61,6 +62,7 @@ const KIND_WORDS: Readonly<Record<string, string>> = {
   view: 'who sees the view',
   data_source: 'what the data source lets out',
   field: 'the link or formula of the field',
+  file: 'taken off its record since the preview: the file',
   member: 'comes back as a member: the user',
   raise: 'gets a higher role back: the user',
 };

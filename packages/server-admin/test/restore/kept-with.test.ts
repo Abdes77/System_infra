@@ -3,6 +3,7 @@
 // at a kept deletion becomes: its pointer is emptied by the job of the delete rules, it is never
 // deleted for it. One capture (tag `admin-restore-with`), one dry run, one real run, then the
 // worker's turn.
+import { commitVersion } from '@erp/config/server';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
@@ -153,6 +154,41 @@ beforeAll(async () => {
     policy: systemPolicy(),
     actor: { userId: t.ownerId, staffId: null, requestId: newId() },
   });
+  // The same type and links as the tenant's published configuration, which the swap reads.
+  const en = (text: string) => ({ en: text });
+  const objects = [
+    {
+      id: TYPE,
+      kind: 'record_type',
+      key: 'x_sample',
+      rev: 1,
+      body: { name: en('Sample'), pluralName: en('Samples'), storage: 'json' },
+    },
+    ...Object.entries(FIELDS).map(([onDelete, field]) => ({
+      id: field,
+      kind: 'field',
+      key: `x_${onDelete}`,
+      rev: 1,
+      body: {
+        typeId: TYPE,
+        type: 'reference',
+        name: en(onDelete),
+        order: 1,
+        targetTypeId: TYPE,
+        onDelete,
+      },
+    })),
+  ];
+  await commitVersion(
+    getTenantDb(t.tenantId),
+    { userId: t.ownerId, staffId: null, requestId: newId() },
+    {
+      source: 'provision',
+      expectedVersion: null,
+      pins: [],
+      doc: { schemaVersion: 1, objects },
+    } as unknown as Parameters<typeof commitVersion>[2],
+  );
   const { cascade, clear, block } = FIELDS;
   const kept = await make('kept');
   const back = await make('back');

@@ -88,9 +88,12 @@ import {
 import { checkAccessBeforeSwap, keepAccessPoint } from './access.ts';
 import { OUTBOX_IDS_MAX } from './count.ts';
 import {
+  cascadeFields,
+  checkFiles,
   commentsToKeep,
   DELETE_RULES_JOB,
   deletedToKeep,
+  filesNotNamed,
   keepComments,
   keepDeleted,
 } from './deleted.ts';
@@ -122,6 +125,7 @@ import {
   reviewPoint,
   unconfirmed,
 } from './review.ts';
+import { publishedObjects } from './roles.ts';
 import { stagedTables } from './stage.ts';
 import {
   fixedKeys,
@@ -490,6 +494,8 @@ interface Prepared {
   sends: SendsAtPoint;
   /** The events an earlier restore set aside that this one brings back. */
   reopen: readonly string[];
+  /** The fields whose rule is `cascade`, now or at the restore point (deleted.ts). */
+  cascade: readonly string[];
   /** The versions the audit log names, read before the lock. */
   logged: LoggedVersions;
 }
@@ -510,12 +516,14 @@ async function prepare(ctx: PhaseContext): Promise<Prepared> {
   const db = getTenantDb(run.tenantId, 'admin');
   const snapshot = await ctx.snapshotTenant();
   const kept = await keepAccessPoint(ctx);
+  const review = await reviewPoint(snapshot);
   // Saved before anything is replaced: the auth phase after the swap needs no snapshot.
   await ctx.renew();
   return {
     known: await eventsAtPoint(db, snapshot, run.tenantId, run.at),
     kept,
-    review: await reviewPoint(snapshot),
+    review,
+    cascade: cascadeFields([review.config, await publishedObjects(db)]),
     confirmed: await confirmedAccess(run),
     guards: await guardPrints(snapshot, ctx.manifest),
     sends: await sendsAtPoint(snapshot),
@@ -631,7 +639,14 @@ function swapChange(
         prepared.logged,
       );
       const records = tx.storage.records === 'split' ? 'records_v2' : 'records';
-      const deletions = await deletedToKeep(q, run, records, prepared.confirmed.preview);
+      const deletions = await deletedToKeep(
+        tx,
+        run,
+        records,
+        prepared.confirmed.preview,
+        prepared.cascade,
+      );
+      const files = await filesNotNamed(q, run, records, prepared.confirmed.preview);
       const comments = await commentsToKeep(q, run, prepared.confirmed.preview);
       const outcomes = await liveOutcomes(q, tx.tenantId, prepared.sends);
       const keys = await fixedKeys(q, tx.tenantId, versioned);
@@ -659,7 +674,8 @@ function swapChange(
         throw new RestoreRefusal('changed_since:storage_state');
       }
       // The records that stay deleted, before anything counts the restored ones.
-      const keptDeleted = await keepDeleted(q, tx.tenantId, records, deletions);
+      const keptDeleted = await keepDeleted(tx, records, deletions, prepared.cascade);
+      await checkFiles(q, tx.tenantId, files);
       const keptComments = await keepComments(q, tx.tenantId, comments);
       // 4. records.versions.raise, before any step that reads a version.
       await leaveEmptyForms(q, tx.tenantId, keys);

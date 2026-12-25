@@ -45,7 +45,7 @@ import {
 } from '@erp/db';
 import type { ObjectStore } from '@erp/server/adapters';
 import { accessLists, accessPlan, keepAccessPoint, wouldGiveBack } from './access.ts';
-import { countDeleted, countTaken } from './deleted.ts';
+import { checkFilesReviewed, countDeleted, countTaken } from './deleted.ts';
 import type { PhaseContext, RestorePhase } from './engine.ts';
 import { RestoreRefusal } from './errors.ts';
 import { afterPoint, eventsAtPoint } from './point.ts';
@@ -646,7 +646,8 @@ async function runStep(ctx: PhaseContext, cursor: Cursor, budget: number): Promi
 /**
  * A real run's access review (design 2.7; docs/DECISIONS.md KR3-26, F12-1): what comes back, as
  * the run just counted it, must be what its dry run showed and the start confirmed; anything else
- * is refused `access_review_required` before a row is staged. The swap looks again under its lock.
+ * is refused `access_review_required` before a row is staged; a file taken off since
+ * `deleted_review_required`. The swap looks again under its lock.
  */
 async function checkAccessReviewed(ctx: PhaseContext): Promise<void> {
   const confirmed = await confirmedAccess(ctx.run);
@@ -656,6 +657,7 @@ async function checkAccessReviewed(ctx: PhaseContext): Promise<void> {
     more.push(...unconfirmed(strings(access.giveBack), confirmed.giveBack));
   }
   if (more.length > 0) throw new RestoreRefusal('access_review_required', more);
+  checkFilesReviewed(ctx.run.report, confirmed.preview);
 }
 
 /**
