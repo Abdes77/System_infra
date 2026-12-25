@@ -57,9 +57,32 @@ critics' texts use the old ids.
 | K12 | SHOULD | T20DS05 and T20DS07 read too much | They read only named report lines, by `grep`; large files by heading |
 | K13 | SHOULD | No path for the 70 % rule | Rules below |
 
+## Second reading, 25 December 2026
+
+Two adversarial readings of the briefs against the code, while T20DS01 was being built. The planning agent checked each finding in
+the code; all are applied, none was wrong. T20DS01 is untouched. No check was dropped; the gates gained the case names in quotes.
+
+| No. | Step | Finding | What changed |
+|---|---|---|---|
+| F1 | 02b, 04c | Leak: `TEXT(owner)`, `created_by`, `updated_by` in a computed field give a member's id, `hiddenAt` never hides a system name | Such fields are hidden in the composition, by `planFormula` with these names hidden; clause; "a computed field that names owner, created_by or updated_by is hidden from a link"; 04c proves it on `values` |
+| F2 | 02b, 03a | `linkChoices` knew no record, so it called roles usable that `create` refuses | `linkChoices` and `portalLinks.options` take `recordId`, one read per role; "a role that reads the type and not this record is unusable", "options refuses a record the caller cannot read or export" |
+| F3 | 02a | A `multiReference` knows only `hasAny` and `hasAll`, so no such line could be tied | `hasAny` with the record alone and `hasAll` with it are tied; two named cases |
+| F4 | 02a, 02b | A type read only `via` an untied type shows nothing, yet stood as `ok` and as shown | 02b closes it: `role_cannot_read` for the linked type, else `leftOutTypeIds`; named case; the cost is in 02a's DECISIONS line |
+| F5 | 02b | The faults of `linkChoices` without a chosen page were not said | Every page is judged as if chosen; usable with one page that works; `unknown_page` and `page_has_no_record_param` defined; "a role whose home page has no parameter is usable with another page" |
+| 1 | gate document, 04b, 05 | Other processes see the portal switched off only after 30 s | Settled: `enabled` is read in the link's own statement, no cache; "the portal switched off is seen at the next link request in every app" |
+| 2 | 03a, 03b, 07 | A link could not be revoked in the read-only stage | Settled: `revoke` is feature `core`, `lockExempt`; "a link can be ended in every payment stage and with the features off" |
+| 3 | 04a, 04b, 05 | The 404s differ in `RateLimit-Limit` | `rate.perLink` is in the headers of its own refusal only (named case); 04b compares the value; that the time is not equalised is written down |
+| 4 | 04b | "One statement more" cannot be met | Two: the settings of the read and the read of the record |
+| 5 | 03a | A form's "1 hour" arrives as less than an hour | 30 seconds of tolerance at both ends |
+| 6 | 03a | Page and parameter could be of an older version than the role; `Delegation` exposes no roles | Loaded inside `withDelegation`'s function, before the transaction, one version; "a publish between the checks and the write leaves no link that cannot open" |
+| 7 | 03b | `expired` by the process clock could contradict the request | `expires_at <= now()` in the list's statement |
+| 8 | 03a, 03b | `billing-stage/matrix.test.ts` lists every read by name and goes red | Its list gains `portalLinks.options` and `portalLinks.list`; both steps own the file already |
+| 9 | 03a | `note` with a NUL fails in the database | Trimmed, empty is null, at most 200, `unstorableText` is `invalid` |
+| 10 | 04b | `rate.perLink` is charged after the query, so "an empty bucket" was untrue | "an empty address or tenant bucket is 429 before any query names portal_links" |
+
 ## Warnings of `ab.mjs validate`
 
-- T20DS04b (17), T20DS04c (13) and T20DS05 (13) have more than 9 "Done when" items: each item is a named case or a residual to
+- T20DS04b (18), T20DS04c (13) and T20DS05 (14) have more than 9 "Done when" items: each item is a named case or a residual to
   write down, not a piece of work. Both T20DS04 steps are one stage each and already the result of splits.
 - The last step is not kind `accept`: the documents write up the readings of the acceptance, as in T20A, T20C and T20E.
 - Milestone M1 has no `integrate` step: T20DS04b and T20DS04c are where table, access, creation and limits meet, tested through
@@ -93,3 +116,12 @@ Builders and reviewers do not read this file.
 The base's own `pnpm verify` took 2,802 s on this container (2,368 files, 96,849 tests, all green, commit 96e388662), over
 the 2,400 s planned for it in T20DS06. No limit was raised: the gate of T20DS06 runs typecheck, lint, check and the test
 phase in GitHub's three shards, one after another. The unsharded run is part of the closing (`autobuild/CHAIN.md`, step 6 c).
+
+## Hand-over (kept current by the track session)
+
+- The state of the run is `autobuild/state.json`; the next command is always `node autobuild/ab.mjs start`, then the loop of
+  `autobuild/ORCHESTRATOR.md`. Check-in: `trig_012EBHb8aCwVo5VG1U2JofVZ`, minute 52.
+- The merge of T20C (96e388662) was reviewed on Fable: PASS, `autobuild/reviews/T20D-merge-T20C.review.md`; repairs 9e65e203d.
+- A builder's full verify runs detached (`.tmp/<step id>-verify.log`) and may end after its agent was stopped: read the log first.
+- T20C's `portal:rate` entry is left out of `tools/accept/suites.json`; the closing merge takes it as T20C lands it
+  (`docs/DECISIONS.md`, "T20D: merge of T20C before it lands"). T20D lands only after T20C (pull request 138).

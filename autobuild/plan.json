@@ -250,7 +250,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/t20d-checks.mjs titles packages/permissions/test/portal-restrict.test.ts 'a rule with via only is not widened to the record' 'export is restricted like read' 'the type is restricted when only all allows it' 'a condition at the limit allows nothing' 'a self-reference shows no other record' 'a type read without a condition gives a link nothing'",
+          "cmd": "node autobuild/steps/t20d-checks.mjs titles packages/permissions/test/portal-restrict.test.ts 'a rule with via only is not widened to the record' 'export is restricted like read' 'the type is restricted when only all allows it' 'a condition at the limit allows nothing' 'a self-reference shows no other record' 'a type read without a condition gives a link nothing' 'a multiReference that names the record is tied, by hasAny alone and by hasAll with others' 'hasAny with a second value ties nothing'",
           "timeout_s": 120
         },
         {
@@ -379,7 +379,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/t20d-checks.mjs titles packages/config/test/server/portal-link.test.ts 'a creator without export covers no link role, also one that refuses export itself' 'fields that name members are in no link'",
+          "cmd": "node autobuild/steps/t20d-checks.mjs titles packages/config/test/server/portal-link.test.ts 'a creator without export covers no link role, also one that refuses export itself' 'fields that name members are in no link' 'a computed field that names owner, created_by or updated_by is hidden from a link' 'a type reached only through an untied type is closed, and as the linked type is role_cannot_read' 'a role that reads the type and not this record is unusable' 'a role whose home page has no parameter is usable with another page'",
           "timeout_s": 120
         },
         {
@@ -507,7 +507,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/t20d-checks.mjs titles packages/server/test/procedures/portal-links.test.ts 'a support session and a preview make no link' 'a role with a rule the member holds only through a variable or a link rule is exceeds_own_rights' 'a role that cannot read this record through a link is role_cannot_read' 'the address carries the token in its fragment only' 'neither the token nor its hash is in the audit row, the outbox, a log or an error report' 'options says why a role cannot be used and what a link shows besides its record'",
+          "cmd": "node autobuild/steps/t20d-checks.mjs titles packages/server/test/procedures/portal-links.test.ts 'a support session and a preview make no link' 'a role with a rule the member holds only through a variable or a link rule is exceeds_own_rights' 'a role that cannot read this record through a link is role_cannot_read' 'the address carries the token in its fragment only' 'neither the token nor its hash is in the audit row, the outbox, a log or an error report' 'options says why a role cannot be used and what a link shows besides its record' 'options refuses a record the caller cannot read or export' 'a publish between the checks and the write leaves no link that cannot open'",
           "timeout_s": 120
         },
         {
@@ -635,7 +635,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "for t in 'removing a member revokes the links they made' 'the portal or the feature switched off ends no link' 'a link whose record is deleted is suspended' 'joining again by single sign-on revives no link' 'a removal cut short is finished by the next try, links included'; do grep -rqF \"$t\" packages/server/test || { echo \"no case: $t\"; exit 1; }; done",
+          "cmd": "for t in 'removing a member revokes the links they made' 'the portal or the feature switched off ends no link' 'a link whose record is deleted is suspended' 'joining again by single sign-on revives no link' 'a removal cut short is finished by the next try, links included' 'a link can be ended in every payment stage and with the features off'; do grep -rqF \"$t\" packages/server/test || { echo \"no case: $t\"; exit 1; }; done",
           "timeout_s": 60
         },
         {
@@ -754,7 +754,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/t20d-checks.mjs titles packages/server/test/portal/link-rate.test.ts 'unknown tokens are limited and never use up the members' 'a flood from one address does not hold off a link request from another' 'link limits act in observe too' 'a busy tenant charges a link request to the link buckets' 'a request without the header hits the buckets it hit before'",
+          "cmd": "node autobuild/steps/t20d-checks.mjs titles packages/server/test/portal/link-rate.test.ts 'unknown tokens are limited and never use up the members' 'a flood from one address does not hold off a link request from another' 'link limits act in observe too' 'a busy tenant charges a link request to the link buckets' 'a request without the header hits the buckets it hit before' 'the bucket of a link is in the headers of its own refusal only'",
           "timeout_s": 120
         },
         {
@@ -873,7 +873,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/t20d-checks.mjs titles packages/server/test/portal/links.test.ts 'KP4 an expired link is refused at the first request after' 'KP4 revoked: refused at the next request in every app' 'KP4 no tenant row changes on any link request' 'one NOT_FOUND for every reason' 'a link header with another user' 'the token is nowhere but in the header' 'requests without the header cost what they did' 'a link over its own limit is 429 in observe too' 'with portal.links off every link request is 404 and a session still answers'",
+          "cmd": "node autobuild/steps/t20d-checks.mjs titles packages/server/test/portal/links.test.ts 'KP4 an expired link is refused at the first request after' 'KP4 revoked: refused at the next request in every app' 'KP4 no tenant row changes on any link request' 'one NOT_FOUND for every reason' 'a link header with another user' 'the token is nowhere but in the header' 'requests without the header cost what they did' 'a link over its own limit is 429 in observe too' 'with portal.links off every link request is 404 and a session still answers' 'the portal switched off is seen at the next link request in every app' 'an empty address or tenant bucket is 429 before any query names portal_links'",
           "timeout_s": 120
         },
         {
