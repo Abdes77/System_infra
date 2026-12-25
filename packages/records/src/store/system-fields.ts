@@ -6,7 +6,7 @@
 //
 // Fields are found by their column, never by a template's field id or key: a tenant may map a
 // column with a field of its own. A type on none of these tables sends no statement here.
-import { ForbiddenError, type TenantWriteTx, ValidationError } from '@erp/db';
+import { ForbiddenError, type TenantReadTx, type TenantWriteTx, ValidationError } from '@erp/db';
 import type { FieldDef, RecordTypeDef, Values } from '../contract.ts';
 import {
   documentTypeOf,
@@ -111,7 +111,7 @@ function parentRefusal(ctx: StoreContext, type: RecordTypeDef): ValidationError 
  */
 export async function checkParents(
   ctx: StoreContext,
-  tx: TenantWriteTx,
+  tx: Pick<TenantReadTx, 'query' | 'tenantId'>,
   type: RecordTypeDef,
   parents: readonly (string | null | undefined)[],
   path: string,

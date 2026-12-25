@@ -29,6 +29,9 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
 };
 
+/** A running test of the platform, data of no tenant, which `world.ts` plants for the calls below. */
+export const PLATFORM_TEST = newId();
+
 export const functions: PlatformInputs = {
   resolve_host: {
     args: [{ type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] }],
@@ -1271,6 +1274,138 @@ export const functions: PlatformInputs = {
       { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // The advertising transport (TADHS06). The stops and the app's buckets belong to no tenant, so a
+  // call carries A's id inside the bucket or account name and swaps it. `ads_pace_take` and
+  // `ads_alarm_note` trust the server with the tenant id, like `usage_add`; the ids of B that name
+  // no tenant must reach nothing. All five answer a time, a count of stops or nothing. What they
+  // write for which tenant: packages/db/test/ads-pace.test.ts.
+  ads_pace_take: {
+    args: [
+      { type: 'text', value: () => 'amazon' },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'int', value: () => 1 },
+      { type: 'int', value: () => 5 },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 1 },
+      { type: 'int', value: () => 1 },
+    ],
+  },
+  ads_hold_get: {
+    args: [
+      { type: 'text', value: () => 'amazon' },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}*`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  ads_hold_put: {
+    args: [
+      { type: 'text', value: () => 'amazon' },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'int', value: () => 1000 },
+    ],
+  },
+  ads_hold_clear: {
+    args: [
+      { type: 'text', value: () => 'amazon' },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  ads_alarm_note: {
+    args: [
+      { type: 'text', value: () => 'amazon' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'wrong_account' },
+    ],
+  },
+  // Our manager credential at each advertising platform (TADHS07): one row per platform, of no
+  // tenant, so an id rides in the platform's name, which then names no row, and in the lease id.
+  // Every call answers nothing, null or false. A real platform's row is not touched here: it is
+  // shared by the whole test database (packages/db/test/ads-managers-lock.ts). What the functions
+  // do on a row: packages/db/test/ads-managers.test.ts.
+  ads_manager_get: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  ads_manager_lease: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'int', value: () => 1 },
+    ],
+  },
+  ads_manager_store: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'jsonb', value: () => ({}) },
+      { type: 'timestamptz', value: () => null },
+      { type: 'text', value: () => 'ready' },
+      { type: 'text', value: () => null },
+      { type: 'boolean', value: () => false },
+    ],
+  },
+  ads_manager_release: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  ads_manager_verified: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and
@@ -1291,4 +1426,67 @@ export const functions: PlatformInputs = {
   // answers one pack key, the same for every caller. Its case is the no-argument case of
   // isolation/platform-api.test.ts.
   design_default: { args: [] },
+  // Tests with real visitors (TAB1S04, migration 4303). The open tests are platform data, the same
+  // for every caller: no argument, so the no-argument case of isolation/platform-api.test.ts.
+  experiments_open: { args: [] },
+  // The world notes each tenant's owner as a unit of `PLATFORM_TEST` with version `a`. With B's
+  // owner as the unit the call answers the version, stage, share and time stored for that unit,
+  // no id and no tenant, and the drawn `b` replaces nothing; an id of B that names no unit gets a
+  // new row of its own. With B's owner as the user A's stored row is answered and stays A's.
+  experiment_unit_note: {
+    args: [
+      { type: 'uuid', value: () => PLATFORM_TEST },
+      {
+        type: 'text',
+        value: (t) => `user:${t.ownerId}`,
+        id: 'ownerId',
+        swap: ['ownerId', ...FOREIGN],
+      },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => 'b' },
+      { type: 'int', value: () => 1 },
+      { type: 'int', value: () => 5000 },
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] },
+    ],
+  },
+  // The world plants for each tenant the index row of a test with the id of its record, `rev` 1,
+  // and the call brings `rev` 2. B's tenant id with A's test, and A's with B's test, are
+  // TEST_TAKEN; an id of B that names no tenant is TENANT_NOT_FOUND, one that names no test is
+  // indexed as A's own.
+  experiment_index_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId', ...FOREIGN] },
+      { type: 'text', value: () => 'isolation.kind' },
+      { type: 'text', value: () => 'ended' },
+      { type: 'text', value: () => 'stopped' },
+      { type: 'int', value: () => 2 },
+    ],
+  },
+  // One yes or no by the tenant id the server passes (tenancy.md §3); the switch the world plants
+  // for each tenant carries the sentinel in its reason, which the answer never holds.
+  experiment_off: {
+    args: [
+      { type: 'text', value: () => 'isolation.kind' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The release of the place catalogue in use (migration 3900): no argument, so no id of B to swap;
+  // it answers one release name or null, the same for every caller, as `design_default` does.
+  finder_catalogue_active: { args: [] },
+  // The same with the hashes of its index files (migration 3902).
+  finder_catalogue_in_use: { args: [] },
+  // Which of the given place ids staff took out of the catalogue (migration 3902). A place is of no
+  // tenant; an id of B, of any kind, is no place id and answers an empty list.
+  finder_removed: {
+    args: [
+      {
+        type: 'text[]',
+        value: (t) => `{${t.tenantId}}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
 };

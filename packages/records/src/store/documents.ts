@@ -25,7 +25,8 @@
 // the caller's change must
 //   - emit the event of write.ts, `record.created`, `record.updated` or `record.deleted` with
 //     `{ typeId, id, version }`, or the stored rollups of other types and the workflows never hear of
-//     it;
+//     it, and the stored totals of the type (store/rollup), which follow the change log these events
+//     fill, stay wrong;
 //   - be audited as the other record writes are (object kind `record`, the detail
 //     `{ typeId, version, changes }`), or hidden fields are not cut for a reader of the log;
 //   - pass a `ValidationError` that goes to a person through `forCaller` of system-fields.ts: these

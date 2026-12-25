@@ -131,8 +131,8 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
    `packages/permissions/test/policy-vars.test.ts`, and a role set that uses it in the scope matrix
    (`packages/permissions/test/matrix/scopes-oracle.ts`, run by `scopes.test.ts` and
    `scopes-table.test.ts`, read by `pnpm kpi:k2 --gate`), with its two-tenant case in `packages/server/test/isolation/access-scopes.test.ts`.
-5. The list of five names is pinned by `docs/contracts/permissions.md` §1.5 and §2.1 (`PolicyUser`): a new
-   name changes that clause. Change it with its record line in `docs/DECISIONS.md` (the form of
+5. The list of six names is pinned by `docs/contracts/permissions.md` §1.5 and §2.1 (`PolicyUser`): a new
+   name changes that clause, and a new variable that is null for members needs the rule of permissions.md §2.14. Change it with its record line in `docs/DECISIONS.md` (the form of
    `docs/design/part-00.md`; `pnpm contract:record` writes it) and have it independently reviewed, as
    section 12 of `docs/REQUIREMENTS.md` asks for a change of permissions. Run `pnpm verify`.
 
@@ -282,6 +282,11 @@ state row in `tenant.record_index_fields` is `ready`, and falls back to the scan
 flag never changes a result, only how fast a list is answered. A new plan or a new field type is
 tested in `packages/records/test/index-plan.test.ts`: it must return the same pages as the same
 `list` with `RECORD_INDEX=off`. See `docs/RUNBOOK.md`, "Switch the record index off, and fill it".
+
+A new field type also goes into the lists the imports use: `FIELD_TYPE_KEYS`, `FIELD_TYPES`
+(`packages/records/src/contract.ts`) and `normalizeValue` (`packages/records/src/model/values.ts`), and, if an
+import plan may name it, `TargetField` (`packages/intake/src/types.ts`), `fieldType` and `FILLS` (`src/plan.ts`
+there) and `KINDS` (`src/headers.ts` there); `legalEntity` is not in those of `packages/intake`, so no plan can name it.
 
 ## Make a role scope use the record index
 
@@ -460,9 +465,9 @@ A connector is one file in `packages/server/src/connectors/types/` that calls `d
    follows "Add a connector with OAuth" below.
 2. Add one line for it to `packages/server/src/connectors/types/index.ts`.
 3. Add its feature key in `packages/config/src/features.ts` (it starts off; see "Add a feature key").
-4. Add its texts to `packages/server/src/connectors/locales/en.json` in namespace `connectors`
-   (every label key the file names).
-5. Test it against `startTestServer` of `@erp/server/testing` with the gate's test egress, as
+4. Add its texts to `packages/i18n/locales/en.json` in namespace `connectors` (every label key the file
+   names), then run `pnpm i18n:test-language`.
+5. Test it against `startTestServer` and `createTestEgress` of `@erp/egress/testing`, as
    `packages/server/test/connectors/` does: one case for each operation, a refusal case, and a
    check that no secret appears in the answer. Then run `pnpm verify`.
 
@@ -558,6 +563,40 @@ server code: check `egress-only` fails on them. A new vendor adapter at a fixed 
 platform itself chooses is an entry with a reason in `tools/checks/egress-allow.json`. Test with the
 fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 
+## Add a source to read from
+
+A source reads one platform a customer connected, for an import (`docs/ARCHITECTURE.md`, "Reading from a connected
+platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedrive.ts` and
+`intake/sources/pipedrive.ts` under `packages/server/src/`.
+
+1. **The terms question first.** Read the vendor's API terms on whether a competing product may read a customer's
+   data at that customer's request, and write the answer or the open question into `docs/HUMAN_TODO.md`
+   (`docs/design/part-40-sources.md` section 7.1). Without a yes: build against the fake only, register no app, run
+   no live check, keep the key off.
+2. **The connector file** ("Add a connector"), feature `intake.<source>`, with read operations named `import_*`
+   (`import_account`, `import_fields`, `import_page`, ...). Each has `output: []`; is a GET, or a POST whose path and
+   query document are constants; checks every input with `ConnectorInputError` and takes no URL; sets
+   `policy: { timeoutMs, maxResponseBytes: 4_194_304 }`; reads the answer with `readAnswer` and returns rows, the
+   next place and, when little is left of a limit, `waitMs`. The `test` operation is a separate one.
+3. **The source** `packages/server/src/intake/sources/<source>.ts`, registered with `defineIntakeSource`: key,
+   feature, connectors, kind, operations, params, pace, `account`, `objects`, `fields`, `read` and, where the
+   vendor has them, `pipelines`, `users`, `files`. It reaches the vendor through `ctx.call` only and imports nothing
+   that reaches a database or the gate. Cells are made with `cells.ts`; what it leaves out it counts in a notice; a
+   list read by offset asks its last row again and answers `cursor_expired` when the id differs.
+4. **The fake and the tests**, in `packages/server/test/intake/sources`: `fakes/<source>.ts` (a `SourceFake` with
+   made-up data, at least three pages of the largest object, every column written, lists read by offset in
+   `offsetLists`) and `<source>.test.ts`, which calls `sourceCases(source, fake)` and adds the vendor's own cases:
+   the kit does not compare the types, options and labels of fields. An object whose field list cannot grow sets
+   `FakeObject.fixedFields` with a reason. The figures of KIMP20 to KIMP22 land in `.tmp/intake-sources/`.
+5. **The lines in the shared lists**, one each: `connectors/types/index.ts`; `intake/sources/index.ts`;
+   `packages/config/src/features.ts` and the key list of `packages/api-contract/test/contract.test.ts` (the test
+   plans already leave out `intake.*`); `KEYS` in `packages/server/test/connectors/registry.test.ts`, also
+   `KEYS_WITH_OAUTH` for a connector with `oauth`, and `SAMPLE_SETTINGS` for one without a fixed host; the labels in
+   `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`; `KEYS` in
+   `packages/server/test/intake/sources/registry.test.ts`.
+6. **A live check** `packages/server/test/live/intake-<source>.live.test.ts` that prints counts only and is skipped
+   without its token, the token's name in `.env.example`, and one row in "Commands". Then run `pnpm verify`.
+
 ## Commands
 
 | Command | Does |
@@ -591,10 +630,13 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm db:logs status [--tenant <uuid>] [--target <t>]`, `pnpm db:logs switch [--target <t>]` | reads the flag `logs` of each tenant database and what the switch copied, deleted and found different (`status`); runs the switch of the audit log to the dated tables on demand (`switch`) |
 | `pnpm rehearse:logs` | the upgrade rehearsal with the flag put back to `legacy` before the seed: the switch runs under load; exits 1 when a KL1 target is missed |
 | `pnpm kpi:logs [--gate]` | KL1 (the switch under load, from `pnpm rehearse:logs`) and KL2 (a save on `v2` against `legacy`, 200 saves each); writes `autobuild/kpi.json` and `docs/KPI_LOG.md`; `--gate` exits 1 when a target is missed |
+| `pnpm kpi:lifecycle [--gate] [--only KL3\|KL4\|KL5]` | KL3 (the K3 list while a tenant is deleted), KL4 (an export of 2,000,000 records) and KL5 (from `pnpm rehearse:archive`); needs the K3 data set (`pnpm kpi:k3`) and leaves it as it was; writes `T11F-KL3`, `T11F-KL4` and `T11F-KL5` to `autobuild/kpi.json` and `docs/KPI_LOG.md`; `--only` measures one; `--gate` exits 1 when a target is missed |
 | `pnpm test:logs-v2` | the frozen `write-path.test.ts` and the track's log tests with the test databases on `v2` (`LOGS_TEST_FLAG=v2`); the next ordinary test run puts them back on `legacy` |
 | `pnpm isolation:probe [--role admin\|client\|migrator] [--target <t>] [--json]` | reads the catalog and probes every tenant database for the tenant-isolation rules; read-only; exits 1 on a defect (`docs/RUNBOOK.md`, "Check tenant isolation on a running database") |
 | `pnpm perf:fleet-seed --tenants <level>` | seeds `fleet-<n>` tenants into `erp_perf` for KF1; `pnpm kpi:fleet` removes them |
 | `pnpm kpi:fleet [--gate]` | the fleet reading KF1: p95 of the staff tenant list at 5,000 and 50,000 tenants on `erp_perf`; `--gate` exits 1 when it misses 200 ms |
+| `pnpm finder:import --release <r \| latest>`, `pnpm finder:import --clean` | imports a release of the catalogue of businesses, or removes the files of releases nobody can go back to (`docs/RUNBOOK.md`, "The catalogue of businesses") |
+| `node tools/kpi/finder-catalogue.mjs [--gate] [--only search,kill]` | KLF13 (speed of a search on an invented catalogue) and KLF13b (an import killed 20 times); writes `autobuild/kpi.json` and `docs/KPI_LOG.md` |
 | `pnpm contract:record` | rebuilds the frozen-contract manifest and prints the record lines (after a real merge, the merge lines) to append to `docs/DECISIONS.md` |
 | `node tools/checks/frozen.mjs --reviewed` | the frozen check, plus the review report of every record line and the merge commit of every merge line |
 | `node tools/checks/e2e-gate.mjs --reviewed` | the review report of every entry of `tools/e2e-gate-allow.json` |
@@ -605,6 +647,7 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm test:live schedule-calendly` | calls `current_user` and `event_types` of Calendly with `CALENDLY_LIVE_TOKEN`; skipped without it |
 | `pnpm test:live schedule-google` | **the owner's** (needs a Google account): lists the calendars and reads a week of busy times with `GOOGLE_CALENDAR_LIVE_TOKEN`, writes nothing; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-1) |
 | `pnpm test:live schedule-microsoft` | **the owner's** (needs a Microsoft account): the same with `MICROSOFT_CALENDAR_LIVE_TOKEN`; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-2) |
+| `pnpm test:live intake-pipedrive` | reads the account, one page of each list, the users, pipelines and files of a Pipedrive account with `INTAKE_PIPEDRIVE_TOKEN` and prints counts only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`) |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first; it also fails (as `--schema` does) when a test file a finding names, or a case its `test` names (`TINB attack 11`, `K1 case 7`, `case "<title>"`), is gone |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
@@ -1153,6 +1196,9 @@ it (design part 38, 2.4). Do all of this in the same change:
    - `counter`: a sequence of issued numbers. Add `columns: ['next_value']` (the columns merged to
      the larger value), so a number is never issued twice.
    - `transient`: the restore's own working rows. Only `restore_stage` has it.
+     That was so when this was written. Since then the kind also covers `records_copy_dirty` (working
+     rows of the records switch) and the derived copies of record data `totals_rollup_rows` and
+     `totals_rollup_members` (track TS9B), which are built again from the restored records.
    When the writers of a tenant serialize on the rows of a table (as every writer of a schedule
    hold locks the row of `schedule_settings` first), also add `lockBeforeSwap: true` to that
    table's entry: the restore swap then locks the tenant's rows of it before it replaces any row.
@@ -1207,7 +1253,7 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **One phase alone:** `node tools/verify.mjs --only <ensure|typecheck|lint|check|test>` (runs `ensure` and that phase). The test phase writes `.tmp/verify/vitest.json`.
 - **On GitHub** the same gate runs on four machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in three shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/3`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job.
 - **The browser suite on GitHub** runs in three parts, one machine each: job `browser`, and job `e2e` is green only when all of them are. Run one part here with `node tools/e2e/shard.mjs 2/3`, and see its tests with `--list` behind it (no server, no database). Every part starts from a fresh `erp_e2e`, so a spec file must pass without the files before it (`e2e/README.md`). A new spec file is in one part by itself: nothing to register.
-- **Change a GitHub workflow:** make the same change in `.github/workflows/<file>` and in its reviewed copy `tools/checks/ci-workflow/<file>`: check `ci-workflow` compares them byte for byte and refuses any other workflow file. Then change the literal in `tools/checks/test/ci-workflow/ci-workflow.test.ts`, which holds every key of the copies; the rules beside it say why a shape is right, and a change that breaks one needs a reason, not a new rule.
+- **Change a GitHub workflow:** make the same change in `.github/workflows/<file>` and in its reviewed copy `tools/checks/ci-workflow/<file>`: check `ci-workflow` compares them byte for byte and refuses any other workflow file. Then change the literal in `tools/checks/test/ci-workflow/ci-workflow.test.ts`, which holds every key of the copies; the rules beside it say why a shape is right, and a change that breaks one needs a reason, not a new rule. The list is `ci.yml`, `generated-migrations.yml` and `finder-catalogue.yml` (the last also has `tools/finder/test/workflow.test.ts`). A new workflow needs all of it: its name in `names` of `tools/checks/ci-workflow.mjs`, its copy, its literal, its place in the rules for every workflow, and rules of its own with a case that breaks each. Write it as the test's parser reads it: plain values, no comment behind a value, and the version of a pinned action in the line above it (`# v4 (v4.4.0)`).
 - **The slowest files:** `node tools/test/count.mjs --slowest 20 .tmp/verify`.
 - **Prove that no test was lost:** `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify` lists every added test and fails for a baseline test that is missing, renamed, newly skipped or failed. When you moved tests between files, pass `--moves <json>` with the listed moves; prefer repairing a file to splitting it.
 - **A test under load:** `node tools/test/under-load.mjs --runs 20 --file <test file> --name '<test name>'` runs it 20 times with typecheck, lint, check and the whole vitest suite beside it; every run must pass in under 5 s.
@@ -1676,6 +1722,21 @@ member procedure). Do all of this in one change:
    `contract` compares it with the current contract for 30 days.
 6. Add a row for it to the procedure table of `docs/ARCHITECTURE.md` and a test of the handler.
 
+## Make a block available in the portal
+
+A portal user sees only what the portal API gives, so a block may be shown to them only when all of this holds:
+
+1. **Only data of the hooks.** The block reads and writes through the hooks of `@erp/blocks` and nothing else.
+2. **No member names.** It shows no name of a member (a portal user is shown none).
+3. **No member-only procedure.** It calls nothing that exists only for members; the portal has `portal.config`,
+   `portal.me`, `portal.records.*` and `portal.files.*`.
+4. Set `audiences: ['members', 'portal']` in its definition.
+5. Put its feature into `PORTAL_BLOCK_FEATURES` (`packages/config/src/portal.ts`) when it is not there, and run
+   `packages/blocks/test/audiences.test.ts`, which compares the two.
+
+A page for the portal: the page, the navigation item **and each view its blocks name** must name a portal role,
+or the block finds no view. Whatever gets a portal role is then hidden from members whose role is not named too.
+
 ## Add an AI task
 
 1. Add the name to `AI_TASKS` in `packages/server/src/ai/tasks.ts`.
@@ -1691,6 +1752,8 @@ member procedure). Do all of this in one change:
 - Live, with `ANTHROPIC_API_KEY` and `AI_MODEL` set:
   `pnpm ai:eval --task chat --live --models default,<model id> --efforts high,medium --repeat 3`.
 - A workflow step's task: `pnpm ai:eval --task workflow.step` (stand-in), and with `--live` as above.
+- The mapping of a file: `pnpm ai:eval --task intake.map` (stand-in), with `--live` as above; the readings KIMP8 and KIMP2: `node tools/kpi/intake-map.mjs` (KIMP2 only with `--report <a live report>`).
+- A case of `intake.map`: one JSON file in `packages/server/test/ai-eval/cases/intake-map/` (no dot in the name before `.json`; fields: `intakeMapCaseSchema` in `case.ts`), then `pnpm test packages/server/test/ai-eval`.
 - The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
   and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
   (`costOf`), and the median and p95 time of a case.
@@ -1924,6 +1987,70 @@ TikTok names no end (doc 1740578661644289, read 22 December 2026). Look there fi
 5. A point no page settles stays `confirmed: false` and gets a `TADT-5` line in `docs/HUMAN_TODO.md`.
 6. Run `pnpm test packages/ads-wire-tiktok` (add `--reporter=default --silent=false` for the KAD14 table), then
    `pnpm verify`.
+
+## Give a record another owner
+
+`setRecordOwner` of `@erp/records` (contract: `docs/contracts/records.md` §6.17; built:
+`docs/ARCHITECTURE.md` section 6). Use it when the person who made a record, and still owns it, hands it
+to a colleague. It is not for taking a record, for passing on someone else's, or for the records of a
+person who left: each of those needs its own clause and review. `update` cannot change the owner.
+
+The function does not know who is a member. The caller checks that the new owner is one, and compares
+the owner first: handing a record to the owner it already has is written like any other hand-over (a new
+version, a history row, an audit row and an event).
+
+```ts
+import {
+  createRecordStore,
+  type RecordRow,
+  type RecordStoreDeps,
+  setRecordOwner,
+  ValidationError,
+} from '@erp/records';
+
+export async function giveRecord(
+  deps: RecordStoreDeps,
+  typeId: string,
+  id: string,
+  input: { expectedVersion: number; ownerId: string; commandId: string },
+  isMember: (userId: string) => Promise<boolean>,
+): Promise<RecordRow> {
+  const record = await createRecordStore(deps).get(typeId, id);
+  // Nothing to do. This also answers a repeat of a hand-over that went through.
+  if (record !== null && record.ownerId === input.ownerId) return record;
+  if (!(await isMember(input.ownerId))) {
+    throw new ValidationError([{ path: 'ownerId', code: 'not_a_member' }]);
+  }
+  return setRecordOwner(deps, typeId, id, input);
+}
+```
+
+`deps` are those of `createRecordStore` for the signed-in person. `expectedVersion` is the version the
+person saw; there is no merge.
+
+Errors, in this order:
+
+- `NotFoundError`: no such type or record, or one the person may not read.
+- `ForbiddenError`: the person did not make the record or no longer owns it, or the `update` rule does not
+  hold on the stored row or on the row with the new owner (a person whose rule admits only their own
+  records cannot give one away).
+- `ValidationError`: `expectedVersion` `out_of_range`, `ownerId` `invalid_id` (a lower-case UUID).
+- `ConflictError`: the stored version is another; it carries the current row as the person may see it.
+- `ValidationError` of a `save` field or a rule of the type on the new row (`currency_mix`,
+  `rule_failed`, `rule_error`). A `commandId` used for something else is `key_reused`.
+
+Two do not stand in that order. The `update` rule on the row with the new owner is tested on the written
+row, so that `ForbiddenError` comes last, after the conflict and the rules of the type; nothing is kept.
+The `commandId` is claimed first, so for a known type `key_reused` comes before every other refusal, and a repeat of a
+hand-over that went through is answered before the input is looked at: with the record, or with
+`NotFoundError` when the giver may no longer read it. So a `NotFoundError` on a retry does not mean that the
+hand-over failed. A repeat sent with another `ownerId` is no error either: compare `ownerId` of the answer
+with the one you wanted.
+
+A new caller needs three things before it merges: its line in the frozen list
+`packages/records/test/contract/owner-callers.allow.json`, a change of records.md §6.17 (both with their
+record lines, "How to change a frozen contract"), and an independent review. A workflow on `updated` with neither `fields` nor
+`when` starts on a hand-over (design case 52): settle that first.
 
 ## Add a component to answers
 
@@ -2481,3 +2608,342 @@ The readers are `packages/intake-files` (design `docs/design/part-40.md` 14.1 an
 7. **Checks.** `pnpm test packages/intake-files` (the whole suite takes 25 to 45 s alone, by the machine), then `pnpm verify`.
    Read a file near the limits in a process of its own and write down time and peak.
 
+
+## Let a new block type use stored totals
+
+A block that asks for totals reads them through `useTotals` of `@erp/blocks` and works without this:
+its totals are then computed live, or come from a rollup that another block's shape already asked
+for. To have the plan job store totals for it, register its shape with `defineTotalsShapes(blockType,
+extract)` in `packages/server/src/totals/shapes.ts`, beside the calls for `figure` and `chart` (no
+other file imports that function today).
+
+- `extract(settings, type)` returns an array of shapes (`TotalsShape[]`), one for each question the
+  block asks: `{ typeId, dateField, dims, measures }`, or `{ typeId, unplannable: <reason> }`.
+  Settings come from published configuration: read them defensively and do not throw. A publish
+  never fails because of a block.
+- The settings must have a text `typeId`.
+- Never name a computed field (`storedTypeIn` reads it as unknown).
+- Add cases to `packages/server/test/totals/shapes.test.ts`.
+
+## Change record values without a version or a change-log row
+
+Stored totals follow the change log. Code that changes record values without a new version and a
+change-log row (a direct redaction, a bulk repair) must call `rebuildRollups` in the same change.
+Writes through the record store need nothing.
+
+1. In the `apply` of the `commitChange`, take `lockTotals(tx)`.
+2. Read `storedRollups(tx, { typeId })`.
+3. Call `rebuildRollups(tx, ids, reason, schema)` with the ids of the `building` and `live` ones only
+   (`isActive`). It takes rollup ids, not type ids. An id that is already off gets a new active rollup,
+   which would undo a staff "off". A `TotalsBusy` means that a rollup was switched off meanwhile: let
+   it out of `apply`, so that nothing is written, and make the whole change again.
+4. The old members still hold the old values until they are deleted. `totals.sync` does that soon
+   after. When the values must be gone at once (an erasure), call `purgeBatch(tx, rollupId)` for every
+   switched-off and failed rollup of the type until `more` is false, one batch per change.
+5. Import from `@erp/records/rollup-maintenance` and add your file, with a reason, to
+   `tools/checks/rollup-importers.json`. The check `rollup-importers` fails without it.
+
+`writeComputed` uses `switchOffRollupsOf` inside the record store instead; do not copy that outside it.
+
+## Test and measure stored totals
+
+- `pnpm test:rollups`: the suite of stored totals in both record layouts, the slow cases included.
+- `pnpm kpi:totals`: the readings TS9B-KT1 to TS9B-KT4 and the timing of the daily check on the volume
+  data set `erp_perf` (seed it first, as for `pnpm kpi:k3`; this command neither seeds nor migrates
+  it). Parts can run alone: `--answers`, `--build`, `--lag`, `--check`, `--exactness`. `--together`
+  builds three at once. `--gate` exits 1 on a missed target. `--clean` removes what it made.
+
+## Make a thing testable
+
+A sort of thing becomes testable by registering a kind (track TAB1; `docs/ARCHITECTURE.md`, "Tests of
+everything"). **No real kind starts before track TAB3 is in `main`**: both gates answer `no_guard`.
+The kind `demo.greeting` below does not exist:
+
+```ts
+import { defineTestKind } from '@erp/server/experiments';
+
+defineTestKind({
+  key: 'demo.greeting', family: 'text', scope: 'tenant', // at most 80; scope: whose home
+  delivery: 'drawn', watchedBy: 'engine', // 'outside': a provider delivers; 'kind': it moves its tests
+  confirmsMissing: false, acts: ['show'], limits: [], // what a version may do, and its limits
+  goals: () => [{ key: 'reply_1d', measure: 'share', better: 'more', role: 'winner', afterHours: 24,
+    baseline: 0.1, capMinor: null, uncutCapMinor: null, uncutBaseline: null, currency: null,
+    tolerance: 0.1 }],
+  exampleSubject: 'welcome', minDays: 7, maxDays: 30,
+  current: async (_read, subject) => ({ ref: subject, content: { text: 'Hello' } }),
+  facts: async (_read, version, act) => ({ ref: version.ref, act }),
+});
+```
+
+- `goals`: the KPIs, set beforehand; exactly one `winner`. `exampleSubject` (default `example`) is the
+  subject `goals` is asked for when the kind is defined, so give one your `goals` can answer.
+- `current`: what is in use now, or null. `facts`: what the limits judge a version by.
+- Optional: `follows` (the mode of another kind), `measure` (results per unit), `propose` (AI drafts).
+- A faulty kind throws in a software test; elsewhere it is left out and reported.
+- Tests: `pnpm test packages/server/test/experiments packages/server-admin/test/experiments`, then
+  `pnpm check:imports` and `node tools/checks/experiments-imports.mjs`. The stand-in kinds in
+  `packages/server/test/experiments/stand-in-kinds.ts` show how a test opens a gate.
+- Only `arm.ts` (the guard) may import `units.ts`. A page's procedure never asks the engine.
+- A tick step: a file in `experiments/steps/` of `server` (`TenantTickStep`, one line in
+  `TENANT_TICK_STEPS` before `purgeUnitsStep`) or of `server-admin` (`PlatformTickStep`, one line in
+  `PLATFORM_TICK_STEPS`); add its name to `tenant-tick.test.ts` or `tick.test.ts`.
+
+## Add a proposal kind
+
+A proposal is a change that an answer of `ai.converse` suggests and the person confirms
+(`docs/ARCHITECTURE.md`, section 29). Nothing is written before the confirm.
+
+1. **The migration.** Additive, in your part's number block. Add the columns the kind needs (no
+   check ties columns to a kind) and replace the kind check:
+
+   ```sql
+   alter table tenant.ai_proposals drop constraint ai_proposals_kind_check;
+   alter table tenant.ai_proposals add constraint ai_proposals_kind_check
+     check (kind in ('create', 'update', 'workflow', '<new kind>')) not valid;
+   alter table tenant.ai_proposals validate constraint ai_proposals_kind_check;
+   ```
+
+   The list holds every kind that any earlier migration or planned track uses.
+2. **The types** in `packages/server/src/ai/actions.ts`: a member of `ProposalAction` and of
+   `ProposalRequest`, and of `ProposalResult` if it gives something new. Add the tool
+   (`proposalTools`, `requestOf`), and name it in the proposal system text of `ai/loop.ts`.
+3. **The checks** in `proposeChecks`, with the caller's rights only. Every refusal is a tool error
+   that tells nothing the person may not know. Return the records read, for the grounds.
+4. **Perform.** A branch in `performAction` that checks again and runs with the stored
+   `commandId`, so a repeat does it once. Map its errors in `refusalOf`.
+   `confirmProposal` asks the quota `records.count` for `create` only: a kind that adds records
+   must ask it too.
+5. **Storage and "carried out"** in `ai/proposals.ts`: `insertProposals`, `ProposalRow`, `actionOf`,
+   and how `allCarriedOut` finds, by the command id, that the action ran. Without that, a crash
+   between begin and finish cannot be told apart from an action that did not run. If the kind holds
+   values copied from what the answer read, `proposalHeld` must require whole grounds for them.
+   It looks at the column `values` only today; `needsGrounds` in `ai/loop.ts` must agree with it.
+6. **The part.** Its members in `PROPOSAL_ACTIONS` and `answerProposalPartSchema`
+   (`packages/api-contract/src/schemas/ai.ts`), in `AskPart` (`packages/blocks/src/hooks.ts`), and
+   in `showParts`: only what the person may see now.
+7. **Tests** in `packages/server/test/ai/actions.test.ts`: each refusal (at the proposal and at the
+   confirm, with nothing written), two confirms at once (one write), and a crash between begin and
+   finish.
+8. **An evaluation case** under `packages/server/test/ai-eval/cases/actions/` with
+   `proposalsExactly` (`via: 'converse'`). Run `pnpm kpi:ai --gate`.
+   The kind and its members go into `expectedProposalSchema` of `case.ts` first.
+9. **The card's line** in `autobuild/UI_DEFERRED.md`.
+
+## Keep a table after deletion
+
+A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; empty today), before it purges the tenant (track T11F). For a table that must outlive its tenant (posted financial documents, say), in one change:
+
+1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id }`. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
+2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists `audit` and your kind (additive; never edit `1130`).
+3. Add a test that deletes a tenant with rows in the table and finds them, once, in `retained/<tenant>/<kind>/` and in the certificate.
+
+## Add a profile of a system's export
+
+A profile says what the tables of one system's export become (`docs/ARCHITECTURE.md`, section 30). It is data in `templates/crm/intake/`; no code changes, but a field the template lacks is listed in `tools/seed/crm-new-fields.ts` (step 3). In this order:
+
+1. **The note first.** Write in `docs/design/part-40-vendors/` what the vendor's own pages say about the export: files, headers in each language, date and number forms, links, what is private. Mark what is not read at the source.
+2. **Then the fixture with its expected values.** A maker in `templates/crm/intake/fixtures/make/`, added to `index.ts`, from the invented people of `make/people.ts`. Expected values come from the invented person, never from code of `@erp/intake`. Write `pnpm exec tsx templates/crm/intake/fixtures/write.ts` and commit `files/` and `expected/`.
+3. **Then `profiles/<id>.json`**, naming **every column the note knows** in the tables that give records, in each language. A column without a field needs one of four reasons: `system` (the old system's bookkeeping), `duplicate` (says what a mapped column says), `private` (nobody should import it unasked), `scale` (a unit the field does not mean). Tables that must not become records are `leaveOut` with a reason. A field the template does not have is a `newField` whose key and type stand in `tools/seed/crm-new-fields.ts`, with the same label in every profile; add it there first if it is missing, or the tests refuse the fixture and the profile. The rules are no safety net: on tables nobody had seen `proposePlan` found 49 % of the fields at best (33 % with its limits as merged), so what a profile does not name is more often lost to a question than mapped. A name from memory is a further alias after the noted ones, marked `memory`.
+4. **The README section** `## <id>` in `templates/crm/intake/README.md`, in the form its part "Profiles" describes: each column with where its name comes from and, without a field, which of the four reasons; the left-out tables; `Limits:`; the sentence `No real export file was available.`
+5. **The tests and the figure:** `pnpm test tools/seed/crm-profiles.test.ts tools/seed/crm-exports.test.ts tools/seed/crm-exports-run.test.ts`, then `pnpm exec tsx tools/kpi/crm-exports.ts --print` (or `--gate`). Every export must be read, recognised and at its targets.
+
+**How to correct a name** after a real export: add the header the file really has as an alias in the group of `profiles/<id>.json` (normalized as `normalizeHeader` gives it; the group's id stays its first alias, so no other place changes), change its row in the README (the alias and its source, no longer `memory`), rename the column in the maker of the fixture if the old name was wrong, write the fixtures again and run step 5. Never commit the customer's file: this repository is public.
+
+**A new record type of the template** needs its bindings in `templates/crm/intake/concepts.json`, or `targetsOf` gives it without concepts and neither the rules nor a profile's unknown columns find its fields.
+
+## Read the catalogue of businesses
+
+The reader is in `packages/server/src/finder/catalogue/index.ts` (`docs/ARCHITECTURE.md`, "The catalogue of
+businesses"), and `@erp/server/finder/catalogue` for another package.
+
+- `catalogueReader()` gives the one reader of the process: `release()`, `count(search)`,
+  `page(search, salt, cursor)`, `describePlace(place)`, and for staff `holdsPlace({ id, country, lat, lng })`. A search is `{ categories, places }`; a place is
+  `{ country, region, city, postalPrefix, radiusKm }`, and a radius (1 to 100 km) needs a city. No categories means
+  every category. At most 100 places and 400 categories.
+- **`page` can answer no place and still give a `next`.** Loop until `next` is null, not until a page is empty.
+  Keep the same search and salt (1 to 200 characters) with a cursor. A new release starts again from the front, so
+  a caller drops repeats by the place's `id`.
+- `count` is an upper limit, not a promise of that many places: it also counts places staff took out.
+- **Do not keep the places of a page.** Staff can take a business out at any time (`finder.removals.add`); only a new
+  `page` leaves it out. Whatever is stored of one is asked again with `platformApi().finder_removed(ids)`.
+- Errors: `CatalogueError` with `catalogue_missing`, `search_invalid` or `cursor_invalid`. A missing file can also
+  come as `ObjectStoreError` `store_failed`, because S3 answers 403 to a key that may not list. Handle both; neither
+  means "no places".
+- **In tests** write the invented catalogue with `writeInventedCatalogue` (`tools/finder/invented/README.md`), point
+  `FILES_DIR` at its folder, and give `createCatalogueReader` an `inUse` (release and the hash of each index) and a
+  `removed` of your own, so that no database row is needed. `packages/server/test/finder/catalogue/support.ts` has a
+  store in memory and `readerOptions`, which makes both.
+
+## Add a change that staff can undo
+
+For a value of lead finding that holds for all tenants (`packages/server-admin/src/finder/`).
+
+1. In a file of your own, export a `FinderChangeKind` (`types.ts`): the staff `permission` the change needs, and
+   `undo`, which reads the present value under a lock and puts `before` back only when the value is still `after`. It
+   answers `undone`, `changed_since` or `not_undoable`. What it needs from outside the database is read by
+   `prepare`, before the transaction. `removals.ts` is the plain example, `catalogue.ts` the one with `prepare`.
+2. The change itself runs in one transaction and calls `noteFinderChange` (from `note.ts`, not `changes.ts`) in it,
+   with `kind`, `subject` (1 to 200 characters), `before`, `after` (JSON, or null for no value), `reason` (1 to 500
+   characters) and `by`. In a procedure, also `context.audit.record(tx, ...)`.
+3. Add one line to `FINDER_CHANGE_KINDS` in `kinds.ts`. The name is 2 to 40 lower-case letters or `_`. Without the
+   line the change is listed and cannot be undone. `finder.changes.list` and `undo` then work for it with no further
+   code.
+4. A new permission follows "Add a staff permission". A new procedure also goes into the lists of
+   `packages/server-admin/test/gate/gate.test.ts` and `test/overrides/no-record-data.test.ts`, and one that only reads
+   into `READ_ONLY_PROCEDURES` (`packages/server-admin/src/audit.ts`).
+5. Tests as in `packages/server-admin/test/finder/`: the undo, `changed_since`, a second undo, a role without the
+   permission. A test that commits rows in `platform.finder_catalogues`, `finder_changes` or `finder_removals` of `erp_test`
+   holds the lock of `packages/db/test/finder-catalogue.ts`, briefly; better roll the transaction back.
+
+## Add a sign-in dialect
+
+A dialect is what an advertising vendor wants otherwise than the standard code flow. A connector without one signs in as before.
+
+1. Read the vendor's page and note address, members, answer and errors in `docs/research/advertising-sign-in.md`, with what is not confirmed.
+2. Add the entry to `OAUTH_DIALECTS` in `packages/server/src/connectors/oauth/dialects.ts` (`clientIdParam`, `codeParam`, `token`, `pkce`, `paramsFromEnv`). A new kind of difference is a new member of `OAuthDialect`, honoured in `flow.ts` and, for the callback's code, `callback.ts`.
+3. A token answer of another shape: write its fixtures first, then the branch in `flow.ts`. No vendor's message goes into an error.
+4. Give the fake vendor the behaviour from the vendor's page, not from the table (`packages/server/test/connectors/ads-fake.ts`), and add cases in `oauth-dialects.test.ts`, with attacks on state, session and repeated parameters.
+5. A new variable of `paramsFromEnv` goes into `.env.example`.
+6. Run `pnpm test packages/server/test/connectors`. `oauth-golden.test.ts` and `oauth-golden.json` must pass unchanged: other connectors sign in as before. A change to sign-in is reviewed independently.
+
+## Add a platform to the advertising door
+
+All files are under `packages/server/src/advertising/transport/` unless named.
+
+1. Add the connector `packages/server/src/connectors/types/<platform>-ads.ts` (API host first, `operations: []`, `clientAuth: 'body'`), export it in `connectors/index.ts`, its texts in the catalogs, its feature key (off) and its variables in `.env.example`.
+2. `platforms.ts`: the entry in `ADS_PLATFORMS` (connector, key, variables, hosts). `wire-types.ts` stays byte for byte as the contract file.
+3. A platform name that the check lists of `4100` and `4101` do not know needs a new additive migration (`amazon` is in them already).
+4. `secrets.ts` (which secrets it has), `request.ts` (download hosts, uploads), `accounts.ts` (every place a request can name an account, object or identity; manager calls), `pacing.ts` (`ADS_APP_RATE`), `reduces.ts` (only what a request alone proves to be a pause or removal).
+5. `reach.ts`: what an account under our manager may ask. **A new path for an account under our manager is added to `transport/reach.ts`, after a look at what its answer can hold; without that nothing leaves.** A new header or id goes into `reach.ts` or `accounts.ts` the same way.
+6. `managers.ts` and `tools/ads/manager-sign-in.mjs`: what kind of credential it is (refresh token or token without an end) and where its redirect goes.
+7. Tests: samples and swapped forms in `packages/server/test/advertising/transport/requests.ts`, one line per sample in `door.test.ts`, then `accounts`, `reach`, `send-wire`, `managed` and `leak` tests, and `packages/server/test/isolation/advertising-transport.test.ts`.
+8. Run `pnpm test packages/server/test/advertising/transport`, `pnpm kpi:k1 --gate` and `pnpm verify`. A change to this folder is reviewed independently.
+
+## Renew a manager credential
+
+**From `setCredential` until the new credential is opened and proven, no managed request of that platform is sent, pauses included.** Check the new value first, do it when nobody needs a pause, and stop the platform before if in doubt: pause the managed campaigns that could overspend, while the old credential still works or on the platform's own screen (this track has no stop switch of its own).
+
+1. Check the value first: the account you sign in with is our manager account, and you know its id. For a Meta system-user token pasted by hand, look at it in Meta's Access Token Debugger: it never expires. `--dry-run` shows the steps and the redirect address and sends nothing.
+2. On your own machine set the sign-in variables of the platform (`docs/HUMAN_TODO.md`, 41-TADH-12) and run, as staff with `advertising.money`:
+
+   `node tools/ads/manager-sign-in.mjs <google|meta|microsoft|tiktok|linkedin> --external-id <id> [--billing-id <id>] --admin https://admin.<domain> [--paste]`
+
+   It asks for your e-mail code and authenticator code, prints the platform's address, takes the answer and prints "stored". It never takes a credential as an argument and writes no file. Microsoft asks for a second factor on its page.
+3. On test hosting set `DEPLOY_MODE`, `APP_ENV`, `TENANT_DOMAIN`, `APP_DOMAIN` and `ADMIN_HOST` too (`.env.example`): with `APP_DOMAIN` alone Meta, TikTok and LinkedIn get a wrong redirect address, and the tool does not warn.
+4. Wait for the job `ads-managers` (the cron run of the client side, about a minute), then look at `advertisingManagers.list`: `state` is `ready`. `advertisingManagers.check` asks for another look. For Meta and TikTok the check is the shape only; `verifiedAt` is set by the first accepted request.
+5. `failed`: read `lastError` (`sign_in_again`, `inbox_mismatch`, `inbox_unreadable`, `bad_shape`, `secrets_unavailable`) and run step 2 again; a temporary failure is retried after 15 minutes.
+
+The key pair is made once with `node tools/ads/manager-key.mjs` (public key in the admin project, private key in the client project and the worker, never the other way round). With a new pair, set again any credential still in state `received`; one already `ready` is sealed with the master key and stays.
+
+## Raise the API version of an advertising wire (`ads-wire-microsoft`)
+
+`packages/ads-wire-microsoft` speaks version 13 of Microsoft Advertising's REST interface. Microsoft names no
+end for it (`API_VERSION_SUNSET` is null).
+
+1. **Release notes.** Read Microsoft's release notes and migration guide of the new version on
+   learn.microsoft.com.
+2. **Research document.** Change `docs/research/advertising-wire-microsoft.md` first: per operation its page,
+   the day read, the request and `Confirmed:`; also the error codes, time zones, languages and open points.
+3. **Fixtures.** Change the version in the addresses of the `build` fixtures, and for every shape that changed
+   write the fixture from the new page, with the new `page`, `read` day and `confirmed`. See it fail. No
+   fixture is deleted. Each changed fixture gets a row in `test/fixtures/CORRECTIONS.md` with the page that
+   proves the old value wrong. Tests that name `v13` themselves change with it.
+4. **Code.** Change the operations, the tables in `src/vendor/`, the codes in `src/errors.ts` and the notes
+   (page, day, `confirmed`, text) until the fixtures pass.
+5. **Version.** Then `API_VERSION` and `API_VERSION_SUNSET` in `src/constants.ts`.
+6. **Proof.** `pnpm test packages/ads-wire-microsoft` and `pnpm verify`. Add a line to `docs/DECISIONS.md`.
+   Both prove that the code fits the fixtures, not that Microsoft accepts the requests: see `docs/HUMAN_TODO.md`,
+   TADB-1.
+
+## Raise the Google Ads API version
+
+The package is `packages/ads-wire-google` (what it does: `docs/ARCHITECTURE.md`, "Google Ads wire"). It is on
+`v26`. `src/wire.ts` is never changed here: it is the frozen contract.
+
+1. **Release notes.** Read Google's release notes (<https://developers.google.com/google-ads/api/docs/release-notes>)
+   for every version from ours to the new one, and the end days
+   (<https://developers.google.com/google-ads/api/docs/sunset-dates>). Note what touches an operation, an error
+   code or a field, and add it to `docs/research/advertising-wire-google.md`.
+2. **Definitions.** Download the two definition documents, the first with the new version in its address
+   (`https://googleads.googleapis.com/$discovery/rest?version=v<n>` and
+   `https://datamanager.googleapis.com/$discovery/rest?version=v1`) into `.tmp/`. The script takes only `v26`: in
+   `test/extract-fields.mjs` change `googleads:v26` and `GoogleAdsGoogleadsV26` to the new version first. Then run
+   `node packages/ads-wire-google/test/extract-fields.mjs <ads.json> <datamanager.json>`, then
+   `pnpm exec biome check --write packages/ads-wire-google/test/fixtures/v26-fields.json` (the file keeps its name).
+3. **Constants.** `API_VERSION` in `src/request.ts` (`wire.apiVersion` in `src/index.ts` is that constant) and
+   `apiVersionSunset` in `src/index.ts`: the first day of the month Google names.
+4. **Addresses in the tests.** Change `/v26/` in `test/fields.ts` and in the fixtures, and the `v26` that other
+   test files name themselves (error types, addresses; `test/account-of.test.ts` also has `v25` as "another version").
+   `test/conformance.test.ts` also expects the end day, `apiVersionSunset`.
+5. **Run** `pnpm test packages/ads-wire-google`. An unknown name shows a field or value that is gone or renamed.
+   The extract holds names only, so a changed meaning does not show there: step 1 is for that.
+6. **Fixtures.** Read the pages of the changed operations again. For every shape that changed, write the fixture
+   from the new page first, see it fail, then change the code. Set `read` (and `page`, `confirmed`) in the
+   fixtures, and page, day and note in `src/notes.ts`. The day stands there once for all notes, in `open`: a note
+   whose fixtures were all read again needs a day of its own. No fixture is deleted.
+7. **Live check.** Run `node tools/ads/live-google.mjs` when it exists (TADG2 builds it), see `docs/HUMAN_TODO.md`,
+   TADG-1. Then `pnpm verify`, and add a line to `docs/DECISIONS.md`.
+
+## Add or change an advertising text rule
+
+The package is `packages/ads-text` (what it does: `docs/ARCHITECTURE.md`, "Ad text"). Rules are data: no number or
+word of a platform stands in the code.
+
+1. **The page.** Open the vendor's page (or the authority's, where a law is behind the rule): the rule's
+   `source.page`, or the tables of `docs/research/advertising-text-rules.md`. Read what it says today.
+2. **The JSON.** Edit `src/rules/length.<platform>.json`, `style.json`, `words.en.json` or `words.es.json`. The
+   shape is `test/rule-schema.ts`: ids are unique, words are plain text (no patterns), and no word is listed twice
+   for one code, language and platform. A word usually belongs in both languages.
+3. **`source`.** Set `page`, `read` (the day) and `confirmed`: `true` only when the page states what the rule
+   checks.
+4. **Research file.** Add or correct the row in `docs/research/advertising-text-rules.md`.
+5. **Examples.** In `test/fixtures/examples/<code>.json` add a line that the rule must refuse (`bad`) and a near
+   miss that must pass (`near`, with a `note` that says why). A changed length or number of lines also changes the
+   expected table in `test/lengths.test.ts`. See the new tests fail before the rule, when you can.
+6. **Run** `pnpm test packages/ads-text` (the example set must pass no bad line and refuse at most 5 % of the good
+   ones: `.tmp/ads-text-examples.json`), then `node tools/kpi/ads-text.mjs --gate` (it needs the local database and
+   records a KAD9 reading), then `pnpm verify`.
+7. **The prompt.** `packages/server/src/ai/ads-text/prompt.ts` says in words what the checker judges. A new word
+   rule may also fail a recorded answer: 57 of the 60 briefs must pass at the first try, and today exactly 57 do.
+
+**A change of a length or of the prompt changes the requests**, and the test of the recorded answers then fails.
+The answers are recorded again, as a new round `<n>`, by an agent that sees only the rendered prompts and neither
+the rules, the checker nor the repository. No answer is edited by hand.
+
+```
+pnpm exec tsx --tsconfig packages/server/tsconfig.json \
+  packages/server/test/ai-eval/ads-text/recording.ts render --round <n>
+# the agent reads .tmp/ads-text/round-<n>/prompts/<number>.txt and writes
+# packages/server/test/ai-eval/ads-text/recorded/round-<n>/<number>.json
+… recording.ts check --round <n>
+… recording.ts assemble --round <n>
+… first-try.ts --gate
+```
+
+## Add a language to the ad text rules
+
+Today the checker reads English and Spanish (`CHECKED_LANGUAGES`); any other language is `not_supported`, so the
+steps below are all needed before a language is switched on. A language in another script than Latin needs more:
+the matcher and its look-alike tables are built for Latin letters, and letters of another script are refused as
+words the checker cannot read (`unreadable` in `src/check.ts`).
+
+1. **Examples first** (Q41.310): lines in the language that must be refused and lines that must pass, written by
+   someone who does not write the rules. In `test/examples.ts` allow the language in the `language` member of
+   `exampleSchema` and give it a text in `FRAMES`.
+2. **Word lists.** `src/rules/words.<language>.json` with every code the other two have, all errors, for all
+   platforms, each rule with its `source` and a row in `docs/research/advertising-text-rules.md`. Decide which
+   claim words are also looked for in texts of the other languages (`languages` of the rule).
+3. **Code.** In `src/check.ts` import the file into `WORD_RULES` and add the language to `CHECKED_LANGUAGES`. Look
+   at the patterns that hold words of the two languages (`src/facts.ts`, `src/contacts.ts`).
+4. **Data.** Add the language's words to `src/data/figures.json` (currencies, per cent, scales, units, terms,
+   discounts, credit), `contacts.json` (number words, "dot", words before a document number), `small-words.json`
+   (small words and ordinary pairs) and, where needed, `acronyms.json` and `lookalikes.json`.
+5. **Tests that name the two languages:** `test/check.test.ts` (the list), `test/categories.test.ts` (each code in
+   each language, accents). `loop-language-without-rules` in `cases/ads.text` uses `fr`: if French is added, give
+   that case a language that still has no rules, and say so in `docs/DECISIONS.md`.
+6. **Prompt.** The "Language" part of `prompt.ts` names the words that need a proven claim; add the language's.
+7. **Briefs.** Add quality briefs in the language. The number 60 and the floor are fixed in several places, which
+   change together: `BRIEFS` in `tools/kpi/ads-text.mjs`, `FIRST_TRY_FLOOR` in `ads-text/first-try.ts`, and the
+   counts in `ads-text-cases.test.ts`, `ads-text-eval.test.ts`, `ads-text.test.ts` and
+   `tools/kpi/test/ads-text.test.ts`. Then record a new round (above), because the requests changed.
+8. Run `pnpm test packages/ads-text`, `node tools/kpi/ads-text.mjs --gate` and `pnpm verify`.

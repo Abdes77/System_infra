@@ -105,10 +105,12 @@ export {
 export {
   type AuditBackfillPage,
   backfillVersionsFromAudit,
+  type CommandWrite,
   commandIdOf,
   hasAuditAfter,
   typesWrittenByOthers,
   versionActorOf,
+  versionOfCommand,
 } from './store/history.ts';
 export { createRecordStore } from './store/index.ts';
 export {
@@ -150,7 +152,8 @@ export {
   withoutNumberedRequired,
 } from './store/numbering.ts';
 export { checkOrgUnitValues, fillDefaultOrgUnit } from './store/org-units.ts';
-export { mayWrite } from './store/rights.ts';
+export { type SetOwnerInput, setRecordOwner } from './store/owner.ts';
+export { checkWrite, type DryWrite, mayWrite } from './store/rights.ts';
 export {
   matchesQuery,
   QUERY_WORDS_MAX,

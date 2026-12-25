@@ -112,19 +112,7 @@
                             "type": "boolean"
                           },
                           {
-                            "properties": {
-                              "amount": {
-                                "type": "number"
-                              },
-                              "currency": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "amount",
-                              "currency"
-                            ],
-                            "type": "object"
+                            "$ref": "#/components/schemas/Money"
                           }
                         ]
                       }
@@ -204,19 +192,7 @@
                             "type": "boolean"
                           },
                           {
-                            "properties": {
-                              "amount": {
-                                "type": "number"
-                              },
-                              "currency": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "amount",
-                              "currency"
-                            ],
-                            "type": "object"
+                            "$ref": "#/components/schemas/Money"
                           }
                         ]
                       }
@@ -293,19 +269,7 @@
                             "type": "boolean"
                           },
                           {
-                            "properties": {
-                              "amount": {
-                                "type": "number"
-                              },
-                              "currency": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "amount",
-                              "currency"
-                            ],
-                            "type": "object"
+                            "$ref": "#/components/schemas/Money"
                           }
                         ]
                       }
@@ -381,19 +345,7 @@
                               "type": "boolean"
                             },
                             {
-                              "properties": {
-                                "amount": {
-                                  "type": "number"
-                                },
-                                "currency": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "amount",
-                                "currency"
-                              ],
-                              "type": "object"
+                              "$ref": "#/components/schemas/Money"
                             }
                           ]
                         }
@@ -472,19 +424,7 @@
                             "type": "boolean"
                           },
                           {
-                            "properties": {
-                              "amount": {
-                                "type": "number"
-                              },
-                              "currency": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "amount",
-                              "currency"
-                            ],
-                            "type": "object"
+                            "$ref": "#/components/schemas/Money"
                           }
                         ]
                       }
@@ -604,19 +544,7 @@
                             "type": "boolean"
                           },
                           {
-                            "properties": {
-                              "amount": {
-                                "type": "number"
-                              },
-                              "currency": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "amount",
-                              "currency"
-                            ],
-                            "type": "object"
+                            "$ref": "#/components/schemas/Money"
                           }
                         ]
                       }
@@ -696,19 +624,7 @@
                             "type": "boolean"
                           },
                           {
-                            "properties": {
-                              "amount": {
-                                "type": "number"
-                              },
-                              "currency": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "amount",
-                              "currency"
-                            ],
-                            "type": "object"
+                            "$ref": "#/components/schemas/Money"
                           }
                         ]
                       }
@@ -785,19 +701,7 @@
                             "type": "boolean"
                           },
                           {
-                            "properties": {
-                              "amount": {
-                                "type": "number"
-                              },
-                              "currency": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "amount",
-                              "currency"
-                            ],
-                            "type": "object"
+                            "$ref": "#/components/schemas/Money"
                           }
                         ]
                       }
@@ -873,19 +777,7 @@
                               "type": "boolean"
                             },
                             {
-                              "properties": {
-                                "amount": {
-                                  "type": "number"
-                                },
-                                "currency": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "amount",
-                                "currency"
-                              ],
-                              "type": "object"
+                              "$ref": "#/components/schemas/Money"
                             }
                           ]
                         }
@@ -964,19 +856,7 @@
                             "type": "boolean"
                           },
                           {
-                            "properties": {
-                              "amount": {
-                                "type": "number"
-                              },
-                              "currency": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "amount",
-                              "currency"
-                            ],
-                            "type": "object"
+                            "$ref": "#/components/schemas/Money"
                           }
                         ]
                       }
@@ -1036,6 +916,21 @@
         },
         "required": [
           "reason"
+        ],
+        "type": "object"
+      },
+      "Money": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
         ],
         "type": "object"
       },
@@ -1159,19 +1054,7 @@
                   "type": "boolean"
                 },
                 {
-                  "properties": {
-                    "amount": {
-                      "type": "number"
-                    },
-                    "currency": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "amount",
-                    "currency"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Money"
                 },
                 {
                   "items": {
@@ -3107,19 +2990,7 @@
                               "type": "boolean"
                             },
                             {
-                              "properties": {
-                                "amount": {
-                                  "type": "number"
-                                },
-                                "currency": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "amount",
-                                "currency"
-                              ],
-                              "type": "object"
+                              "$ref": "#/components/schemas/Money"
                             },
                             {
                               "items": {
@@ -5193,19 +5064,7 @@
                                   "type": "boolean"
                                 },
                                 {
-                                  "properties": {
-                                    "amount": {
-                                      "type": "number"
-                                    },
-                                    "currency": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "amount",
-                                    "currency"
-                                  ],
-                                  "type": "object"
+                                  "$ref": "#/components/schemas/Money"
                                 }
                               ]
                             },
@@ -5237,19 +5096,7 @@
                                   "type": "boolean"
                                 },
                                 {
-                                  "properties": {
-                                    "amount": {
-                                      "type": "number"
-                                    },
-                                    "currency": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "amount",
-                                    "currency"
-                                  ],
-                                  "type": "object"
+                                  "$ref": "#/components/schemas/Money"
                                 }
                               ]
                             },
@@ -7474,19 +7321,7 @@
                                   "type": "boolean"
                                 },
                                 {
-                                  "properties": {
-                                    "amount": {
-                                      "type": "number"
-                                    },
-                                    "currency": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "amount",
-                                    "currency"
-                                  ],
-                                  "type": "object"
+                                  "$ref": "#/components/schemas/Money"
                                 }
                               ]
                             },
@@ -7518,19 +7353,7 @@
                                   "type": "boolean"
                                 },
                                 {
-                                  "properties": {
-                                    "amount": {
-                                      "type": "number"
-                                    },
-                                    "currency": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "amount",
-                                    "currency"
-                                  ],
-                                  "type": "object"
+                                  "$ref": "#/components/schemas/Money"
                                 }
                               ]
                             },
@@ -7588,8 +7411,32 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "advice": {
+                      "properties": {
+                        "reason": {
+                          "enum": [
+                            "preparing",
+                            "behind",
+                            "scope",
+                            "filter",
+                            "group",
+                            "measure",
+                            "none"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "reason"
+                      ],
+                      "type": "object"
+                    },
                     "capped": {
                       "const": true
+                    },
+                    "computedAt": {
+                      "format": "date-time",
+                      "type": "string"
                     },
                     "conversion": {
                       "properties": {
@@ -8410,19 +8257,7 @@
                               "type": "boolean"
                             },
                             {
-                              "properties": {
-                                "amount": {
-                                  "type": "number"
-                                },
-                                "currency": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "amount",
-                                "currency"
-                              ],
-                              "type": "object"
+                              "$ref": "#/components/schemas/Money"
                             },
                             {
                               "items": {

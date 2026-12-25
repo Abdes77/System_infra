@@ -179,6 +179,7 @@ const FULL = {
     homePageId: PAGE,
     order: 20,
     tagRules: { personal: 'readonly' },
+    audience: 'members',
   },
   theme: {
     appName: 'Invoices',

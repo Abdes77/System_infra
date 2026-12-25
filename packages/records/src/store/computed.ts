@@ -76,6 +76,7 @@ import { maintainIndexMany } from './index-entries.ts';
 import type { SystemWriteContext } from './links.ts';
 import { list } from './list.ts';
 import { sameValue } from './merge.ts';
+import { switchOffRollupsOf } from './rollup/switch-off.ts';
 import { syncSearchIndexMany } from './search.ts';
 import { totals } from './totals.ts';
 
@@ -687,7 +688,8 @@ type StoredRow = Parameters<typeof toRow>[1] & { vals: Values | null };
  * `updated_by` stay as they are; no history row and no `record.*` event is written. While the
  * tenant's records are `copying` to the split tables, a split row already copied at the same
  * version gets the new `data` too (the copy engine copies only a higher version). For each row
- * that changed, the search index and the record index follow its new values. Resolves to the ids
+ * that changed, the search index and the record index follow its new values. Stored totals that
+ * name a field whose value changed are switched off (`switchOffRollupsOf`). Resolves to the ids
  * of the rows that changed, in the order of `changes`: the change that holds this call emits
  * `formula.values.changed { typeId, ids }` with them when there are any. A record of a document table
  * that is not a draft, and a line of one, is left as it is and not in the answer; the documents of
@@ -733,6 +735,7 @@ export async function writeComputed(
   // statement per shape of its patches (normally one), not one per record (step T07DS14a).
   const changedAt = new Set<number>();
   const touched = new Set<string>();
+  const changedFields = new Set<string>();
   let pending = wanted.map((change, at) => ({ change, at }));
   while (pending.length > 0) {
     const seen = new Set<string>();
@@ -761,6 +764,7 @@ export async function writeComputed(
       stored.set(p.id, vals);
       changedAt.add(p.at);
       touched.add(p.id);
+      for (const fieldId of Object.keys(p.patch)) changedFields.add(fieldId);
     }
   }
   if (touched.size === 0) return [];
@@ -785,6 +789,7 @@ export async function writeComputed(
     ids.map((id) => ({ id, values: stored.get(id) ?? {} })),
   );
   await maintainIndexMany(tx, type, ids);
+  await switchOffRollupsOf(tx, type.id, [...changedFields]);
   const changed: string[] = [];
   wanted.forEach((change, at) => {
     if (changedAt.has(at) && !changed.includes(change.id)) changed.push(change.id);

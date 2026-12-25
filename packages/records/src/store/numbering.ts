@@ -155,6 +155,9 @@ export class NoEntity extends Error {
   }
 }
 
+/** Whether a fiscal pattern takes a number of this day. */
+const isFiscalDay = (day: string): boolean => day >= FISCAL_DAY_MIN && day <= FISCAL_DAY_MAX;
+
 /**
  * The days whose numbers are counted in the period part `period` of a scope of `pattern`: what
  * `patternPeriod` makes of a day, the other way round. Null when the counter never restarts. A
@@ -238,7 +241,7 @@ export async function nextPatternNumber(
   const day = await patternDay(tx, field, row, entity);
   let fiscalLabel: number | undefined;
   if (entity !== undefined && pattern.period === 'fiscal') {
-    if (day < FISCAL_DAY_MIN || day > FISCAL_DAY_MAX) {
+    if (!isFiscalDay(day)) {
       throw new ValidationError([{ path: '', code: 'out_of_range' }]);
     }
     fiscalLabel = fiscalYearOf(entity.fiscalYearStartMonth, day).label;
@@ -299,6 +302,25 @@ export async function assignNumbers<V extends Record<string, unknown>>(
     out[field.id] = await numberOf(tx, type, field, { values });
   }
   return out as V;
+}
+
+/**
+ * What `assignNumbers` refuses a create for, without taking a number (`checkWrite`): a fiscal
+ * pattern dated by a field whose day is at the edge of the calendar. A number without a date is
+ * dated by now, which is never there; the entity is given, because the pattern needs a `required`
+ * field. A field numbered at the posting takes none here. `values`: the validated values, after
+ * defaults.
+ */
+export function checkNumbers(type: RecordTypeDef, values: Readonly<Record<string, unknown>>): void {
+  const taken = numberedFields(type).filter((f) => hasPattern(f) && !numberedAtPosting(f));
+  for (const field of taken) {
+    const { pattern, dateFieldId } = field.autoNumber ?? {};
+    const dated = dateFieldId === undefined ? undefined : values[dateFieldId];
+    if (typeof dated !== 'string' || !DAY.test(dated)) continue;
+    if (parsePattern(pattern)?.period === 'fiscal' && !isFiscalDay(dated.slice(0, 10))) {
+      throw new ValidationError([{ path: '', code: 'out_of_range' }]);
+    }
+  }
 }
 
 // ---------- the fill (design 4.2, 4.6) ----------
