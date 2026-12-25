@@ -13,7 +13,9 @@ const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Module specifiers named by import, export-from, dynamic import and require in `source`. */
 function specifiers(source: string): { spec: string; json: boolean }[] {
   const out: { spec: string; json: boolean }[] = [];
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  // Line comments first: a `packs/*.json` in one would open a block comment that hides the imports
+  // up to the end of the next one.
+  const code = source.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   const patterns = [
     /\b(?:import|export)\s+(?:type\s+)?(?:[^'"();]*?\s+from\s+)?['"]([^'"]+)['"](\s+with\s*\{\s*type\s*:\s*['"]json['"]\s*\})?/g,
     /\bimport\s*\(\s*['"`]([^'"`]+)['"`]\s*[,)]/g,
@@ -96,6 +98,7 @@ describe('imports of packages/industry-packs/src', () => {
       "import x from '/etc/x.ts';",
       "import { a } from './a';",
       "import { samplePack } from './testing.ts';",
+      "// The files are packs/*.json.\nimport { a } from 'node:fs';\n/** A comment. */",
     ];
     for (const source of refused) {
       expect(importViolations({ 'src/index.ts': source }), source).toHaveLength(1);
