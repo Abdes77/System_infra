@@ -15,11 +15,13 @@ import type { TimelineEntry } from '../../hooks.ts';
 import { Composer, type ComposerKept, type ComposerState } from './Composer.tsx';
 import type { EntryTools, Names } from './Entry.tsx';
 import type { CommentEntry } from './entries.ts';
-import { fromBody, toBody } from './mentions.ts';
+import { EMPTY_DRAFT, fromBody, toBody } from './mentions.ts';
 
 export interface OpenEditor {
-  /** Another for each opening: a late answer for an editor that was closed changes nothing. */
+  /** Which text it is: a late answer goes to the text that was sent, on the screen or set aside. */
   key: number;
+  /** Another for each time it comes on the screen, so that it takes the focus again. */
+  shown: number;
   kind: 'reply' | 'edit';
   /** The comment answered or changed, as it was when the editor opened. */
   comment: CommentEntry;
@@ -29,9 +31,15 @@ export interface OpenEditor {
 const sameText = (a: string, b: string) => a.replace(/\r\n?/g, '\n') === b.replace(/\r\n?/g, '\n');
 
 /** Whether the person has typed something that is not sent yet. */
-function changed({ kind, comment, state }: OpenEditor): boolean {
+export function changed({ kind, comment, state }: OpenEditor): boolean {
   if (kind === 'reply') return state.draft.text.trim() !== '';
   return !sameText(toBody(state.draft), comment.body);
+}
+
+/** The names of `names`, and for a member the lookup has not named (yet) the comment's own. */
+function namesIn(comment: CommentEntry, names: Names): Names {
+  const given = comment.mentions.filter((m) => m.name !== '');
+  return { ...Object.fromEntries(given.map((m) => [m.id.toLowerCase(), m.name])), ...names };
 }
 
 const slot = (kind: string, commentId: string) => `${kind}:${commentId}`;
@@ -42,8 +50,8 @@ export interface Editors {
   current(): OpenEditor | null;
   /** Opens one; an edit starts from the stored body with the names of `names`. */
   start(kind: OpenEditor['kind'], comment: CommentEntry, names: Names): void;
-  /** Closes it and forgets what was typed. */
-  close(editor: OpenEditor): void;
+  /** Closes the editor `key`, open or set aside, and forgets what was typed. */
+  close(key: number): void;
   /** The composer state of the editor `key`. */
   kept(key: number): ComposerKept;
 }
@@ -52,39 +60,41 @@ export function useEditors(): Editors {
   const [open, setOpen] = useState<OpenEditor | null>(null);
   const latest = useRef(open);
   latest.current = open;
-  const aside = useRef(new Map<string, ComposerState>());
+  const aside = useRef(new Map<string, OpenEditor>());
   const count = useRef(0);
   return {
     open,
     current: () => latest.current,
     start(kind, comment, names) {
-      // One that is being sent is not kept: its answer no longer reaches it.
-      if (open && changed(open) && !open.state.sending) {
-        aside.current.set(slot(open.kind, open.comment.id), open.state);
-      }
-      const draft = kind === 'edit' ? fromBody(comment.body, names) : { text: '', mentions: [] };
-      const state = aside.current.get(slot(kind, comment.id)) ?? {
-        draft,
-        sending: false,
-        refusal: null,
-        posted: false,
-      };
+      // One that is being sent is kept too: the server may refuse it.
+      if (open && changed(open)) aside.current.set(slot(open.kind, open.comment.id), open);
+      const again = aside.current.get(slot(kind, comment.id));
+      aside.current.delete(slot(kind, comment.id));
       count.current += 1;
-      setOpen({ key: count.current, kind, comment, state });
+      const shown = count.current;
+      if (again) {
+        setOpen({ ...again, comment, shown });
+        return;
+      }
+      const draft = kind === 'edit' ? fromBody(comment.body, namesIn(comment, names)) : EMPTY_DRAFT;
+      const state = { draft, sending: false, refusal: null, posted: false };
+      setOpen({ key: shown, shown, kind, comment, state });
     },
-    close(editor) {
-      aside.current.delete(slot(editor.kind, editor.comment.id));
-      setOpen((o) => (o?.key === editor.key ? null : o));
+    close(key) {
+      for (const [at, e] of aside.current) if (e.key === key) aside.current.delete(at);
+      setOpen((o) => (o?.key === key ? null : o));
     },
     kept(key) {
       // Only called while `open` is the editor `key`.
       const state = (open as OpenEditor).state;
       return [
         state,
-        (next) =>
-          setOpen((o) =>
-            o?.key === key ? { ...o, state: typeof next === 'function' ? next(o.state) : next } : o,
-          ),
+        (next) => {
+          const change = (e: OpenEditor): OpenEditor =>
+            e.key === key ? { ...e, state: typeof next === 'function' ? next(e.state) : next } : e;
+          for (const [at, e] of aside.current) aside.current.set(at, change(e));
+          setOpen((o) => o && change(o));
+        },
       ];
     },
   };

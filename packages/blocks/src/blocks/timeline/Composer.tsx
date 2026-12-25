@@ -194,6 +194,9 @@ export function Composer({ initial, kept, ...props }: ComposerProps) {
 
   const send = () => {
     if (off) return;
+    // The button is off while it sends and would lose the focus: Escape would then close a drawer
+    // around it, with a text the server may still refuse.
+    area.current?.focus();
     setState((s) => ({ ...s, sending: true, refusal: null, posted: false }));
     props.onSubmit(toBody(draft)).then(
       () => {

@@ -10,10 +10,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@erp/ui';
-import { useState } from 'react';
-import type { Names } from './Entry.tsx';
+import { useEffect, useRef, useState } from 'react';
+import { parseBody } from './body.ts';
+import { type Names, useNameOf } from './Entry.tsx';
 import type { CommentEntry } from './entries.ts';
-import { fromBody } from './mentions.ts';
 
 /** Characters (code points) of the comment the question shows. */
 const PREVIEW = 80;
@@ -32,9 +32,23 @@ export function DeleteDialog(props: {
   const [running, setRunning] = useState(false);
   const [refused, setRefused] = useState<'forbidden' | 'other' | null>(null);
   const { comment, names } = props;
-  const given = Object.fromEntries(comment.mentions.map((m) => [m.id.toLowerCase(), m.name]));
-  const text = [...fromBody(comment.body, { ...given, ...names }).text];
+  const nameOf = useNameOf(names);
+  // As the list shows it: a mention by its name, never by an id.
+  const shown = parseBody(comment.body).map((part) => {
+    if (part.t === 'text') return part.text;
+    if (part.t !== 'mention') return part.href;
+    return `@${nameOf(part.id, comment.mentions.find((m) => m.id === part.id)?.name)}`;
+  });
+  const text = [...shown.join('')];
   const preview = text.slice(0, PREVIEW).join('') + (text.length > PREVIEW ? '\u2026' : '');
+
+  // A button that is off loses the focus in a browser: after a refusal it is put back.
+  const confirm = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!refused) return;
+    const now = document.activeElement;
+    if (!now || now === document.body) confirm.current?.focus();
+  }, [refused]);
 
   const run = () => {
     setRunning(true);
@@ -77,7 +91,13 @@ export function DeleteDialog(props: {
           <Button type="button" variant="outline" disabled={running} onClick={props.onClose}>
             {t('timeline.compose.cancel')}
           </Button>
-          <Button type="button" variant="destructive" disabled={running} onClick={run}>
+          <Button
+            ref={confirm}
+            type="button"
+            variant="destructive"
+            disabled={running}
+            onClick={run}
+          >
             {t('timeline.actions.delete')}
           </Button>
         </DialogFooter>

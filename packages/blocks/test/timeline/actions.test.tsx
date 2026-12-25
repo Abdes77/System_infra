@@ -17,6 +17,7 @@ import { timelineBlock } from '../../src/blocks/timeline/definition.ts';
 import { type Mounted, mount } from '../contract/helpers.tsx';
 import {
   BEN,
+  change,
   comment,
   DEAL,
   event,
@@ -300,6 +301,107 @@ describe('reply', () => {
   });
 });
 
+/** What a browser does when the button that has the focus goes off (this DOM leaves it there). */
+const dropFocus = () => {
+  const button = focused() as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  act(() => {
+    button.disabled = false;
+    button.blur();
+    button.disabled = true;
+  });
+  expect(focused()).toBe(document.body);
+};
+
+describe('a text on its way when another editor opens', () => {
+  it.each([
+    ['UNKNOWN', 'The comment could not be saved.', 0],
+    ['NOT_FOUND', 'This comment no longer exists.', 1],
+  ])('comes back when it is refused with %s, which is said', async (code, text, reads) => {
+    const rt = runtime();
+    let refuse = () => {};
+    rt.post.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          refuse = () => reject(refusal(code));
+        }),
+    );
+    await show(rt);
+    await press(replyButton('theirs'));
+    await type('First');
+    await send();
+    await press(replyButton('mine'));
+    await type('Second');
+    await act(async () => refuse());
+    await tick();
+    expect(field()?.value).toBe('Second');
+    expect(focused()).toBe(field());
+    expect(said()).toBe(text);
+    expect(q('[data-slot="timeline-said"]')?.className).not.toContain('sr-only');
+    expect(rt.comments.refetch).toHaveBeenCalledTimes(reads);
+    await press(replyButton('theirs'));
+    expect(field()?.value).toBe('First');
+    expect(field()?.readOnly).toBe(false);
+    expect(alerts()).toEqual([text]);
+  });
+
+  it('is not sent twice: opened again it is still on its way', async () => {
+    const rt = runtime();
+    let answer = () => {};
+    rt.post.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve(comment('new', 0));
+        }),
+    );
+    await show(rt);
+    await press(replyButton('theirs'));
+    await type('First');
+    await send();
+    await press(replyButton('mine'));
+    await press(replyButton('theirs'));
+    expect(field()?.readOnly).toBe(true);
+    await send();
+    expect(rt.post).toHaveBeenCalledTimes(1);
+    await act(async () => answer());
+    await tick();
+    expect(editor()).toBeNull();
+    expect(focused()).toBe(replyButton('theirs'));
+  });
+
+  it('says so when it was cancelled meanwhile and is refused', async () => {
+    const rt = runtime();
+    let refuse = () => {};
+    rt.edit.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          refuse = () => reject(refusal('UNKNOWN'));
+        }),
+    );
+    await show(rt);
+    await choose('mine', 'Edit');
+    await type('Changed');
+    await send();
+    await press(byText('Cancel', editor() as HTMLElement));
+    await act(async () => refuse());
+    await tick();
+    expect(said()).toBe('The comment could not be saved.');
+  });
+
+  it('forgets a text that was emptied before another editor took its place', async () => {
+    await show(runtime());
+    await press(replyButton('theirs'));
+    await type('For Ben');
+    await press(replyButton('mine'));
+    await press(replyButton('theirs'));
+    expect(field()?.value).toBe('For Ben');
+    await type('');
+    await press(replyButton('mine'));
+    await press(replyButton('theirs'));
+    expect(field()?.value).toBe('');
+  });
+});
+
 describe('edit', () => {
   it('starts from the body with its names, keeps every mention and goes back to the menu', async () => {
     const rt = runtime();
@@ -318,6 +420,32 @@ describe('edit', () => {
     expect(focused()).toBe(menuButton('mine'));
     expect(said()).toBe('Comment changed');
   });
+
+  it.each(['pending', 'absent'])(
+    'starts with the names of the comment while the lookup is %s',
+    async (lookup) => {
+      const rt = timelineRuntime({
+        comments: [
+          comment('mine', 1, {
+            body: BODY,
+            mine: true,
+            mentions: [
+              { id: BEN, name: 'Ben Okafor' },
+              { id: GONE, name: '' },
+            ],
+          }),
+        ],
+        ...(lookup === 'absent' ? { lookup: false as const } : {}),
+      });
+      rt.members = [];
+      await show(rt);
+      await choose('mine', 'Edit');
+      expect(field()?.value).toBe(`Ask @Ben Okafor and @[${GONE}]`);
+      await type(`Ask @Ben Okafor and @[${GONE}]!`);
+      await send();
+      expect(rt.edit).toHaveBeenCalledExactlyOnceWith('mine', `${BODY}!`);
+    },
+  );
 
   it('changes a reply', async () => {
     const rt = runtime();
@@ -401,6 +529,40 @@ describe('edit', () => {
     expect(focused()).toBe(entry('happened'));
   });
 
+  it('keeps the edited comment in the list when newer changes of the record fill their page', async () => {
+    const rt = timelineRuntime({
+      comments: [comment('mine', 10, { mine: true })],
+      changes: [2, 1].map((v) => change(v, 20 - v * 5 + (v === 1 ? 5 : -5))),
+      pages: [25, 2],
+    });
+    await show(rt);
+    await choose('mine', 'Edit');
+    await type('Typing');
+    // The one older than the comment moves to the next page, which is not loaded.
+    rt.history.entries = [change(4, 1), change(3, 2), ...rt.history.entries];
+    await show(rt);
+    expect(field()?.value).toBe('Typing');
+    expect(q('[data-slot="timeline-more"]')).not.toBeNull();
+    expect(all('[data-entry-id="mine"]')).toHaveLength(1);
+  });
+
+  it('does not call a comment deleted while the list is read anew', async () => {
+    const rt = runtime();
+    await show(rt);
+    await press(replyButton('theirs'));
+    await type('Half');
+    rt.comments.loading = true;
+    await show(rt);
+    expect(
+      all('[data-slot="timeline-entry"]')
+        .map((e) => e.textContent)
+        .join(),
+    ).not.toContain('This comment was deleted');
+    rt.comments.loading = false;
+    await show(rt);
+    expect(field()?.value).toBe('Half');
+  });
+
   it('keeps the edited comment in the list when newer ones arrive', async () => {
     const rt = timelineRuntime({
       comments: [1, 2, 3, 4, 5].map((i) => comment(`c${i}`, i + 10, { mine: true })),
@@ -435,6 +597,59 @@ describe('delete', () => {
     expect(dialog()).toBeNull();
     expect(focused()).toBe(menuButton('mine'));
     expect(rt.remove).not.toHaveBeenCalled();
+  });
+
+  it('shows a member who left as the list does, not by the id', async () => {
+    const rt = timelineRuntime({ comments: [comment('mine', 1, { body: BODY, mine: true })] });
+    await show(rt);
+    const shown = q('[data-slot="timeline-body"]')?.textContent;
+    await choose('mine', 'Delete');
+    const asked = dialog()?.querySelector('[data-slot="dialog-description"]')?.textContent;
+    expect(asked).toBe(shown);
+    expect(asked).not.toContain(GONE);
+  });
+
+  it('takes an editor with it that nothing was typed into, and keeps one with a text', async () => {
+    const rt = runtime();
+    removes(rt);
+    await show(rt);
+    await press(replyButton('mine'));
+    await choose('mine', 'Delete');
+    await press(byText('Delete', dialog() as HTMLElement));
+    expect(entry('mine')).toBeNull();
+    expect(editor()).toBeNull();
+    expect(focused()).toBe(entry('theirs'));
+
+    rt.comments.entries = feed();
+    await show(rt);
+    await press(replyButton('mine'));
+    await type('Not lost');
+    await choose('mine', 'Delete');
+    await press(byText('Delete', dialog() as HTMLElement));
+    expect(field()?.value).toBe('Not lost');
+  });
+
+  it('goes back to the menu after a question that ended while the comments were refused', async () => {
+    const rt = runtime();
+    let answer = () => {};
+    rt.remove.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await show(rt);
+    await choose('mine', 'Delete');
+    await press(byText('Delete', dialog() as HTMLElement));
+    rt.comments.error = refusal('FORBIDDEN');
+    await show(rt);
+    expect(dialog()).toBeNull();
+    await act(async () => answer());
+    rt.comments.error = null;
+    await show(rt);
+    await choose('answer', 'Delete');
+    await key('Escape');
+    expect(focused()).toBe(menuButton('answer'));
   });
 
   it('has both buttons off while it runs and goes to the next entry', async () => {
@@ -515,11 +730,21 @@ describe('delete', () => {
     ['INTERNAL', 'The comment could not be deleted.'],
   ])('stays open with the reason after %s', async (code, text) => {
     const rt = runtime();
-    rt.remove.mockRejectedValue(refusal(code));
     await show(rt);
     await choose('mine', 'Delete');
+    let refuse = () => {};
+    rt.remove.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          refuse = () => reject(refusal(code));
+        }),
+    );
     await press(byText('Delete', dialog() as HTMLElement));
+    dropFocus();
+    await act(async () => refuse());
+    await tick();
     expect(alerts()).toEqual([text]);
+    expect(focused()).toBe(byText('Delete', dialog() as HTMLElement));
     expect(byText('Delete', dialog() as HTMLElement).disabled).toBe(false);
     expect(byText('Cancel', dialog() as HTMLElement).disabled).toBe(false);
   });
@@ -558,7 +783,22 @@ describe('inside a drawer', () => {
   });
 });
 
-// Blocks may not import the runtime: its writes are stood in for by the same calls on a real
+it('keeps the focus in the editor and the drawer open while a reply is on its way', async () => {
+  const drawer = vi.fn<(open: boolean) => void>();
+  const rt = runtime();
+  rt.post.mockImplementation(() => new Promise(() => {}));
+  await show(rt, { drawer });
+  await press(replyButton('theirs'));
+  await type('Sure');
+  await press(byText('Post reply'));
+  // Not on the button, which is off now and would lose it.
+  expect(focused()).toBe(field());
+  await key('Escape');
+  expect(field()?.value).toBe('Sure');
+  expect(drawer).not.toHaveBeenCalled();
+});
+
+// Blocks may not import the runtime (packages/runtime/test/timeline-block.test.tsx has both): its writes are stood in for by the same calls on a real
 // client, over a faked link, so that a call that sends nothing is seen.
 describe('through the real client', () => {
   it('sends the reply, the edit and the delete', async () => {
@@ -569,12 +809,12 @@ describe('through the real client', () => {
         return { entry: comment('new', 0) };
       },
     }) as unknown as {
-      comments: Record<'create' | 'edit' | 'delete', (input: unknown) => Promise<never>>;
+      comments: Record<'create' | 'edit' | 'remove', (input: unknown) => Promise<never>>;
     };
     const rt = runtime();
     rt.post.mockImplementation((input) => client.comments.create(input));
     rt.edit.mockImplementation((id, body) => client.comments.edit({ id, body }));
-    rt.remove.mockImplementation((id) => client.comments.delete({ id }));
+    rt.remove.mockImplementation((id) => client.comments.remove({ id }));
     await show(rt);
     await press(replyButton('theirs'));
     await type('Yes');
@@ -587,7 +827,7 @@ describe('through the real client', () => {
     expect(sent).toEqual([
       ['comments.create', { typeId: DEAL, recordId: RECORD, body: 'Yes', parentId: 'theirs' }],
       ['comments.edit', { id: 'mine', body: 'No' }],
-      ['comments.delete', { id: 'answer' }],
+      ['comments.remove', { id: 'answer' }],
     ]);
   });
 });

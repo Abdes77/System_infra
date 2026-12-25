@@ -17,7 +17,7 @@ import {
   useTimeline,
 } from '../../hooks.ts';
 import { resolveRecordId } from '../form/model.ts';
-import { CommentEditor, type Editors, useEditors, withTarget } from './CommentActions.tsx';
+import { CommentEditor, changed, type Editors, useEditors, withTarget } from './CommentActions.tsx';
 import { Composer, type ComposerKept, useComposerState } from './Composer.tsx';
 import { DeleteDialog } from './DeleteDialog.tsx';
 import { EntryItem, type EntryTools } from './Entry.tsx';
@@ -181,8 +181,13 @@ function Timeline({
 
   const section = useRef<HTMLElement>(null);
   const [deleting, setDeleting] = useState<CommentEntry | null>(null);
-  /** What the last edit, reply or delete came to; a comment that is gone is said for all to see. */
-  const [said, setSaid] = useState<'added' | 'changed' | 'deleted' | 'gone' | null>(null);
+  /**
+   * What the last edit, reply or delete came to. For all to see: a comment that is gone, and a text
+   * that was refused after its editor had left the screen.
+   */
+  const [said, setSaid] = useState<'added' | 'changed' | 'deleted' | 'gone' | 'unsaved' | null>(
+    null,
+  );
   const [focusTo, setFocusTo] = useState<FocusTo | null>(null);
   const afterDelete = useRef<FocusTo | null>(null);
   useLayoutEffect(() => {
@@ -192,11 +197,13 @@ function Timeline({
   }, [focusTo]);
 
   const editor = editors.open;
+  // Without an answer of the server nothing says that a comment is not there any more.
+  const read = timeline.available && (timeline.status === 'success' || timeline.entries.length > 0);
   const sources: Source[] = [
     {
       // The comment under an open editor stays, also once somebody else has deleted it: what is
       // typed is never taken away.
-      ...commentFeed(withTarget(timeline, editor?.comment), { comments, events }),
+      ...commentFeed(read ? withTarget(timeline, editor?.comment) : timeline, { comments, events }),
       standing: commentsStand,
       failedText: t(comments ? 'timeline.failed.comments' : 'timeline.failed.events'),
       loadMore: timeline.loadMore,
@@ -217,7 +224,13 @@ function Timeline({
   for (let n = limit + 1; editor && view.hidden && !shows(view.threads, editor.comment.id); n++) {
     view = arrange(sources, n);
   }
-  const { threads, hidden, next } = view;
+  const { hidden, next } = view;
+  let { threads } = view;
+  // Nor do new changes of the record, when what is loaded of those no longer reaches down to it.
+  if (editor && !shows(threads, editor.comment.id)) {
+    const entry = sources[0]?.page.entries.find((e) => e.id === editor.comment.id);
+    if (entry) threads = [...threads, { entry, replies: [] }];
+  }
   const names = usePeopleNames(peopleIn(threads));
 
   // The feeds are read apart: one that says the record is not to be read speaks for them all.
@@ -244,7 +257,10 @@ function Timeline({
   /** Closes the editor `key`; the focus goes back to what opened it, if it is still in there. */
   const close = (key: number, came: 'added' | 'changed' | null = null) => {
     const now = editors.current();
-    if (now?.key !== key) return;
+    if (now?.key !== key) {
+      editors.close(key);
+      return;
+    }
     const active = document.activeElement;
     const within = active?.closest('[data-slot="timeline-editor"]');
     if (came === null || !active || active === document.body || within) {
@@ -255,7 +271,7 @@ function Timeline({
       });
     }
     setSaid(came);
-    editors.close(now);
+    editors.close(key);
   };
   /** A write of a comment: one that answers `NOT_FOUND` says so and reads the list again. */
   const writeOr = async <T,>(write: Promise<T>): Promise<T> => {
@@ -267,12 +283,24 @@ function Timeline({
       throw { code: 'NOT_FOUND', reason: 'gone' };
     }
   };
+  /** The same for the text of the editor `key`; a refusal that no editor can say is said above. */
+  const send = async (key: number, write: Promise<unknown>): Promise<void> => {
+    try {
+      await writeOr(write);
+    } catch (error) {
+      if (editors.current()?.key !== key) {
+        setSaid((error as { reason?: unknown } | null)?.reason === 'gone' ? 'gone' : 'unsaved');
+      }
+      throw error;
+    }
+  };
   const tools: EntryTools = {
     canReply: settings.compose && canWrite,
     onReply: (comment) => open('reply', comment),
     onEdit: (comment) => open('edit', comment),
     onDelete: (comment) => {
       setSaid(null);
+      afterDelete.current = null;
       setDeleting(comment);
     },
     editor:
@@ -282,12 +310,13 @@ function Timeline({
             commentId: editor.comment.id,
             node: (
               <CommentEditor
-                key={editor.key}
+                key={editor.shown}
                 editor={editor}
                 kept={editors.kept(editor.key)}
                 onCancel={() => close(editor.key)}
                 onReply={async (body) => {
-                  await writeOr(
+                  await send(
+                    editor.key,
                     timeline.post({
                       typeId: type.id,
                       recordId,
@@ -298,7 +327,7 @@ function Timeline({
                   close(editor.key, 'added');
                 }}
                 onEdit={async (body) => {
-                  await writeOr(timeline.edit(editor.comment.id, body));
+                  await send(editor.key, timeline.edit(editor.comment.id, body));
                   close(editor.key, 'changed');
                 }}
               />
@@ -316,6 +345,9 @@ function Timeline({
       if ((error as { reason?: unknown } | null)?.reason !== 'gone') throw error;
       setSaid('gone');
     }
+    // An editor nothing was typed into goes with its comment.
+    const now = editors.current();
+    if (now?.comment.id === comment.id && !changed(now)) editors.close(now.key);
     afterDelete.current = to;
     setDeleting(null);
   };
@@ -347,15 +379,17 @@ function Timeline({
         <p
           role="status"
           data-slot="timeline-said"
-          className={said === 'gone' ? 'text-sm text-destructive' : 'sr-only'}
+          className={said === 'gone' || said === 'unsaved' ? 'text-sm text-destructive' : 'sr-only'}
         >
           {said === 'gone'
             ? t('timeline.compose.refused.gone')
-            : said === 'added'
-              ? t('timeline.compose.added')
-              : said
-                ? t(`timeline.actions.${said}`)
-                : ''}
+            : said === 'unsaved'
+              ? t('timeline.compose.refused.other')
+              : said === 'added'
+                ? t('timeline.compose.added')
+                : said
+                  ? t(`timeline.actions.${said}`)
+                  : ''}
         </p>
         {failed.map((s) => (
           <Failed key={s.name} name={s.name} text={s.failedText} retry={s.refetch} />

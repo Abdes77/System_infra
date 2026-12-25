@@ -11314,3 +11314,7 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TUI09S09: A status line says "Comment added", "Comment changed" or "Comment deleted", for a screen reader only, as the editor or dialog that did it is gone.
 - TUI09S09: The menu button shows the character U+22EF: `@erp/blocks` has no icon library and none was added.
 - TUI09S09: The composer asks for nobody at `@[`: the token of a member who left, which an edited body keeps, opened "No people match".
+- TUI09S09 (review): A text on its way when another editor takes its place is kept until the answer: taken, it is forgotten; refused, it comes back when the editor is opened again, and the refusal is said above the list (it was lost without a word before).
+- TUI09S09 (review): Sending puts the focus into the text, as a button that is off loses it (measured in Chromium: to the body) and Escape would then close the drawer around the editor.
+- TUI09S09 (review): An edit names a member by the `mentions` of the comment while the people lookup has no answer; the delete question names people as the list does.
+- TUI09S09 (review): When the loaded field changes no longer reach down to the comment under an open editor, it stands last in the list until "Load more" fills the gap.
