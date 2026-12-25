@@ -1404,25 +1404,21 @@ function MeGate({
   // CSV import and export exist only for a tenant with the feature; a real import changes records.
   const hasCsv = features?.includes('records.csv') ?? false;
   const csv = useMemo<CsvTransfer | undefined>(() => {
-    /** The answer for the user who asked: it is no file and no report of the next one's. */
-    const own = <T,>(answer: T): T => {
-      if (cache.mine()) return answer;
-      throw new RuntimeDataError('UNAUTHENTICATED', 'Somebody else is signed in');
+    /** The answer, or the refusal, for the user who asked: neither is anything of the next one's. */
+    const own = async <T,>(call: () => Promise<T>): Promise<T> => {
+      const [answer] = await Promise.allSettled([call()]);
+      if (!cache.mine()) {
+        throw new RuntimeDataError('UNAUTHENTICATED', 'Somebody else is signed in');
+      }
+      if (answer.status === 'rejected') throw toDataError(answer.reason);
+      return answer.value;
     };
     return hasCsv
       ? {
-          exportCsv: async (query) => {
-            try {
-              return own(await api.records.exportCsv(query));
-            } catch (error) {
-              throw toDataError(error);
-            }
-          },
+          exportCsv: (query) => own(() => api.records.exportCsv(query)),
           importCsv: async (request) => {
             try {
-              return own(await api.records.importCsv(request));
-            } catch (error) {
-              throw toDataError(error);
+              return await own(() => api.records.importCsv(request));
             } finally {
               if (!request.dryRun && tenantId) {
                 rereadType(client, cache, tenantId, request.typeId);

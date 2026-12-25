@@ -169,3 +169,16 @@ it('the report of an import of the first person reaches nobody after', async () 
   importCsv.resolve({ dryRun: true, rows: 1, created: 1, updated: 0, failed: 0, errors: [] });
   await expect(asked).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
 });
+
+it('a refusal of what the first person asked for reaches nobody after either', async () => {
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const asked = importNow() as Promise<unknown>;
+  await press('pdf');
+  await secondSignsIn();
+  const refusal = { code: 'VALIDATION', data: { issues: [{ path: 'row 3', code: 'A secret' }] } };
+  importCsv.reject(refusal);
+  await expect(asked).rejects.toMatchObject({ code: 'UNAUTHENTICATED', issues: undefined });
+  await act(async () => record.reject(refusal));
+  await settle();
+  expect(warned).not.toHaveBeenCalled();
+});

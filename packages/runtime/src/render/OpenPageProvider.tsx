@@ -156,7 +156,9 @@ export function OpenPageProvider({
         .then((blob) => {
           if (mine()) downloadBlob(blob, pdfFilename(title));
         })
-        .catch((error: unknown) => console.warn('the PDF could not be made', error));
+        .catch((error: unknown) => {
+          if (mine()) console.warn('the PDF could not be made', error);
+        });
     };
     return { ...base, printPage };
   }, [

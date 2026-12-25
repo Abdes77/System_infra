@@ -52,7 +52,7 @@ State: reviewed, "accept with points", all low; no loop with the calendar's page
 
 ## Item 5: the parallel totals test red on GitHub
 
-State: built, independent review under way. Causes and repair: `docs/DECISIONS.md`, K7R5.
+State: done. Review: accept with two low points (a late refusal still reached its caller and the console), both repaired with a test. Seven plants of the reviewer, all red. Causes and repair: `docs/DECISIONS.md`, K7R5.
 
 - Shown on main's file: workers held by a second program, all four cases 0; counts of an emptied table, the two table-storage cases 0, as on GitHub.
 - Now: green in both states (a wait of about 5 s while the workers were held for 16 s); red when the statement runs with tenant B's id.
@@ -60,7 +60,7 @@ State: built, independent review under way. Causes and repair: `docs/DECISIONS.m
 
 ## Item 6: a file of the first person saved in the second's browser (order 696)
 
-State: built, independent review under way.
+State: done. Review: accept with two low points (a late refusal still reached its caller and the console), both repaired with a test. Seven plants of the reviewer, all red.
 
 - Reproduced on main (`packages/runtime/test/render/late-download.test.tsx`): the first person asks, the second signs in, the answer arrives: `items.csv` and `Home.pdf` are saved, and the report of an import is handed over.
 - Repair: `OwnCache.mine` in both places, no second way.
