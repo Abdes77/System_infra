@@ -75,6 +75,18 @@ const startStatus = async () =>
 const call = (path: string, input?: unknown, who = w.members.admin.session) =>
   testApp().as(who, w.host).call(path, input);
 
+/** Loosens the stored rule; its methods afterwards. */
+const loosen = async (drop: string[]) => {
+  const { data } = (await call('signin.policyGet')) as { data: { version: number } };
+  const res = await call('signin.policyLoosen', { version: data.version, drop });
+  expect(res.status, JSON.stringify(res.data)).toBe(200);
+  const [row] = await rows<{ methods: string[] }>(
+    w,
+    'select methods from tenant.signin_policy where tenant_id = $1::uuid',
+  );
+  return row?.methods;
+};
+
 beforeAll(async () => {
   provider = await startProvider();
   setEgressForTests(provider.egress);
@@ -207,16 +219,6 @@ describe('what guards the connection goes on without the keys', () => {
 });
 
 describe('loosening a rule that relied on company sign-on', () => {
-  const loosen = async (drop: string[]) => {
-    const { data } = (await call('signin.policyGet')) as { data: { version: number } };
-    const res = await call('signin.policyLoosen', { version: data.version, drop });
-    expect(res.status, JSON.stringify(res.data)).toBe(200);
-    const [row] = await rows<{ methods: string[] }>(
-      w,
-      'select methods from tenant.signin_policy where tenant_id = $1::uuid',
-    );
-    return row?.methods;
-  };
   const offered = async () =>
     (await (await getFrom(app, w.host, '/api/signin/options')).json()) as {
       methods: string[];
@@ -365,6 +367,12 @@ describe('a billing state that switches the keys off', () => {
       await billing(null, 15);
       await readOnly(policy);
       expect(await me()).toBe(200);
+      // The plan holds the key all along: loosening the rule leaves the connection serving, so it
+      // brings in no other way.
+      await store({ methods: ['sso', 'passkey'], required: true });
+      expect(await loosen(['ssoRequired'])).toEqual(['sso', 'passkey']);
+      expect(await me()).toBe(200);
+      await store(REQUIRED);
       // Nobody new gets a seat then; whoever is a member signs in.
       await readOnly(null);
       await billing(null, null);

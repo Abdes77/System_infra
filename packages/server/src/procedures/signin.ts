@@ -8,8 +8,8 @@
 //
 // - `policyGet`: the stored policy (the default without a row), its version, whether the plan lets it
 //   be edited (`editable`) and what may be chosen.
-// - `policyLoosen`: drops parts of the stored policy, never makes one stricter, ends no session; one
-//   `commitChange` (audit `signin.policy_set`, event `signin.policy_loosened`, which nothing has to
+// - `policyLoosen`: drops parts of the stored policy, never makes a value stricter; what then ends is said
+//   at `loosened`; one `commitChange` (audit `signin.policy_set`, event `signin.policy_loosened`, which nothing has to
 //   apply). A support session gives a reason, kept in the audit row.
 // - `policySet`: a sign-in no older than 15 minutes, the stored `version`, a policy nobody is locked
 //   out by; one `commitChange` (upsert, audit `signin.policy_set`, event `signin.policy_changed`),
@@ -52,6 +52,7 @@ import {
   satisfies,
   signinDeps,
   ssoActive,
+  tenantFeaturesOf,
 } from '../auth/index.ts';
 import { resolveWorkspace } from '../domain.ts';
 import {
@@ -276,7 +277,9 @@ export function policyIssues(
  * `policy` without its parts `drop`; every value stays or becomes looser. `ssoByRule`: a connection
  * serves here only because the rule relies on it (`reliesOnSso`). Where the rest of the rule does not,
  * company sign-on leaves with the part, so the emailed code is accepted instead: whoever came in that
- * way would be left outside by a rule that was loosened.
+ * way would be left outside by a rule that was loosened. The sessions of company sign-on are refused
+ * from then on. A second factor that stays required is asked of these people too: company sign-on
+ * counted as one, the emailed code does not.
  */
 export function loosened(
   policy: PolicyInput,
@@ -563,8 +566,11 @@ export const signin = {
       const drop = [...new Set(input.drop)];
       // The row is at this version, so what changes nothing now changes nothing in the transaction.
       const before = fromRow(row);
-      const { features, facts } = await situationOf(t, row);
-      const ssoByRule = facts.ssoActive && !features.includes(FEATURE_SSO);
+      // The features the sign-in itself asks: what a billing state takes from the request's stops no
+      // connection.
+      const { deps, facts } = await situationOf(t, row);
+      const held = await tenantFeaturesOf(t.tenant.id, deps);
+      const ssoByRule = facts.ssoActive && !held.includes(FEATURE_SSO);
       if (JSON.stringify(loosened(before, drop, ssoByRule)) === JSON.stringify(before)) {
         return { version: row.version };
       }

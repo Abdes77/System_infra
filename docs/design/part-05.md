@@ -637,8 +637,9 @@ rememberIdleDays: number | null, absoluteHours: number }`.
   `applyPolicy(tenantId, <caller's token>)`. The outbox handler
   `outboxHandlers['signin.policy_changed']` (`packages/server/src/cron.ts`) calls
   `applyPolicy(tenantId)` again, so a crash between commit and apply loses nothing.
-- `signin.policyLoosen` (J-3): drops parts of the saved policy, with or without `signin.policy`; never
-  stricter, ends no session. `NOT_FOUND` without a row, `SIGNIN_REQUIRED` and `CONFLICT` as above; a
+- `signin.policyLoosen` (J-3): drops parts of the saved policy, with or without `signin.policy`; no value
+  gets stricter. Without `signin.sso`, dropping what made the rule rely on company sign-on ends that way
+  in and its sessions, and the emailed code is accepted instead. `NOT_FOUND` without a row, `SIGNIN_REQUIRED` and `CONFLICT` as above; a
   support session must give a `reason`, which the workspace's audit log keeps.
 - `signin.sessionsEnd`: `NOT_FOUND` when the user is not a member of this tenant; a
   `commitChange` that writes only the audit row (action `signin.sessions_ended`, object kind

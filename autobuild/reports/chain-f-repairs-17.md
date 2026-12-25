@@ -37,8 +37,8 @@ Repair branch (no spec, no claim). Base: chain F's bundle 1 (5db49481b) with mai
   be kept outside: agree with them first. Rules that start to hold again bind new sign-ins and, for the
   accepted methods, every request; the other sessions made meanwhile keep their old limits (at most 90 days)
   unless the policy is applied: `docs/RUNBOOK.md`, "Sessions made while a saved policy did not hold".
-- After the review (`autobuild/reports/FR17.review.md`): `signin.policyLoosen` leaves nobody outside whose
-  way in was company sign-on held by the rule alone; four tests for faults that no test had caught.
+- After the review (`autobuild/reports/FR17.review.md`): `signin.policyLoosen` accepts the emailed code
+  where company sign-on held by the rule alone leaves (a required second factor stays required); four tests for faults that no test had caught.
 - Open: the screens (`autobuild/UI_DEFERRED.md`, J-3). Readiness says nothing
   of a production deployment that can send no mail (`RESEND_API_KEY` missing), where the emailed code
   reaches nobody: older than J-3 and not changed here. The alert's call to a hosted client was not tried.

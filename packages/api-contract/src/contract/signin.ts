@@ -111,7 +111,8 @@ export const signin = {
    * Drops parts of the stored policy, with or without the key `signin.policy`; it never makes a
    * value stricter. Where the connection served only because the rule relied on it (no `signin.sso`) and
    * the rest of the rule does not, company sign-on ends with the part, its sessions too, and the emailed
-   * code is accepted instead; no other session ends. `secondFactor`: optional; `ssoRequired`: nobody has to use company
+   * code is accepted instead; those people then need a second factor of their own where it stays
+   * required. No other session ends. `secondFactor`: optional; `ssoRequired`: nobody has to use company
    * sign-on; `methods`: the emailed code is accepted too; `limits`: each limit becomes the longer of
    * the stored and the default one. `NOT_FOUND` without a stored policy, `SIGNIN_REQUIRED`
    * (`reason: 'fresh'`) for a sign-in older than 15 minutes, `CONFLICT` for a stale `version`. A
