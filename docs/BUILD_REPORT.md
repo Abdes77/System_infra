@@ -8290,6 +8290,16 @@ answer of Airtable's service was ever seen.
 | KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 3 planted (fake only) | target met; the client secret written by the vendor into a cell is not cleaned (TIMPVAS04-F3, open) |
 | K6 bundle | at most 320.0 kB (319.8 kB at `b069e2035`) | 319.87 kB; navigation p95 90.1 ms | target met |
 
+After the merge of main (`55ff2d86d`), on `b036ef924`:
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify`, on a fresh `erp_test` | exit 0 in 6206 s: 132,901 tests, 132,818 passed, 0 failed, 83 skipped |
+| `pnpm test:e2e` | exit 0 in 2450 s: 221 passed |
+| `K6_STEP=TIMPVAmerge pnpm kpi:k6 --gate` | exit 0: navigation p95 117.1 ms, shell 344.24 kB gzip. `main` alone, built the same way, has 344.16 kB, so the track adds 0.08 kB; the limit is 350 |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
+| KIMP20, KIMP21, KIMP22, written again by the full run | unchanged: 485 rows, 0 missing, 0 repeated; 0 of 581 requests; 0 of 3 secrets |
+
 Not verified:
 
 - **No live answer of Airtable was ever seen.** The live check has not been run with a token; what it must settle is
