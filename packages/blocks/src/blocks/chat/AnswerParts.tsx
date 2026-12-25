@@ -2,13 +2,19 @@
 // the answer's order, so that a reader sees that it belongs to this answer. This file holds the
 // one switch over the kinds of a part and is the only place that knows them.
 import { useTranslation } from '@erp/i18n';
-import { Component, type ReactNode } from 'react';
+import { Skeleton } from '@erp/ui';
+import { Component, lazy, type ReactNode, Suspense } from 'react';
 import type { AskPart } from '../../hooks.ts';
 import { AnswerText } from './AnswerText.tsx';
 import type { Decisions } from './decisions.ts';
 import { PartTable } from './parts/PartTable.tsx';
 import { RecordChip } from './parts/RecordChip.tsx';
 import { answerNotice, type ShownMessage, textOf } from './shown.ts';
+
+// The chart library comes with the first chart of a conversation, not with the chat.
+const PartChart = lazy(() =>
+  import('./parts/PartChart.tsx').then((m) => ({ default: m.PartChart })),
+);
 
 export interface AnswerPartsProps {
   message: ShownMessage;
@@ -61,6 +67,14 @@ function Part({ part }: { part: AskPart }) {
     case 'table': {
       const { typeId, ids, fieldIds }: Extract<AskPart, { kind: 'table' }> = part;
       return <PartTable typeId={typeId} ids={ids} fieldIds={fieldIds} />;
+    }
+    case 'chart': {
+      const { typeId, query, chart }: Extract<AskPart, { kind: 'chart' }> = part;
+      return (
+        <Suspense fallback={<Skeleton className="h-70 w-full" />}>
+          <PartChart typeId={typeId} query={query} chart={chart} />
+        </Suspense>
+      );
     }
     default:
       return <Unknown />;

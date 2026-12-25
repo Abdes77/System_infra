@@ -637,6 +637,20 @@
         "columns_other": "⟦{{count}} çöļüɱñš áŕé ñöţ áṽáíļáƀļé.⟧",
         "most": "⟦Å ţáƀļé ĥöļðš áţ ɱöšţ 20 ŕéçöŕðš; ţĥéŕé ɱáý ƀé ɱöŕé.⟧"
       },
+      "chart": {
+        "loading": "⟦Ļöáðíñĝ ţĥé çĥáŕţ…⟧",
+        "count": "⟦Çöüñţ⟧",
+        "sum": "⟦Šüɱ öƒ {{field}}⟧",
+        "avg": "⟦Åṽéŕáĝé öƒ {{field}}⟧",
+        "caption": "⟦{{type}}: {{measure}}⟧",
+        "captionBy": "⟦{{type}}: {{measure}} ƀý {{field}}⟧",
+        "figures": "⟦Ƒíĝüŕéš: {{caption}}⟧",
+        "quarter": "⟦Ɋ{{quarter}} {{year}}⟧",
+        "atLeast": "⟦Åţ ļéášţ {{value}}⟧",
+        "filtered": "⟦Öñļý šöɱé öƒ ţĥé {{type}} áŕé çöüñţéð: ţĥíš çĥáŕţ ĥáš á ƒíļţéŕ.⟧",
+        "truncated": "⟦Öñļý ţĥé ƒíŕšţ ĝŕöüþš áŕé šĥöŵñ; ţĥéŕé áŕé ɱöŕé.⟧",
+        "notConverted": "⟦Ñöţ çöñṽéŕţéð: {{currencies}}.⟧"
+      },
       "said": {
         "table_one": "⟦Ŵíţĥ {{count}} ţáƀļé.⟧",
         "table_other": "⟦Ŵíţĥ {{count}} ţáƀļéš.⟧",

@@ -1,35 +1,13 @@
-// The chart block in the page: Recharts over `useTotals`, with a visually hidden table of the same
+// The chart block in the page: a drawing over `useTotals`, with a visually hidden table of the same
 // numbers as its text alternative.
 import { text as pickText, useTranslation } from '@erp/i18n';
 import { FIELD_TYPES } from '@erp/records/model';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Legend,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import type { BlockProps } from '../../contract.ts';
 import { formatMoney, formatNumber } from '../../fields/format.ts';
 import { usePageScope, useTotals } from '../../hooks.ts';
+import { ChartDrawing } from './Drawing.tsx';
 import { chartData, chartQuery, type Series } from './query.ts';
 import type { ChartSettings } from './settings.ts';
-
-const COLORS = [
-  'var(--chart-1)',
-  'var(--chart-2)',
-  'var(--chart-3)',
-  'var(--chart-4)',
-  'var(--chart-5)',
-];
 
 export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>) {
   const { t, i18n } = useTranslation('records');
@@ -80,64 +58,7 @@ export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>) 
         </p>
       ) : (
         <>
-          <div aria-hidden="true" data-slot="chart-drawing" style={{ width: '100%', height: 280 }}>
-            <ResponsiveContainer
-              width="100%"
-              height="100%"
-              initialDimension={{ width: 480, height: 280 }}
-            >
-              {settings.kind === 'pie' ? (
-                <PieChart accessibilityLayer={false}>
-                  <Pie
-                    data={rows}
-                    dataKey={series[0]?.key ?? 'value'}
-                    nameKey="name"
-                    isAnimationActive={false}
-                  >
-                    {rows.map((r, i) => (
-                      <Cell key={r.name} fill={COLORS[i % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                  <Legend />
-                </PieChart>
-              ) : settings.kind === 'line' ? (
-                <LineChart data={rows} accessibilityLayer={false}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="name" />
-                  <YAxis />
-                  <Tooltip />
-                  <Legend />
-                  {series.map((s, i) => (
-                    <Line
-                      key={s.key}
-                      dataKey={s.key}
-                      name={seriesName(s)}
-                      stroke={COLORS[i % COLORS.length]}
-                      isAnimationActive={false}
-                    />
-                  ))}
-                </LineChart>
-              ) : (
-                <BarChart data={rows} accessibilityLayer={false}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="name" />
-                  <YAxis />
-                  <Tooltip />
-                  <Legend />
-                  {series.map((s, i) => (
-                    <Bar
-                      key={s.key}
-                      dataKey={s.key}
-                      name={seriesName(s)}
-                      fill={COLORS[i % COLORS.length]}
-                      isAnimationActive={false}
-                    />
-                  ))}
-                </BarChart>
-              )}
-            </ResponsiveContainer>
-          </div>
+          <ChartDrawing kind={settings.kind} series={series} rows={rows} seriesName={seriesName} />
           <table data-slot="chart-table" className="sr-only">
             <caption>{caption}</caption>
             <thead>

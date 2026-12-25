@@ -637,6 +637,20 @@
         "columns_other": "{{count}} columns are not available.",
         "most": "A table holds at most 20 records; there may be more."
       },
+      "chart": {
+        "loading": "Loading the chart…",
+        "count": "Count",
+        "sum": "Sum of {{field}}",
+        "avg": "Average of {{field}}",
+        "caption": "{{type}}: {{measure}}",
+        "captionBy": "{{type}}: {{measure}} by {{field}}",
+        "figures": "Figures: {{caption}}",
+        "quarter": "Q{{quarter}} {{year}}",
+        "atLeast": "At least {{value}}",
+        "filtered": "Only some of the {{type}} are counted: this chart has a filter.",
+        "truncated": "Only the first groups are shown; there are more.",
+        "notConverted": "Not converted: {{currencies}}."
+      },
       "said": {
         "table_one": "With {{count}} table.",
         "table_other": "With {{count}} tables.",

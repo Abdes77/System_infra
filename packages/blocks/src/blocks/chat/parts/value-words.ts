@@ -12,7 +12,13 @@ import {
   formatNumber,
   type WidgetField,
 } from '../../../fields/format.ts';
-import { useLabels, useMoney, usePeopleNames } from '../../../hooks.ts';
+import {
+  type LoadStatus,
+  type MoneyState,
+  useLabels,
+  useMoney,
+  usePeopleNames,
+} from '../../../hooks.ts';
 
 export interface ValueWords {
   status: 'pending' | 'ready';
@@ -37,26 +43,80 @@ const isMoney = (v: unknown): v is { amount: number; currency: string } =>
   'currency' in v &&
   typeof v.currency === 'string';
 
+/** The records a value names, when its field says of which type they are. */
+function referredIds(field: WidgetField, value: StoredValue | null | undefined): readonly string[] {
+  if (field.targetTypeId === undefined) return NONE;
+  if (field.type === 'reference') return string(value) && value !== '' ? [value] : NONE;
+  return field.type === 'multiReference' ? listOf(value) : NONE;
+}
+
+const personId = (field: WidgetField, value: StoredValue | null | undefined): string | null =>
+  field.type === 'user' && string(value) && value !== '' ? value : null;
+
+/** What was read to say a value: names of records, of people and of companies. */
+interface Sources {
+  labelStatus: LoadStatus;
+  labels: Readonly<Record<string, string>>;
+  names: Readonly<Record<string, string>>;
+  money: MoneyState;
+}
+
 export function useValueWords(
   field: WidgetField,
   value: StoredValue | null | undefined,
 ): ValueWords {
   const { t, i18n } = useTranslation('records');
-  const lang = i18n.language;
-  const { type } = field;
-  const target = field.targetTypeId;
-  const referred =
-    target === undefined
-      ? NONE
-      : type === 'reference' && string(value) && value !== ''
-        ? [value]
-        : type === 'multiReference'
-          ? listOf(value)
-          : NONE;
-  const { status: labelStatus, labels } = useLabels(target ?? '', referred);
-  const person = type === 'user' && string(value) && value !== '' ? value : null;
+  const referred = referredIds(field, value);
+  const { status: labelStatus, labels } = useLabels(field.targetTypeId ?? '', referred);
+  const person = personId(field, value);
   const names = usePeopleNames(person === null ? NONE : [person]);
   const money = useMoney();
+  return wordsOf(field, value, { labelStatus, labels, names, money }, t, i18n.language);
+}
+
+/**
+ * As `useValueWords`, for many values of one field with one read of each kind. A totals read has at
+ * most 1,000 groups; names of records are asked 200 at a time (`LABEL_IDS_MAX` of the store).
+ */
+export function useValuesWords(
+  field: WidgetField | undefined,
+  values: readonly (StoredValue | null | undefined)[],
+): ValueWords[] {
+  const { t, i18n } = useTranslation('records');
+  const target = field?.targetTypeId ?? '';
+  const referred = field ? [...new Set(values.flatMap((v) => referredIds(field, v)))] : [];
+  const reads = [
+    useLabels(target, referred.slice(0, 200)),
+    useLabels(target, referred.slice(200, 400)),
+    useLabels(target, referred.slice(400, 600)),
+    useLabels(target, referred.slice(600, 800)),
+    useLabels(target, referred.slice(800, 1000)),
+  ];
+  const people = field
+    ? [...new Set(values.flatMap((v) => personId(field, v) ?? []))]
+    : ([] as string[]);
+  const names = usePeopleNames(people);
+  const money = useMoney();
+  if (!field) return [];
+  const sources: Sources = {
+    labelStatus: reads.some((r) => r.status === 'pending') ? 'pending' : 'success',
+    labels: Object.assign({}, ...reads.map((r) => r.labels)),
+    names,
+    money,
+  };
+  return values.map((v) => wordsOf(field, v, sources, t, i18n.language));
+}
+
+function wordsOf(
+  field: WidgetField,
+  value: StoredValue | null | undefined,
+  { labelStatus, labels, names, money }: Sources,
+  t: (key: string) => string,
+  lang: string,
+): ValueWords {
+  const { type } = field;
+  const referred = referredIds(field, value);
+  const person = personId(field, value);
 
   if (
     value === null ||
