@@ -134,6 +134,6 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-23T02:45:14Z",
-  "reason": "parked for the chain session; go on when it writes",
+  "reason": "merging T15I 757f40282 and main 67c333883",
   "taken_over_at": "2026-12-25T19:06:44Z"
 }
