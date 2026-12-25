@@ -103,11 +103,11 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | check:selftest | `pnpm check:selftest` | pass | 7 | every check goes red on a planted fault |
 | rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
-| kpi:k1 | `pnpm kpi:k1` | missed | 231.1 | track TUI06, 25 December 2026: the suite ran whole in 231.1 s with one failed case of main's; run to its end in the gate: 0 leaks in 3,831 cases, 329 s of 240 (see "Final build, track TUI06") |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06") |
 | kpi:k1 | `pnpm kpi:k1` | pass | 191.2 | the reading of `docs/acceptance/suites.json` of 2026-12-23T23:22:43Z. The reading before it, of 2026-12-23T12:41:19Z at the closing of TKNW2, was ended by the runner's 240 s limit without a result; run directly afterwards it passed, 0 leaks of 2,548 cases (TKNW2-09-5) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
-| kpi:k2 | `pnpm kpi:k2` | fail | 100.1 | track TUI06, 25 December 2026: the suite was stopped at its 100 s limit; run to its end in the gate: 23,830 of 23,830 cases, 107 s (see "Final build, track TUI06") |
+| kpi:k2 | `pnpm kpi:k2` | pass | 83.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T22:57:17Z), 22,543 of 22,543 cases. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k2 --gate`: exit 0, 23,864 of 23,864 cases, 79.2 s (see "Final build, track TUI06") |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
 | kpi:k3 | `pnpm kpi:k3` | pass | 130.1 | K3, keeper repairs 2, 24 December 2026, alone on the machine with its data set in place: both targets met (see the K3 row) |
 | kpi:k3 | `pnpm kpi:k3` | missed | 35.1 | K3, track T11F, 23 December 2026: grouped total over its target on this machine, as for the base `6befe96fa` (see the K3 row) |
@@ -7582,15 +7582,15 @@ Screens for setting up the company and bringing data in: the pages Company (`/se
 progress and cancel, the block `datasource.table`, the builder's data sources with "Try it", and connected accounts on the
 Connections page. `docs/ARCHITECTURE.md` has the section of the same track.
 
-Readings of the final gate, 25 December 2026 (`docs/acceptance/suites.json`, `autobuild/kpi.json`; the seconds of K1 and K2
-are the gate's own log):
+Readings of 25 December 2026 on the tree with main 8a8fd3a7b merged in (`docs/acceptance/suites.json`, `autobuild/kpi.json`; K1 and
+K2 were run with `--gate`, their seconds are the command's own):
 
 | Reading | Target | Result | Verdict |
 | --- | --- | --- | --- |
-| `pnpm verify` | exit 0 | exit 0 in 2,943.3 s, 111,457 passed, 63 skipped, 0 failed | met |
-| K1 tenant isolation, run to its end | 0 leaks; 240 s | 0 leaks in 3,831 cases (130 of 130 tables, 306 of 306 procedures, 69 of 69 jobs); 329 s | content met; NOT MET ON TIME |
-| K2 permission matrix, run to its end | 100 % of >= 500 cases; 100 s | 23,830 of 23,830; 107 s | content met; NOT MET ON TIME |
-| K6 navigation and shell | p95 <= 150 ms; shell <= 350 kB gzip, at most 1 kB over main (320.77) | p95 97.3 ms; 321.21 kB | met |
+| `pnpm verify` | exit 0 | exit 0 in 2,842.5 s, 114,849 passed, 63 skipped, 0 failed | met |
+| K1 tenant isolation, run to its end | 0 leaks; 240 s | 0 leaks in 3,953 cases (133 of 133 tables, 316 of 316 procedures, 69 of 69 jobs); 188.2 s (before the merge, in another container: 329 s, over the limit) | met |
+| K2 permission matrix, run to its end | 100 % of >= 500 cases; 100 s | 23,864 of 23,864; 79.2 s (before the merge, in another container: 107 s, over the limit) | met |
+| K6 navigation and shell | p95 <= 150 ms; shell <= 350 kB gzip, at most 1 kB over main (323.35) | p95 56.6 ms; 325.57 kB, over the track's own size limit by 1.22 kB | speed and hard limit met; the track's own size limit NOT MET |
 | `pnpm test:a11y` | pass | 30 passed, 0 failed, 369.3 s | met |
 | The track's own browser specs | pass | 8 passed (57.2 s) | met |
 | `pnpm test:e2e`, the whole suite | 2,400 s | not run whole locally by the track's steps (orders 124 and 132); the track session ran it once: 213 of 213, 0 flaky, 2,149.5 s | met |
@@ -7606,7 +7606,8 @@ Open:
 - **The suite `verify` of `docs/acceptance/suites.json` is left out** of the strict run: it stops at 1,000 s and a full run
   takes about 3,000 s here. Its old entry (timed out, 21 December) is not changed. The reading of `pnpm verify` above is a
   run by hand.
-- **The suites `kpi:k1` and `kpi:k2`** stay `missed` and `fail` (timed out) in `suites.json`; no limit changed and no case
-  is skipped.
+- **The suites `kpi:k1` and `kpi:k2`** keep main's entries in `suites.json` (`fail`, stopped at 240 s, and `pass`); no limit
+  changed and no case is skipped.
+- **Size of the first load.** What was tried and what the rest is: `autobuild/archive/TUI06/reports/TUI06SIZE.md`.
 - The staff app does not offer the limits `datasources.calls_month` and `imports.schedules` by name; that is TUI08's.
 - Connecting an outside account was not tried with a real vendor (`docs/HUMAN_TODO.md`, 11.TUI06-1).
