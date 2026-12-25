@@ -144,6 +144,36 @@ describe('the menu "New page"', () => {
     expect(current(host)).toBe('Deal (print)');
   });
 
+  it('stays open while the page is sent: what cannot be called back is not cancelled', async () => {
+    const source = memorySource();
+    const apply = source.apply;
+    let answer = () => {};
+    const waiting = new Promise<void>((done) => {
+      answer = done;
+    });
+    source.apply = async (now, ops) => {
+      await waiting;
+      return apply(now, ops);
+    };
+    const { host } = await open(['print.emails'], source);
+    await choose(host, 'email');
+    await create();
+    await key(dialog(), 'Escape');
+    expect(dialog()).not.toBeNull();
+    const cancel = byText(dialog() as HTMLElement, 'button', 'Cancel') as HTMLButtonElement;
+    expect(cancel.disabled).toBe(true);
+    answer();
+    await waitFor(() => dialog() === null);
+    expect(current(host)).toBe('E-mail');
+    expect(source.calls).toHaveLength(1);
+    // The next one opens and closes as before.
+    await settle();
+    await choose(host, 'email');
+    await key(dialog(), 'Escape');
+    await waitFor(() => dialog() === null);
+    expect(source.calls).toHaveLength(1);
+  });
+
   it('works by keyboard: the focus goes into the dialog and back to the button', async () => {
     const { host, source } = await open(['print.templates']);
     trigger(host)?.focus();

@@ -16,7 +16,7 @@ import {
   DropdownMenuTrigger,
   Label,
 } from '@erp/ui';
-import { type FormEvent, useId, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type RefObject, useId, useMemo, useRef, useState } from 'react';
 import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { FormLookupsProvider, RecordTypePicker } from '../forms/index.ts';
 import { lookupsOf } from '../page-editor/lookups.ts';
@@ -33,6 +33,7 @@ export function NewPage() {
   const [starter, setStarter] = useState<Starter | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const made = useRef(false);
+  const sending = useRef(false);
   const offered = starters.filter((s) => features.includes(s.feature));
   if (offered.length === 0) return null;
   return (
@@ -59,7 +60,11 @@ export function NewPage() {
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Dialog open={starter !== null} onOpenChange={(open) => !open && setStarter(null)}>
+      <Dialog
+        open={starter !== null}
+        // Not while the page is sent: it would be made and opened all the same.
+        onOpenChange={(open) => !open && !sending.current && setStarter(null)}
+      >
         {starter ? (
           <DialogContent
             showCloseButton={false}
@@ -77,6 +82,7 @@ export function NewPage() {
           >
             <StarterForm
               starter={starter}
+              sending={sending}
               onDone={(added) => {
                 made.current = added;
                 setStarter(null);
@@ -91,11 +97,13 @@ export function NewPage() {
 
 interface StarterFormProps {
   starter: Starter;
+  /** True while the draft is asked to take the page. */
+  sending: RefObject<boolean>;
   /** The dialog closes; `added` says whether a page was made. */
   onDone(added: boolean): void;
 }
 
-function StarterForm({ starter, onDone }: StarterFormProps) {
+function StarterForm({ starter, sending, onDone }: StarterFormProps) {
   const { t, i18n } = useTranslation('builder');
   const { store, registry, setPageId } = useBuilder();
   const prefix = useKeyPrefix();
@@ -105,7 +113,6 @@ function StarterForm({ starter, onDone }: StarterFormProps) {
   const [missing, setMissing] = useState(false);
   const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
-  const sending = useRef(false);
   const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
   const types = useMemo(() => typesOf(store.objects, NO_IDS), [store.objects]);
   const type = types.find((x) => x.id === typeId);
@@ -183,7 +190,13 @@ function StarterForm({ starter, onDone }: StarterFormProps) {
         </p>
       ) : null}
       <DialogFooter>
-        <Button type="button" variant="outline" className={TOUCH} onClick={() => onDone(false)}>
+        <Button
+          type="button"
+          variant="outline"
+          className={TOUCH}
+          disabled={busy}
+          onClick={() => onDone(false)}
+        >
           {t('starters.cancel')}
         </Button>
         <Button type="submit" className={TOUCH} disabled={busy || impossible}>
