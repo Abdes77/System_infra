@@ -270,3 +270,10 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   (match the audit row by `input.tenantId`, not `target`) go to S2's builder. SHOULD 3 (an index on
   `staff_audit`) needs a migration: with S4, its number asked first. SHOULD 4 (`plans.setFeature` refuses the
   key) after TUI08, whose file it is: with S4.
+- 02:53 UTC, board order 675 (GitHub is clogged): no push to `claude/chain-f-lifecycle-1` (pull request 227) until it
+  is among the next three of the lane; commits are collected on **`claude/chain-f-lifecycle-1-work`** (no pull request).
+  Unfinished work is saved there as commits marked "snapshot"; they are not part of the branch's history.
+- **S1's proof is one full local verify of `92a6080f4`, started 02:51 UTC** in a worktree of its own
+  (`/home/user/s1-verify`) with a PostgreSQL and a network of its own (`unshare -n -m`): every start of a test
+  run closes test tenants older than 5 minutes, so two runs on one database are no proof. Result: `s1-verify.exit`
+  and `s1-verify.txt` in the session's scratchpad.
