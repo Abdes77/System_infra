@@ -252,8 +252,9 @@ export interface ConnectorDef {
    * refused (`namesGateValue`). For that to be enough, `build` of such a connector never joins two
    * texts of settings or input without a fixed character between them, never puts one directly
    * after a brace of its own, and never decodes one (base64, percent, JSON escapes) into a URL or
-   * a header. A vendor's text is held to the same rule, for it comes back as an input: a cursor
-   * that does hold `{{` or `{secret:` ends a read as `refused`.
+   * a header; nor takes characters out of the middle of one or normalizes it there (`{ {sec ret:`
+   * without its spaces, full-width braces). A vendor's text is held to the same rule, for it comes
+   * back as an input: a cursor that does hold `{{` or `{secret:` ends a read as `refused`.
    */
   platformSecrets?: Readonly<Record<string, string>>;
   /** OAuth 2 sign-in of the connection; usable only with `connectors.oauth` (`oauthUsable`). */
