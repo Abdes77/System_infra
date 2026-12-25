@@ -22,6 +22,7 @@ import type {
   WireWait,
 } from '../../posts/src/wire.ts';
 import { json } from '../../posts/test/walk/run.ts';
+import { mediaOf } from './graph/files.ts';
 import type { GraphOptions } from './graph/graph.ts';
 import { ACCOUNT, APP, FORMS, PAGE, planOf, stageOf, TOKEN, WIRES } from './graph/stage.ts';
 import { spoken } from './lost.ts';
@@ -557,8 +558,10 @@ function once(c: Caller, fits: (met: Met) => boolean, act: (met: Met) => void): 
 /** The call that is about to go out gets this answer; with `acts` Meta does what it asks all the same. */
 const tellNext = (c: Caller, answer: WireResponse, acts = false) =>
   c.graph.tell(c.graph.requests + 1, answer, acts);
-const errorSaid = (status: number, code: number) =>
-  json(status, { error: { message: 'Text', type: 'OAuthException', code, fbtrace_id: 'AbC' } });
+const errorSaid = (status: number, code: number, error_subcode?: number) =>
+  json(status, {
+    error: { message: 'Text', type: 'OAuthException', code, error_subcode, fbtrace_id: 'AbC' },
+  });
 const isState = ({ call }: Met) => /fields=status/.test(call);
 const isAgain = (met: Met) => met.way === 'prepare' && met.sentAt !== null;
 /** So many videos were begun, or containers made, without the three pictures of a row. */
@@ -678,7 +681,7 @@ function isStateBefore(met: Met): boolean {
 }
 
 /** The state of a Reel with its upload complete. */
-const reelSays = (video: string, processing: string, publishing: string) =>
+const reelSays = (video: string, processing: string, publishing: string | undefined) =>
   json(200, {
     id: '80001',
     status: {
@@ -715,6 +718,25 @@ describe('a Reel at Facebook', () => {
     };
     c.run();
     expect(saidOf(c, 'look')).toEqual(['not_yet', 'not_yet', 'published']);
+    expect(begun(c, 'video')).toBe(1);
+    expect(publishings(c)).toBe(1);
+    judge(c, 'found');
+  });
+
+  it.each([
+    ['expired', 'completed'],
+    ['error', 'completed'],
+    ['expired', undefined],
+    ['error', undefined],
+  ])('says `%s` after a lost finish, and of the publishing only %s: nothing anew', (video, is) => {
+    const c = start('facebook', 'video');
+    c.graph.fault({ kind: 'lost_after', op: 'publish' });
+    once(
+      c,
+      ({ way }) => way === 'look',
+      () => tellNext(c, reelSays(video, 'completed', is)),
+    ).run();
+    expect(saidOf(c, 'look')[0]).toBe('unclear, unknown');
     expect(begun(c, 'video')).toBe(1);
     expect(publishings(c)).toBe(1);
     judge(c, 'found');
@@ -776,7 +798,115 @@ describe('a Reel at Facebook', () => {
   });
 });
 
+/** The state of a container, without its `id`, as if Meta left it out. */
+const containerSays = (status_code: string, status: string) => json(200, { status_code, status });
+
+describe.each(EACH_DRAFT)('$network, $form: a state after a lost publishing', (one) => {
+  const { network, form } = one;
+  const isReel = network === 'facebook';
+  const isLook = ({ way }: Met) => way === 'look';
+  const lost = () => {
+    const c = start(network, form, { secondPublish: 'doubles', worksForMs: SECOND });
+    c.graph.fault({ kind: 'lost_before', op: 'publish' });
+    return c;
+  };
+  const works = isReel
+    ? reelSays('processing', 'in_progress', 'not_started')
+    : containerSays('IN_PROGRESS', 'In Progress: Text');
+
+  it('that says it failed: refused, and nothing is made anew', () => {
+    const c = lost();
+    const failed = isReel
+      ? reelSays('error', 'error', 'not_started')
+      : containerSays('ERROR', '2207026');
+    once(c, isLook, () => tellNext(c, failed)).run();
+    expect(saidOf(c, 'look')).toEqual(['refused']);
+    expect(begun(c, form)).toBe(1);
+    expect(publishings(c)).toBe(1);
+    judge(c, 'refused');
+  });
+
+  it('that says it works between two that do not: the two are counted anew', () => {
+    const c = lost();
+    let looks = 0;
+    c.before = (met) => {
+      if (isLook(met) && ++looks === 2) tellNext(c, works);
+    };
+    c.run();
+    expect(saidOf(c, 'look').slice(0, 4)).toEqual([
+      'not_public',
+      'not_yet',
+      'not_public',
+      'not_public',
+    ]);
+    const [first, second] = c.met.filter(({ way }) => way === 'publish');
+    expect((second?.at ?? 0) - (first?.at ?? 0)).toBeGreaterThan(HOUR);
+    judge(c, 'found');
+  });
+
+  it('that says it works when a person sends again: nothing goes out', () => {
+    const c = unread(lost());
+    once(c, isLook, () => tellNext(c, works)).again();
+    expect(saidOf(c, 'look').at(-1)).toBe('not_yet');
+    expect(c.met.at(-1)?.way).toBe('look');
+    judge(c, 'unsure');
+    c.again();
+    expect(publishings(c)).toBe(2);
+    judge(c, 'found');
+  });
+
+  it('that says, before the second publishing, what else would be made anew: it is not', () => {
+    const c = lost();
+    // Before the first publishing the wire itself begins anew once after these.
+    const passes = isReel
+      ? reelSays('upload_failed', 'not_started', 'not_started')
+      : containerSays('ERROR', '2207032');
+    let asked: Met | undefined;
+    const second = (met: Met) => isAgain(met) && isState(met);
+    once(c, second, (met) => {
+      asked = met;
+      tellNext(c, passes);
+    }).run();
+    expect(classOf(asked)).toMatch(/^refused, /);
+    expect(c.met[c.met.indexOf(asked as Met) + 1]?.way).toBe('look');
+    expect(begun(c, form)).toBe(1);
+    judge(c, 'found');
+  });
+});
+
 describe('Instagram', () => {
+  it.each(
+    FORMS.instagram.flatMap((form) => [
+      { form, kind: 'lost_after' as const, name: 'the post is suggested, nothing new is made' },
+      { form, kind: 'lost_before' as const, name: 'made anew, only after the list was read' },
+    ]),
+  )('$form, `EXPIRED` before the second publishing, $kind: $name', ({ form, kind }) => {
+    const c = start('instagram', form);
+    c.graph.fault({ kind, op: 'publish' });
+    // The looks are told that it is not public, or no second publishing were ever tried.
+    let isTold = false;
+    c.before = (met) => {
+      if (isTold || !isState(met) || met.sentAt === null) return;
+      isTold = met.way === 'prepare';
+      const [word, text] = isTold ? ['EXPIRED', 'Expired: Text'] : ['FINISHED', 'Finished: Text'];
+      tellNext(c, containerSays(word as string, text as string));
+    };
+    c.run();
+    const at = c.met.findIndex(isAgain);
+    expect(classOf(c.met[at])).toBe('not_found, draft_gone');
+    expect(c.met[at + 1]?.call).toContain('/media?');
+    if (kind === 'lost_before') {
+      // A row anew has its three pictures anew.
+      expect(begun(c, form)).toBe(form === 'pictures' ? 5 : 2);
+      return judge(c, 'found');
+    }
+    const posts = there(c);
+    expect(posts).toHaveLength(1);
+    expect(c.kept).toMatchObject({ end: 'unsure', id: null, suggested: [posts[0]?.id] });
+    expect(begun(c, form)).toBe(1);
+    expect(publishings(c)).toBe(1);
+  });
+
   it('a Reel Meta works on for 7 minutes: one container, asked every 15 minutes in the end', () => {
     const c = start('instagram', 'video', { worksForMs: 7 * MINUTE }).run();
     const asked = c.met.filter(isState).map(({ at }) => at);
@@ -841,6 +971,8 @@ const BY = [
   { by: 'a visitor, by another app', from: VISITOR, app: '5002', isMaybe: false },
   { by: 'our Page, by another app', from: PAGE, app: '5002', isMaybe: false },
   { by: 'our Page, by hand', from: PAGE, app: null, isMaybe: true },
+  // Our app writes for other customers too, and one of them can name our Page.
+  { by: 'another Page, by our own app', from: '3002', app: APP, isMaybe: true },
 ];
 const POSTS = (['text', 'picture', 'pictures'] as const).flatMap((form) =>
   (['words', 'link'] as const).map((what) => ({ form, what })),
@@ -897,6 +1029,15 @@ describe.each(POSTS)('Facebook, $form: our own post by its $what', ({ form, what
 describe('Facebook: posts of our own app with the same words', () => {
   const by = { from: PAGE, app: APP, text: 'Open on Saturday.', link: null };
   const isFirst = ({ way }: Met) => way === 'publish';
+  it('one that is planned, and seen by nobody, is not taken for it', () => {
+    const c = start('facebook', 'text');
+    c.graph.fault({ kind: 'lost_before', op: 'publish' });
+    once(c, isFirst, ({ at }) => {
+      c.graph.visit(PAGE, new Date(at).toISOString(), { ...by, isPublished: false });
+    }).run();
+    expect(saidOf(c, 'look')).toContain('candidates');
+    expect(c.kept).toMatchObject({ end: 'unsure', id: null, suggested: [] });
+  });
   it.each([
     ['one of ten minutes before is not taken for it', 'lost_before', 10 * MINUTE, 0],
     ['two that fit are none', 'lost_after', 0, 1],
@@ -1004,6 +1145,20 @@ describe('Facebook: a person sends again what no state tells of', () => {
     judge(c, 'found');
   });
 
+  it.each(['picture', 'pictures'] as const)(
+    '%s: 100/33 to the second sending, for the first one used them up, says nothing',
+    (form) => {
+      const c = start('facebook', form, { listedAfterMs: 90 * MINUTE });
+      c.graph.fault({ kind: 'lost_after', op: 'publish' });
+      c.run();
+      expect(c.kept.end).toBe('unsure');
+      const again = ({ way, sentAt }: Met) => way === 'publish' && sentAt !== null;
+      once(c, again, () => tellNext(c, errorSaid(400, 100, 33))).again();
+      expect(saidOf(c, 'publish')).toEqual(['no answer', 'unclear, unknown']);
+      judge(c, 'found');
+    },
+  );
+
   it.each(['picture', 'pictures'] as const)('%s: after 25 hours they are uploaded anew', (form) => {
     const c = start('facebook', form);
     c.graph.fault({ kind: 'lost_before', op: 'publish' });
@@ -1055,6 +1210,44 @@ describe.each(EACH_FORM)('$network, $form: at the publishing', ({ network, form 
     if (second) expect(second.at - (first?.at ?? 0)).toBeGreaterThan(15 * MINUTE);
     expect(publishings(c)).toBe(isDraft && !acts ? 2 : 1);
     judge(c, acts || isDraft ? 'found' : 'unsure');
+  });
+});
+
+describe('what Meta refuses, with nothing sent before it', () => {
+  it.each(
+    EACH_FORM.flatMap((one) => [
+      { ...one, code: 100, said: 'refused, invalid' },
+      { ...one, code: 368, said: 'refused, blocked' },
+    ]),
+  )('$network, $form, $code to the publishing: refused, and not looked for', (one) => {
+    const c = start(one.network, one.form);
+    const isFirst = ({ way }: Met) => way === 'publish';
+    once(c, isFirst, () => tellNext(c, errorSaid(400, one.code))).run();
+    expect(saidOf(c, 'publish')).toEqual([one.said]);
+    expect(c.met.at(-1)?.way).toBe('publish');
+    judge(c, 'refused');
+  });
+
+  it.each(EACH_FORM.filter(({ form }) => form !== 'text'))(
+    '$network, $form: a file it does not take: refused, and nothing goes out',
+    ({ network, form }) => {
+      const wrong = mediaOf(form === 'video' ? 'endless' : 'huge', '');
+      const media = form === 'pictures' ? [mediaOf('boat', ''), wrong] : [wrong];
+      // Else a Reel is finished while Meta works on it: the test below.
+      const c = start(network, form, { worksForMs: 0 }).with({ media }).run();
+      expect(saidOf(c, 'prepare').at(-1)).toBe('refused, media');
+      expect(publishings(c)).toBe(0);
+      judge(c, 'refused');
+    },
+  );
+
+  it('a Reel at Facebook whose fault shows only after the finish was taken: refused', () => {
+    const c = start('facebook', 'video', { worksForMs: 30 * SECOND });
+    c.with({ media: [mediaOf('endless', '')] }).run();
+    expect(saidOf(c, 'publish')).toEqual(['accepted']);
+    expect(saidOf(c, 'look')).toEqual(['refused']);
+    expect(begun(c, 'video')).toBe(1);
+    judge(c, 'refused');
   });
 });
 
