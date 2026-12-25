@@ -2712,7 +2712,7 @@
       "cell_unreadable": "Cells that could not be read were left empty: {{count}}. Check these cells in monday.com.",
       "teams_left_out": "Teams and assistants in a people column were left out: {{count}}. Only people are imported.",
       "ids_cut": "Some cells were too long, so links, people or tags were left out: {{count}}. Add them after the import.",
-      "rows_moved": "The board changed while it was read, so at most {{count}} items may be missing. Import it again at a quiet time.",
+      "rows_moved": "The board changed while it was read, so at most {{count}} items, each with its subitems, may be missing. Import it again at a quiet time.",
       "rows_not_compared": "It could not be checked whether any items are missing: {{count}} items were read without a count to compare. Compare with the board in monday.com.",
       "board_too_long": "This board is too long to read at once (about {{count}} requests). Divide it into groups of fewer items, or into several boards, and import again.",
       "subitems_not_given": "Subitems that monday.com did not give when asked, for example because they were deleted or moved during the import: {{count}}. Import again if they should be there.",

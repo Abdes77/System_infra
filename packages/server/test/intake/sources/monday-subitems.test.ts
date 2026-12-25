@@ -10,7 +10,14 @@ import {
   type SourceNotice,
 } from '../../../src/intake/sources/index.ts';
 import { NOTICE_CODES, sumNotices } from '../../../src/intake/sources/monday-cells.ts';
-import { type Asked, BOARDS, JOB_CHILDREN, type MondayWorld, mondayFake } from './fakes/monday.ts';
+import {
+  type Asked,
+  BOARDS,
+  EVERY_TYPE_CHILDREN,
+  JOB_CHILDREN,
+  type MondayWorld,
+  mondayFake,
+} from './fakes/monday.ts';
 import {
   type Drive,
   type DriveOptions,
@@ -203,6 +210,16 @@ describe('cut lists', () => {
     expect(stoppedWith(await drive(JOB_CHILDREN))).toBe('too_large');
   }, 60_000);
 
+  it('does not take a board for too long because one item near its start has many', async () => {
+    // It is the first of the second page, which comes down to that one parent and 12 pages of ids.
+    const later = world.addRows(jobs, 490, { old: true });
+    const added = addTasks(later[88] as string, 1_200);
+    world.switches.cutSubitems = 25;
+    const d = await once([...TASKS, ...added]);
+    expect(idCounts()).toEqual([2, ...Array(11).fill(100), 75]);
+    expect(d.notices).toEqual([]);
+  }, 60_000);
+
   it('stops an item with more subitems than can wait', async () => {
     addTasks(job(3), 3_100);
     expect(stoppedWith(await drive(JOB_CHILDREN))).toBe('too_large');
@@ -258,6 +275,53 @@ describe('subitems', () => {
     expect(await s.page(open, { ...child, cursor: board.cursor })).toEqual(expired);
   });
 
+  it('takes no ids that wait in the cursor of another table of subitems', async () => {
+    world.switches.cutSubitems = 1;
+    const open = await s.open();
+    const mine = { object: JOB_CHILDREN, fields: await s.fields(JOB_CHILDREN) };
+    const { cursor } = (await s.goodPage(open, mine)).page;
+    expect(cursor).toContain(task(2));
+    const asked = world.asked.length;
+    const other = { object: EVERY_TYPE_CHILDREN, fields: mine.fields, cursor };
+    expect(await s.page(open, other)).toEqual({ ok: false, code: 'cursor_expired' });
+    expect(world.asked.length).toBe(asked);
+  });
+
+  it('asks for no more parents than the budget pays, and waits for it', async () => {
+    world.addRows(jobs, 250, { old: true });
+    // 88 parents cost under eight tenths of the budget; after the first page 99,990 points are left.
+    Object.assign(world.switches, { rowCost: 9_000, budget: 1_000_000 });
+    const d = await once(TASKS);
+    expect(d.refusals).toEqual([]);
+    expect(parentLimits()).toEqual([100, 88, 88]);
+    expect(d.raw[0]?.waitMs).toBeGreaterThan(50_000);
+  });
+
+  it('hands the wait of the connector on with a page of ids', async () => {
+    world.switches.cutSubitems = 1;
+    // Fewer than three calls are left of the minute.
+    world.switches.calls = 4;
+    const fields = await s.fields(JOB_CHILDREN);
+    const open = await s.open();
+    const first = await s.goodPage(open, { object: JOB_CHILDREN, fields });
+    const { cursor } = first.page;
+    const ids = await s.goodPage(open, { object: JOB_CHILDREN, fields, cursor });
+    expect(idCounts().length).toBe(1);
+    expect(ids.page.waitMs).toBe(MINUTE);
+  });
+
+  it('refuses the cursor of the vendor that it has just used', async () => {
+    world.addRows(jobs, 250, { old: true });
+    let used: Json = null;
+    rewrite(['children'], (data) => {
+      const page = boardOf(data).items_page as JsonObject;
+      used ??= page.cursor ?? null;
+      page.cursor = used;
+    });
+    const d = await drive(JOB_CHILDREN);
+    expect([stoppedWith(d), d.pages]).toEqual(['bad_answer', 1]);
+  });
+
   it('refuses the parents of another board, and a child board its parent does not name', async () => {
     rewrite(['children'], (data) => {
       (parentsIn(data)[0] as JsonObject).board = { id: BOARDS.orders };
@@ -268,6 +332,15 @@ describe('subitems', () => {
       (board as JsonObject).subtasks = [];
     });
     expect(stoppedWith(await drive(JOB_CHILDREN))).toBe('not_found');
+  });
+
+  it('finds no subitems under a board that has become a multi-level one', async () => {
+    world.addRows(jobs, 150, { old: true });
+    const d = await drive(
+      JOB_CHILDREN,
+      after(1, () => world.changeBoard(jobs, { hierarchy: 'multi_level' })),
+    );
+    expect(stoppedWith(d)).toBe('not_found');
   });
 
   it('says how many parents may be missing by the count of the parent board', async () => {
@@ -308,6 +381,15 @@ describe('child columns', () => {
     expect(idCounts().length).toBe(1);
   });
 
+  it('sees another type of the vendor on a page of ids that is the same type here', async () => {
+    world.changeColumn(JOB_CHILDREN, 'status', { type: 'text' });
+    const change = () => world.changeColumn(JOB_CHILDREN, 'status', { type: 'country' });
+    const d = await twoPages(change, { cut: 1 });
+    // No row of that page is handed on, and no parents are asked for after it.
+    expect([stoppedWith(d), d.pages]).toEqual(['cursor_expired', 1]);
+    expect([idCounts().length, parentLimits().length]).toEqual([1, 1]);
+  });
+
   it('goes on when a column is added', async () => {
     const d = await twoPages(() => world.addField(JOB_CHILDREN));
     expect(stoppedWith(d)).toBe('done');
@@ -343,6 +425,25 @@ describe('long boards', () => {
     expect(grouped.filter((q) => q.cursor === undefined).length).toBe(3);
     expect(d.notices).toEqual([]);
   }, 120_000);
+
+  it('asks nothing with a cursor whose hour is over', async () => {
+    world.addRows(jobs, 150, { old: true });
+    const d = await drive(
+      JOB_CHILDREN,
+      after(1, () => s.clock.advance(61 * MINUTE)),
+    );
+    expect(stoppedWith(d)).toBe('cursor_expired');
+    expect(parentLimits()).toEqual([100]);
+  });
+
+  it('takes the number of parents for no number of rows', async () => {
+    world.addRows(jobs, 150, { old: true });
+    // More than the rows an object may have; read by its groups it can still end.
+    world.changeBoard(jobs, { count: 300_000 });
+    const d = await once(TASKS);
+    expect(askedOf('children_group').length).toBeGreaterThan(0);
+    expect(counts(d)).toEqual({ rows_moved: 300_000 - 162 });
+  });
 
   it('takes no empty answer of another group for the end of one', async () => {
     longJobs();

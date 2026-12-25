@@ -23,8 +23,8 @@ A notice is `{ code, object?, column?, count }`, never a cell's text. Its senten
 | `cell_unreadable` | read, column | check the cells in monday.com |
 | `teams_left_out` | read, column | add a person in place of the team if needed |
 | `ids_cut` | read, column | add the missing links, people or tags after the import |
-| `rows_moved` | read, object | "at most" so many are missing (edited or deleted rows count too); import again when quiet |
-| `rows_not_compared` | read, object | compare with the board in monday.com |
+| `rows_moved` | read, object (for subitems: counts parents) | "at most" so many are missing (edited or deleted rows count too); import again when quiet |
+| `rows_not_compared` | read, object (for subitems: counts parents) | compare with the board in monday.com |
 | `board_too_long` | read, object; then `too_large` | divide the board into smaller groups or boards, import again |
 | `subitems_not_given` | read, object | import again if those subitems should be there |
 | `subitems_not_compared` | read, object (counts parents) | compare their subitems with monday.com |
@@ -45,7 +45,8 @@ A notice is `{ code, object?, column?, count }`, never a cell's text. Its senten
   `account.tier` of the operation `import_account`; the source's `account` question gives id and name only.
 - After `too_large` the runner keeps the smaller size for the rest of the object, so a read can take far more calls than `calls_needed` said.
   The pages of cut subitems keep their own smaller limit too.
-- `rows_moved` is "at most". One item with more than 3,000 subitems stops its object with `too_large`.
+- `rows_moved` is "at most". For a subitem object it counts parents, each of which may have had many subitems. One item with more than 3,000
+  subitems, or with more than 2,000 that monday.com cut from its list, stops its object with `too_large`.
 - Links: a cell holds the vendor's ids joined by `|`. An item's id is unique in the account, so resolve it over all objects read, not only
   `refersTo`. A column with two or more target boards has no `refersTo`. An id found nowhere is a row of an archived or hidden board, or one
   the person of the token cannot see.

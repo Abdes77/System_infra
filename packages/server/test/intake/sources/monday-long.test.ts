@@ -931,6 +931,15 @@ describe('refused beforehand', () => {
     expect(stepAfter(slow, answer).to).toBe('refused');
     // The last page is handed on, whatever it took to get there.
     expect(stepAfter(at({ calls: 1_500 }), { ...answer, more: false }).to).toBe('end');
+    // Calls beside the pages of these rows count as made, but not for those to come.
+    const aside = { ...answer, beside: 40 };
+    expect(stepAfter(at({ group: 'a', calls: 1_459 }), aside).to).toBe('next');
+    expect(stepAfter(at({ group: 'a', calls: 1_460 }), aside)).toMatchObject({ calls: 1_501 });
+    const few = at({ expected: 1_000, calls: 1, first: 100, now: { ...none, rows: 100 } });
+    expect(stepAfter(few, aside).to).toBe('next');
+    expect(stepAfterDeath({ ...few, died: 1 }, 100, 40)).toMatchObject({
+      ...{ to: 'refused', calls: 50 },
+    });
     // Of parents the number says nothing about the rows.
     const parents = { long: 100, calls: 1_500, rows: Number.POSITIVE_INFINITY };
     const many = { ...newCourse(300_000, new Date(START)) };

@@ -104,6 +104,11 @@ export interface Answer {
   levels: boolean;
   /** The rows the next request with this cursor would ask for. */
   limit: number;
+  /**
+   * Calls made in the time of this cursor that no page of these rows took: the subitems asked for by
+   * id. They count as made; how many are still to come, those behind say nothing of.
+   */
+  beside?: number;
 }
 
 /** A first page is asked for: of the board, or of `course.group`. */
@@ -170,12 +175,16 @@ function tallyOf(rows: readonly Seen[], { before, began }: Course): Tally {
  * The calls of the present cursor, made and left. A page gives as many rows as the ones after the first
  * did on average; the first one asks for fewer, so it says nothing.
  */
-function callsOf({ expected, calls, first, done, now }: Course, limit: number): number {
+function callsOf(
+  { expected, calls, first, done, now }: Course,
+  limit: number,
+  beside: number,
+): number {
   // The rows of the finished groups were handed on too.
   const left = Math.max(0, (expected ?? 0) - done.rows - now.rows);
   const since = now.rows - first;
   const [rows, pages] = calls > 1 && since > 0 ? [since, calls - 1] : [limit, 1];
-  return calls + Math.ceil((left * pages) / rows);
+  return beside + calls + Math.ceil((left * pages) / rows);
 }
 
 /** The smallest id, as text, after this one. No list is kept, so none is skipped when one goes. */
@@ -186,10 +195,10 @@ const groupAfter = (groups: readonly string[], present: string | null): string |
     null,
   );
 
-const refused = (course: Course, limit: number): Refused => ({
+const refused = (course: Course, limit: number, beside: number): Refused => ({
   to: 'refused',
   course: { ...course, long: true, refused: true, before: [] },
-  calls: Math.max(1, callsOf(course, limit)),
+  calls: Math.max(1, callsOf(course, limit, beside)),
 });
 
 /** Everything that was handed on against what the vendor said there was. */
@@ -208,7 +217,7 @@ function ended({ expected, done, now }: Course, levels: boolean): Step {
 /** What comes after an answer. A group that is gone is an answer without rows and without more. */
 export function stepAfter(
   course: Course,
-  { rows, more, first, groups, levels, limit }: Answer,
+  { rows, more, first, groups, levels, limit, beside = 0 }: Answer,
   most: CourseLimits = COURSE_LIMITS,
 ): Step {
   // The first answer of the whole read is one look at the list: nothing could move under it.
@@ -234,11 +243,15 @@ export function stepAfter(
   }
   if (read.group !== null) {
     // How many rows a group has, the vendor does not say.
-    return read.calls > most.calls ? refused(read, limit) : { to: 'next', course: read };
+    return beside + read.calls > most.calls
+      ? refused(read, limit, beside)
+      : { to: 'next', course: read };
   }
 
-  if (read.expected !== null && read.expected > most.rows) return refused(read, limit);
-  const calls = callsOf(read, limit);
+  if (read.expected !== null && read.expected > most.rows) {
+    return refused(read, limit, beside);
+  }
+  const calls = callsOf(read, limit, beside);
   const long = read.long || calls > most.long;
   // One found long by its calls alone takes more of them than its count says.
   const group = groups.length < Math.max(calls, most.long + 1) ? groupAfter(groups, null) : null;
@@ -246,15 +259,17 @@ export function stepAfter(
     const begun = { ...read, ...EMPTIED, before: [], long, group, died: 0 };
     return { to: 'start', rowsKept: false, course: begun };
   }
-  return calls > most.calls ? refused(read, limit) : { to: 'next', course: { ...read, long } };
+  return calls > most.calls
+    ? refused(read, limit, beside)
+    : { to: 'next', course: { ...read, long } };
 }
 
 /**
  * What comes after the vendor's cursor has died: its group, or the board that counts as one, begins
  * anew once. `null` for a board that is not long: the caller begins anew.
  */
-export function stepAfterDeath(course: Course, limit: number): Start | Refused | null {
+export function stepAfterDeath(course: Course, limit: number, beside = 0): Start | Refused | null {
   if (!course.long) return null;
-  if (course.died > 0) return refused(course, limit);
+  if (course.died > 0) return refused(course, limit, beside);
   return { to: 'start', rowsKept: false, course: { ...course, ...EMPTIED, before: [], died: 1 } };
 }

@@ -7,11 +7,12 @@
 // the next parents. No read ends `done` with an id that was neither handed on nor counted.
 //
 // Counting. What rows_moved says, and when a board is read group by group or refused, is counted over
-// the parents as monday-long.ts says; a page of ids counts as a call.
+// the parents as monday-long.ts says. A page of ids counts as a call that was made, and says nothing
+// of the calls to come: one parent with many subitems would make any board look too long.
 //
 // Known limits:
 // - At most 1,000 subitems are handed on for a page and 2,000 ids wait, so one item with over 3,000
-//   subitems stops its object with `too_large`.
+//   subitems, or with over 2,000 that the vendor left out, stops its object with `too_large`.
 // - A subitem that went from a parent not yet read to one already read shows only if the vendor moves
 //   `updated_at` of the parent it left.
 // - Whether the vendor leaves the ids out for every parent without subitems is not known. If it does,
@@ -54,8 +55,9 @@ import {
   sumNotices,
 } from './monday-cells.ts';
 import {
+  type Answer,
   COURSE,
-  type Course,
+  COURSE_LIMITS,
   newCourse,
   type Refused,
   type Seen,
@@ -69,6 +71,8 @@ const PARENTS = 100;
 const FIRST_PART = 5;
 /** The size at which the limit that the budget allows is asked for. */
 const PAGE = 500;
+/** The vendor's number is of parents, so the most rows of an object say nothing about it. */
+const LIMITS = { ...COURSE_LIMITS, rows: Number.POSITIVE_INFINITY };
 /** The ids that may wait in the cursor. */
 const WAITING = 2_000;
 /** The ids of one call, tried one after the other after `too_large`. */
@@ -87,6 +91,8 @@ const PLACE = z
     /** A digest of the vendor's types of the saved columns of the child board. */
     types: z.string().min(1),
     course: COURSE,
+    /** The pages of ids since the vendor's cursor gave its first parents. */
+    beside: z.int().min(0),
     /** The ids of subitems that did not come with their parent. */
     ids: z.array(z.string().regex(ID)).max(WAITING),
     /** How many of them one request asks for. */
@@ -189,9 +195,8 @@ async function readIds(
     if (row.board.id === child) found.set(id, row);
   }
   const ids = place.ids.slice(asked.length);
-  const { course } = place;
-  // Nothing was counted yet by a cursor that is to come.
-  const next: Course = { ...course, calls: course.calls + (course.calls > 0 ? 1 : 0) };
+  // They take nothing of the time of a cursor that is to come.
+  const beside = place.beside + (place.course.calls > 0 ? 1 : 0);
   const done = place.last && ids.length === 0;
   const notices = [
     ...counted(q.object, 'subitems_not_given', asked.length - found.size),
@@ -200,7 +205,7 @@ async function readIds(
   const waitMs = typeof given.value.waitMs === 'number' ? given.value.waitMs : undefined;
   return pageAt(
     q,
-    done ? null : { ...place, ids, course: next },
+    done ? null : { ...place, ids, beside },
     [...found.values()],
     board.value.columns,
     notices,
@@ -296,16 +301,18 @@ async function readParents(
   const given = answered(answer, limit, place === null);
   if (!given.ok) {
     if (given.code !== 'cursor_expired' || place === null || at === null) return given;
-    const step = stepAfterDeath(place.course, limit);
+    const step = stepAfterDeath(place.course, limit, place.beside);
     if (step === null) return given;
     if (step.to === 'refused') return tooLong(q, place, step);
     // One call a page: the next question asks for the first page.
-    return pageAt(q, { ...place, at: null, course: step.course }, [], [], []);
+    return pageAt(q, { ...place, at: null, course: step.course, beside: 0 }, [], [], []);
   }
   if (given.value === null) return pageAt(q, null, [], [], []);
 
   const board = ownBoardIn(given.value.board, of.board);
   if (!board.ok) return board;
+  // Such a board holds its lower levels itself: it has no table of subitems any more.
+  if (board.value.hierarchy_type === 'multi_level') return failed('not_found');
   // A group that is gone has no page: it is passed over.
   const gone = group !== null && given.value.group_gone === true;
   const listed = gone ? [] : listIn(given.value.parents, limit);
@@ -341,20 +348,23 @@ async function readParents(
     from: at === null || place === null ? ctx.now.getTime() : place.from,
     cap: Math.min(place?.cap ?? PAGE, at === null && !gone ? capBy(given.value, limit) : PAGE),
     types,
+    beside: place?.beside ?? 0,
     ids: [],
     idLimit: place?.idLimit ?? 100,
     last: false,
   };
   const following = parentsFor(q.size, now.cap);
   const course = place?.course ?? newCourse(countIn(board.value.items_count), ctx.now);
-  const step = stepAfter(course, {
+  const answers: Answer = {
     rows: [...new Map(parents.map(({ seen }) => [seen.id, seen])).values()],
     more: next !== null,
     first: at === null,
     groups: groups ?? [],
     levels: false,
     limit: following,
-  });
+    beside: now.beside,
+  };
+  const step = stepAfter(course, answers, LIMITS);
   if (step.to === 'refused') return tooLong(q, { ...now, at: null, course: step.course }, step);
 
   const asked = { next: following, start: parentsFor(q.size, null), end: 0 }[step.to];
@@ -369,7 +379,8 @@ async function readParents(
     onward = waiting.length === 0 ? null : { ...now, at: null, course, ids: waiting, last: true };
   } else {
     const onwards = step.to === 'next' ? (next as string) : null;
-    onward = { ...now, at: onwards, course: step.course, ids: waiting };
+    const beside = step.to === 'next' ? now.beside : 0;
+    onward = { ...now, at: onwards, course: step.course, beside, ids: waiting };
   }
   return pageAt(q, onward, rows, childColumns, [...notices, ...endNotices(q.object, step)], waitMs);
 }
@@ -389,8 +400,8 @@ export async function readSubitems(
   // They need no cursor of the vendor's, so it may have died meanwhile.
   if (place.ids.length > 0) return readIds(ctx, q, of, place);
   if (!isDead(place, ctx.now)) return readParents(ctx, q, of, place);
-  const step = stepAfterDeath(place.course, parentsFor(q.size, place.cap));
+  const step = stepAfterDeath(place.course, parentsFor(q.size, place.cap), place.beside);
   if (step === null) return failed('cursor_expired');
   if (step.to === 'refused') return tooLong(q, place, step);
-  return readParents(ctx, q, of, { ...place, at: null, course: step.course });
+  return readParents(ctx, q, of, { ...place, at: null, course: step.course, beside: 0 });
 }

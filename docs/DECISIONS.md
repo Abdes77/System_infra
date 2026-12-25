@@ -11257,3 +11257,5 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIMPVDS03d: a subitem's id is held to the form of an id only where it has to wait in the cursor and be asked for by id; a nested row's id is cleaned as a board row's is (V3).
 - TIMPVDS03d: a page of ids counts as a call of the present cursor (monday-long.ts) once that cursor has a page of parents; an empty page after `too_large` does not count.
 - TIMPVDS03d: the sentences of the notices put the number after a colon where one and many would need two forms, so no plural keys are added.
+- TIMPVDS03d (review): the pages of ids are counted beside the pages of parents (`beside`), as calls made and not as a measure of the calls to come: one item with 1,200 cut subitems near the start of a board of 500 made it look like 4,800 calls, and it was refused.
+- TIMPVDS03d (review): an object `<parent>.<child>` whose parent has become a multi-level board is `not_found`, not `cursor_expired` as in 03b: such a board has no table of subitems, so reading the fields and beginning anew would never end.
