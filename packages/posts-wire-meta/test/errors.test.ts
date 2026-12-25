@@ -148,11 +148,34 @@ describe('is_transient', () => {
     expect(errorOf(r, REMOVAL)).toStrictEqual(UNKNOWN);
   });
 
-  it('leaves later and sign_in', () => {
-    expect(errorOf(meta(4, undefined, { is_transient: true }))).toStrictEqual(is('later', 'rate'));
-    expect(errorOf(meta(190, undefined, { is_transient: true }))).toStrictEqual(
-      is('sign_in', 'signed_out'),
-    );
+  it('leaves later, with its wait', () => {
+    for (const is_transient of [true, 'true']) {
+      expect(errorOf(meta(4, undefined, { is_transient }))).toStrictEqual(is('later', 'rate'));
+      expect(errorOf(meta(4, undefined, { is_transient }), REMOVAL)).toStrictEqual(
+        is('later', 'rate'),
+      );
+      expect(errorOf(meta(9007, 2207027, { is_transient }))).toStrictEqual(
+        is('later', 'not_ready', 60_000),
+      );
+    }
+  });
+
+  // One failure that passes must not sign a customer out of every channel.
+  it.each([
+    ...[102, 190, 463].flatMap((code) => [
+      [code, true, UNKNOWN] as const,
+      [code, 'true', UNKNOWN] as const,
+      [code, false, is('sign_in', 'signed_out')] as const,
+    ]),
+  ])('%i with is_transient %j', (code, is_transient, expected) => {
+    const r = meta(code, undefined, { is_transient });
+    expect(errorOf(r)).toStrictEqual(expected);
+    expect(errorOf(r, REMOVAL)).toStrictEqual(expected);
+  });
+
+  it('a sign-in that may pass keeps the wait a header names', () => {
+    const r = { ...meta(190, undefined, { is_transient: true }), headers: { 'retry-after': '7' } };
+    expect(errorOf(r)).toStrictEqual(is('unclear', 'unknown', 7_000));
   });
 
   it('counts as the text "true" too', () => {

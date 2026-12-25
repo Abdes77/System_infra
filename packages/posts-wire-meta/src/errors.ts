@@ -171,9 +171,8 @@ function rejected(r: WireResponse, sent: WireRequest | undefined): WireError {
   const found = TABLE.get(`${code}/${subcode}`) ?? TABLE.get(String(code)) ?? UNKNOWN;
   const meant = sent?.method === 'DELETE' ? (found.onDelete ?? found) : found;
   const transient = at(said, 'is_transient');
-  const mayPass =
-    (transient === true || transient === 'true') &&
-    (meant.class === 'refused' || meant.class === 'not_found');
+  // One failure that passes would sign a customer out of every channel, so `sign_in` is not believed either.
+  const mayPass = (transient === true || transient === 'true') && meant.class !== 'later';
   const { class: kind, code: ours } = mayPass ? UNKNOWN : meant;
   return error(kind, ours, waitOf(r, found.wait ?? null));
 }

@@ -20,6 +20,7 @@ import {
   readPublishReel,
   reelState,
 } from '../../src/facebook/reel.ts';
+import { facebook } from '../../src/facebook/wire.ts';
 import { get } from '../../src/request.ts';
 
 const G = 'https://graph.facebook.com/v27.0';
@@ -1367,19 +1368,20 @@ function history(seed: number) {
       return;
     }
     if (done.draftId === null) return;
-    const answer = meta.answer(get(`/${done.draftId}`, { fields: 'status' }, '3001'));
-    if (answer === null || errorOf(answer) !== null) return;
-    const body = JSON.parse(new TextDecoder().decode(answer.body));
-    if (body.id !== undefined && body.id !== done.draftId) return;
-    const found = reelState(body)?.state;
-    if (found === 'public') state = 'published';
-    else if (found === 'unseen') finishAgain();
-    else if (found === 'gone') {
+    const t = planNow();
+    const answer = meta.answer(facebook.look(t, done, null));
+    const read = answer === null ? null : facebook.readLook(answer, t, done, null);
+    // An error is no move.
+    if (!read?.ok) return;
+    const found = read.value.state;
+    if (found === 'published') state = 'published';
+    else if (found === 'not_public') finishAgain();
+    else if (found === 'draft_gone') {
       isOpen = false;
       drop();
       state = 'waiting';
       repeat(0);
-    } else if (found === 'failed' || found === 'upload_failed') {
+    } else if (found === 'refused') {
       isOpen = false;
       state = 'refused';
     }

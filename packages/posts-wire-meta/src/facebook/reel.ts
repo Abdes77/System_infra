@@ -20,6 +20,7 @@ import type {
   WireWait,
 } from '@erp/posts';
 import { rulesOf } from '@erp/posts';
+import { FIELDS } from '../account-of.ts';
 import { UPLOAD_HOST } from '../constants.ts';
 import { failed, notFoundAs, questionAs, readAnswer } from '../errors.ts';
 import { at, idOf, objectIdOf } from '../read.ts';
@@ -98,7 +99,7 @@ function stepOf(t: SendPlan, done: Prepared): Step {
 
 /** `fb.reel.status`, asked before the finish and by a look. */
 export const askStatus = (page: string, video: string): WireRequest =>
-  get(`/${video}`, { fields: 'status' }, page);
+  get(`/${video}`, { fields: FIELDS.facebook[''].reel }, page);
 
 /** Whether an answer speaks of the video asked about; the state of another one says nothing of ours. */
 export function isAbout(json: unknown, video: string): boolean {

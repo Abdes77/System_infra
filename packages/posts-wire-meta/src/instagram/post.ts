@@ -20,6 +20,7 @@ import type {
   WireWait,
 } from '@erp/posts';
 import { rulesOf } from '@erp/posts';
+import { FIELDS } from '../account-of.ts';
 import { facts, readFacts } from '../accounts.ts';
 import { failed, notFoundAs, questionAs, readAnswer } from '../errors.ts';
 import { at, idOf, wholeOf } from '../read.ts';
@@ -163,7 +164,7 @@ function containerBody(
 
 /** `ig.status`, asked before the publishing and by a look. */
 export const askState = (account: string, draftId: string): WireRequest =>
-  get(`/${draftId}`, { fields: 'status_code,status' }, account);
+  get(`/${draftId}`, { fields: FIELDS.instagram[''].container }, account);
 
 /** What an answer says of the container asked about; null: it speaks of another one. */
 export function stateIn(

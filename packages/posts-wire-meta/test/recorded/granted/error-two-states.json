@@ -1,0 +1,31 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/user/permissions",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The form is that of answer.json. No page says that one permission can stand there twice; invented, to show that such an answer is not believed.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "permission": "pages_show_list",
+          "status": "granted"
+        },
+        {
+          "permission": "pages_manage_posts",
+          "status": "declined"
+        },
+        {
+          "permission": "pages_manage_posts",
+          "status": "granted"
+        }
+      ]
+    }
+  },
+  "error": {
+    "class": "unclear",
+    "code": "unknown",
+    "retryAfterMs": null
+  }
+}

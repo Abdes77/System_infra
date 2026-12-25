@@ -154,6 +154,29 @@ describe('granted', () => {
     expect(readGranted(answer({ data }))).toStrictEqual({ ok: true, value: ['a'] });
   });
 
+  it('the same entry twice counts once', () => {
+    const one = { permission: 'a', status: 'granted' };
+    const no = { permission: 'b', status: 'declined' };
+    expect(readGranted(answer({ data: [one, no, one, no] }))).toStrictEqual({
+      ok: true,
+      value: ['a'],
+    });
+  });
+
+  it.each([
+    ['declined', 'granted'],
+    ['granted', 'declined'],
+    ['granted', 'expired'],
+    ['declined', 'expired'],
+  ])('is unclear for one permission that is %s and %s', (first, second) => {
+    const data = [
+      { permission: 'a', status: first },
+      { permission: 'b', status: 'granted' },
+      { permission: 'a', status: second },
+    ];
+    expect(readGranted(answer({ data }))).toStrictEqual(UNCLEAR);
+  });
+
   it.each([
     ['an entry without permission', { data: [{ status: 'declined' }] }],
     ['an entry without status', { data: [{ permission: 'a' }] }],

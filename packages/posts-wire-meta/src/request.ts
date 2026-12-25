@@ -8,9 +8,15 @@ import { hasHalfCharacter } from './json.ts';
 import { idOf, objectIdOf } from './read.ts';
 
 const TOKEN = 'Bearer {{secret:oauthAccessToken}}';
-const PROOF = 'appsecret_proof={{secret:appSecretProof}}';
+/** The last member of every address. */
+export const PROOF = 'appsecret_proof={{secret:appSecretProof}}';
 /** What carries a credential at Meta: never written, and never asked for in `fields`. */
 const CREDENTIAL = /access_token|appsecret_proof/i;
+/** The headers of every request, word for word: the guard (`account-of.ts`) knows no others. */
+export const headersFor = (hasBody: boolean): Readonly<Record<string, string>> => ({
+  authorization: TOKEN,
+  ...(hasBody ? { 'content-type': 'application/json' } : {}),
+});
 /** The contract's limit for a body that names no other. */
 const MAX_BODY = 262_144;
 
@@ -72,8 +78,8 @@ function address(path: string, query: Query): string {
   return `https://${HOST}/${API_VERSION}${path}?${[...members, PROOF].join('&')}`;
 }
 
-/** Refuses what no body may hold, at any depth. */
-function checkBody(value: unknown): void {
+/** Refuses what no body may hold, at any depth; a RangeError for one too deep to follow. */
+export function checkBody(value: unknown): void {
   if (typeof value === 'string' && hasHalfCharacter(value)) {
     throw new TypeError('a text holds half a character');
   }
@@ -130,11 +136,11 @@ function written(
   const url = address(path, query);
   const secrets = ['oauthAccessToken', 'appSecretProof'] as const;
   const acting = account === undefined ? {} : { account };
-  if (body === null) return { method, url, headers: { authorization: TOKEN }, secrets, ...acting };
+  if (body === null) return { method, url, headers: headersFor(false), secrets, ...acting };
   return {
     method,
     url,
-    headers: { authorization: TOKEN, 'content-type': 'application/json' },
+    headers: headersFor(true),
     body: bodyText(body),
     secrets,
     ...acting,

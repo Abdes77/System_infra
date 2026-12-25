@@ -13,6 +13,7 @@ import type {
   WireRequest,
   WireResponse,
 } from '@erp/posts';
+import { FIELDS } from '../account-of.ts';
 import { readAnswer } from '../errors.ts';
 import { addressesIn, type Entry, readList, sinceOf, withCode } from '../facebook/look.ts';
 import { at, idOf, textOf } from '../read.ts';
@@ -20,7 +21,6 @@ import { get } from '../request.ts';
 import { metaInstant } from '../time.ts';
 import { accountIdOf, askState, codeOfError, idsOf, stateIn } from './post.ts';
 
-const FIELDS = 'id,caption,permalink,timestamp';
 const MEDIA = 'media';
 
 /** What a step asks for; a TypeError for a step that no answer named. */
@@ -45,7 +45,11 @@ export function look(t: SendPlan, done: Prepared, step: string | null): WireRequ
   if (asked.ask === 'state') return askState(account, asked.draftId);
   // With a time that the reader cannot read, no answer would ever say anything.
   sinceOf(t);
-  return get(`/${account}/media`, { fields: FIELDS, limit: 50, after: asked.after });
+  return get(`/${account}/media`, {
+    fields: FIELDS.instagram.media.look,
+    limit: 50,
+    after: asked.after,
+  });
 }
 
 /** `PUBLISHED` must never be read as anything that lets the second step run again. */

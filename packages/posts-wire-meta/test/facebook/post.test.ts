@@ -13,13 +13,13 @@ import { describe, expect, it } from 'vitest';
 import { json, mediaOf, planOf, walk } from '../../../posts/test/walk/run.ts';
 import { accountOfFacebook } from '../../src/account-of.ts';
 import { errorOf, failed } from '../../src/errors.ts';
+import { lookPost } from '../../src/facebook/look.ts';
 import {
   preparePost,
   publishPost,
   readPreparePost,
   readPublishPost,
 } from '../../src/facebook/post.ts';
-import { get } from '../../src/request.ts';
 
 const G = 'https://graph.facebook.com/v27.0';
 const PROOF = 'appsecret_proof={{secret:appSecretProof}}';
@@ -70,7 +70,7 @@ function wireKeeping(seen: WireRequest[]) {
     readPrepare: readPreparePost,
     publish: (t: SendPlan, done: Prepared) => keep(publishPost(t, done)) as WireRequest,
     readPublish: readPublishPost,
-    look: (t: SendPlan) => get(`/${t.account.externalId}/feed`, { fields: 'id' }),
+    look: (t: SendPlan) => lookPost(t, null),
     readLook: () => failed('unclear', 'unknown'),
   };
 }

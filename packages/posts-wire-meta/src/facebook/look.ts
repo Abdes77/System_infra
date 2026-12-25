@@ -14,6 +14,7 @@ import type {
   WireRequest,
   WireResponse,
 } from '@erp/posts';
+import { FIELDS } from '../account-of.ts';
 import { failed, readAnswer } from '../errors.ts';
 import { at, idOf, objectIdOf, pageOf, textOf } from '../read.ts';
 import { get } from '../request.ts';
@@ -23,8 +24,6 @@ import { askStatus, isAbout, otherIdsIn, reelState } from './reel.ts';
 
 /** Meta's clock and ours differ: a post this much older than the sending can still be ours. */
 const BEFORE_MS = 2 * 60_000;
-const FIELDS =
-  'id,message,created_time,is_published,application{id},attachments{unshimmed_url,url}';
 
 /** The oldest moment a post looked for can have; a TypeError for a time that is none. */
 export const sinceOf = (t: SendPlan): number => msOf(t.sentAt ?? t.now) - BEFORE_MS;
@@ -128,7 +127,11 @@ export function lookPost(t: SendPlan, step: string | null): WireRequest {
   // First: with a time that the reader cannot read, no answer would ever say anything.
   sinceOf(t);
   if (step === '') throw new TypeError('no step of a look');
-  return get(`/${pageOfPlan(t)}/feed`, { fields: FIELDS, limit: 50, after: step });
+  return get(`/${pageOfPlan(t)}/feed`, {
+    fields: FIELDS.facebook.feed.look,
+    limit: 50,
+    after: step,
+  });
 }
 
 /** The posts of one page of the Page's list. An error is no move (see the head of this file). */

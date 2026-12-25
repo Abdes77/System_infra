@@ -11,19 +11,18 @@ import type {
   WireResponse,
 } from '@erp/posts';
 import { NO_ACCOUNT_FACTS, rulesOf } from '@erp/posts';
+import { FIELDS } from './account-of.ts';
 import { readAnswer } from './errors.ts';
 import { at, idOf, pageOf, textOf, wholeOf } from './read.ts';
 import { get } from './request.ts';
-
-/** Never left out: without `fields` Meta answers the access token of each Page. */
-const FIELDS = 'id,name,username,tasks,instagram_business_account{id,username,name}';
 
 /** The tasks of a Page that let a person publish as it; `MANAGE` and its kind do for Instagram only. */
 const PAGE_TASKS = ['CREATE_CONTENT', 'PROFILE_PLUS_CREATE_CONTENT', 'PROFILE_PLUS_FULL_CONTROL'];
 const INSTAGRAM_TASKS = [...PAGE_TASKS, 'MANAGE', 'PROFILE_PLUS_MANAGE'];
 
+/** `fields` is never left out: without it Meta answers the access token of each Page. */
 export const accounts = (page: string | null): WireRequest =>
-  get('/me/accounts', { fields: FIELDS, limit: 100, after: page });
+  get('/me/accounts', { fields: FIELDS.me.accounts, limit: 100, after: page });
 
 const atName = (username: string | null) => (username === null ? null : `@${username}`);
 
@@ -102,19 +101,23 @@ export function readAccounts(
 
 export const granted = (): WireRequest => get('/me/permissions', {});
 
-/** The names of the permissions that were given. A list that goes on is no whole answer. */
+/**
+ * The names of the permissions that were given. A list that goes on is no whole answer, and one that names a
+ * permission with two different states is not believed. The same entry twice counts once.
+ */
 export function readGranted(r: WireResponse): WireAnswer<readonly string[]> {
   return readAnswer(r, (json) => {
     const list = pageOf(json, null);
     if (list === null || list.after !== null) return null;
-    const names: string[] = [];
+    const states = new Map<string, string>();
     for (const entry of list.items) {
       const permission = textOf(at(entry, 'permission'));
       const status = textOf(at(entry, 'status'));
       if (permission === null || status === null) return null;
-      if (status === 'granted') names.push(permission);
+      if ((states.get(permission) ?? status) !== status) return null;
+      states.set(permission, status);
     }
-    return names;
+    return [...states].flatMap(([name, status]) => (status === 'granted' ? [name] : []));
   });
 }
 
@@ -122,7 +125,9 @@ export function readGranted(r: WireResponse): WireAnswer<readonly string[]> {
 export function facts(account: WireAccount): WireRequest {
   const id = idOf(account.externalId);
   if (id === null) throw new TypeError('the account must be 1 to 20 digits');
-  return get(`/${id}/content_publishing_limit`, { fields: 'config,quota_usage' });
+  return get(`/${id}/content_publishing_limit`, {
+    fields: FIELDS.instagram.content_publishing_limit.limit,
+  });
 }
 
 export function readFacts(r: WireResponse, _account: WireAccount): WireAnswer<AccountFacts> {
