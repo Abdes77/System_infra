@@ -1,8 +1,10 @@
 # Hand-over of track TADV (workflow trigger, public report, meters)
 
 25 December 2026. Branch `claude/final-build-tadv`. Chain E, `session_01LiNex1WW3GBuQHbd2bkcEt`.
+Reports go to the chain session `session_01LiNex3EWvEKm6pVDSwp3dq` (board order 888; it replaced `session_01LiNex1M42LrVkP4TRdz6q8`).
 
-**State.** 7 of 17 steps closed: the free half (TADVS01A, 02A, 03, 05A, 09A, 09B, 00). The run is paused
+**State.** TADS's contract types are in `main` since 25 December, 13:52 UTC (pull request 244); no step left needs only those.
+7 of 17 steps closed: the free half (TADVS01A, 02A, 03, 05A, 09A, 09B, 00). The run is paused
 (`autobuild/state.json`): the other ten steps need TADS in `main`. Full `pnpm verify` on `cea62416c`: exit 0 in 1,639 s,
 59,581 passed, 0 failed, 48 skipped. `main` has not been merged since the start (`7cdb2546`).
 
