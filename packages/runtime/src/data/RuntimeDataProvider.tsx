@@ -5,9 +5,10 @@
 // people lookup (`usePeople`, `useNames`); with `comments` in its client and the feature
 // `records.comments` also a record's timeline (`timeline.ts`); with `print.*` the printing of
 // `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
-// `formulas.ts`. A read that names a view (`viewId`) is expanded by `views.ts` to the view's
-// ordinary query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
-// (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
+// `formulas.ts`; with `inbox` or `schedule` and their features the inbox and the meetings
+// (`inbox.ts`, `meetings.ts`). A read that names a view (`viewId`) is expanded by `views.ts` to the
+// view's ordinary query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device`
+// boot (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
 // handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
 // With the feature `changes.feed` and `changes` in its client the runtime follows the change feed
 // (`feed.ts`, docs/design/part-06.md 2.7, 4.1) instead of re-reading every query every 30 s.
@@ -47,6 +48,7 @@ import type { Scope } from '@erp/records/expr';
 import type { RecordRow, RecordTypeDef, Values, ValuesPatch } from '@erp/records/model';
 import type { ContractRouterClient } from '@orpc/contract';
 import {
+  onlineManager,
   type QueryClient,
   QueryClientProvider,
   type QueryKey,
@@ -58,6 +60,7 @@ import {
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -75,17 +78,30 @@ import {
   createRuntimeQueryClient,
   FEED_ME_POLL_MS,
   feedPolling,
+  followOwner,
   followPolling,
+  followRefusals,
   gateFeedPolling,
   isWithheld,
-  markFresh,
+  leaveTo,
+  namesForgotten,
+  nextPage,
+  type OwnCache,
+  onNamesForgotten,
+  onOtherUser,
+  onOwner,
+  ownCache,
+  ownerOf,
   POLL_MS,
   pollEvery,
   queryOf,
   registerRuntimeClient,
   rereadEmptied,
+  rereadType,
+  sameOwner,
   serveOffline,
   setFeedPolling,
+  tenureOf,
 } from './cache.ts';
 import { createDataSourcesAccess } from './data-sources.ts';
 import {
@@ -98,6 +114,7 @@ import {
 } from './errors.ts';
 import { startFeed } from './feed.ts';
 import { createFormulasAccess, type FormulasApi } from './formulas.ts';
+import { createInboxAccess } from './inbox.ts';
 import {
   labelsKey,
   listKey,
@@ -107,9 +124,11 @@ import {
   peopleSearchKey,
   personKey,
   recordKey,
+  timelineKey,
   totalsKey,
   typeKey,
 } from './keys.ts';
+import { createMeetingsAccess } from './meetings.ts';
 import { watchMoneyChanges } from './money.ts';
 import {
   applyPatch,
@@ -136,17 +155,23 @@ import {
 import { createReportsRuntime, type ReportsApi } from './reports.ts';
 import {
   createTimelineAccess,
+  sendOnce,
   type TimelineData,
   timelineLimit,
   timelineOptions,
   timelineState,
+  type WriteRetry,
+  withRetry,
 } from './timeline.ts';
+import { useImportJobs } from './use-import-jobs.ts';
 import { expandView, type ViewExpandError } from './views.ts';
 
 type RecordsClient = ContractRouterClient<TenantContract>['records'];
+type InboxClient = ContractRouterClient<TenantContract>['inbox'];
+type ScheduleClient = ContractRouterClient<TenantContract>['schedule'];
 /**
  * The import as a job (`records.importStart`, `importStatus`, `importCancel`, design part 6,
- * 2.11): the data layer never calls them, so a client (a preview) may leave them out.
+ * 2.11): a client that leaves one out offers no `CsvTransfer.jobs` (`use-import-jobs.ts`).
  */
 type JobImport = 'importStart' | 'importStatus' | 'importCancel';
 
@@ -209,6 +234,27 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
    * runtime offers `dataSources`, a client without it offers none.
    */
   dataSources?: Pick<ContractRouterClient<TenantContract>['dataSources'], 'rows'>;
+  /**
+   * The inbox (`inbox.*`); with the feature `inbox.core` the runtime offers `inbox`, a client
+   * without it offers none.
+   */
+  inbox?: {
+    conversations: Pick<
+      InboxClient['conversations'],
+      'list' | 'get' | 'setStatus' | 'assign' | 'replyOptions' | 'takeOver' | 'release'
+    >;
+    leads: Pick<InboxClient['leads'], 'list' | 'timeline' | 'markRead'>;
+    messages: Pick<InboxClient['messages'], 'send' | 'retry' | 'approveDraft' | 'discardDraft'>;
+  };
+  /**
+   * The meetings (`schedule.*`); with the feature `schedule.core` the runtime offers `meetings`, a
+   * client without it offers none.
+   */
+  schedule?: Pick<ScheduleClient, 'slots' | 'book' | 'cancel'> & {
+    bookings: Pick<ScheduleClient['bookings'], 'upcoming'>;
+  };
+  /** The files of a message (`files.*`, feature `files.attachments`), read by the inbox. */
+  files?: Pick<ContractRouterClient<TenantContract>['files'], 'info' | 'download'>;
 };
 
 /** The feature key of the change feed. */
@@ -298,6 +344,8 @@ interface DataContext {
   /** The tenant's feature keys, as `me.get` answered. */
   features: readonly string[];
   view: OfflineView | null;
+  /** The cache as this user's work may use it, also when it ends after somebody else signed in. */
+  cache: OwnCache;
 }
 const DataCtx = createContext<DataContext | null>(null);
 
@@ -395,6 +443,7 @@ function historyMembers(
 function actionMembers(
   ai: ActionsApi,
   client: QueryClient,
+  cache: OwnCache,
   tenantId: string,
 ): Required<Pick<AskRunner, 'confirm' | 'dismiss'>> {
   return {
@@ -402,10 +451,10 @@ function actionMembers(
       try {
         const outcome = await askCall(() => ai.actionConfirm({ proposalId }));
         // A started workflow names no type: its changes arrive as any other person's.
-        if (outcome.typeId !== undefined) rereadType(client, tenantId, outcome.typeId);
+        if (outcome.typeId !== undefined) rereadType(client, cache, tenantId, outcome.typeId);
         return outcome;
       } catch (error) {
-        applyConflict(client, tenantId, error);
+        applyConflict(cache, tenantId, error);
         throw error;
       }
     },
@@ -468,9 +517,10 @@ interface ReadResult {
 }
 
 /**
- * What a read shows of its query. With offline use, data of this device is not shown once the
- * window has closed, nor data the server refused (`withheld`); and `OFFLINE` beside data that may
- * be shown only says that there is no more of it here.
+ * What a read shows of its query. What the server refused is no longer in the cache
+ * (`followRefusals`). With offline use, data of this device is not shown once the window has closed
+ * (`withheld`); and `OFFLINE` beside data that may be shown only says that there is no more of it
+ * here.
  */
 function shownOf(
   q: ReadResult,
@@ -620,7 +670,9 @@ function useRecordsImpl(
     error: shown.error,
     hasMore: hasNextPage,
     loadMore: () => {
-      if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+      if (hasNextPage && !isFetchingNextPage) {
+        nextPage(client, listKey(tenantId, asked), fetchNextPage);
+      }
     },
     refetch: () => void refetch(),
   };
@@ -671,6 +723,8 @@ function useTotalsImpl(
     truncated: data?.truncated ?? false,
     ...(data?.capped ? { capped: true as const } : {}),
     ...(data?.conversion ? { conversion: data.conversion } : {}),
+    ...(data?.computedAt !== undefined ? { computedAt: data.computedAt } : {}),
+    ...(data?.advice ? { advice: data.advice } : {}),
     error: shown.error,
   };
 }
@@ -696,7 +750,7 @@ function useMoneyImpl(opts?: { rates?: boolean }): MoneyState {
             rates: Object.fromEntries(
               Object.entries(table.rates).map(([code, r]) => [
                 code,
-                { rate: r.rate, stale: r.stale },
+                { rate: r.rate, stale: r.stale, day: r.day },
               ]),
             ),
           }
@@ -752,15 +806,15 @@ const PEOPLE_IDS_MAX = 100;
 const PEOPLE_STALE_MS = 30_000;
 
 function usePeopleList() {
-  const { api, tenantId } = useData();
+  const { api, tenantId, cache } = useData();
   const list = api.people?.list;
   if (!list) throw new Error('people.list is not in the client given to RuntimeDataProvider');
-  return { list, tenantId };
+  return { list, tenantId, cache };
 }
 
 /** Remembers each name a call answered, so that `useNames` does not ask for it again. */
 function rememberNames(
-  client: QueryClient,
+  client: OwnCache,
   tenantId: string,
   people: readonly { id: string; name: string }[],
 ): void {
@@ -768,14 +822,13 @@ function rememberNames(
 }
 
 function usePeopleImpl(query: string): PeopleState {
-  const { list, tenantId } = usePeopleList();
-  const client = useQueryClient();
+  const { list, tenantId, cache } = usePeopleList();
   const text = query.trim().slice(0, PEOPLE_QUERY_MAX);
   const q = useQuery({
     queryKey: peopleSearchKey(tenantId, text),
     queryFn: async () => {
       const found = await list({ query: text, limit: PEOPLE_LIMIT });
-      rememberNames(client, tenantId, found.people);
+      rememberNames(cache, tenantId, found.people);
       return found.people;
     },
     enabled: text !== '',
@@ -786,8 +839,11 @@ function usePeopleImpl(query: string): PeopleState {
 }
 
 function useNamesImpl(ids: readonly string[]): Record<string, string> {
-  const { list, tenantId } = usePeopleList();
+  const { list, tenantId, cache } = usePeopleList();
   const client = useQueryClient();
+  // The remembered names have no observer: this hook is told when a refusal took them.
+  const subscribe = useCallback((l: () => void) => onNamesForgotten(client, l), [client]);
+  useSyncExternalStore(subscribe, () => namesForgotten(client));
   const wanted = [...new Set(ids)].sort();
   // `null`: asked, and not a member; `undefined`: never asked.
   const known = (id: string) => client.getQueryData<string | null>(personKey(tenantId, id));
@@ -801,10 +857,10 @@ function useNamesImpl(ids: readonly string[]): Record<string, string> {
       }
       const answers = await Promise.all(chunks.map((chunk) => list({ ids: chunk })));
       const people = answers.flatMap((a) => a.people);
-      rememberNames(client, tenantId, people);
+      rememberNames(cache, tenantId, people);
       const found = new Set(people.map((p) => p.id));
       for (const id of missing) {
-        if (!found.has(id)) client.setQueryData(personKey(tenantId, id), null);
+        if (!found.has(id)) cache.setQueryData(personKey(tenantId, id), null);
       }
       return Object.fromEntries(people.map((p) => [p.id, p.name])) as Record<string, string>;
     },
@@ -844,6 +900,7 @@ function useTimelineImpl(
   options?: TimelineOptions,
 ): TimelineState {
   const { api, tenantId } = useData();
+  const client = useQueryClient();
   const comments = api.comments;
   if (!comments) throw new Error('comments is not in the client given to RuntimeDataProvider');
   const limit = timelineLimit(options?.limit);
@@ -859,7 +916,16 @@ function useTimelineImpl(
   );
   const { status, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } = q;
   return timelineState(
-    { status, data, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch },
+    {
+      status,
+      data,
+      error,
+      hasNextPage,
+      isFetchingNextPage,
+      fetchNextPage: () =>
+        nextPage(client, timelineKey(tenantId, typeId, recordId, limit), fetchNextPage),
+      refetch,
+    },
     entries,
     reading,
   );
@@ -872,29 +938,26 @@ interface MutationContext {
 }
 
 /** Puts the server's current row back after a `CONFLICT`, or takes the rollback as it is. */
-function applyConflict(client: QueryClient, tenantId: string, error: unknown): void {
+function applyConflict(client: OwnCache, tenantId: string, error: unknown): void {
   const e = toDataError(error);
   if (e.code === 'CONFLICT' && e.current) replaceRow(client, tenantId, e.current);
-}
-
-/**
- * Reads the type's lists, records and totals again after an own write. Its totals are asked fresh
- * for 5 seconds from here (`markFresh`).
- */
-function rereadType(client: QueryClient, tenantId: string, typeId: string): void {
-  markFresh(client, tenantId, typeId);
-  void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
 }
 
 /** A write is repeated at most this often, and only when no HTTP answer came. */
 export const MAX_WRITE_RETRIES = 2;
 
-// TanStack Query repeats the mutation function with the same variables, so the `commandId` made
-// for the action stays the same on each repeat.
-const writeRetry = (failureCount: number, error: unknown): boolean =>
-  failureCount < MAX_WRITE_RETRIES && endedWithoutAnswer(error);
-const writeRetryDelay = (failureCount: number): number => 500 * 2 ** failureCount;
-const timelineRetry = { shouldRetry: writeRetry, delay: writeRetryDelay };
+/**
+ * How a write of this user is repeated: with the same `commandId`, half a second and then a second
+ * after the failure. Not without a connection, where it would only fail again, and never once
+ * somebody else has signed in: it would be sent in their name. (Not TanStack Query's own repeat:
+ * that one waits for the window's focus, however long, and sends then.)
+ */
+const writeRetryOf = (cache: OwnCache): WriteRetry => ({
+  shouldRetry: (failureCount, error) =>
+    failureCount < MAX_WRITE_RETRIES && endedWithoutAnswer(error) && onlineManager.isOnline(),
+  delay: (failureCount) => 500 * 2 ** failureCount,
+  maySend: cache.mine,
+});
 
 /** Offline use that writes through the queue. */
 interface Writing {
@@ -904,7 +967,7 @@ interface Writing {
 
 /** The row with this id as the cache holds it, the newest version of its record and lists. */
 function cachedRow(
-  client: QueryClient,
+  client: OwnCache,
   tenantId: string,
   typeId: string,
   id: string,
@@ -944,18 +1007,19 @@ function localRow(userId: string, typeId: string, id: string, values: Values): R
  * optimistic enters the cache (the overlay shows the queued change), only the server's row does.
  */
 export function useRecordChanges(): RecordChanges {
-  const { api, tenantId, userId, view } = useData();
+  const { api, tenantId, userId, view, cache } = useData();
   const client = useQueryClient();
+  const retry = writeRetryOf(cache);
   const offline = view?.offline;
 
-  const settle = (typeId: string) => rereadType(client, tenantId, typeId);
+  const settle = (typeId: string) => rereadType(client, cache, tenantId, typeId);
   const begin = async (typeId: string): Promise<MutationContext> => {
-    await client.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
-    return { snapshot: snapshotType(client, tenantId, typeId) };
+    await cache.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
+    return { snapshot: snapshotType(cache, tenantId, typeId) };
   };
   const fail = (error: unknown, context: MutationContext | undefined) => {
-    if (context) restore(client, context.snapshot);
-    applyConflict(client, tenantId, error);
+    if (context) restore(cache, context.snapshot);
+    applyConflict(cache, tenantId, error);
   };
 
   const create = useMutation<
@@ -964,13 +1028,11 @@ export function useRecordChanges(): RecordChanges {
     { typeId: string; id: string; values: Values; commandId: string },
     MutationContext
   >({
-    retry: writeRetry,
-    retryDelay: writeRetryDelay,
-    mutationFn: (v) => api.records.create(v) as Promise<RecordRow>,
+    mutationFn: (v) => withRetry(retry, () => api.records.create(v) as Promise<RecordRow>),
     onMutate: async (v) => {
       const context = await begin(v.typeId);
       const now = new Date().toISOString();
-      insertRow(client, tenantId, {
+      insertRow(cache, tenantId, {
         id: v.id,
         typeId: v.typeId,
         ownerId: userId,
@@ -984,7 +1046,7 @@ export function useRecordChanges(): RecordChanges {
       return context;
     },
     onError: (error, _v, context) => fail(error, context),
-    onSuccess: (row) => replaceRow(client, tenantId, row),
+    onSuccess: (row) => replaceRow(cache, tenantId, row),
     onSettled: (_row, _error, v) => settle(v.typeId),
   });
 
@@ -1000,13 +1062,11 @@ export function useRecordChanges(): RecordChanges {
     },
     MutationContext
   >({
-    retry: writeRetry,
-    retryDelay: writeRetryDelay,
-    mutationFn: (v) => api.records.update(v) as Promise<RecordRow>,
+    mutationFn: (v) => withRetry(retry, () => api.records.update(v) as Promise<RecordRow>),
     onMutate: async (v) => {
       const context = await begin(v.typeId);
       const now = new Date().toISOString();
-      changeRow(client, tenantId, v.typeId, v.id, (row) => ({
+      changeRow(cache, tenantId, v.typeId, v.id, (row) => ({
         ...row,
         values: applyPatch(row.values, v.values),
         version: v.expectedVersion + 1,
@@ -1016,7 +1076,7 @@ export function useRecordChanges(): RecordChanges {
       return context;
     },
     onError: (error, _v, context) => fail(error, context),
-    onSuccess: (row) => replaceRow(client, tenantId, row),
+    onSuccess: (row) => replaceRow(cache, tenantId, row),
     onSettled: (_row, _error, v) => settle(v.typeId),
   });
 
@@ -1026,12 +1086,10 @@ export function useRecordChanges(): RecordChanges {
     { typeId: string; id: string; expectedVersion: number; commandId: string },
     MutationContext
   >({
-    retry: writeRetry,
-    retryDelay: writeRetryDelay,
-    mutationFn: (v) => api.records.remove(v),
+    mutationFn: (v) => withRetry(retry, () => api.records.remove(v)),
     onMutate: async (v) => {
       const context = await begin(v.typeId);
-      dropRow(client, tenantId, v.typeId, v.id);
+      dropRow(cache, tenantId, v.typeId, v.id);
       return context;
     },
     onError: (error, _v, context) => fail(error, context),
@@ -1045,7 +1103,7 @@ export function useRecordChanges(): RecordChanges {
    */
   const submit = async (via: Writing, change: QueueChange): Promise<SubmitAnswer> => {
     const { typeId, recordId } = change;
-    const cancel = () => client.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
+    const cancel = () => cache.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
     let answer: SubmitAnswer;
     try {
       answer = await via.writes.submit(change);
@@ -1053,15 +1111,15 @@ export function useRecordChanges(): RecordChanges {
       // Refused on this device: nothing was queued or sent.
       if (!(error instanceof QueueFullError || error instanceof QueueRecordGoneError)) {
         await cancel();
-        applyConflict(client, tenantId, error);
+        applyConflict(cache, tenantId, error);
         settle(typeId);
       }
       throw toDataError(error);
     }
     if (answer.kind === 'applied') {
       await cancel();
-      if (change.kind === 'remove') dropRow(client, tenantId, typeId, recordId);
-      else if (answer.row) replaceRow(client, tenantId, answer.row);
+      if (change.kind === 'remove') dropRow(cache, tenantId, typeId, recordId);
+      else if (answer.row) replaceRow(cache, tenantId, answer.row);
       settle(typeId);
     } else if (via.offline.connection.state() !== 'offline') {
       // No answer in time, or the server kept an earlier command back: what it holds is read
@@ -1105,7 +1163,7 @@ export function useRecordChanges(): RecordChanges {
           });
           if (answer.kind === 'applied' && answer.row) return answer.row;
           // The row as the overlay shows it; one this device never read has only the change.
-          const cached = cachedRow(client, tenantId, typeId, id);
+          const cached = cachedRow(cache, tenantId, typeId, id);
           const row = overlayRecord(cached, typeId, id, via.offline.pending()) ?? {
             ...localRow(userId, typeId, id, {}),
             ownerId: null,
@@ -1137,7 +1195,7 @@ export function useRecordChanges(): RecordChanges {
         }
       },
     }),
-    [createAsync, updateAsync, removeAsync, offline, client, tenantId, userId],
+    [createAsync, updateAsync, removeAsync, offline, client, cache, tenantId, userId],
   );
 }
 
@@ -1147,10 +1205,55 @@ function notProvided(what: string): never {
 
 // ---------- the provider ----------
 
+/** True when `offline` is the offline use of a user who is not `client`'s. */
+function isOthers(offline: OfflineRuntime | undefined, client: QueryClient): boolean {
+  const owner = ownerOf(client);
+  return offline?.owner !== undefined && owner !== null && !sameOwner(offline.owner, owner);
+}
+
+/**
+ * The time of one user with `client`: another number once somebody else is signed in, and offline
+ * use only while it is that user's. As a store of React, whose changes are drawn in the tick they
+ * come in, before the browser paints.
+ */
+function useTenure(
+  client: QueryClient,
+  given: OfflineRuntime | undefined,
+): { tenure: number; offline: OfflineRuntime | undefined } {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const stops = [
+        onOwner(client, listener),
+        // The shell's client, or another runtime's, may learn it first: this one goes with it.
+        onOtherUser((now) => leaveTo(client, now)),
+      ];
+      return () => {
+        for (const stop of stops) stop();
+      };
+    },
+    [client],
+  );
+  const tenure = useSyncExternalStore(subscribe, () => tenureOf(client));
+  const others = useSyncExternalStore(subscribe, () => isOthers(given, client));
+  return { tenure, offline: others ? undefined : given };
+}
+
+/**
+ * Draws the caller anew in the tick in which `client` becomes another user's (`followOwner`), before
+ * the browser paints. TanStack Query tells its own observers a task later, so a component that
+ * shows who is signed in would name the user of before for one more frame.
+ */
+export function useOwnerOf(client: QueryClient): void {
+  const subscribe = useCallback((listener: () => void) => onOwner(client, listener), [client]);
+  useSyncExternalStore(subscribe, () => tenureOf(client));
+}
+
 /**
  * Supplies `BlockRuntimeContext`. It reads `me.get` first (every 30 s, and on focus): the tenant
- * and user it names key the cache, the feature keys it lists go to the blocks, and a new tenant or
- * `permissionsVersion` empties the cache. With the change feed `me.get` is read every 300 s, when
+ * and user it names key the cache, the feature keys it lists go to the blocks, and a new
+ * `permissionsVersion` empties the cache. Another user or tenant empties it in the tick in which
+ * the answer comes (`followOwner`), and everything below is drawn anew, before the browser paints:
+ * no block, form or half-written text of the user before is left. With the change feed `me.get` is read every 300 s, when
  * an answer of the feed carries other versions, and at once when a poll is refused.
  */
 export function RuntimeDataProvider({
@@ -1164,16 +1267,21 @@ export function RuntimeDataProvider({
   views,
   recordTypes,
   dataSources,
-  offline,
+  offline: given,
 }: RuntimeDataProviderProps) {
   const [owned] = useState(() => {
     const client = queryClient ?? createRuntimeQueryClient();
     // Before anything is mounted, so every query follows the feed's polling switch.
     gateFeedPolling(client);
+    // Before anything else listens to the client, so nobody sees another user's `me` beside the
+    // data of the one before.
+    followOwner(client);
+    followRefusals(client);
     // Before the first render, so the first page is drawn from the confirmed copy.
     device?.hydrate(client);
     return client;
   });
+  const { tenure, offline } = useTenure(owned, given);
   // Before anything below reads: its queries take the client's defaults as they render.
   serveOffline(owned, offline);
   // After the effects of the hooks below, so their queries no longer ask the device.
@@ -1190,6 +1298,7 @@ export function RuntimeDataProvider({
   return (
     <QueryClientProvider client={owned}>
       <MeGate
+        key={tenure}
         api={api}
         fallback={fallback}
         extension={extension}
@@ -1230,6 +1339,7 @@ function MeGate({
   offline: OfflineRuntime | undefined;
 }) {
   const client = useQueryClient();
+  const cache = useMemo(() => ownCache(client), [client]);
   const view = useOfflineView(offline);
   const me = useQuery({
     queryKey: ME_KEY,
@@ -1287,18 +1397,14 @@ function MeGate({
 
   const tenantId = me.data?.tenant.id;
   const permissionsVersion = me.data?.permissionsVersion;
-  const seen = useRef<{ tenantId: string; permissionsVersion: number } | null>(null);
+  // Other rights of the same user (another user mounts this component anew).
+  const seen = useRef<number | null>(null);
   useEffect(() => {
-    if (tenantId === undefined || permissionsVersion === undefined) return;
+    if (permissionsVersion === undefined) return;
     const before = seen.current;
-    seen.current = { tenantId, permissionsVersion };
-    if (
-      before &&
-      (before.tenantId !== tenantId || before.permissionsVersion !== permissionsVersion)
-    ) {
-      clearClient(client, true);
-    }
-  }, [client, tenantId, permissionsVersion]);
+    seen.current = permissionsVersion;
+    if (before !== null && before !== permissionsVersion) clearClient(client, true);
+  }, [client, permissionsVersion]);
 
   // Every new `me` goes to the device boot: without the feature or in a support session its copy
   // is wiped, under new versions the entries of the old ones are dropped.
@@ -1318,37 +1424,44 @@ function MeGate({
   const userName = me.data?.user.name ?? '';
   const features = me.data?.features;
   const data = useMemo(
-    () => (tenantId && userId && features ? { api, tenantId, userId, features, view } : null),
-    [api, tenantId, userId, features, view],
+    () =>
+      tenantId && userId && features ? { api, tenantId, userId, features, view, cache } : null,
+    [api, tenantId, userId, features, view, cache],
   );
   // CSV import and export exist only for a tenant with the feature; a real import changes records.
+  // Imports that run on the server are followed here, so they outlive the dialog.
   const hasCsv = features?.includes('records.csv') ?? false;
-  const csv = useMemo<CsvTransfer | undefined>(
-    () =>
-      hasCsv
-        ? {
-            exportCsv: async (query) => {
-              try {
-                return await api.records.exportCsv(query);
-              } catch (error) {
-                throw toDataError(error);
+  const jobs = useImportJobs({ api, client, cache, offered: hasCsv, tenantId, userId });
+  const csv = useMemo<CsvTransfer | undefined>(() => {
+    /** The answer, or the refusal, for the user who asked: neither is anything of the next one's. */
+    const own = async <T,>(call: () => Promise<T>): Promise<T> => {
+      const [answer] = await Promise.allSettled([call()]);
+      if (!cache.mine()) {
+        throw new RuntimeDataError('UNAUTHENTICATED', 'Somebody else is signed in');
+      }
+      if (answer.status === 'rejected') throw toDataError(answer.reason);
+      return answer.value;
+    };
+    return hasCsv
+      ? {
+          exportCsv: (query) => own(() => api.records.exportCsv(query)),
+          importCsv: async (request) => {
+            try {
+              // Once: a file carries no command id, so a repeat could write its rows twice. A file
+              // chosen before somebody else signed in is not sent, nor checked, as theirs.
+              return await own(() =>
+                sendOnce(writeRetryOf(cache), () => api.records.importCsv(request)),
+              );
+            } finally {
+              if (!request.dryRun && tenantId) {
+                rereadType(client, cache, tenantId, request.typeId);
               }
-            },
-            importCsv: async (request) => {
-              try {
-                return await api.records.importCsv(request);
-              } catch (error) {
-                throw toDataError(error);
-              } finally {
-                if (!request.dryRun && tenantId) {
-                  rereadType(client, tenantId, request.typeId);
-                }
-              }
-            },
-          }
-        : undefined,
-    [hasCsv, api, client, tenantId],
-  );
+            }
+          },
+          ...(jobs ? { jobs } : {}),
+        }
+      : undefined;
+  }, [hasCsv, api, client, cache, tenantId, jobs]);
   // The chat exists only for a tenant with the feature `ai.chat`; its stored conversations also
   // need `ai.history` and a sign-in of the user (a support session never stores, design 2.22). A
   // preview cannot be told apart here: the server's refusal is `HISTORY_UNAVAILABLE`. Deciding a
@@ -1375,10 +1488,10 @@ function MeGate({
     };
     if (hasHistory && hasHistoryApi(ai)) Object.assign(runner, historyMembers(ai));
     if (hasActions && hasActionsApi(ai) && tenantId !== undefined) {
-      Object.assign(runner, actionMembers(ai, client, tenantId));
+      Object.assign(runner, actionMembers(ai, client, cache, tenantId));
     }
     return runner;
-  }, [hasChat, hasHistory, hasActions, api, client, tenantId]);
+  }, [hasChat, hasHistory, hasActions, api, client, cache, tenantId]);
   // Printing exists for a tenant with `print.templates` whose client has `print.*`; the e-mail
   // preview also needs `print.emails`.
   // The memo hangs on `api`, not on `api.print`: an oRPC client answers each property read with a
@@ -1422,14 +1535,14 @@ function MeGate({
       hasTimeline && comments && tenantId && userId
         ? createTimelineAccess({
             comments,
-            client,
+            client: cache,
             tenantId,
             me: { id: userId, name: userName },
-            retry: timelineRetry,
+            retry: writeRetryOf(cache),
             useTimeline: useTimelineImpl,
           })
         : undefined,
-    [hasTimeline, comments, client, tenantId, userId, userName],
+    [hasTimeline, comments, cache, tenantId, userId, userName],
   );
   // Plans and computed values exist when the client can call `formulas.plans` and
   // `records.computed`; `formulas.plans` is feature `core`, so the feature `records.formulas` is
@@ -1466,6 +1579,23 @@ function MeGate({
         : undefined,
     [hasDataSources, api, tenantId, dataSources],
   );
+  // The inbox and the meetings: each decides by the features and the client whether it is there
+  // (the memos hang on `api` for the reason above).
+  const mayCustomize = me.data?.grants.customize === true;
+  const inbox = useMemo(
+    () =>
+      tenantId && userId && features
+        ? createInboxAccess({ api, client, tenantId, userId, features, mayCustomize })
+        : undefined,
+    [api, client, tenantId, userId, features, mayCustomize],
+  );
+  const meetings = useMemo(
+    () =>
+      tenantId && userId && features
+        ? createMeetingsAccess({ api, client, tenantId, userId, features, mayCustomize })
+        : undefined,
+    [api, client, tenantId, userId, features, mayCustomize],
+  );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -1480,7 +1610,10 @@ function MeGate({
             ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
+            hasMoneyRates: features.includes(CURRENCIES_FEATURE),
             ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
+            ...(inbox ? { inbox } : {}),
+            ...(meetings ? { meetings } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -1532,6 +1665,8 @@ function MeGate({
       reporter,
       hasMoney,
       dataSourcesAccess,
+      inbox,
+      meetings,
     ],
   );
 

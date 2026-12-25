@@ -332,6 +332,11 @@ export const FEATURES = [
       'Currencies and exchange rates: the Currencies page, manual rates, totals converted to one currency and converted amounts beside money values; off unless granted',
   },
   {
+    key: 'money.numbering',
+    description:
+      'Number patterns per legal entity and fiscal year, and the Numbering page to see and raise counters; off unless granted',
+  },
+  {
     key: 'ai.builder',
     description:
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
@@ -356,11 +361,6 @@ export const FEATURES = [
       "The chat keeps each user's conversations for 90 days and shows records, tables and charts in answers; needs ai.chat; off unless granted",
   },
   {
-    key: 'ai.actions',
-    description:
-      'The assistant proposes creating and updating records and starting workflows, which the user confirms; needs ai.history; off unless granted',
-  },
-  {
     key: 'datasources.core',
     description:
       'Data sources: rows of an outside system through a connection, for blocks; off unless granted',
@@ -373,6 +373,11 @@ export const FEATURES = [
   {
     key: 'money.packs',
     description: 'Country packs of the legal entities; off unless granted',
+  },
+  {
+    key: 'experiments.core',
+    description:
+      "Things of this workspace may be tested, and it takes part in tests of the platform's texts; off unless granted",
   },
   {
     key: 'knowledge.playbooks',
@@ -394,6 +399,75 @@ export const FEATURES = [
     description:
       "Outgoing webhooks: the workspace's events, sent signed to its own addresses with the rights of one role; off unless granted",
   },
+  {
+    key: 'totals.rollups',
+    description:
+      'Totals of large record types answered from stored totals kept up to date in the background',
+  },
+  {
+    key: 'intake.pipedrive',
+    description:
+      "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
+  },
+  {
+    key: 'ai.actions',
+    description:
+      'The assistant proposes creating and updating records and starting workflows, which the user confirms; needs ai.history; off unless granted',
+  },
+  {
+    key: 'intake.ai',
+    description:
+      'Let AI propose what the rules leave open when a file is mapped; off unless granted',
+  },
+  {
+    key: 'advertising.core',
+    description:
+      "Advertising: the automation behind a workspace's advertisements; needs connectors.core and connectors.oauth; off unless granted",
+  },
+  {
+    key: 'advertising.google',
+    description:
+      'Advertising on Google Ads, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.meta',
+    description:
+      'Advertising on Meta (Facebook, Instagram), with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.microsoft',
+    description:
+      'Advertising on Microsoft Advertising, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.tiktok',
+    description:
+      'Advertising on TikTok, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.linkedin',
+    description:
+      'Advertising on LinkedIn, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.managed',
+    description:
+      "Advertising through the platform's own manager accounts, for a workspace without an account of its own; needs advertising.core; off unless granted",
+  },
+  {
+    key: 'advertising.text',
+    description:
+      "Ad texts written by the AI and checked against the advertising platforms' rules before they are used; off unless granted",
+  },
+  {
+    key: 'finance.tax',
+    description: 'Tax setup from the country pack and VAT number checks; off unless granted',
+  },
+  {
+    key: 'lifecycle.auto_delete',
+    description:
+      'A closed workspace is deleted by itself after its retention and a notice; staff only, never shown to customers; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
@@ -403,3 +477,10 @@ export const FEATURE_KEYS: readonly FeatureKey[] = FEATURES.map((f) => f.key);
 export function isFeatureKey(value: unknown): value is FeatureKey {
   return typeof value === 'string' && (FEATURE_KEYS as readonly string[]).includes(value);
 }
+
+/** Keys that are the platform's own switches: no answer to a customer names them. */
+export const STAFF_ONLY_FEATURES: readonly FeatureKey[] = ['lifecycle.auto_delete'];
+
+/** `features` as a customer may read them. */
+export const customerFeatures = (features: readonly string[]): string[] =>
+  features.filter((key) => !(STAFF_ONLY_FEATURES as readonly string[]).includes(key));

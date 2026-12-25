@@ -1,6 +1,6 @@
 // The GitHub workflows are exactly the reviewed ones. Every file of .github/workflows is compared
 // byte for byte with its copy in tools/checks/ci-workflow/; a missing file, any other entry there
-// (a third workflow too, with or without a copy), a folder that is a link and the old waiting place
+// (a workflow that is not on the list too, with or without a copy), a folder that is a link and the old waiting place
 // docs/ci are refused. A release and the check "verify" that pull
 // requests wait for hang on these files, and YAML has too many ways to say a thing for a check that
 // looks for known lines. So a wanted change is made in both files, and in the literal of
@@ -14,7 +14,7 @@ import { finish, repoRoot } from './lib.mjs';
 const root = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? repoRoot;
 const live = '.github/workflows';
 const copies = 'tools/checks/ci-workflow';
-const names = ['ci.yml', 'generated-migrations.yml'];
+const names = ['ci.yml', 'generated-migrations.yml', 'finder-catalogue.yml'];
 
 const errors = [];
 for (const folder of ['.github', live]) {
@@ -48,4 +48,4 @@ if (existsSync(join(root, 'docs/ci'))) {
   errors.push(`docs/ci must not exist: the workflows are in ${live} only`);
 }
 
-finish('ci-workflow', errors, `${names.join(' and ')} are the reviewed copies`);
+finish('ci-workflow', errors, `${names.join(', ')} are the reviewed copies`);

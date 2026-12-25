@@ -1,0 +1,47 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/customer",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The refusal of `build-refused`, whatever came back (Q41.606). Code, field and message are the wire's own.",
+  "context": {},
+  "input": {
+    "name": "Example Roofing [abcdefgh2345]",
+    "marker": "abcdefgh2345",
+    "headline": "Free roof check",
+    "description": "We look at your roof and tell you what it needs.",
+    "privacyUrl": "https://www.example.com/privacy",
+    "thankYouUrl": "https://www.example.com/thank-you",
+    "fields": ["full_name", "phone", "message"],
+    "notify": {
+      "url": "https://app.example.com/hooks/google-leads/example",
+      "key": "example-form-key-0001"
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00229"
+  },
+  "body": {
+    "results": [
+      {
+        "customer": {
+          "resourceName": "customers/1234567890",
+          "id": "1234567890"
+        }
+      }
+    ],
+    "fieldMask": "customer.id"
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "field_not_supported",
+      "message": "Google has no fixed question for a message.",
+      "retryAfterMs": null,
+      "field": "fields",
+      "outcome": "not_applied"
+    }
+  }
+}

@@ -1,0 +1,43 @@
+Deal - ID,Deal - Title,Deal - Value,Deal - Currency,Deal - Pipeline,Deal - Stage,Deal - Status,Deal - Label,Deal - Owner,Deal - Source Channel,Deal - Add time,Deal - Expected close date,Deal - Won time,Deal - Lost time,Deal - Lost reason,Deal - Paint colour,Organization - Name,Person - Name
+101,"New kitchen, Brindlefax Joinery",15800,USD,Pipeline,Proposal Made,,Hot,ingrid.vale@northfold.example,Web Forms,07/16/2023 05:56,,,,,,Brindlefax Joinery,Åsa Nordahl
+104,"Yearly service, Quillmoor Analytics",47900.75,USD,Service contracts,Negotiation,Open,,marcus.tell@northfold.example,,05/14/2024 12:20,05/02/2025,,,,,Quillmoor Analytics,Colm O'Dell
+107,"Roof repair, north side, Tavrik & Daughters, Bakers",9650,USD,Pipeline,,Won,Warm,sanna.ohrn@northfold.example,Referral,03/16/2023 10:06,07/06/2025,07/11/2025 16:48,,,,"Tavrik & Daughters, Bakers",Anna-Karin Björk-Hale
+110,"Office fit-out, Ösmo Kakelverk",2200,USD,Pipeline,Negotiations Started,Lost,,ingrid.vale@northfold.example,Live Chat,02/05/2024 06:25,07/08/2025,,07/19/2025 17:52,Price too high,,Ösmo Kakelverk,Marguerite Tansley
+113,"Twelve oak doors, Pellworth Dental",12350,EUR,Service contracts,Site visit booked,Open,"Cold, Rush",marcus.tell@northfold.example,,06/27/2023 04:21,05/13/2025,,,,Oxide red,Pellworth Dental,Örjan Sävblad
+116,"Fönsterbyte, Hazelgrip Tools",9900.75,USD,Pipeline,Contact Made,Open,,sanna.ohrn@northfold.example,Web Forms,06/10/2024 20:25,01/07/2025,,,,,Hazelgrip Tools,Priya Vellanoor
+119,"Website & booking page, Nordvinge Måleri",8850,SEK,Pipeline,Demo Scheduled,Open,Hot,ingrid.vale@northfold.example,,08/02/2023 12:00,04/17/2025,,,,,Nordvinge Måleri,Jonah Whitcroft
+122,"New kitchen, Cobblewick Schoolhouse",35250,,Service contracts,Proposal,Won,,marcus.tell@northfold.example,Referral,03/05/2024 21:16,08/09/2025,08/09/2025 13:11,,,,Cobblewick Schoolhouse,Håkan Lindströmer
+125,"Yearly service, Larkenby Accounts",,,Pipeline,Qualified,Open,Warm,sanna.ohrn@northfold.example,Live Chat,02/17/2024 02:42,08/12/2025,,,,,Larkenby Accounts,Delphine Arquette-Moss
+128,"Roof repair, north side, Fennimore's Lock Shop",3775000,JPY,Pipeline,Proposal Made,Open,,ingrid.vale@northfold.example,,12/15/2023 15:13,12/01/2024,,,,,Fennimore's Lock Shop,Tobias Fennelly
+131,"Office fit-out, Svaltinge Åkeri",37300,,Service contracts,Waiting for signature,Lost,"Cold, Rush",marcus.tell@northfold.example,Web Forms,07/11/2023 10:11,05/23/2025,,06/04/2025 12:21,Chose somebody else,,,Märta Ekenstig
+134,,2400,,Pipeline,Contact Made,Open,,sanna.ohrn@northfold.example,,08/02/2023 20:30,01/15/2025,,,,Oxide red,Mirrowfield Gardens,Luis Carrabeza
+137,"Fönsterbyte, Dunstrake Roofing",26650,USD,Pipeline,Contact Made,Won,Hot,ingrid.vale@northfold.example,Referral,05/21/2023 21:45,01/02/2025,01/21/2025 10:13,,,,Dunstrake Roofing,Hannah Pettigrove
+140,"Website & booking page, Ottermoss Software",14300.75,EUR,Service contracts,Negotiation,Open,,marcus.tell@northfold.example,Live Chat,03/12/2023 11:59,01/17/2025,,,,,Ottermoss Software,Göran Askelid
+143,"New kitchen, Klövertorp Bageri",35800,SEK,Pipeline,Qualified,Open,Warm,sanna.ohrn@northfold.example,,03/10/2024 06:39,06/06/2025,,,,,Klövertorp Bageri,Niamh D'Arbley
+146,"Yearly service, Wexcombe Vets",ask Ingrid,USD,Pipeline,Contact Made,Open,,ingrid.vale@northfold.example,Web Forms,08/10/2023 13:58,03/04/2025,,,,,Wexcombe Vets,Samuel Okonwe
+149,"Roof repair, north side, Tamblyn-Roe Interiors",37000,USD,Service contracts,Site visit booked,Open,"Cold, Rush",marcus.tell@northfold.example,,07/13/2023 02:04,,,,,,Tamblyn-Roe Interiors,Britt-Marie Tallåsen
+152,"Office fit-out, Garnetholm Plumbing",25550.75,USD,Pipeline,Proposal Made,Lost,,sanna.ohrn@northfold.example,Referral,04/08/2024 18:17,04/11/2025,,04/14/2025 15:34,No answer; three calls,,Garnetholm Plumbing,Wendell Harkaway
+155,"Twelve oak doors, Issvale Fisheries",14700,USD,Pipeline,Demo Scheduled,Open,Hot,ingrid.vale@northfold.example,Live Chat,03/10/2023 12:41,04/12/2025,,,,Oxide red,Issvale Fisheries,Zofia Mirkowska
+158,"Fönsterbyte, Pimlott Print Works",22700,USD,Service contracts,Qualified,Open,,marcus.tell@northfold.example,,05/19/2024 03:19,02/23/2025,,,,,Pimlott Print Works,Elof Rönnerdal
+161,"Website & booking page, Brindlefax Joinery",26900,USD,Pipeline,Negotiations Started,Open,Warm,sanna.ohrn@northfold.example,Web Forms,05/28/2023 20:29,01/04/2025,,,,,Brindlefax Joinery,Grace Umberley
+164,"New kitchen, Yarrowgate Cycles",34850.75,USD,Pipeline,Proposal Made,Open,,ingrid.vale@northfold.example,,05/13/2024 10:33,03/02/2025,,,,,Yarrowgate Cycles,
+167,"Yearly service, Hollin ""Holly"" Events",3650,EUR,Service contracts,Proposal,Won,"Cold, Rush",marcus.tell@northfold.example,Referral,09/18/2023 03:34,02/05/2025,02/14/2025 13:04,,,,"Hollin ""Holly"" Events",Rosalind Quint
+170,"Roof repair, north side, Merrowcote Loans",670000,JPY,Pipeline,Qualified,Open,,sanna.ohrn@northfold.example,Live Chat,10/26/2023 19:35,end of June,,,,,Merrowcote Loans,Ibrahim Saleem
+173,"Office fit-out, Skålvinge Elteknik",31200,USD,Pipeline,Qualified,Lost,Hot,ingrid.vale@northfold.example,,05/07/2024 01:30,01/17/2025,,01/23/2025 15:47,Price too high,,Skålvinge Elteknik,Pär Ångqvist
+176,"Twelve oak doors, Thistlemere Hotel",35300.75,USD,Service contracts,Negotiation,Open,,marcus.tell@northfold.example,Web Forms,05/24/2024 10:49,09/18/2025,,,,Oxide red,Thistlemere Hotel,Celeste Dunmarrow
+179,"Fönsterbyte, Copsewick Timber",,USD,Pipeline,Demo Scheduled,Open,Warm,sanna.ohrn@northfold.example,,03/24/2024 21:58,04/14/2025,,,,,Copsewick Timber,Viktor Stråle-Berg
+182,"Website & booking page, Bexhollow Media",11750,USD,Pipeline,Qualified,Won,,ingrid.vale@northfold.example,Referral,05/16/2023 14:14,04/01/2025,04/02/2025 13:13,,,,Bexhollow Media,Imogen Lathbury
+185,"New kitchen, Vintermosa Trädgård",8850,USD,Service contracts,Negotiation,Open,"Cold, Rush",,Live Chat,08/08/2023 19:19,09/24/2025,,,,,Vintermosa Trädgård,Ove Källström
+188,"Yearly service, Drumlin Physio",2100.75,USD,Pipeline,Contact Made,Open,,sanna.ohrn@northfold.example,,05/04/2023 20:08,09/19/2025,,,,,Drumlin Physio,Theodora Pappasidis
+191,"Roof repair, north side, Elverstone Glass",15100,SEK,,Contact Made,Open,Hot,ingrid.vale@northfold.example,Web Forms,03/06/2024 05:03,06/01/2025,,,,,Elverstone Glass,Kwame Adusei
+194,"Office fit-out, Jackdaw Lane Books",45000,EUR,Service contracts,Qualified,Lost,,marcus.tell@northfold.example,,,01/22/2025,,01/27/2025 15:36,Chose somebody else,,Jackdaw Lane Books,Linnéa Hjortås
+197,,38650,USD,Pipeline,Qualified,Won,Warm,sanna.ohrn@northfold.example,Referral,06/13/2024 22:02,05/04/2025,05/18/2025 13:10,,,Oxide red,Käringmossen Bygg,Barnaby Croftwell
+200,"Fönsterbyte, Marlpit Cleaning",43550.75,USD,Pipeline,Demo Scheduled,Open,,ingrid.vale@northfold.example,Live Chat,07/27/2023 08:12,06/30/2025,,,,,Marlpit Cleaning,Yuki Tanemori
+203,"Website & booking page, Norrwick Freight",42400,USD,Service contracts,Site visit booked,Open,"Cold, Rush",marcus.tell@northfold.example,,12/11/2023 05:54,11/12/2024,,,,,,Sölve Brännare
+206,"New kitchen, Pepperstow Kitchens",13500,USD,Pipeline,Qualified,Open,,sanna.ohrn@northfold.example,Web Forms,02/26/2023 13:39,,,,,,Pepperstow Kitchens,Agnes Whitlowe
+209,"Yearly service, Silvertarn Security",40950,USD,Pipeline,Contact Made,Open,Hot,ingrid.vale@northfold.example,,04/26/2024 19:33,06/29/2025,,,,,Silvertarn Security,Mikael Östergårdh
+212,"Roof repair, north side, Tuvholmen Konsult",3420000,JPY,Service contracts,Negotiation,Won,,marcus.tell@northfold.example,Referral,03/23/2024 13:07,05/26/2025,06/14/2025 12:13,,,,Tuvholmen Konsult,Joanna O'Farran
+215,"Office fit-out, Upperfell Farm",26750,SEK,Pipeline,Contact Made,Lost,Warm,sanna.ohrn@northfold.example,Live Chat,11/08/2023 06:19,03/25/2025,,04/02/2025 14:04,No answer; three calls,,Upperfell Farm,Rutger Vandersloot
+218,"Twelve oak doors, Wrenbury Tutors",37650,USD,Pipeline,Qualified,Open,,ingrid.vale@northfold.example,,05/18/2024 06:53,08/14/2025,,,,Oxide red,Wrenbury Tutors,Ylva Gränsjö
+221,"Fönsterbyte, Ågrenlunda Loftet",32200,EUR,Service contracts,Qualified,Open,"Cold, Rush",marcus.tell@northfold.example,Web Forms,08/18/2023 09:32,08/22/2025,,,,,Ågrenlunda Loftet,Desmond Applethwaite
+224,"Website & booking page, Zellerby Optics",24150.75,USD,Pipeline,Qualified,Open,,sanna.ohrn@northfold.example,,06/11/2023 17:08,09/20/2025,,,,,Zellerby Optics,Freja Månsbo

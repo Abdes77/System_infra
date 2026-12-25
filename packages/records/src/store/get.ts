@@ -16,6 +16,7 @@ import {
 } from '@erp/db';
 import {
   type AccessPolicy,
+  type AccessRule,
   FIELD_TYPES,
   type FieldResolver,
   type FieldSql,
@@ -88,9 +89,13 @@ export function tableOf(type: RecordTypeDef): string {
   return `tenant."${type.table}"`;
 }
 
-/** A `timestamptz` as the stored date-time form of §2.1: UTC, milliseconds, `Z`. */
-const utcText = (sql: string) =>
-  `to_char(${sql} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+/**
+ * SQL of a `timestamptz` as UTC text ending in `Z`: `MS` is the stored date-time form of §2.1,
+ * milliseconds, which every row shows; `US` is the whole value, microseconds, for what is compared
+ * with the column again (the cursor of `list`, `cursor.ts`).
+ */
+export const utcText = (sql: string, precision: 'MS' | 'US' = 'MS') =>
+  `to_char(${sql} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.${precision}"Z"')`;
 
 /** SQL of one field value in its stored JSON form (§2.1); `NULL` without a value. */
 function storedJson(f: FieldSql): string {
@@ -222,8 +227,9 @@ export async function readSettings(
 
 /**
  * Where the access policy meets a read (docs/contracts/permissions.md §3): every query of the
- * store asks this once per type, before it validates anything of the query, and uses all three
- * members. `P` is the policy of the type, `H` the custom fields of the type it hides.
+ * store asks this once per type, before it validates anything of the query, and uses all its
+ * members but `read`, which only stored totals need. `P` is the policy of the type, `H` the custom
+ * fields of the type it hides.
  */
 export interface ReadAccess {
   /** The fields a filter, a sort, a group or a measure may use: unknown and hidden ones are `unknown_field`. */
@@ -234,6 +240,12 @@ export interface ReadAccess {
   visible: RecordTypeDef;
   /** The values the caller may see: fields of the type that are not hidden (§3.4). */
   values(values: Values): Values;
+  /**
+   * The rule `conditions` was compiled from: what stored totals reduce (`rollup/store-totals.ts`).
+   * Absent when `conditions` hold more than that rule (a named action's, `actionAccess`): stored
+   * totals then reduce nothing and never answer.
+   */
+  read?: AccessRule;
 }
 
 /**
@@ -262,6 +274,7 @@ export function readAccessOrNull(ctx: StoreContext, type: RecordTypeDef): ReadAc
 
   const shown = new Set([...fieldIds].filter((id) => !hidden.has(id)));
   return {
+    read: rule.read,
     visible,
     resolve: (ref) => fieldSql(visible, ref),
     conditions: (params) => (condition ? [condition(params)] : []),

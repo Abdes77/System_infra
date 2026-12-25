@@ -1,0 +1,42 @@
+{
+  "operation": "placesFile",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/geographical-location-codes?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Rows with the status Pending Deprecation or Deprecated are left out. The file has no column for the country. It is read from the last part of the English name, which the page advises against (Open: places file).",
+  "input": {
+    "url": "https://example0001.blob.core.windows.net/geo/en.csv.gz?sig=example",
+    "country": null,
+    "text": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-gzip"
+    },
+    "base64": "H4sIAAAAAAAAA43PO47CQAwG4D6nmAO4SCDFUrKstFqJ5Y2ozdjASMNMlHGCIuXwBEJ4Vbi1/8/22GsU4536I/g2bq9+TMgsVmqCR4Z7d1VlDAtuOpoDLAWlCDCkjc8pqCcjSgYxrJ0RJnWZaoZHvnCSVwBDLaZk6H2lcTSIr5XAMsubrTvDlup/DAH1oQgsEuo3xciD6OI9mFoSf3IfRGfs6PofZzm390LSKh3Xh1/vuDTW8gdgBzHdnH7npDDGEm09L3jLuh6hQ8LXD9pEGp0B+71rIH8BAAA="
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "id": "190",
+        "label": "United States",
+        "kind": "Country",
+        "country": "US"
+      },
+      {
+        "id": "90000001",
+        "label": "Springfield, Massachusetts, United States",
+        "kind": "City",
+        "country": "US"
+      },
+      {
+        "id": "90000004",
+        "label": "Laval, Quebec, Canada",
+        "kind": "City",
+        "country": "CA"
+      }
+    ]
+  }
+}

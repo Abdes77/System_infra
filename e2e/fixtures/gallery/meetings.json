@@ -1,0 +1,17 @@
+{
+  "title": {
+    "en": "Meetings"
+  },
+  "params": [],
+  "vars": [],
+  "root": {
+    "id": "01a2a6ed-3d03-74a3-9d36-ec3c07ce93ff",
+    "type": "meetings",
+    "v": 1,
+    "settings": {
+      "label": {
+        "en": "Meetings"
+      }
+    }
+  }
+}

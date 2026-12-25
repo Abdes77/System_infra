@@ -1,0 +1,26 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Managed IT in Norfolk",
+        "Small business IT support",
+        "Outsourced help desk",
+        "Local help desk in Norfolk",
+        "No long-term contracts",
+        "IT support for clinics",
+        "IT help in plain English",
+        "Backups and network care"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Average answer time under 4 minutes. Send us a message about your office.",
+        "Help desk, backups, network and security training, explained without jargon.",
+        "Printer down or email stuck? Your office calls us and we sort it out.",
+        "We look after office computers in Norfolk and Virginia Beach."
+      ],
+      "primaryTexts": [],
+      "paths": ["it-support", "help-desk"],
+      "businessName": ""
+    }
+  ]
+}

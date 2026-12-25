@@ -34,7 +34,9 @@ import {
   type ConfigStack,
   type EffectiveConfig,
   effectiveConfig,
+  isMemberRole,
   type LiveObject,
+  rolesOf,
   toSchemaView,
   workflowFormulaIssues,
 } from '@erp/config';
@@ -160,7 +162,9 @@ export interface WorkflowCheckInput {
  *   of a valid shape, `run_as_required` at `runAs` (a schedule or webhook trigger that does not
  *   run as a role), `trigger_needs_type` at `trigger.typeId` (a record trigger on a type that is
  *   not in the visible schema), and `missing_ref` at each path of `workflowRefs` whose record
- *   type, field or role is not in the visible draft (users and connections are tenant data).
+ *   type, field or role is not in the visible draft (users and connections are tenant data). A
+ *   portal role is answered as a role that does not exist (design part 20, 2.10): no member holds
+ *   one and no run acts as one.
  *   Sorted by path, code, then `from`.
  * - `features`: the keys of `workflowFeatureUnits(body)` that are not in `features`, sorted.
  */
@@ -183,7 +187,9 @@ export function workflowCheck(input: WorkflowCheckInput): {
   if (parsed.success) {
     const { trigger, runAs } = parsed.data;
     const types = new Map(schema.types.map((t) => [t.id, new Set(t.fields.map((f) => f.id))]));
-    const roles = new Set(effective.objects.filter((o) => o.kind === 'role').map((o) => o.id));
+    const roles = new Set(
+      effective.objects.flatMap((o) => (o.kind === 'role' && isMemberRole(o.body) ? [o.id] : [])),
+    );
     if ((trigger.kind === 'schedule' || trigger.kind === 'webhook') && runAs.kind !== 'role') {
       issues.push({ path: 'runAs', code: 'run_as_required' });
     }
@@ -525,15 +531,22 @@ export type ButtonBody = WorkflowBody & {
  * `not_found`), the request is no preview that changes nothing (T08ES15: a preview as roles is
  * read-only whatever `x-config-preview` says, configuration.md §8.3) and the person holds one of
  * the trigger's roles (else `forbidden`). The roles are the person's own in the published
- * configuration, never a preview's; they are read when a workflow first asks for them, once.
+ * configuration, never a preview's, as a member holds them: a portal role's id among the assigned
+ * ones opens nothing (`rolesOf`). They are read when a workflow first asks for them, once.
  * `features: false` leaves the features out (`namedButtons`: what may be named, not started).
  */
-function buttonConditions(t: TenantContext, { features = true } = {}) {
+function buttonConditions(
+  t: TenantContext,
+  effective: EffectiveConfig | undefined,
+  { features = true } = {},
+) {
   const on = new Set(t.features);
   const noChange = readOnlyPreview(t);
   let held: Promise<Set<string>> | undefined;
   const heldRoles = () => {
-    held ??= getUserRoleIds(t.db, t.user.id).then((ids) => new Set(ids));
+    held ??= getUserRoleIds(t.db, t.user.id).then(
+      (ids) => new Set(effective ? rolesOf(effective, ids).map((role) => role.id) : []),
+    );
     return held;
   };
   return async (
@@ -599,9 +612,10 @@ export async function checkButtonStart(
   input: { workflowId: string; recordId?: string | undefined },
 ): Promise<{ body: WorkflowBody; typeId: string | null }> {
   const published = await publishedConfig(t.tenant.id);
-  const checked = await buttonConditions(t)(
-    published?.effective.objects.find((o) => o.kind === 'workflow' && o.id === input.workflowId),
-  );
+  const checked = await buttonConditions(
+    t,
+    published?.effective,
+  )(published?.effective.objects.find((o) => o.kind === 'workflow' && o.id === input.workflowId));
   if ('refusal' in checked) throw new ButtonStartError(checked.refusal);
   const { body } = checked;
   const { typeId } = body.trigger;
@@ -706,7 +720,7 @@ export async function startableButtons(
   typeId?: string,
 ): Promise<{ id: string; name: string; typeId: string | null }[]> {
   const published = await publishedConfig(t.tenant.id);
-  const check = buttonConditions(t);
+  const check = buttonConditions(t, published?.effective);
   const found: { id: string; body: ButtonBody }[] = [];
   for (const o of published?.effective.objects ?? []) {
     const checked = await check(o);
@@ -745,7 +759,7 @@ export async function namedButtons(
   const found = new Map<string, ButtonBody>();
   if (ids.size === 0) return found;
   const published = await publishedConfig(t.tenant.id);
-  const check = buttonConditions(t, { features: false });
+  const check = buttonConditions(t, published?.effective, { features: false });
   for (const o of published?.effective.objects ?? []) {
     if (!ids.has(o.id)) continue;
     const checked = await check(o);

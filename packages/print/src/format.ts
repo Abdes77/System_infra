@@ -2,6 +2,8 @@
 // `packages/blocks/src/fields/format.ts` and `printValue.ts`, written again: print may not import
 // blocks). No React, no DOM.
 
+import { currencyDigits } from '@erp/money';
+
 export interface FormatOptions {
   lang: string;
   /** IANA zone of the reader, for date-times. */
@@ -42,14 +44,7 @@ function intl<T>(make: () => T, fallback: () => T): T {
 
 /** Digits after the decimal point of a currency's minor unit (2 for EUR, 0 for JPY, 3 for KWD). */
 export function minorDigits(currency: string): number {
-  try {
-    return (
-      new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
-        .maximumFractionDigits ?? 2
-    );
-  } catch {
-    return 2;
-  }
+  return currencyDigits(currency);
 }
 
 function minorToMajor(amount: number, currency: string): string {
@@ -71,7 +66,14 @@ export function formatMoney(m: { amount: number; currency: string }, lang: strin
   const digits = minorDigits(m.currency);
   const major = m.amount / 10 ** digits;
   return intl(
-    () => new Intl.NumberFormat(lang, { style: 'currency', currency: m.currency }).format(major),
+    () =>
+      // The digits are the platform's: a browser's own can differ and would drop some or add some.
+      new Intl.NumberFormat(lang, {
+        style: 'currency',
+        currency: m.currency,
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }).format(major),
     () => `${minorToMajor(m.amount, m.currency)} ${m.currency}`,
   );
 }

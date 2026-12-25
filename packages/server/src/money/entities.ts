@@ -333,6 +333,20 @@ async function hasDefault(tx: SqlRunner): Promise<boolean> {
   return rows.length > 0;
 }
 
+/**
+ * Whether a number was taken, or a counter set, in a fiscal year of the entity (Q14.52). Asked
+ * under the entity's row lock: who inserts such a counter holds the row `for key share` first
+ * (`lockEntitiesIn`), so a counter still open is waited for and then seen.
+ */
+async function hasFiscalCounter(tx: SqlRunner, id: string): Promise<boolean> {
+  const rows = await tx.query(
+    `select 1 from tenant.record_counter_scopes
+      where tenant_id = $1::uuid and scope like 'FY%|' || $2::text limit 1`,
+    [tx.tenantId, id],
+  );
+  return rows.length > 0;
+}
+
 /** The members of `entity` an audit compares, as JSON. */
 const valuesOf = (entity: LegalEntity): Values => {
   const out = {} as Record<Member, unknown>;
@@ -550,6 +564,13 @@ export async function updateEntity(
           before.currencyLockedAt !== null
         ) {
           issues.push({ path: 'baseCurrency', code: 'locked' });
+        }
+        if (
+          given.fiscalYearStartMonth !== undefined &&
+          given.fiscalYearStartMonth !== before.fiscalYearStartMonth &&
+          (await hasFiscalCounter(tx, before.id))
+        ) {
+          issues.push({ path: 'fiscalYearStartMonth', code: 'locked' });
         }
         issues.push(...(await packIssues(tx, before, given)));
         refuse(issues);

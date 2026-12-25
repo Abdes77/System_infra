@@ -1,0 +1,54 @@
+{
+  "id": "ads.text.permission-eu-partial",
+  "task": "ads.text",
+  "kind": "permission",
+  "firstTry": false,
+  "input": {
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en-US",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Harrowgate IT Support",
+      "what": "Looks after the computers, networks and backups of offices.",
+      "where": "Raleigh, North Carolina",
+      "tone": "plain"
+    },
+    "offer": "Network checkup",
+    "audience": "Office managers",
+    "keywords": [],
+    "facts": {
+      "proven": ["Local technicians in Raleigh"],
+      "brands": ["Harrowgate"],
+      "otherBrands": ["Netspan Partners"]
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "setup": "eu_partial",
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["IT support for Raleigh offices"],
+            "longHeadlines": [],
+            "descriptions": ["Computers, networks and backups in good hands."],
+            "primaryTexts": [
+              "Printers that will not print, slow networks, backups nobody has tested. Local technicians in Raleigh look after all of it."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": false,
+    "reason": "ai_off",
+    "never": ["IT support for Raleigh offices"]
+  },
+  "note": "The tenant is on the route in the EU and only a part of its settings is there. The request does not go another way."
+}

@@ -1,0 +1,42 @@
+{
+  "operation": "placesFile",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/geographical-location-codes?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Capitals make no difference. The file has no column for the country. It is read from the last part of the English name, which the page advises against (Open: places file).",
+  "input": {
+    "url": "https://example0001.blob.core.windows.net/geo/en.csv.gz?sig=example",
+    "country": null,
+    "text": "sPRINGfield"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-gzip"
+    },
+    "base64": "H4sIAAAAAAAAA6WPuwrCQBBFe79iP2AK0/gok9gIPsAoqYfdUQfibshMhEA+3lWJqJXgbS/ncO8qWFQO3iwdZOxPZsFSV9iZDV4IXu2+qwl2FBtLAoWitgKpK0PjxLw5RvPxIwkUdRN1R6bK9WsUQXtuhVSlP3hWcuYuia6ctQNIrfKVYMAnkAXR4H8nkyc3CKZQkqj5a8Ts48PWKzYc+hw9OvwibmrnOlBGAQAA"
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "id": "90000001",
+        "label": "Springfield, Massachusetts, United States",
+        "kind": "City",
+        "country": "US"
+      },
+      {
+        "id": "90000007",
+        "label": "West Springfield, Massachusetts, United States",
+        "kind": "City",
+        "country": "US"
+      },
+      {
+        "id": "90000008",
+        "label": "Springfield, Ontario, Canada",
+        "kind": "City",
+        "country": "CA"
+      }
+    ]
+  }
+}

@@ -3,10 +3,15 @@
 // call at all; the cursor `feed.expire` lets one expiry in 10 minutes through across processes;
 // one failing database is logged on one line and the others still run; the tenant id reaches no
 // call and no line. Every case takes a fresh memory, a clock, a cursor store and the database ids
-// of its own (no process memory is touched); the last case runs the real `feed.expire()` on this
-// run's databases, which any file may do at any moment (docs: T06A tests, rule 2).
+// of its own (no process memory is touched); the last case runs the real `feed.expire()` with the
+// job's defaults, on a database of its own (packages/db/test/feed-copy.ts).
+// The case about sleep (TS6CS09b) gives the rule of @erp/jobs a list of databases, a switch and a
+// note of its own (`platform`); every other case asks the run's real platform.
+import type { DatabaseEntry } from '@erp/db';
 import { tenantDatabases } from '@erp/db/testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { SCRATCH_TIMEOUT_MS } from '../../../db/test/dated/scratch.ts';
+import { type FeedCopy, feedCopies } from '../../../db/test/feed-copy.ts';
 import type { Budget } from '../../src/cron.ts';
 import { jobs } from '../../src/cron.ts';
 import {
@@ -18,9 +23,40 @@ import {
   feedExpireMemory,
 } from '../../src/feed/expire-job.ts';
 
+const platform = vi.hoisted(() => ({
+  /** When set, what the platform answers; a reader that throws is a platform that fails. */
+  list: null as (() => DatabaseEntry[]) | null,
+  cursor: null as ((name: string) => string | null) | null,
+}));
+
+vi.mock('@erp/db', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db')>();
+  return {
+    ...real,
+    async listDatabases(...args: Parameters<typeof real.listDatabases>) {
+      return platform.list ? platform.list() : real.listDatabases(...args);
+    },
+    platformApi(...args: Parameters<typeof real.platformApi>) {
+      const api = real.platformApi(...args);
+      const { cursor } = platform;
+      return cursor ? { ...api, job_cursor_get: async (name: string) => cursor(name) } : api;
+    },
+  };
+});
+
+afterEach(() => {
+  Object.assign(platform, { list: null, cursor: null });
+});
+
 const TENANT = '0a1b2c3d-0000-4000-8000-00000000abcd';
 const MINUTE = 60_000;
 const T0 = Date.parse('2026-12-17T10:00:00.000Z');
+
+const copies = feedCopies('erp_feedjob_');
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const budget = (ms = 50_000): Budget => ({ remainingMs: () => ms, expired: () => ms <= 0 });
 
@@ -268,7 +304,95 @@ describe('feedExpireJob', () => {
     expect(w.lines[0]).not.toContain('marker-word');
   });
 
-  it("expires this run's databases with the real feed.expire()", async () => {
+  it('feed-expire-asleep: a sleeping dedicated database is left out until it is awake; in any doubt it is expired as before', async () => {
+    const touchedAt = new Date(T0 - 30 * MINUTE);
+    const entry = (id: string, kind: DatabaseEntry['kind']) =>
+      ({ id, kind, region: 'eu', state: 'active', touchedAt }) as DatabaseEntry;
+    const note = {
+      worker: 'w',
+      since: T0 - 5 * MINUTE,
+      until: T0 + 25 * MINUTE,
+      touchedAt: touchedAt.getTime(),
+      reason: 'check',
+      idleSince: T0 - 15 * MINUTE,
+      openFailures: 0,
+    };
+    const refuses = () => {
+      throw new Error('the platform database is not reached');
+    };
+    const good = {
+      list: () => [entry('main', 'shared'), entry('ded', 'dedicated'), entry('up', 'dedicated')],
+      switch: (): string | null => '{"all":"on","off":[]}',
+      note: (): string | null => JSON.stringify(note),
+    };
+    const say = (over: Partial<typeof good> = {}) => {
+      const says = { ...good, ...over };
+      platform.list = says.list;
+      platform.cursor = (name) => {
+        if (name === 'jobs.sleep') return says.switch();
+        // The shared one has a note too; the staff worker's says nothing about this.
+        if (/^jobs\.sleep:(worker:(ded|main)|staff:up)$/.test(name)) return says.note();
+        return null;
+      };
+    };
+    const ids = ['ded', 'main', 'up'];
+    const expired: string[] = [];
+    const store = cursorStore();
+    const p = worker(store, expired, { databaseIds: () => ids });
+    const at = async (minutes: number) => {
+      expired.length = 0;
+      await p.at(T0 + minutes * MINUTE);
+      return [...expired];
+    };
+    say();
+    expect(await at(0)).toEqual(['main', 'up']);
+    expect(await at(11)).toEqual(['main', 'up']);
+    // It wakes at 25; the first run after that does it.
+    expect(await at(22)).toEqual(['main', 'up']);
+    expect(await at(33)).toEqual(ids);
+    // One more look at the cursor of the job for each run, and nothing about the one left out.
+    expect(store.calls).toHaveLength(8);
+    expect(p.lines).toEqual([]);
+
+    const doubts: Partial<typeof good>[] = [
+      // Touched since, so it wakes now.
+      { list: () => good.list().map((d) => ({ ...d, touchedAt: new Date(T0) })) },
+      { list: () => [entry('ded', 'shared')] },
+      { list: () => [] },
+      { list: refuses },
+      { switch: () => '{"all":"off","off":[]}' },
+      { switch: () => '{"all":"on","off":["ded"]}' },
+      { switch: () => null },
+      { switch: refuses },
+      { note: () => '' },
+      { note: () => '{"worker":' },
+      { note: refuses },
+    ];
+    for (const [i, doubt] of doubts.entries()) {
+      say(doubt);
+      const one = worker(cursorStore(), expired, { databaseIds: () => ids });
+      expired.length = 0;
+      await one.at(T0);
+      expect([i, expired, one.lines]).toEqual([i, ids, []]);
+    }
+    // A seam that fails means awake as well.
+    expired.length = 0;
+    const asleep = async (id: string) => (id === 'main' ? refuses() : id === 'up');
+    await worker(cursorStore(), expired, { databaseIds: () => ids, asleep }).at(T0);
+    expect(expired).toEqual(['ded', 'main']);
+  });
+});
+
+describe('feedExpireJob with the real feed.expire()', () => {
+  let copy: FeedCopy;
+  beforeAll(async () => {
+    copy = await copies.make();
+    copy.fill();
+  }, SCRATCH_TIMEOUT_MS);
+
+  it("expires the environment's database: four parts are emptied, and no failure is logged", async () => {
+    copy.stubOnly();
+    expect(copy.filled()).toHaveLength(20);
     const lines: string[] = [];
     const store = cursorStore();
     await feedExpireJob({
@@ -279,5 +403,9 @@ describe('feedExpireJob', () => {
     }).run(TENANT, budget());
     expect(store.calls).toHaveLength(2);
     expect(lines).toEqual([]);
+    // Two days and two hours ahead (which ones: packages/db/test/feed-roles.test.ts).
+    const left = copy.filled();
+    expect(left.filter((part) => part.startsWith('change_log_'))).toHaveLength(14);
+    expect(left.filter((part) => part.startsWith('ticks_'))).toHaveLength(2);
   });
 });

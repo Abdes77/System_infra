@@ -19,6 +19,9 @@ import type { ProcedureInputs } from './types.ts';
 /** A code no entity of the tenant has yet (`[A-Z0-9]{1,8}`): each valid create makes a new one. */
 const freshCode = (): string => `K${newId().replaceAll('-', '').slice(-7).toUpperCase()}`;
 
+/** Above every number the world's own records take; it rises at each call, as the counter must. */
+let nextNumber = 1_000_000;
+
 export const procedures: ProcedureInputs = {
   'money.context': { input: () => undefined, swap: {} },
   'money.entities.list': { input: () => undefined, swap: {} },
@@ -63,6 +66,16 @@ export const procedures: ProcedureInputs = {
       });
       if (res.status !== 200) throw new Error(`money.rates.set answered ${res.status}`);
     },
+  },
+  'money.numbering.list': { input: () => undefined, swap: {} },
+  // No swap: the field id is the same in both tenants, as with two tenants on one template, so
+  // B's id in its place is the same call. Part 14 case 12 sends a field and scopes of B alone.
+  'money.numbering.setNext': {
+    input: (t) => {
+      nextNumber += 1;
+      return { fieldId: t.numberFieldId, scope: '', next: nextNumber };
+    },
+    swap: {},
   },
   'money.packs.list': { input: () => undefined, swap: {} },
   'money.packs.status': {

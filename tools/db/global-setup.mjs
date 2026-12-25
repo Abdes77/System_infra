@@ -11,6 +11,7 @@ import {
   pruneTestTenants,
   testPlatformDatabase,
 } from './prune-test-tenants.mjs';
+import { rebuildGrown, useTestDatabases } from './rebuild-grown.mjs';
 
 function run(cmd, args) {
   const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit' });
@@ -333,13 +334,33 @@ export async function buildScratchTemplate() {
   }
 }
 
+/**
+ * Declares this run on the test databases until its end (`atEnd`), in every environment, and, when
+ * no other run is there, rebuilds the databases of the target if they have grown. A refusal or a
+ * failure of the rebuild is logged and the run goes on with the databases as they are;
+ * `ensure.mjs` then makes one that is missing. Without the lock there is no run.
+ */
+async function claimTestDatabases(target, atEnd) {
+  const { alone, failure, end } = await useTestDatabases((lock) => rebuildGrown(target, lock));
+  atEnd(end);
+  if (alone === 'rebuilt') console.log('global setup: the grown test databases were rebuilt');
+  if (alone === 'in use') {
+    console.warn('global setup: the test databases have grown but are in use: not rebuilt');
+  }
+  if (failure !== undefined) {
+    console.warn(`global setup: test databases not rebuilt: ${failure?.message ?? failure}`);
+    run('node', ['tools/db/ensure.mjs']);
+  }
+}
+
 /** The setup's work, once per process: what it gives the projects. */
-async function prepare() {
+async function prepare(atEnd) {
   const started = Date.now();
   pruneFakeInbox();
   pruneFakePdfs();
   run('node', ['tools/db/ensure.mjs']);
   const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
+  await claimTestDatabases(target, atEnd);
   // Three targets at the same time: each has databases of its own, platform and tenant; the
   // migrator's locks are advisory locks, which count per database, and the roles, all that the
   // targets share, are there already (ensure.mjs).
@@ -349,6 +370,10 @@ async function prepare() {
   //
   // `moved` (tests that make generated tables, design part 33, 2.3) is ready before any file runs.
   // Without the generated phase: each test runs it for its own tenants only.
+  //
+  // `migrationsStartedAt`: the day they made the dated parts for. A run that passes midnight UTC
+  // finds one more part due than they could make (packages/db/test/dated/parts-support.ts).
+  const migrationsStartedAt = Date.now();
   await runTogether([
     ['pnpm', ['db:migrate', '--target', target]],
     ['pnpm', ['db:migrate', '--target', 'multi']],
@@ -371,7 +396,7 @@ async function prepare() {
   console.log(
     `global setup: ok in ${seconds} s (closed ${staleTenantsClosed}, deleted ${staleTenantsDeleted} stale test tenants)`,
   );
-  return { staleTenantsClosed, staleTenantsDeleted };
+  return { staleTenantsClosed, staleTenantsDeleted, migrationsStartedAt };
 }
 
 /**
@@ -379,19 +404,21 @@ async function prepare() {
  * project loads the file on its own and calls its setup in turn): the first call starts the work,
  * every call gives its project what the work answered (`provide`), and the last teardown forgets
  * it, so a later run of the same process (watch mode) works again. The work leaves nothing
- * running behind it: whatever it starts, it has awaited before it answers.
+ * running behind it but what it hands to `atEnd`: the last teardown calls and awaits those.
  */
 export function onceForAllProjects(work, key = Symbol.for('erp.test.global-setup')) {
   return async function setup(project) {
-    if (!globalThis[key]) globalThis[key] = { users: 0, work: undefined };
+    if (!globalThis[key]) globalThis[key] = { users: 0, work: undefined, ends: [] };
     const shared = globalThis[key];
     shared.users += 1;
-    shared.work ??= work();
+    shared.work ??= work((end) => shared.ends.push(end));
     const provided = await shared.work;
     for (const [name, value] of Object.entries(provided)) project.provide(name, value);
     return () => {
       shared.users -= 1;
-      if (shared.users === 0) delete globalThis[key];
+      if (shared.users > 0) return undefined;
+      delete globalThis[key];
+      return Promise.all(shared.ends.map((end) => end()));
     };
   };
 }

@@ -56,6 +56,9 @@ import type {
 import { effectiveConfig, rolesOf, toSchemaView } from './format/index.ts';
 import { byCodeUnit } from './format/issues.ts';
 import { conditionFields, viewFieldRefs } from './format/refs.ts';
+import { withinMember } from './member-policy.ts';
+import { isPortalRole, type RoleAudience, VIEWS_FEATURE } from './portal.ts';
+import { portalPolicy } from './portal-policy.ts';
 import { soloSettingsOf } from './solo-settings.ts';
 
 type Of<K extends LiveObject['kind']> = Extract<LiveObject, { kind: K }>;
@@ -75,20 +78,35 @@ const byRoleOrder = (a: Of<'role'>, b: Of<'role'>): number =>
   (a.body.order ?? 0) - (b.body.order ?? 0) || byKeyThenId(a, b);
 
 /**
+ * Whether a page, a navigation item or a view shows to a person who holds the roles `held`: one of
+ * its `roles` is held. One without `roles` shows to every member (§5.6, §5.7, §5.11) and to nobody
+ * of the portal, where nothing shows unless it says so (§5.13). A block node without `roles` shows
+ * to whoever sees the page, in the portal too (`trimBlocks`).
+ */
+const showsTo = (
+  roles: readonly string[] | undefined,
+  held: ReadonlySet<string>,
+  audience: RoleAudience,
+): boolean => (roles === undefined ? audience === 'members' : roles.some((role) => held.has(role)));
+
+/**
  * §5.8: the policy's rule for one action as the browser sees it. A conditional rule is opaque when
  * its `when` reads a hidden field, when it carries link-rule branches (`via`: which records they
  * admit depends on another type's rule, and its `when` alone may be the false expression), or when
  * `personal` is set: a held role that allows the action has a condition with a role variable,
  * whose values are the user's attributes, which the browser is never given (design part 12, 2.7).
+ * For the portal every conditional rule is opaque (§5.13): the office wrote its values for itself.
  */
 function accessOf(
   rule: AccessRule,
   hidden: ReadonlySet<string>,
   personal: boolean,
+  audience: RoleAudience,
 ): ResolvedAccess {
   if (!rule.allow) return { allow: false };
   if (rule.when === undefined) return { allow: true };
   if (
+    audience === 'portal' ||
     personal ||
     rule.via !== undefined ||
     conditionFields(rule.when).some((id) => hidden.has(id))
@@ -153,6 +171,17 @@ function bodyOf(field: Of<'field'>, readsHidden: ReadsHidden | undefined): Field
   };
 }
 
+/**
+ * §5.13: a field's body without what the office wrote for itself: the text of its formula (the empty
+ * `formula` says that it is computed; the server gives the value), its default (the server applies it
+ * at a create) and its tags. `showWhen` stays: a form is drawn with it, and it reads only fields the
+ * role sees.
+ */
+function forPortal({ defaultValue: _default, tags: _tags, ...body }: FieldBody): FieldBody {
+  if (body.computed === undefined) return body;
+  return { ...body, computed: { ...body.computed, formula: '' } };
+}
+
 function resolveType(
   type: Of<'record_type'>,
   policy: TypePolicy,
@@ -160,6 +189,7 @@ function resolveType(
   personal: ReadonlySet<RuleAction>,
   exportPersonal: boolean,
   readsHidden: ReadsHidden | undefined,
+  audience: RoleAudience,
 ): ResolvedRecordType {
   const hidden = new Set(policy.hidden);
   const readonly = new Set(policy.readonly);
@@ -167,7 +197,7 @@ function resolveType(
     .filter((f) => f.body.typeId === type.id && !hidden.has(f.id))
     .sort(byOrderThenId)
     .map((f) => ({
-      ...bodyOf(f, readsHidden),
+      ...(audience === 'portal' ? forPortal(bodyOf(f, readsHidden)) : bodyOf(f, readsHidden)),
       id: f.id,
       key: f.key,
       readonly: readonly.has(f.id),
@@ -183,14 +213,18 @@ function resolveType(
         return kept;
       });
   }
+  // §5.13: the message of a rule is for who fills the form, its formula is not; the server checks it.
+  if (audience === 'portal' && rest.rules !== undefined) {
+    rest.rules = rest.rules.map((r) => ({ ...r, check: '' }));
+  }
   const access = {} as ResolvedRecordType['access'];
   for (const action of RULE_ACTIONS) {
-    access[action] = accessOf(policy[action], hidden, personal.has(action));
+    access[action] = accessOf(policy[action], hidden, personal.has(action), audience);
   }
   // §5.8: `export` only when the policy has a named `export` rule; absent means as `read`.
   const named: unknown = policy.actions;
   if (typeof named === 'object' && named !== null && Object.hasOwn(named, EXPORT_ACTION)) {
-    access.export = accessOf(namedRule(policy, EXPORT_ACTION), hidden, exportPersonal);
+    access.export = accessOf(namedRule(policy, EXPORT_ACTION), hidden, exportPersonal, audience);
   }
   return {
     ...rest,
@@ -514,10 +548,11 @@ function resolveNavigation(
   items: readonly Of<'nav_item'>[],
   pageIds: ReadonlySet<string>,
   held: ReadonlySet<string>,
+  audience: RoleAudience,
 ): ResolvedNavItem[] {
   const candidates = items.filter(
     (i) =>
-      (i.body.roles === undefined || i.body.roles.some((r) => held.has(r))) &&
+      showsTo(i.body.roles, held, audience) &&
       (i.body.pageId === undefined || pageIds.has(i.body.pageId)),
   );
   // Grow from the top level down: an item whose chain of parents is a cycle, or leads to a
@@ -580,27 +615,26 @@ const hasFormulas = (objects: readonly LiveObject[]): boolean =>
       : o.kind === 'record_type' && (o.body.rules?.length ?? 0) > 0,
   );
 
-/** The feature without which no view is given (§5.11, design part 9, 2.36). */
-const VIEWS_FEATURE = 'views.core';
-
 /**
  * §5.11 (design part 9, 2.36): the views a user is given, by key, then id. A live view is kept when
  * its `roles`, if any, name a held role, its `typeId` is a record type kept for the user (§5.8), and
  * every field `viewFieldRefs` lists for it (sort, columns, grouping, measures, the filter's
  * operands) is a system field or one of that type's `fields`: live, of that type and not hidden
  * from the user. A view that names a hidden field is not given at all, so its condition never
- * tells what such a field holds. A kept view is its body as stored, without `roles`.
+ * tells what such a field holds. A kept view is its body as stored, without `roles`. For the portal a
+ * view without `roles` is not given (§5.13): its name, type and filter values were written for members.
  */
 function resolveViews(
   views: readonly Of<'view'>[],
   recordTypes: readonly ResolvedRecordType[],
   held: ReadonlySet<string>,
+  audience: RoleAudience,
 ): ResolvedView[] {
   const shownOf = new Map(recordTypes.map((t) => [t.id, new Set(t.fields.map((f) => f.id))]));
   const kept: ResolvedView[] = [];
   for (const view of [...views].sort(byKeyThenId)) {
     const { name, typeId, filter, sort, columns, groupBy, thenBy, measures, roles } = view.body;
-    if (roles !== undefined && !roles.some((r) => held.has(r))) continue;
+    if (!showsTo(roles, held, audience)) continue;
     const shown = shownOf.get(typeId);
     if (shown === undefined) continue;
     const named = viewFieldRefs(view.body);
@@ -686,18 +720,19 @@ const storedPages = new WeakMap<ResolvedConfig, () => readonly ResolvedPage[]>()
  * §5.4, §5.6, §5.9: the pages kept for the held roles and the features, ordered by key, then id,
  * without what names an id of `hidden`. A page whose title, params or vars name one where nothing
  * else can go is dropped, and so is a page whose root is removed by its `roles` or by a hidden
- * field, like a page of another role.
+ * field, like a page of another role. For the portal a page without `roles` is dropped (§5.13).
  */
 function pagesFor(
   objects: readonly LiveObject[],
   features: ReadonlySet<string>,
   held: ReadonlySet<string>,
+  audience: RoleAudience,
   hidden: Hidden,
 ): ResolvedPage[] {
   const out: ResolvedPage[] = [];
   for (const p of ofKind(objects, 'page').sort(byKeyThenId)) {
     if (p.body.feature !== undefined && !features.has(p.body.feature)) continue;
-    if (p.body.roles !== undefined && !p.body.roles.some((r) => held.has(r))) continue;
+    if (!showsTo(p.body.roles, held, audience)) continue;
     const head = pageHead(p.body, hidden);
     if (head === null) continue;
     const root = trimBlocks(p.body.root, held, hidden);
@@ -713,13 +748,14 @@ function pagesFor(
  * hidden input is hidden, every computed field read-only, and a number pattern over a hidden
  * field hides its number field; no default, show-when condition or rule that reads something
  * hidden is given. Without formulas it is the same policy. `schemaOf` gives the schema of
- * `effective` when the caller has made it. Pure.
+ * `effective` when the caller has made it; `audience` says who holds the roles (§5.13). Pure.
  */
 export function resolveRecordTypes(
   effective: EffectiveConfig,
   roles: readonly RoleDef[],
   policy: AccessPolicy,
   schemaOf: () => SchemaView = () => toSchemaView(effective),
+  audience: RoleAudience = 'members',
 ): ResolvedRecordType[] {
   const { objects } = effective;
   const schema = hasFormulas(objects) ? schemaOf() : undefined;
@@ -741,6 +777,7 @@ export function resolveRecordTypes(
         personalActions(roles, type.id),
         personalExport(roles, type.id),
         readsHidden,
+        audience,
       ),
     );
   }
@@ -755,6 +792,8 @@ export interface LiveSide {
   held: readonly RoleDef[];
   /** A preview as roles: those of them that are published; absent for the user's own preview. */
   viewed?: readonly RoleDef[] | undefined;
+  /** The user's policy as the record store applies it, but for `readOnly` (`resolveWithin`). */
+  member?: AccessPolicy | undefined;
 }
 
 /**
@@ -843,13 +882,33 @@ function hiddenInPreview(
   return hiddenIn([published, draft], shown);
 }
 
-/** configuration.md §5: what one user sees. */
+/**
+ * configuration.md §5: what one user sees. `options.audience` says who the user is: a member (the
+ * default), who holds no portal role, or a person of the customer portal (§5.13), who holds only
+ * the portal roles among `roles` and is shown only what names one of them.
+ */
 export function resolveConfig(
   input: ConfigInput,
   roles: readonly string[],
   user: PolicyUser,
+  options?: { audience?: RoleAudience },
 ): ResolvedConfig {
-  return resolve(input, roles, user).config;
+  return resolve(input, roles, user, options?.audience ?? 'members').config;
+}
+
+/**
+ * `resolveConfig` within `member`, the access policy of one user built with their attributes from
+ * the same roles: nothing that policy does not open is named (`withinMember`). Without `member`
+ * it is `resolveConfig`, whose `options` it takes.
+ */
+export function resolveWithin(
+  input: ConfigInput,
+  roles: readonly string[],
+  user: PolicyUser,
+  member: AccessPolicy | undefined,
+  options?: { audience?: RoleAudience },
+): ResolvedConfig {
+  return resolve(input, roles, user, options?.audience ?? 'members', undefined, member).config;
 }
 
 /** What `resolvePreview` gives. */
@@ -873,21 +932,27 @@ export interface ResolvedPreview {
  * field or action the record store of the preview refuses for want of a published right, and a
  * view that names such a type or field is not given (§5.11). `drawn` has the fields only the
  * draft has as well, marked, for the browser to draw empty.
+ *
+ * `options.audience` `portal` is a preview as portal roles only (`roles` are theirs): it is drawn as
+ * the portal draws (§5.13), still within `live`, whose `held` are the member's own roles.
  */
 export function resolvePreview(
   input: ConfigInput,
   roles: readonly string[],
   user: PolicyUser,
   live: LiveSide,
+  options?: { audience?: RoleAudience },
 ): ResolvedPreview {
-  return resolve(input, roles, user, live);
+  return resolve(input, roles, user, options?.audience ?? 'members', live);
 }
 
 function resolve(
   input: ConfigInput,
   roles: readonly string[],
   user: PolicyUser,
+  audience: RoleAudience,
   live?: LiveSide,
+  member: AccessPolicy | undefined = live?.member,
 ): ResolvedPreview {
   // §5.2, §5.3: every document is read (a bad one throws), the layers laid over each other
   const effective = effectiveConfig(input);
@@ -902,29 +967,38 @@ function resolve(
     return schemaView;
   };
 
-  // §5.5
-  const heldRoles = user.id === null ? [] : rolesOf(effective, roles, schemaOf);
+  // §5.5, §5.13: only roles of the audience are held
+  const heldRoles = user.id === null ? [] : rolesOf(effective, roles, schemaOf, audience);
   const heldRoleIds = heldRoles.map((r) => r.id);
   const held = new Set(heldRoleIds);
   // The data side: this stack and the held roles or, for a preview, the published ones (§8.3).
   const data: LiveSide = live ?? { effective, held: heldRoles };
-  // Only the id: the result is cached per held roles (`loader.ts`), so it never depends on a
-  // user's attributes; a rule that uses them is opaque (§5.8).
-  let policy = buildAccessPolicy(data.held, { id: user.id });
-  let grants = grantsOf(data.held);
+  const dataSchemaOf = live === undefined ? schemaOf : () => toSchemaView(data.effective);
+  // Only the id: a rule that uses a user's attributes is opaque (§5.8), and no attribute reaches
+  // the result. What the user's own policy does not open is taken out below (`member`). §5.13:
+  // portal roles are not shown a stored value made of records they may not read.
+  const policyOf = (of: readonly RoleDef[], who: RoleAudience, schemaOfStack: () => SchemaView) => {
+    const built = buildAccessPolicy(of, { id: user.id });
+    return who === 'portal' ? portalPolicy(built, schemaOfStack()) : built;
+  };
+  let policy = policyOf(data.held, live === undefined ? audience : 'members', dataSchemaOf);
+  // §5.13: nobody of the portal has a grant, whatever a role says.
+  let grants = grantsOf(audience === 'portal' ? [] : data.held);
   if (data.viewed !== undefined) {
-    policy = intersectPolicies(policy, buildAccessPolicy(data.viewed, { id: user.id }));
+    policy = intersectPolicies(policy, policyOf(data.viewed, audience, dataSchemaOf));
     const theirs = grantsOf(data.viewed);
     grants = { ...grants };
     for (const key of GRANT_KEYS) grants[key] = grants[key] && theirs[key];
   }
+  if (member !== undefined) policy = withinMember(policy, member);
 
   // §5.8
   const recordTypes = resolveRecordTypes(
     data.effective,
     [...data.held, ...(data.viewed ?? [])],
     policy,
-    live === undefined ? schemaOf : undefined,
+    dataSchemaOf,
+    audience,
   );
 
   // §5.9: the live fields in no type's `fields` (hidden by a field rule, by the effective policy,
@@ -938,15 +1012,15 @@ function resolve(
       new Set(recordTypes.flatMap((t) => t.fields.map((f) => f.id))),
     );
   } else {
-    const draftPolicy = buildAccessPolicy(heldRoles, { id: user.id });
-    const draftTypes = resolveRecordTypes(effective, heldRoles, draftPolicy, schemaOf);
+    const draftPolicy = policyOf(heldRoles, audience, schemaOf);
+    const draftTypes = resolveRecordTypes(effective, heldRoles, draftPolicy, schemaOf, audience);
     drawnTypes = withDraftFields(recordTypes, live.effective, draftTypes);
     hiddenFields = hiddenInPreview(drawnTypes, live.effective, effective, draftTypes);
   }
 
   // §5.4, §5.6, §5.9
   const features = new Set(input.features);
-  const resolvedPages = pagesFor(objects, features, held, hiddenFields);
+  const resolvedPages = pagesFor(objects, features, held, audience, hiddenFields);
 
   // §5.9: the home page, chosen from the pages that are left
   const keptPageIds = new Set(resolvedPages.map((page) => page.id));
@@ -957,33 +1031,47 @@ function resolve(
     .find((id): id is string => id !== undefined && keptPageIds.has(id));
 
   // §5.7
-  const navigation = resolveNavigation(ofKind(objects, 'nav_item'), keptPageIds, held);
+  const navigation = resolveNavigation(ofKind(objects, 'nav_item'), keptPageIds, held, audience);
 
   // §5.9
+  // Every role for a member, a portal role marked; for the portal only the held ones (§5.13): the
+  // names of the tenant's other roles are not for its customers.
   const resolvedRoles: ResolvedRole[] = ofKind(data.effective.objects, 'role')
+    .filter((r) => audience === 'members' || held.has(r.id))
     .sort(byKeyThenId)
-    .map((r) => ({ id: r.id, key: r.key, name: r.body.name }));
+    .map((r) => ({
+      id: r.id,
+      key: r.key,
+      name: r.body.name,
+      ...(isPortalRole(r.body) ? { audience: 'portal' as const } : {}),
+    }));
 
   let stored: readonly ResolvedPage[] | undefined;
   const pagesStored = (): readonly ResolvedPage[] => {
     stored ??=
-      hiddenFields.ids.size === 0 ? resolvedPages : pagesFor(objects, features, held, NONE);
+      hiddenFields.ids.size === 0
+        ? resolvedPages
+        : pagesFor(objects, features, held, audience, NONE);
     return stored;
   };
 
   // §5.12: in a preview the published ones, whatever the draft says; the draft's only to whoever
   // may write and publish them, and judged with the published roles too (§8.3).
   const fromDraft = live === undefined || previewsDraftSources(grantsOf(live.held));
-  const dataSources = resolveDataSources(
-    ofKind(fromDraft ? objects : data.effective.objects, 'data_source'),
-    data.viewed === undefined ? [data.held] : [data.held, data.viewed],
-    input.features,
-  );
+  // §5.13: none for the portal, which has no call that gives their rows.
+  const dataSources =
+    audience === 'portal'
+      ? []
+      : resolveDataSources(
+          ofKind(fromDraft ? objects : data.effective.objects, 'data_source'),
+          data.viewed === undefined ? [data.held] : [data.held, data.viewed],
+          input.features,
+        );
 
   // §5.11
   const withTypes = (types: ResolvedRecordType[]): ResolvedConfig => {
     const views = features.has(VIEWS_FEATURE)
-      ? resolveViews(ofKind(objects, 'view'), types, held)
+      ? resolveViews(ofKind(objects, 'view'), types, held, audience)
       : [];
     const result: ResolvedConfig = {
       recordTypes: types,

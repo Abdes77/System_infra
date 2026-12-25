@@ -123,7 +123,7 @@ describe('the schema rule (§3.2)', () => {
     expect(schemaIssues(schemaOf(field('legalEntity', more)))).toEqual([{ path: at, code }]);
   });
 
-  it('refuses a number pattern counted per legalEntity field', () => {
+  it('takes a number pattern counted per legalEntity field, and refuses another wrong type', () => {
     const number: FieldDef = {
       id: '0190a5e0-0000-7000-8000-00000000f002',
       key: 'number',
@@ -131,9 +131,10 @@ describe('the schema rule (§3.2)', () => {
       autoNumber: { pattern: 'INV-{seq:5}', perFieldId: FIELD_ID },
     };
     const path = `types.${TYPE_ID}.fields.${number.id}.autoNumber`;
-    // The pattern itself is sound: counted per `reference` field nothing is wrong.
+    // Counted per `reference` or `legalEntity` field nothing is wrong (T14NS01).
     expect(schemaIssues(schemaOf(field('reference'), number))).toEqual([]);
-    expect(schemaIssues(schemaOf(field('legalEntity'), number))).toEqual([
+    expect(schemaIssues(schemaOf(field('legalEntity'), number))).toEqual([]);
+    expect(schemaIssues(schemaOf(field('orgUnit'), number))).toEqual([
       { path, code: 'invalid_setting' },
     ]);
   });

@@ -31,7 +31,7 @@
 // settings row, an invited portal user, and an active one signed in on the tenant's portal host
 // (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
-// its own (T14ES05, T14ES06).
+// its own (T14ES05, T14ES06), and that entity a Swedish tax registration (T15KS06).
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04).
 import { createHash } from 'node:crypto';
@@ -105,9 +105,11 @@ import {
 import { newWebhookSecret } from '../../src/webhooks/sign.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
 import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
+import { PLATFORM_TEST } from '../isolation-inputs/platform-api.ts';
 import { pickSlots, SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
+import { catalogPlatformTables, catalogTables, type Fingerprint, whole } from './whole.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 export const APP_HOST = `app.${APP_DOMAIN}`;
@@ -248,10 +250,12 @@ export interface World {
   };
 }
 
-/** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core` or `staff`. */
+/** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core`, `staff` or `lifecycle.auto_delete` (it deletes). */
 async function ensurePlan(): Promise<void> {
-  const features = FEATURE_KEYS.filter((key) => key !== 'admin.core' && key !== 'staff');
-  await withConn('migrator', 'platform', async (c) => {
+  const features = FEATURE_KEYS.filter(
+    (key) => key !== 'admin.core' && key !== 'staff' && key !== 'lifecycle.auto_delete',
+  );
+  await onHeld('platform', async (c) => {
     await c.query(
       'insert into platform.plans (key, name) values ($1, $1) on conflict (key) do nothing',
       [PLAN],
@@ -286,6 +290,17 @@ function workflowBody(shared: World['shared'], own: Record<string, string>, sent
     ],
   };
 }
+
+/** A record the portal user made, and that or the record they stand for: the tenant's portal role. */
+const OWN_NODE = { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } };
+const PORTAL_OWN = { v: 1, root: OWN_NODE };
+const PORTAL_REACH = {
+  v: 1,
+  root: {
+    op: 'or',
+    args: [{ op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } }, OWN_NODE],
+  },
+};
 
 /** The objects of a tenant's first configuration: the shared ones and its own. */
 function provisionDoc(shared: World['shared'], own: Record<string, string>, sentinel: string) {
@@ -431,6 +446,25 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
         key: 'x_own_role',
         rev: 1,
         body: { name: en(`${sentinel} role`), grants: {}, rules: {} },
+      },
+      {
+        id: own.portalRoleId,
+        kind: 'role',
+        key: 'x_own_portal_role',
+        rev: 1,
+        body: {
+          name: en(`${sentinel} portal role`),
+          audience: 'portal',
+          grants: {},
+          rules: {
+            [shared.sharedTypeId]: {
+              read: { allow: true, when: PORTAL_REACH },
+              create: all,
+              update: { allow: true, when: PORTAL_REACH },
+              delete: { allow: true, when: PORTAL_OWN },
+            },
+          },
+        },
       },
       {
         id: own.pageId,
@@ -592,7 +626,7 @@ async function seedWorkflowRows(
     if (!factory) throw new Error(`world: no row factory of tenant.${table}`);
     const row = { ...factory(tenantId).row, ...values, tenant_id: tenantId };
     const { text, params } = insertSql(table, row as Parameters<typeof insertSql>[1]);
-    await asTableOwner(tenantId, text, params);
+    await asBuildOwner(tenantId, text, params);
   }
 }
 
@@ -672,13 +706,29 @@ export async function asTableOwner(
   sql: string,
   params: unknown[] = [],
 ): Promise<Record<string, unknown>[]> {
-  return onHeld('tenant', async (c) => {
-    await c.query('begin');
-    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-    const rows = await c.query(sql, params);
-    await c.query('commit');
-    return rows;
-  });
+  return withConn('migrator', 'tenant', (c) => ownerTransaction(c, tenantId, sql, params));
+}
+
+/**
+ * `asTableOwner` for the rows of the build, on the kept connection (`held`) instead of one of its
+ * own per row. Only the build uses it: a case that runs statements side by side needs its own
+ * connection, as the runs on the kept one take turns.
+ */
+const asBuildOwner = (tenantId: string, sql: string, params: unknown[] = []) =>
+  onHeld('tenant', (c) => ownerTransaction(c, tenantId, sql, params));
+
+/** One statement in a transaction of its own, for the tenant. */
+async function ownerTransaction(
+  c: SqlRunner,
+  tenantId: string,
+  sql: string,
+  params: unknown[],
+): Promise<Record<string, unknown>[]> {
+  await c.query('begin');
+  await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+  const rows = await c.query(sql, params);
+  await c.query('commit');
+  return rows;
 }
 
 /**
@@ -806,6 +856,7 @@ async function buildTenant(
     printPageId: newId(),
     printEmailPageId: newId(),
     reportPageId: newId(),
+    portalRoleId: newId(),
     dataSourceId: newId(),
   };
   await commitVersion(db, actor, {
@@ -875,7 +926,7 @@ async function buildTenant(
     throw new Error(`world: attaching the file answered ${attached.status}`);
   }
   // The scanner's verdict on it, as `files.scan` writes it: the file can be downloaded.
-  await asTableOwner(
+  await asBuildOwner(
     seeded.tenantId,
     `update tenant.file_objects set status = 'clean', scanned_at = now()
       where id = $1::uuid and status = 'scanning'`,
@@ -884,13 +935,13 @@ async function buildTenant(
   // Three attachments of the owner that no record holds.
   const uploadingFileId = await startUpload(app, owner, seeded.host, `${sentinel} unfinished`);
   const unscannedFileId = await startUpload(app, owner, seeded.host, `${sentinel} unscanned`);
-  await asTableOwner(
+  await asBuildOwner(
     seeded.tenantId,
     `update tenant.file_objects set status = 'scanning' where id = $1::uuid`,
     [unscannedFileId],
   );
   const staleFileId = await startUpload(app, owner, seeded.host, `${sentinel} stale`);
-  await asTableOwner(
+  await asBuildOwner(
     seeded.tenantId,
     `update tenant.file_objects
         set status = 'clean', scanned_at = now() - interval '2 days',
@@ -901,7 +952,7 @@ async function buildTenant(
   // A file kept for the owner by a job (part 40): clean, held by no record, bytes stored.
   const keptFileId = newId();
   const keptBytes = new TextEncoder().encode(`${sentinel} kept`);
-  await asTableOwner(
+  await asBuildOwner(
     seeded.tenantId,
     `insert into tenant.file_objects
        (tenant_id, id, kind, name, content_type, size, sha256, status, uploaded_by,
@@ -1003,6 +1054,7 @@ async function buildTenant(
     },
   });
   const subscriptionId = newId();
+  const intakeOfferId = newId();
   const memberRowId = await onHeld('platform', async (c) => {
     await c.query(
       `insert into auth.subscription (id, plan, reference_id, status, seats)
@@ -1099,6 +1151,61 @@ async function buildTenant(
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-sroute-${seeded.tenantId}`, seeded.tenantId, recordId],
     );
+    // Tests with real visitors (TAB1S04): one running platform test that both tenants share, the
+    // tenant's owner as a unit of it, the staff index row of a test with the id of the tenant's
+    // record, and the tenant's switch (testing stays on) with the sentinel as its reason.
+    await c.query(
+      `insert into platform.experiments (id, kind, subject, name, delivery, watched_by, state,
+              versions, stages, goals, min_days, max_days, origin, started_at, intake_until)
+       values ($1::uuid, 'isolation.kind', $1, 'K1', 'drawn', 'engine', 'running', $2::jsonb,
+               $3::jsonb, $4::jsonb, 1, 2, 'staff', now(), now() + interval '2 days')
+       on conflict do nothing`,
+      [
+        PLATFORM_TEST,
+        JSON.stringify(
+          ['a', 'b'].map((key) => ({
+            key,
+            ref: key,
+            content: null,
+            droppedAt: null,
+            dropCode: null,
+          })),
+        ),
+        JSON.stringify([{ no: 1, from: new Date().toISOString(), shares: { a: 5000, b: 5000 } }]),
+        JSON.stringify([{ key: 'paid', measure: 'share', role: 'winner', afterHours: 24 }]),
+      ],
+    );
+    await c.query(
+      `insert into platform.experiment_units (test_id, unit, version, stage, share, user_id, seen_at)
+       values ($1::uuid, 'user:' || $2::text, 'a', 1, 5000, $2::uuid, now())`,
+      [PLATFORM_TEST, user(ownerEmail)],
+    );
+    await c.query(
+      `insert into platform.experiment_index (tenant_id, test_id, kind, state, rev)
+       values ($1::uuid, $2::uuid, 'isolation.kind', 'running', 1)`,
+      [seeded.tenantId, recordId],
+    );
+    await c.query(
+      `insert into platform.experiment_switches (scope, tenant_id, off, reason, set_by)
+       values ('tenant:' || $1::text, $1::uuid, false, $2, $3::uuid)`,
+      [seeded.tenantId, `${sentinel} reason`, newId()],
+    );
+    // An open offer of the tenant to the shelf of learned import profiles (TIMPL1S03): its text and
+    // its unfamiliar header are the sentinel.
+    await c.query(
+      `insert into platform.intake_profile_offers
+         (id, tenant_id, offered_by, state, signatures, body, unfamiliar)
+       values ($1::uuid, $2::uuid, $3::uuid, 'offered', array[$4::text], $5::text::jsonb,
+               array[$6::text])`,
+      [
+        intakeOfferId,
+        seeded.tenantId,
+        user(ownerEmail),
+        createHash('sha256').update(`k1-offer-${seeded.tenantId}`).digest('hex'),
+        JSON.stringify({ version: 1, from: [`${sentinel} header`] }),
+        `${sentinel} header`,
+      ],
+    );
     return String(row?.id);
   });
   // The keys of the sign-in functions (migration 0100): a session token of the owner on the
@@ -1168,6 +1275,17 @@ async function buildTenant(
       rate: plan.manualRate.rate,
       note: `${sentinel} rate`,
     },
+  );
+
+  // A tax registration of that entity (part 15), its VAT number the sentinel. Plain SQL: the entity
+  // has no country, so the product would refuse it until a country pack is applied.
+  const taxRegistrationId = newId();
+  await asBuildOwner(
+    seeded.tenantId,
+    `insert into tenant.tax_registrations
+       (tenant_id, id, legal_entity_id, country, scheme, vat_number, valid_from)
+     values ($1::uuid, $2::uuid, $3::uuid, 'SE', 'vat', $4, '2020-01-01')`,
+    [seeded.tenantId, taxRegistrationId, entity.id, sentinel],
   );
 
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
@@ -1293,7 +1411,7 @@ async function buildTenant(
   ]);
   // An active portal user (T20AS14) whose name and address carry the sentinel, signed in on the
   // tenant's portal host through the sign-in routes (a code by email, then its check), as a
-  // person signs in: the portal session of isolation/portal.test.ts. The plan `isolation` has the
+  // person signs in; they hold the tenant's portal role and stand for its record: the portal session of isolation/portal.test.ts. The plan `isolation` has the
   // feature `portal` and the settings row above is enabled.
   const portalHost = portalHostFor(sentinel);
   const portalEmail = `portal.active.${sentinel}@example.test`;
@@ -1306,6 +1424,9 @@ async function buildTenant(
         email: portalEmail,
         name: `${sentinel} portal member`,
         status: 'invited',
+        role_ids: [own.portalRoleId],
+        record_type_id: shared.sharedTypeId,
+        record_id: recordId,
       },
     },
   ]);
@@ -1568,6 +1689,7 @@ async function buildTenant(
     groupVersion: group.version,
     entityId: entity.id,
     entityVersion: entity.version,
+    taxRegistrationId,
     manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
@@ -1600,11 +1722,14 @@ async function buildTenant(
     ssoConnectionId: ssoConnection.id,
     scimTokenId: scimToken.id,
     directoryGroupId: directoryGroup.id,
+    intakeOfferId,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
     portalHost,
     portalActiveUserId,
+    portalRoleId: own.portalRoleId,
+    portalRecordId: recordId,
     apiKeyId,
     ...webhooks,
   };
@@ -1663,6 +1788,7 @@ async function buildTenant(
       ids.orgUnitId,
       ids.groupId,
       ids.entityId,
+      ids.taxRegistrationId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,
@@ -1691,8 +1817,10 @@ async function buildTenant(
       ids.ssoConnectionId,
       ids.scimTokenId,
       ids.directoryGroupId,
+      ids.intakeOfferId,
       ids.portalUserId,
       ids.portalActiveUserId,
+      ids.portalRoleId,
       ids.apiKeyId,
       ids.webhookEndpointId,
       ids.webhookDeliveryId,
@@ -2134,18 +2262,19 @@ export async function createWorld(app: TestApp): Promise<World> {
   const crm = await crmPin();
   const dualEmail = `dual.k1${run}@example.test`;
   const dualId = await dualUser(dualEmail);
-  // The stand-in model's answers of both tenants, set once for the two builds.
-  setMockFixtures([`k1a${run}`, `k1b${run}`].map((s) => proposalFixture(shared, s)));
+  const sentinels = { a: `k1a${run}`, b: `k1b${run}` };
+  // The stand-in model's fixtures are one list for the process: set for both before either.
+  setMockFixtures(Object.values(sentinels).map((s) => proposalFixture(shared, s)));
   const [a, b] = await Promise.all([
     buildTenant(app, shared, {
-      sentinel: `k1a${run}`,
+      sentinel: sentinels.a,
       extraVersions: 0,
       crm,
       dualId,
       manualRate: { day: '2026-01-05', rate: '10.5' },
     }),
     buildTenant(app, shared, {
-      sentinel: `k1b${run}`,
+      sentinel: sentinels.b,
       extraVersions: 2,
       crm,
       dualId,
@@ -2206,10 +2335,10 @@ const uuidLiteral = (id: string): string => {
 
 /**
  * Everything of tenant B a caller could change, as text: its rows in every tenant table, its
- * organization, members, invitations, subscriptions and sessions, and its platform rows. The
- * request counters (`usage_daily`) are left out: every request to B's host counts, refused or not.
+ * organization, members, invitations, subscriptions and sessions, and its platform rows. Of
+ * `usage_daily` the request counters are left out: every request to B's host counts, refused or not.
  */
-export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
+async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   const ofTenant = onHeld('tenant', async (c) => {
     await c.query('begin');
@@ -2313,6 +2442,42 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
     ],
+    'platform.experiment_units': [
+      'x::text',
+      'platform.experiment_units x where x.user_id = $1::uuid',
+      'owner',
+    ],
+    'platform.trial_uses': ['x::text', 'platform.trial_uses x where x.tenant_id = $1::uuid'],
+    'platform.billing_notices': [
+      'x::text',
+      'platform.billing_notices x where x.tenant_id = $1::uuid',
+    ],
+    'platform.funnel_events': ['x::text', 'platform.funnel_events x where x.tenant_id = $1::uuid'],
+    // What a request to B's host counts, refused or not, and what the sweep over every tenant sets
+    // are left out; what B used of anything else is compared.
+    'platform.usage_daily': [
+      'x::text',
+      `platform.usage_daily x
+         where x.tenant_id = $1::uuid and x.metric not like 'over.%'
+           and x.metric not in ('api_calls', 'api_errors', 'records', 'storage_bytes', 'seats')`,
+    ],
+    'platform.ads_pace_tenants': [
+      'x::text',
+      'platform.ads_pace_tenants x where x.tenant_id = $1::uuid',
+    ],
+    'platform.ads_alarms': ['x::text', 'platform.ads_alarms x where x.tenant_id = $1::uuid'],
+    'platform.experiment_index': [
+      'x::text',
+      'platform.experiment_index x where x.tenant_id = $1::uuid',
+    ],
+    'platform.experiment_switches': [
+      'x::text',
+      'platform.experiment_switches x where x.tenant_id = $1::uuid',
+    ],
+    'platform.intake_profile_offers': [
+      'x::text',
+      'platform.intake_profile_offers x where x.tenant_id = $1::uuid',
+    ],
   };
   // One statement for all entries, the ids in its text.
   const entries = Object.entries(platform);
@@ -2336,10 +2501,20 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
   return out;
 }
 
-/** The entries of two fingerprints that differ. */
-export function changed(before: Record<string, string>, after: Record<string, string>): string[] {
-  return Object.keys({ ...before, ...after }).filter((k) => before[k] !== after[k]);
-}
+/**
+ * The fingerprint of a tenant (`readFingerprint`), checked against the catalog: it throws, naming
+ * the tables, when it does not hold one entry for every tenant table, or none of the platform rows
+ * (whole.ts).
+ */
+export const fingerprint = (t: Tenant): Promise<Fingerprint> =>
+  whole(
+    () => readFingerprint(t),
+    () => onHeld('tenant', catalogTables),
+    // One entry of each schema the second statement of the reading covers.
+    ['auth.organization', 'platform.tenants'],
+    () => onHeld('platform', catalogPlatformTables),
+  );
+export { changed, type Fingerprint, partOf } from './whole.ts';
 
 /**
  * What of tenant B an answer holds: B's sentinel anywhere, or an id of B alone other than those

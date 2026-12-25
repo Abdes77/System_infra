@@ -7,7 +7,7 @@ import type { StoredObject } from '@erp/config';
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { setUserRoles } from '@erp/permissions/server';
+import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
 import { call as callProcedure } from '@orpc/server';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { PREVIEW_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
@@ -16,6 +16,7 @@ import {
   ButtonStartError,
   checkButtonStart,
   monthRunsUsedUp,
+  namedButtons,
   startableButtons,
   startButton,
   startedRun,
@@ -341,6 +342,43 @@ describe('the handler of workflows.start', () => {
     await expect(
       start(await as(g.ws.members.admin, { stage: 'restricted' }), W.bare),
     ).rejects.toMatchObject({ code: 'TENANT_READ_ONLY' });
+  });
+});
+
+// Permissions: T20B's rule (configuration.md §3.6, `rolesOf`) holds on every way to a button start.
+// It publishes one more workflow, so it stands after the lists above.
+describe('a portal role among the roles of a member', () => {
+  it('opens no button workflow, in no list, no name and no start', async () => {
+    const portal = newId();
+    const wf = newId();
+    const role = {
+      id: portal,
+      kind: 'role',
+      key: 'x_portal_button',
+      body: { name: { en: 'Portal' }, audience: 'portal', grants: {}, rules: {} },
+    };
+    await publishObjects([
+      role,
+      workflow(wf, { en: 'Z portal only' }, { kind: 'button', roles: [portal] }),
+    ]);
+    // The id stands among the assigned roles, however it came there.
+    await withConn('admin', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [g.ws.tenantId]);
+      await c.query(
+        `insert into tenant.user_roles (tenant_id, user_id, role_id) values ($1::uuid, $2::uuid, $3::uuid)`,
+        [g.ws.tenantId, g.ws.mover.userId, portal],
+      );
+      await c.query('commit');
+    });
+    const mover = await as(g.ws.mover);
+    expect(await getUserRoleIds(g.ws.db, g.ws.mover.userId)).toContain(portal);
+    expect(await refusalOf(checkButtonStart(mover, { workflowId: wf }))).toBe('forbidden');
+    expect(await refusalOf(startButton(mover, { workflowId: wf, commandId: newId() }))).toBe(
+      'forbidden',
+    );
+    expect(namesOf(await startableButtons(mover))).not.toContain('Z portal only');
+    expect((await namedButtons(mover, new Set([wf]))).size).toBe(0);
   });
 });
 

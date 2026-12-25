@@ -8,7 +8,8 @@ export type Row = Record<string, unknown>;
 /**
  * The four database roles: `erp_client`, `erp_admin`, `erp_migrator` and `erp_dispatch`
  * (tenancy.md §1). `dispatch` reaches only schemas `jobs` and `pgboss` of a tenant database
- * (§1.8): no tenant data, no platform database.
+ * (§1.8): no tenant data, no platform database. A fifth login role, `erp_finder_import` (§1.10), is
+ * not one of these: only the import of the place catalogue (`tools/finder`) signs in as it.
  */
 export type DbRole = 'client' | 'admin' | 'migrator' | 'dispatch';
 
@@ -488,6 +489,11 @@ export interface PlatformApi {
     event: FunnelEvent,
   ): Promise<boolean>;
   sweep_tenants(after: string | null, limit: number): Promise<string[]>;
+  /**
+   * Ids of `active` tenants whose tenant database is `databaseId`, greater than `after` (null: from
+   * the start), ascending, at most `limit`. `INVALID_LIMIT` outside 1 to 1000.
+   */
+  database_tenants(databaseId: string, after: string | null, limit: number): Promise<string[]>;
   job_cursor_get(name: string): Promise<string | null>;
   job_cursor_set(name: string, cursor: string): Promise<void>;
   /**
@@ -568,6 +574,22 @@ export interface PlatformApi {
    * stored (QDSN.3). The caller checks the key against the registry.
    */
   design_default(): Promise<string>;
+  /**
+   * The release of the place catalogue in use (`platform.finder_catalogues`, state `active`), or
+   * null when none is (track TLFC, migration 3900). The same for every tenant.
+   */
+  finder_catalogue_active(): Promise<string | null>;
+  /**
+   * The release in use and, by country, the SHA-256 of its `index.json.gz` as the import noted it; a
+   * country without one is absent. Null when none is in use (track TLFC, migration 3902). The same
+   * for every tenant.
+   */
+  finder_catalogue_in_use(): Promise<{ release: string; index: Record<string, string> } | null>;
+  /**
+   * Those of `ids` (at most 1,000, else `TOO_MANY_IDS`) that staff took out of the place catalogue
+   * (`platform.finder_removals`, migration 3902). Never the list itself. The same for every tenant.
+   */
+  finder_removed(ids: string[]): Promise<string[]>;
   /**
    * Adds a pending sending domain to an active tenant (`platform.email_domains`) and returns it.
    * `INVALID_DOMAIN` (not a lower-case DNS name), `DOMAIN_TAKEN` (a tenant, this one included,
@@ -713,6 +735,41 @@ export interface PlatformApi {
   schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
   /** The tenant and connection holding a route key; null for an unknown one. */
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+  /** Every open test of the platform (`running`, `waits` or `watching`), by id (design part 43). */
+  experiments_open(): Promise<ExperimentRow[]>;
+  /**
+   * Notes which version a unit of a platform test got and answers the stored row, which wins over
+   * the drawn one. `before` is the unit this one was until now (the visitor who became the person
+   * `userId`): the person keeps its version, also after the last day of intake. Null: the test is
+   * not open, or takes no new units and this one has no row. `USER_REQUIRED` for `before` without
+   * `userId`; `INVALID_DRAW` when the stage has no such version with that share; `INVALID_UNIT`
+   * unless the unit has 1 to 120 characters. One call per transaction (this one is).
+   */
+  experiment_unit_note(
+    testId: string,
+    unit: string,
+    before: string | null,
+    version: string,
+    stage: number,
+    share: number,
+    userId: string | null,
+  ): Promise<ExperimentUnitRow | null>;
+  /**
+   * Writes the row by which staff find a test of a tenant; false when the stored one has the same
+   * or a higher `rev`. `TENANT_NOT_FOUND` for an unknown tenant, `TEST_TAKEN` when the index holds
+   * the test under another tenant. A signpost, never the truth about a test: a tenant and a test
+   * the index does not contradict are trusted.
+   */
+  experiment_index_put(
+    tenantId: string,
+    testId: string,
+    kind: string,
+    state: string,
+    outcome: string | null,
+    rev: number,
+  ): Promise<boolean>;
+  /** Whether testing is off for all, for this kind or for this tenant; never which, why or by whom. */
+  experiment_off(kind: string, tenantId: string | null): Promise<boolean>;
   /** Every tenant database of the registry that is not `retired`, by id (part 30, 3.1). */
   databases_list(): Promise<DatabaseEntry[]>;
   /**
@@ -720,6 +777,243 @@ export interface PlatformApi {
    * erp_client, `admin` for erp_admin); null when that role has none there.
    */
   database_endpoint(databaseId: string): Promise<string | null>;
+  /**
+   * Notes that the dedicated database was written to (`touched_at`, part 30, 3.4); any other kind or
+   * an unknown id changes nothing. Rejects, its statement cancelled, without an answer in 5 seconds.
+   */
+  database_touch(databaseId: string): Promise<void>;
+  /**
+   * The sealed `dispatch` credential of a database, for a process that runs the queue
+   * (`erp_dispatch` itself reads nothing here, tenancy.md §1.8); null when it has none and for a
+   * database of kind `restore`.
+   */
+  dispatch_endpoint(databaseId: string): Promise<string | null>;
+  /**
+   * Takes requests from a bucket of an advertising platform and from the tenant's share of it, both
+   * or neither: 0 when taken, else the milliseconds until the caller may ask again (at least 1).
+   * `ADS_PACE_INPUT` for a cost below 1 or above `max`, a window outside 1 to 3,600 seconds, a
+   * share below 1 or a tenant without one.
+   */
+  ads_pace_take(take: AdsPaceTake): Promise<number>;
+  /**
+   * What the account still has to wait, the platform-wide stop included, and both streaks, which
+   * stay after a stop has ended. `platformAccount` is the account of the platform-wide row (`*`);
+   * only tests pass their own.
+   */
+  ads_hold_get(
+    platform: AdsPlatformKey,
+    account: string,
+    platformAccount?: string,
+  ): Promise<AdsHold>;
+  /**
+   * Stops the account (`*`: the whole platform) for the wait the platform named, at most 24 hours;
+   * with null, or below 1, for 60 seconds, doubled each time to 30 minutes. Never shortens a stop.
+   */
+  ads_hold_put(
+    platform: AdsPlatformKey,
+    account: string,
+    retryAfterMs: number | null,
+  ): Promise<void>;
+  /** Resets the streak of the account; a stop that still runs keeps its time. */
+  ads_hold_clear(platform: AdsPlatformKey, account: string): Promise<void>;
+  /**
+   * Adds one to the tenant's count of the code on today (UTC), for the staff alarm, and removes the
+   * tenant's counts older than 30 days. Writes nothing for an id that names no tenant.
+   */
+  ads_alarm_note(platform: AdsPlatformKey, tenantId: string, code: AdsAlarmCode): Promise<void>;
+  /**
+   * The manager credential of an advertising platform, still sealed (`box`) or still encrypted
+   * (`inbox`); null without a row. This and the next four are the client role's alone.
+   */
+  ads_manager_get(platform: AdsPlatformKey): Promise<AdsManager | null>;
+  /**
+   * Takes the row's lease for 1 to 120 seconds under a new id (`newId()`) and answers its end; null
+   * while a lease runs or without a row. `ADS_MANAGER_INPUT` for a time outside that range.
+   */
+  ads_manager_lease(
+    platform: AdsPlatformKey,
+    leaseId: string,
+    seconds: number,
+  ): Promise<Date | null>;
+  /**
+   * Writes the outcome, empties the inbox and ends the lease, and answers true; false, with nothing
+   * written, when the row no longer holds the lease id (a new credential was set, or another took
+   * over the lease after it ran out). `ADS_MANAGER_INPUT` for a value the table refuses.
+   */
+  ads_manager_store(store: AdsManagerStore): Promise<boolean>;
+  /** Ends the lease and changes nothing else; false when the row does not hold the lease id. */
+  ads_manager_release(platform: AdsPlatformKey, leaseId: string): Promise<boolean>;
+  /** Notes the first accepted request of a `ready` credential; false when nothing was to note. */
+  ads_manager_verified(platform: AdsPlatformKey): Promise<boolean>;
+  /**
+   * Offers how a file of the tenant was read to the shelf of learned import profiles (migration
+   * 4030, track TIMPL1). `body` is a checked `LearnedBody` of `@erp/server`; `unfamiliar` its
+   * headers no dictionary knows. The same id again does nothing. `INVALID_OFFER` for anything
+   * out of its limits, `TENANT_NOT_FOUND` for an unknown or closed tenant, `TOO_MANY_OFFERS`
+   * when the tenant has 50 open ones or made 1,000 in all.
+   */
+  intake_profile_offer(
+    tenantId: string,
+    offerId: string,
+    offeredBy: string,
+    signatures: string[],
+    body: Json,
+    unfamiliar: string[],
+  ): Promise<void>;
+  /** The tenant's offers, newest first, also those of a closed tenant. */
+  intake_profile_offers_of(tenantId: string): Promise<IntakeProfileOffer[]>;
+  /**
+   * Withdraws the tenant's offer: its text goes, and the profile made from it too, unless another
+   * tenant offered the same text. An id nobody has is remembered, so that the offer is not taken
+   * when it comes later (`TOO_MANY_OFFERS` after 200 of them). An offer of another tenant:
+   * nothing, no error. `SHELF_BUSY` when the tenant's row is held for more than 5 seconds: nothing
+   * was changed, and the same call may be made again.
+   */
+  intake_profile_withdraw(tenantId: string, offerId: string): Promise<void>;
+  /**
+   * The published profiles that share a signature, the best match first; at most 20. Asked with
+   * more than 20 signatures, or with one that is not 64 lower-case hexadecimal characters, it finds
+   * nothing and says nothing: a caller with more tables than that asks more than once.
+   */
+  intake_profiles_by_signature(signatures: string[]): Promise<IntakeProfile[]>;
+}
+
+/** The advertising platforms the checks of migrations 4100 and 4101 know. */
+export type AdsPlatformKey = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin' | 'amazon';
+/** What `platform.ads_alarms` counts. */
+export type AdsAlarmCode = 'wrong_account';
+/** The input of `ads_pace_take`; `tenant: null` skips the tenant's share. */
+export interface AdsPaceTake {
+  platform: AdsPlatformKey;
+  /** At most 120 characters. */
+  bucket: string;
+  windowSeconds: number;
+  /** What the whole app may use in one window of the bucket. */
+  max: number;
+  /** The tenant and what it may use in one window of the platform. */
+  tenant: { id: string; max: number } | null;
+  cost: number;
+}
+/** What `ads_hold_get` answers; 0 milliseconds: no stop. */
+export interface AdsHold {
+  normalMs: number;
+  safetyMs: number;
+  /** The stops of the account in a row; above 0, an accepted answer calls `ads_hold_clear`. */
+  streak: number;
+  /** The same of the platform-wide row. */
+  platformStreak: number;
+}
+/** `received`: handed over, not opened yet; `ready`: usable; `failed`: see the error. */
+export type AdsManagerState = 'received' | 'ready' | 'failed';
+/** Why a manager credential is not usable (`platform.ads_managers.last_error`). */
+export type AdsManagerError =
+  | 'inbox_mismatch'
+  | 'inbox_unreadable'
+  | 'sign_in_again'
+  | 'bad_shape'
+  | 'secrets_unavailable';
+/** What `ads_manager_get` answers: no plain credential, and not the id of a running lease. */
+export interface AdsManager {
+  platform: AdsPlatformKey;
+  externalId: string;
+  billingId: string | null;
+  /** The credential, sealed by the client side. */
+  box: JsonObject | null;
+  /** A credential staff handed over, encrypted for the client side. */
+  inbox: string | null;
+  /** The end of the access token in the box. */
+  expiresAt: Date | null;
+  leaseUntil: Date | null;
+  state: AdsManagerState;
+  lastError: AdsManagerError | null;
+  setAt: Date | null;
+  verifiedAt: Date | null;
+  checkRequestedAt: Date | null;
+}
+/** The input of `ads_manager_store`; `box`, `expiresAt` and `lastError` replace what is stored. */
+export interface AdsManagerStore {
+  platform: AdsPlatformKey;
+  /** The id the lease was taken under. */
+  leaseId: string;
+  /** At most 65,536 bytes as JSON text; null removes the stored box. */
+  box: JsonObject | null;
+  expiresAt: Date | null;
+  state: AdsManagerState;
+  lastError: AdsManagerError | null;
+  /** True only when the platform just issued a token for the credential. */
+  verified: boolean;
+}
+
+/**
+ * An open test of the platform, as `experiments_open` answers it. Callers share the row, so it is
+ * read-only and its times are ISO text (UTC). `versions`, `stages` and `goals` have the shapes of
+ * `TestVersion`, `Stage` and `Goal` in packages/experiments/src/types.ts.
+ */
+export interface ExperimentRow {
+  readonly id: string;
+  readonly kind: string;
+  readonly subject: string;
+  readonly state: 'running' | 'waits' | 'watching';
+  readonly delivery: 'drawn' | 'outside';
+  readonly watchedBy: 'engine' | 'kind';
+  readonly versions: readonly {
+    readonly key: ExperimentVersionKey;
+    readonly ref: string;
+    readonly content: Json;
+    readonly droppedAt: string | null;
+    readonly dropCode: string | null;
+  }[];
+  readonly stages: readonly {
+    readonly no: number;
+    readonly from: string;
+    readonly shares: Readonly<Partial<Record<ExperimentVersionKey, number>>>;
+  }[];
+  readonly goals: readonly JsonObject[];
+  readonly winner: ExperimentVersionKey | null;
+  readonly intakeUntil: string;
+  readonly watchedUntil: string | null;
+  readonly limitsRev: number | null;
+  readonly waived: readonly string[];
+  readonly rev: number;
+}
+/** `a` is the version in use when the test began. */
+export type ExperimentVersionKey = 'a' | 'b' | 'c' | 'd';
+/** What a unit of a platform test got, as `experiment_unit_note` stored it. */
+export interface ExperimentUnitRow {
+  version: ExperimentVersionKey;
+  stage: number;
+  /** The version's part of 10,000 in that stage. */
+  share: number;
+  /** Its result enters the figures; false for a visitor who became a person. */
+  counted: boolean;
+  /** ISO text (UTC). */
+  seenAt: string;
+  /** This call stored the row. */
+  added: boolean;
+}
+
+/** An offer to the shelf of learned import profiles, as its own tenant sees it. */
+export interface IntakeProfileOffer {
+  id: string;
+  state: 'offered' | 'published' | 'rejected' | 'withdrawn';
+  /** The person of the tenant who offered it. */
+  offeredBy: string;
+  offeredAt: Date;
+  reviewedAt: Date | null;
+  reason: 'not_a_known_system' | 'looks_like_data' | 'duplicate' | 'wrong_mapping' | null;
+  /** The name staff gave the profile it stands behind. */
+  profileName: string | null;
+  /** Only while the state is `offered`. */
+  body: Json | null;
+}
+
+/** A published profile: nothing in it says who offered it, how many did, or when. */
+export interface IntakeProfile {
+  id: string;
+  name: string;
+  version: number;
+  signatures: string[];
+  body: Json;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */
@@ -1004,9 +1298,19 @@ export type PlatformErrorCode =
   | 'NO_DATABASE'
   | 'DATABASE_IN_USE'
   | 'DATABASE_NOT_ACTIVE'
+  | 'USER_REQUIRED'
+  | 'INVALID_DRAW'
+  | 'INVALID_UNIT'
+  | 'TEST_TAKEN'
   | 'INVALID_HOUR'
   | 'INVALID_COUNT'
-  | 'INVALID_RANGE';
+  | 'INVALID_RANGE'
+  | 'ADS_PACE_INPUT'
+  | 'ADS_MANAGER_INPUT'
+  | 'TOO_MANY_OFFERS'
+  | 'INVALID_OFFER'
+  /** The workspace's row or the shelf of import profiles is held: nothing changed, try again. */
+  | 'SHELF_BUSY';
 
 // ---------- write path (tenancy.md §5) ----------
 

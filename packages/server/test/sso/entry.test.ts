@@ -6,8 +6,11 @@
 // session, never a refused sign-in. One workspace on a real app, the stand-in identity provider, and
 // the real network policy.
 import { EventEmitter } from 'node:events';
+import { createServer, request as httpRequest } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { getTenantDb } from '@erp/db';
 import { withConn } from '@erp/db/testing';
+import { getRequestListener } from '@hono/node-server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { readFakeInbox } from '../../src/adapters/email.ts';
@@ -43,6 +46,23 @@ import {
   userOf,
   verifyDomain,
 } from './support.ts';
+
+/** Called when the work of a link-code mail begins: its first step is this look-up. */
+const mailBegins = vi.hoisted(() => vi.fn<(tenantId: string) => void>());
+vi.mock('@erp/db', async (original) => {
+  const real = await original<typeof import('@erp/db')>();
+  return {
+    ...real,
+    platformApi: (...args: Parameters<typeof real.platformApi>) => {
+      const api = real.platformApi(...args);
+      const look: typeof api.email_tenant_info = (tenantId) => {
+        mailBegins(tenantId);
+        return api.email_tenant_info(tenantId);
+      };
+      return { ...api, email_tenant_info: look };
+    },
+  };
+});
 
 const DOMAIN = `${unique('entry')}.test`;
 const actor = { userId: null, staffId: null, requestId: 'sso-entry-test' };
@@ -317,6 +337,11 @@ describe("from outside the workspace's networks", () => {
     expect(await readFakeInbox(who)).toHaveLength(1);
   });
 
+  /** Turns of the event loop: work that does not wait for the answer begins within two. */
+  const turns = async () => {
+    for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  };
+
   it.each(WAYS)('%s: the code is mailed only once the answer has been sent', async (_name, way) => {
     const who = email();
     await findOrCreateUser(who);
@@ -326,19 +351,82 @@ describe("from outside the workspace's networks", () => {
       writableFinished: false,
       destroyed: false,
     });
-    const served = { fetch: (request: Request) => app.fetch(request, { outgoing }) } as typeof app;
-    const answer = await begun.finish(net.inside, served);
-    expect(location(answer)).toMatch(/^\/sso-confirm\?/);
-    let done = false;
-    const mailed = afterAnswerDone().then(() => {
-      done = true;
+    mailBegins.mockClear();
+    const answer = await begun.finish(net.inside, {
+      ...app,
+      fetch: (request) => app.fetch(request, { outgoing }),
     });
-    for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
-    expect(done).toBe(false);
+    expect(location(answer)).toMatch(/^\/sso-confirm\?/);
+    await turns();
+    // Not even begun: that the mail is not there yet would also be so of one on its way.
+    expect(mailBegins).not.toHaveBeenCalled();
     expect(await readFakeInbox(who)).toEqual([]);
     outgoing.emit('finish');
-    await mailed;
+    await afterAnswerDone();
+    expect(mailBegins.mock.calls).toEqual([[a.tenantId]]);
     expect(await readFakeInbox(who)).toHaveLength(1);
+  });
+
+  it.each(WAYS)('%s: the same through the listener of the product', async (_name, way) => {
+    const who = email();
+    await findOrCreateUser(who);
+    const begun = await way(who);
+    const events: string[] = [];
+    mailBegins.mockClear();
+    mailBegins.mockImplementation(() => void events.push('mail begun'));
+    vi.mocked(console.error).mockClear();
+    const server = createServer(
+      getRequestListener(async (request, env) => {
+        const response = await app.fetch(request, env);
+        events.push('answered');
+        await turns();
+        return response;
+      }),
+    );
+    server.prependListener('request', (_req, res) => {
+      res.once('finish', () => events.push('sent'));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const answer = await begun.finish(net.inside, {
+        ...app,
+        fetch: async (request) => {
+          const { pathname, search, host } = new URL(request.url);
+          const body = await request.text();
+          return new Promise<Response>((resolve, reject) => {
+            httpRequest(
+              {
+                host: '127.0.0.1',
+                port,
+                path: pathname + search,
+                method: request.method,
+                headers: { ...Object.fromEntries(request.headers), host },
+              },
+              (res) => {
+                res.resume();
+                const headers = { location: res.headers.location ?? '' };
+                res.on('end', () =>
+                  resolve(new Response(null, { status: res.statusCode, headers })),
+                );
+              },
+            )
+              .on('error', reject)
+              .end(body);
+          });
+        },
+      });
+      expect(location(answer)).toMatch(/^\/sso-confirm\?/);
+      await afterAnswerDone();
+      expect(events).toEqual(['answered', 'sent', 'mail begun']);
+      // By the tie to its answer, not by the wait for every open one.
+      expect(console.error).not.toHaveBeenCalled();
+      expect(await readFakeInbox(who)).toHaveLength(1);
+    } finally {
+      mailBegins.mockReset();
+      server.closeAllConnections();
+      server.close();
+    }
   });
 
   it('the confirmation: 403 for the right code and a wrong one, no try is counted, and it works inside', async () => {

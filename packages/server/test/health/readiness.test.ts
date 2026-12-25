@@ -15,6 +15,7 @@ const good: ReadinessFacts = {
   queueLagSeconds: 0,
   deadJobs: 0,
   missingConfiguration: [],
+  signInWithoutAddress: false,
 };
 const verdict = (over: Partial<ReadinessFacts>) => readinessVerdict({ ...good, ...over });
 
@@ -30,6 +31,7 @@ describe('readiness verdict', () => {
     ['queue-lag', { queueLagSeconds: 601 }],
     ['jobs-dead', { deadJobs: 51 }],
     ['configuration-missing', { missingConfiguration: ['DATABASE_URL'] }],
+    ['client-address-missing', { signInWithoutAddress: true }],
   ] as const)('a failing fact alone gives %s', (code, over) => {
     expect(verdict(over)).toEqual({ ready: false, codes: [code] });
   });
@@ -55,6 +57,7 @@ describe('readiness verdict', () => {
       queueLagSeconds: 9999,
       deadJobs: 999,
       missingConfiguration: ['X'],
+      signInWithoutAddress: true,
     });
     expect(all.ready).toBe(false);
     expect(all.codes).toEqual([
@@ -63,6 +66,7 @@ describe('readiness verdict', () => {
       'queue-lag',
       'jobs-dead',
       'configuration-missing',
+      'client-address-missing',
     ]);
     expect(all.codes.every((c) => READINESS_CODES.includes(c))).toBe(true);
   });

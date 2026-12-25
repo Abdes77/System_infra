@@ -1,0 +1,29 @@
+{
+  "operation": "pollReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/reporting-service/reportrequeststatus?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "An absent member is the same as null (research document, \"Values in JSON\").",
+  "input": {
+    "reportId": "30000000000000901"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "ReportRequestStatus": {
+        "Status": "Success"
+      }
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "state": "done",
+      "downloadUrl": null
+    }
+  }
+}

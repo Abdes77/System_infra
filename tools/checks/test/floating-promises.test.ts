@@ -1,4 +1,4 @@
-// biome.json refuses a promise in test code that is neither awaited nor returned
+// biome.json refuses a promise in any code, tests and product, that is neither awaited nor returned
 // (`noFloatingPromises`). With fast-check 5 `fc.assert` answers a promise for every property, so a
 // floating one leaves its test green whatever the property says. The configuration of the
 // repository is run here on a small folder of its own.
@@ -50,25 +50,29 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-it.each(['packages/x/test/a.test.ts', 'packages/x/test/help.ts', 'e2e/a.spec.ts'])(
-  'refuses a floating property in %s, also behind a helper',
-  (rel) => {
-    expect(
-      refused(rel, [
-        'export function floating() {',
-        '  fc.assert(claim);',
-        '  holds();',
-        '}',
-        'export async function awaited() {',
-        '  fc.assert(claim);',
-        '  await fc.assert(claim);',
-        '  await holds();',
-        '}',
-        'export const returned = () => fc.assert(claim);',
-      ]),
-    ).toEqual([2, 3, 6]);
-  },
-);
+it.each([
+  'packages/x/test/a.test.ts',
+  'packages/x/test/help.ts',
+  'e2e/a.spec.ts',
+  'packages/x/src/a.ts',
+  'apps/x/src/a.ts',
+  'tools/a.ts',
+])('refuses a floating property in %s, also behind a helper', (rel) => {
+  expect(
+    refused(rel, [
+      'export function floating() {',
+      '  fc.assert(claim);',
+      '  holds();',
+      '}',
+      'export async function awaited() {',
+      '  fc.assert(claim);',
+      '  await fc.assert(claim);',
+      '  await holds();',
+      '}',
+      'export const returned = () => fc.assert(claim);',
+    ]),
+  ).toEqual([2, 3, 6]);
+});
 
 it('takes a file where every property is awaited or returned', () => {
   expect(
