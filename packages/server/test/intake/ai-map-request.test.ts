@@ -13,7 +13,8 @@ import {
   type TargetField,
   type TargetType,
 } from '@erp/intake';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { WorkCounter } from '../../../../tools/test/work.ts';
 import { mapAnswerSchema, mergeProposal, readMapAnswer } from '../../src/intake/ai-map-answer.ts';
 import {
   askableColumns,
@@ -97,17 +98,16 @@ const unmatched = (table: string, ...columns: string[]): OpenItem[] =>
   columns.map((column) => ({ kind: 'column_unmatched', table, column }));
 const typeOpen = (table: string): OpenItem => ({ kind: 'type_unknown', table });
 
-const build = (input: Partial<MapRequestInput>) =>
-  buildMapRequest({
-    tables: [],
-    targets: [],
-    plan: planOf(),
-    open: [],
-    dictionary,
-    samples: 'examples',
-    allowNewFields: true,
-    ...input,
-  });
+const DEFAULTS: MapRequestInput = {
+  tables: [],
+  targets: [],
+  plan: planOf(),
+  open: [],
+  dictionary,
+  samples: 'examples',
+  allowNewFields: true,
+};
+const build = (input: Partial<MapRequestInput>) => buildMapRequest({ ...DEFAULTS, ...input });
 type Built = ReturnType<typeof build>;
 
 // ---- reading the request
@@ -575,60 +575,78 @@ describe('the size', () => {
   const targetsText = ({ user }: Built) =>
     user.slice(user.indexOf('<targets>'), user.indexOf('</targets>') + '</targets>'.length);
 
-  /** The best of three, so that a busy machine does not decide. */
-  function quickest(work: () => void): number {
-    const times = [1, 2, 3].map(() => {
-      const start = performance.now();
-      work();
-      return performance.now() - start;
-    });
-    return Math.min(...times);
-  }
-
-  it('size: 500 columns in each of 50 tables and 50 targets of 200 fields fit, in under a second', () => {
-    const tables = Array.from({ length: 50 }, (_, t) => wide(`Table ${t}`, 500, `Column ${t} `));
-    const open = tables.map(({ table }) => typeOpen(table.name));
-    const input = { tables, targets: manyTargets(), open, samples: 'rows' as const };
-    const built = build(input);
-    expect(sizeOf(built)).toBeLessThanOrEqual(MAX_REQUEST_CHARS);
-    expect(targetsText(built).length).toBeLessThanOrEqual(MAX_TARGETS_CHARS);
-    expect(askedNames(built)).toHaveLength(MAX_COLUMNS_ASKED);
-    expect(built.next).toHaveLength(50);
-    expect(quickest(() => build(input))).toBeLessThan(1000);
-  });
-
-  it('size: 12 small tables with an open type and 50 large targets fit, in under a second', () => {
-    const tables = Array.from({ length: 50 }, (_, t) => wide(`Table ${t}`, 1, `Field ${t} of `));
-    const open = tables.map(({ table }) => typeOpen(table.name));
-    const input = { tables, targets: manyTargets(), open };
-    const built = build(input);
-    expect(built.asked).toHaveLength(12);
-    expect(built.next.map(({ table }) => table)).toEqual(
-      tables.slice(12).map(({ table }) => table.name),
+  // Counted, not timed: a busy machine does not decide.
+  describe('in little work', () => {
+    // The largest inputs, made once and before the counter: it switches the fast compilers off.
+    const targets = manyTargets();
+    const wideTables = Array.from({ length: 50 }, (_, t) =>
+      wide(`Table ${t}`, 500, `Column ${t} `),
     );
-    expect(sizeOf(built)).toBeLessThanOrEqual(MAX_REQUEST_CHARS);
-    expect(quickest(() => build(input))).toBeLessThan(1000);
-  });
+    const smallTables = Array.from({ length: 50 }, (_, t) =>
+      wide(`Table ${t}`, 1, `Field ${t} of `),
+    );
+    const typesOpen = wideTables.map(({ table }) => typeOpen(table.name));
 
-  it('size: one type of 200 choice fields with 200 options fits, in under a second', () => {
-    const options = Array.from({ length: 200 }, (_, o) => ({
-      id: `o${o}`,
-      labels: labels(`O${o}`),
-    }));
-    const fields = Array.from({ length: 200 }, (_, f) => field(`f${f}`, 'choice', { options }));
-    const input = {
-      tables: [wide('T', 3)],
-      targets: [type('t', fields)],
-      plan: planOf(object('T', 't')),
-      open: unmatched('T', 'c0', 'c1', 'c2'),
+    const counter = new WorkCounter();
+    let counted: typeof buildMapRequest;
+    beforeAll(async () => {
+      counter.start();
+      vi.resetModules();
+      ({ buildMapRequest: counted } = await import('../../src/intake/ai-map-request.ts'));
+    }, 60_000);
+    afterAll(() => counter.stop());
+    /**
+     * Builds the request in at most twice `today` million characters of the packages' own code that
+     * run, each as often as it runs.
+     */
+    const buildCounted = (today: number, input: Partial<MapRequestInput>): Built => {
+      const { result, code } = counter.codeOf(() => counted({ ...DEFAULTS, ...input }));
+      const millions = code / 1_000_000;
+      process.stdout.write(`work of a request: ${millions.toFixed(1)} million\n`);
+      expect(millions).toBeLessThan(2 * today);
+      return result;
     };
-    const built = build(input);
-    expect(targetsText(built).length).toBeLessThanOrEqual(MAX_TARGETS_CHARS);
-    const [sent] = targetsOf(built);
-    expect(sent?.fields.length).toBeGreaterThan(5);
-    expect(sent?.fields[0]?.options).toHaveLength(50);
-    expect(sent?.fields[0]?.options?.[0]?.labels).toHaveLength(3);
-    expect(quickest(() => build(input))).toBeLessThan(1000);
+
+    it('size: 500 columns in each of 50 tables and 50 targets of 200 fields fit', () => {
+      const built = buildCounted(417, {
+        tables: wideTables,
+        targets,
+        open: typesOpen,
+        samples: 'rows',
+      });
+      expect(sizeOf(built)).toBeLessThanOrEqual(MAX_REQUEST_CHARS);
+      expect(targetsText(built).length).toBeLessThanOrEqual(MAX_TARGETS_CHARS);
+      expect(askedNames(built)).toHaveLength(MAX_COLUMNS_ASKED);
+      expect(built.next).toHaveLength(50);
+    });
+
+    it('size: 12 small tables with an open type and 50 large targets fit', () => {
+      const built = buildCounted(349, { tables: smallTables, targets, open: typesOpen });
+      expect(built.asked).toHaveLength(12);
+      expect(built.next.map(({ table }) => table)).toEqual(
+        smallTables.slice(12).map(({ table }) => table.name),
+      );
+      expect(sizeOf(built)).toBeLessThanOrEqual(MAX_REQUEST_CHARS);
+    });
+
+    it('size: one type of 200 choice fields with 200 options fits', () => {
+      const options = Array.from({ length: 200 }, (_, o) => ({
+        id: `o${o}`,
+        labels: labels(`O${o}`),
+      }));
+      const fields = Array.from({ length: 200 }, (_, f) => field(`f${f}`, 'choice', { options }));
+      const built = buildCounted(260, {
+        tables: [wide('T', 3)],
+        targets: [type('t', fields)],
+        plan: planOf(object('T', 't')),
+        open: unmatched('T', 'c0', 'c1', 'c2'),
+      });
+      expect(targetsText(built).length).toBeLessThanOrEqual(MAX_TARGETS_CHARS);
+      const [sent] = targetsOf(built);
+      expect(sent?.fields.length).toBeGreaterThan(5);
+      expect(sent?.fields[0]?.options).toHaveLength(50);
+      expect(sent?.fields[0]?.options?.[0]?.labels).toHaveLength(3);
+    });
   });
 
   it('size: a table of 100 columns is asked whole, each column once', () => {

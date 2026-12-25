@@ -2,13 +2,13 @@
 // structure, and everything else as inert text. No node holds an address, whatever the text is,
 // and hostile runs of markers parse in linear time.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type Counted, WorkCounter } from '../../../../tools/test/work.ts';
 import {
   type AnswerBlock,
   type AnswerInline,
   parseAnswerText,
 } from '../../src/blocks/chat/markup.ts';
 import { parseMarkdown } from '../../src/blocks/text/markdown.ts';
-import { type Counted, WorkCounter } from './work.ts';
 
 const text = (value: string): AnswerInline => ({ kind: 'text', text: value });
 const bold = (...children: AnswerInline[]): AnswerInline => ({ kind: 'bold', children });

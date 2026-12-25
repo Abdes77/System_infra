@@ -389,6 +389,18 @@ export class WorkCounter {
     return run;
   }
 
+  /**
+   * Runs `work` once and counts only its own code (the first of the four), at a few times the cost of
+   * the plain run: for large inputs, where the other three would take minutes. What built-in methods
+   * and regular expressions run over is not in it.
+   */
+  codeOf<T>(work: () => T): { result: T; code: number } {
+    // Forgets what ran before.
+    this.#post('Profiler.takePreciseCoverage');
+    const result = work();
+    return { result, code: this.#codeRun() };
+  }
+
   /** The bytes `work` takes, each object by itself (a sampling interval of 1). */
   #memoryOf(work: () => unknown): number {
     this.#post('HeapProfiler.startSampling', {
