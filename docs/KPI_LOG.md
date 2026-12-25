@@ -2676,3 +2676,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TWS5-closing | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 52 ms, p95 3229 ms; queue empty after 4 s | target met; pnpm rehearse:upgrade |
 | 2026-12-25 | TWS5-closing | K1 | 0 leaks; 3858 cases; 132 of 132 tenant tables, 308 of 308 procedures, 69 of 69 jobs | target met by `pnpm kpi:k1 --gate` run directly, 260 s; the suite `kpi:k1` was stopped at its 240 s limit and is not passed |
 | 2026-12-25 | TWS5-closing | K2 | 100 % (23830 of 23830) | target met; the suite `kpi:k2` passed in 90.8 s of its 100 s limit |
+| 2026-12-25 | TWS5-closing | K3 | list p95 40.8 ms; total 630.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | TWS5-closing | K5 | signup 9.61 s; provisioning 1.79 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | TWS5-closing | K6 | navigation p95 73.9 ms; shell 320.82 kB gzip | target met; visited p95 73.9 ms, hovered p95 47.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TWS5-closing | K7 | 100 % (70 of 70) | target met |
