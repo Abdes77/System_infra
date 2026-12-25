@@ -1,17 +1,20 @@
 // Counts the work a synchronous function does, so that a test can prove how it grows with its input
 // without a clock. The code under test is not changed and reports nothing itself: a step that forgot
-// to report would be missed exactly when it matters. Three things are counted:
+// to report would be missed exactly when it matters. Four things are counted:
 //
 // 1. Its own code: V8 counts how often each function and each block (so each turn of a loop) of the
 //    scripts under `packages/<name>/src` ran (precise coverage, over `node:inspector`).
 // 2. Its regular expressions: each match is done again by a small backtracking matcher that counts
 //    every step, those of failed tries too. It must find what the engine found; an expression it
 //    does not know is an error here, never a zero.
-// 3. The built-in methods of strings and arrays: the characters or entries they run over.
+// 3. The built-in methods of strings and arrays: the characters or entries they run over, or make.
+// 4. The memory it takes, in bytes, freed or not, in a run of its own (V8's allocation profile, every
+//    object). What copies without a method of its own shows here: `{ ...all }`, `new Set(all)`,
+//    `JSON.stringify`, and a string built with `+=`, which V8 copies whole once it is read.
 //
 // The methods are wrapped only while the function runs. The counts are the same on every machine
-// and beside every load. Not seen: the inside of other built-ins (`Map`, `JSON`, `Object`), and
-// string concatenation, which V8 does without copying.
+// and beside every load. Not seen: a built-in that runs over much and makes nothing, above all
+// `===` of two long strings.
 import { Session } from 'node:inspector';
 import { setFlagsFromString } from 'node:v8';
 
@@ -260,7 +263,7 @@ const searched = (text: string, args: unknown[], found: number, from: number): n
   (found < 0 ? Math.max(text.length - from, 0) : Math.abs(found - from)) +
   String(args[0] ?? '').length;
 
-/** What one call costs; any method not named here runs over the whole string. */
+/** What one call costs; for any method not named here `wholeCost`. */
 const STRING_COST: Record<string, (text: string, args: unknown[], result: unknown) => number> = {
   at: () => 1,
   charAt: () => 1,
@@ -282,6 +285,11 @@ const ARRAY_COST: Record<string, (list: unknown[], args: unknown[], result: unkn
   pop: () => 1,
   slice: (_list, _args, result) => (result as unknown[]).length + 1,
 };
+const sizeOf = (value: unknown): number =>
+  typeof value === 'string' || Array.isArray(value) ? value.length : 0;
+/** Any other method: over the whole of what it is called on, what it is given and what it makes. */
+const wholeCost = (self: unknown, args: unknown[], result: unknown): number =>
+  Math.max(sizeOf(self), sizeOf(result)) + args.reduce<number>((sum, arg) => sum + sizeOf(arg), 1);
 /** Methods of a string that take an expression and run it over the whole of it. */
 const EXPRESSION_METHODS = ['match', 'matchAll', 'replace', 'replaceAll', 'search', 'split'];
 
@@ -293,6 +301,13 @@ export interface Counted<T> {
   matching: number;
   /** Characters and entries the built-in methods ran over. */
   builtIn: number;
+  /** Bytes of memory taken. */
+  memory: number;
+}
+
+interface Taken {
+  selfSize: number;
+  children: Taken[];
 }
 
 interface Range {
@@ -325,10 +340,13 @@ export class WorkCounter {
   }
 
   stop(): void {
-    this.#post('Profiler.stopPreciseCoverage');
-    this.#session.disconnect();
-    // `maglev` stays off: Node 22 has it off by itself, and V8 does not say what it was.
-    for (const flag of FLAGS) if (flag !== 'maglev') setFlagsFromString(`--${flag}`);
+    try {
+      this.#post('Profiler.stopPreciseCoverage');
+    } finally {
+      this.#session.disconnect();
+      // `maglev` stays off: Node 22 has it off by itself, and V8 does not say what it was.
+      for (const flag of FLAGS) if (flag !== 'maglev') setFlagsFromString(`--${flag}`);
+    }
   }
 
   /** The answer is there when `post` returns: the inspector of the own thread is synchronous. */
@@ -367,11 +385,31 @@ export class WorkCounter {
         }
       }
     }
+    if (run === 0) throw new Error('work: nothing under packages/<name>/src ran');
     return run;
   }
 
+  /** The bytes `work` takes, each object by itself (a sampling interval of 1). */
+  #memoryOf(work: () => unknown): number {
+    this.#post('HeapProfiler.startSampling', {
+      samplingInterval: 1,
+      stackDepth: 1,
+      includeObjectsCollectedByMajorGC: true,
+      includeObjectsCollectedByMinorGC: true,
+    });
+    let taken: { profile: { head: Taken } };
+    try {
+      work();
+    } finally {
+      taken = this.#post('HeapProfiler.stopSampling') as typeof taken;
+    }
+    const sum = (node: Taken): number =>
+      node.children.reduce((total, child) => total + sum(child), node.selfSize);
+    return sum(taken.profile.head);
+  }
+
   /**
-   * Runs `work` once. Past `limit` steps outside its own code it is stopped with a
+   * Runs `work` twice, the second time for its memory. Past `limit` steps outside its own code it is stopped with a
    * `WorkLimitError`, so that an expression that backtracks without end fails instead of hanging.
    */
   count<T>(work: () => T, limit: number): Counted<T> {
@@ -467,7 +505,7 @@ export class WorkCounter {
       const listNames = methodsOf(Array.prototype);
       for (const name of names) {
         if (['toString', 'valueOf'].includes(name)) continue;
-        const cost = STRING_COST[name] ?? ((text: string) => String(text).length + 1);
+        const cost = STRING_COST[name] ?? wholeCost;
         const expression = EXPRESSION_METHODS.includes(name);
         wrap(String.prototype, name, cost as never, (self: never, args) => {
           const [re] = args;
@@ -477,7 +515,7 @@ export class WorkCounter {
         });
       }
       for (const name of listNames) {
-        const cost = ARRAY_COST[name] ?? ((list: unknown[]) => list.length + 1);
+        const cost = ARRAY_COST[name] ?? wholeCost;
         wrap(Array.prototype, name, cost as never);
       }
       const whole = (self: { length: number }) => self.length + 1;
@@ -500,6 +538,6 @@ export class WorkCounter {
       for (const back of undo.reverse()) back();
     }
     const code = this.#codeRun();
-    return { result, code, matching, builtIn };
+    return { result, code, matching, builtIn, memory: this.#memoryOf(work) };
   }
 }

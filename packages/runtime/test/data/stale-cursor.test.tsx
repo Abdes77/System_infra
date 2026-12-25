@@ -47,6 +47,12 @@ const answerEntries = (cursor: string | undefined) => {
   return { entries, nextCursor: next };
 };
 
+/** A page for either reader. */
+const both = (cursor: string | undefined) => ({
+  ...answerRows(cursor),
+  ...answerEntries(cursor),
+});
+
 /** What the reader shows, and every state it drew since `drawn` was emptied. */
 let shown: { ids: string[]; status: string; code?: string; hasMore: boolean; loadMore(): void };
 let drawn: { status: string; ids: string }[];
@@ -148,7 +154,7 @@ describe.each([
     // The server takes no cursor at all, not even its own.
     instead = (cursor) => {
       if (cursor) throw invalidCursor();
-      return { ...answerRows(cursor), ...answerEntries(cursor) };
+      return both(cursor);
     };
     asked = [];
     await more();
@@ -161,6 +167,24 @@ describe.each([
     await more();
     expect(asked).toHaveLength(4);
     expect(shown.status).toBe('error');
+  });
+
+  it('"load more" while it starts over asks nothing on top', async () => {
+    await mount(node);
+    release = 2;
+    asked = [];
+    const slow = deferred<unknown>();
+    instead = (cursor) => (cursor ? both(cursor) : slow.promise);
+    await more();
+    await more();
+    await more();
+    expect(asked).toEqual(['1:2', undefined]);
+    expect(shown).toMatchObject({ status: 'success', ids: ['a', 'b'] });
+    slow.resolve(both(undefined));
+    await flush();
+    await flush();
+    expect(asked).toEqual(['1:2', undefined, '2:2']);
+    expect(shown.ids.join('')).toBe('abcd');
   });
 });
 
@@ -188,24 +212,6 @@ it('after a second refusal the next answer of the whole list makes a new start p
   release = 2;
   await more();
   expect(shown).toMatchObject({ status: 'success', ids: [...'abcd'] });
-});
-
-it('"load more" while it starts over asks nothing on top', async () => {
-  await mount(<List />);
-  release = 2;
-  asked = [];
-  const slow = deferred<unknown>();
-  instead = (cursor) => (cursor ? answerRows(cursor) : slow.promise);
-  await more();
-  await more();
-  await more();
-  expect(asked).toEqual(['1:2', undefined]);
-  expect(shown).toMatchObject({ status: 'success', ids: ['a', 'b'] });
-  slow.resolve(answerRows(undefined));
-  await flush();
-  await flush();
-  expect(asked).toEqual(['1:2', undefined, '2:2']);
-  expect(shown.ids.join('')).toBe('abcd');
 });
 
 it('goes on when another read of the whole list takes the place of the new start', async () => {

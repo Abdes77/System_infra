@@ -7,7 +7,6 @@
 // its queries hold what this device answered, so that nothing of it is shown once the offline
 // window has closed and the device copy never stores it as an answer of the server.
 import {
-  CancelledError,
   hashKey,
   onlineManager,
   type Query,
@@ -499,11 +498,8 @@ function startsOver(client: QueryClient, query: Query): boolean {
   const read = async () => {
     try {
       if (!wanted()) return;
-      await query.fetch().catch((error: unknown) => {
-        // Another read of the whole list took the place of this one: it does as well.
-        if (error instanceof CancelledError && wanted()) return query.fetch();
-        throw error;
-      });
+      // Another read of the whole list that takes the place of this one answers here as well.
+      await query.fetch();
       if (wanted()) await query.fetch(undefined, { meta: { fetchMore: { direction: 'forward' } } });
     } catch {
       // The query holds its failure.
