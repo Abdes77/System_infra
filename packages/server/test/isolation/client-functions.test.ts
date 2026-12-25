@@ -32,7 +32,8 @@ type ThreatRow =
   | 'CF-7'
   | 'CF-8'
   | 'CF-10'
-  | 'CF-TS6A-1';
+  | 'CF-TS6A-1'
+  | 'CF-TS6C-1';
 /**
  * `admitted`: reachable as the row says and accepted; `recommended`: reachable and accepted for
  * now, the row recommends narrowing it later; `narrowed`: a repair of T01AS23 limits it.
@@ -56,6 +57,15 @@ const SURFACE: Record<string, Surface> = {
   tenant_runtime: at('CF-2'),
   // ... and from a public portal name (track T20E, migration 2002), as `resolve_host` does.
   portal_domain_resolve: at('CF-2'),
+  // CF-TS6C-1: the active tenant ids of one database (track TS6C, migration 3022; pg_temp last), a
+  // part of what `sweep_tenants` answers.
+  database_tenants: at('CF-TS6C-1'),
+  // CF-TS6C-2: the note that a dedicated database was written to (track TS6C, migration 3020;
+  // pg_temp last): sets one time, reads nothing.
+  database_touch: at('CF-TS6C-2'),
+  // CF-TS6C-3: the sealed `dispatch` credential of one database (track TS6C, migration 3023; pg_temp
+  // last): of no other role, and of no restored copy.
+  dispatch_endpoint: at('CF-TS6C-3'),
   // CF-3: the sign-in data of any tenant, read by keys the chain gives (F-01 residual).
   auth_member_list: at('CF-3', 'recommended'),
   auth_member_by_user: at('CF-3', 'recommended'),
