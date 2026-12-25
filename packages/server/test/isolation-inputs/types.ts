@@ -199,6 +199,10 @@ export interface TenantIds {
   portalRoleId: string;
   /** The record of `sharedTypeId` the portal user `portalActiveUserId` stands for: `recordId`. */
   portalRecordId: string;
+  /** A page of this tenant alone, kept for `portalRoleId`, with a required `id` parameter `item` (T20DS03a). */
+  portalLinkPageId: string;
+  /** An active public link (`tenant.portal_links`) of the owner to `portalRecordId`, through `portalRoleId` and `portalLinkPageId`; its note carries the sentinel (T20DS03a). */
+  portalLinkId: string;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
   /** A `running` CSV import of the owner into `sharedTypeId`, with one chunk (`tenant.imports`). */

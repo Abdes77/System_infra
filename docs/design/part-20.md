@@ -285,12 +285,18 @@ the record (`store.get`), the record type's named action `export` allows it (T12
 named by the role's pages (it would be kept by 2.12 for that role), and has an `id` parameter
 (`paramName`: given, else the first required `id` parameter, else the first `id` parameter;
 none: `page_has_no_record_param`). The expiry lies between 1 hour and `portal.linkMaxDays` days
-ahead (limit key, default 90). A link is revoked by its creator or a holder of `manageMembers`.
+ahead by the database's clock, with 30 seconds of tolerance at both ends (limit key, default 90). A
+link is revoked by its creator or a holder of `manageMembers`. Nobody makes a link in a support
+session or in a preview (a link outlives both), nor while the portal is off or has no domain
+(`portal_off`), nor through a role whose rule does not admit this very record once the link stands
+for it (`role_cannot_read`: a role that reads an invoice `via` its account shows nothing of a link to
+the invoice). The rights are judged again inside the write, under the lock of role assignments. A role
+that reads types a link does not is not refused: the answer names them (`leftOutTypeIds`).
 
 **2.21 The token.** 32 random bytes, base64url; stored `token_hash` (SHA-256 hex); shown once,
-in the URL `https://<portal host>/l/<token>`. The portal page moves the token from the address
-into `sessionStorage` and replaces the address with `/l` (`history.replaceState`), and sends it
-as header `x-portal-link` on each call. Each call checks the row (`expires_at > now()`,
+in the URL `https://<portal host>/l#<token>`: a fragment is sent to no server. The portal page moves
+the token from the fragment into `sessionStorage`, removes it from the address
+(`history.replaceState`), and sends it as header `x-portal-link` on each call. Each call checks the row (`expires_at > now()`,
 `revoked_at is null`) with one indexed read, never cached, so an expired or revoked link stops at
 the next request. A link request ignores the `erp_portal` cookie. Opening a link writes nothing
 (counted only in usage: metric `portal_link_opens`). Rejected: the token in a query string
@@ -538,13 +544,17 @@ it).
 | `portalUsers.remove` | T20A | same | `{ id }` | `{ removed: true }`; deletes the row (sessions and codes go with it) |
 | `portalUsers.resendInvitation` | T20A | same | `{ id }` | `{ sent: true }`; only `invited`; at most 5 in 24 hours per user (counted in the audit rows of the tenant: action `portal.user.resend`) |
 | `portalUsers.sessionsEnd` | T20A | same | `{ id }` | `{ ended: number }` |
-| `portalLinks.create` | T20D | `portal.links`, member, change | `{ typeId, recordId, roleId, pageId?, paramName?, expiresAt, note? }` | `{ link: PortalLinkRow, url }` (the token only here). Rules 2.20; `VALIDATION` codes `unknown_record`, `not_portal_role`, `role_cannot_read`, `exceeds_own_rights`, `unknown_page`, `page_has_no_record_param`, `expiry_out_of_range`; `FORBIDDEN` without `export` |
+| `portalLinks.options` | T20D | `portal.links`, member, read | `{ typeId, recordId }` | `{ roles: { id, name, shownTypeIds, leftOutTypeIds, pages: { id, title, paramNames, home }[] }[], unusable: { id, name, fault }[], minHours: 1, maxDays, portalOn }`: what `create` accepts for this caller and record, and why each other portal role that reads the type cannot be used; `unknown_record` and `FORBIDDEN` as `create` |
+| `portalLinks.create` | T20D | `portal.links`, member, change | `{ typeId, recordId, roleId, pageId?, paramName?, expiresAt, note? }` | `{ link: PortalLinkRow, url, shownTypeIds, leftOutTypeIds }` (the token only here). Rules 2.20; `VALIDATION` codes `portal_off`, `unknown_record`, `not_portal_role`, `role_cannot_read`, `exceeds_own_rights`, `unknown_page`, `page_has_no_record_param`, `expiry_out_of_range`, `note` `invalid`, `too_long`; `FORBIDDEN` without `export`, in a support session and in a preview; `QUOTA_EXCEEDED` at `portal.links` |
 | `portalLinks.list` | T20D | `portal.links`, member, read | `{ typeId?, recordId?, includeEnded?, cursor? }` | `{ links: PortalLinkRow[], nextCursor }`: all links for `manageMembers`, else the caller's own |
 | `portalLinks.revoke` | T20D | `portal.links`, member, change | `{ id }` | the row; creator or `manageMembers`, else `NOT_FOUND` |
 | `portalDomains.list`, `.request`, `.verify`, `.remove` | T20E | `portal.domains`, `customize`, as `domains.*` | as `domains.*` | as `domains.*`, on `portal_domain_*` and the portal hosting project |
 
-`PortalLinkRow = { id, typeId, recordId, roleId, pageId, paramName, note, expiresAt, revokedAt,
-createdBy, createdAt, state: 'active' | 'expired' | 'revoked' }`.
+`PortalLinkRow = { id, typeId, recordId, label: string | null, roleId, roleName: LocalizedText |
+null, pageId, pageTitle: LocalizedText | null, paramName, note, expiresAt, revokedAt, createdBy,
+createdAt, state: 'active' | 'expired' | 'revoked' | 'suspended', suspendedBy: LinkFault |
+'record_gone' | 'portal_off' | null }` (`label` as in `PortalUserRow`). A tenant with `portal.links`
+but without `portal` gets `NOT_FOUND` from `portalLinks.options`, `.create` and `.list`.
 
 T20B also changes `members.setRoles` and the member invitation (`members.invite`): a portal role
 is refused with `{ path: 'roleIds', code: 'portal_role' }`.
@@ -618,8 +628,9 @@ React). No `@erp/builder`, no staff package, no service worker, no manifest.
 - Routes (`src/router.tsx`): `/signin` (email, then code; "Stay signed in" when `remember`),
   `/` (T20A: "Nothing has been shared with you yet" with the person's name; T20B: redirect to
   `homePageId`, else the first navigation page, else that text), `/p/$pageId` (T20B:
-  `AppRuntime` with `config` from `portal.config`), `/profile` (name, sign out), `/l/$token` and
-  `/l` (T20D: the link page, no navigation, the page named by the link opened with `paramName`
+  `AppRuntime` with `config` from `portal.config`), `/profile` (name, sign out), `/l`
+  (T20D: the link page reads the token from the fragment, keeps it in `sessionStorage` and removes
+  it from the address; no navigation, the page named by the link opened with `paramName`
   = the record id), a not-found page and the "portal unavailable" page (`locked`).
 - `src/views/shell.tsx`: the tenant's logo and title, the navigation of `portal.config` as a top
   bar that folds into a menu on a narrow screen, the person's menu. Logical directions only;
@@ -989,6 +1000,11 @@ check (part 4, part 12), `packages/blocks/src/contract.ts` (one optional member)
   alone. Stored totals over the linked type, types reached through an untied one and fields that name
   members would then have been shown, and a creator without `export` could have shared through a role
   that refuses `export`: closing, hiding, `portalPolicy` and the second question to `covers` stand in it.
+- **2.20, 2.21, 4.4, 4.7 (T20DS03a):** the token stood in the path of a link's address, which the
+  first load would write into the host's access log: it stands in the fragment, and the portal has one
+  route for links. `portalLinks.options` is added, because a member's own configuration names no page
+  of the portal and the form of 4.8 could offer neither pages nor the longest expiry; the row says
+  what a list shows.
 - **Later, in no track:** passkeys for portal users; uploads and public forms in the portal; a
   record's PDF through a link; a portal user's own language; portal content in the CRM template.
 

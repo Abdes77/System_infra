@@ -65,21 +65,33 @@ interface DesignRow {
  * procedure of the contract that is a row of one gets exactly that meta; section 10 of
  * ARCHITECTURE still names every procedure.
  */
+const PART_14 = {
+  file: 'docs/design/part-14.md',
+  header: '| Procedure | Feature | Who, effect |',
+  row: /^\| `([\w.]+)` \| `([\w.]+)` \| (admin|member), (\w+) \|/,
+};
 const DESIGN_TABLES = [
-  { file: 'docs/design/part-14.md', heading: '### 4.3 ' },
-  { file: 'docs/design/part-14.md', heading: '### 4.6 ' },
+  { ...PART_14, heading: '### 4.3 ' },
+  { ...PART_14, heading: '### 4.6 ' },
+  // Part 20 names the grant itself; its rows without one (`member`) are read, `portalLinks.*`.
+  {
+    file: 'docs/design/part-20.md',
+    heading: '### 4.4 ',
+    header: '| Procedure | Track | Feature, grant, effect |',
+    row: /^\| `([\w.]+)` \| \w+ \| `([\w.]+)`, (member), (\w+) \|/,
+  },
 ];
 
 function designRows(): DesignRow[] {
   const rows: DesignRow[] = [];
-  for (const { file, heading } of DESIGN_TABLES) {
+  for (const { file, heading, header, row } of DESIGN_TABLES) {
     const doc = readFileSync(join(root, file), 'utf8');
     const start = doc.indexOf(heading);
     expect(start, `${file} ${heading}`).toBeGreaterThanOrEqual(0);
     const section = doc.slice(start, doc.indexOf('\n#', start + 1));
-    expect(section, `${file} ${heading}`).toContain('| Procedure | Feature | Who, effect |');
+    expect(section, `${file} ${heading}`).toContain(header);
     for (const line of section.split('\n')) {
-      const m = /^\| `([\w.]+)` \| `([\w.]+)` \| (admin|member), (\w+) \|/.exec(line);
+      const m = row.exec(line);
       if (!m) continue;
       rows.push({
         path: m[1] ?? '',
@@ -95,11 +107,11 @@ function designRows(): DesignRow[] {
 
 /**
  * Procedures of the contract that ARCHITECTURE section 10 does not name yet, each by its exact
- * path: steps that may not change `docs/ARCHITECTURE.md` (T14ES06) list theirs here, and each
+ * path: steps that may not change `docs/ARCHITECTURE.md` (T14ES06, T20DS03a) list theirs here, and each
  * must be a row of a design table (whose feature, grant and effect the case below checks). The
  * track's documentation step adds them to section 10 and empties this list.
  */
-const AWAITING_SECTION_10: readonly string[] = [];
+const AWAITING_SECTION_10: readonly string[] = ['portalLinks.options', 'portalLinks.create'];
 
 const metas = new Map<string, ProcedureMeta>();
 const errorMaps = new Map<string, Record<string, { status?: number } | undefined>>();
@@ -135,6 +147,7 @@ describe('tenant contract', () => {
     const rows = designRows();
     expect(rows.map((r) => r.path)).toContain('money.context');
     expect(rows.map((r) => r.path)).toContain('money.numbering.setNext');
+    expect(rows.map((r) => r.path)).toContain('portalLinks.create');
     for (const row of rows) {
       // A row of a later step is not in the contract yet.
       const meta = metas.get(row.path);
@@ -202,7 +215,7 @@ describe('tenant contract', () => {
 });
 
 describe('feature keys', () => {
-  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import key intake.pipedrive, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, re-exported unchanged from @erp/config', () => {
+  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal, portal.links and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import key intake.pipedrive, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, re-exported unchanged from @erp/config', () => {
     expect(FEATURES).toBe(CONFIG_FEATURES);
     expect(FEATURES.map((f) => f.key)).toEqual([
       'core',
@@ -268,6 +281,7 @@ describe('feature keys', () => {
       'api.keys',
       'changes.feed',
       'portal',
+      'portal.links',
       'portal.domains',
       'ai.route_eu',
       'workflows.ai',

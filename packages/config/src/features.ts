@@ -312,6 +312,11 @@ export const FEATURES = [
       "The portal of the tenant: its settings and portal users, for the tenant's own customers; off unless granted",
   },
   {
+    key: 'portal.links',
+    description:
+      'Public links of the portal: a member shares one record through a portal role, read-only, until the link ends; off unless granted',
+  },
+  {
     key: 'portal.domains',
     description: "The portal on the tenant's own domain names; off unless granted",
   },

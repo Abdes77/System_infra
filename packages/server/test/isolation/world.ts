@@ -29,7 +29,8 @@
 // minutes, one meeting its owner booked through `schedule.book`, a `google_calendar` connection
 // not signed in (TSCH2S06), and a `calendly` connection with its token sealed, not linked (TSCHS09). Each tenant has a customer portal: an enabled
 // settings row, an invited portal user, and an active one signed in on the tenant's portal host
-// (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
+// (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14), and an
+// active public link of the owner to a record, whose token the world keeps (T20DS03a).
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
 // its own (T14ES05, T14ES06), and that entity a Swedish tax registration (T15KS06).
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
@@ -87,6 +88,7 @@ import { setRate } from '../../src/money/manual-rates.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
+import { newPortalToken, portalTokenHash } from '../../src/portal/session.ts';
 import { createOutput } from '../../src/print/outputs.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { readScheduleSettings, setScheduleSettings } from '../../src/schedule/settings.ts';
@@ -225,6 +227,8 @@ export interface Tenant {
    * request header of its session (`erp_portal=<token>`) and its address.
    */
   portal: { cookie: string; portalUserId: string; email: string };
+  /** The token of the public link `ids.portalLinkId` (its row holds the hash only). */
+  portalLink: { token: string };
 }
 export interface World {
   a: Tenant;
@@ -474,6 +478,19 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
           params: [],
           vars: [],
           root: { id: newId(), type: 'text', v: 1, settings: { text: en(`${sentinel} text`) } },
+        },
+      },
+      {
+        id: own.portalLinkPageId,
+        kind: 'page',
+        key: 'x_own_link_page',
+        rev: 1,
+        body: {
+          title: en(`${sentinel} link page`),
+          roles: [own.portalRoleId as string],
+          params: [{ name: 'item', type: 'id', required: true }],
+          vars: [],
+          root: { id: newId(), type: 'text', v: 1, settings: { text: en(`${sentinel} link`) } },
         },
       },
       {
@@ -855,6 +872,7 @@ async function buildTenant(
     printEmailPageId: newId(),
     reportPageId: newId(),
     portalRoleId: newId(),
+    portalLinkPageId: newId(),
     dataSourceId: newId(),
   };
   await commitVersion(db, actor, {
@@ -1432,6 +1450,29 @@ async function buildTenant(
   if (portalSession.portalUserId !== portalActiveUserId) {
     throw new Error('world: the portal sign-in signed in another portal user');
   }
+  // An active public link of the owner to that record through that role (T20DS03a), with the page
+  // `portalLinks.create` would take; its note carries the sentinel. The row holds the token's hash,
+  // the world keeps the token.
+  const portalLinkId = newId();
+  const portalLinkToken = newPortalToken();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'portal_links',
+      values: {
+        id: portalLinkId,
+        token_hash: portalTokenHash(portalLinkToken),
+        record_type_id: shared.sharedTypeId,
+        record_id: recordId,
+        role_id: own.portalRoleId,
+        page_id: own.portalLinkPageId,
+        param_name: 'item',
+        note: `${sentinel} link`,
+        expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        revoked_at: null,
+        created_by: user(ownerEmail),
+      },
+    },
+  ]);
   // A print output the owner asked for (part 10), `queued`: the job `print.render` makes it.
   const printOutputId = newId();
   await commitChange(db, {
@@ -1728,6 +1769,8 @@ async function buildTenant(
     portalActiveUserId,
     portalRoleId: own.portalRoleId,
     portalRecordId: recordId,
+    portalLinkPageId: own.portalLinkPageId,
+    portalLinkId,
     apiKeyId,
     ...webhooks,
   };
@@ -1819,6 +1862,9 @@ async function buildTenant(
       ids.portalUserId,
       ids.portalActiveUserId,
       ids.portalRoleId,
+      ids.portalLinkPageId,
+      ids.portalLinkId,
+      portalLinkToken,
       ids.apiKeyId,
       ids.webhookEndpointId,
       ids.webhookDeliveryId,
@@ -1828,6 +1874,7 @@ async function buildTenant(
     ],
     draftTypeId: draftType.id,
     portal: { cookie: portalSession.cookie, portalUserId: portalActiveUserId, email: portalEmail },
+    portalLink: { token: portalLinkToken },
   };
   await refresh(tenant);
   return tenant;

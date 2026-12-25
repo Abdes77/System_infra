@@ -34,6 +34,21 @@ export function portalRolesPerUserLimit(
     : PORTAL_ROLES_PER_USER_DEFAULT;
 }
 
+/** The limit key of the longest life of a public link in days (plan limits, staff override). */
+export const PORTAL_LINK_MAX_DAYS_KEY = 'portal.linkMaxDays';
+/** The default of `portal.linkMaxDays`. */
+export const PORTAL_LINK_MAX_DAYS_DEFAULT = 90;
+/**
+ * The tenant's `portal.linkMaxDays` when it is a positive whole number, else the default. A rule of
+ * one write (`portalLinks.create`), like `portalRolesPerUserLimit`.
+ */
+export function portalLinkMaxDays(limits: Readonly<Record<string, number>> | undefined): number {
+  const value = limits?.[PORTAL_LINK_MAX_DAYS_KEY];
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    ? value
+    : PORTAL_LINK_MAX_DAYS_DEFAULT;
+}
+
 /** The features of the blocks a portal draws (design part 20, 2.15). */
 export const PORTAL_BLOCK_FEATURES: readonly FeatureKey[] = ['core'];
 

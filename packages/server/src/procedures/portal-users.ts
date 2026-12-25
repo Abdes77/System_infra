@@ -224,8 +224,8 @@ function idOf(id: string): string {
   return id.toLowerCase();
 }
 
-/** Whether the caller's own record store gives the record (design 2.17). */
-async function readable(t: TenantContext, ref: RecordRef): Promise<boolean> {
+/** Whether the caller's own record store gives the record (design 2.17); `portalLinks` asks it too. */
+export async function readable(t: TenantContext, ref: RecordRef): Promise<boolean> {
   try {
     return (await t.store.get(ref.typeId, ref.id)) !== null;
   } catch (error) {
@@ -275,8 +275,14 @@ async function checked(
   return out;
 }
 
-/** The labels of the rows' linked records the caller may read, keyed `<typeId>:<id>`. */
-async function labelsOf(t: TenantContext, rows: readonly Row[]): Promise<Map<string, string>> {
+/**
+ * The labels of the rows' linked records the caller may read, keyed `<typeId>:<id>`; also of the
+ * rows of `portalLinks`.
+ */
+export async function labelsOf(
+  t: TenantContext,
+  rows: readonly Pick<Row, 'record_type_id' | 'record_id'>[],
+): Promise<Map<string, string>> {
   const byType = new Map<string, Set<string>>();
   for (const r of rows) {
     if (r.record_type_id === null || r.record_id === null) continue;

@@ -87,7 +87,13 @@ const portal = portalApp();
 const CODE = /\b(\d{6})\b/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** The four tables of the portal (migration 2000). */
-const PORTAL_TABLES = ['portal_settings', 'portal_users', 'portal_codes', 'portal_sessions'];
+const PORTAL_TABLES = [
+  'portal_settings',
+  'portal_users',
+  'portal_codes',
+  'portal_sessions',
+  'portal_links',
+];
 
 let w: World;
 let before: Record<string, string>;
@@ -539,6 +545,32 @@ describe("portalUsers.* of A never reaches B's portal users or records", () => {
     });
   }
 
+  it("tenant portal: a link in A for B's record is unknown_record, with B's role not_portal_role, with B's page unknown_page; none is made", async () => {
+    const entry = entryOf('portalLinks.create');
+    if (!entry) throw new Error('no isolation input for portalLinks.create');
+    const linksOfA = () =>
+      onWorld(w.a, 'select id from tenant.portal_links where tenant_id = $1::uuid order by id');
+    const had = await linksOfA();
+    const { portalRecordId, portalRoleId, portalLinkPageId } = w.b.ids;
+    for (const [swapped, issue] of [
+      [{ portalRecordId }, { path: 'recordId', code: 'unknown_record' }],
+      [{ portalRoleId }, { path: 'roleId', code: 'not_portal_role' }],
+      [{ portalLinkPageId }, { path: 'pageId', code: 'unknown_page' }],
+    ] as const) {
+      const input = entry.input({ ...w.a.ids, ...swapped });
+      expect(JSON.stringify(input)).toContain(Object.values(swapped)[0]);
+      const answer = await asOwner('portalLinks.create', input);
+      expect([answer.status, codeOf(answer.data)]).toEqual([422, 'VALIDATION']);
+      expect((answer.data as { data?: unknown }).data).toEqual({ issues: [issue] });
+      expect(leaksOf(answer.data, w.b, sentIds(input))).toEqual([]);
+    }
+    const typeId = w.a.ids.sharedTypeId;
+    const options = await asOwner('portalLinks.options', { typeId, recordId: portalRecordId });
+    expect([options.status, codeOf(options.data)]).toEqual([422, 'VALIDATION']);
+    expect(await linksOfA()).toEqual(had);
+    await expectBUnchanged();
+  });
+
   it("tenant portal: an invitation in A linking B's record: unknown_record, no portal user made", async () => {
     const entry = entryOf('portalUsers.invite');
     if (!entry) throw new Error('no isolation input for portalUsers.invite');
@@ -932,6 +964,8 @@ describe("B's rows of the portal tables never reach A", () => {
         await asOwner('portalUsers.list', input),
       ]);
     }
+    const record = { typeId: w.a.ids.sharedTypeId, recordId: w.a.ids.portalRecordId };
+    out.push(['portalLinks.options', await asOwner('portalLinks.options', record)]);
     return out;
   }
   const portalProcedureList = () =>
@@ -972,12 +1006,12 @@ describe("B's rows of the portal tables never reach A", () => {
     });
   }
 
-  it("tenant portal: every member procedure of portalSettings and portalUsers as A, in registry order, answers nothing of B's portal rows", async () => {
+  it("tenant portal: every member procedure of portalSettings, portalUsers and portalLinks as A, in registry order, answers nothing of B's portal rows", async () => {
     const markers = (await Promise.all(PORTAL_TABLES.map((t) => markersOf(t)))).flat();
-    const entries = procedureInputs.filter(
-      ([path]) => path.startsWith('portalSettings.') || path.startsWith('portalUsers.'),
+    const entries = procedureInputs.filter(([path]) =>
+      ['portalSettings', 'portalUsers', 'portalLinks'].includes(path.split('.')[0] as string),
     );
-    expect(entries.length).toBe(10);
+    expect(entries.length).toBe(12);
     const answers: [string, Answer][] = [];
     for (const [path, entry] of entries) {
       await refresh(w.a);
