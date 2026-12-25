@@ -8,6 +8,10 @@ import type { CheckResult, CheckSettings, EgressPolicy } from './types.ts';
 export const DEFAULT_PORTS: readonly number[] = [443];
 export const MAX_REDIRECTS = 5;
 export const MAX_TIMEOUT_MS = 15_000;
+/** The request body limit of a policy without `maxRequestBytes`. */
+export const MAX_BODY_BYTES = 262_144;
+/** The most a policy's `maxRequestBytes` may ask for. */
+export const MAX_REQUEST_BYTES_CEILING = 6_291_456;
 
 /**
  * Names that exist only on private networks (RFC 6761 `localhost`, RFC 6762 `local`, RFC 8375
@@ -83,7 +87,8 @@ export function checkUrl(url: string, policy: EgressPolicy, settings: CheckSetti
 /**
  * Throws a TypeError naming every problem of a policy: a host pattern that is not
  * 'host.name' or '*.host.name', a port outside 1..65535, more than 5 redirects, a timeout above
- * 15 000 ms, a response limit that is not a positive whole number.
+ * 15 000 ms, a response limit that is not a positive whole number, a request limit that is not a
+ * whole number from 1 to 6 291 456.
  */
 export function validatePolicy(policy: EgressPolicy): void {
   const problems: string[] = [];
@@ -113,6 +118,10 @@ export function validatePolicy(policy: EgressPolicy): void {
   const m = policy.maxResponseBytes;
   if (m !== undefined && (!whole(m) || m < 1)) {
     problems.push('maxResponseBytes must be a positive whole number');
+  }
+  const b = policy.maxRequestBytes;
+  if (b !== undefined && (!whole(b) || b < 1 || b > MAX_REQUEST_BYTES_CEILING)) {
+    problems.push(`maxRequestBytes must be 1..${MAX_REQUEST_BYTES_CEILING}`);
   }
   if (problems.length > 0) throw new TypeError(`invalid egress policy: ${problems.join('; ')}`);
 }

@@ -1,0 +1,1143 @@
+// `node tools/kpi/experiments.mjs [--only KTB1,KTB2] [--part <name>] [--gate]`: what the engine for
+// tests with real visitors promises (design part 43), measured on its real code (track TAB1).
+//
+//  - KTB1, a unit never changes its version and splits are as even as chance: (a) 1,000,000 units of
+//    200 tests are drawn at random moments of three stages with growing shares and asked again with
+//    their stage after the last one, 10,000 of them through the database; (b) the splits of 1,000
+//    tests with random shares and at least 5,000 units each against a chi-square at 0.001.
+//  - KTB2, no unit is lost, doubled or changed: 1,000 histories. In each, two processes at once note
+//    20 to 60 units of one test, many of them both at the same moment, while its shares grow and
+//    visitors become persons; in 300 one of the two is killed with SIGKILL in a call. What a process
+//    acknowledged is compared with the rows, which this process reads itself.
+//  - KTB3, the app's normal pages do not feel the engine: a list of 50 deals and the home page of a
+//    CRM workspace, without any open test and with 200 of the platform and 20 of the tenant, in
+//    alternating blocks. The value is the larger ratio of the two p95; the statements of a call must
+//    be the same, and the check `experiments-imports` must hold and find a planted import.
+//  - KTB4 `--part ask`, asking stays fast: `openTests` and `drawUnit` with 5,000 tenants, 10,000
+//    tests of tenants, 200 of the platform and 10,000,000 units. The value is the larger p95 in ms of
+//    5,000 calls with the kept list of open tests and 5,000 that read it anew. `--units <n>` measures
+//    a smaller set, when the machine cannot hold the full one, and records nothing.
+//
+// The work is done by child processes (tools/kpi/experiments-child.ts) with NODE_ENV=test, because
+// the gates of the engine open only in a software test. Database `erp_experiments_kpi` and no other:
+// dropped and created at the start (so one a killed run left goes too), dropped at the end, after a
+// failure, on SIGINT and on SIGTERM.
+//
+// `KTB_SEED` repeats the random choices of a run; the ids of `newId()` and the moments at which the
+// machine runs two processes stay its own. Readings go to autobuild/kpi.json and docs/KPI_LOG.md
+// (step from `KTB_STEP`), those of KTB3 and KTB4 with their sizes and counts to
+// docs/acceptance/experiments.json too. One that broke or was cut off at the deadline (1,000 s for
+// KTB1 and KTB2 together, 1,500 s for KTB3, 5,000 s for KTB4; `KTB_DEADLINE_S` can only shorten it)
+// is `value: null, pass: false`. Exit: 1 when a measurement broke or the database was not dropped;
+// with `--gate` also 1 when a target is missed; else 0.
+//
+// `--fault overwrite|early-ack` (KTB2 only) plants a fault that KTB2 must find in 200 histories:
+// exit 0 when it was found, 1 when not; no reading is recorded. Histories that broke are written to
+// .tmp/kpi-experiments/history-<n>.json.
+import { spawn, spawnSync } from 'node:child_process';
+import { randomInt } from 'node:crypto';
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statfsSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, join } from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { createInterface } from 'node:readline';
+import { setImmediate as nextTurn } from 'node:timers/promises';
+import { parseArgs as parseOptions } from 'node:util';
+import postgres from 'postgres';
+import { psql } from '../db/lib.mjs';
+import { logRow } from './k3.mjs';
+import { isMain, kpiVerdict, record, repoRoot } from './lib.mjs';
+import { brokenReading, exitCodeOf, limitsEnv, p95, percentile } from './limits.mjs';
+
+export const DATABASE = 'erp_experiments_kpi';
+export const FAULTS = ['overwrite', 'early-ack'];
+
+export const KTB1_SIZE = { tests: 200, units: 1_000_000, asked: 10_000, splits: 1000, least: 5000 };
+export const KTB1_MAX_FAILED = 5;
+export const KTB2_SIZE = { histories: 1000, kills: 200, units: 20_000, raced: 1000 };
+/** The least that is a reading (`calls`: timed, per state and load), and what is measured. */
+export const KTB3_SIZE = {
+  deals: 5000,
+  platformTests: 200,
+  tenantTests: 20,
+  blocks: 10,
+  calls: 1000,
+};
+const KTB3_RUN = {
+  ...KTB3_SIZE,
+  blocks: 40,
+  calls: 100,
+  counted: 3,
+  tasks: 300,
+  settle: 5,
+  warmUp: 200,
+};
+export const KTB3_MAX_RATIO = 1.05;
+export const KTB4_SIZE = {
+  tenants: 5000,
+  tenantTests: 10_000,
+  platformTests: 200,
+  units: 10_000_000,
+};
+export const KTB4_CALLS = { cachedCalls: 5000, freshCalls: 5000, tenantCalls: 1000 };
+export const KTB4_MAX_MS = 10;
+/** Of 5,000 calls: visitors who become persons. */
+const TAKEOVERS = 200;
+const ASK_AT_ONCE = 8;
+/** What a seed of the full size needs on the disk. */
+const DISK_GB = 15;
+const SLICE = 500_000;
+const SEED_MAX_S = 3600;
+const FAULT_HISTORIES = 200;
+const AT_ONCE = 4;
+const SPARE_CHILDREN = 3;
+
+/**
+ * One entry per KPI: its target, the names `--part` takes (`later`: those a later track adds), what
+ * measures it, the run it belongs to (those of one run share a database and a deadline) and the step
+ * a reading is written under without `KTB_STEP`.
+ */
+export const KPIS = {
+  KTB1: {
+    target:
+      '0 of 1,000,000 units change; at most 5 of 1,000 tests fail a chi-square at 0.001 (random shares, >= 5,000 units each)',
+    parts: [],
+    measure: measureKtb1,
+    run: 'kept',
+    step: 'TAB1S10',
+  },
+  KTB2: {
+    target:
+      '0 lost, 0 doubled, 0 with two versions in 1,000 histories of two processes at once, >= 200 of them with a kill inside a call',
+    parts: [],
+    measure: measureKtb2,
+    run: 'kept',
+    step: 'TAB1S10',
+  },
+  KTB3: {
+    target:
+      'p95 of a list and of the home page with 200 open platform tests and 20 of the tenant at most 1.05 times that with none; 0 statements added; a planted import is found, none stands outside the list',
+    parts: [],
+    measure: measureKtb3,
+    run: 'pages',
+    step: 'TAB1S12',
+  },
+  KTB4: {
+    target:
+      'ask: p95 at most 10 ms with 5,000 tenants, 10,000 tenant tests, 200 open platform tests and 10,000,000 units, with the kept list and with a fresh one',
+    parts: ['ask'],
+    later: { tick: 'TAB2' },
+    measure: measureKtb4,
+    run: 'ask',
+    step: 'TAB1S12',
+  },
+};
+/** The seconds each run may take, from the making of its database on. */
+export const DEADLINES_S = { kept: 1000, pages: 1500, ask: 5000 };
+
+/** The deadline of a run in seconds. `KTB_DEADLINE_S` can only shorten it. */
+export const deadlineOf = (run, asked) => Math.min(DEADLINES_S[run], Number(asked) || Infinity);
+
+// ---------------------------------------------------------------------------------------------
+// Pure parts (tools/kpi/test/experiments.test.ts).
+
+const n = (value) => value.toLocaleString('en-US');
+
+/** What to run; an unknown option, KPI, part or fault throws. */
+export function parseArgs(argv = process.argv.slice(2)) {
+  const { values } = parseOptions({
+    args: argv,
+    options: {
+      only: { type: 'string' },
+      part: { type: 'string' },
+      fault: { type: 'string' },
+      units: { type: 'string' },
+      gate: { type: 'boolean', default: false },
+    },
+  });
+  const { only, part = null, fault = null, gate } = values;
+  const all = Object.keys(KPIS);
+  const asked = only === undefined ? all : only.split(',').map((id) => id.trim().toUpperCase());
+  const unknown = asked.filter((id) => !all.includes(id));
+  if (unknown.length > 0) throw new Error(`--only takes ${all.join(', ')}; got "${only}"`);
+  const kpis = all.filter((id) => asked.includes(id));
+  const later = kpis.length === 1 && KPIS[kpis[0]].later?.[part];
+  if (later) {
+    const why = `the part "${part}" of ${kpis[0]} belongs to track ${later} and is not built yet`;
+    throw Object.assign(new Error(why), { exitCode: 1 });
+  }
+  if (part !== null && !(kpis.length === 1 && KPIS[kpis[0]].parts.includes(part))) {
+    throw new Error(`${kpis.join(' and ')} has no part "${part}"`);
+  }
+  if (fault !== null && !(FAULTS.includes(fault) && kpis.join() === 'KTB2')) {
+    throw new Error(`--fault takes ${FAULTS.join(' or ')}, with --only KTB2; got "${fault}"`);
+  }
+  const units = values.units === undefined ? null : Number(values.units);
+  const { platformTests, units: full } = KTB4_SIZE;
+  if (
+    units !== null &&
+    !(kpis.join() === 'KTB4' && units > 0 && units < full && units % platformTests === 0)
+  ) {
+    throw new Error(
+      `--units takes a multiple of ${platformTests} below ${n(full)}, with --only KTB4; got "${values.units}"`,
+    );
+  }
+  return { kpis, part, fault, units, gate };
+}
+
+/** Throws when a measurement did less than it must: a small number of errors would mean nothing. */
+function mustReach(id, found, least) {
+  for (const [what, count] of Object.entries(least)) {
+    if (!(found[what] >= count)) {
+      throw new Error(`${id}: ${what} ${n(found[what] ?? 0)}, fewer than ${n(count)}`);
+    }
+  }
+}
+
+/** KTB1 of what `stable` and `even` answered. The value is the number of units that changed. */
+export function ktb1Reading({ stable, even }) {
+  mustReach(
+    'KTB1',
+    {
+      tests: stable.tests,
+      units: stable.compared,
+      asked: stable.dbCompared,
+      splits: even.tests,
+      least: even.fewest,
+    },
+    KTB1_SIZE,
+  );
+  mustReach(
+    'KTB1',
+    { 'units in a stage': Math.min(...stable.perStage) },
+    { 'units in a stage': 1 },
+  );
+  // Else an engine that forgot the stage of a unit would pass too.
+  mustReach(
+    'KTB1',
+    { 'units a new draw would move': stable.moved },
+    { 'units a new draw would move': 1 },
+  );
+  const value = stable.changed + stable.dbChanged;
+  return {
+    value,
+    pass: value === 0 && even.failed <= KTB1_MAX_FAILED,
+    detail:
+      `${n(stable.changed)} of ${n(stable.compared)} units of ${n(stable.tests)} tests changed ` +
+      `(${stable.perStage.map(n).join(', ')} drawn in the three stages; ${n(stable.moved)} would ` +
+      `get another version if drawn anew), ${n(stable.dbChanged)} of ${n(stable.dbCompared)} asked ` +
+      `through the database; ${n(even.failed)} of ${n(even.tests)} splits fail at 0.001 ` +
+      `(at least ${n(even.fewest)} units each)`,
+  };
+}
+
+/** KTB2 of the sums over its histories. The value is the number of units that broke. */
+export function ktb2Reading(sum) {
+  mustReach(
+    'KTB2',
+    { histories: sum.histories, kills: sum.inside, units: sum.compared, raced: sum.raced },
+    KTB2_SIZE,
+  );
+  const value = sum.lost + sum.doubled + sum.changed;
+  return { value, pass: value === 0, detail: ktb2Detail(sum) };
+}
+
+const ktb2Detail = (sum) =>
+  `${n(sum.lost)} lost, ${n(sum.doubled)} doubled, ${n(sum.changed)} with two versions in ` +
+  `${n(sum.histories)} histories (${n(sum.broken)} broken); ${n(sum.compared)} acknowledged units ` +
+  `compared, ${n(sum.acks)} answers, ${n(sum.raced)} units asked by both processes at the same ` +
+  `moment, ${n(sum.people)} visitors became persons, ${n(sum.grown)} new stages; ` +
+  `${n(sum.kills)} kills, one inside a call in ${n(sum.inside)} histories (${n(sum.unheard)} units stored without ` +
+  `an answer)`;
+
+/** Rounded up, so that no reading looks better than it was. */
+const upTo = (value, digits) => Math.ceil(value * 10 ** digits - 1e-9) / 10 ** digits;
+const inMs = (value) => `${value.toFixed(2)} ms`;
+
+/** How many statements most of the counted calls sent (`sent`: calls by number of statements). */
+const usual = (sent) => Number(Object.entries(sent).sort((x, y) => y[1] - x[1])[0]?.[0]);
+/**
+ * KTB3 of what `pages` answered and of the import check. The value is the larger ratio of the two
+ * p95. The statements are those most lists and most home pages sent, together: now and then one sends
+ * more, when something that is kept for 30 seconds is read again. A statement that only came with
+ * open tests, however seldom, is added to theirs, so an engine asked once in ten seconds shows.
+ */
+export function ktb3Reading({ size, none, open, homeCalls, plantedImportFound, importsOutside }) {
+  const loads = ['list', 'home'];
+  mustReach(
+    'KTB3',
+    {
+      deals: size.deals,
+      // As a request could see them at both ends of every block, not only as they were seeded.
+      platformTests: Math.min(size.platformTests, ...open.platformTests),
+      tenantTests: Math.min(size.tenantTests, ...open.tenantTests),
+      blocks: size.blocks,
+      calls: Math.min(...[none, open].flatMap(({ ms }) => loads.map((load) => ms[load].length))),
+    },
+    KTB3_SIZE,
+  );
+  if (Math.max(...none.platformTests, ...none.tenantTests) > 0) {
+    throw new Error('KTB3: the state without tests had an open test');
+  }
+
+  const at = (state, load) => p95(state.ms[load]);
+  const ratio = (load) => at(open, load) / at(none, load);
+  const added = open.texts.filter((text) => !none.texts.includes(text));
+  const statements = (state) => usual(state.sent.list) + usual(state.sent.home);
+  const counts = {
+    listCallsNone: none.ms.list.length,
+    listCallsOpen: open.ms.list.length,
+    homeCallsNone: none.ms.home.length,
+    homeCallsOpen: open.ms.home.length,
+    statementsNone: statements(none),
+    statementsOpen: statements(open) + added.length,
+    plantedImportFound,
+    importsOutside,
+  };
+  const value = upTo(Math.max(...loads.map(ratio)), 4);
+  const per = (load) =>
+    `${load} ${ratio(load).toFixed(4)} (p95 ${inMs(at(open, load))} with, ${inMs(at(none, load))} ` +
+    `without; p50 ${inMs(percentile(open.ms[load], 0.5))} and ${inMs(percentile(none.ms[load], 0.5))}; ` +
+    `${(open.timed[load] / open.ms[load].length).toFixed(2)} and ${(none.timed[load] / none.ms[load].length).toFixed(2)} statements a timed call)`;
+  return {
+    value,
+    pass:
+      value <= KTB3_MAX_RATIO &&
+      counts.statementsNone === counts.statementsOpen &&
+      plantedImportFound === true &&
+      importsOutside === 0,
+    size,
+    counts,
+    detail:
+      `${loads.map(per).join(', ')}; ${counts.statementsNone} statements for a list and a home page ` +
+      `(${homeCalls} requests) without open tests, ${counts.statementsOpen} with ` +
+      `(${added.length} that came only then${added.map((text) => `: ${text.replace(/[\s|]+/g, ' ').slice(0, 80)}`).join('')}); ` +
+      `${n(size.deals)} deals, ${size.platformTests} platform tests, ${size.tenantTests} of the ` +
+      `tenant, ${size.blocks} blocks, ${n(none.ms.list.length)} calls per state and load; ` +
+      `${importsOutside} imports outside the list, a planted one ${plantedImportFound ? 'found' : 'NOT found'}`,
+  };
+}
+
+/** KTB4 `ask` of what `ask` answered. The value is the larger p95 of the two ways to ask. */
+export function ktb4Reading(
+  { size, cached, fresh, tenant, lists, seed, plan },
+  wanted = KTB4_SIZE,
+) {
+  const counts = {
+    cachedCalls: cached.length,
+    freshCalls: fresh.length,
+    tenantCalls: tenant.length,
+    tenantP95Ms: upTo(p95(tenant), 2),
+  };
+  mustReach('KTB4', { ...size, ...counts }, { ...wanted, ...KTB4_CALLS });
+  const value = upTo(Math.max(p95(cached), p95(fresh)), 2);
+  const of = (ms) =>
+    `p95 ${inMs(p95(ms))} (p50 ${inMs(percentile(ms, 0.5))}, longest ${inMs(Math.max(...ms))})`;
+  return {
+    value,
+    pass: value <= KTB4_MAX_MS,
+    size,
+    counts,
+    detail:
+      `ask, ${ASK_AT_ONCE} at a time: kept list ${of(cached)}, fresh list ${of(fresh)}, of which the ` +
+      `list alone p95 ${inMs(p95(lists.fresh))}; a tenant's tests ${of(tenant)}; ` +
+      `${n(size.tenants)} tenants, ${n(size.tenantTests)} tenant tests, ${size.platformTests} open ` +
+      `platform tests, ${n(size.units)} units (${seed}); ${plan}`,
+  };
+}
+
+/** The GB a seed of `units` needs, and why it is not begun with `free` GB; null: there is room. */
+export function noRoom(free, units = KTB4_SIZE.units) {
+  const needed = Math.max(1, Math.ceil((DISK_GB * units) / KTB4_SIZE.units));
+  if (free >= needed) return null;
+  // Rounded down: 14.96 is not "15.0 GB free, 15 GB needed".
+  return `KTB4 not measured: ${Math.floor(free * 10) / 10} GB free, ${needed} GB needed`;
+}
+
+/**
+ * What is wrong with one history, by unit. `acks`: every answer a process gave; `none`: units the
+ * engine refused, though the test takes units all the time; `cut`: units of a call that was killed
+ * before their answer; `rows`: what is stored at the end; `people`: the visitors who became persons.
+ */
+export function judge({ acks, none, cut, rows, people }) {
+  const lost = new Set(none);
+  const doubled = new Set();
+  const changed = new Set();
+  const stored = Map.groupBy(rows, (row) => row.unit);
+  const answers = Map.groupBy(acks, (ack) => ack.unit);
+  const what = ({ version, stage }) => `${version} ${stage}`;
+
+  for (const [unit, heard] of answers) {
+    const own = stored.get(unit) ?? [];
+    if (own.length === 0) lost.add(unit);
+    if (own.length > 1) doubled.add(unit);
+    if (new Set([...heard, ...own].map(what)).size > 1) changed.add(unit);
+  }
+  // Stored by a call that was cut off before its answer: no fault, but proof of where kills land.
+  // Any other row without an answer is one nobody asked for: a second row of some unit.
+  const unheard = [...stored.keys()].filter((unit) => !answers.has(unit));
+  const cutOff = new Set(cut);
+  for (const unit of unheard) if (!cutOff.has(unit)) doubled.add(unit);
+  // Whoever has a row counts exactly once: a visitor who became a person, with that person.
+  const partOf = new Map(
+    people.flatMap(({ visitor, person }) => [
+      [visitor, person],
+      [person, person],
+    ]),
+  );
+  for (const [who, own] of Map.groupBy(rows, (row) => partOf.get(row.unit) ?? row.unit)) {
+    const counted = own.filter((row) => row.counted).length;
+    if (counted === 0) lost.add(who);
+    if (counted > 1) doubled.add(who);
+    // The person keeps the version the visitor saw.
+    if (new Set(own.map(what)).size > 1) changed.add(who);
+  }
+  return {
+    compared: answers.size,
+    unheard: unheard.length,
+    lost: [...lost],
+    doubled: [...doubled],
+    changed: [...changed],
+  };
+}
+
+/** `work`, or a throw after `ms`. The caller then stops what is still running. */
+export async function withDeadline(work, ms) {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('stopped at the deadline')), Math.max(0, ms));
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The test environment with every database URL pointed at the measurement's database. */
+export function experimentsEnv(base = process.env) {
+  const out = { ...limitsEnv(base), NODE_ENV: 'test' };
+  for (const [name, value] of Object.entries(out)) {
+    if (!name.includes('DATABASE_URL')) continue;
+    const url = new URL(value);
+    url.pathname = `/${DATABASE}`;
+    out[name] = url.toString();
+  }
+  out.FAKE_INBOX_DIR = join('.tmp', 'kpi-experiments', 'inbox');
+  out.FAKE_EGRESS_DIR = join('.tmp', 'kpi-experiments', 'egress');
+  return out;
+}
+
+/** Throws unless every database URL of `env` names the measurement's own database. */
+export function refuseOtherDatabases(env) {
+  const urls = Object.entries(env).filter(([name]) => name.includes('DATABASE_URL'));
+  const other = urls.find(([, url]) => new URL(url).pathname !== `/${DATABASE}`);
+  if (other) throw new Error(`${other[0]} does not name ${DATABASE}`);
+  if (urls.length === 0) throw new Error(`no database URL names ${DATABASE}`);
+}
+
+/** The KPI_LOG row of a reading. */
+export function logLine(date, step, id, entry, extra) {
+  const verdict = {
+    pass: 'target met',
+    missed: 'target missed',
+    none: entry.detail.includes('not measured') ? 'not measured' : 'measurement broke',
+  };
+  return `| ${date} | ${step} | ${id} | ${entry.value ?? 'no reading'}: ${entry.detail} | ${verdict[kpiVerdict(entry)]}; tools/kpi/experiments.mjs, ${extra} |`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The processes.
+
+const STATEMENTS_FILE = join(repoRoot, 'tools', 'kpi', 'experiments-statements.mjs');
+const CHILD_FILE = join(repoRoot, 'tools', 'kpi', 'experiments-child.ts');
+const started = performance.now();
+const since = () => `${((performance.now() - started) / 1000).toFixed(1)} s`;
+const log = (line) => console.log(`kpi:experiments: ${line} (${since()})`);
+
+let env = null;
+/** Every process of this run; `closed` once it stops, so that nothing starts after that. */
+const crew = { procs: new Set(), closed: false };
+
+function start(args, stdio) {
+  if (crew.closed) throw new Error('the run is stopping');
+  const proc = spawn(process.execPath, args, { cwd: repoRoot, env, stdio });
+  crew.procs.add(proc);
+  proc.once('close', () => crew.procs.delete(proc));
+  return proc;
+}
+
+function stopAll() {
+  crew.closed = true;
+  for (const proc of crew.procs) proc.kill('SIGKILL');
+}
+
+/**
+ * A child that answers calls. `ask` gives its answer, or null when `kill` ended the child before
+ * the answer came; any other end of a child is an error. `calling` is the call it is in, from the
+ * line it prints before it asks the engine to the end of that call.
+ */
+class Child {
+  acks = [];
+  none = [];
+  calling = null;
+  killed = false;
+  onCall = () => {};
+  #asked = new Map();
+  #no = 0;
+
+  /** `load`: a module loaded before the program. */
+  constructor({ load } = {}) {
+    const before = load ? ['--import', load] : [];
+    this.proc = start(['--import', 'tsx', ...before, CHILD_FILE], ['pipe', 'pipe', 'inherit']);
+    // The answer of a call that was sent to a killed child is `null`, not a broken pipe.
+    this.proc.stdin.on('error', () => {});
+    this.ready = new Promise((resolve, reject) => {
+      this.#asked.set('ready', { resolve, reject });
+    });
+    createInterface({ input: this.proc.stdout }).on('line', (line) => this.#take(line));
+    this.closed = new Promise((resolve) => {
+      this.proc.once('close', (code, signal) => {
+        const open = [...this.#asked.values()];
+        this.#asked.clear();
+        for (const { resolve: answer, reject } of open) {
+          if (this.killed) answer(null);
+          else reject(new Error(`a child process ended by itself (${signal ?? code})`));
+        }
+        resolve();
+      });
+    });
+  }
+
+  #take(line) {
+    const [word, ...rest] = line.split(' ');
+    if (word === 'READY') this.#settle('ready')?.resolve(this);
+    else if (word === 'CALL') {
+      this.calling = Number(rest[0]);
+      this.onCall();
+    } else if (word === 'ACK') {
+      this.acks.push({ unit: rest[0], version: rest[1], stage: Number(rest[2]) });
+    } else if (word === 'NONE') this.none.push(rest[0]);
+    else if (word === 'DONE' || word === 'FAIL') {
+      const no = Number(rest[0]);
+      if (this.calling === no) this.calling = null;
+      const value = JSON.parse(rest.slice(1).join(' '));
+      const asked = this.#settle(no);
+      if (word === 'DONE') asked?.resolve({ value });
+      else asked?.reject(new Error(value));
+    } else console.log(`  [${this.proc.pid}] ${line}`);
+  }
+
+  #settle(no) {
+    const asked = this.#asked.get(no);
+    this.#asked.delete(no);
+    return asked;
+  }
+
+  ask(op, body) {
+    if (this.killed) return Promise.resolve(null);
+    this.#no += 1;
+    const no = this.#no;
+    return new Promise((resolve, reject) => {
+      if (this.proc.exitCode !== null || this.proc.signalCode !== null) {
+        reject(new Error('a child process ended by itself'));
+        return;
+      }
+      this.#asked.set(no, { resolve, reject });
+      this.proc.stdin.write(`${JSON.stringify({ no, op, ...body })}\n`);
+    });
+  }
+
+  /** The value of a call to a child that is never killed. */
+  async get(op, body) {
+    return (await this.ask(op, body)).value;
+  }
+
+  /** SIGKILL; answers whether the child was inside a call when it died. */
+  async kill() {
+    this.killed = true;
+    this.proc.kill('SIGKILL');
+    // Everything it had printed was read by then.
+    await this.closed;
+    return this.calling !== null;
+  }
+}
+
+/** Ready children, with some more than are used: a start costs seconds. */
+class Pool {
+  #ready = [];
+  constructor(size) {
+    for (let i = 0; i < size; i += 1) this.#more();
+  }
+  #more() {
+    const child = new Child();
+    // Asked at once, so that a child that dies unused does not end this process.
+    child.ready.catch(() => {});
+    this.#ready.push(child);
+  }
+  /** `child` back for the next history, or another one in its place. */
+  give(child) {
+    if (child.killed) this.#more();
+    else this.#ready.push(child);
+  }
+  take() {
+    return this.#ready.shift().ready;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The database.
+
+function dropDatabase() {
+  psql(`drop database if exists ${DATABASE} with (force)`);
+}
+
+/**
+ * The drop at the end of a run. One that fails (the server is gone) is said and answered with false:
+ * thrown, it would keep the readings from being written, and the last good ones would stay.
+ */
+export function droppedAtEnd(drop = dropDatabase) {
+  try {
+    drop();
+    return true;
+  } catch (error) {
+    console.error(`kpi:experiments: ${DATABASE} not dropped: ${error.message}`);
+    return false;
+  }
+}
+
+function run(file) {
+  return new Promise((resolve, reject) => {
+    const proc = start(['--import', 'tsx', join(repoRoot, file)], ['ignore', 'ignore', 'inherit']);
+    proc.once('close', (code) => (code === 0 ? resolve() : reject(new Error(`${file} failed`))));
+  });
+}
+
+async function buildDatabase() {
+  await run('tools/db/ensure.mjs');
+  dropDatabase();
+  psql(`create database ${DATABASE} owner erp_migrator`);
+  await run('packages/db/src/migrate.ts');
+}
+
+/** The fault `overwrite`: a second insert of a unit writes its own draw over the first. */
+async function plantOverwrite(sql) {
+  const name = 'platform_api.experiment_unit_note';
+  const [{ text }] = await sql`select pg_get_functiondef(${name}::regproc) as text`;
+  const clause = 'on conflict do nothing';
+  // The first one is of the takeover of a visitor; the last one stores a new unit.
+  const at = text.lastIndexOf(clause);
+  if (at < 0) throw new Error(`${name} has no "${clause}"`);
+  await sql.unsafe(
+    `${text.slice(0, at)}on conflict (test_id, unit) do update set version = excluded.version,
+       stage = excluded.stage, share = excluded.share${text.slice(at + clause.length)}`,
+  );
+}
+
+function rowsOf(sql, { testId, tenantId }) {
+  if (tenantId === null) {
+    return sql`select unit, version, stage, counted from platform.experiment_units
+                where test_id = ${testId}`;
+  }
+  return sql.begin(async (tx) => {
+    await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+    return tx`select unit, version, stage, counted from tenant.experiment_units
+               where tenant_id = ${tenantId} and test_id = ${testId}`;
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// The measurements.
+
+/** The lines of the check `experiments-imports` for a repository: imports outside its list. */
+export function importsOutside(root) {
+  const check = join(repoRoot, 'tools', 'checks', 'experiments-imports.mjs');
+  const { status, stderr } = spawnSync(process.execPath, [check, root], { encoding: 'utf8' });
+  if (status === 0) return [];
+  const found = stderr.split('\n').filter((line) => line.startsWith('  '));
+  if (status !== 1 || found.length === 0) throw new Error(`experiments-imports broke: ${stderr}`);
+  return found;
+}
+
+/** Whether the check finds an import of the engine planted in a page's procedure, in a copy. */
+export function findsPlantedImport(root = repoRoot) {
+  const file = 'packages/server/src/procedures/records.ts';
+  const dir = join(repoRoot, '.tmp', 'kpi-experiments');
+  mkdirSync(dir, { recursive: true });
+  const copy = mkdtempSync(join(dir, 'planted-'));
+  try {
+    for (const folder of ['apps', 'packages']) {
+      cpSync(join(root, folder), join(copy, folder), {
+        recursive: true,
+        filter: (path) => !['node_modules', 'dist', '.turbo'].includes(basename(path)),
+      });
+    }
+    appendFileSync(join(copy, file), "\nimport { openTests } from '../experiments/open.ts';\n");
+    return importsOutside(copy).filter((line) => line.includes(`${file}:`)).length === 1;
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+}
+
+async function measureKtb3({ seed }) {
+  const outside = importsOutside(repoRoot);
+  for (const line of outside) log(`KTB3: import outside the list:${line}`);
+  const plantedImportFound = findsPlantedImport();
+  const child = new Child({ load: STATEMENTS_FILE });
+  const found = await child.get('pages', { seed, ...KTB3_RUN });
+  return ktb3Reading({ ...found, plantedImportFound, importsOutside: outside.length });
+}
+
+/** Free GB on the disk of the database's files. */
+function freeDisk() {
+  const { bavail, bsize } = statfsSync(psql('show data_directory'));
+  return (bavail * bsize) / 1024 ** 3;
+}
+
+/**
+ * Writes `units` units, as many for each test, in slices of at most 500,000 rows and one transaction
+ * each. Half are visitors, half persons. Answers about 20,000 of them, chosen while they are
+ * written, so that the timed calls ask for rows nobody has read again to find them.
+ */
+async function seedUnits(sql, tests, units) {
+  const from = performance.now();
+  const each = units / tests.length;
+  const slice = Math.max(1, Math.floor(SLICE / each));
+  const known = [];
+  for (let i = 0; i < tests.length; i += slice) {
+    if (performance.now() - from > SEED_MAX_S * 1000) {
+      throw new Error(`not measured: ${n(i * each)} of ${n(units)} units after ${SEED_MAX_S} s`);
+    }
+    const rows = await sql.begin(async (tx) => {
+      await tx`set local synchronous_commit = off`;
+      return tx`
+        with added as (
+          insert into platform.experiment_units
+            (test_id, unit, version, stage, share, user_id, seen_at, due_at)
+          select u.test_id, case when u.person then 'user:' else 'visitor:' end || u.id,
+                 case when u.first then 'a' else 'b' end, 1, 5000,
+                 case when u.person then u.id end, u.seen_at, u.seen_at + interval '336 hours'
+            from (select t.id as test_id, gen_random_uuid() as id, random() < 0.5 as person,
+                         random() < 0.5 as first, now() - random() * interval '1 hour' as seen_at
+                    from unnest(${tests.slice(i, i + slice)}::uuid[]) t(id)
+                   cross join generate_series(1, ${each}::int)) u
+          returning test_id, unit, version
+        )
+        select test_id as "testId", unit, version from added where random() < ${20_000 / units}`;
+    });
+    known.push(...rows);
+    const done = Math.min(units, (i + slice) * each);
+    log(`KTB4: ${n(done)} of ${n(units)} units`);
+  }
+  await sql`analyze platform.experiment_units`;
+  await sql`analyze platform.experiments`;
+  await sql`analyze platform.experiment_index`;
+  return { known, seconds: (performance.now() - from) / 1000 };
+}
+
+/** What the database holds, by count; as its superuser, who sees the rows of every tenant. */
+function countSet() {
+  const count = (from) => Number(psql(`select count(*) from ${from}`, { db: DATABASE }));
+  const open = `where state in ('running', 'waits', 'watching')`;
+  return {
+    tenants: count('platform.tenants'),
+    // A test without its index row is not a whole one.
+    tenantTests: Math.min(
+      count(`tenant.experiments ${open}`),
+      count(`platform.experiment_index ${open}`),
+    ),
+    platformTests: count(`platform.experiments ${open}`),
+    units: count('platform.experiment_units'),
+  };
+}
+
+/** How the database looks a unit up. */
+async function planOf(sql, { testId, unit }) {
+  const [row] = await sql`
+    explain (analyze, buffers, format json)
+    select version, stage from platform.experiment_units
+     where test_id = ${testId} and unit = ${unit}`;
+  const [{ Plan: plan, 'Execution Time': ms }] = row['QUERY PLAN'];
+  const pages = plan['Shared Hit Blocks'] + plan['Shared Read Blocks'];
+  return `one unit is found by ${plan['Node Type']} on ${plan['Index Name'] ?? 'no index'}, ${pages} pages, ${ms} ms`;
+}
+
+async function measureKtb4({ seed, units }) {
+  const wanted = { ...KTB4_SIZE, units: units ?? KTB4_SIZE.units };
+  const refused = noRoom(freeDisk(), wanted.units);
+  if (refused) return { value: null, pass: false, detail: refused };
+
+  const { tests, tenants } = await new Child().get('plant', {
+    tenants: wanted.tenants,
+    perTenant: wanted.tenantTests / wanted.tenants,
+    platformTests: wanted.platformTests,
+  });
+  psql('analyze tenant.experiments', { db: DATABASE });
+  log(`KTB4: ${n(tenants.length)} tenants and ${n(tests.length)} platform tests stand`);
+  const sql = postgres(env.MIGRATOR_PLATFORM_DATABASE_URL, { max: 1, onnotice: () => {} });
+  try {
+    const { known, seconds } = await seedUnits(sql, tests, wanted.units);
+    const size = countSet();
+    const [{ bytes }] = await sql`
+      select pg_total_relation_size('platform.experiment_units')::float8 as bytes`;
+    const seeded = `${(bytes / 1024 ** 3).toFixed(2)} GB with indexes, written in ${Math.round(seconds)} s`;
+    log(`KTB4: ${n(size.units)} units, ${seeded}, ${freeDisk().toFixed(1)} GB of disk free`);
+    // Nothing is timed on a smaller set.
+    mustReach('KTB4', size, wanted);
+    const { cachedCalls, freshCalls, tenantCalls } = KTB4_CALLS;
+    const times = await new Child().get('ask', {
+      seed,
+      tests,
+      known,
+      cachedCalls,
+      freshCalls,
+      takeovers: TAKEOVERS,
+      tenants,
+      tenantCalls,
+      atOnce: ASK_AT_ONCE,
+    });
+    return ktb4Reading({ size, ...times, seed: seeded, plan: await planOf(sql, known[0]) }, wanted);
+  } finally {
+    await sql.end({ timeout: 1 }).catch(() => {});
+  }
+}
+
+async function measureKtb1({ seed }) {
+  const { tests, units, asked, splits, least } = KTB1_SIZE;
+  const [stable, even] = await Promise.all([
+    new Child().get('stable', { seed, tests, units: units / tests, asked: asked / tests }),
+    new Child().get('even', { seed: seed + 1, tests: splits, units: least }),
+  ]);
+  return ktb1Reading({ stable, even });
+}
+
+/** How long a call takes, per home: the moment of a kill is a part of it. */
+class Usual {
+  #ms = { platform: 2, tenant: 8 };
+  see(home, ms) {
+    this.#ms[home] += (ms - this.#ms[home]) / 20;
+  }
+  of(home) {
+    return this.#ms[home];
+  }
+}
+
+/** Two sides that wait for each other at a step both have, unless the other one is dead. */
+class Meeting {
+  #at = [-1, -1];
+  #down = [false, false];
+  #wake = [null, null];
+  down(side, is) {
+    this.#down[side] = is;
+    if (is) this.#wake[1 - side]?.();
+  }
+  async arrive(side, step) {
+    const other = 1 - side;
+    this.#at[side] = step;
+    if (this.#at[other] <= step) this.#wake[other]?.();
+    if (this.#at[other] >= step || this.#down[other]) return;
+    await new Promise((resolve) => {
+      this.#wake[side] = resolve;
+    });
+    this.#wake[side] = null;
+  }
+}
+
+/** Runs one history and answers what it was and what is stored. */
+async function runHistory({ keeper, pool, usual, sql, seed, index, early }) {
+  const plan = await keeper.get('begin', { seed, index });
+  const { testId, tenantId, steps, people } = plan;
+  const home = tenantId === null ? 'platform' : 'tenant';
+  const meeting = new Meeting();
+  const acks = [];
+  const none = [];
+  const cut = [];
+  const acked = new Set();
+  /** The units each side is asking the engine for now. */
+  const inCall = [[], []];
+  const seen = { raced: 0, kills: 0, inside: 0 };
+  const grows = [...plan.grows];
+  let growing = Promise.resolve();
+
+  const growUpTo = (step) => {
+    while (grows.length > 0 && grows[0].step <= step) {
+      const { shares } = grows.shift();
+      growing = growing.then(() => keeper.get('grow', { testId, tenantId, shares }));
+      growing.catch(() => {});
+    }
+  };
+
+  const runSide = async (side) => {
+    let child = await pool.take();
+    let killing = null;
+
+    /** Kills the child at a random moment of the call it has just begun, or shortly after it. */
+    const killSoon = async () => {
+      const at = performance.now() + plan.kill.at * usual.of(home);
+      while (performance.now() < at) await nextTurn();
+      return child.kill();
+    };
+
+    /** One call, to its answer or to the kill. */
+    const send = async ({ asks, fresh }, mayKill) => {
+      child.acks = [];
+      child.none = [];
+      let begun = 0;
+      child.onCall = () => {
+        begun = performance.now();
+        inCall[side] = asks.map((ask) => ask.unit);
+        seen.raced += inCall[side].filter((unit) => inCall[1 - side].includes(unit)).length;
+        if (mayKill && killing === null) killing = killSoon();
+      };
+      const answer = await child.ask('note', { testId, tenantId, asks, fresh, early });
+      inCall[side] = [];
+      if (answer) usual.see(home, performance.now() - begun);
+      const heard = new Set([...child.acks.map((ack) => ack.unit), ...child.none]);
+      acks.push(...child.acks);
+      none.push(...child.none);
+      for (const { unit } of child.acks) acked.add(unit);
+      const left = asks.filter((ask) => !heard.has(ask.unit));
+      if (answer && left.length > 0) throw new Error('a call ended without an answer for a unit');
+      cut.push(...left.map((ask) => ask.unit));
+      return left;
+    };
+
+    /** After a kill: counts it, and goes on with another child. */
+    const replace = async () => {
+      meeting.down(side, true);
+      seen.kills += 1;
+      // A kill that came between two calls proves nothing: the next call gets another one.
+      if (await killing) seen.inside += 1;
+      else killing = null;
+      pool.give(child);
+      child = await pool.take();
+      meeting.down(side, false);
+    };
+
+    /** One call as its caller makes it; after a kill what was not answered may be asked again. */
+    const call = async (what, mayKill) => {
+      const wasKilled = child.killed;
+      const left = await send(what, mayKill);
+      if (!child.killed) return;
+      await replace();
+      // A child killed between two calls never got this one.
+      if (left.length > 0 && (wasKilled || plan.kill.again)) {
+        await call({ asks: left, fresh: false }, false);
+      }
+    };
+
+    for (const [i, step] of steps.entries()) {
+      const mine = step[side];
+      growUpTo(i);
+      if (mine === null) continue;
+      // A visitor becomes a person after an answer for the visitor, never before.
+      const first = mine.asks.filter((ask) => ask.before && !acked.has(ask.before));
+      if (first.length > 0) {
+        await call({ asks: first.map((ask) => ({ unit: ask.before })), fresh: mine.fresh }, false);
+      }
+      if (step[1 - side] !== null) await meeting.arrive(side, i);
+      await call(mine, plan.kill?.side === side && plan.kill.step <= i);
+    }
+    // The kill may come after the last answer.
+    await killing;
+    if (child.killed) await replace();
+    meeting.down(side, true);
+    pool.give(child);
+  };
+
+  await Promise.all([runSide(0), runSide(1)]);
+  await growing;
+  const rows = [...(await rowsOf(sql, plan))];
+  await keeper.get('end', { testId, tenantId });
+  return { plan, seen, acks, none, cut, rows, people };
+}
+
+async function measureKtb2({ seed, fault }) {
+  const histories = fault ? FAULT_HISTORIES : KTB2_SIZE.histories;
+  const sum = {
+    histories: 0,
+    broken: 0,
+    lost: 0,
+    doubled: 0,
+    changed: 0,
+    compared: 0,
+    unheard: 0,
+    acks: 0,
+    raced: 0,
+    people: 0,
+    grown: 0,
+    kills: 0,
+    inside: 0,
+  };
+  const sql = postgres(env.MIGRATOR_PLATFORM_DATABASE_URL, { max: AT_ONCE, onnotice: () => {} });
+  try {
+    if (fault === 'overwrite') await plantOverwrite(sql);
+    const keeper = await new Child().ready;
+    const pool = new Pool(2 * AT_ONCE + SPARE_CHILDREN);
+    const usual = new Usual();
+    let next = 0;
+    const slot = async () => {
+      while (next < histories && !crew.closed) {
+        const index = next;
+        next += 1;
+        const early = fault === 'early-ack';
+        const history = await runHistory({ keeper, pool, usual, sql, seed, index, early });
+        const found = judge(history);
+        sum.histories += 1;
+        for (const what of ['lost', 'doubled', 'changed']) sum[what] += found[what].length;
+        for (const what of ['raced', 'kills', 'inside']) sum[what] += history.seen[what];
+        for (const what of ['compared', 'unheard']) sum[what] += found[what];
+        sum.acks += history.acks.length;
+        sum.people += history.people.length;
+        sum.grown += history.plan.grows.length;
+        if (found.lost.length + found.doubled.length + found.changed.length > 0) {
+          sum.broken += 1;
+          keepBroken(index, { seed, fault, found, ...history }, sum.broken);
+        }
+        if (sum.histories % 100 === 0) {
+          log(`KTB2: ${sum.histories} histories, ${sum.broken} broken, ${sum.inside} kills inside`);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: AT_ONCE }, slot));
+  } finally {
+    await sql.end({ timeout: 1 }).catch(() => {});
+  }
+  if (fault) return sum;
+  return ktb2Reading(sum);
+}
+
+/** Writes the first broken histories down, so that a fault of the engine can be followed. */
+function keepBroken(index, history, count) {
+  if (count > 5) return;
+  const dir = join(repoRoot, '.tmp', 'kpi-experiments');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `history-${index}.json`);
+  writeFileSync(file, `${JSON.stringify(history, null, 1)}\n`);
+  const { lost, doubled, changed } = history.found;
+  log(
+    `KTB2: history ${index}: lost ${lost.length}, doubled ${doubled.length}, two versions ${changed.length}: ${file}`,
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The run.
+
+/** Where the readings of KTB3 and KTB4 stand with their sizes and counts; the gate reads it. */
+export const RECORD_FILE = ['docs', 'acceptance', 'experiments.json'];
+
+/** Puts the reading of one KPI into the record and keeps the others. */
+export function writeRecord(id, reading, { step, root = repoRoot, at = new Date().toISOString() }) {
+  const { value, pass, detail, size = {}, counts = {} } = reading;
+  const file = join(root, ...RECORD_FILE);
+  const all = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  const why = value === null ? { reason: detail } : {};
+  all[id] = { step, at, value, target: KPIS[id].target, pass, ...why, size, counts };
+  mkdirSync(join(root, 'docs', 'acceptance'), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(all, null, 2)}\n`);
+}
+
+/**
+ * Writes a reading down and answers its entry. One of a smaller set (`units`) is only said, never
+ * written: it is no reading of the KPI.
+ */
+export function saveReading(id, reading, { seed, units = null, step, root = repoRoot }) {
+  if (units !== null) {
+    console.log(`Not measured at full size: ${id} with ${n(units)} units, ${reading.detail}`);
+    return { value: reading.value, pass: false, detail: reading.detail };
+  }
+  const by = step || KPIS[id].step;
+  const { value, pass, detail } = reading;
+  const { entry } = record(id, { value, pass, detail, target: KPIS[id].target }, [], root);
+  if (KPIS[id].run !== 'kept') writeRecord(id, reading, { step: by, root });
+  const date = new Date().toISOString().slice(0, 10);
+  const line = logLine(date, by, id, entry, `seed ${seed}, ${since()}`);
+  logRow(root, line);
+  console.log(line);
+  return entry;
+}
+
+/** One run: a database of its own, its KPIs, the drop. A failure ends it and keeps what was read. */
+async function measureRun(run, ids, options) {
+  const from = performance.now();
+  const limit = deadlineOf(run, process.env.KTB_DEADLINE_S) * 1000;
+  const left = () => limit - (performance.now() - from);
+  const readings = {};
+  let failure = null;
+  crew.closed = false;
+  try {
+    await withDeadline(buildDatabase(), left());
+    for (const id of ids) {
+      log(`${id}: measuring`);
+      readings[id] = await withDeadline(KPIS[id].measure(options), left());
+    }
+  } catch (error) {
+    failure = error;
+    console.error(error);
+  }
+  stopAll();
+  return { readings, failure, dropped: droppedAtEnd() };
+}
+
+async function main() {
+  let args;
+  try {
+    args = parseArgs();
+  } catch (error) {
+    console.error(`kpi:experiments: ${error.message}`);
+    process.exit(error.exitCode ?? 2);
+  }
+  const { kpis, part, fault, units, gate } = args;
+  const seed = process.env.KTB_SEED ? Number(process.env.KTB_SEED) : randomInt(2 ** 31);
+  if (!Number.isSafeInteger(seed)) throw new Error('KTB_SEED must be a whole number');
+  env = experimentsEnv();
+
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, () => {
+      stopAll();
+      droppedAtEnd();
+      process.exit(1);
+    });
+  }
+
+  log(`${kpis.join(', ')}${fault ? ` with the fault ${fault}` : ''}, seed ${seed}`);
+  const readings = {};
+  let failure = null;
+  let dropped = true;
+  for (const [run, ids] of Map.groupBy(kpis, (id) => KPIS[id].run)) {
+    // Work of a run that broke may still be ending: nothing is measured beside it.
+    if (failure) break;
+    const done = await measureRun(run, ids, { seed, part, fault, units });
+    Object.assign(readings, done.readings);
+    failure = done.failure;
+    dropped = dropped && done.dropped;
+  }
+
+  if (fault) {
+    const sum = readings.KTB2;
+    const found = sum?.broken > 0;
+    log(`fault ${fault}: ${found ? 'found' : 'NOT found'}${sum ? `; ${ktb2Detail(sum)}` : ''}`);
+    process.exit(found && dropped ? 0 : 1);
+  }
+  const step = process.env.KTB_STEP;
+  const entries = kpis.map((id) =>
+    // The first line of an error: a stack does not fit in a row.
+    saveReading(id, readings[id] ?? brokenReading(String(failure?.message).split('\n')[0]), {
+      seed,
+      units,
+      step,
+    }),
+  );
+  process.exit(dropped ? exitCodeOf(entries, gate) : 1);
+}
+
+if (isMain(import.meta.url)) await main();

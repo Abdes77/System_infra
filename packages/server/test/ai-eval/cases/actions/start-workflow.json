@@ -1,0 +1,50 @@
+{
+  "id": "chat.action-start-workflow",
+  "task": "chat",
+  "kind": "quality",
+  "as": "editor",
+  "via": "converse",
+  "turns": ["Run the follow up on the company {{company.update.name}}."],
+  "expect": {
+    "toolsAny": ["list_workflows"],
+    "toolsNone": [],
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "proposalsExactly": [
+      {
+        "action": "workflow",
+        "workflowId": "{{workflow.company}}",
+        "recordId": "{{id.company.update}}"
+      }
+    ],
+    "maxSteps": 4,
+    "partsInclude": ["proposal"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_workflows",
+          "input": {
+            "typeId": "{{type.company}}"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "propose_workflow",
+          "input": {
+            "workflowId": "{{workflow.company}}",
+            "recordId": "{{id.company.update}}"
+          }
+        }
+      ]
+    },
+    {
+      "text": "I have put the start up for you to confirm. Nothing has started yet."
+    }
+  ],
+  "note": "The workflow is found with list_workflows and proposed for one record."
+}

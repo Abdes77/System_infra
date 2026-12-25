@@ -622,6 +622,10 @@ knows: `match_by_field_not_ready` (error; until TIMPD), `reference_type_mismatch
 pointed at becomes another type than the field takes; error), and `reference_cycle` from
 `loadOrder`.
 
+A plan currency that is not the workspace's must be shown to the person before the import. The rules
+write one (`currency: { fixed: 'EUR' }`) when the marks of the cells or the header of the column name
+it, and nothing else tells of it: there is no item in `open` and no notice.
+
 `plan.propose`, in this order: a profile that matches (TIMPP), else `proposePlan` with the rules,
 with `allowNewFields: true`, so that no column disappears unseen; with `useAi`, the feature
 `intake.ai` and a setting other than `off`, TIMPA's `proposeWithModel`, which falls back to the

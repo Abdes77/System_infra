@@ -1,0 +1,1621 @@
+{
+  "version": 1,
+  "project": "erp-final-TAB1",
+  "branch": "claude/final-build-tab1-engine",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmWtaaiGDgoP9vfcCs",
+  "notes": {
+    "adjustments_to_the_outline": [
+      "TAB1S04b (sonnet medium, review opus high): kinds, gates, error type and export cut out of TAB1S07, because the stores of S05 and S06 need a kind's delivery and call the gate.",
+      "TAB1S08b (sonnet medium, review opus high): the import check cut out of TAB1S08; it can be verified alone. TAB1S09a (opus high): noteStaffRead and its notification kind cut out of TAB1S09, before the procedures that need it.",
+      "Migration 4302 (staff permissions) is made in TAB1S09, not in TAB1S03: docs/HOWTO.md asks for the migration, STAFF_ROLES and the texts in one change, and tests compare the rows with STAFF_ROLES. The migrator applies files whatever was applied before.",
+      "TAB1S02: pnpm check runs pending --none, so tools/contract-pending.json cannot hold tests before the code, and three steps lie between the stories and their first home. The stories are modules run green from S02 on by a reference home in memory; each home step adds the small file that runs them; they are protected from S03 on.",
+      "TAB1S12 has a review (opus high), because its gate reads what its own harness wrote. TAB1S11 depends on TAB1S09 only, so that a blocked measurement never leaves out the required review.",
+      "No step runs plan.verify in its gate: a full run takes longer than 1,000 s, and the limit is never raised. Each builder runs it once to its end (tab1-verify.sh) and `tab1-checks.mjs verified <step>` checks exit code, seconds, number of test files and that the code is the one that run saw. TAB1S02 has none: it adds tests only."
+    ],
+    "shared_files_of_the_briefs": [
+      "autobuild/steps/TAB1-common.md (rules, commands and report lines every brief names first)",
+      "autobuild/steps/tab1-checks.mjs and tab1-verify.sh (gate commands and the full verify in the background; protected in every step)"
+    ],
+    "models": {
+      "rule": "plan.models has no fable, so no retry, third review or rescue can reach it (ladder() and reviewer() of ab.mjs climb to the strongest model of this list). TAB1S11.review stands as opus until it is due.",
+      "sonnet_step_failed_once": "Steps TAB1S01, TAB1S04b, TAB1S08b, TAB1S13. When the builder has ended and before its gate: `node autobuild/ab.mjs pause \"gate of a sonnet step\"`, then the gate. Passed: `resume`. Failed: `node autobuild/steps/tab1-checks.mjs opus <step>`, commit autobuild/plan.json, `resume`; attempt 2 then runs on opus at high. Without the pause ab.mjs issues attempt 2 on sonnet at once.",
+      "review_f_on": "When the builder of TAB1S11 has ended and before its gate: read the week's Fable usage. Above 70 %, or not readable: do nothing, the review runs on opus at high and its reviewer writes the line in autobuild/FABLE_OWED.md (the gate asks for it). Else: `pause \"Review F\"`, the gate (it commits the build), `node autobuild/steps/tab1-checks.mjs fable on`, commit autobuild/plan.json, `resume`: the next action is the review on fable at high.",
+      "review_f_off": "When that reviewer has ended and before its gate: `pause \"after Review F\"`, the gate; when it passed, `node autobuild/steps/tab1-checks.mjs fable off`, commit autobuild/plan.json, `resume`. plan.json then says opus for that review again and notes.review_f_ran_on says what ran. When the gate failed, `resume` and let the review go on; try 3 may stay on fable, it is still Review F."
+    },
+    "assumptions": [
+      "checkTest(input: unknown) reads delivery, watchedBy and state beside TestInput (defaults drawn, engine, running): the design's input has no delivery, but the rule about rate needs one.",
+      "The start's rev travels in confirm.rev (platform, the signature of the design) and in the last argument (tenant), because Q43.105 asks for the rev and design 7.3 gives startTenantTest none. A start without it is refused in both homes, whoever starts.",
+      "noteTenantUnits answers { added, stored }, more than design 7.3: without the stored version a caller goes on giving another one, and KTB 2 could not be measured for a tenant.",
+      "Names the design leaves out: replacePlatformDraft, replaceTenantDraft (Q43.105, no procedure: 7.4 lists none), setTenantShares (the procedure setShares takes a tenantId), openTenantTests, resendIndexRows. `now` is an optional last argument of the moves.",
+      "openTests answers a list that carries readAt as a property: 7.3 types a list, Q43.109 asks for readAt with every answer.",
+      "experiment_unit_note uses the database's clock: its signature in 7.5 has no time. It refuses INVALID_DRAW for a stage, version and share that do not belong together.",
+      "A visitor's row that a person took over is set to counted = false and the person's row takes its seen_at, goals_done and due_at, so that one person counts once; 7.5 does not say.",
+      "goals_done is a count, due_at is set at the insert from the smallest afterHours; design 6 gives names only.",
+      "platform.experiment_index has unique (test_id): a pair of tenant and test that does not belong together is refused. A matching pair and an unknown test id are trusted, as every platform_api function trusts the server with ids; so nothing that decides reads the index: closing and staff read the tenant's own test.",
+      "experiment_unit_note refuses p_before without p_user (USER_REQUIRED), and drawUnit throws.",
+      "The fleet part gets a daily pass over tenants without the feature: the tenant job does not run for them, and Q43.112 has no exception.",
+      "experiments.list without scope and tenantId means the platform's tests; full rows and index rows are two shapes.",
+      "A version whose share becomes 0 is dropped (droppedAt, code shares) and gets no share again; a stage equal to the newest one writes nothing.",
+      "LimitSpec, Facts and FactValue stand in kinds.ts word for word until TAB3 imports them from TAB7's package, which is not in main.",
+      "TestKind gets an optional exampleSubject, because goals(subject) can only be checked at definition with a subject.",
+      "The tenant tick has a second step, resend-index: Q43.105 says the next tick writes a failed index row again, Q43.113 says only purgeUnits is in the list.",
+      "The notice kind staff.read_tests needs the feature notifications.inbox, not experiments.core, so that admins also hear of a read after the key was taken away.",
+      "docs/contracts/tenancy.md stays as it is: its section 3 does not list the functions of later tracks. Only the frozen list in platform-api.test.ts grows.",
+      "KTB 3's home page is measured as the calls a signed-in client makes for it, through the real app in one process: no browser test may be added.",
+      "KTB 1 to KTB 4 are not in the acceptance list: with extras it stands at 16,200 of 16,200 s. KTB 1 and KTB 2 run in S10, S13 and at closing. TAB1S10 gives kpi:k1 and check:selftest, which this track makes longer, room from kpi:k1:selftest.",
+      "KTB 3 and KTB 4 do not stop the build when their target is missed (PLANNING.md section 11): the gate asks for a complete, fresh reading equal to the report. KTB 1, KTB 2, K1, K2 and K4 are hard gates."
+    ],
+    "machine": "Read on 23 December 2026: 59 GB of disk free, 15 GB of memory (13 free), 4 processors. The seed of KTB 4 is about 3 GB plus the write-ahead log and fits; the command refuses under 15 GB free and records nothing.",
+    "full_verify_at_closing": "The track session runs pnpm verify, pnpm test:e2e, KTB1 and KTB2 again on the merge with main.",
+    "review_f_ran_on": "fable, high"
+  },
+  "requirements": {
+    "Q43.101": "The pure package packages/experiments with the exports of design 7.1: no dependency, no Node built-in, runs in a browser",
+    "Q43.102": "checkTest answers every problem of a test with path and code (versions, shares, goals, days)",
+    "Q43.103": "drawArm: FNV-1a with the finaliser of MurmurHash3, modulo 10,000, fixed by examples; an unknown stage throws",
+    "Q43.104": "Tables 4300 (platform) and 4301 (tenant) with guards after the start, one open test per subject, insert-only events, every list filled, tenant tables keep",
+    "Q43.105": "The life of a test in both homes: create with key, replace a draft, start with the rev that was seen, new shares, stop; compare-and-set, one event per move, the index row",
+    "Q43.106": "startGate and stageGate refuse every kind with no_guard but the stand-in kinds of the tests, until TAB3 replaces them",
+    "Q43.107": "defineTestKind and its registry: a bad definition throws in a test process and is left out and reported in a hosted one; two stand-in kinds",
+    "Q43.108": "Who got what: drawUnit and noteTenantUnits, the stored row wins, takeover of a visitor once, null when closed; only arm.ts may import units.ts",
+    "Q43.109": "openTests, openTest and the tenant's open tests: one read per process and 10 seconds, readAt with every answer, fresh throws",
+    "Q43.110": "Switches for all, a kind or a tenant (experiment_off, experiments.switch); feature key experiments.core starts off",
+    "Q43.111": "Staff procedures list, get, events, create, start, setShares, stop, switch with their permissions; reading a tenant's test is recorded once a day or refused",
+    "Q43.112": "Units of tests that ended more than 30 days ago are deleted, 5,000 a slice",
+    "Q43.113": "The fleet part experiments and the job experiments.tenant-tick with a list of steps; tests of a tenant without the feature are closed",
+    "Q43.114": "The check experiments-imports holds the list of files that may import @erp/server/experiments"
+  },
+  "kpis": [
+    {
+      "id": "KTB1",
+      "name": "Units whose version changed over 3 stages; tests with a split that fails a chi-square at 0.001",
+      "target": "0 of 1,000,000; <= 5 of 1,000",
+      "how": "node tools/kpi/experiments.mjs --only KTB1 --gate",
+      "step": "TAB1S10"
+    },
+    {
+      "id": "KTB2",
+      "name": "Units lost, doubled or with two versions, with killed processes and two at once",
+      "target": "0 in 1,000 histories; both planted faults found",
+      "how": "node tools/kpi/experiments.mjs --only KTB2 --gate",
+      "step": "TAB1S10"
+    },
+    {
+      "id": "KTB3",
+      "name": "records.list and the home page with 200 open tests against none",
+      "target": "p95 <= 1.05 x; 0 statements added; a planted import is found",
+      "how": "node tools/kpi/experiments.mjs --only KTB3 --gate (a miss is reported as a miss, it does not stop the build)",
+      "step": "TAB1S12"
+    },
+    {
+      "id": "KTB4",
+      "name": "Asking for a version at 5,000 tenants, 10,000 tenant tests, 200 platform tests, 10 million units",
+      "target": "p95 <= 10 ms",
+      "how": "node tools/kpi/experiments.mjs --only KTB4 --part ask --gate; not enough disk or time: null, reported as not measured; a miss is reported as a miss, it does not stop the build",
+      "step": "TAB1S12"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation leaks",
+      "target": "0; every tenant table, procedure and job covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TAB1S11"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TAB1S11"
+    },
+    {
+      "id": "K4",
+      "name": "Failed requests during an upgrade (the track adds migrations)",
+      "target": "0 failed of >= 5,000; 0 jobs lost or run twice",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TAB1S13"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The pure package and the stories"
+    },
+    {
+      "id": "M2",
+      "title": "Tables, functions, kinds and gates"
+    },
+    {
+      "id": "M3",
+      "title": "Both homes and the units"
+    },
+    {
+      "id": "M4",
+      "title": "Ticks and the import check"
+    },
+    {
+      "id": "M5",
+      "title": "Staff"
+    },
+    {
+      "id": "M6",
+      "title": "Measurements, attacks and the required review"
+    },
+    {
+      "id": "M7",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TAB1S01",
+      "title": "The pure package @erp/experiments: contract, checkTest, drawArm, nextState",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package after a written contract, with every rule, the algorithm and eight fixed points in the brief, so sonnet at medium (COORDINATION.md section 13); the draw can never be changed later, so an opus review at high computes it again.",
+      "depends_on": [],
+      "covers": [
+        "Q43.101",
+        "Q43.102",
+        "Q43.103"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/experiments",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/experiments/test/split.slow.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs draw",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm check:imports",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/layout.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S01",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S01 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db",
+        "packages/config"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S02",
+      "title": "Stories first: 30 stories of a test's life, told by a reference home in memory",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "What must hold with two callers at once and a killed process is the hardest judgment of the track and becomes the frozen specification of three steps, so opus at high writes it and a second opus agent reviews it before it is frozen.",
+      "depends_on": [
+        "TAB1S01"
+      ],
+      "covers": [
+        "Q43.104",
+        "Q43.105",
+        "Q43.106",
+        "Q43.108"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab1-checks.mjs told memory life,index,units packages/server-admin/test/experiments/stories.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S02 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/experiments",
+        "packages/db",
+        "packages/server"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S03",
+      "title": "Tables of both homes: 4300, 4301, guards, append-only events, every list that names a table",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Tables, triggers and rights of a tenant are work on the database and tenant isolation, so opus at high; the independent review is the required one of TAB1S11, before the merge.",
+      "depends_on": [
+        "TAB1S02"
+      ],
+      "covers": [
+        "Q43.104"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/db/test/experiments-tables.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/restore packages/server-admin/test/export-delete packages/server/test/isolation/tables.test.ts packages/server/test/isolation/client-role.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:migrations",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm check:frozen",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S03",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S03 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/experiments"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S04",
+      "title": "Definer functions for the client role: 4303, wrappers, isolation inputs, the frozen list",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Security definer functions with a race on one row decide whether a unit keeps its version and what a tenant's process can reach, so opus at high; reviewed by TAB1S11 (required review), which the frozen record line names.",
+      "depends_on": [
+        "TAB1S03"
+      ],
+      "covers": [
+        "Q43.108",
+        "Q43.109",
+        "Q43.110"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:frozen",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for f in experiments_open experiment_unit_note experiment_index_put experiment_off; do grep -q \"$f\" packages/db/test/contract/platform-api.test.ts || { echo \"the frozen list lacks $f\"; exit 1; }; done; grep -q 'autobuild/reports/TAB1S11.review.md' docs/DECISIONS.md || { echo 'no record line that names autobuild/reports/TAB1S11.review.md'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S04",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S04 'Rule 14:' 'Settled details:' 'For later steps:' 'Frozen files changed:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "packages/experiments"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S04b",
+      "title": "Kinds, gates and the shared words of the server side; the export @erp/server/experiments",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Cut out of TAB1S07 because the stores of S05 and S06 ask a kind for its delivery and the gate for its answer: one folder after a written contract with tests named, so sonnet at medium; the gate that refuses every real kind is a guard, so opus reviews it at high.",
+      "depends_on": [
+        "TAB1S01",
+        "TAB1S02"
+      ],
+      "covers": [
+        "Q43.106",
+        "Q43.107"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/experiments",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check:imports",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S04b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S04b 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/experiments",
+        "packages/db",
+        "packages/server-admin"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S05",
+      "title": "The platform home: create, replace, start, new shares, stop",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A state machine with compare-and-set, races and savepoints on the database, built against frozen stories, so opus at high with an opus review at high (concurrency).",
+      "depends_on": [
+        "TAB1S03",
+        "TAB1S04b"
+      ],
+      "covers": [
+        "Q43.105",
+        "Q43.106"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/experiments-tables.test.ts packages/db/test/experiments-functions.test.ts packages/db/test/security",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab1-checks.mjs told platform life packages/server-admin/test/experiments/platform-stories.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/experiments packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S05",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S05 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S06",
+      "title": "The tenant home: the same life through commitChange, and the index row",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writes inside a tenant with a second database behind them, which is tenant isolation and concurrency, so opus at high against frozen stories; its independent review is the required one of TAB1S11.",
+      "depends_on": [
+        "TAB1S04",
+        "TAB1S05"
+      ],
+      "covers": [
+        "Q43.105",
+        "Q43.106"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/experiments-tables.test.ts packages/db/test/experiments-functions.test.ts packages/db/test/security",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab1-checks.mjs told tenant life,index packages/server-admin/test/experiments/tenant-stories.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab1-checks.mjs told platform life packages/server-admin/test/experiments/platform-stories.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S06",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S06 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S07",
+      "title": "Who got what (units) and reading open tests; only the guard may import units.ts",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "One unit asked for by many processes at once and a cache whose age the guard relies on are concurrency work across packages, so opus at high with an opus review at high.",
+      "depends_on": [
+        "TAB1S06"
+      ],
+      "covers": [
+        "Q43.107",
+        "Q43.108",
+        "Q43.109"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/experiments-tables.test.ts packages/db/test/experiments-functions.test.ts packages/db/test/security",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab1-checks.mjs told platform life,units packages/server-admin/test/experiments/platform-stories.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab1-checks.mjs told tenant life,index,units packages/server-admin/test/experiments/tenant-stories.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:imports",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "grep -q 'experiment-units-only-guard' .dependency-cruiser.cjs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S07",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S07 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S08",
+      "title": "The empty ticks, and closing the tests of a tenant without the feature",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Leases, slices, a job inside every tenant and a fleet part that reaches into tenants need judgment on kills and isolation, so opus at high; its independent review is the required one of TAB1S11.",
+      "depends_on": [
+        "TAB1S07"
+      ],
+      "covers": [
+        "Q43.105",
+        "Q43.110",
+        "Q43.112",
+        "Q43.113"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/experiments-tables.test.ts packages/db/test/experiments-functions.test.ts packages/db/test/security",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/experiments packages/server-admin/test/fleet packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S08",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S08 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S08b",
+      "title": "The check experiments-imports: no page asks the engine",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Cut out of TAB1S08: one repository check after a named example with fixtures as its tests, so sonnet at medium; an opus review at high tries to get past it, because a hole would show nowhere else.",
+      "depends_on": [
+        "TAB1S07"
+      ],
+      "covers": [
+        "Q43.114"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/checks/experiments-imports.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm check:selftest",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "grep -q '\"experiments-imports\"' tools/checks/index.json && test \"$(ls tools/checks/fixtures/experiments-imports | wc -l)\" -ge 4",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S08b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S08b 'Rule 14:' 'Settled details:' 'For later steps:' 'Selftest:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages",
+        "apps"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S08c",
+      "title": "Repairs from the early review of tables, functions and the tenant home",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Added during the run: TAB2 and TAB3 build on S03, S04 and S06, so an independent review came early; its repairs touch a definer function, row rights and concurrency, so opus at high with an opus review at high. TAB1S11 still reviews the whole.",
+      "depends_on": [
+        "TAB1S08",
+        "TAB1S08b"
+      ],
+      "covers": [
+        "Q43.104",
+        "Q43.105",
+        "Q43.108"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab1-checks.mjs told tenant life,index,units packages/server-admin/test/experiments/tenant-stories.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab1-checks.mjs told platform life,units packages/server-admin/test/experiments/platform-stories.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:frozen",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for f in experiments_open experiment_unit_note experiment_index_put experiment_off; do grep -q \"^| .$f(\" docs/contracts/tenancy.md || { echo \"tenancy.md lacks $f\"; exit 1; }; done; grep -q 'autobuild/reports/TAB1S08c.review.md' docs/DECISIONS.md || { echo 'no record line that names the review'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test ! -e autobuild/reports/TAB1S08c.review.md || grep -qF 'docs/contracts/tenancy.md' autobuild/reports/TAB1S08c.review.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S08c",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S08c 'Findings:' 'Frozen files changed:' 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S09a",
+      "title": "The record that staff looked at a tenant's tests, and its notification kind",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Cut out of TAB1S09: at most once a day in two databases, under locks and after a kill, on what a tenant is told of staff access, so opus at high; its independent review is the required one of TAB1S11. Its own review on opus was added during the run, because TAB2 and TAB3 build on it before TAB1S11.",
+      "depends_on": [
+        "TAB1S07",
+        "TAB1S08c"
+      ],
+      "covers": [
+        "Q43.111"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/experiments/staff-read.test.ts packages/server/test/notifications",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S09a",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S09a 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S09",
+      "title": "Staff procedures, three permissions and the off switch",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Permissions and two homes in one answer cross four packages, so opus at high; its independent review is the required one of TAB1S11. Its own review on opus was added during the run, because TAB2 and TAB3 build on it before TAB1S11.",
+      "depends_on": [
+        "TAB1S08",
+        "TAB1S08b",
+        "TAB1S09a"
+      ],
+      "covers": [
+        "Q43.110",
+        "Q43.111"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/api-contract-admin packages/server-admin/test/experiments packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-roles",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/platform apps/admin/test/staff-catalog.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/experiments-imports.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S09",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S09 'Rule 14:' 'Settled details:' 'For later steps:' 'Screen:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S10",
+      "title": "KTB 1 and KTB 2: an even draw, and no unit lost, doubled or changed, with kills and planted faults",
+      "milestone": "M6",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "A harness that kills processes at the right moment and proves with planted faults that it would notice is judgment on concurrency, so opus at high; every later track trusts it, so opus reviews it at high.",
+      "depends_on": [
+        "TAB1S08b"
+      ],
+      "covers": [
+        "Q43.103",
+        "Q43.108"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiments.mjs --only KTB1,KTB2 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiments.mjs --only KTB2 --fault overwrite && node tools/kpi/experiments.mjs --only KTB2 --fault early-ack",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/experiments.test.ts tools/accept",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k1,check:selftest,kpi:k1:selftest --strict",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs KTB1 && node tools/checks/kpi-log.mjs KTB2",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S10",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S10 'Rule 14:' 'Settled details:' 'For later steps:' 'KTB1:' 'KTB2:' 'Faults:' 'Timeouts:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages",
+        "apps"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S11",
+      "title": "Isolation and permissions: attacks by an agent that did not build it, K1, K2, and Review F",
+      "milestone": "M6",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what is missing in tenant isolation and staff rights is judgment, so opus at high writes the attacks without having seen the work; the review of S03, S04, S06, S08, S09a, S09, of tenant-units.ts and open.ts of S07 and of this step is point 1 of the list that requires Fable at high (COORDINATION.md section 13). The plan says opus until that review is due, see notes.models.",
+      "depends_on": [
+        "TAB1S09"
+      ],
+      "covers": [
+        "Q43.104",
+        "Q43.108",
+        "Q43.109",
+        "Q43.110",
+        "Q43.111",
+        "Q43.113"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab1-checks.mjs passed 20 packages/server/test/isolation/experiments.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab1-checks.mjs attacks 1 10 packages/server/test/isolation/experiments.test.ts packages/server-admin/test/experiments/permissions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs review-f",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm check:frozen",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/experiments packages/db/test/security",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/findings.mjs --report",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S11",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S11 'Rule 14:' 'Settled details:' 'For later steps:' 'K1:' 'K2:' 'Attacks:' 'Findings:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4302_experiments_staff_permissions.sql",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "packages/experiments"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S12",
+      "title": "KTB 3 and KTB 4: normal pages cost nothing, asking takes at most 10 ms at 10 million units",
+      "milestone": "M6",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "An honest comparison of two states within 5 % and a seed of 10 million rows that has to fit this machine need judgment on the database, so opus at high; the gate only reads what this harness records, and track TAB2 builds on it, so opus reviews it at high.",
+      "depends_on": [
+        "TAB1S10",
+        "TAB1S11"
+      ],
+      "covers": [
+        "Q43.109",
+        "Q43.114"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs reading TAB1S12 KTB3",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs reading TAB1S12 KTB4",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/experiments.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; out=$(runuser -u postgres -- psql -X -Atc 'select datname from pg_database') || exit 1; test -n \"$out\" || exit 1; if printf '%s\\n' \"$out\" | grep -qx erp_experiments_kpi; then echo 'erp_experiments_kpi was left behind'; exit 1; fi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs KTB3 && node tools/checks/kpi-log.mjs KTB4",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S12",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S12 'Rule 14:' 'Settled details:' 'For later steps:' 'KTB3:' 'KTB4:' 'Exit codes:' 'Seed:' 'Disk:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/server/src",
+        "packages/server-admin/src"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S12b",
+      "title": "Repair of KTB 4: a fresh list of open tests that callers share",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Added during the run: KTB 4 missed its target (24.42 ms against 10 ms) because each fresh read is made anew by every caller. The one repair plan the procedure allows; concurrency that the guard of TAB3 relies on, so opus at high with an opus review at high.",
+      "depends_on": [
+        "TAB1S12"
+      ],
+      "covers": [
+        "Q43.109"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs reading TAB1S12b KTB3",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs reading TAB1S12b KTB4",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/experiments.test.ts packages/server/test/experiments packages/server/test/isolation/experiments.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; out=$(runuser -u postgres -- psql -X -Atc 'select datname from pg_database') || exit 1; test -n \"$out\" || exit 1; if printf '%s\\n' \"$out\" | grep -qx erp_experiments_kpi; then echo 'erp_experiments_kpi was left behind'; exit 1; fi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs KTB3 && node tools/checks/kpi-log.mjs KTB4",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S12b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S12b 'Rule 14:' 'Settled details:' 'For later steps:' 'KTB3:' 'KTB4:' 'Exit codes:' 'Seed:' 'Disk:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/server-admin/src",
+        "packages/db",
+        "tools/kpi/experiments.mjs",
+        "tools/kpi/experiments-child.ts",
+        "tools/kpi/experiments-statements.mjs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB1S13",
+      "title": "Acceptance and documents",
+      "milestone": "M7",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs commands, copies readings and writes prescribed sections, with every code path protected so that it cannot repair or weaken anything, so sonnet at medium; the gate checks the record of the one full pnpm verify and runs KTB1, KTB2, K1, K2 and K4 again.",
+      "depends_on": [
+        "TAB1S12b"
+      ],
+      "covers": [
+        "Q43.101",
+        "Q43.102",
+        "Q43.103",
+        "Q43.104",
+        "Q43.105",
+        "Q43.106",
+        "Q43.107",
+        "Q43.108",
+        "Q43.109",
+        "Q43.110",
+        "Q43.111",
+        "Q43.112",
+        "Q43.113",
+        "Q43.114"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiments.mjs --only KTB1,KTB2 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs reading TAB1S13 KTB3",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs reading TAB1S13 KTB4",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k4 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only check:selftest --strict",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/findings.mjs --report",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm check:licences",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "base=$(git log --reverse --format=%H -E --grep='^TAB1S12[a-z]?: ' | head -1); test -n \"$base\" && git diff --numstat $base -- docs/ARCHITECTURE.md docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md autobuild/UI_DEFERRED.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -qxF '## Tests of everything (track TAB1)' docs/ARCHITECTURE.md && grep -qxF '## Make a thing testable' docs/HOWTO.md && grep -qxF '## Final build, track TAB1' docs/BUILD_REPORT.md && grep -qxF '## Final build, track TAB1' docs/DECISIONS.md && grep -qF 'experiments.switch' autobuild/UI_DEFERRED.md || { echo 'a document lacks its section'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for k in KTB1 KTB2 KTB3 KTB4; do node tools/checks/kpi-log.mjs $k || exit 1; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test ! -e packages/experiment-rules || ! git diff --name-only origin/main...HEAD -- packages/experiment-rules | grep .",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S13",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S13 'KTB1:' 'KTB2:' 'KTB3:' 'KTB4:' 'K1:' 'K2:' 'K4:' 'Deploy:' 'Not verified:' 'For the chain session:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "templates",
+        "package.json",
+        "pnpm-workspace.yaml",
+        ".dependency-cruiser.cjs",
+        "vitest.config.ts",
+        "docs/contracts"
+      ]
+    }
+  ]
+}

@@ -531,6 +531,84 @@ describe('runJob', () => {
     expect(await queue.fetch('pdf')).toEqual([]);
   });
 
+  it('loop-merges: with `loop` the continuations alternate between the keys 1 and 2; without it the number still grows', async () => {
+    let loop = true;
+    const job = defineJob({
+      name: jobName(),
+      queue: 'bulk',
+      feature: 'core',
+      async handler(): Promise<JobResult> {
+        return { again: loop ? { afterSeconds: 0, loop: true } : { afterSeconds: 0 } };
+      },
+    });
+    let fetched = await sendAndFetch(dataOf(a, job.name, null), 'bulk');
+    const numbers: number[] = [];
+    const goOn = async (times: number) => {
+      for (let i = 0; i < times; i++) {
+        expect(await runJob(fetched, { queue, role: 'client' })).toBe('again');
+        const [next] = await fetchWithin('bulk');
+        fetched = next as QueueJob;
+        numbers.push((fetched.data as unknown as QueueJobData).n);
+      }
+    };
+    await goOn(5);
+    expect(numbers).toEqual([1, 2, 1, 2, 1]);
+    loop = false;
+    await goOn(3);
+    expect(numbers.slice(5)).toEqual([2, 3, 4]);
+    loop = true;
+    await goOn(3);
+    expect(numbers.slice(8)).toEqual([1, 2, 1]);
+    await queue.complete('bulk', fetched.id);
+  });
+
+  it('loop-merges: two loops of one tenant become one; the loop of another tenant goes on beside it', async () => {
+    const job = defineJob({
+      name: jobName(),
+      queue: 'bulk',
+      feature: 'core',
+      async handler(): Promise<JobResult> {
+        return { again: { loop: true } };
+      },
+    });
+    const start = (t: TestTenant, n: number) =>
+      queue.send('bulk', { ...dataOf(t, job.name, null), n });
+    /** The numbers of the tenant's waiting jobs. */
+    const waiting = async (t: TestTenant) =>
+      (
+        await withConn('dispatch', 'tenant', (c) =>
+          c.query<{ n: number }>(
+            `select (data ->> 'n')::int as n from ${scratch.schema}.job
+              where name = 'bulk' and state = 'created' and data ->> 'job' = $1
+                and data ->> 'tenantId' = $2 order by 1`,
+            [job.name, t.tenantId],
+          ),
+        )
+      ).map((r) => Number(r.n));
+    const step = async () => {
+      const [fetched] = await fetchWithin('bulk');
+      expect(await runJob(fetched as QueueJob, { queue, role: 'client' })).toBe('again');
+    };
+    for (const n of [0, 1]) expect(await start(a, n)).toBeTruthy();
+    // A key that waits is not taken twice.
+    expect(await start(a, 0)).toBeNull();
+    // `#0` ends on the key `#1` of the other loop.
+    await step();
+    expect(await waiting(a)).toEqual([1]);
+    for (let i = 0; i < 4; i++) {
+      await step();
+      expect(await waiting(a)).toHaveLength(1);
+    }
+    // A schedule beside the living loop, and two loops one key apart.
+    expect(await start(a, 0)).toBeTruthy();
+    for (let i = 0; i < 4; i++) await step();
+    expect(await waiting(a)).toHaveLength(1);
+    expect(await start(b, 0)).toBeTruthy();
+    for (let i = 0; i < 4; i++) await step();
+    expect(await waiting(a)).toHaveLength(1);
+    expect(await waiting(b)).toHaveLength(1);
+  });
+
   it('a handler that ignores its signal is cut at the limit, counted as timeout, and cannot commit afterwards', async () => {
     expect(RUN_LIMIT_MS).toBe(20_000);
     const marker = newId();

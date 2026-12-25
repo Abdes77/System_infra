@@ -9,6 +9,7 @@ export {
   isFeatureKey,
 } from '@erp/config';
 export { ORG_UNIT_KINDS } from '@erp/permissions';
+export { advertising, advertisingErrors } from './contract/advertising/core.ts';
 export {
   AI_BUILDER_DESCRIPTION_MAX,
   AI_BUILDER_OPS_MAX,
@@ -74,6 +75,7 @@ export {
   portalContract,
   portalMeSchema,
   portalProfileSetInputSchema,
+  portalTotalsInputSchema,
 } from './portal/contract.ts';
 export {
   PORTAL_ACCESS,

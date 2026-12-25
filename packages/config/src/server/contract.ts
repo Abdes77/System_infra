@@ -7,6 +7,7 @@ import type {
   ConfigLayer,
   ConfigStack,
   DraftOp,
+  LiveObject,
   Pin,
   VersionSource,
 } from '../contract.ts';
@@ -62,9 +63,29 @@ export interface DraftOpsTarget {
   doc: ConfigDoc;
   /** The template layers under it, in the order of its pins. */
   layers: readonly ConfigLayer[];
+  /**
+   * The document of the published version, its bodies whole as those of `doc` are. A store makes
+   * it only when the check reads it. Absent on a target no store made: nothing is published then.
+   */
+  readonly published?: ConfigDoc;
+  /**
+   * The object each of `ids` last was in the versions of the tenant: as the newest version that
+   * has it has it, by that version's own document (a change of a template object whole) or,
+   * where that document has no entry for it, live in a template layer that version pinned; a
+   * version that has removed it does not have it. An id no version has is left out. Read from
+   * both forms of a version, in the transaction of the write and under its lock, so no version is
+   * written in between; nothing is read unless the check asks. Absent on a target no store made.
+   */
+  lastHeld?(ids: readonly string[]): Promise<Map<string, LiveObject>>;
 }
-/** Refuses operations by throwing; runs before any of them is applied. */
-export type DraftOpsCheck = (target: DraftOpsTarget, ops: readonly DraftOp[]) => void;
+/**
+ * Refuses operations by throwing, or by a promise that rejects; runs before any of them is
+ * applied, and the write waits for it.
+ */
+export type DraftOpsCheck = (
+  target: DraftOpsTarget,
+  ops: readonly DraftOp[],
+) => void | Promise<void>;
 export interface DiscardDraftInput {
   expectedRev: number;
 }
@@ -76,6 +97,8 @@ export interface PublishInput {
 }
 export interface RollbackInput {
   toVersion: number;
+  /** The published version the caller decided on; any other, read under the lock, is `stale_base`. */
+  expectedVersion?: number;
   note?: string;
 }
 /**
@@ -102,6 +125,12 @@ export interface PublishCheckInput {
    * only the draft had until §8.3 gave previews the published types.
    */
   neverHeld(ids: readonly string[]): Promise<string[]>;
+  /**
+   * The object each of `ids` last was in the versions of the tenant, as `lastHeld` of
+   * `DraftOpsTarget` gives it: read in the write's transaction, under its lock, and only when the
+   * check asks.
+   */
+  lastHeld(ids: readonly string[]): Promise<Map<string, LiveObject>>;
 }
 /** The write's transaction as a publish check sees it: queries of the tenant of the write. */
 export type PublishCheckTx = SqlRunner & { readonly tenantId: string };

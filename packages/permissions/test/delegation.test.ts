@@ -37,6 +37,21 @@ const inVar = (name: string): ExprNode => ({
   left: { field: 'ownerId' },
   right: [{ var: name }],
 });
+/** The rule of a portal role (design part 20, 2.11), and other spellings of the same variable. */
+const PORTAL_VAR = { var: 'user.portalRecord' };
+const PORTAL: ExprNode = { op: 'eq', left: { field: 'id' }, right: PORTAL_VAR };
+const not = (arg: ExprNode): ExprNode => ({ op: 'not', arg });
+const PORTAL_SPELLINGS: [string, ExprNode][] = [
+  ['eq', PORTAL],
+  ['eq, the sides swapped', { op: 'eq', left: PORTAL_VAR, right: { field: 'id' } }],
+  ['ne', { op: 'ne', left: { field: 'id' }, right: PORTAL_VAR }],
+  ['in', { op: 'in', left: { field: 'id' }, right: [{ value: FIXED }, PORTAL_VAR] }],
+  ['the left of in', { op: 'in', left: PORTAL_VAR, right: [{ field: 'id' }] }],
+  ['empty', { op: 'empty', arg: PORTAL_VAR }],
+  ['under not', not(PORTAL)],
+  ['under two nots, inside an or', { op: 'or', args: [TODO, not(not(PORTAL))] }],
+  ['beside own records', { op: 'and', args: [OWN_RECORDS.root, PORTAL] }],
+];
 const roleOf = (n: number, rules: Record<string, TypeRule>, grants: RoleGrants = {}): RoleDef => ({
   id: `0190f400-0000-7000-8000-00000000000${n}`,
   grants,
@@ -377,6 +392,210 @@ const ROWS: Row[] = [
     ],
   },
 ];
+
+describe('covers: user.portalRecord is null for whoever hands it out (§2.14)', () => {
+  const FOUR = ['read', 'create', 'update', 'delete'] as const;
+  const viaOf = (rule: AccessRule, linkField = LINK): AccessRule => ({
+    ...rule,
+    via: [{ field: linkField }],
+  });
+  const answer = (...paths: string[]) =>
+    paths.length === 0 ? { ok: true } : { ok: false, reasons: paths.map(r) };
+  /** The paths of one refused action: a refused read refuses the export that is the read. */
+  const pathsOf = (action: string): string[] =>
+    action === 'read' ? [`rules.${T}.actions.export`, `rules.${T}.read`] : [`rules.${T}.${action}`];
+
+  describe.each(PORTAL_SPELLINGS)('%s', (_, root) => {
+    it.each(FOUR)('%s: an equal rule does not cover it, an unconditional one does', (action) => {
+      const target = roleOf(2, { [T]: { [action]: when(root) } });
+      const holding = (rule: AccessRule) =>
+        covers([roleOf(1, { [T]: { [action]: rule } })], target);
+      expect(holding(when(root))).toEqual(answer(...pathsOf(action)));
+      expect(holding(ALLOW)).toEqual({ ok: true });
+      expect(holding(viaOf(ALLOW))).toEqual(answer(...pathsOf(action)));
+      expect(holding(viaOf(when(root)))).toEqual(answer(...pathsOf(action)));
+      expect(holding(DENY)).toEqual(answer(...pathsOf(action)));
+    });
+
+    it.each(['export', 'approve'])('the named action %s: the same', (key) => {
+      const target = roleOf(2, {
+        [T]: { read: ALLOW, actions: { export: DENY, [key]: when(root) } },
+      });
+      const holding = (rule: AccessRule) =>
+        covers([roleOf(1, { [T]: { read: ALLOW, actions: { [key]: rule } } })], target);
+      expect(holding(when(root))).toEqual(answer(`rules.${T}.actions.${key}`));
+      expect(holding(ALLOW)).toEqual({ ok: true });
+      expect(holding(viaOf(ALLOW))).toEqual(answer(`rules.${T}.actions.${key}`));
+    });
+
+    it('through a link: an equal rule does not cover it, an unconditional one does', () => {
+      const target = roleOf(2, { [T]: { read: viaOf(when(root)) } });
+      expect(covers([roleOf(1, { [T]: { read: viaOf(when(root)) } })], target)).toEqual(
+        answer(...pathsOf('read')),
+      );
+      expect(covers([roleOf(1, { [T]: { read: ALLOW } })], target)).toEqual({ ok: true });
+    });
+  });
+
+  it('export as the read: an actor who reads all and exports nothing does not cover it', () => {
+    const target = roleOf(2, { [T]: { read: when(PORTAL) } });
+    const reader = roleOf(1, { [T]: { read: ALLOW, actions: { export: DENY } } });
+    expect(covers([reader], target)).toEqual(answer(`rules.${T}.actions.export`));
+    const ownExport = roleOf(1, { [T]: { read: ALLOW, actions: { export: when(PORTAL) } } });
+    expect(covers([ownExport], target)).toEqual(answer(`rules.${T}.actions.export`));
+  });
+
+  it('what somebody without the record reads does not cover the rule, whatever the text', () => {
+    // The member's own policy for the rule is "no record", or every record under `not`.
+    const target = roleOf(2, { [T]: { read: when(not(PORTAL)) } });
+    const everyRecord = roleOf(1, { [T]: { read: when(not({ op: 'or', args: [] })) } });
+    expect(covers([everyRecord], target)).toEqual(answer(...pathsOf('read')));
+  });
+
+  it('holding this very role still covers it; the same rules under another id do not', () => {
+    const company = roleOf(1, { [T]: { read: when(PORTAL) } });
+    expect(covers([company], company)).toEqual({ ok: true });
+    expect(covers([company], company, { linked: true })).toEqual({ ok: true });
+    expect(covers([company], { ...company, id: roleOf(2, {}).id })).toEqual(
+      answer(...pathsOf('read')),
+    );
+  });
+
+  it('a link rule beside it is held only without a condition and without `via`', () => {
+    // The linked type U is opened by the variable; the member's own link leads to nothing.
+    const linkRule = viaOf(ALLOW);
+    const target = roleOf(2, { [T]: { read: linkRule }, [U]: { read: when(PORTAL) } });
+    const reader = { [U]: { read: ALLOW } };
+    expect(covers([roleOf(1, { ...reader, [T]: { read: linkRule } })], target)).toEqual(
+      answer(...pathsOf('read')),
+    );
+    expect(covers([roleOf(1, { ...reader, [T]: { read: ALLOW } })], target)).toEqual({ ok: true });
+    // Each action and named action of the target with `via`, and only those.
+    const wide = roleOf(2, {
+      [T]: {
+        create: viaOf(ALLOW),
+        update: viaOf(when(TODO)),
+        delete: when(TODO),
+        actions: { approve: viaOf(ALLOW), post: when(TODO) },
+      },
+      [U]: { read: when(PORTAL) },
+    });
+    expect(covers([roleOf(1, { ...reader, [T]: wide.rules[T] as TypeRule })], wide)).toEqual(
+      answer(`rules.${T}.actions.approve`, `rules.${T}.create`, `rules.${T}.update`),
+    );
+    // The variable in a named action of the target counts as well.
+    const byName = roleOf(2, {
+      [T]: { read: linkRule },
+      [U]: { read: ALLOW, actions: { export: when(PORTAL) } },
+    });
+    expect(covers([roleOf(1, { ...reader, [T]: { read: linkRule } })], byName)).toEqual(
+      answer(...pathsOf('read')),
+    );
+  });
+
+  it('`linked` judges every link rule so, for a target that does not name the variable', () => {
+    const target = roleOf(2, {
+      [T]: { read: viaOf(ALLOW), update: when(TODO), actions: { approve: viaOf(when(TODO)) } },
+    });
+    const same = roleOf(1, target.rules);
+    const refused = answer(
+      `rules.${T}.actions.approve`,
+      `rules.${T}.actions.export`,
+      `rules.${T}.read`,
+    );
+    for (const options of [undefined, {}, { linked: false }]) {
+      expect(covers([same], target, options)).toEqual({ ok: true });
+    }
+    expect(covers([same], target, { linked: true })).toEqual(refused);
+    const free = roleOf(1, {
+      [T]: { read: ALLOW, update: when(TODO), actions: { approve: ALLOW } },
+    });
+    expect(covers([free], target, { linked: true })).toEqual({ ok: true });
+  });
+
+  const plain = (row: (typeof ROWS)[number]) => !/"(via|var)"/.test(JSON.stringify(row.target));
+  it.each(ROWS.filter(plain))(
+    '`linked` changes nothing for a target without a link rule and without a variable: $name',
+    ({ actor, target }) => {
+      expect(covers(actor, target, { linked: true })).toEqual(covers(actor, target));
+    },
+  );
+
+  it.each(ROWS.filter((row) => !plain(row)))('`linked` only refuses more: $name', (row) => {
+    const reasonsOf = (options?: { linked: boolean }) => {
+      const result = covers(row.actor, row.target, options);
+      return result.ok ? [] : result.reasons;
+    };
+    expect(reasonsOf({ linked: true })).toEqual(expect.arrayContaining(reasonsOf()));
+  });
+
+  // T20BS06a: a portal user has no units, groups or colleagues and another `user.id`, so any
+  // variable of the same rule stands for something else for them than for the member.
+  const UNIT_FIELD = { field: G };
+  const OTHER_MEANING: [string, ExprNode][] = [
+    [
+      'not the own unit',
+      not({ op: 'eq', left: UNIT_FIELD, right: { var: 'user.primaryOrgUnit' } }),
+    ],
+    [
+      'not in the own units',
+      not({ op: 'in', left: UNIT_FIELD, right: [{ var: 'user.orgUnits' }] }),
+    ],
+    ['another owner', { op: 'ne', left: { field: 'ownerId' }, right: { var: 'user.id' } }],
+    ['own records', OWN_RECORDS.root],
+    ['a colleague', inVar('user.colleagues')],
+    [
+      'deep inside an or',
+      { op: 'or', args: [TODO, { op: 'and', args: [DONE, not(inVar('user.groups'))] }] },
+    ],
+  ];
+
+  describe.each(OTHER_MEANING)('`linked`, a rule with a variable: %s', (_, root) => {
+    /** The answer without `linked` first: an equal rule covers, as before. */
+    const judged = (mine: TypeRule, wanted: TypeRule) => {
+      const [actor, target] = [[roleOf(1, { [T]: mine })], roleOf(2, { [T]: wanted })];
+      for (const options of [undefined, {}, { linked: false }]) {
+        expect(covers(actor, target, options)).toEqual({ ok: true });
+      }
+      return covers(actor, target, { linked: true });
+    };
+
+    it.each(FOUR)('%s: an equal rule does not cover it, an unconditional one does', (action) => {
+      const rule = { [action]: when(root) };
+      expect(judged(rule, rule)).toEqual(answer(...pathsOf(action)));
+      expect(judged({ [action]: ALLOW }, rule)).toEqual({ ok: true });
+    });
+
+    it.each(['export', 'approve'])('the named action %s: the same', (key) => {
+      const rule = { read: ALLOW, actions: { export: DENY, [key]: when(root) } };
+      expect(judged(rule, rule)).toEqual(answer(`rules.${T}.actions.${key}`));
+      expect(judged({ read: ALLOW, actions: { [key]: ALLOW } }, rule)).toEqual({ ok: true });
+    });
+
+    it('beside `via`: the same', () => {
+      const rule = { read: viaOf(when(root)) };
+      expect(judged(rule, rule)).toEqual(answer(...pathsOf('read')));
+      expect(judged({ read: ALLOW }, rule)).toEqual({ ok: true });
+    });
+
+    it('two actor rules that allow every record together do not cover it', () => {
+      const target = roleOf(2, { [T]: { read: when(root) } });
+      const actors = [
+        roleOf(1, { [T]: { read: when(root) } }),
+        roleOf(3, { [T]: { read: when(not(root)) } }),
+      ];
+      expect(covers(actors, target, { linked: true })).toEqual(answer(...pathsOf('read')));
+    });
+  });
+
+  it('`linked`, `export` as the read: an actor who exports by an equal rule does not cover it', () => {
+    const rule = when(not(inVar('user.orgUnits')));
+    const target = roleOf(2, { [T]: { read: rule } });
+    const actor = roleOf(1, { [T]: { read: ALLOW, actions: { export: rule } } });
+    expect(covers([actor], target)).toEqual({ ok: true });
+    expect(covers([actor], target, { linked: true })).toEqual(answer(`rules.${T}.actions.export`));
+  });
+});
 
 describe('covers (§2.14)', () => {
   it.each(ROWS)('$name', ({ actor, target, reasons }) => {

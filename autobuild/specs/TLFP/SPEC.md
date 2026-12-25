@@ -40,7 +40,9 @@ because no share is known yet.
 **Q39.702 The plan.** For `businesses` and `both`: the AI gives at most 20 searches (categories from the list only; places from where the tenant works), exclusions, at most 5
 questions a website can answer, the offer in two sentences with ids of facts. Code sets the rest: the line (500), radius, language, limits.
 
-**Q39.703 Check and repair.** `checkFinderPlan` with the catalogue's counts. Problems go back at most twice. Under 200 places: once wider (next larger area), then
+**Q39.703 Check and repair.** `checkFinderPlan` with the catalogue's counts. Problems go back at most twice. **"Under 200 places" is never decided on `count`** (chain E, 24 December 2026): it is an upper limit, and only a rough one for a radius with a category in the US and France (`packages/server/src/finder/catalogue/reader.ts`). TLFS's
+`atLeastPlaces(searches, 200)` decides: distinct businesses, read page by page. **Cities before regions**: a search in a region misses the businesses whose address names none, which is most of them in Finland, Sweden and Ireland (`docs/research/finder-places.md`, "Packed"); a region is taken only where the tenant serves
+all of it, and then together with its larger cities. Under 200 places: once wider (next larger area), then
 `too_few`. Still invalid: staff task, no plan.
 
 **Q39.704 Launch.** Valid in mode `automatic`: launched. `approve` and `suggest`: waits for staff.

@@ -8,6 +8,7 @@ export const boardBlock = defineBlock<BoardSettings>({
   type: 'board',
   version: 1,
   feature: 'core',
+  audiences: ['members', 'portal'],
   settings: boardSettings,
   migrate: (settings) => boardSettings.parse(settings),
   data: boardNeeds,

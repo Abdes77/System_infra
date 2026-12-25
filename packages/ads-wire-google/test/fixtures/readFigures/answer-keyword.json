@@ -1,0 +1,97 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/keyword_view",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The id of a keyword is unique only with its ad group. One stage only.",
+  "context": {},
+  "input": {
+    "level": "keyword",
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00209"
+  },
+  "body": {
+    "results": [
+      {
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupCriterion": {
+          "resourceName": "customers/1234567890/adGroupCriteria/222~551",
+          "criterionId": "551"
+        },
+        "keywordView": {
+          "resourceName": "customers/1234567890/keywordViews/222~551"
+        },
+        "metrics": {
+          "costMicros": "2000000",
+          "impressions": "120",
+          "clicks": "7",
+          "conversions": 1,
+          "conversionsValue": 0
+        },
+        "segments": {
+          "date": "2026-12-01"
+        }
+      },
+      {
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/223",
+          "id": "223"
+        },
+        "adGroupCriterion": {
+          "resourceName": "customers/1234567890/adGroupCriteria/223~551",
+          "criterionId": "551"
+        },
+        "keywordView": {
+          "resourceName": "customers/1234567890/keywordViews/223~551"
+        },
+        "metrics": {
+          "costMicros": "1000000",
+          "impressions": "80",
+          "clicks": "3",
+          "conversions": 0,
+          "conversionsValue": 0
+        },
+        "segments": {
+          "date": "2026-12-01"
+        }
+      }
+    ],
+    "fieldMask": "adGroup.id,adGroupCriterion.criterionId,segments.date,metrics.costMicros,metrics.impressions,metrics.clicks,metrics.conversions,metrics.conversionsValue"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "day": "2026-12-01",
+          "level": "keyword",
+          "id": "222~551",
+          "spendMinor": 200,
+          "impressions": 120,
+          "clicks": 7,
+          "leads": 1,
+          "valueMinor": 0
+        },
+        {
+          "day": "2026-12-01",
+          "level": "keyword",
+          "id": "223~551",
+          "spendMinor": 100,
+          "impressions": 80,
+          "clicks": 3,
+          "leads": 0,
+          "valueMinor": 0
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

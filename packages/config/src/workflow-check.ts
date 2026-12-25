@@ -3,8 +3,9 @@
 // `@erp/workflow` built on the formula language, and the cached issues of a body that
 // `stackIssues` reports. Browser-safe, but the only file of `@erp/config` that loads the formula
 // parser (`@erp/formula/parse`, design part 7, 2.12): nothing the client's first load imports
-// calls it, so the bundler leaves it out of the shell.
-import type { CheckOptions, FieldInfo, FormulaIssue, FType, TypeEnv } from '@erp/formula';
+// calls it, so the bundler leaves it out of the shell. For that reason `formulaNeedsOf`, which the
+// portal's policy asks (`./portal-policy`), is here too.
+import type { CheckOptions, FieldInfo, FormulaIssue, FType, Need, TypeEnv } from '@erp/formula';
 import { checkFormula } from '@erp/formula/check';
 import { parseFormula } from '@erp/formula/parse';
 import { FORMULA_SYSTEM_NAMES, formulaEnv } from '@erp/records/formula';
@@ -458,4 +459,24 @@ export function resetWorkflowCheckCache(): void {
   counters.plans = 0;
   counters.hits = 0;
   counters.misses = 0;
+}
+
+/**
+ * What the formula of a computed field of record type `typeId` reads of other records (`Plan.needs`);
+ * null when it is no formula there. Planned anew at each call: a caller keeps the answer.
+ */
+export function formulaNeedsOf(
+  schema: SchemaView,
+  typeId: string,
+  formula: unknown,
+): readonly Need[] | null {
+  if (typeof formula !== 'string') return null;
+  const parsed = parseFormula(formula);
+  if (!parsed.ok) return null;
+  const checked = checkFormula(parsed.ast, formulaEnv(schema, typeId), {
+    allow: { volatile: true, cross: true, rollup: true },
+    moneyRound: true,
+    textLength: formula.length,
+  });
+  return checked.ok ? checked.plan.needs : null;
 }

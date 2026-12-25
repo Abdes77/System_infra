@@ -1,0 +1,34 @@
+{
+  "operation": "downloadReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/reporting-service/adgroupperformancereportcolumn?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "level": "ad_group",
+    "from": "2027-01-02",
+    "to": "2027-01-04",
+    "downloadUrl": "https://example0001.blob.core.windows.net/reports/901.zip?sig=example"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-zip-compressed"
+    },
+    "base64": "UEsDBBQAAAAIAABgJF56PwTofQAAAK8AAAAVAAAAMzAwMDAwMDAwMDAwMDA5MDEuY3N2RYq7DsIwDEX3fkZmWjkhCDEiBtSN1w+g1EgWbRwlpN9P7KUefM89uuZFC94wE09mZ84hcI2/UXm6Zq5J+ZkwSo5LylgKcSytXWYKXwWOK2bV9/qe6UMo6weuGCuazjhwxx5sD77pE+hZsFvxWqwbDtDSg/y9KD8ot5lA9wdQSwECFAAUAAAACAAAYCReej8E6H0AAACvAAAAFQAAAAAAAAAAAAAAAAAAAAAAMzAwMDAwMDAwMDAwMDA5MDEuY3N2UEsFBgAAAAABAAEAQwAAALAAAAAAAA=="
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "day": "2027-01-04",
+        "level": "ad_group",
+        "id": "9000000401",
+        "spendMinor": 1250,
+        "impressions": 400,
+        "clicks": 31,
+        "leads": 4,
+        "valueMinor": 90000
+      }
+    ]
+  }
+}

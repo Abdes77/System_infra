@@ -17,7 +17,8 @@ packages/blocks/test/<type>/   unit tests
 
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
 `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
-`detail`, `figure`, `form`, `list`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
+`chat`, `datasource.table`, `detail`, `figure`, `form`, `inboxConversation`, `inboxLeads`, `list`, `meetings`, `tabs` and
+`text`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -41,7 +42,9 @@ no literal text), so a new block passes it before anything else.
 Every property gets `.meta()` for the generated settings form: `title` (English), `x-label`
 (the catalog key the form shows, `records:list.settings.<key>`), and `x-widget` where the type
 alone is not enough: `recordType`, `field`, `expression`, `operand` (a value or a page
-variable, as the record id of `form` and `detail`), `markdown`. Label the inner properties of
+variable, as the record id of `form` and `detail`), `markdown`, `dataSource` (on a text the source
+itself, on an object the values of its parameters, on a list its columns; the form reads the source
+from the setting `dataSourceId`). A list of numbers (`z.literal([10, 25, 50])`) is a select. Label the inner properties of
 an object or a union too (the operand's `value` and `var`): the form shows every one. Add the texts to
 `packages/i18n/locales/en.json` and run `pnpm i18n:test-language`. Record types and fields
 are named by id, never by key. Filters are expressions of `@erp/records/expr`, checked with
@@ -64,6 +67,9 @@ date-time type) holding an ISO instant with `Z` or an offset.
   `recordTypes` (the record types the user sees) is optional: callers that have them pass them
   (print does); a block that must type a value by its field (`calendar`) declares nothing
   without them.
+- `ahead(settings)` is optional: the names of the first reads that are no records (the inbox, the
+  meetings), offered by the data layer (HOWTO.md, "Add a block"); nothing is read for a
+  name nobody offers.
 - The component reads data only through the hooks of `@erp/blocks`: `useRecords` (pages,
   `hasMore`, `loadMore`), `useRecord`, `useTotals`, `useLabels`, `useAction`, `usePageScope`.
   No API client, no fetch, no TanStack Query.
@@ -83,6 +89,29 @@ date-time type) holding an ISO instant with `Z` or an offset.
   focusable and open with Enter, a board card moves with Space and the arrow keys (announced
   in a live region), tabs follow the arrow keys in the reading direction and Home/End, and a
   chart carries a visually hidden table of its numbers.
+
+## Converted totals (`convertMoney`)
+
+`figure`, `chart`, `board` and `list` have the optional setting `convertMoney` (a switch, off when
+absent; no version raise). On, in a workspace with `money.currencies` and a default company, the
+block asks its totals with `convert: {}`; otherwise the setting does nothing, and a block without
+it asks nothing about money.
+
+- `figure`: the amount in the base currency, then the amounts of currencies without a rate.
+- `chart`: currencies without a rate are not drawn; they are named under the chart, and the hidden
+  table holds what is drawn.
+- `board`: the sums of the column heads; one note above the columns.
+- `list`: the totals row; one note in a row under it.
+
+The note says "converted" (the rates used in a tooltip and in text for screen readers) and the day
+of an old rate; a total without a foreign currency has none. When the server refuses the conversion
+(`out_of_range` at `convert`) the block asks once more without it and says so. With the setting on
+`data()` declares no totals need: the query depends on the money context. A block uses
+`ConvertGate`, `useConvertedTotals` and `ConvertedNote` of `src/fields/`.
+
+`hasMoneyRates()` of `src/hooks.ts` says whether the workspace has `money.currencies`. Ask it before anything that converts
+mounts `useMoney`, which always calls the server: `ConvertGate` and `MoneyValue` do, so a workspace without rates is asked
+for no rate table. Only the money input (`MoneyControl`) calls `useMoney` without it, for the currencies one can choose.
 
 ## Calendar
 
@@ -115,6 +144,31 @@ to three record types by a date or date-time field in a month, week or agenda vi
 - Keyboard (T10CS05, `focusAfterKey` in `model.ts`; the month and week grids): one day cell is in the tab order (`tabindex` 0; the week view's all-day cell) and takes the focus on each move, `aria-selected` marks the focused day, and the entries of the cell follow it in the tab order. ArrowRight and ArrowLeft step a day with the reading direction (the nearest `[dir]` of the target, as the tabs block: in `rtl` ArrowRight goes back in time), ArrowDown and ArrowUp a week, Home and End go to the first and last day of the focused week, Page Down and Page Up a month (clamped to its last day) or, in the week view, a week; Enter on a day emits `create`. A day outside the range moves the anchor so it shows; Page Up and Page Down in the month view always show the new day's month, also when that day is a leading or trailing cell of the current grid. The grid is named by the block label and the range shown, every day cell by its full date (`Intl`). The agenda is a list of entry buttons in reading order.
 - Print (T10CS09, feature `records.pdf`): `print` gives the block label (a `text` node, when set) and a `table` of the entries `ctx.list()` returns for each source's need (the month of `scope.today`; the page print loads those needs through `api.records.list`, a need that fails gives `[]`), ordered by local day, all-day first, then start. Columns date, time ("All day" for a date entry), title and record type; headings are the `records.calendar.print.{date,time,allDay,title,type}` texts. A date-time shows in the zone the print runs in (the browser's). A context without `list`, or a month without entries, prints the label only. The header has a PDF button (`data-slot="calendar-pdf"`, text `pdf` of the `calendar` namespace) when `useAction().printPage` exists.
 - Catalog keys (namespace `calendar` in `packages/i18n/locales/en.json`): `unavailable`, `truncated`, `loadFailed`, `untitled`, `navigation`, `previous`, `today`, `next`, `views.{label,month,week,agenda}`, `allDay`, `pdf`, `more`, `less`, `empty`, `hour`, `instructions`, `menu.{label,open,moveTo}`, `dialog.{title,description,date,dateTime,move,cancel}`, `conflict`, `moveFailed`, `moved`, `movedTime`, `drag.{start,over,overTime,cancel}`, and `settings.*` for the builder. Dates, weekday and month names come from `Intl` in the user's language; every class is logical (`ms-`/`me-`, `border-s-4`, `text-start`).
+
+## Inbox and meetings (track TUI17)
+
+Their data comes from `useInbox()` and `useMeetings()`; `docs/ARCHITECTURE.md`, "Inbox, conversation and
+meetings screens", says what is read when.
+
+### `inboxLeads`
+
+- Settings: `label` (optional heading).
+- Slots: none. Events: `open` with `{ id }` of the lead; the page decides what opens.
+- Feature: `inbox.core`.
+
+### `inboxConversation`
+
+- Settings: `leadId` (a value or a page variable, as the record id of `detail`).
+- Slot: `subject`, above the messages. Event: `conversation` with `{ id, channelKind }`, at the first choice
+  in "Answer on" and at each change.
+- Feature: `inbox.core`. Parts of it need `inbox.ai.reply` (AI state and drafts), `files.attachments` (files),
+  `inbox.whatsapp` (templates) and `schedule.core` ("Book a meeting").
+
+### `meetings`
+
+- Settings: `label` (optional heading), `bookingId` (optional: the block then shows that one booking).
+- Slots: none. Events: none.
+- Feature: `schedule.core`.
 
 ## Tests
 
@@ -155,7 +209,29 @@ A block reads rows of an outside system through a data source of the configurati
 - `useDataSource(dataSourceId)` gives `{ id, key, name, params, columns }`, or null when the user is not given it.
 - `useDataSourceRows(dataSourceId, params)` gives `status`, `columns`, `rows` (one list of cells per row, in the order of `columns`), `truncated`, `fetchedAt`, `error` and `refetch`. It does not poll. A block that calls it names the feature `datasources.core`.
 
-The block `datasource.table` is not built (`autobuild/UI_DEFERRED.md`).
+### The block `datasource.table`
+
+Feature `datasources.core`, version 1: the rows of one data source in a table. It prints nothing, emits nothing and has no `data()`, because a need would ask the outside system ahead of the block.
+
+- Settings: `dataSourceId` (an empty text until a source is picked), `params` (by name `{ value }` or `{ var }`: `page.<name>`, `vars.<name>`, `user.id`, `today`, `now`), `columns?` (keys, in the order to show; none means all), `pageSize` (10, 25 or 50; 25 when absent), `title?` (else the source's name names the table).
+- Values are brought to the parameter's type (`"2026"` for a number, `"true"` for a yes or no); an empty text is no value; a parameter the source no longer has is not sent. `now` is the moment the block was drawn first, so that a changed variable of the page does not ask again.
+- Calls: one when it is drawn first, one per changed source or value, one per "Refresh" or "Try again"; none by itself. None at all while no source is picked, a required parameter has no value, a value does not fit its type, or no chosen column is left.
+- Pages go over the rows already here: `dataSources.rows` gives at most 500 and has no paging. `truncated` and `fetchedAt` are shown.
+- A refusal is a text of the catalog by its code and path (`problemOf` in `model.ts`). A failed refresh keeps the rows with the reason above them, but not after `NOT_FOUND` or `FORBIDDEN`: the person is not given the source any more.
+- A cell whose value does not fit its column's type shows its own text; null is a dash.
+- Markup: `data-slot="datasource-table-block"`, inside it `datasource-table-{notice,loading,empty,truncated,range,status,footer}`; cells and heads carry `data-column`. Texts are in `datasources:table.*`.
+- In the builder the source is picked from the draft's data sources, each parameter has a row, and the columns are checkboxes (`packages/builder/src/forms/data-source.tsx`). A parameter or column the source no longer has is shown as "no longer used" until it is removed.
+
+## Blocks in the portal (track T20B)
+
+A block definition may name `audiences`: a list of `members` and `portal`. Without it a block is for members only
+(`blockAudiences`, `packages/blocks/src/contract.ts`), and `defineBlock` refuses an empty list or another name.
+Nine blocks name both: `text`, `list`, `detail`, `form`, `board`, `tabs`, `figure`, `chart` and `button`. The
+features of those blocks are `PORTAL_BLOCK_FEATURES` (`packages/config/src/portal.ts`, now `core`): the portal
+reads no other block feature, so a page that needs one is not a page of the portal.
+`packages/blocks/test/audiences.test.ts` compares the two.
+
+The portal has no registry yet: which blocks it draws is built with its screens (`autobuild/UI_DEFERRED.md`).
 
 ## What a screen may hold
 

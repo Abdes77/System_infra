@@ -1,0 +1,34 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/billing/overview",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The refusal, although the read failed. The body is invented.",
+  "context": {},
+  "input": {
+    "moreMinor": 5000,
+    "spentMinor": 9000
+  },
+  "status": 503,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00282"
+  },
+  "body": {
+    "error": {
+      "code": 503,
+      "message": "The service is currently unavailable.",
+      "status": "UNAVAILABLE"
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "needs_account_budget",
+      "message": "Google limits an account only through an account budget, and this operation is given none.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

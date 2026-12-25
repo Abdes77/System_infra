@@ -11,6 +11,7 @@ export type WidgetKind =
   | 'localizedText'
   | 'markdown'
   | 'recordType'
+  | 'dataSource'
   | 'field'
   | 'fieldList'
   | 'page'
@@ -65,6 +66,8 @@ export function widgetOf(schema: Schema): WidgetKind {
   const type = typeOf(schema);
   const items = itemsOf(schema);
   if (hint === 'recordType' && type === 'string') return 'recordType';
+  // A data source (a text), the values of its parameters (an object) or its columns (a list).
+  if (hint === 'dataSource') return 'dataSource';
   if (hint === 'page' && type === 'string') return 'page';
   if (hint === 'field' && type === 'string') return 'field';
   if (hint === 'field' && type === 'array' && items && typeOf(items) === 'string')
@@ -73,7 +76,11 @@ export function widgetOf(schema: Schema): WidgetKind {
   if (hint === 'action') return 'action';
   if (hint === 'operand' && operandBranches(schema)) return 'operand';
   if (hint === 'markdown' && isLanguageMap(schema)) return 'markdown';
-  if (Array.isArray(schema.enum) && schema.enum.every((v) => typeof v === 'string'))
+  if (
+    Array.isArray(schema.enum) &&
+    (schema.enum.every((v) => typeof v === 'string') ||
+      schema.enum.every((v) => typeof v === 'number'))
+  )
     return 'select';
   if (type === 'string') return 'text';
   if (type === 'number' || type === 'integer') return 'number';
@@ -123,7 +130,7 @@ export function defaultValueOf(schema: Schema): unknown {
     case 'switch':
       return false;
     case 'select':
-      return (schema.enum as string[])[0];
+      return (schema.enum as (string | number)[])[0];
     case 'operand': {
       const first = operandBranches(schema)?.[0];
       return first ? { [first.kind]: defaultValueOf(first.schema) } : {};

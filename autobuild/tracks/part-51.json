@@ -1,5 +1,5 @@
 {
- "about": "The tracks of part 51, pictures and listings (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain D. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-51.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 51, pictures and listings (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain D. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-51.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. For the design, asked by parts 52 and 56 on 25 December 2026: TLST6's adapters give the enquiries that wait at a marketplace, take an answer when the marketplace can, and name the listing and the unit of a marketplace's number (A51-52-1); TLST6 registers each outside marketplace with `registerUnitChannel` (A56-51-1); TLST5 registers `registerShowroomContent` for its channel `website` (A56-51-2). Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TLST1",
@@ -10,7 +10,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tlst1",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TLST2",
@@ -21,7 +21,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tlst2",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TLST3",
@@ -33,7 +33,7 @@
    ],
    "steps_estimate": 14,
    "branch": "claude/final-build-tlst3",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TLST4",
@@ -44,7 +44,7 @@
    ],
    "steps_estimate": 8,
    "branch": "claude/final-build-tlst4",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TLST5",
@@ -55,7 +55,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tlst5",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TLST6",
@@ -66,7 +66,7 @@
    ],
    "steps_estimate": 14,
    "branch": "claude/final-build-tlst6",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TLST7",
@@ -81,7 +81,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tlst7",
-   "priority": 4
+   "priority": 6
   }
  ]
 }

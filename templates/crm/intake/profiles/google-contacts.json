@@ -1,0 +1,1435 @@
+{
+  "id": "google-contacts",
+  "version": 1,
+  "system": {
+    "name": "Google Contacts",
+    "kind": "address_book"
+  },
+  "tables": [
+    {
+      "id": "contacts-new",
+      "recognise": {
+        "required": [["first name"], ["last name"], ["file as"], ["labels"]],
+        "optional": [
+          ["middle name"],
+          ["phonetic first name"],
+          ["phonetic middle name"],
+          ["phonetic last name"],
+          ["name prefix"],
+          ["name suffix"],
+          ["nickname"],
+          ["organization name", "organisation name"],
+          ["organization title", "organisation title"],
+          ["organization department", "organisation department"],
+          ["birthday"],
+          ["notes"],
+          ["photo"],
+          ["e mail 1 label", "email 1 label"],
+          ["e mail 1 value", "email 1 value"],
+          ["e mail 2 label", "email 2 label"],
+          ["e mail 2 value", "email 2 value"],
+          ["e mail 3 label", "email 3 label"],
+          ["e mail 3 value", "email 3 value"],
+          ["e mail 4 label", "email 4 label"],
+          ["e mail 4 value", "email 4 value"],
+          ["e mail 5 label", "email 5 label"],
+          ["e mail 5 value", "email 5 value"],
+          ["phone 1 label"],
+          ["phone 1 value"],
+          ["phone 2 label"],
+          ["phone 2 value"],
+          ["phone 3 label"],
+          ["phone 3 value"],
+          ["phone 4 label"],
+          ["phone 4 value"],
+          ["phone 5 label"],
+          ["phone 5 value"],
+          ["address 1 label"],
+          ["address 1 formatted"],
+          ["address 1 street"],
+          ["address 1 extended address"],
+          ["address 1 po box"],
+          ["address 1 city"],
+          ["address 1 region"],
+          ["address 1 postal code"],
+          ["address 1 country"],
+          ["address 2 label"],
+          ["address 2 formatted"],
+          ["address 2 street"],
+          ["address 2 extended address"],
+          ["address 2 po box"],
+          ["address 2 city"],
+          ["address 2 region"],
+          ["address 2 postal code"],
+          ["address 2 country"],
+          ["relation 1 label"],
+          ["relation 1 value"],
+          ["website 1 label"],
+          ["website 1 value"],
+          ["event 1 label"],
+          ["event 1 value"],
+          ["custom field 1 label"],
+          ["custom field 1 value"],
+          ["relation 2 label"],
+          ["relation 2 value"],
+          ["website 2 label"],
+          ["website 2 value"],
+          ["event 2 label"],
+          ["event 2 value"],
+          ["custom field 2 label"],
+          ["relation 3 label"],
+          ["relation 3 value"],
+          ["relation 4 label"],
+          ["relation 4 value"],
+          ["relation 5 label"],
+          ["relation 5 value"],
+          ["event 3 label"],
+          ["event 3 value"],
+          ["event 4 label"],
+          ["event 4 value"],
+          ["event 5 label"],
+          ["event 5 value"],
+          ["custom field 2 value"]
+        ]
+      },
+      "object": {
+        "source": "contacts-new",
+        "target": {
+          "typeKey": "contact"
+        },
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "fieldKey": "first_name"
+            },
+            "from": {
+              "columns": ["first name", "middle name"],
+              "join": " "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "last_name"
+            },
+            "from": {
+              "column": "last name"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "phonetic_name",
+                "type": "text",
+                "label": "Phonetic name"
+              }
+            },
+            "from": {
+              "columns": ["phonetic first name", "phonetic middle name", "phonetic last name"],
+              "join": " "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "salutation",
+                "type": "text",
+                "label": "Salutation"
+              }
+            },
+            "from": {
+              "column": "name prefix"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "name_suffix",
+                "type": "text",
+                "label": "Name suffix"
+              }
+            },
+            "from": {
+              "column": "name suffix"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "nickname",
+                "type": "text",
+                "label": "Nickname"
+              }
+            },
+            "from": {
+              "column": "nickname"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "company_name",
+                "type": "text",
+                "label": "Company name"
+              }
+            },
+            "from": {
+              "column": "organization name"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "job_title"
+            },
+            "from": {
+              "column": "organization title"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "department",
+                "type": "text",
+                "label": "Department"
+              }
+            },
+            "from": {
+              "column": "organization department"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "notes",
+                "type": "longText",
+                "label": "Notes"
+              }
+            },
+            "from": {
+              "column": "notes"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "labels",
+                "type": "text",
+                "label": "Labels"
+              }
+            },
+            "from": {
+              "column": "labels"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "email_labels",
+                "type": "text",
+                "label": "Email labels"
+              }
+            },
+            "from": {
+              "columns": [
+                "e mail 1 label",
+                "e mail 2 label",
+                "e mail 3 label",
+                "e mail 4 label",
+                "e mail 5 label"
+              ],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "email"
+            },
+            "from": {
+              "column": "e mail 1 value"
+            },
+            "transform": {
+              "kind": "email"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "email_2",
+                "type": "email",
+                "label": "Secondary email"
+              }
+            },
+            "from": {
+              "column": "e mail 2 value"
+            },
+            "transform": {
+              "kind": "email"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "email_3",
+                "type": "email",
+                "label": "Third email"
+              }
+            },
+            "from": {
+              "column": "e mail 3 value"
+            },
+            "transform": {
+              "kind": "email"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "more_emails",
+                "type": "text",
+                "label": "More emails"
+              }
+            },
+            "from": {
+              "columns": ["e mail 4 value", "e mail 5 value"],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "phone_labels",
+                "type": "text",
+                "label": "Phone labels"
+              }
+            },
+            "from": {
+              "columns": [
+                "phone 1 label",
+                "phone 2 label",
+                "phone 3 label",
+                "phone 4 label",
+                "phone 5 label"
+              ],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "phone"
+            },
+            "from": {
+              "column": "phone 1 value"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "phone_2",
+                "type": "phone",
+                "label": "Phone 2"
+              }
+            },
+            "from": {
+              "column": "phone 2 value"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "phone_3",
+                "type": "phone",
+                "label": "Phone 3"
+              }
+            },
+            "from": {
+              "column": "phone 3 value"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "more_phones",
+                "type": "text",
+                "label": "More phones"
+              }
+            },
+            "from": {
+              "columns": ["phone 4 value", "phone 5 value"],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "address_labels",
+                "type": "text",
+                "label": "Address labels"
+              }
+            },
+            "from": {
+              "columns": ["address 1 label", "address 2 label"],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "address",
+                "type": "longText",
+                "label": "Address"
+              }
+            },
+            "from": {
+              "column": "address 1 formatted"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "address",
+                "type": "longText",
+                "label": "Address"
+              }
+            },
+            "from": {
+              "columns": [
+                "address 1 street",
+                "address 1 extended address",
+                "address 1 po box",
+                "address 1 city",
+                "address 1 region",
+                "address 1 postal code",
+                "address 1 country"
+              ],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "other_address",
+                "type": "longText",
+                "label": "Other address"
+              }
+            },
+            "from": {
+              "column": "address 2 formatted"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "other_address",
+                "type": "longText",
+                "label": "Other address"
+              }
+            },
+            "from": {
+              "columns": [
+                "address 2 street",
+                "address 2 extended address",
+                "address 2 po box",
+                "address 2 city",
+                "address 2 region",
+                "address 2 postal code",
+                "address 2 country"
+              ],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "website_labels",
+                "type": "text",
+                "label": "Website labels"
+              }
+            },
+            "from": {
+              "columns": ["website 1 label", "website 2 label"],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "website",
+                "type": "url",
+                "label": "Website"
+              }
+            },
+            "from": {
+              "column": "website 1 value"
+            },
+            "transform": {
+              "kind": "url"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "custom_fields",
+                "type": "longText",
+                "label": "Custom fields"
+              }
+            },
+            "from": {
+              "columns": [
+                "custom field 1 label",
+                "custom field 1 value",
+                "custom field 2 label",
+                "custom field 2 value"
+              ],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "website_2",
+                "type": "url",
+                "label": "Website 2"
+              }
+            },
+            "from": {
+              "column": "website 2 value"
+            },
+            "transform": {
+              "kind": "url"
+            },
+            "onError": "skip_value"
+          }
+        ]
+      }
+    },
+    {
+      "id": "contacts-old",
+      "recognise": {
+        "required": [["given name"], ["family name"], ["group membership"]],
+        "optional": [
+          ["name"],
+          ["additional name"],
+          ["yomi name"],
+          ["given name yomi"],
+          ["additional name yomi"],
+          ["family name yomi"],
+          ["name prefix"],
+          ["name suffix"],
+          ["initials"],
+          ["nickname"],
+          ["short name"],
+          ["maiden name"],
+          ["birthday"],
+          ["gender"],
+          ["hobby"],
+          ["location"],
+          ["billing information"],
+          ["directory server"],
+          ["mileage"],
+          ["occupation"],
+          ["sensitivity"],
+          ["priority"],
+          ["subject"],
+          ["notes"],
+          ["language"],
+          ["photo"],
+          ["im 1 type"],
+          ["im 1 service"],
+          ["im 1 value"],
+          ["organization 1 type"],
+          ["organization 1 name"],
+          ["organization 1 yomi name"],
+          ["organization 1 title"],
+          ["organization 1 department"],
+          ["organization 1 symbol"],
+          ["organization 1 location"],
+          ["organization 1 job description"],
+          ["e mail 1 type", "email 1 type"],
+          ["e mail 1 value", "email 1 value"],
+          ["e mail 2 type", "email 2 type"],
+          ["e mail 2 value", "email 2 value"],
+          ["e mail 3 type", "email 3 type"],
+          ["e mail 3 value", "email 3 value"],
+          ["e mail 4 type", "email 4 type"],
+          ["e mail 4 value", "email 4 value"],
+          ["e mail 5 type", "email 5 type"],
+          ["e mail 5 value", "email 5 value"],
+          ["phone 1 type"],
+          ["phone 1 value"],
+          ["phone 2 type"],
+          ["phone 2 value"],
+          ["phone 3 type"],
+          ["phone 3 value"],
+          ["phone 4 type"],
+          ["phone 4 value"],
+          ["phone 5 type"],
+          ["phone 5 value"],
+          ["address 1 type"],
+          ["address 1 formatted"],
+          ["address 1 street"],
+          ["address 1 extended address"],
+          ["address 1 po box"],
+          ["address 1 city"],
+          ["address 1 region"],
+          ["address 1 postal code"],
+          ["address 1 country"],
+          ["address 2 type"],
+          ["address 2 formatted"],
+          ["address 2 street"],
+          ["address 2 extended address"],
+          ["address 2 po box"],
+          ["address 2 city"],
+          ["address 2 region"],
+          ["address 2 postal code"],
+          ["address 2 country"],
+          ["relation 1 type"],
+          ["relation 1 value"],
+          ["website 1 type"],
+          ["website 1 value"],
+          ["event 1 type"],
+          ["event 1 value"],
+          ["custom field 1 type"],
+          ["custom field 1 value"],
+          ["relation 2 type"],
+          ["relation 2 value"],
+          ["website 2 type"],
+          ["website 2 value"],
+          ["event 2 type"],
+          ["event 2 value"],
+          ["custom field 2 type"],
+          ["relation 3 type"],
+          ["relation 3 value"],
+          ["relation 4 type"],
+          ["relation 4 value"],
+          ["relation 5 type"],
+          ["relation 5 value"],
+          ["event 3 type"],
+          ["event 3 value"],
+          ["event 4 type"],
+          ["event 4 value"],
+          ["event 5 type"],
+          ["event 5 value"],
+          ["custom field 2 value"]
+        ]
+      },
+      "object": {
+        "source": "contacts-old",
+        "target": {
+          "typeKey": "contact"
+        },
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "fieldKey": "first_name"
+            },
+            "from": {
+              "columns": ["given name", "additional name"],
+              "join": " "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "last_name"
+            },
+            "from": {
+              "column": "family name"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "phonetic_name",
+                "type": "text",
+                "label": "Phonetic name"
+              }
+            },
+            "from": {
+              "columns": ["given name yomi", "additional name yomi", "family name yomi"],
+              "join": " "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "salutation",
+                "type": "text",
+                "label": "Salutation"
+              }
+            },
+            "from": {
+              "column": "name prefix"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "name_suffix",
+                "type": "text",
+                "label": "Name suffix"
+              }
+            },
+            "from": {
+              "column": "name suffix"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "nickname",
+                "type": "text",
+                "label": "Nickname"
+              }
+            },
+            "from": {
+              "column": "nickname"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "location",
+                "type": "text",
+                "label": "Location"
+              }
+            },
+            "from": {
+              "column": "location"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "billing_information",
+                "type": "text",
+                "label": "Billing information"
+              }
+            },
+            "from": {
+              "column": "billing information"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "mileage",
+                "type": "text",
+                "label": "Mileage"
+              }
+            },
+            "from": {
+              "column": "mileage"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "profession",
+                "type": "text",
+                "label": "Profession"
+              }
+            },
+            "from": {
+              "column": "occupation"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "sensitivity",
+                "type": "choice",
+                "label": "Sensitivity"
+              }
+            },
+            "from": {
+              "column": "sensitivity"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {},
+              "other": "new"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "priority",
+                "type": "choice",
+                "label": "Priority"
+              }
+            },
+            "from": {
+              "column": "priority"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {},
+              "other": "new"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "subject",
+                "type": "text",
+                "label": "Subject"
+              }
+            },
+            "from": {
+              "column": "subject"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "notes",
+                "type": "longText",
+                "label": "Notes"
+              }
+            },
+            "from": {
+              "column": "notes"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "language",
+                "type": "text",
+                "label": "Language"
+              }
+            },
+            "from": {
+              "column": "language"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "labels",
+                "type": "text",
+                "label": "Labels"
+              }
+            },
+            "from": {
+              "column": "group membership"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "chat",
+                "type": "text",
+                "label": "Chat"
+              }
+            },
+            "from": {
+              "columns": ["im 1 type", "im 1 service", "im 1 value"],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "company_name",
+                "type": "text",
+                "label": "Company name"
+              }
+            },
+            "from": {
+              "column": "organization 1 name"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "job_title"
+            },
+            "from": {
+              "column": "organization 1 title"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "department",
+                "type": "text",
+                "label": "Department"
+              }
+            },
+            "from": {
+              "column": "organization 1 department"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "ticker_symbol",
+                "type": "text",
+                "label": "Ticker symbol"
+              }
+            },
+            "from": {
+              "column": "organization 1 symbol"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "office_location",
+                "type": "text",
+                "label": "Office location"
+              }
+            },
+            "from": {
+              "column": "organization 1 location"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "job_description",
+                "type": "longText",
+                "label": "Job description"
+              }
+            },
+            "from": {
+              "column": "organization 1 job description"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "email_labels",
+                "type": "text",
+                "label": "Email labels"
+              }
+            },
+            "from": {
+              "columns": [
+                "e mail 1 type",
+                "e mail 2 type",
+                "e mail 3 type",
+                "e mail 4 type",
+                "e mail 5 type"
+              ],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "email"
+            },
+            "from": {
+              "column": "e mail 1 value"
+            },
+            "transform": {
+              "kind": "email"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "email_2",
+                "type": "email",
+                "label": "Secondary email"
+              }
+            },
+            "from": {
+              "column": "e mail 2 value"
+            },
+            "transform": {
+              "kind": "email"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "email_3",
+                "type": "email",
+                "label": "Third email"
+              }
+            },
+            "from": {
+              "column": "e mail 3 value"
+            },
+            "transform": {
+              "kind": "email"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "more_emails",
+                "type": "text",
+                "label": "More emails"
+              }
+            },
+            "from": {
+              "columns": ["e mail 4 value", "e mail 5 value"],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "phone_labels",
+                "type": "text",
+                "label": "Phone labels"
+              }
+            },
+            "from": {
+              "columns": [
+                "phone 1 type",
+                "phone 2 type",
+                "phone 3 type",
+                "phone 4 type",
+                "phone 5 type"
+              ],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "phone"
+            },
+            "from": {
+              "column": "phone 1 value"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "phone_2",
+                "type": "phone",
+                "label": "Phone 2"
+              }
+            },
+            "from": {
+              "column": "phone 2 value"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "phone_3",
+                "type": "phone",
+                "label": "Phone 3"
+              }
+            },
+            "from": {
+              "column": "phone 3 value"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "more_phones",
+                "type": "text",
+                "label": "More phones"
+              }
+            },
+            "from": {
+              "columns": ["phone 4 value", "phone 5 value"],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "address_labels",
+                "type": "text",
+                "label": "Address labels"
+              }
+            },
+            "from": {
+              "columns": ["address 1 type", "address 2 type"],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "address",
+                "type": "longText",
+                "label": "Address"
+              }
+            },
+            "from": {
+              "column": "address 1 formatted"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "address",
+                "type": "longText",
+                "label": "Address"
+              }
+            },
+            "from": {
+              "columns": [
+                "address 1 street",
+                "address 1 extended address",
+                "address 1 po box",
+                "address 1 city",
+                "address 1 region",
+                "address 1 postal code",
+                "address 1 country"
+              ],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "other_address",
+                "type": "longText",
+                "label": "Other address"
+              }
+            },
+            "from": {
+              "column": "address 2 formatted"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "other_address",
+                "type": "longText",
+                "label": "Other address"
+              }
+            },
+            "from": {
+              "columns": [
+                "address 2 street",
+                "address 2 extended address",
+                "address 2 po box",
+                "address 2 city",
+                "address 2 region",
+                "address 2 postal code",
+                "address 2 country"
+              ],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "website_labels",
+                "type": "text",
+                "label": "Website labels"
+              }
+            },
+            "from": {
+              "columns": ["website 1 type", "website 2 type"],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "website",
+                "type": "url",
+                "label": "Website"
+              }
+            },
+            "from": {
+              "column": "website 1 value"
+            },
+            "transform": {
+              "kind": "url"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "custom_fields",
+                "type": "longText",
+                "label": "Custom fields"
+              }
+            },
+            "from": {
+              "columns": [
+                "custom field 1 type",
+                "custom field 1 value",
+                "custom field 2 type",
+                "custom field 2 value"
+              ],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "website_2",
+                "type": "url",
+                "label": "Website 2"
+              }
+            },
+            "from": {
+              "column": "website 2 value"
+            },
+            "transform": {
+              "kind": "url"
+            },
+            "onError": "skip_value"
+          }
+        ]
+      }
+    }
+  ]
+}

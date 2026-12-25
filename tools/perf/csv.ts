@@ -11,6 +11,7 @@
 import { performance } from 'node:perf_hooks';
 import postgres from 'postgres';
 import { newId } from '../../packages/db/src/id.ts';
+import { JSON_TYPES } from '../../packages/db/src/json-types.ts';
 import {
   endReportingPools,
   LOCAL_SUPERUSER,
@@ -108,7 +109,7 @@ async function changedAtOf(app: string): Promise<number | null> {
   const url = new URL(process.env.MIGRATOR_PLATFORM_DATABASE_URL ?? '');
   url.username = LOCAL_SUPERUSER.name;
   url.password = LOCAL_SUPERUSER.password;
-  const sql = postgres(url.toString(), { max: 1, onnotice: () => {} });
+  const sql = postgres(url.toString(), { max: 1, onnotice: () => {}, types: JSON_TYPES });
   try {
     const rows = await sql.unsafe(
       `select (extract(epoch from max(state_change)) * 1000)::float8 as at

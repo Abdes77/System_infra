@@ -1,0 +1,193 @@
+diff --git a/packages/server-admin/src/lifecycle/ops-store.ts b/packages/server-admin/src/lifecycle/ops-store.ts
+index 619da246..b20fc9f4 100644
+--- a/packages/server-admin/src/lifecycle/ops-store.ts
++++ b/packages/server-admin/src/lifecycle/ops-store.ts
+@@ -156,6 +156,11 @@ export interface S3OpsStore extends OpsStoreBase {
+   uploadPart(key: string, uploadId: string, partNumber: number, bytes: Uint8Array): Promise<string>;
+   completeMultipart(key: string, uploadId: string, parts: readonly OpsPart[]): Promise<void>;
+   abortMultipart(key: string, uploadId: string): Promise<void>;
++  /**
++   * Aborts every unfinished upload of exactly `key` except `keep`: those of a writer that died
++   * before any cursor kept its upload id (the writer calls it at `finish` and `abort`).
++   */
++  abortOtherUploads(key: string, keep: string | null): Promise<void>;
+ }
+ 
+ export interface LocalOpsStore extends OpsStoreBase {
+@@ -281,6 +286,38 @@ export function createS3OpsStore(options: S3OpsStoreOptions): S3OpsStore {
+     return uploadId;
+   };
+ 
++  /** Calls `each` with every unfinished upload whose key starts with `prefix`, page by page. */
++  const eachUpload = async (
++    prefix: string,
++    each: (upload: { key: string; uploadId: string }) => Promise<void>,
++  ): Promise<void> => {
++    let keyMarker: string | undefined;
++    let uploadMarker: string | undefined;
++    do {
++      const page = await send<{
++        Uploads?: { Key?: string; UploadId?: string }[];
++        IsTruncated?: boolean;
++        NextKeyMarker?: string;
++        NextUploadIdMarker?: string;
++      }>(
++        'list uploads',
++        new ListMultipartUploadsCommand({
++          Bucket: bucket,
++          Prefix: prefix,
++          KeyMarker: keyMarker,
++          UploadIdMarker: uploadMarker,
++        }),
++      );
++      for (const u of page.Uploads ?? []) {
++        if (typeof u.Key === 'string' && u.UploadId) {
++          await each({ key: u.Key, uploadId: u.UploadId });
++        }
++      }
++      keyMarker = page.IsTruncated ? page.NextKeyMarker : undefined;
++      uploadMarker = page.IsTruncated ? page.NextUploadIdMarker : undefined;
++    } while (keyMarker);
++  };
++
+   return {
+     kind: 's3',
+     async createMultipart(key) {
+@@ -342,6 +379,14 @@ export function createS3OpsStore(options: S3OpsStoreOptions): S3OpsStore {
+         if (!(statusOf(e) === 404 || nameOf(e) === 'NoSuchUpload')) throw s3Failure('abort', e);
+       }
+     },
++    async abortOtherUploads(key, keep) {
++      checkOpsKey(key);
++      await eachUpload(key, async (upload) => {
++        if (upload.key === key && upload.uploadId !== keep) {
++          await this.abortMultipart(key, upload.uploadId);
++        }
++      });
++    },
+     async put(key, bytes) {
+       checkStoredKey(key);
+       const body = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+@@ -403,29 +448,9 @@ export function createS3OpsStore(options: S3OpsStoreOptions): S3OpsStore {
+       const ours = (k: unknown): k is string =>
+         typeof k === 'string' && k.startsWith(prefix) && checkedQuietly(k);
+       // Unfinished uploads first, so no part outlives the deletion.
+-      let keyMarker: string | undefined;
+-      let uploadMarker: string | undefined;
+-      do {
+-        const page = await send<{
+-          Uploads?: { Key?: string; UploadId?: string }[];
+-          IsTruncated?: boolean;
+-          NextKeyMarker?: string;
+-          NextUploadIdMarker?: string;
+-        }>(
+-          'list uploads',
+-          new ListMultipartUploadsCommand({
+-            Bucket: bucket,
+-            Prefix: prefix,
+-            KeyMarker: keyMarker,
+-            UploadIdMarker: uploadMarker,
+-          }),
+-        );
+-        for (const u of page.Uploads ?? []) {
+-          if (ours(u.Key) && u.UploadId) await this.abortMultipart(u.Key, u.UploadId);
+-        }
+-        keyMarker = page.IsTruncated ? page.NextKeyMarker : undefined;
+-        uploadMarker = page.IsTruncated ? page.NextUploadIdMarker : undefined;
+-      } while (keyMarker);
++      await eachUpload(prefix, async (upload) => {
++        if (ours(upload.key)) await this.abortMultipart(upload.key, upload.uploadId);
++      });
+       let token: string | undefined;
+       do {
+         const page = await send<{
+diff --git a/packages/server-admin/src/lifecycle/writer.ts b/packages/server-admin/src/lifecycle/writer.ts
+index bfd3d9af..b6caf284 100644
+--- a/packages/server-admin/src/lifecycle/writer.ts
++++ b/packages/server-admin/src/lifecycle/writer.ts
+@@ -15,7 +15,8 @@
+ //   so the new one starts with the old one's bytes: the cursor before (its length and SHA-256)
+ //   still reads true from it, and a writer that dies after a checkpoint the operation did not
+ //   keep yet costs nothing. `finish` uploads the last part and completes the upload (a file that
+-//   never reached 5 MiB is one `put`).
++//   never reached 5 MiB is one `put`). A writer that dies before any cursor kept its upload id
++//   leaves that upload open; `finish` and `abort` abort every other upload of the key.
+ // - Local: `<key>.pending` grows by every write; a resume first cuts it to the checkpoint's
+ //   length, and `finish` renames it to the key.
+ //
+@@ -405,6 +406,8 @@ export async function openWriter(
+             );
+           }
+           await store.remove(pendingKey);
++          // A writer that died before any cursor kept its upload id left that upload open.
++          await store.abortOtherUploads(key, state.uploadId);
+         }
+         closed = true;
+         return hashBack(store, key);
+@@ -413,8 +416,10 @@ export async function openWriter(
+     abort() {
+       return run(async () => {
+         closed = true;
+-        if (store.kind === 's3' && state.uploadId) {
+-          await store.abortMultipart(key, state.uploadId);
++        if (store.kind === 's3') {
++          if (state.uploadId) await store.abortMultipart(key, state.uploadId);
++          // And the uploads of writers that died before any cursor kept their upload id.
++          await store.abortOtherUploads(key, null);
+         }
+         await store.remove(pendingKey);
+       });
+diff --git a/packages/server-admin/test/lifecycle/store.test.ts b/packages/server-admin/test/lifecycle/store.test.ts
+index 0edd9ce0..9e255bc5 100644
+--- a/packages/server-admin/test/lifecycle/store.test.ts
++++ b/packages/server-admin/test/lifecycle/store.test.ts
+@@ -111,6 +111,7 @@ function callsWith(store: OpsStore, key: unknown): (() => Promise<unknown>)[] {
+       () => store.uploadPart(k, 'u', 1, bytes),
+       () => store.completeMultipart(k, 'u', [{ partNumber: 1, etag: 'e' }]),
+       () => store.abortMultipart(k, 'u'),
++      () => store.abortOtherUploads(k, null),
+     );
+   } else {
+     calls.push(
+diff --git a/packages/server-admin/test/lifecycle/writer.test.ts b/packages/server-admin/test/lifecycle/writer.test.ts
+index bb8016a8..e98058d4 100644
+--- a/packages/server-admin/test/lifecycle/writer.test.ts
++++ b/packages/server-admin/test/lifecycle/writer.test.ts
+@@ -98,6 +98,8 @@ describe.each([local, s3])('writer', (make) => {
+     expect(Buffer.from(file).equals(Buffer.from(expected))).toBe(true);
+     expect(gunzipSync(file).equals(Buffer.concat(slices))).toBe(true);
+     expect(done).toEqual({ bytes: file.byteLength, sha256: sha256Hex(file) });
++    // The dead writer's upload, which no cursor kept, does not stay open in the bucket.
++    if (name === 's3') expect(fake?.uploads.size).toBe(0);
+   });
+ 
+   it(`${make().name}: a checkpoint the operation did not keep costs nothing`, async () => {
+@@ -181,6 +183,28 @@ describe.each([local, s3])('writer', (make) => {
+ });
+ 
+ describe('writer on S3', () => {
++  it('abort also aborts the upload of a writer that died before any cursor kept it', async () => {
++    const { store, fake } = s3();
++    const key = exportKey(A, newId());
++    const w1 = await openWriter(store, key);
++    await w1.append(noise(1000));
++    const cursor = kept(await w1.checkpoint());
++    expect(cursor.uploadId).toBeNull();
++    // This writer sends a part (13 MiB held), then dies before its checkpoint.
++    const dead = await openWriter(store, key, cursor);
++    await dead.append(noise(14 * MiB));
++    expect(fake?.uploads.size).toBe(1);
++    // An open upload of another key stays.
++    const other = exportKey(A, newId());
++    await (store as never as { createMultipart(k: string): Promise<string> }).createMultipart(
++      other,
++    );
++    const next = await openWriter(store, key, cursor);
++    await next.abort();
++    expect([...(fake?.uploads.values() ?? [])].map((u) => u.key)).toEqual([other]);
++    expect(await store.stat(`${key}.pending`)).toBeNull();
++  });
++
+   it('refuses to resume when the pending object does not match the cursor', async () => {
+     const { store, fake } = s3();
+     const key = exportKey(A, newId());

@@ -1,0 +1,106 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/get-started/handle-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The name is in use; nothing was made. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "name": "Spring search [abcdefghijkl]",
+    "marker": "abcdefghijkl",
+    "kind": "search",
+    "goal": "visits",
+    "status": "paused",
+    "dailyMinor": 5000,
+    "startDay": "2027-01-05",
+    "endDay": "2027-02-05",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": 250
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "9040011",
+          "label": "Lyon,Auvergne-Rhone-Alpes,France"
+        },
+        {
+          "kind": "platform",
+          "id": "21167",
+          "label": "New York,United States"
+        }
+      ],
+      "excludedPlaces": [
+        {
+          "kind": "platform",
+          "id": "9040012",
+          "label": "Lyon Airport,Auvergne-Rhone-Alpes,France"
+        }
+      ],
+      "languages": ["fr"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": ["free repair", "jobs"],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00104"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "campaignError": "DUPLICATE_CAMPAIGN_NAME"
+              },
+              "message": "Trying to modify the name of an active or paused campaign, where the name is already assigned to another active or paused campaign.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 1
+                  },
+                  {
+                    "fieldName": "campaign_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "name"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00104"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "conflict",
+      "code": "campaignError.DUPLICATE_CAMPAIGN_NAME",
+      "message": "Trying to modify the name of an active or paused campaign, where the name is already assigned to another active or paused campaign.",
+      "retryAfterMs": null,
+      "field": "mutate_operations[1].campaign_operation.create.name",
+      "outcome": "not_applied"
+    }
+  }
+}

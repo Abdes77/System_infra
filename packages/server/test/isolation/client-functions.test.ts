@@ -32,7 +32,8 @@ type ThreatRow =
   | 'CF-7'
   | 'CF-8'
   | 'CF-10'
-  | 'CF-TS6A-1';
+  | 'CF-TS6A-1'
+  | 'CF-TS6C-1';
 /**
  * `admitted`: reachable as the row says and accepted; `recommended`: reachable and accepted for
  * now, the row recommends narrowing it later; `narrowed`: a repair of T01AS23 limits it.
@@ -56,6 +57,15 @@ const SURFACE: Record<string, Surface> = {
   tenant_runtime: at('CF-2'),
   // ... and from a public portal name (track T20E, migration 2002), as `resolve_host` does.
   portal_domain_resolve: at('CF-2'),
+  // CF-TS6C-1: the active tenant ids of one database (track TS6C, migration 3022; pg_temp last), a
+  // part of what `sweep_tenants` answers.
+  database_tenants: at('CF-TS6C-1'),
+  // CF-TS6C-2: the note that a dedicated database was written to (track TS6C, migration 3020;
+  // pg_temp last): sets one time, reads nothing.
+  database_touch: at('CF-TS6C-2'),
+  // CF-TS6C-3: the sealed `dispatch` credential of one database (track TS6C, migration 3023; pg_temp
+  // last): of no other role, and of no restored copy.
+  dispatch_endpoint: at('CF-TS6C-3'),
   // CF-3: the sign-in data of any tenant, read by keys the chain gives (F-01 residual).
   auth_member_list: at('CF-3', 'recommended'),
   auth_member_by_user: at('CF-3', 'recommended'),
@@ -171,6 +181,13 @@ const SURFACE: Record<string, Surface> = {
   // CF-8 too: the platform's default design pack (track TDSNS, migration 0060): no argument, one
   // pack key, the same for every caller.
   design_default: at('CF-8'),
+  // CF-8 too: the place catalogue in use (track TLFC, migration 3900; pg_temp last): no argument,
+  // one release name or null, the same for every caller. Its three writers are not on this list.
+  finder_catalogue_active: at('CF-8'),
+  // CF-8 too: the same with the hashes of its index files, and which of the given place ids staff took
+  // out of the catalogue (track TLFC, migration 3902; pg_temp last): public data of no tenant.
+  finder_catalogue_in_use: at('CF-8'),
+  finder_removed: at('CF-8'),
   // CF-8 too: the inbox routes of track TINB (migration 3600; pg_temp last), claimed, released
   // and listed by the tenant id the server passes; found by the provider's account id alone.
   inbox_route_claim: at('CF-8'),
@@ -235,6 +252,14 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the tests with real visitors of track TAB1 (migration 4303; pg_temp last): the open
+  // tests of the platform, data of no tenant; which version a unit of one got, by the unit and user
+  // the server passes; the staff index row of a tenant's test by tenant and test id; whether testing
+  // is off, one yes or no.
+  experiments_open: at('CF-8'),
+  experiment_unit_note: at('CF-8'),
+  experiment_index_put: at('CF-8'),
+  experiment_off: at('CF-8'),
   // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
   // id the server passes like the custom domains; a hostname is a workspace or a portal name.
   portal_domain_request: at('CF-8'),
@@ -246,6 +271,28 @@ const SURFACE: Record<string, Surface> = {
   // database that is not retired, and the caller's own sealed credential of any database.
   databases_list: at('CF-TS6A-1'),
   database_endpoint: at('CF-TS6A-1'),
+  // CF-8 too: pacing, stops and the alarm count of the advertising transport, track TADH (migration
+  // 4100; pg_temp last): buckets and stops of no tenant by platform and name; a tenant's share and
+  // its alarm count by the tenant id the server passes. They answer a time, a count or nothing.
+  ads_pace_take: at('CF-8'),
+  ads_hold_get: at('CF-8'),
+  ads_hold_put: at('CF-8'),
+  ads_hold_clear: at('CF-8'),
+  ads_alarm_note: at('CF-8'),
+  // CF-8 too: our manager credential at each advertising platform (migration 4101; pg_temp last), a
+  // row of no tenant: read sealed, leased, stored under the lease's id.
+  ads_manager_get: at('CF-8'),
+  ads_manager_lease: at('CF-8'),
+  ads_manager_store: at('CF-8'),
+  ads_manager_release: at('CF-8'),
+  ads_manager_verified: at('CF-8'),
+  // CF-8 too: the shelf of learned import profiles of track TIMPL1 (migration 4030; pg_temp last):
+  // offers made, listed and withdrawn by the tenant id the server passes; published profiles read
+  // by signature, which name no tenant. None of them publishes.
+  intake_profile_offer: at('CF-8'),
+  intake_profile_offers_of: at('CF-8'),
+  intake_profile_withdraw: at('CF-8'),
+  intake_profiles_by_signature: at('CF-8'),
 };
 
 /**
@@ -419,11 +466,21 @@ async function handoffRow(opts: {
 describe('the client role’s function surface (CF-1)', () => {
   it('CF-1: erp_client may execute exactly the pinned functions, each with its threat-model row', () => {
     expect(clientFunctions.slice().sort()).toEqual(Object.keys(SURFACE).sort());
-    // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3).
+    // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3)
+    // and the writers of the place catalogue (track TLFC, migrations 3900 and 3902).
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);
-    expect(notClient.sort()).toEqual(['branding_set', 'signup_create_staff']);
+    expect(notClient.sort()).toEqual([
+      'branding_set',
+      'finder_catalogue_activate',
+      'finder_catalogue_clean',
+      'finder_catalogue_put',
+      'finder_database_id',
+      'finder_removal_add',
+      'finder_removal_take_back',
+      'signup_create_staff',
+    ]);
   });
 
   it('CF-1: every function of platform_api and platform is owned by erp_migrator with pg_temp last in its search_path, never overloaded, and builds no SQL', () => {
@@ -502,6 +559,7 @@ describe('the client role’s function surface (CF-1)', () => {
       'text[]': 'text[]',
       text: 'text',
       int: 'int4',
+      bigint: 'int8',
       jsonb: 'jsonb',
       timestamptz: 'timestamptz',
       boolean: 'bool',
@@ -1130,6 +1188,28 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(Object.values(design ?? {})).toEqual([
         expect.stringMatching(/^[a-z][a-z0-9-]{1,39}$/),
       ]);
+      const [catalogue] = await rowsOf(q, 'finder_catalogue_active', [], []);
+      expect(Object.keys(catalogue ?? {})).toEqual(['finder_catalogue_active']);
+      expect(String(catalogue?.finder_catalogue_active)).toMatch(
+        /^(null|20\d{2}-\d{2}-\d{2}\.\d{1,3})$/,
+      );
+      const [inUse] = await rowsOf(q, 'finder_catalogue_in_use', [], []);
+      const { release, index, ...more } = (
+        inUse && 'finder_catalogue_in_use' in inUse ? { release: 'none', index: {} } : inUse
+      ) as { release: string; index: Record<string, string> };
+      expect(more).toEqual({});
+      expect(release).toMatch(/^(none|20\d{2}-\d{2}-\d{2}\.\d{1,3})$/);
+      for (const [country, hash] of Object.entries(index)) {
+        expect(`${country} ${hash}`).toMatch(/^[A-Z]{2} [0-9a-f]{64}$/);
+      }
+      // With every id of B: none of them is a place, and nothing of the list comes back.
+      const [removed] = await rowsOf(
+        q,
+        'finder_removed',
+        ['text[]'],
+        [array(Object.values(w.b.ids).filter((id) => typeof id === 'string'))],
+      );
+      expect(removed).toEqual([]);
     });
   });
 

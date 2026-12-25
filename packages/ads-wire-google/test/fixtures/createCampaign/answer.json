@@ -1,0 +1,102 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "One result per operation in the same order. Our id is built from the campaign, the budget and the letter of the kind.",
+  "context": {},
+  "input": {
+    "name": "Spring search [abcdefghijkl]",
+    "marker": "abcdefghijkl",
+    "kind": "search",
+    "goal": "visits",
+    "status": "paused",
+    "dailyMinor": 5000,
+    "startDay": "2027-01-05",
+    "endDay": "2027-02-05",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": 250
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "9040011",
+          "label": "Lyon,Auvergne-Rhone-Alpes,France"
+        },
+        {
+          "kind": "platform",
+          "id": "21167",
+          "label": "New York,United States"
+        }
+      ],
+      "excludedPlaces": [
+        {
+          "kind": "platform",
+          "id": "9040012",
+          "label": "Lyon Airport,Auvergne-Rhone-Alpes,France"
+        }
+      ],
+      "languages": ["fr"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": ["free repair", "jobs"],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00101"
+  },
+  "body": {
+    "mutateOperationResponses": [
+      {
+        "campaignBudgetResult": {
+          "resourceName": "customers/1234567890/campaignBudgets/777"
+        }
+      },
+      {
+        "campaignResult": {
+          "resourceName": "customers/1234567890/campaigns/111"
+        }
+      },
+      {
+        "campaignCriterionResult": {
+          "resourceName": "customers/1234567890/campaignCriteria/111~9040011"
+        }
+      },
+      {
+        "campaignCriterionResult": {
+          "resourceName": "customers/1234567890/campaignCriteria/111~21167"
+        }
+      },
+      {
+        "campaignCriterionResult": {
+          "resourceName": "customers/1234567890/campaignCriteria/111~9040012"
+        }
+      },
+      {
+        "campaignCriterionResult": {
+          "resourceName": "customers/1234567890/campaignCriteria/111~901"
+        }
+      },
+      {
+        "campaignCriterionResult": {
+          "resourceName": "customers/1234567890/campaignCriteria/111~902"
+        }
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "id": "111~777~S"
+    }
+  }
+}

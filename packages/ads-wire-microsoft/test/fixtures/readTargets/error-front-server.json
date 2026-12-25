@@ -1,0 +1,28 @@
+{
+  "operation": "readTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaigncriterionsbyids?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No page shows the body of an answer that never reached the service. Nothing is known about the places.",
+  "input": {
+    "campaignId": "9000000301",
+    "type": "Location"
+  },
+  "response": {
+    "status": 503,
+    "headers": {
+      "content-type": "text/html"
+    },
+    "text": "<html><body>Service Unavailable</body></html>"
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "transient",
+      "code": "http_503",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

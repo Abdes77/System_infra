@@ -1,0 +1,21 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Clases de manejo",
+        "Te recogemos en casa",
+        "Aprende a tu ritmo",
+        "Carros automáticos"
+      ],
+      "longHeadlines": [],
+      "descriptions": ["Clases en Las Vegas", "Con calma y paciencia", "Reserva tu clase"],
+      "primaryTexts": [
+        "Paquete de 5 clases por $275. Clases de manejo en español y en carros automáticos. Escríbenos y reserva tu lugar.",
+        "Un instructor paciente te explica cada paso, sin prisa. Te recogemos en casa. Cuéntanos qué días te quedan bien.",
+        "Usamos nuestro carro para el examen. Antes practicamos contigo por las calles de Las Vegas. Pide información hoy."
+      ],
+      "paths": [],
+      "businessName": ""
+    }
+  ]
+}

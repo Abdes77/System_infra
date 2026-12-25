@@ -1,5 +1,6 @@
 // The holder of a page that is a chunk of its own (TNAVS02; moved out of `router.tsx` so a page
 // can use it too: the router imports the pages, so a page cannot import the router).
+import { useTranslation } from '@erp/i18n';
 import type { QueryClient } from '@tanstack/react-query';
 import { type ComponentType, type ReactElement, use } from 'react';
 import { emitAppEvent, queryClient } from './api';
@@ -94,4 +95,15 @@ export function pageChunk<P extends object>(
     return Loaded ? <Loaded {...props} /> : null;
   }
   return Object.assign(ChunkPage, { load });
+}
+
+/**
+ * The loading text of a settings page that is its own chunk, as its route's pending view: the
+ * page's own catalog key, element and classes (the shell cannot import the page's chunk).
+ */
+export function chunkPending(namespace: string, key: string) {
+  return function ChunkPending() {
+    const { t } = useTranslation(namespace);
+    return <p className="text-sm text-muted-foreground">{t(key)}</p>;
+  };
 }

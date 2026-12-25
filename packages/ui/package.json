@@ -8,6 +8,7 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./formula-editor": "./src/formula-editor/index.ts",
     "./styles.css": "./src/styles.css"
   },
   "scripts": {
@@ -20,6 +21,7 @@
     "@types/react-dom": "catalog:"
   },
   "dependencies": {
+    "@erp/i18n": "workspace:*",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "cmdk": "catalog:",

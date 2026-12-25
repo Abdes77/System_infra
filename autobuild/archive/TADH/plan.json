@@ -1,0 +1,1283 @@
+{
+  "version": 1,
+  "project": "erp-final-TADH",
+  "branch": "claude/final-build-tadh-c",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro94uEwWaSpyCR2Y7Y1i",
+  "requirements": {
+    "Q41.401": "Existing connectors stay byte for byte the same: golden test and JSON of every sign-in request, answer and hop, written before any change, unchanged after",
+    "Q41.402": "Dialects: dialects.ts with OAuthDialect plus paramsFromEnv, frozen, advertising connectors only, no reserved name",
+    "Q41.403": "The callback's code: readOAuthQuery, oauthForward and finishOAuthFlow take auth_code only for a dialect that names it; state, session and one-time rules unchanged",
+    "Q41.404": "TikTok's token exchange: JSON token request, answer inside data, no refresh, at most 60 advertiser ids kept beside the scopes",
+    "Q41.405": "Five connectors: google_ads, meta_ads, microsoft_ads, tiktok_ads, linkedin_ads with fixed hosts, no operations, vendor facts confirmed or listed",
+    "Q41.406": "Keys and variables: seven feature keys off, variables in .env.example, platformAvailable names what is missing",
+    "Q41.407": "Pacing tables, migration `4100_ads_pace.sql`: migration 4100: ads_pace, ads_pace_tenants, ads_holds and their definer functions",
+    "Q41.408": "Manager table, migration `4101_ads_managers.sql`: migration 4101: ads_managers with get, lease and store; a new credential ends any lease",
+    "Q41.409": "The staff alarm: ads_alarms, ads_alarm_note and the critical alert rule ads_wrong_account",
+    "Q41.410": "Staff put a credential in and nobody gets it out: advertisingManagers list, setCredential, check; encrypted for a public key; redacted audit",
+    "Q41.411": "The client side opens, seals, refreshes, checks: managers.ts and adsManagersJob: open, seal, refresh under a lease, check, weekly renewal; managerOf",
+    "Q41.412": "The sign-in tool: tools/ads/manager-sign-in.mjs signs in, exchanges the code and calls setCredential; prints no credential",
+    "Q41.413": "Staff permissions: advertising.read (also support) and advertising.money with labels",
+    "Q41.414": "A larger request body, for `sendWire` only: EgressPolicy.maxRequestBytes, default 262,144, at most 6,291,456, named only by the transport",
+    "Q41.415": "The contract: wire-types.ts byte for byte and the exports of transport/index.ts with the four additions",
+    "Q41.416": "`sendWire`, in this order: the nine steps of sendWire in order; nothing sent when one fails",
+    "Q41.417": "Whose account: accountOf, objects and an own second look at every place a request can name an account",
+    "Q41.418": "The request itself: hosts, placeholders and secrets of a request; mistakes are TypeErrors without a value",
+    "Q41.419": "Connected accounts and discovery: the connection of the row, refresh within 5 minutes, sendDiscovery for reads",
+    "Q41.420": "Managed accounts and `sendManager`: the manager credential only, sendManager with a fixed list, importers restricted",
+    "Q41.421": "Nothing leaks: no credential value in any sink; derived secrets in secrets.ts",
+    "Q41.422": "Pacing and stops: platform limits, tenant share, object bucket, stops doubled to 30 minutes, safety priority",
+    "Q41.423": "Sent or not: answered, lost and not_sent per gate code; a repeat only after a 401",
+    "Q41.424": "The fake: setFakeWire only with APP_ENV=test, after the features, account and request checks",
+    "Q41.425": "The token of a Facebook Page: sendWireAsPage reads the Page token, uses it once and keeps it nowhere"
+  },
+  "kpis": [
+    {
+      "id": "KAD13",
+      "name": "Leaks: another tenant's token or account",
+      "target": "0",
+      "how": "pnpm test packages/server/test/advertising/transport (accounts.test.ts, leak.test.ts) and packages/server/test/isolation/advertising-transport.test.ts",
+      "step": "TADHS16"
+    },
+    {
+      "id": "KGOLD",
+      "name": "Existing connectors unchanged",
+      "target": "0 differences",
+      "how": "packages/server/test/connectors/oauth-golden.test.ts in the full verify, and the JSON compared with the commit of TADHS02",
+      "step": "TADHS17"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation",
+      "target": "0 leaks, everything covered, not worse",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TADHS17"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %, not worse",
+      "how": "pnpm kpi:k2 --gate; the staff matrix is packages/server-admin/test/staff-roles/matrix.test.ts in the full verify",
+      "step": "TADHS17"
+    },
+    {
+      "id": "K4",
+      "name": "Failed requests during an upgrade",
+      "target": "0 of at least 5,000, not worse (two migrations)",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TADHS17"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "at target, not worse; no app imports this code in a browser",
+      "how": "pnpm kpi:k6 --gate",
+      "step": "TADHS17"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Facts, golden tests and sign-in"
+    },
+    {
+      "id": "M2",
+      "title": "Tables and manager credentials"
+    },
+    {
+      "id": "M3",
+      "title": "Gate and transport"
+    },
+    {
+      "id": "M4",
+      "title": "Attack, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TADHS01",
+      "title": "Vendor facts, reuse and the shared files",
+      "milestone": "M1",
+      "kind": "docs",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Reading five vendors' pages critically and saying what is not confirmed needs judgment; opus at medium without a review of its own, because the reviewers of TADHS04 and TADHS05 are told to open the vendor pages again before any code relies on an address.",
+      "depends_on": [],
+      "covers": [
+        "Q41.405"
+      ],
+      "checks": [
+        "for h in '## Google' '## Meta' '## Microsoft' '## TikTok' '## LinkedIn' '## Differs from the spec' '## Reuse' '## Shared files'; do grep -qxF \"$h\" docs/research/advertising-sign-in.md || { echo \"docs/research/advertising-sign-in.md lacks $h\"; exit 1; }; done",
+        "node tools/verify.mjs --only check"
+      ],
+      "protect": [
+        "apps",
+        "packages",
+        "tools",
+        "templates",
+        "e2e",
+        "docs/design"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS02",
+      "title": "Golden tests of every sign-in and of the body limit, before any change",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Choosing cases that would notice any change of the sign-in code is the judgment every later step leans on; the tests are green on unchanged code, so the full verify applies, and an opus review at high looks for what is not pinned.",
+      "depends_on": [
+        "TADHS01"
+      ],
+      "covers": [
+        "Q41.401",
+        "Q41.414"
+      ],
+      "checks": [
+        "test -f packages/server/test/connectors/oauth-golden.test.ts && test -f packages/server/test/connectors/oauth-golden.json && test -f packages/server/test/connectors/body-limit.test.ts && test -f packages/egress/test/body-limit.test.ts",
+        "pnpm test packages/server/test/connectors packages/server/test/adapters packages/egress",
+        "test -z \"$(git status --porcelain -- packages/server/src packages/egress/src)\" || { echo \"product code changed in the tests-first step\"; exit 1; }",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS02.md && tail -n 1 .tmp/verify-TADHS02.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS02.md needs the line Verify: exit 0 and .tmp/verify-TADHS02.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS02.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/src",
+        "packages/egress/src",
+        "packages/server/test/connectors/oauth-fake.ts",
+        "packages/egress/test/request.test.ts",
+        "packages/server/test/connectors/oauth-flow.test.ts",
+        "packages/server/test/connectors/oauth.test.ts",
+        "packages/server/test/connectors/oauth-refresh.test.ts",
+        "packages/server/test/connectors/oauth-store.test.ts",
+        "packages/server/test/connectors/oauth-job.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS03",
+      "title": "Sign-in dialects",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A change of sign-in code: opus at high against frozen golden and existing tests, with an independent opus review at high that was owed to Fable.",
+      "depends_on": [
+        "TADHS02"
+      ],
+      "covers": [
+        "Q41.402",
+        "Q41.403"
+      ],
+      "checks": [
+        "test -f packages/server/test/connectors/oauth-dialects.test.ts",
+        "pnpm test packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS03.md && tail -n 1 .tmp/verify-TADHS03.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS03.md needs the line Verify: exit 0 and .tmp/verify-TADHS03.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS03.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/test/connectors/oauth-flow.test.ts",
+        "packages/server/test/connectors/oauth.test.ts",
+        "packages/server/test/connectors/oauth-refresh.test.ts",
+        "packages/server/test/connectors/oauth-store.test.ts",
+        "packages/server/test/connectors/oauth-job.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/server/src/connectors/oauth/start.ts",
+        "packages/server/src/connectors/oauth/refresh.ts",
+        "packages/server/src/connectors/oauth/store.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS04",
+      "title": "TikTok's token exchange",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Sign-in and a secret in a request body: opus at high with fixtures first, and an independent opus review at high that was owed to Fable, which also opens the vendor page.",
+      "depends_on": [
+        "TADHS03"
+      ],
+      "covers": [
+        "Q41.404"
+      ],
+      "checks": [
+        "test -f packages/server/test/connectors/oauth-tiktok.test.ts",
+        "pnpm test packages/server/test/connectors packages/server/test/isolation/oauth.test.ts",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS04.md && tail -n 1 .tmp/verify-TADHS04.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS04.md needs the line Verify: exit 0 and .tmp/verify-TADHS04.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS04.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/test/connectors/oauth-flow.test.ts",
+        "packages/server/test/connectors/oauth.test.ts",
+        "packages/server/test/connectors/oauth-refresh.test.ts",
+        "packages/server/test/connectors/oauth-store.test.ts",
+        "packages/server/test/connectors/oauth-job.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/server/src/connectors/oauth/start.ts",
+        "packages/server/src/connectors/oauth/refresh.ts",
+        "packages/server/src/connectors/oauth/store.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS05",
+      "title": "Five connectors, seven keys, the variables",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Five similar units whose hosts, addresses, scopes and names the brief and TADHS01 give, so sonnet at high builds them; it is a sign-in change where a wrong token address passes every fake, so an independent opus review at high that was owed to Fable opens the vendor pages.",
+      "depends_on": [
+        "TADHS04"
+      ],
+      "covers": [
+        "Q41.405",
+        "Q41.406"
+      ],
+      "checks": [
+        "test -f packages/server/test/advertising/transport/platforms.test.ts && test -f packages/server/test/advertising/transport/wire-types.test.ts && test -f packages/server/test/connectors/ads-connectors.test.ts",
+        "pnpm test packages/server/test/connectors packages/server/test/advertising/transport packages/server-admin/test/connector-types packages/config",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS05.md && tail -n 1 .tmp/verify-TADHS05.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS05.md needs the line Verify: exit 0 and .tmp/verify-TADHS05.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS05.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/test/connectors/oauth-flow.test.ts",
+        "packages/server/test/connectors/oauth.test.ts",
+        "packages/server/test/connectors/oauth-refresh.test.ts",
+        "packages/server/test/connectors/oauth-store.test.ts",
+        "packages/server/test/connectors/oauth-job.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS06",
+      "title": "Pacing, stop and alarm tables (migration 4100)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Locking and definer functions that the client role may call: opus at high, with an independent opus review at high that was owed to Fable.",
+      "depends_on": [
+        "TADHS01",
+        "TADHS02"
+      ],
+      "covers": [
+        "Q41.407",
+        "Q41.409"
+      ],
+      "checks": [
+        "pnpm db:migrate",
+        "test -f packages/db/test/ads-pace.test.ts",
+        "pnpm test packages/db packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete packages/server/test/connectors/oauth-golden.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS06.md && tail -n 1 .tmp/verify-TADHS06.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS06.md needs the line Verify: exit 0 and .tmp/verify-TADHS06.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS06.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS07",
+      "title": "Manager table, its functions, the two staff permissions (migration 4101)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The lease and the store decide whether an old credential can overwrite a new one, and a staff role changes: opus at high, with an independent opus review at high that was owed to Fable.",
+      "depends_on": [
+        "TADHS06"
+      ],
+      "covers": [
+        "Q41.408",
+        "Q41.413"
+      ],
+      "checks": [
+        "pnpm db:migrate",
+        "test -f packages/db/test/ads-managers.test.ts",
+        "pnpm test packages/db packages/api-contract-admin apps/admin/test/staff-catalog.test.ts packages/server-admin/test/staff-roles packages/server/test/connectors/oauth-golden.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS07.md && tail -n 1 .tmp/verify-TADHS07.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS07.md needs the line Verify: exit 0 and .tmp/verify-TADHS07.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS07.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS08",
+      "title": "Staff procedures: put a manager credential in, never out",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Permissions and the hand-over of a credential that can spend for every tenant: opus at high, with an independent opus review at high that was owed to Fable.",
+      "depends_on": [
+        "TADHS07"
+      ],
+      "covers": [
+        "Q41.410"
+      ],
+      "checks": [
+        "test -f packages/server-admin/test/advertising/managers.test.ts",
+        "pnpm test packages/server-admin packages/api-contract-admin tools/test/ads-manager-key.test.ts packages/server/test/connectors/oauth-golden.test.ts",
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        "pnpm check:licences",
+        "node tools/ads/manager-key.mjs | grep -q '^ADS_MANAGER_PUBLIC_KEY='",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS08.md && tail -n 1 .tmp/verify-TADHS08.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS08.md needs the line Verify: exit 0 and .tmp/verify-TADHS08.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS08.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/migrations"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS09",
+      "title": "Manager credentials on the client side: open, seal, refresh, check",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A refresh shared by all processes, rotation and sealing of the manager credential: opus at high, with an independent opus review at high that was owed to Fable.",
+      "depends_on": [
+        "TADHS05",
+        "TADHS08"
+      ],
+      "covers": [
+        "Q41.411"
+      ],
+      "checks": [
+        "test -f packages/server/test/advertising/transport/managers.test.ts",
+        "pnpm test packages/server/test/advertising/transport packages/server/test/money/fx-fetch.test.ts packages/server/test/jobs/registry.test.ts packages/server/test/background/cron.test.ts packages/server/test/background/cron-drain-default.test.ts packages/server/test/connectors/oauth-golden.test.ts",
+        "pnpm check:licences",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS09.md && tail -n 1 .tmp/verify-TADHS09.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS09.md needs the line Verify: exit 0 and .tmp/verify-TADHS09.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS09.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/migrations",
+        "packages/server/src/connectors"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS10",
+      "title": "The manager sign-in tool",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A credential passes through a program on a staff machine: opus at high, with an independent opus review at high that was owed to Fable.",
+      "depends_on": [
+        "TADHS05",
+        "TADHS08"
+      ],
+      "covers": [
+        "Q41.412"
+      ],
+      "checks": [
+        "test -f tools/test/ads-manager-sign-in.test.ts",
+        "pnpm test tools/test/ads-manager-sign-in.test.ts packages/server/test/connectors/oauth-golden.test.ts",
+        "node tools/ads/manager-sign-in.mjs google --external-id 1234567890 --admin https://admin.example.test --dry-run",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS10.md && tail -n 1 .tmp/verify-TADHS10.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS10.md needs the line Verify: exit 0 and .tmp/verify-TADHS10.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS10.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS11",
+      "title": "A larger request body in the gate, for the transport only",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "One optional policy member whose type, limits and cases the brief gives, against frozen tests of the old behaviour, so sonnet at high; the gate is a promise of the whole platform, so an independent opus review at high that was owed to Fable.",
+      "depends_on": [
+        "TADHS02"
+      ],
+      "covers": [
+        "Q41.414"
+      ],
+      "checks": [
+        "test -f packages/egress/test/max-request-bytes.test.ts && test -f packages/server/test/adapters/max-request-bytes.test.ts",
+        "pnpm test packages/egress packages/server/test/adapters packages/server/test/connectors",
+        "grep -q 'maxRequestBytes' docs/DECISIONS.md",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS11.md && tail -n 1 .tmp/verify-TADHS11.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS11.md needs the line Verify: exit 0 and .tmp/verify-TADHS11.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS11.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/egress/test/request.test.ts",
+        "packages/egress/test/redirects.test.ts",
+        "packages/server/test/adapters/egress.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS12a",
+      "title": "Sample requests of the five platforms and their swapped forms",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The larger and cheaper half of TADHS12: transcribing the shapes of five wire specs into one file; sonnet at high, no review of its own because the file proves itself by test and the reviewer of TADHS12 checks it against the wire specs first.",
+      "depends_on": [
+        "TADHS05"
+      ],
+      "covers": [
+        "Q41.417"
+      ],
+      "checks": [
+        "test -f packages/server/test/advertising/transport/requests.test.ts",
+        "pnpm test packages/server/test/advertising/transport",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src",
+        "packages/egress/src"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS12",
+      "title": "Whose account, which request, which secrets",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The account id is the isolation of the managed way; pure code against samples it may not edit; opus at high, with an independent opus review at high that was owed to Fable that checks the samples first.",
+      "depends_on": [
+        "TADHS12a"
+      ],
+      "covers": [
+        "Q41.417",
+        "Q41.418",
+        "Q41.421"
+      ],
+      "checks": [
+        "test -f packages/server/test/advertising/transport/accounts.test.ts && test -f packages/server/test/advertising/transport/request.test.ts && test -f packages/server/test/advertising/transport/secrets.test.ts",
+        "pnpm test packages/server/test/advertising/transport packages/server/test/connectors/oauth-golden.test.ts",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS12.md && tail -n 1 .tmp/verify-TADHS12.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS12.md needs the line Verify: exit 0 and .tmp/verify-TADHS12.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS12.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/server/test/advertising/transport/requests.ts",
+        "packages/server/test/advertising/transport/requests.test.ts",
+        "packages/server/src/advertising/transport/wire-types.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS13",
+      "title": "Pacing, stops and the alarm rule",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Every number, order and case is written down, the locking is in TADHS06, the clock is injected and no credential is touched, so sonnet at high with a standard opus review at high.",
+      "depends_on": [
+        "TADHS05",
+        "TADHS06"
+      ],
+      "covers": [
+        "Q41.409",
+        "Q41.422"
+      ],
+      "checks": [
+        "test -f packages/server/test/advertising/transport/pacing.test.ts && test -f packages/server-admin/test/fleet/ads-rules.test.ts",
+        "pnpm test packages/server/test/advertising/transport packages/server-admin/test/fleet packages/server/test/connectors/oauth-golden.test.ts",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS13.md && tail -n 1 .tmp/verify-TADHS13.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS13.md needs the line Verify: exit 0 and .tmp/verify-TADHS13.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS13.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/advertising/transport/requests.ts",
+        "packages/server/test/advertising/transport/requests.test.ts",
+        "packages/server/src/advertising/transport/wire-types.ts",
+        "packages/db/migrations"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS14a",
+      "title": "sendWire for connected accounts",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The one function that sends: the order of checks, the refresh after a 401 and \"sent or not\" share invariants; opus at high, with an independent opus review at high that was owed to Fable.",
+      "depends_on": [
+        "TADHS11",
+        "TADHS12",
+        "TADHS13"
+      ],
+      "covers": [
+        "Q41.415",
+        "Q41.416",
+        "Q41.419",
+        "Q41.423"
+      ],
+      "checks": [
+        "test -f packages/server/test/advertising/transport/send-wire.test.ts",
+        "pnpm test packages/server/test/advertising/transport packages/server/test/adapters packages/server/test/connectors/oauth-golden.test.ts",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS14a.md && tail -n 1 .tmp/verify-TADHS14a.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS14a.md needs the line Verify: exit 0 and .tmp/verify-TADHS14a.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS14a.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/advertising/transport/requests.ts",
+        "packages/server/test/advertising/transport/requests.test.ts",
+        "packages/server/src/advertising/transport/wire-types.ts",
+        "packages/server/test/advertising/transport/accounts.test.ts",
+        "packages/db/migrations",
+        "packages/server/src/connectors"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS14b",
+      "title": "Discovery, signed-in accounts, the fake",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A door that works without an account row must only read, and a fake must not weaken a check: opus at high, with an independent opus review at high that was owed to Fable.",
+      "depends_on": [
+        "TADHS14a"
+      ],
+      "covers": [
+        "Q41.415",
+        "Q41.419",
+        "Q41.424"
+      ],
+      "checks": [
+        "test -f packages/server/test/advertising/transport/discovery.test.ts && test -f packages/server/test/advertising/transport/fake.test.ts",
+        "pnpm test packages/server/test/advertising/transport packages/server/test/connectors/oauth-golden.test.ts",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS14b.md && tail -n 1 .tmp/verify-TADHS14b.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS14b.md needs the line Verify: exit 0 and .tmp/verify-TADHS14b.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS14b.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/advertising/transport/requests.ts",
+        "packages/server/test/advertising/transport/requests.test.ts",
+        "packages/server/src/advertising/transport/wire-types.ts",
+        "packages/server/test/advertising/transport/accounts.test.ts",
+        "packages/server/test/advertising/transport/send-wire.test.ts",
+        "packages/db/migrations",
+        "packages/server/src/connectors"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS15",
+      "title": "The managed door, sendManager, Page tokens",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The managed door reaches every tenant's account with one credential: opus at high, with an independent opus review at high that was owed to Fable.",
+      "depends_on": [
+        "TADHS09",
+        "TADHS14b"
+      ],
+      "covers": [
+        "Q41.415",
+        "Q41.420",
+        "Q41.424",
+        "Q41.425"
+      ],
+      "checks": [
+        "test -f packages/server/test/advertising/transport/managed.test.ts && test -f packages/server/test/advertising/transport/page.test.ts && test -f packages/server/test/advertising/transport/importers.test.ts",
+        "pnpm test packages/server/test/advertising/transport packages/server/test/connectors/oauth-golden.test.ts",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS15.md && tail -n 1 .tmp/verify-TADHS15.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS15.md needs the line Verify: exit 0 and .tmp/verify-TADHS15.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS15.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/advertising/transport/requests.ts",
+        "packages/server/test/advertising/transport/requests.test.ts",
+        "packages/server/src/advertising/transport/wire-types.ts",
+        "packages/server/test/advertising/transport/accounts.test.ts",
+        "packages/server/test/advertising/transport/send-wire.test.ts",
+        "packages/server/test/advertising/transport/discovery.test.ts",
+        "packages/db/migrations",
+        "packages/server/src/connectors"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS16",
+      "title": "Attack on the whole door",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what is missing is judgment by an agent that did not see the work; opus at high, and its reviewer (opus at high, owed to Fable) reads the whole track against the list of design 10.1.",
+      "depends_on": [
+        "TADHS10",
+        "TADHS15"
+      ],
+      "covers": [
+        "Q41.401",
+        "Q41.416",
+        "Q41.417",
+        "Q41.418",
+        "Q41.419",
+        "Q41.420",
+        "Q41.421",
+        "Q41.425"
+      ],
+      "checks": [
+        "pnpm db:migrate",
+        "test -f packages/server/test/advertising/transport/leak.test.ts && test -f packages/server/test/isolation/advertising-transport.test.ts",
+        "pnpm test packages/server/test/advertising packages/server/test/connectors packages/server-admin/test/advertising packages/server-admin/test/fleet packages/db/test/ads-pace.test.ts packages/db/test/ads-managers.test.ts tools/test/ads-manager-key.test.ts tools/test/ads-manager-sign-in.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS16.md && tail -n 1 .tmp/verify-TADHS16.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS16.md needs the line Verify: exit 0 and .tmp/verify-TADHS16.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS16.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/src/advertising/transport/wire-types.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS16b",
+      "title": "Second look at what the last reviewer changed",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The reviewer of TADHS16 may change credential or isolation code that nobody would read afterwards; a fresh opus at high reads only that diff, which is short or empty, so no review of the review.",
+      "depends_on": [
+        "TADHS16"
+      ],
+      "covers": [
+        "Q41.417",
+        "Q41.421"
+      ],
+      "checks": [
+        "grep -q 'Verdict:' autobuild/reports/TADHS16b.md",
+        "pnpm test packages/server/test/advertising/transport packages/server/test/connectors/oauth-golden.test.ts",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/src/advertising/transport/wire-types.ts"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS16c",
+      "title": "What the bindings need from the door",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Pace keys, a header pair, one object word and a reserve for pauses, asked for by the binding specs: they touch who may send as which tenant, so opus at high with an independent opus review at high that was owed to Fable.",
+      "depends_on": [
+        "TADHS16b"
+      ],
+      "covers": [
+        "Q41.417",
+        "Q41.418",
+        "Q41.422"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/advertising/transport packages/server/test/connectors/oauth-golden.test.ts packages/server/test/isolation/advertising-transport.test.ts",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS16c.md && tail -n 1 .tmp/verify-TADHS16c.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS16c.md needs the line Verify: exit 0 and .tmp/verify-TADHS16c.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS16c.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/src/advertising/transport/wire-types.ts",
+        "packages/db/migrations",
+        "packages/server/src/connectors"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS16d",
+      "title": "What an account under our manager may ask besides",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Widens what our manager credential may be used for, entry by entry, or leaves it: opus at high with an independent opus review at high that was owed to Fable.",
+      "depends_on": [
+        "TADHS16c"
+      ],
+      "covers": [
+        "Q41.417",
+        "Q41.420"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/advertising/transport packages/server/test/connectors/oauth-golden.test.ts packages/server/test/isolation/advertising-transport.test.ts",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS16d.md && tail -n 1 .tmp/verify-TADHS16d.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS16d.md needs the line Verify: exit 0 and .tmp/verify-TADHS16d.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS16d.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/src/advertising/transport/wire-types.ts",
+        "packages/db/migrations",
+        "packages/server/src/connectors"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS16e",
+      "title": "A pause leaves at every billing stage",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Lets a request past the feature check when it can only reduce spending; a mistake lets an unpaid workspace spend: opus at high with an independent opus review at high that was owed to Fable.",
+      "depends_on": [
+        "TADHS16d"
+      ],
+      "covers": [
+        "Q41.416"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/advertising/transport packages/server/test/connectors/oauth-golden.test.ts packages/server/test/isolation/advertising-transport.test.ts",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS16e.md && tail -n 1 .tmp/verify-TADHS16e.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS16e.md needs the line Verify: exit 0 and .tmp/verify-TADHS16e.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS16e.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/src/advertising/transport/wire-types.ts",
+        "packages/db/migrations",
+        "packages/server/src/connectors"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS17",
+      "title": "Licences and the acceptance run",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs commands and writes their results; all code is protected so it cannot repair or weaken anything, the log of the full verify is checked by the gate, which runs the KPIs and the reviewed checks itself, so sonnet at medium without a review.",
+      "depends_on": [
+        "TADHS16e"
+      ],
+      "covers": [
+        "Q41.401",
+        "Q41.402",
+        "Q41.403",
+        "Q41.404",
+        "Q41.405",
+        "Q41.406",
+        "Q41.407",
+        "Q41.408",
+        "Q41.409",
+        "Q41.410",
+        "Q41.411",
+        "Q41.412",
+        "Q41.413",
+        "Q41.414",
+        "Q41.415",
+        "Q41.416",
+        "Q41.417",
+        "Q41.418",
+        "Q41.419",
+        "Q41.420",
+        "Q41.421",
+        "Q41.422",
+        "Q41.423",
+        "Q41.424",
+        "Q41.425"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "pnpm check:licences",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "for n in 02 03 04 05 06 07 08 09 10 11 12 13 14a 14b 15 16 16c 16d 16e; do test -f autobuild/reports/TADHS$n.review.md || { echo \"no review of TADHS$n\"; exit 1; }; done",
+        {
+          "cmd": "pnpm accept:run --only check:selftest --strict",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm kpi:k4 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k6 --gate",
+          "timeout_s": 1500
+        },
+        "{ test \"$(git rev-parse --is-shallow-repository)\" = false || git fetch -q --unshallow origin; } && node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/e2e-gate.mjs --reviewed",
+        "for l in 'Before (main):' 'Licences:' 'Files beyond the table:' 'Open findings:' 'Not verified:' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/TADHS17.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS17.md && tail -n 1 .tmp/verify-TADHS17.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS17.md needs the line Verify: exit 0 and .tmp/verify-TADHS17.log must end with it'; exit 1; }"
+      ],
+      "protect": [
+        "apps",
+        "packages",
+        "tools",
+        "templates",
+        "e2e",
+        "docs/design",
+        "docs/contracts",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md",
+        "package.json",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "CLAUDE.md"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TADHS18",
+      "title": "Documents",
+      "milestone": "M4",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added lines prescribed point by point in the brief; checks prove that no line went and no code changed, so sonnet at medium without a review.",
+      "depends_on": [
+        "TADHS17"
+      ],
+      "covers": [
+        "Q41.404",
+        "Q41.405",
+        "Q41.412"
+      ],
+      "checks": [
+        "node tools/verify.mjs --only check",
+        "node tools/checks/report.mjs",
+        "b=$(git log -1 --format=%H --grep='^TADHS17[a-z]*: ') && test -n \"$b\" && git diff --numstat \"$b\" -- docs/ARCHITECTURE.md docs/HOWTO.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md docs/DECISIONS.md autobuild/UI_DEFERRED.md autobuild/FABLE_OWED.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+        "grep -qxF '## The door to the advertising platforms (track TADH)' docs/ARCHITECTURE.md && grep -qxF '## Add a sign-in dialect' docs/HOWTO.md && grep -qxF '## Renew a manager credential' docs/HOWTO.md && grep -qxF '## Final build, track TADH' docs/BUILD_REPORT.md && grep -q 'advertisingManagers' docs/ARCHITECTURE.md && grep -q 'TADO builds the staff screen' docs/DECISIONS.md",
+        "for v in ADS_MANAGER_PUBLIC_KEY ADS_MANAGER_PRIVATE_KEY ADS_META_CONFIG_ID ADS_MICROSOFT_DEVELOPER_TOKEN OAUTH_GOOGLE_ADS_ID OAUTH_META_ADS_ID OAUTH_MICROSOFT_ADS_ID OAUTH_TIKTOK_ADS_ID OAUTH_LINKEDIN_ADS_ID; do grep -q \"$v\" docs/HUMAN_TODO.md || { echo \"docs/HUMAN_TODO.md lacks $v\"; exit 1; }; done",
+        "test -z \"$(git status --porcelain -- apps packages tools e2e templates .env.example package.json pnpm-lock.yaml)\" || { echo \"code changed in the documents step\"; exit 1; }"
+      ],
+      "protect": [
+        "apps",
+        "packages",
+        "tools",
+        "templates",
+        "e2e",
+        "docs/design",
+        "docs/contracts",
+        ".env.example",
+        "package.json",
+        "pnpm-lock.yaml"
+      ],
+      "review": null,
+      "skip_verify": true
+    }
+  ]
+}
