@@ -217,14 +217,15 @@ async function claimOperation(run: Run, onlyId: string | null): Promise<ClaimedO
   return row ? claimedOf(row) : null;
 }
 
-/** Ends or moves the held operation in one fenced statement; false when the holder lost it. */
+/** Ends or moves the held operation in one fenced statement (on `db`); false when the holder lost it. */
 async function fenced(
   run: Run,
   held: { id: string; lease: string },
   set: string,
   params: unknown[],
+  db: SqlRunner = run.db,
 ): Promise<boolean> {
-  const rows = await run.db.query<{ id: string }>(
+  const rows = await db.query<{ id: string }>(
     `update platform.tenant_operations set ${set}
       where id = $1::uuid and lease_until = $2::timestamptz and state = 'running'
       returning id::text as id`,
@@ -234,8 +235,12 @@ async function fenced(
 }
 
 /** Why a fenced write matched no row: staff cancelled it, or the lease went to another. */
-async function stopReason(run: Run, id: string): Promise<'cancelled' | 'lease_lost'> {
-  const row = await readOperationRow(id, { db: run.db });
+async function stopReason(
+  run: Run,
+  id: string,
+  db: SqlRunner = run.db,
+): Promise<'cancelled' | 'lease_lost'> {
+  const row = await readOperationRow(id, { db });
   return row?.state === 'cancelled' ? 'cancelled' : 'lease_lost';
 }
 
@@ -325,25 +330,32 @@ async function runSlice(run: Run, claimed: ClaimedOperation): Promise<SliceOutco
       const code = claimed.errorCode ?? TOO_MANY_ATTEMPTS;
       return await endWith(run, runner, claimed, held, 'failed', code);
     }
+    // The fenced write of the position on `db`; what it answers takes over the renewed lease, once the
+    // write is there for good (a rolled back one leaves the old lease in the row).
+    const write: SliceContext['checkpointOn'] = async (db, cursor, progress) => {
+      const now = run.at();
+      const lease = leaseFrom(now);
+      const ok = await fenced(
+        run,
+        held,
+        `cursor = $3::text::jsonb, progress = $4::text::jsonb, checkpoint_at = $5::timestamptz,
+         lease_until = $6::timestamptz`,
+        [JSON.stringify(cursor), JSON.stringify(progress), now.toISOString(), lease],
+        db,
+      );
+      if (!ok) throw new LifecycleError(await stopReason(run, held.id, db));
+      return () => {
+        held.lease = lease;
+        run.kept.checkpoints += 1;
+      };
+    };
     const ctx: SliceContext = {
       now: run.at(),
       deadline: new Date(run.at().getTime() + Math.max(0, run.left())),
       left: () => run.left(),
       databaseNow: () => run.databaseNow(),
-      async checkpoint(cursor, progress) {
-        const now = run.at();
-        const lease = leaseFrom(now);
-        const ok = await fenced(
-          run,
-          held,
-          `cursor = $3::text::jsonb, progress = $4::text::jsonb, checkpoint_at = $5::timestamptz,
-           lease_until = $6::timestamptz`,
-          [JSON.stringify(cursor), JSON.stringify(progress), now.toISOString(), lease],
-        );
-        if (!ok) throw new LifecycleError(await stopReason(run, held.id));
-        held.lease = lease;
-        run.kept.checkpoints += 1;
-      },
+      checkpoint: async (cursor, progress) => (await write(run.db, cursor, progress))(),
+      checkpointOn: write,
     };
     let answer: SliceAnswer;
     try {

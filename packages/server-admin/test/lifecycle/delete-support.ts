@@ -7,11 +7,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { AUDIT_LOG_SOURCE } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapters';
 import { findOrCreateUser } from '@erp/server/auth';
 import { seedTenant } from '@erp/server/testing';
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 import type { LifecycleRunner, OperationState } from '../../src/lifecycle/operations.ts';
 import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
@@ -91,6 +92,68 @@ export async function setStatus(tenantId: string, status: 'closed' | 'active'): 
       [tenantId, status],
     ),
   );
+}
+
+/** The tenant's `closed_at` as the deletion keeps it: ISO UTC in milliseconds. */
+export async function closedAtOf(tenantId: string): Promise<string | null> {
+  const [row] = await withConn('migrator', 'platform', (c) =>
+    c.query<{ at: string | null }>(
+      `select to_char(closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at
+         from platform.tenants where id = $1::uuid`,
+      [tenantId],
+    ),
+  );
+  return row?.at ?? null;
+}
+
+/** One row of `tenant.file_objects` and its bytes in the object store. */
+export async function storeTenantFile(
+  objects: LocalObjectStore,
+  tenantId: string,
+  text: string,
+): Promise<string> {
+  const id = newId();
+  await inTenant(tenantId, (q) =>
+    q(
+      `insert into tenant.file_objects
+         (tenant_id, id, kind, name, content_type, size, status)
+       values ($1, $2, 'attachment', 'f.txt', 'text/plain', $3, 'clean')`,
+      [tenantId, id, text.length],
+    ),
+  );
+  await objects.write({
+    tenantId,
+    fileId: id,
+    contentType: 'text/plain',
+    bytes: new Uint8Array(Buffer.from(text)),
+  });
+  return id;
+}
+
+/** The one process that waits for a lock `pid` holds, once there is one. */
+export const waiterFor = (pid: number): Promise<number> =>
+  vi.waitFor(
+    async () => {
+      const rows = await withConn('migrator', 'platform', (c) =>
+        c.query<{ pid: number }>(
+          'select pid from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
+          [pid],
+        ),
+      );
+      expect(rows).toHaveLength(1);
+      return rows[0]?.pid as number;
+    },
+    { timeout: 4_000, interval: 20 },
+  );
+
+/** Runs `fn` with `console.error` silent (the tick reports a planted throw there). */
+export async function quietly<T>(run: () => Promise<T>): Promise<T> {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    return await run();
+  } finally {
+    error.mockRestore();
+  }
 }
 
 /** Runs `fn` on the tenant database as the migrator with the tenant set, in one transaction. */
@@ -242,6 +305,10 @@ export interface RunToEndOptions {
   /** Called between two inline runs. */
   between?: (state: OperationState | null) => Promise<void> | void;
   maxRuns?: number;
+  /** The start of the tick's time line; default the time now. */
+  base?: Date;
+  /** The database's time; default the database's own. */
+  databaseNow?: () => Promise<Date>;
 }
 
 /**
@@ -253,7 +320,7 @@ export async function runToEnd(
   id: string,
   options: RunToEndOptions,
 ): Promise<{ state: OperationState | null; runs: number }> {
-  const base = Date.now();
+  const base = (options.base ?? new Date()).getTime();
   let state: OperationState | null = null;
   let runs = 0;
   const max = options.maxRuns ?? 200;
@@ -267,7 +334,10 @@ export async function runToEnd(
         t += step;
         return t;
       },
-      seams: { runners: { delete: options.runner } },
+      seams: {
+        runners: { delete: options.runner },
+        ...(options.databaseNow ? { databaseNow: options.databaseNow } : {}),
+      },
     });
     if (state === 'done' || state === 'failed' || state === 'cancelled') break;
     if (state === 'queued') break;

@@ -5,16 +5,20 @@
 //
 // The runner works in phases kept in `cursor.phase`, each resumable from its cursor after any stop
 // (a budget that ended, a process that died, a throw):
-//   check    the tenant row is gone and a certificate exists: `done`; not `closed`: `cancelled`
-//            `not_closed`; an open restore run: `failed` `restore_open`; an export of the tenant
-//            `running`: wait a minute (`queued` again); an automatic deletion (T11FS06) made
-//            for an earlier closing: `cancelled` `not_closed`; one whose notice was not sent
-//            or went less than 7 days ago: wait (`notice.ts`; nobody told, nothing deleted); no ops store: `failed` `no_store`; then its Stripe subscriptions are
-//            cancelled (a failure: `failed` `stripe_cancel_failed`, nothing removed yet). It fixes
+//   check    look 1 (`mayDelete`), before anything is done: the tenant row is gone and a certificate
+//            exists: `done`; reopened, or closed again since: `cancelled` `not_closed`; an open
+//            restore run: `failed` `restore_open`; an automatic deletion (T11FS06) whose key is or was
+//            off: marked `progress.paused` and put back to wait (the hourly part replaces it); one
+//            whose day staff moved by more than 7 days: `cancelled` `extended`; one whose day, or the
+//            7 days since its notice, are not over: wait. Then: no ops store: `failed` `no_store`; an
+//            export of the tenant `running`: wait a minute (`queued` again); its Stripe subscriptions
+//            are cancelled (a failure: `failed` `stripe_cancel_failed`, nothing removed yet). It fixes
 //            the retain bound (now minus RETAIN_LAG_MS) and the years the audit log is kept.
-//   Each slice in `retain`, and `objects` right before it removes anything, reads the tenant
-//   again: reopened (or, an automatic deletion, closed again since) it ends `cancelled`
-//   `not_closed`. From `purge` on the rows are going, and the deletion runs to its end.
+//   Each slice in `retain` asks `mayDelete` again and ends early. The look that decides is
+//   `beginRemoval`, in `objects` right before the first removal: `mayDelete` and the mark
+//   `cursor.removalStartedAt` in one transaction with the lock on the tenant's row. A no there ends the
+//   deletion (`not_closed`, `extended`, `switched_off`, `not_due`, `restore_open`). After the mark it
+//   runs to its end, whatever the status, the key or the retention say (`pastLine`).
 //   retain   every audit row of the tenant (both tables, a twin once: `AUDIT_LOG_SOURCE`) older
 //            than the bound, in (at, id) pages of at most `pageSize`, each its own read
 //            transaction, to one retained file per UTC month
@@ -22,7 +26,7 @@
 //            `platform.retained_archives` (`writeRetainedFile`), kept for the years staff have
 //            set by then (`correctExpiry`); then each table of
 //            `RETAINED_ON_DELETION` the same way under its own kind.
-//   objects  the count of the tenant's `tenant.file_objects` rows, then `removeTenant` of the
+//   objects  the line (`beginRemoval`), then the count of the tenant's `tenant.file_objects` rows, then `removeTenant` of the
 //            object store (`t/<tenant>/` only: the ops store's retained files are elsewhere) and
 //            `removeExports` of the ops store.
 //   purge    each table of `purge_order`, `purge_tenant_batch(…, batchSize)` until it answers 0,
@@ -56,12 +60,19 @@ import { deleteAuthRows, openStripeSubscriptionIds } from '../auth/tenant-data.t
 import { lockTenant } from '../tenant-lock.ts';
 import {
   type ClaimedOperation,
+  DELETE_AT_SQL,
+  EXTENDED,
+  keyOffSinceSql,
   LifecycleError,
   type LifecycleRunner,
+  NOT_CLOSED,
+  NOT_DUE,
   type Operation,
   readOperationRow,
+  removalBegunSql,
   type SliceAnswer,
   type SliceContext,
+  SWITCHED_OFF,
 } from './operations.ts';
 import { type OpsStore, opsStore } from './ops-store.ts';
 import {
@@ -311,6 +322,13 @@ interface DeleteCursor {
   retain: RetainRun;
   /** The files registered so far, in order. */
   retained: RetainedEntry[];
+  /**
+   * The closing of the tenant this deletion was found under, and who asked for the deletion then:
+   * another closing since is not the one that was decided on. Null in cursors of an earlier release.
+   */
+  closing: { at: string | null; by: string | null } | null;
+  /** When `beginRemoval` let the removal begin, ISO UTC on the database's clock; null before. */
+  removalStartedAt: string | null;
   filesRemoved: number | null;
   purge: { tables: string[]; index: number; tail: RetainRun; tailDone: boolean } | null;
   /** Rows deleted per table. */
@@ -341,6 +359,8 @@ function cursorOf(
     keepYears: c.keepYears ?? DEFAULT_AUDIT_KEEP_YEARS,
     retain: c.retain ?? newRun(),
     retained: Array.isArray(c.retained) ? c.retained : [],
+    closing: c.closing ?? null,
+    removalStartedAt: c.removalStartedAt ?? null,
     filesRemoved: c.filesRemoved ?? null,
     purge: c.purge ?? null,
     rows: c.rows ?? {},
@@ -400,6 +420,8 @@ export interface DeleteRunnerOptions {
   onlyTables?: readonly string[];
   /** Called after each phase's last checkpoint with the phase that comes next; a throw stops. */
   afterPhase?: (next: DeletePhase, operationId: string) => void | Promise<void>;
+  /** Called right after the mark of `beginRemoval` is committed, before any removal; a throw stops. */
+  afterLine?: (operationId: string) => void | Promise<void>;
   /** False skips the Stripe cancelling (local test tenants with stand-in ids). Default true. */
   cancelSubscriptions?: boolean;
 }
@@ -418,64 +440,179 @@ async function exportRunning(tenantId: string): Promise<boolean> {
 const isAutomatic = (operation: Operation): boolean =>
   operation.requestedBy === null && operation.reason === AUTOMATIC_REASON;
 
-/** The tenant's platform row as the deletion reads it; null when it is gone. */
-async function readTenant(tenantId: string) {
-  const [row] = await authDb('admin').query<{
+/** The tenant's platform row as the deletion reads it. */
+export interface DeletionTenant {
+  name: string;
+  subdomain: string;
+  databaseId: string;
+  closedAt: string | null;
+}
+
+/** The answer of `mayDelete`; `until` is when `check` looks again, null when it need not wait. */
+export type DeletionLook =
+  | { ok: true; tenant: DeletionTenant }
+  | {
+      ok: false;
+      code:
+        | 'tenant_gone'
+        | typeof NOT_CLOSED
+        | typeof SWITCHED_OFF
+        | typeof EXTENDED
+        | typeof NOT_DUE
+        | 'restore_open';
+      tenant: DeletionTenant | null;
+      until: Date | null;
+    };
+
+/**
+ * The one question whether `operation` may delete its tenant now, `now` being the database's time.
+ * For every deletion: the tenant is closed, still under `closing` (the closing the deletion was found
+ * under; one without a date that was dated since is the same), and has no open restore run. An
+ * automatic one also asks: closed when it was made, not marked paused, its key on and not switched off
+ * since it was made, its day reached, its `not_before` reached and its notice sent NOTICE_LEAD_DAYS ago
+ * (only a notice that went out counts). A deletion staff asked for or took over never looks at these.
+ * It asks in full whatever an earlier deletion of the tenant did: staff may have restored it since.
+ */
+export async function mayDelete(
+  tx: SqlRunner,
+  operation: Operation,
+  closing: { at: string | null } | null,
+  now: Date,
+): Promise<DeletionLook> {
+  const automatic = isAutomatic(operation);
+  // Rounded up to the millisecond: a part of one refuses.
+  const ms = (time: string) => `ceil(extract(epoch from ${time}) * 1000)::float8`;
+  const [row] = await tx.query<{
     name: string;
     subdomain: string;
     status: string;
     database_id: string;
     closed_at: string | null;
+    closed_since: boolean;
+    switched_off: boolean;
+    delete_at: number | null;
+    not_before: number;
+    notice_sent: number | null;
   }>(
-    `select name, subdomain, status, database_id,
-            to_char(closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as closed_at
-       from platform.tenants where id = $1::uuid`,
-    [tenantId],
+    `select t.name, t.subdomain, t.status, t.database_id,
+            to_char(t.closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as closed_at,
+            coalesce(t.closed_at > o.created_at, true) as closed_since,
+            case when $3::boolean
+                 then coalesce(o.progress ? 'paused', false) or ${keyOffSinceSql('o')}
+                 else false end as switched_off,
+            ${ms(DELETE_AT_SQL)} as delete_at, ${ms('o.not_before')} as not_before,
+            ${ms('o.notice_sent_at')} as notice_sent
+       from platform.tenants t
+       left join platform.tenant_retention r on r.tenant_id = t.id
+       join platform.tenant_operations o on o.id = $2::uuid and o.tenant_id = t.id
+      where t.id = $1::uuid`,
+    [operation.tenantId, operation.id, automatic],
   );
-  return row ?? null;
+  if (!row) return { ok: false, code: 'tenant_gone', tenant: null, until: null };
+  const tenant: DeletionTenant = {
+    name: row.name,
+    subdomain: row.subdomain,
+    databaseId: row.database_id,
+    closedAt: row.closed_at,
+  };
+  const no = (
+    code: Extract<DeletionLook, { ok: false }>['code'],
+    until: number | null = null,
+  ): DeletionLook => ({
+    ok: false,
+    code,
+    tenant,
+    until: until === null ? null : new Date(until),
+  });
+  if (row.status !== 'closed') return no(NOT_CLOSED);
+  if (closing && closing.at !== null && closing.at !== tenant.closedAt) return no(NOT_CLOSED);
+  if (true) {
+    if (row.closed_since) return no(NOT_CLOSED);
+    if (row.switched_off) return no(SWITCHED_OFF, row.not_before);
+    // Each comparison refuses a time that is not a number.
+    const t = now.getTime();
+    const day = row.delete_at ?? Number.NaN;
+    if (!(day <= t + NOTICE_LEAD_MS)) return no(EXTENDED);
+    const told = row.notice_sent === null ? null : row.notice_sent + NOTICE_LEAD_MS;
+    const until = Math.max(day, row.not_before, told ?? t + NOTICE_WAIT_MS);
+    if (!(day <= t)) return no(EXTENDED, until);
+    if (told === null || !(told <= t) || !(row.not_before <= t)) return no(NOT_DUE, until);
+    // POSTED DOCUMENTS (step S4) are asked about here, with an answer read before the platform transaction.
+  }
+  if (await hasOpenRestoreRun(operation.tenantId, tx)) return no('restore_open');
+  return { ok: true, tenant };
 }
 
-/** Whether the tenant was reopened and closed again after the operation was made. */
-const reclosed = (operation: Operation, closedAt: string | null): boolean =>
-  closedAt !== null && Date.parse(operation.createdAt) < Date.parse(closedAt);
+/** How a deletion ends that `mayDelete` refused for good: never back to waiting. */
+const refusedAs = (look: Extract<DeletionLook, { ok: false }>): SliceAnswer =>
+  look.code === 'tenant_gone' || look.code === 'restore_open'
+    ? { failed: look.code }
+    : { cancelled: look.code };
+
+/** The closing a deletion compares with after its `check` (also one of an earlier release). */
+const closingOf = (c: DeleteCursor): { at: string | null } | null =>
+  c.closing ?? (c.tenant ? { at: c.tenant.closedAt } : null);
 
 /**
- * How a deletion ends that finds its tenant reopened (or, an automatic one, closed again since:
- * that closing has its own days and notice) after its `check`; null while it may go on.
+ * Whether this deletion itself is past the line: its own cursor only, never what another deletion of
+ * the tenant did. Without a mark it is one that ran when the mark came with a release.
  */
-async function reopened(operation: Operation): Promise<SliceAnswer | null> {
-  const tenant = await readTenant(operation.tenantId);
-  if (!tenant) return { failed: 'tenant_gone' };
-  if (tenant.status !== 'closed') return { cancelled: 'not_closed' };
-  if (isAutomatic(operation) && reclosed(operation, tenant.closed_at)) {
-    return { cancelled: 'not_closed' };
-  }
+const pastLine = (c: DeleteCursor): boolean =>
+  c.removalStartedAt !== null ||
+  c.phase === 'purge' ||
+  c.phase === 'platform' ||
+  c.filesRemoved !== null;
+
+/**
+ * The line: right before the first removal, in one transaction that holds the tenant's row, it asks
+ * `mayDelete` once more and writes the mark `removalStartedAt` with the lease-fenced checkpoint. So a
+ * change of the tenant that came first is seen here, one that comes later finds `removalBegun`, and a
+ * holder that lost its lease rolls back and stops. Null once past the line, else how the deletion ends.
+ * Everything inside goes over `tx`: a second connection could wait for the row this one holds.
+ */
+async function beginRemoval(
+  operation: ClaimedOperation,
+  c: DeleteCursor,
+  ctx: SliceContext,
+): Promise<SliceAnswer | null> {
+  // Before the lock: time spent waiting for it can only refuse more.
+  const now = await ctx.databaseNow();
+  const line = await authDb('admin').transaction(
+    async (tx): Promise<{ refused: SliceAnswer } | { mark: string; kept: () => void }> => {
+      // `update`, which also holds off a new restore run (its foreign key asks for this row).
+      await lockTenant(tx, operation.tenantId);
+      const look = await mayDelete(tx, operation, closingOf(c), now);
+      if (!look.ok) return { refused: refusedAs(look) };
+      const mark = now.toISOString();
+      const marked: DeleteCursor = { ...c, removalStartedAt: mark };
+      // TUI08: `tenants.removal_started_at` is set here, on `tx`.
+      const kept = await ctx.checkpointOn(
+        tx,
+        marked as unknown as Record<string, unknown>,
+        progressOf(marked),
+      );
+      return { mark, kept };
+    },
+  );
+  if ('refused' in line) return line.refused;
+  line.kept();
+  c.removalStartedAt = line.mark;
   return null;
 }
 
 /**
- * Whether an automatic deletion may go on (design 2.12, T11FS06): `reclosed` when it was made for
- * an earlier closing (the tenant was reopened and closed again since); a time to wait for when its
- * notice was not sent yet (the hourly part tries each hour) or was sent less than
- * NOTICE_LEAD_DAYS ago; else null. Only a notice that went out counts: `progress.notice` of an
- * earlier release (nobody could be told) does not stand in for one.
+ * Whether a deletion of the tenant, not cancelled, began to remove its data: a reopening must refuse
+ * it. `conn` is the connection on which the caller holds `lockTenant`: a deletion that comes to the line
+ * then waits for the caller, and one that passed it is seen here. It stays true when such a deletion
+ * failed half-way, also when staff restored the tenant since.
  */
-async function noticeState(
-  operation: Operation,
-  closedAt: string | null,
-  now: Date,
-): Promise<'reclosed' | Date | null> {
-  if (reclosed(operation, closedAt)) return 'reclosed';
-  const [row] = await authDb('admin').query<{ sent: string | null }>(
-    `select to_char(notice_sent_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as sent
-       from platform.tenant_operations where id = $1::uuid`,
-    [operation.id],
+export async function removalBegun(tenantId: string, conn: SqlRunner): Promise<boolean> {
+  const [row] = await conn.query(
+    `select 1 as one from platform.tenant_operations o
+      where o.tenant_id = $1::uuid and ${removalBegunSql('o')} limit 1`,
+    [tenantId],
   );
-  if (row?.sent) {
-    const due = Date.parse(row.sent) + NOTICE_LEAD_MS;
-    return due > now.getTime() ? new Date(due) : null;
-  }
-  return new Date(now.getTime() + NOTICE_WAIT_MS);
+  return row !== undefined;
 }
 
 type CertificateRow = { rows: Record<string, number>; files_removed: string; retained: unknown };
@@ -586,7 +723,15 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       if (!room()) return { more: true };
       switch (c.phase) {
         case 'check': {
-          const tenant = await readTenant(tenantId);
+          // Staff who took the deletion over asked about the closing they saw.
+          if (c.closing && c.closing.by !== operation.requestedBy) c.closing = null;
+          const look = await mayDelete(
+            authDb('admin'),
+            operation,
+            c.closing,
+            await ctx.databaseNow(),
+          );
+          const tenant = look.tenant;
           if (!tenant) {
             const certificate = await readCertificate(tenantId);
             if (!certificate) return { failed: 'tenant_gone' };
@@ -600,18 +745,23 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
               }),
             };
           }
-          if (tenant.status !== 'closed') return { cancelled: 'not_closed' };
-          if (isAutomatic(operation)) {
-            const notice = await noticeState(operation, tenant.closed_at, ctx.now);
-            if (notice === 'reclosed') return { cancelled: 'not_closed' };
-            if (notice !== null) return { wait: notice };
+          if (!look.ok && look.code === NOT_CLOSED) return refusedAs(look);
+          c.closing = { at: tenant.closedAt, by: operation.requestedBy };
+          // Kept before every wait: the closing, and a place at the back of the claim order.
+          const waitUntil = async (until: Date): Promise<SliceAnswer> => {
+            await save();
+            return { wait: until };
+          };
+          if (!look.ok) {
+            if (look.code === SWITCHED_OFF) c.paused = SWITCHED_OFF;
+            return look.until ? waitUntil(look.until) : refusedAs(look);
           }
           // Before Stripe is asked: without a store the audit log cannot be kept.
           if (!opsStore()) return { failed: 'no_store' };
-          if (await hasOpenRestoreRun(tenantId)) return { failed: 'restore_open' };
           if (await exportRunning(tenantId)) {
-            return { wait: new Date(ctx.now.getTime() + DELETE_EXPORT_WAIT_MS) };
+            return waitUntil(new Date(ctx.now.getTime() + DELETE_EXPORT_WAIT_MS));
           }
+          await save();
           if (cancelSubscriptions) {
             try {
               await cancelTenantSubscriptions(tenantId);
@@ -629,12 +779,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
                                where tenant_id = $1::uuid), $3)::int as years`,
             [tenantId, RETAIN_LAG_MS, DEFAULT_AUDIT_KEEP_YEARS],
           );
-          c.tenant = {
-            name: tenant.name,
-            subdomain: tenant.subdomain,
-            databaseId: tenant.database_id,
-            closedAt: tenant.closed_at,
-          };
+          c.tenant = tenant;
           c.retainBefore = fixed?.bound ?? null;
           c.keepYears = Number(fixed?.years ?? DEFAULT_AUDIT_KEEP_YEARS);
           c.retain = newRun();
@@ -643,8 +788,14 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           break;
         }
         case 'retain': {
-          const stop = await reopened(operation);
-          if (stop) return stop;
+          // Not the look that decides (`beginRemoval`): it only ends early what would end there.
+          const look = await mayDelete(
+            authDb('admin'),
+            operation,
+            closingOf(c),
+            await ctx.databaseNow(),
+          );
+          if (!look.ok) return refusedAs(look);
           const store = opsStore();
           if (!store) return { failed: 'no_store' };
           const sources = [
@@ -657,11 +808,14 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
         }
         case 'objects': {
           if (!c.tenant) return { failed: 'cursor_lost' };
-          // The last look before the first thing that cannot be undone.
-          const stop = await reopened(operation);
-          if (stop) return stop;
           const store = opsStore();
           if (!store) return { failed: 'no_store' };
+          // Before the count below is saved: that alone would read as past the line.
+          if (!pastLine(c)) {
+            const stop = await beginRemoval(operation, c, ctx);
+            if (stop) return stop;
+            await options.afterLine?.(operation.id);
+          }
           if (c.filesRemoved === null) {
             const [row] = await getTenantDb(tenantId, 'admin').read((tx) =>
               tx.query<{ n: number }>(

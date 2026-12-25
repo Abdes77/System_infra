@@ -3,7 +3,9 @@
 // after the rules of T11D (`fleet/tick.ts`, `defaultFleetParts`).
 //
 //   lifecycle_failed  warning, operation   300 s  a failed operation of the last 7 days, not
-//                                                 followed by a done one of its tenant and kind
+//                                                 followed by a done one of its tenant and kind;
+//                                                 a deletion that failed past its first removal
+//                                                 stays until a later one is done: staff finish it
 //   archive_refused   critical, database   300 s  the drop of an archived month was refused
 //                                                 for unexpected rows
 //   partitions_short  warning, database   3600 s  the dated parts end too soon
@@ -35,12 +37,12 @@ import {
 } from '../fleet/alerts.ts';
 import { DELETE_AT_SQL, heldSql } from './auto.ts';
 import { AUTOMATIC_REASON, NOTICE_LEAD_MS } from './delete.ts';
-import { autoDeleteOnSql, switchedOffSql } from './operations.ts';
+import { autoDeleteOnSql, removalBegunSql, switchedOffSql } from './operations.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_MS = 86_400_000;
 
-/** `lifecycle_failed`: a failed operation counts this many days. */
+/** `lifecycle_failed`: a failed operation counts this many days (a half-done deletion until it is done). */
 export const LIFECYCLE_FAILED_DAYS = 7;
 /** `deletion_due`: an automatic deletion counts from this many days before its `not_before`. */
 export const DELETION_DUE_DAYS = 7;
@@ -91,7 +93,8 @@ export const LIFECYCLE_FAILED_RULE: AlertRule = defineAlertRule({
     }>(
       `select o.id::text as id, o.tenant_id::text as tenant_id, o.kind, o.error_code
          from platform.tenant_operations o
-        where o.state = 'failed' and coalesce(o.finished_at, o.created_at) >= $1::timestamptz
+        where o.state = 'failed'
+          and (coalesce(o.finished_at, o.created_at) >= $1::timestamptz or ${removalBegunSql('o')})
           and ($2::uuid[] is null or o.tenant_id = any($2::uuid[]))
           and not exists (
                 select 1 from platform.tenant_operations d

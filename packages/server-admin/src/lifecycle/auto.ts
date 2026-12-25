@@ -31,7 +31,7 @@
 // says `skipped: 'no_store'`: a deletion would end `no_store` at its first retained file, so none
 // is made and nobody is told of a day that cannot be kept, and a paused one stays; 1 and 2 need no
 // store. The same holds, `skipped: 'no_mail'`, when no email can leave this process: nobody would be
-// told, though every send answered "sent".
+// told, though every send answered "sent". Both are reported (`skippedAloud`) when an account waits for it.
 // The re-check of 3 is part of the insert, made after the tenant's row is locked (so a
 // `lifecycle.setRetention` in progress is waited for), and the open-operation index refuses a
 // second open deletion, so two runs at once make one operation.
@@ -45,35 +45,37 @@ import { AUTOMATIC_REASON, NOTICE_LEAD_MS } from './delete.ts';
 import { type NoticeDeps, sendDeletionNotices } from './notice.ts';
 import {
   autoDeleteOnSql,
+  DELETE_AT_SQL,
+  EXTENDED,
   keyLostSql,
   type LifecyclePartContext,
   type LifecyclePartReport,
   type LifecyclePartRun,
+  NOT_CLOSED,
+  NOT_DUE,
   readDatabaseNow,
+  SWITCHED_OFF,
 } from './operations.ts';
 import { type OpsStore, opsStore } from './ops-store.ts';
 
-/** Days a closed tenant is kept when it has no retention row (owner B4). */
-export const DEFAULT_CLOSED_KEEP_DAYS = 30;
+// The procedures and the alert rules read these here; `delete.ts` needs them too, so they live there.
+export {
+  DEFAULT_CLOSED_KEEP_DAYS,
+  DELETE_AT_SQL,
+  EXTENDED,
+  NOT_CLOSED,
+  NOT_DUE,
+  SWITCHED_OFF,
+} from './operations.ts';
+
 /** A deletion that failed this recently is not made again yet. */
 export const FAILED_PAUSE_MS = 24 * 3_600_000;
-/** The cancel code of a waiting automatic deletion moved by `lifecycle.setRetention`: no hold. */
-export const EXTENDED = 'extended';
-/** The cancel code of an operation whose tenant is no longer (or again) closed: no hold. */
-export const NOT_CLOSED = 'not_closed';
-/** The code of a deletion whose tenant's key was switched off, also the mark `progress.paused`. */
-export const SWITCHED_OFF = 'switched_off';
-/** The code of a deletion that found its day not reached. */
-export const NOT_DUE = 'not_due';
 /** The cancel codes that are no hold: the hourly part makes a new deletion when one is due. */
 const NO_HOLD: readonly string[] = [EXTENDED, NOT_CLOSED, SWITCHED_OFF, NOT_DUE];
 /** How far the tick's time and the database's may be apart. */
 export const CLOCK_SKEW_MAX_MS = 5 * 60_000;
 /** Tenants made due per run at most; the rest come at the next hour. */
 const CREATE_BATCH = 500;
-
-/** `deleteAt` of tenant row `t` joined with its retention row `r`, in SQL. */
-export const DELETE_AT_SQL = `(t.closed_at + make_interval(days => coalesce(r.closed_keep_days, ${DEFAULT_CLOSED_KEEP_DAYS})))`;
 
 /** True for a deletion `o` that staff cancelled since tenant `t` was closed: their hold. */
 export const heldSql = (o: string, t: string): string =>
@@ -100,6 +102,44 @@ const due = (now: string): string => `t.status = 'closed' and t.closed_at is not
 export interface AutoDeletionsDeps extends NoticeDeps {
   /** The ops store a deletion keeps its files in; default `opsStore()`. */
   store?: () => OpsStore | null;
+}
+
+/**
+ * Says aloud that this hour made and told nothing for want of a store or of a mail provider, when an
+ * account with the key waits for it: one that is due without a deletion, or whose deletion was not
+ * announced. No alert rule sees this. While the key is off everywhere it is silent.
+ */
+async function skippedAloud(
+  db: AuthDb,
+  now: string,
+  tenants: string[] | null,
+  why: 'no_store' | 'no_mail',
+): Promise<void> {
+  const [owed] = await db.query(
+    `select 1 as one
+       from platform.tenants t
+       left join platform.tenant_retention r on r.tenant_id = t.id
+      where ${due('$1')} and ($2::uuid[] is null or t.id = any($2::uuid[]))
+        and (not ${blocked('$1')}
+             or exists (select 1 from platform.tenant_operations o
+                         where o.tenant_id = t.id and o.kind = 'delete' and o.state = 'queued'
+                           and o.requested_by is null and o.reason = $3
+                           and o.notice_sent_at is null))
+      limit 1`,
+    [now, tenants, AUTOMATIC_REASON],
+  );
+  if (!owed) return;
+  console.error(`lifecycle: auto_deletion.skipped ${why}`);
+  reportAutoDeletion(new Error(`lifecycle: automatic deletions wait, ${why}`));
+}
+
+function reportAutoDeletion(error: Error): void {
+  throttledReport(
+    (e, info) => Promise.resolve(reportError(e, info)).then(() => undefined),
+    `lifecycle:auto_deletion:${error.message}`,
+    error,
+    { requestId: 'lifecycle' },
+  );
 }
 
 /** The hourly part with `deps` (tests); the tick's default is `autoDeletions`. */
@@ -157,6 +197,7 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
     // Without an ops store no deletion can keep the audit rows (`delete.ts` ends `no_store`): none
     // is made and no notice names a day.
     if (!(deps.store ?? opsStore)()) {
+      await skippedAloud(db, now, tenants, 'no_store');
       return {
         ran: true,
         units: 0,
@@ -166,6 +207,7 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
 
     // Nor when nobody can be told: the stand-in for a mail provider answers "sent" too.
     if (!canSendEmail()) {
+      await skippedAloud(db, now, tenants, 'no_mail');
       return {
         ran: true,
         units: 0,
@@ -240,11 +282,8 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
         console.error(
           `lifecycle: auto_deletion.create_failed tenant ${candidate.id} ${scrubError(error)}`,
         );
-        throttledReport(
-          (e, info) => Promise.resolve(reportError(e, info)).then(() => undefined),
-          'lifecycle:auto_deletion',
+        reportAutoDeletion(
           reportableError(error, 'lifecycle: an automatic deletion could not be made'),
-          { requestId: 'lifecycle' },
         );
       }
     }

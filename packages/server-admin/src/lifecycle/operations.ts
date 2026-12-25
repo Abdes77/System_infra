@@ -226,33 +226,56 @@ export async function deletionRunning(tenantId: string): Promise<boolean> {
 /** The key without which no closed tenant is deleted by itself; staff set it per tenant. */
 export const AUTO_DELETE_FEATURE: FeatureKey = 'lifecycle.auto_delete';
 
+// The codes a deletion ends or waits with when its time or its switch says no. They are no hold of
+// staff (`NO_HOLD` of `auto.ts`).
+/** The cancel code of a waiting automatic deletion moved by `lifecycle.setRetention`: no hold. */
+export const EXTENDED = 'extended';
+/** The cancel code of an operation whose tenant is no longer (or again) closed: no hold. */
+export const NOT_CLOSED = 'not_closed';
+/** The code of a deletion whose tenant's key was switched off, also the mark `progress.paused`. */
+export const SWITCHED_OFF = 'switched_off';
+/** The code of a deletion that found its day not reached. */
+export const NOT_DUE = 'not_due';
+
+/** Days a closed tenant is kept when it has no retention row (owner B4). */
+export const DEFAULT_CLOSED_KEEP_DAYS = 30;
+/** `deleteAt` of tenant row `t` joined with its retention row `r`, in SQL. */
+export const DELETE_AT_SQL = `(t.closed_at + make_interval(days => coalesce(r.closed_keep_days, ${DEFAULT_CLOSED_KEEP_DAYS})))`;
+
 /** Whether the tenant (an SQL expression of its id) has the key, as `tenant_runtime` answers it. */
 export const autoDeleteOnSql = (tenantId: string): string =>
   `exists (select 1 from platform_api.tenant_runtime(${tenantId}) rt
             where rt.features ? '${AUTO_DELETE_FEATURE}')`;
 
 /**
- * The SQL condition, never null, that row `alias` is a waiting automatic deletion whose tenant's key
- * is off, or was switched off by staff after the operation was made (also when it is on again: that
- * owes a new notice and 7 full days). The second is read from the audit row `overrides.setFeature`
- * writes in the transaction of the switch (its target is `tenant:<id>` as staff typed the id). It
- * can only hold a deletion back. A switch through a plan leaves no such row: there only the hourly
- * mark notices that the key was off (it is never to be given to a plan).
+ * The SQL condition, never null, that the key of the tenant of operation `alias` is off, or was
+ * switched off by staff after the operation was made (also when it is on again: that owes a new
+ * notice and 7 full days). The second is read from the audit row `overrides.setFeature` writes in
+ * the transaction of the switch: by the `tenantId` of its input, as staff typed it, not by its target,
+ * which another field of the input can take (`targetOf`). It can only hold a deletion back. A switch through a plan leaves no such row: there only the hourly mark notices
+ * that the key was off (it is never to be given to a plan).
  *
- * `platform.staff_audit` has no index for this, so the CASE keeps the read of it, and of the key, to
+ * `platform.staff_audit` has no index for this: ask it of one operation, or behind a CASE.
+ */
+export const keyOffSinceSql = (alias: string): string =>
+  `(not ${autoDeleteOnSql(`${alias}.tenant_id`)}
+    or exists (select 1 from platform.staff_audit sa
+                where sa.action = 'overrides.setFeature'
+                  and lower(sa.detail->'input'->>'tenantId') = ${alias}.tenant_id::text
+                  and sa.detail->'input'->>'key' = '${AUTO_DELETE_FEATURE}'
+                  and sa.detail->'input'->'enabled' is distinct from 'true'::jsonb
+                  and sa.at > ${alias}.created_at))`;
+
+/**
+ * The SQL condition, never null, that row `alias` is a waiting automatic deletion whose tenant's key
+ * is or was off (`keyOffSinceSql`). The CASE keeps the read of the key and of the staff audit to
  * waiting automatic deletions.
  */
 export const keyLostSql = (alias: string): string =>
   `(case when ${alias}.kind = 'delete' and ${alias}.state = 'queued'
               and ${alias}.requested_by is null
               and ${alias}.reason = '${AUTOMATIC_DELETION_REASON}'
-         then not ${autoDeleteOnSql(`${alias}.tenant_id`)}
-              or exists (select 1 from platform.staff_audit sa
-                          where sa.action = 'overrides.setFeature'
-                            and lower(sa.target) = 'tenant:' || ${alias}.tenant_id::text
-                            and sa.detail->'input'->>'key' = '${AUTO_DELETE_FEATURE}'
-                            and sa.detail->'input'->'enabled' is distinct from 'true'::jsonb
-                            and sa.at > ${alias}.created_at)
+         then ${keyOffSinceSql(alias)}
          else false end)`;
 
 /**
@@ -262,6 +285,17 @@ export const keyLostSql = (alias: string): string =>
  */
 export const switchedOffSql = (alias: string): string =>
   `(${pausedDeletionSql(alias)} or ${keyLostSql(alias)})`;
+
+/**
+ * The SQL condition, never null, that operation `alias` is a deletion, not cancelled, that is or went
+ * past the line (`beginRemoval` of `delete.ts`): it carries the mark, or, one of a release before the
+ * mark, its phase or its count of files says that the removal began.
+ */
+export const removalBegunSql = (alias: string): string =>
+  `coalesce(${alias}.kind = 'delete' and ${alias}.state <> 'cancelled'
+    and (${alias}.cursor->>'removalStartedAt' is not null
+         or ${alias}.cursor->>'phase' in ('purge', 'platform')
+         or ${alias}.cursor->>'filesRemoved' is not null), false)`;
 
 /** The time of the platform database, whatever this process believes. */
 export async function readDatabaseNow(db: SqlRunner): Promise<Date> {
@@ -289,6 +323,16 @@ export interface SliceContext {
    * `LifecycleError('lease_lost')`: the runner then stops at once (it lets the error through).
    */
   checkpoint(cursor: Record<string, unknown>, progress: Record<string, unknown>): Promise<void>;
+  /**
+   * `checkpoint` as a write of the caller's transaction `tx`, so that the position is kept with what
+   * the transaction decided or not at all. Call what it answers once that transaction has committed,
+   * and only then: it takes over the renewed lease (without the call the next write is `lease_lost`).
+   */
+  checkpointOn(
+    tx: SqlRunner,
+    cursor: Record<string, unknown>,
+    progress: Record<string, unknown>,
+  ): Promise<() => void>;
 }
 
 /**
