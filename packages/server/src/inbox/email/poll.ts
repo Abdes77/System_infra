@@ -79,7 +79,7 @@ import {
 } from './mailbox.ts';
 import { type ParsedEmail, parseEmail } from './mime/parse.ts';
 import { keepAttachments, selectAttachments, toInboundMessage } from './normalize.ts';
-import { senderProven } from './sender-proof.ts';
+import { senderProof } from './sender-proof.ts';
 import { threadKeyOf } from './thread.ts';
 
 export const INBOX_EMAIL_POLL_JOB = 'inbox.email.poll';
@@ -1100,7 +1100,7 @@ export interface ProcessContext {
   readonly channelId: string;
   /** The inbox address, lower case. */
   readonly inbox: string;
-  /** The mailbox's server: whose word on a sender's proof is believed (`senderProven`). */
+  /** The mailbox's server: whose word on a sender's proof is believed (`senderProof`). */
   readonly imapHost: string;
   /** The channel's loop token (`channelLoopToken`). */
   readonly loopToken: string;
@@ -1321,7 +1321,7 @@ export async function processEmail(
       // The receiving server says From is forged (DMARC failed): kept for the team, flagged so
       // nothing answers it automatically (`inbox_messages.automated`, read by the gate of a turn).
       ...(failedDmarc(email) ? { automated: 'dmarc_fail' } : {}),
-      senderProven: senderProven(email, context.imapHost),
+      senderProven: senderProof(email, context.imapHost),
     },
   });
   return { kind: 'stage', message };

@@ -55,6 +55,10 @@
 //  17  a widget visitor whose lead holds other channels' conversations still lists only the
 //      session's own conversation.
 //
+// TINB4S08d adds, at the end of this file, whether the sender of a message is proven
+// (`inbox.leads.timeline`, `inbox.messages.list`), and which facts of a lead nobody confirmed
+// (`inbox.leads.assessment.get`).
+//
 // The member of A holds `x_inbox_partial`, a role this file publishes in A: it reads leads whose
 // latest message came on the test channel, conversations that are `open` and inbound messages,
 // and writes nothing. The spare user of A holds the CRM template's `viewer`.
@@ -3126,5 +3130,131 @@ describe('the AI replies of the inbox across tenants and leads (TINB3, QINB.51)'
       [leads.x.conversationId],
     );
     expect(thread?.ai_paused_reason).toBe('member');
+  });
+});
+
+describe('whether the sender of a message is proven, across tenants (TINB4S08d)', () => {
+  it("TINB4S08d: senderProven is told only of messages the caller's store returned, and never from a row of another tenant", async () => {
+    const { a, b } = w;
+    interface Item {
+      row: RecordRow;
+      senderProven: boolean | null;
+    }
+    const mine = a.ids.inboxMessageId;
+    const judge = (db: TenantDb, messageId: string, proven: boolean | null) =>
+      inChange(db, async (tx) => {
+        const rows = await tx.query(
+          `update tenant.inbox_messages set sender_proven = $3
+            where tenant_id = $1::uuid and message_id = $2::uuid returning message_id`,
+          [tx.tenantId, messageId, proven],
+        );
+        expect(rows).toHaveLength(1);
+      });
+    /** An operational row of its own for a message id, whose sender is not proven. */
+    const unproven = (db: TenantDb, messageId: string, conversationId: string, channelId: string) =>
+      inChange(db, (tx) =>
+        tx.query(
+          `insert into tenant.inbox_messages
+             (tenant_id, message_id, type_id, conversation_id, channel_id, direction, state,
+              command_id, sender_proven)
+           values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, 'in', 'stored', $6::uuid,
+                   false)`,
+          [
+            tx.tenantId,
+            messageId,
+            bindings.inbox_message.typeId,
+            conversationId,
+            channelId,
+            newId(),
+          ],
+        ),
+      );
+    // What the member may not read: a message of the closed conversation, and an outbound one.
+    await unproven(a.db, made.closedMessageId, made.closedConversationId, a.ids.inboxChannelId);
+    await judge(a.db, a.ids.inboxFailedMessageId, false);
+    // B's own message, and a row of B that names A's very message, of the type of the same id.
+    await judge(b.db, b.ids.inboxMessageId, false);
+    await unproven(b.db, mine, b.ids.inboxConversationId, b.ids.inboxChannelId);
+    const beforeB = await fingerprint(b);
+
+    const reads = [
+      ['inbox.leads.timeline', { leadId: a.ids.inboxLeadId }],
+      ['inbox.messages.list', { conversationId: a.ids.inboxConversationId }],
+    ] as const;
+    for (const proven of [true, null, false]) {
+      await judge(a.db, mine, proven);
+      for (const [procedure, input] of reads) {
+        const res = await asMember(procedure, input);
+        expect(res.status, res.raw).toBe(200);
+        const items = itemsOf<Item>(res);
+        expect(items.find((i) => i.row.id === mine)?.senderProven, procedure).toBe(proven);
+        // Nothing is said of what the member may not read, not even that there is something.
+        const others = items.filter((i) => i.row.id !== mine);
+        expect(
+          others.filter((i) => i.senderProven !== null),
+          procedure,
+        ).toEqual([]);
+        for (const id of [made.closedMessageId, a.ids.inboxFailedMessageId]) {
+          expect(res.raw, id).not.toContain(id);
+        }
+        expect(leaksOf(res.data, b)).toEqual([]);
+      }
+    }
+
+    // B's lead and conversation, and the closed one of A: refused, without a word of a proof.
+    for (const [who, procedure, input] of [
+      [member, 'inbox.leads.timeline', { leadId: b.ids.inboxLeadId }],
+      [a.owner, 'inbox.leads.timeline', { leadId: b.ids.inboxLeadId }],
+      [member, 'inbox.messages.list', { conversationId: b.ids.inboxConversationId }],
+      [a.owner, 'inbox.messages.list', { conversationId: b.ids.inboxConversationId }],
+      [member, 'inbox.messages.list', { conversationId: made.closedConversationId }],
+    ] as const) {
+      const res = await call(who, a.ids.host, procedure, input);
+      expect(res.status, `${procedure} ${JSON.stringify(input)}`).toBe(404);
+      expect(res.raw).not.toContain('senderProven');
+    }
+    expect(changed(beforeB, await fingerprint(b)), 'what of tenant B changed').toEqual([]);
+
+    // Control: who may read them is told, A's owner of A's and B's owner of B's.
+    const told = async (t: Tenant, messageId: string) =>
+      itemsOf<Item>(await asOwner(t, 'inbox.leads.timeline', { leadId: t.ids.inboxLeadId })).find(
+        (i) => i.row.id === messageId,
+      )?.senderProven;
+    expect(await told(a, made.closedMessageId)).toBe(false);
+    // An outbound message, whatever its row holds.
+    expect(await told(a, a.ids.inboxFailedMessageId)).toBeNull();
+    expect(await told(b, b.ids.inboxMessageId)).toBe(false);
+  });
+
+  it('TINB4S08d: the facts nobody confirmed are named only of a lead the caller may read, and never by the marks of another tenant', async () => {
+    const { a, b } = w;
+    const { fields } = bindings.lead;
+    const mark = (db: TenantDb, leadId: string, fieldIds: string[]) =>
+      inChange(db, (tx) =>
+        tx.query(
+          `insert into tenant.inbox_lead_assessments (tenant_id, lead_id, type_id, unconfirmed)
+           values ($1::uuid, $2::uuid, $3::uuid, jsonb_build_object('fields', to_jsonb($4::text[])))
+           on conflict (tenant_id, lead_id) do update set unconfirmed = excluded.unconfirmed`,
+          [tx.tenantId, leadId, bindings.lead.typeId, fieldIds],
+        ),
+      );
+    const unconfirmed = async (who: string | typeof member, leadId: string) => {
+      const res = await call(who as typeof member, a.ids.host, 'inbox.leads.assessment.get', {
+        leadId,
+      });
+      return res.status === 200
+        ? (res.data as { unconfirmed: string[] }).unconfirmed
+        : { status: res.status, named: res.raw.includes('unconfirmed') };
+    };
+    // B marks its own lead, and a row of B names A's very lead.
+    await mark(b.db, b.ids.inboxLeadId, [fields.name]);
+    await mark(b.db, a.ids.inboxLeadId, [fields.name]);
+    expect(await unconfirmed(a.owner, a.ids.inboxLeadId)).not.toContain('name');
+    await mark(a.db, a.ids.inboxLeadId, [fields.name]);
+    expect(await unconfirmed(a.owner, a.ids.inboxLeadId)).toContain('name');
+    expect(await unconfirmed(member, a.ids.inboxLeadId)).toContain('name');
+    for (const who of [a.owner, member]) {
+      expect(await unconfirmed(who, b.ids.inboxLeadId)).toEqual({ status: 404, named: false });
+    }
   });
 });

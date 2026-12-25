@@ -9,8 +9,9 @@
 // assessment) also needs the update right on it, on both leads of a pair (`mayWrite` of
 // `@erp/records`), else `ForbiddenError`. The rows of the inbox (`inbox_lead_assessments`,
 // `inbox_merge_suggestions`) are answered only for leads the store returned in the same call, and
-// of an assessment only its time and whether one is under way: its values come from the lead record
-// as the caller sees it.
+// of an assessment only its time, whether one is under way, and which of the facts the caller sees come
+// from an email whose sender is not confirmed: its values come from the lead record as the caller
+// sees it.
 import { type Actor, commitChange, ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
 import { jobEvent } from '@erp/jobs';
 import { NotFoundError, type RecordRow } from '@erp/records';
@@ -29,6 +30,7 @@ import {
   pairPeople,
   startMemberMerge,
 } from './merge.ts';
+import { factFields, unconfirmedFields } from './unconfirmed.ts';
 
 /** How often members may ask for an assessment of one lead per UTC day. */
 export const ASSESS_NOW_PER_DAY = 10;
@@ -77,6 +79,8 @@ export interface LeadAssessmentAnswer {
   leadId: string;
   /** By assessment key: what the lead record holds, without the fields hidden from the caller. */
   values: Partial<Record<LeadAssessmentKey, RecordRow['values'][string]>>;
+  /** The keys of `values` whose fact comes from an email whose sender is not confirmed. */
+  unconfirmed: LeadAssessmentKey[];
   /** When the lead was last assessed; null when never, or when that field is hidden. */
   assessedAt: string | null;
   /** `pending` while a request is noted and not answered, or its record write is not confirmed. */
@@ -99,6 +103,11 @@ export async function leadAssessment(
     const value = lead.values[fieldId];
     if (value !== undefined) values[key as LeadAssessmentKey] = value;
   }
+  const facts = binding ? factFields(binding) : {};
+  const marked = await unconfirmedFields(caller.db, caller.store, lead, facts);
+  const unconfirmed = (Object.keys(facts) as (keyof typeof facts)[]).filter((key) =>
+    marked.has(facts[key] ?? ''),
+  );
   // A run whose last attempt failed leaves its request open for the next event of the lead: nothing
   // is under way then. The claim of a run sets both times at once, the note of its failure only
   // `updated_at`.
@@ -120,6 +129,7 @@ export async function leadAssessment(
   return {
     leadId: lead.id,
     values,
+    unconfirmed,
     assessedAt: shown === null ? null : (exact ?? shown),
     state: row?.pending === true ? 'pending' : 'idle',
   };

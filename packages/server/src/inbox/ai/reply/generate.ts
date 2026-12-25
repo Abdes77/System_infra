@@ -39,8 +39,9 @@ import { CHANNEL_CAPABILITIES, CHANNEL_KINDS, type ChannelKind } from '../../cha
 import { leadIsTheirs, leadScope } from '../../lead-scope.ts';
 import { updateLeadFieldsTool } from '../../leads/fields.ts';
 import type { InboxLeadSettings } from '../../leads/settings.ts';
+import { unconfirmedFields } from '../../leads/unconfirmed.ts';
 import { leadTimeline, TIMELINE_LIMIT_MAX } from '../../leads.ts';
-import type { LeadKey } from '../../leads-resolve.ts';
+import { type LeadKey, normalizeEmailKey } from '../../leads-resolve.ts';
 import type { InboxRecords } from '../../records.ts';
 import { inboxText } from '../../text.ts';
 import type { NotAFitCategory, TurnAction, TurnHistoryItem, TurnInput } from '../contract.ts';
@@ -251,14 +252,29 @@ export async function readContext(
       (entry.item.author === 'ai' || entry.item.author === 'member'),
   );
 
-  // The lead's record is this person's only when the scope is the whole lead.
+  // The lead's record is this person's only when the scope is the whole lead. What an email said whose
+  // sender nobody proved is on it for the members (`../../leads/unconfirmed.ts`), and is no contact
+  // detail: no tool gets it, nor a turn that may have tools the name, and of the keys the guard lets
+  // pass only the writer's own address stays, which is where the reply goes.
   const lf = b.lead.fields;
   const channels = scope.whole ? lead.values[lf.channels] : scope.channels;
   const leadKeys: LeadKey[] = scope.whole ? [] : scope.keys;
-  const email = scope.whole ? str(lead.values[lf.email]) : null;
-  const phone = scope.whole ? str(lead.values[lf.phone]) : null;
-  if (email) leadKeys.push({ kind: 'email', value: email } as LeadKey);
-  if (phone) leadKeys.push({ kind: 'phone', value: phone } as LeadKey);
+  const unconfirmed = scope.whole
+    ? await unconfirmedFields(db, store, lead, {
+        email: lf.email,
+        phone: lf.phone,
+        ...(acts ? { name: lf.name } : {}),
+      })
+    : new Set<string>();
+  const known = (fieldId: string) =>
+    scope.whole && !unconfirmed.has(fieldId) ? str(lead.values[fieldId]) : null;
+  const [email, phone] = [known(lf.email), known(lf.phone)];
+  if (email) leadKeys.push({ kind: 'email', value: email });
+  if (phone) leadKeys.push({ kind: 'phone', value: phone });
+  if (scope.whole && !email) {
+    const written = normalizeEmailKey(str(lead.values[lf.email]) ?? '');
+    leadKeys.push(...scope.keys.filter((key) => key.kind === 'email' && key.value === written));
+  }
   // The business's core facts, of this tenant only; no id of a fact is kept.
   const facts: PromptFact[] | null = input.knowledge
     ? (await coreFacts(db.tenantId)).map(({ category, title, content }) => ({
@@ -271,7 +287,7 @@ export async function readContext(
   const playbook = input.playbooks
     ? await playbookFor(db.tenantId, tradeSegment(input.settings.playbook.trade))
     : null;
-  const name = str(lead.values[lf.name]);
+  const name = unconfirmed.has(lf.name) ? null : str(lead.values[lf.name]);
   const turn: TurnInput = {
     trigger: 'inbound_message',
     now: replyHooks.now().toISOString(),

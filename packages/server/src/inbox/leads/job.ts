@@ -29,7 +29,9 @@
 // Emails nobody proved. Anybody can send one in V's name, so on V's lead they give nothing. Before
 // anybody on the lead is verified they are all there is, their writer's own, and it is assessed from
 // them; the claim notes that (`from_unproven`). When V then proves to be there, the next run takes back
-// what they gave: the mark of not being a fit, the keys found in them, the values the inbox wrote. The
+// what they gave: the mark of not being a fit, the status and the score, the keys found in them and the
+// merges suggested by those. The facts stay on the record until V or a member says otherwise, marked as
+// not confirmed (TINB4S08d, `unconfirmed.ts`); score, status and `missing` hear V's words only. The
 // reply engine's mark of not being a fit counts for a verified lead only while no unproven email is on
 // it: the turn that made it may have read one.
 //
@@ -454,6 +456,7 @@ async function assess(ctx: JobContext, run: Run): Promise<void> {
   const { state } = await writeAssessment(ctx.db, records, binding, leadId, assessment, {
     contactFacts: now.contactFacts,
     anew: claim.takesBack,
+    unproven: !now.verified && (words.unprovenMail || now.unprovenMail),
     actor: ctx.actor,
   });
   const errorCode = state === 'conflict' || state === 'refused' ? state : null;
@@ -463,7 +466,8 @@ async function assess(ctx: JobContext, run: Run): Promise<void> {
 
 /**
  * The addresses and numbers found, as keys of who wrote them; they only suggest a merge. `anew`: those
- * found before in the lead's emails go, unless they were found again.
+ * found before in the lead's emails go, unless they were found again, and with them the open
+ * suggestions of a pair that shares no key any more.
  */
 async function storeKeys(
   ctx: JobContext,
@@ -489,6 +493,18 @@ async function storeKeys(
               and not (k.identity_id = $3::uuid
                        and (k.kind, k.value) in (select * from unnest($4::text[], $5::text[])))`,
           [tx.tenantId, leadId, identityId, keys.map((k) => k.kind), keys.map((k) => k.value)],
+        );
+        await tx.query(
+          `delete from tenant.inbox_merge_suggestions m
+            where m.tenant_id = $1::uuid and $2::uuid in (m.lead_id, m.other_lead_id)
+              and m.state = 'open' and m.reason = 'conversation_key'
+              and not exists (
+                select 1 from tenant.inbox_identity_keys mine
+                  join tenant.inbox_identity_keys theirs
+                    on theirs.tenant_id = mine.tenant_id and theirs.kind = mine.kind
+                   and theirs.value = mine.value and theirs.lead_id = m.other_lead_id
+                 where mine.tenant_id = $1::uuid and mine.lead_id = m.lead_id)`,
+          [tx.tenantId, leadId],
         );
       }
       return recorded;

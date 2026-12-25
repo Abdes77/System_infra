@@ -65,6 +65,10 @@
 // the conversation taken along when it was made for the merged one. So a message never ends on a
 // merged lead, whichever step the merge came after; one nobody merged costs no statement more.
 // Step 5 also queues the merge of a pair whose key both channels verified (step 2 found it).
+// The lead's name (TINB4S08d). A name from an email that proves no sender is marked as not confirmed
+// (`leads/unconfirmed.ts`) before the record has it, in step 2 when the message makes the lead; a
+// proven sender's name takes its place in step 4, and step 5 takes the mark away. What the lead's mark
+// says is read by a statement of step 2 that runs anyway.
 // A blocked identity's message ends `skipped`; a closed conversation is never reopened (the
 // message starts a new one); a stale binding fails the run with `inbox_binding_stale` and leaves
 // the row `staged` for a later run. A record the steps rely on that a member deleted (a lead, a
@@ -104,6 +108,14 @@ import { channelAdapter } from './channels/registry.ts';
 import { applyOptOutWord, optOutWordOf } from './handoff/opt-out.ts';
 import { identityPeople, leadProof } from './lead-scope.ts';
 import { INBOX_LEADS_MERGE_JOB, reasonOf, suggestMerge } from './leads/match.ts';
+import {
+  clearUnconfirmed,
+  commitMark,
+  isNameless,
+  markedSql,
+  markUnconfirmed,
+  unconfirmedFields,
+} from './leads/unconfirmed.ts';
 import {
   isVerified,
   type LeadKey,
@@ -179,6 +191,10 @@ interface Assignment {
   conversationCommandId: string | null;
   /** The merge suggestions this run wrote whose key the channels of both sides verify. */
   verifiedSuggestionIds: string[];
+  /** Whether the message proves its sender: of an email, as step 5 stores it. */
+  proven: boolean;
+  /** Whether the lead's name is marked as not confirmed. */
+  nameMarked: boolean;
 }
 
 /** A record the steps rely on is gone (a member deleted it): detach it and assign again. */
@@ -282,6 +298,8 @@ async function ingestOnce(
     identityId: assigned.identityId,
     conversationId: assigned.conversationId as string,
     verifiedSuggestionIds: assigned.verifiedSuggestionIds,
+    proven: assigned.proven,
+    nameMarked: assigned.nameMarked,
   };
   let to: Moved = { leadId: assigned.leadId as string, conversationLead: null };
   for (let moves = 0; ; moves++) {
@@ -289,6 +307,7 @@ async function ingestOnce(
     if (!moved) return;
     if (moves >= MOVES_MAX) throw new LeadMoved(moved);
     to = moved;
+    storing.nameMarked = await isNameMarked(ctx.db, to.leadId, bindings.lead.fields.name);
   }
 }
 
@@ -304,6 +323,9 @@ interface Storing {
   identityId: string;
   conversationId: string;
   verifiedSuggestionIds: readonly string[];
+  proven: boolean;
+  /** Of the lead these steps write. */
+  nameMarked: boolean;
 }
 
 /**
@@ -355,14 +377,40 @@ async function storeUnder(
     ? await identityPeople(ctx.db, identityId)
     : null;
   leadId = people?.leadId ?? leadId;
+  let nameConfirmed = false;
   if (!people?.proven) {
     const fill = people && people.identities > 1 ? [] : keys;
-    // An email that proved no sender names nobody on the lead of a verified person (`leadProof`).
-    const mayName = async () =>
-      channel.kind !== 'email' ||
-      row.senderProven === true ||
-      !(await leadProof(ctx.db, leadId)).verified;
-    await updateLead(store, bindings, leadId, channel.kind, message, fill, at, preview, mayName);
+    const nameField = bindings.lead.fields.name;
+    const naming: Naming = {
+      // An email that proved no sender names nobody on the lead of a verified person (`leadProof`);
+      // elsewhere its name is marked before the record has it.
+      mayFill: async () => {
+        if (storing.proven || channel.kind !== 'email') return true;
+        if ((await leadProof(ctx.db, leadId)).verified) return false;
+        if (!storing.nameMarked) {
+          const lead = { id: leadId, typeId: bindings.lead.typeId };
+          await commitMark(ctx.db, ctx.actor, lead, nameField);
+          storing.nameMarked = true;
+        }
+        return true;
+      },
+      confirms: async (lead) =>
+        storing.proven &&
+        storing.nameMarked &&
+        (isNameless(lead.values[nameField]) ||
+          (await unconfirmedFields(ctx.db, store, lead, { name: nameField })).has(nameField)),
+    };
+    nameConfirmed = await updateLead(
+      store,
+      bindings,
+      leadId,
+      channel.kind,
+      message,
+      fill,
+      at,
+      preview,
+      naming,
+    );
   }
   await ingestHooks.afterStep?.(4, messageId);
 
@@ -403,6 +451,7 @@ async function storeUnder(
     guarded,
     { externalId: message.sender.externalId, email: channel.kind === 'email' },
     storing.verifiedSuggestionIds,
+    nameConfirmed ? bindings.lead.fields.name : null,
   );
 }
 
@@ -602,6 +651,9 @@ async function assignIds(
   const tenantId = ctx.tenantId;
   const externalId = message.sender.externalId;
   const threadKey = message.externalThreadId;
+  const byEmail = channel.kind === 'email';
+  const nameField = bindings.lead.fields.name;
+  const displayName = displayNameOf(message);
   let candidates = 0;
   let newLead = false;
   let mergeSuggestions = 0;
@@ -640,10 +692,15 @@ async function assignIds(
           [tx.tenantId, staged.conversation_id],
         );
         if (thread) {
-          const [identity] = await tx.query<{ id: string; lead_id: string | null }>(
-            `select id, lead_id from tenant.inbox_identities
-              where tenant_id = $1::uuid and channel_id = $2::uuid and external_id = $3`,
-            [tx.tenantId, channel.id, externalId],
+          const [identity] = await tx.query<{
+            id: string;
+            lead_id: string | null;
+            name_marked: boolean;
+          }>(
+            `select i.id, i.lead_id, ${markedSql('$1::uuid', 'i.lead_id', '$4')} as name_marked
+               from tenant.inbox_identities i
+              where i.tenant_id = $1::uuid and i.channel_id = $2::uuid and i.external_id = $3`,
+            [tx.tenantId, channel.id, externalId, nameField],
           );
           if (identity?.lead_id) {
             return {
@@ -653,6 +710,8 @@ async function assignIds(
               conversationId: staged.conversation_id,
               conversationCommandId: staged.conversation_command_id,
               verifiedSuggestionIds: [],
+              proven: provesSender(channel.kind, staged, thread.identity_id === identity.id),
+              nameMarked: identity.name_marked,
             };
           }
         }
@@ -661,27 +720,36 @@ async function assignIds(
         const placeholder = thread ? newId() : staged.conversation_id;
 
         // The identity, found or written (the source's `upsertContact`): a newer display name
-        // replaces the old one; a phone or address is filled only when none is known.
-        const [identity] = await tx.query<{ id: string; lead_id: string | null; blocked: boolean }>(
+        // replaces the old one, but one of an email that proves no sender only names an identity it
+        // makes; a phone or address is filled only when none is known.
+        const [identity] = await tx.query<{
+          id: string;
+          lead_id: string | null;
+          display_name: string | null;
+          blocked: boolean;
+        }>(
           `insert into tenant.inbox_identities
              (tenant_id, id, channel_id, external_id, display_name, phone, email, channel_kind)
            values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8)
            on conflict (tenant_id, channel_id, external_id) do update
              set last_seen_at = now(),
-                 display_name = coalesce(excluded.display_name, tenant.inbox_identities.display_name),
+                 display_name = case when $9::boolean
+                   then coalesce(excluded.display_name, tenant.inbox_identities.display_name)
+                   else tenant.inbox_identities.display_name end,
                  phone = coalesce(tenant.inbox_identities.phone, excluded.phone),
                  email = coalesce(tenant.inbox_identities.email, excluded.email),
                  channel_kind = excluded.channel_kind
-           returning id, lead_id, blocked`,
+           returning id, lead_id, display_name, blocked`,
           [
             tx.tenantId,
             newId(),
             channel.id,
             externalId,
-            displayNameOf(message),
+            displayName,
             keys.find((k) => k.kind === 'phone')?.value ?? null,
             keys.find((k) => k.kind === 'email')?.value ?? null,
             channel.kind,
+            !byEmail || staged.sender_proven === true,
           ],
         );
         if (!identity) throw new Error('inbox.ingest: the identity could not be written');
@@ -693,6 +761,8 @@ async function assignIds(
             conversationId: null,
             conversationCommandId: null,
             verifiedSuggestionIds: [],
+            proven: false,
+            nameMarked: false,
           };
         }
 
@@ -760,6 +830,14 @@ async function assignIds(
           conversationCommandId = newId();
         }
 
+        // The new lead's record gets the identity's name (`ensureLead`), which is confirmed only when
+        // this message proves its sender and says it.
+        const proven = provesSender(channel.kind, staged, threadOf === identity.id);
+        const named = identity.display_name;
+        if (lead.created && byEmail && named !== null && !(proven && named === displayName)) {
+          await markUnconfirmed(tx, { id: lead.leadId, typeId: lead.leadTypeId }, nameField);
+        }
+
         // The other leads with one of the keys (design 13 L5). What this email proves is judged as
         // step 5 stores it: of its sender, in a thread of their own.
         const verifiedSuggestionIds: string[] = [];
@@ -779,17 +857,20 @@ async function assignIds(
           mergeSuggestions += 1;
           if (other.verified) verifiedSuggestionIds.push(id);
         }
-        await tx.query(
+        const [assigned] = await tx.query<{ name_marked: boolean }>(
           `update tenant.inbox_messages
               set conversation_id = $3::uuid, conversation_command_id = $4::uuid,
                   type_id = $5::uuid, updated_at = now()
-            where tenant_id = $1::uuid and message_id = $2::uuid`,
+            where tenant_id = $1::uuid and message_id = $2::uuid
+            returning ${markedSql('$1::uuid', '$6::uuid', '$7')} as name_marked`,
           [
             tx.tenantId,
             row.messageId,
             conversationId,
             conversationCommandId,
             bindings.inbox_message.typeId,
+            lead.leadId,
+            nameField,
           ],
         );
         return {
@@ -799,6 +880,8 @@ async function assignIds(
           conversationId,
           conversationCommandId,
           verifiedSuggestionIds,
+          proven,
+          nameMarked: assigned?.name_marked === true,
         };
       },
       audit: (a) => ({
@@ -821,6 +904,31 @@ async function assignIds(
     if (error instanceof NotStaged) return null;
     throw error;
   }
+}
+
+/**
+ * Whether a message proves who sent it: on email as step 5 stores it, by a proven sender in a thread
+ * that is `theirs`; the visitor of a website chat only types who they are.
+ */
+const provesSender = (
+  kind: ChannelKind,
+  staged: { sender_proven: boolean | null },
+  theirs: boolean,
+): boolean =>
+  kind === 'email'
+    ? staged.sender_proven === true && theirs
+    : !UNPROVEN_KEY_CHANNELS.includes(kind);
+
+/** Whether the name of the lead `leadId` is marked as not confirmed (`leads/unconfirmed.ts`). */
+async function isNameMarked(db: TenantDb, leadId: string, fieldId: string): Promise<boolean> {
+  const [row] = await db.read((tx) =>
+    tx.query<{ marked: boolean }>(`select ${markedSql('$1::uuid', '$2::uuid', '$3')} as marked`, [
+      tx.tenantId,
+      leadId,
+      fieldId,
+    ]),
+  );
+  return row?.marked === true;
 }
 
 /** Ends a message without records (`skipped`): a blocked identity, a channel gone, a bad payload. */
@@ -875,6 +983,8 @@ async function finish(
   guarded: boolean,
   sender: { externalId: string; email: boolean },
   verifiedSuggestionIds: readonly string[],
+  /** The lead's name field, when this message confirmed the name that was marked. */
+  confirmedName: string | null,
 ): Promise<Moved | null> {
   const { identityId, leadId } = under;
   try {
@@ -942,6 +1052,7 @@ async function finish(
           const moved = await movedOf(tx, under);
           if (moved) throw new LeadMoved(moved);
         }
+        if (confirmedName) await clearUnconfirmed(tx, leadId, [confirmedName]);
         if (notice) {
           await notify(tx, {
             kind: INBOX_MESSAGE_RECEIVED.key,
@@ -1314,6 +1425,15 @@ async function updateConversation(
   return stored;
 }
 
+/** What a message may do to the lead's name (step 4). */
+interface Naming {
+  /** Whether the sender's name may be that of a lead without one; asked only then. */
+  mayFill: () => Promise<boolean>;
+  /** Whether the sender's name takes the place of the lead's, which nobody confirmed. */
+  confirms: (lead: RecordRow) => Promise<boolean>;
+}
+
+/** Answers whether the lead now has the name of a proven sender where an unconfirmed one was. */
 async function updateLead(
   store: RecordStore,
   bindings: InboxBindings,
@@ -1323,10 +1443,10 @@ async function updateLead(
   keys: readonly LeadKey[],
   at: string,
   preview: string,
-  /** Whether the sender's name may be the lead's; asked only when the lead has none. */
-  mayName: () => Promise<boolean>,
-): Promise<void> {
+  naming: Naming,
+): Promise<boolean> {
   const f = bindings.lead.fields;
+  let confirmed = false;
   const patchOf = async (row: RecordRow, fill: readonly LeadKey[]) => {
     const values: Record<string, unknown> = {};
     const channels = Array.isArray(row.values[f.channels])
@@ -1345,8 +1465,10 @@ async function updateLead(
     fillIfEmpty(values, row, f.phone, fill.find((k) => k.kind === 'phone')?.value);
     // The stand-in name gives way to the first name a channel tells.
     const name = displayNameOf(message);
-    if (name && row.values[f.name] === inboxText('lead.unknown') && (await mayName())) {
-      values[f.name] = name;
+    confirmed = name !== null && (await naming.confirms(row));
+    if (name && row.values[f.name] !== name) {
+      const nameless = row.values[f.name] === inboxText('lead.unknown');
+      if (confirmed || (nameless && (await naming.mayFill()))) values[f.name] = name;
     }
     return values;
   };
@@ -1364,6 +1486,7 @@ async function updateLead(
     if (!error.issues.some((i) => i.code === 'not_unique' && reach.includes(i.path))) throw error;
     await update([]);
   }
+  return confirmed;
 }
 
 /** The message record's values (the bound field ids of `inbox_message`). */

@@ -756,7 +756,7 @@ describe('a lead with unproven emails only', () => {
     expect(await saidOf(leadId)).toEqual([]);
   });
 
-  it('gives back what they gave once V proves to be there: the mark, the facts, the keys; not what a member wrote', async () => {
+  it('gives back what they gave once V proves to be there: the mark, the status, the keys; not the facts nor what a member wrote', async () => {
     const v = person('vera');
     const forged = await mail({ from: v, text: FORGED });
     const { leadId } = forged;
@@ -784,7 +784,8 @@ describe('a lead with unproven emails only', () => {
     expect(await leadOf(leadId)).toMatchObject({
       status: 'new',
       service: 'clean gutters',
-      phone: null,
+      // Text on the record, marked as not confirmed (`unconfirmed-facts.test.ts`, TINB4S08d).
+      phone: '+15125550199',
       email: v,
       address: '1 Member St',
     });
@@ -818,7 +819,7 @@ describe('a lead with unproven emails only', () => {
 
 describe('a merge of V with a lead of unproven emails, which a member decides', () => {
   it.each(['kept', 'merged'] as const)(
-    'the lead of V is %s: what was said in those emails is not on it, V’s own details are',
+    'the lead of V is %s: what was said in those emails is on the kept lead only when it was there, V’s own details are',
     async (side) => {
       const [v, w] = [person('vera'), person('work')];
       const forged = await mail({ from: w, text: FORGED });
@@ -845,7 +846,12 @@ describe('a merge of V with a lead of unproven emails, which a member decides', 
         });
       });
       expect(await mergeJobs(keepId, mergeId)).toEqual([['member', 'merged']]);
-      expect((await leadOf(keepId)).phone).toBeNull();
+      // The facts of the kept lead stay, marked as not confirmed (TINB4S08d); none is carried.
+      const said =
+        side === 'kept'
+          ? { service: null, address: null, phone: null }
+          : { service: 'paint my shed', address: '9 Evil Rd, Austin 78702', phone: '+15125550199' };
+      expect(await leadOf(keepId)).toMatchObject(said);
       expect(await saidOf(keepId)).toEqual([]);
 
       const model = scripted(found());
@@ -856,7 +862,7 @@ describe('a merge of V with a lead of unproven emails, which a member decides', 
       }
       expect(model.sent()).toContain('V-WORDS');
       expect(model.sent()).not.toContain('FORGED-WORDS');
-      expect(await leadOf(keepId)).toMatchObject({ service: null, address: null, phone: null });
+      expect(await leadOf(keepId)).toMatchObject(said);
     },
   );
 });
