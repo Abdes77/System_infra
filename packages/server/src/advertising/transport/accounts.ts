@@ -523,6 +523,11 @@ interface ManagerCall {
   form?: (target: string, manager: string) => Form;
   /** With `form`: what `accountOf` answers. Left out, our manager. */
   accountOf?: 'target' | 'nobody';
+  /**
+   * Our own jobs make it without a tenant too (step TADMS07c): a list of our accounts or of trades, or
+   * the end of an account whose tenant is gone. Never a call that makes, pays or asks for something.
+   */
+  noTenant?: true;
 }
 
 const NUMBER = /^[1-9]\d*$/;
@@ -541,6 +546,7 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
     path: 'googleads.googleapis.com/v26/customers/{manager}/googleAds:search',
     target: null,
     shared: true,
+    noTenant: true,
   },
   {
     platform: 'meta',
@@ -553,6 +559,7 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
     method: 'GET',
     path: 'graph.facebook.com/v27.0/{manager}/owned_ad_accounts',
     target: null,
+    noTenant: true,
   },
   {
     platform: 'meta',
@@ -579,6 +586,7 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
     method: 'POST',
     path: 'clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Accounts/Search',
     target: null,
+    noTenant: true,
   },
   {
     platform: 'tiktok',
@@ -587,12 +595,14 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
     target: null,
   },
   {
-    // All accounts of our Business Center, or the balance of the one that is named.
+    // All accounts of our Business Center, or the balance of the one that is named. Without a tenant
+    // only the list.
     platform: 'tiktok',
     method: 'GET',
     path: `business-api.tiktok.com${TIKTOK_BALANCES}`,
     target: { role: 'account', always: false },
     shared: true,
+    noTenant: true,
   },
   {
     platform: 'tiktok',
@@ -619,6 +629,7 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
     path: 'business-api.tiktok.com/open_api/v1.3/bc/advertiser/disable/',
     target: { role: 'account', always: true },
     form: (target, manager) => ({ bc_id: manager, advertiser_ids: [target] }),
+    noTenant: true,
   },
   {
     // The trades of TikTok, the same for everybody.
@@ -628,6 +639,7 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
     target: null,
     form: () => ({ lang: 'en' }),
     accountOf: 'nobody',
+    noTenant: true,
   },
   {
     // The TikTok accounts linked to our Business Center. The answer names those of every tenant: only
@@ -658,6 +670,7 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
     method: 'GET',
     path: 'api.linkedin.com/rest/adAccounts',
     target: null,
+    noTenant: true,
   },
   {
     platform: 'linkedin',
@@ -672,10 +685,14 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
     target: { role: 'identity', always: true },
   },
   {
+    // Closes the account, and changes nothing else of it: the same address sets it active again.
     platform: 'linkedin',
     method: 'POST',
     path: 'api.linkedin.com/rest/adAccounts/{id}',
     target: { role: 'account', always: true },
+    form: () => ({ patch: { $set: { status: 'PENDING_DELETION' } } }),
+    accountOf: 'target',
+    noTenant: true,
   },
 ];
 
@@ -816,6 +833,8 @@ export type AccountCheck =
       /** Our manager's own id at the platform. */
       manager: string;
       accountOf: string | null;
+      /** No tenant asks, but our own jobs: only the rows marked for it. */
+      noTenant?: boolean;
     };
 
 export type AccountRefusal =
@@ -1061,6 +1080,11 @@ function checkManager(
   for (const { role } of open) {
     if (role === call.target?.role) continue;
     return no(role === 'account' || role === 'manager' ? 'other_account' : 'other_object');
+  }
+  // A list for our own jobs names nobody beside our manager; only a closing names its account.
+  if (input.noTenant === true) {
+    const closes = call.target?.always === true;
+    if (call.noTenant !== true || open.length > 0 !== closes) return no('not_listed');
   }
   // One call has one target: a second id beside it is somebody else's.
   if (new Set(open.map(({ id }) => id)).size > 1) return no('other_object');

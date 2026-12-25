@@ -11251,6 +11251,7 @@ use, the one in use before it and imports newer than the one in use.
 - `accounts.ts`: the second look at which accounts, objects and identities a finished request names.
 - `reach.ts`: what an account under our manager may ask at all, method and path per platform.
 - `reduces.ts`: whether a request can only reduce spending (a pause or a removal).
+- `own.ts`: what our own jobs may ask of an account that no tenant looks after (step TADMS07c).
 - `request.ts`: the shape of a finished request (address, hosts, placeholders, body).
 - `secrets.ts`: the secret values of a request and every form they can come back in; cleaning of answers.
 - `pacing.ts`: pacing, stops and `noteRate`.
@@ -11280,6 +11281,17 @@ Sent or not: `answered` is every HTTP answer. `lost` (with the gate's code: `tim
 
 - **Connected** (`origin: 'connected'`): the token of the tenant's own OAuth connection (`connectionId`); it sees what its owner may see.
 - **Managed** (`origin: 'managed'`, no `connectionId`): our manager's credential, which reaches every tenant's account. So the account check is all that keeps two tenants apart: the request must also stay below its own account (`reach.ts`), whatever it names beside the account needs `objects`, and `sendManager` takes only the fixed table of manager calls in `accounts.ts`.
+
+### Without a tenant (step TADMS07c)
+
+An account under our manager whose tenant is closed, deleted or gone has no feature keys behind it, and must still be read, stopped and closed. Two ways, for jobs of `advertising/managed/` alone; neither borrows a tenant's share or keys:
+
+- `sendForSlot({ slot, hosts, request, accountOf, objects?, priority? })`: one account, from its row in `platform.ads_slots`. First `mayOwn(platform, request)` reads the finished request alone and lets through a read of the account, its campaigns or its figures, a pause or a removal (`onlyReduces`), and Meta's `spend_cap` as the only member, above 0. The account id must be 1 to 30 digits. Then steps 3 to 9 of `sendWire` run as for a managed row, by the same function.
+- `sendManager` with `tenantId: null`: only the rows of `MANAGER_CALLS` marked `noTenant`: the five lists of accounts, TikTok's list of trades, the closings of TikTok and LinkedIn. Any other is `wrong_account`.
+
+The features are skipped because one of these two doors says so (`withoutFeatures` of `closedFor`), not because a tenant id is null: at `sendWire`, `sendWireAsPage` and `sendDiscovery` a `db` without its tenant is `feature_off`.
+
+The window of our app counts, and no row is written to `platform.ads_pace_tenants`. `wrong_account` is one log line with the id of our slot and no row in `platform.ads_alarms`, which is counted per tenant: the caller puts the task for staff.
 
 ### The hand-over of a manager credential
 
@@ -11322,7 +11334,7 @@ A stop holds per platform and account after HTTP `429` or `noteRate` (`retry-aft
 
 ### Who may import what
 
-`sendWire`, `sendWireAsPage` and `sendDiscovery`: only `packages/server/src/advertising/**`. `sendManager`: only `advertising/managed/` (TADM). Never workflows, scripts or the public API. `test/advertising/transport/importers.test.ts` reads the imports.
+`sendWire`, `sendWireAsPage` and `sendDiscovery`: only `packages/server/src/advertising/**`. `sendManager` and `sendForSlot`: only `advertising/managed/` (TADM). Never workflows, scripts or the public API. `test/advertising/transport/importers.test.ts` reads the imports.
 
 ## Ad text (track TADW)
 

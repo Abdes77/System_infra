@@ -8,6 +8,7 @@ import { withConn } from '@erp/db/testing';
 import { seedTenant } from '@erp/server/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { deleteTenant } from '../../src/procedures/delete.ts';
+import { deletionStoppedBy, deletionWaitingFor, isWaitingFor, pidOf } from './races-support.ts';
 
 type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
 
@@ -54,20 +55,6 @@ async function tenantWithPlaces(closedAt: string | null): Promise<Place> {
   );
   return p;
 }
-
-const pidOf = async (query: Query): Promise<number> =>
-  Number((await query('select pg_backend_pid() as pid'))[0]?.pid);
-const waitingFor = async (pid: number): Promise<number> =>
-  Number(
-    (
-      await sql(
-        'select count(*)::int as n from pg_locks where not granted and $1 = any(pg_blocking_pids(pid))',
-        [pid],
-      )
-    )[0]?.n,
-  );
-const isWaiting = async (pid: number): Promise<boolean> =>
-  (await sql('select 1 as one from pg_locks where not granted and pid = $1', [pid])).length > 0;
 
 interface Case {
   closedAt: string | null;
@@ -151,7 +138,7 @@ describe.each(Object.entries(CASES))('%s and the deletion of its tenant', (_name
         () => 'deleted',
         (e: Error) => e,
       );
-      await expect.poll(() => waitingFor(pid)).toBeGreaterThan(0);
+      await expect.poll(() => deletionWaitingFor(p.tenantId, pid)).toBeGreaterThan(0);
       await conn.query('commit');
       expect(await deletion).toBe('deleted');
     });
@@ -183,7 +170,7 @@ describe.each(Object.entries(CASES))('%s and the deletion of its tenant', (_name
             () => 'deleted',
             (e: Error) => e,
           );
-          await expect.poll(() => waitingFor(holder)).toBe(1);
+          const deleter = await deletionStoppedBy(p.tenantId, holder);
           let over = false;
           await conn.query('begin');
           const call = c
@@ -199,7 +186,7 @@ describe.each(Object.entries(CASES))('%s and the deletion of its tenant', (_name
             .finally(() => {
               over = true;
             });
-          await expect.poll(async () => over || (await isWaiting(pid))).toBe(true);
+          await expect.poll(async () => over || (await isWaitingFor(pid, deleter))).toBe(true);
           await blocker.query('commit');
           expect(await deletion).toBe('deleted');
           // One that locks only the place gets it before the deletion does.

@@ -8,6 +8,7 @@ import { withConn } from '@erp/db/testing';
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, expect, it } from 'vitest';
 import { deleteTenant } from '../../src/procedures/delete.ts';
+import { deletionStoppedBy, deletionWaitingFor, isWaitingFor, pidOf } from './races-support.ts';
 
 type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
 
@@ -47,16 +48,6 @@ const slot = async (tenantId: string, platform: string, rank: number) => {
   );
   return row;
 };
-const pidOf = async (query: Query): Promise<number> =>
-  Number((await query('select pg_backend_pid() as pid'))[0]?.pid);
-/** The connections that wait for a lock that `pid` holds. */
-const waitingFor = async (pid: number): Promise<number[]> =>
-  (
-    await sql(
-      'select distinct pid from pg_locks where not granted and $1 = any(pg_blocking_pids(pid))',
-      [pid],
-    )
-  ).map((r) => Number(r.pid));
 const lookEnd = (query: Query) =>
   settled(query(`select * from platform_api.ads_look_end('linkedin', $1::timestamptz)`, [NOW]));
 const HOLD = 'select 1 as one from platform.ads_slots where id = $1::uuid for update';
@@ -85,9 +76,9 @@ it('the look first, with the place of the tenant in its hands: the deletion wait
       await blocker.query(HOLD, [other.id]);
       // It has the first place and waits for the second.
       const look = lookEnd(conn.query);
-      await expect.poll(() => waitingFor(holder)).toEqual([pid]);
+      await expect.poll(() => isWaitingFor(pid, holder)).toBe(true);
       const deletion = settled(deleteTenant(gone));
-      await expect.poll(() => waitingFor(pid)).toHaveLength(1);
+      await expect.poll(() => deletionWaitingFor(gone, pid)).toBeGreaterThan(0);
       await blocker.query('commit');
       expect(await look).toEqual([{ gone: 2, used: expect.any(Number) }]);
       expect(await deletion).not.toBeInstanceOf(Error);
@@ -115,10 +106,9 @@ it('the deletion first, with the tenant’s row but not yet its place in its han
       await blocker.query('begin');
       await blocker.query(HOLD, [first.id]);
       const deletion = settled(deleteTenant(gone));
-      await expect.poll(() => waitingFor(holder)).toHaveLength(1);
-      const [deleter] = await waitingFor(holder);
+      const deleter = await deletionStoppedBy(gone, holder);
       const look = lookEnd(conn.query);
-      await expect.poll(() => waitingFor(Number(deleter))).toEqual([pid]);
+      await expect.poll(() => isWaitingFor(pid, deleter)).toBe(true);
       await blocker.query('commit');
       expect(await deletion).not.toBeInstanceOf(Error);
       expect(await look).toEqual([{ gone: 1, used: expect.any(Number) }]);
@@ -166,10 +156,9 @@ it('the deletion first, on its way through the tasks of the tenant: a look that 
         [gone],
       );
       const deletion = settled(deleteTenant(gone));
-      await expect.poll(() => waitingFor(holder)).toHaveLength(1);
-      const [deleter] = await waitingFor(holder);
+      const deleter = await deletionStoppedBy(gone, holder);
       const look = lookEnd(conn.query);
-      await expect.poll(() => waitingFor(Number(deleter))).toEqual([pid]);
+      await expect.poll(() => isWaitingFor(pid, deleter)).toBe(true);
       await blocker.query('commit');
       expect(await deletion).not.toBeInstanceOf(Error);
       expect(await look).toEqual([{ gone: expect.any(Number), used: expect.any(Number) }]);

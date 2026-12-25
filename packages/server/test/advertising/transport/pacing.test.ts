@@ -206,6 +206,20 @@ describe('the table of rates', () => {
     expect(w.sleeps).toEqual([1000]);
   });
 
+  it('takes nobody’s share without a tenant, and keeps the reserve like every normal call', async () => {
+    const w = world();
+    for (let i = 0; i < NORMAL.google; i++) await w.slot({ tenantId: null });
+    expect(w.sleeps).toEqual([]);
+    expect(w.takes.map(({ tenant, max }) => [tenant, max])).toEqual(
+      Array(NORMAL.google).fill([null, NORMAL.google]),
+    );
+    // The reserve is for pauses still, and the next look waits for the next second.
+    await w.slot({ tenantId: null, priority: 'safety' });
+    expect(w.sleeps).toEqual([]);
+    await w.slot({ tenantId: null });
+    expect(w.sleeps).toEqual([1000]);
+  });
+
   it('refuses a cost that is no whole number from 1 to the rate, before any database call', async () => {
     const w = world();
     for (const platform of PLATFORMS) {

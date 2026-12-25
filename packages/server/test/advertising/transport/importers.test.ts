@@ -1,6 +1,6 @@
 // Who may send to an advertising platform (autobuild/SPEC.md Q41.420; docs/design/part-41.md A2):
-// `sendWire`, `sendWireAsPage` and `sendDiscovery` only code of `advertising/`, `sendManager` only
-// TADM's folder `advertising/managed/`. No workflow, script, public API, staff procedure or app
+// `sendWire`, `sendWireAsPage` and `sendDiscovery` only code of `advertising/`, `sendManager` and
+// `sendForSlot` only TADM's folder `advertising/managed/`. No workflow, script, public API, staff procedure or app
 // imports one of them, so none of them can name an operation of a platform. The import statements of
 // every source file of the packages and apps are read; what hides a name (a namespace, an
 // `export *`, a dynamic import) counts as if it took them all.
@@ -16,7 +16,8 @@ const TRANSPORT = `${ADVERTISING}transport/`;
 const MANAGED = `${ADVERTISING}managed/`;
 
 const TENANT_DOORS = ['sendWire', 'sendWireAsPage', 'sendDiscovery'];
-const DOORS = [...TENANT_DOORS, 'sendManager'];
+const MANAGED_DOORS = ['sendManager', 'sendForSlot'];
+const DOORS = [...TENANT_DOORS, ...MANAGED_DOORS];
 /** What code outside the transport may take of it beside the contract in `index.ts`. */
 const OPEN_FILES = ['index.ts', 'managers-job.ts', 'platforms.ts', 'wire-types.ts'];
 
@@ -82,7 +83,7 @@ function problems(file: string, text: string): string[] {
     const all = inside !== null && names.includes('*');
     for (const door of DOORS) {
       if (!all && !names.includes(door)) continue;
-      const home = door === 'sendManager' ? MANAGED : ADVERTISING;
+      const home = MANAGED_DOORS.includes(door) ? MANAGED : ADVERTISING;
       if (!file.startsWith(home)) out.push(`${file}: ${door} from ${from}`);
     }
     const part = inside?.[1] ?? 'index.ts';
@@ -177,7 +178,7 @@ describe('who may send to a platform', () => {
     expect(problems(WORKFLOW, `import { sendWire } from '../advertising/index.ts';`)).toEqual([
       `${WORKFLOW}: sendWire from ../advertising/index.ts`,
     ]);
-    for (const part of ['connected', 'managed', 'page', 'managers', 'discovery', 'fake'])
+    for (const part of ['connected', 'managed', 'own', 'page', 'managers', 'discovery', 'fake'])
       for (const file of [WORKFLOW, TADS, TADM]) {
         const path = from(file).replace('index.ts', `${part}.ts`);
         expect(problems(file, `import { x } from '${path}';`), `${part} ${file}`).toEqual([
@@ -186,17 +187,20 @@ describe('who may send to a platform', () => {
       }
   });
 
-  it('sendManager is for advertising/managed/ alone, the others for all of advertising/', () => {
-    const manager = (file: string) => `import { sendManager } from '${from(file)}';`;
-    const tenant = (file: string) => `import { ${TENANT_DOORS.join(', ')} } from '${from(file)}';`;
+  it.each(MANAGED_DOORS)('%s is for advertising/managed/ alone', (door) => {
+    const manager = (file: string) => `import { ${door} } from '${from(file)}';`;
     expect(problems(TADM, manager(TADM))).toEqual([]);
-    expect(problems(TADS, manager(TADS))).toEqual([`${TADS}: sendManager from ${from(TADS)}`]);
+    expect(problems(TADS, manager(TADS))).toEqual([`${TADS}: ${door} from ${from(TADS)}`]);
     expect(problems(WORKFLOW, manager(WORKFLOW))).toHaveLength(1);
+  });
+
+  it('the doors of a tenant are for all of advertising/', () => {
+    const tenant = (file: string) => `import { ${TENANT_DOORS.join(', ')} } from '${from(file)}';`;
     expect(problems(TADS, tenant(TADS))).toEqual([]);
     expect(problems(TADM, tenant(TADM))).toEqual([]);
     expect(problems(WORKFLOW, tenant(WORKFLOW))).toHaveLength(3);
-    // A namespace would hide sendManager.
-    expect(problems(TADS, `import * as ads from '${from(TADS)}';`)).toHaveLength(1);
+    // A namespace would hide the two of `managed/`.
+    expect(problems(TADS, `import * as ads from '${from(TADS)}';`)).toHaveLength(2);
   });
 
   it('leaves the rest of the contract and other modules alone', () => {

@@ -9,6 +9,7 @@ import { withConn } from '@erp/db/testing';
 import { seedTenant } from '@erp/server/testing';
 import { describe, expect, it } from 'vitest';
 import { deleteTenant } from '../../src/procedures/delete.ts';
+import { deletionStoppedBy, deletionWaitingFor, isWaitingFor, pidOf } from './races-support.ts';
 
 type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
 
@@ -38,21 +39,6 @@ async function tenantWithTask(): Promise<string> {
   );
   return tenantId;
 }
-
-const pidOf = async (query: Query): Promise<number> =>
-  Number((await query('select pg_backend_pid() as pid'))[0]?.pid);
-/** How many connections wait for a lock that `pid` holds. */
-const waitingFor = async (pid: number): Promise<number> =>
-  Number(
-    (
-      await sql(
-        'select count(*)::int as n from pg_locks where not granted and $1 = any(pg_blocking_pids(pid))',
-        [pid],
-      )
-    )[0]?.n,
-  );
-const isWaiting = async (pid: number): Promise<boolean> =>
-  (await sql('select 1 as one from pg_locks where not granted and pid = $1', [pid])).length > 0;
 
 type Call = (query: Query, tenantId: string) => Promise<unknown>;
 const put =
@@ -131,7 +117,7 @@ describe.each(CASES)('%s and the deletion of the tenant', (_name, calls, first, 
         () => 'deleted',
         (e: Error) => e.message,
       );
-      await expect.poll(() => waitingFor(pid)).toBe(1);
+      await expect.poll(() => deletionWaitingFor(tenantId, pid)).toBeGreaterThan(0);
       // The next call meets a deletion that waits already.
       for (const call of calls.slice(1)) answers.push(await call(conn.query, tenantId));
       await conn.query('commit');
@@ -165,9 +151,9 @@ describe.each(CASES)('%s and the deletion of the tenant', (_name, calls, first, 
             () => 'deleted',
             (e: Error) => e.message,
           );
-          await expect.poll(() => waitingFor(holder)).toBe(1);
+          const deleter = await deletionStoppedBy(tenantId, holder);
           const answers = inTransaction(conn.query, tenantId, calls);
-          await expect.poll(() => isWaiting(pid)).toBe(true);
+          await expect.poll(() => isWaitingFor(pid, deleter)).toBe(true);
           await blocker.query('commit');
           expect(await deletion).toBe('deleted');
           expect(await answers).toEqual(last);

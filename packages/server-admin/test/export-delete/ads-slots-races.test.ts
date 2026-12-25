@@ -8,6 +8,7 @@ import { withConn } from '@erp/db/testing';
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, describe, expect, it } from 'vitest';
 import { deleteTenant } from '../../src/procedures/delete.ts';
+import { deletionStoppedBy, deletionWaitingFor, isWaitingFor, pidOf } from './races-support.ts';
 
 type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
 
@@ -40,21 +41,6 @@ async function tenantWithPlaces(): Promise<{ tenantId: string; id: string; fresh
   );
   return { tenantId, id, fresh: `new${id}` };
 }
-
-const pidOf = async (query: Query): Promise<number> =>
-  Number((await query('select pg_backend_pid() as pid'))[0]?.pid);
-/** How many connections wait for a lock that `pid` holds. */
-const waitingFor = async (pid: number): Promise<number> =>
-  Number(
-    (
-      await sql(
-        'select count(*)::int as n from pg_locks where not granted and $1 = any(pg_blocking_pids(pid))',
-        [pid],
-      )
-    )[0]?.n,
-  );
-const isWaiting = async (pid: number): Promise<boolean> =>
-  (await sql('select 1 as one from pg_locks where not granted and pid = $1', [pid])).length > 0;
 
 type Places = Awaited<ReturnType<typeof tenantWithPlaces>>;
 interface Case {
@@ -140,7 +126,9 @@ describe.each(Object.entries(CASES))('%s and the deletion of its tenant', (_name
         ended = true;
       });
       // A function that wrote nothing holds nobody up.
-      await expect.poll(async () => ended || (await waitingFor(pid)) > 0).toBe(true);
+      await expect
+        .poll(async () => ended || (await deletionWaitingFor(p.tenantId, pid)) > 0)
+        .toBe(true);
       await conn.query('commit');
       await deletion;
     });
@@ -170,12 +158,12 @@ describe.each(Object.entries(CASES))('%s and the deletion of its tenant', (_name
           () => 'deleted',
           (e: Error) => e,
         );
-        await expect.poll(() => waitingFor(holder)).toBe(1);
+        const deleter = await deletionStoppedBy(p.tenantId, holder);
         const call = c.call(conn.query, p).then(
           (rows) => rows[0]?.a,
           (e: Error) => e,
         );
-        await expect.poll(() => isWaiting(pid)).toBe(true);
+        await expect.poll(() => isWaitingFor(pid, deleter)).toBe(true);
         await blocker.query('commit');
         expect(await deletion).toBe('deleted');
         const got = await call;
@@ -204,7 +192,7 @@ it('the deletion locks the places in the order of their ids', async () => {
       low,
     ]);
     const deletion = deleteTenant(tenantId);
-    await expect.poll(() => waitingFor(holder)).toBe(1);
+    await deletionStoppedBy(tenantId, holder);
     const free = await sql(
       'select id from platform.ads_slots where tenant_id = $1::uuid for update skip locked',
       [tenantId],

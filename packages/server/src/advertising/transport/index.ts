@@ -8,6 +8,10 @@
 // the row alone chooses the credential, and nothing a tenant wrote does; and such a request must also
 // stay below its own account (`reach.ts`).
 //
+// `sendForSlot` is the same for an account under our manager that no tenant looks after any more: the
+// row is made from our slot, no feature is asked, and before all else the request must be one that only
+// looks, stops or caps (`own.ts`).
+//
 // Never call one of them inside a database transaction. It waits for a slot, may refresh a token and
 // waits for the platform, together longer than a minute: a transaction would hold its locks and its
 // connection that long, the stored token and the alarm would not be part of it, and a rollback
@@ -23,6 +27,7 @@ import {
 } from './connected.ts';
 import { ourCenterFor } from './discovery.ts';
 import { managedSource } from './managed.ts';
+import { mayOwn, SLOT_ACCOUNT_ID } from './own.ts';
 import { paceKeyOf } from './pacing.ts';
 import { isPageId, sendAsPage } from './page.ts';
 import type { BuiltAdsPlatform } from './platforms.ts';
@@ -113,21 +118,95 @@ async function sendForAccount(given: SendInput, as?: { pageId: string }): Promis
   if (row === null || row.id !== account.id) return notSent('no_account');
   if (as !== undefined && row.platform !== 'meta')
     throw new TypeError('advertising request: only Meta has Pages');
-  const answer = await sendForRow(input, row, as);
+  const { actor, hosts, request, cost, priority, objects } = input;
+  const asked: Asked = {
+    tenant: { db, actor },
+    hosts,
+    request,
+    accountOf: (copy) => input.accountOf(copy),
+    objects: objects && { ids: objects.ids, owned: (ids) => objects.owned(db, row.id, ids) },
+    cost,
+    priority,
+  };
+  return noted(asked, row, await sendForRow(asked, row, as));
+}
+
+/** Everything `sendForSlot` is told; the request is judged by itself. */
+export interface SlotSendInput {
+  /** The account as `platform.ads_slots` has it, by our own id of the slot. */
+  slot: Pick<AccountRef, 'id' | 'platform' | 'externalId' | 'parentExternalId'>;
+  hosts: readonly string[];
+  request: WireRequest;
+  accountOf(request: WireRequest): string | null;
+  /** As in `SendInput`: the platform ids the request names, and the check that they are this account's. */
+  objects?: { ids: readonly string[]; owned(ids: readonly string[]): Promise<boolean> };
+  priority?: 'normal' | 'safety';
+}
+
+/**
+ * Sends a request for one account under our manager that no tenant looks after: its tenant is closed,
+ * deleted or gone. For `advertising/managed/` only. The checks are those of `sendWire` for a managed
+ * row; in place of the features the request must be a look, a stop or a cap (`mayOwn`). Anything else
+ * is `wrong_account` with a log line, and the caller puts the task for staff: no tenant has an alarm.
+ */
+export async function sendForSlot(given: SlotSendInput): Promise<SendAnswer> {
+  const { slot, hosts, objects, priority } = given;
+  const row: AccountRef = {
+    id: slot.id,
+    platform: slot.platform,
+    origin: 'managed',
+    externalId: slot.externalId,
+    parentExternalId: slot.parentExternalId,
+    connectionId: null,
+  };
+  const asked: Asked = {
+    tenant: null,
+    hosts,
+    request: copyOf(given.request),
+    accountOf: (copy) => given.accountOf(copy),
+    objects: objects && { ids: objects.ids, owned: (ids) => objects.owned(ids) },
+    cost: undefined,
+    priority,
+  };
+  const may = mayOwn(row.platform, asked.request) && SLOT_ACCOUNT_ID.test(row.externalId);
+  return noted(asked, row, may ? await sendForRow(asked, row) : notSent('wrong_account'));
+}
+
+/** What the doors of an account hand on. */
+interface Asked {
+  /** Who asks, and may use a connection of his. Null: `sendForSlot`, with our manager's credential. */
+  tenant: { db: TenantDb; actor: Actor } | null;
+  hosts: readonly string[];
+  request: WireRequest;
+  accountOf(request: WireRequest): string | null;
+  objects: { ids: readonly string[]; owned(ids: readonly string[]): Promise<boolean> } | undefined;
+  cost: number | undefined;
+  priority: 'normal' | 'safety' | undefined;
+}
+
+/** Whose share and alarm it is; null for `sendForSlot`. What skips the features is `tenant`. */
+const tenantOf = ({ tenant }: Asked): string | null =>
+  tenant === null ? null : tenant.db.tenantId;
+
+/** The answer, after the alarm when it is `wrong_account`. */
+async function noted(asked: Asked, row: AccountRef, answer: SendAnswer): Promise<SendAnswer> {
   if (answer.kind === 'not_sent' && answer.reason === 'wrong_account')
-    await noteWrongAccount(db.tenantId, row.id, row.platform);
+    await noteWrongAccount(tenantOf(asked), row.id, row.platform);
   return answer;
 }
 
 async function sendForRow(
-  input: SendInput,
+  input: Asked,
   row: AccountRef,
-  as: { pageId: string } | undefined,
+  as?: { pageId: string },
 ): Promise<SendAnswer> {
-  const { db, actor, hosts, request, cost, priority } = input;
+  const { tenant, hosts, request, cost, priority } = input;
+  const tenantId = tenantOf(input);
   // A pause or a removal leaves whatever the plan or the billing stage is; all else below holds for it.
   const reduces = onlyReduces(row.platform, request);
-  const closed = await closedFor(db.tenantId, row.platform, row.origin, reduces);
+  // Our own jobs ask no features, and only `sendForSlot` makes a request one of them: never a tenant
+  // id that is missing at a door of a tenant.
+  const closed = await closedFor(tenantId, row.platform, row.origin, reduces || tenant === null);
   if (closed !== null) return closed;
   // `closedFor` lets only a platform that is built pass.
   const platform = row.platform as BuiltAdsPlatform;
@@ -143,7 +222,7 @@ async function sendForRow(
       throw new TypeError('advertising request: the token of a Page');
   } catch (error) {
     // A repeated header or a method override can hide another account: staff must hear of it too.
-    await noteWrongAccount(db.tenantId, row.id, platform);
+    await noteWrongAccount(tenantId, row.id, platform);
     throw error;
   }
 
@@ -152,11 +231,10 @@ async function sendForRow(
   if (row.origin === 'managed' && !staysInAccount(platform, request, input.objects !== undefined))
     return notSent('wrong_account');
   const source =
-    connectionId === null
+    connectionId === null || tenant === null
       ? await managedSource(platform, row)
-      : connectionSource({ db, actor, platform, connectionId, reduces });
+      : connectionSource({ ...tenant, platform, connectionId, reduces });
   if ('kind' in source) return source;
-  const { tenantId } = db;
   const paceKey = paceKeyOf(platform, row.externalId, request.url);
   const call = { tenantId, platform, paceKey, hosts, request, cost, priority };
   return as === undefined ? sendThrough(call, source) : sendAsPage(call, source, as.pageId);
@@ -169,13 +247,13 @@ async function sendForRow(
  * anything and is dropped. A Page whose token is wanted must be among the ids `owned` was asked for.
  */
 async function isOwn(
-  input: SendInput,
+  input: Asked,
   row: AccountRef,
   platform: BuiltAdsPlatform,
   as: { pageId: string } | undefined,
   ours: { ourCenter?: string | null },
 ): Promise<boolean> {
-  const { db, request, objects } = input;
+  const { request, objects } = input;
   let accountOf: string | null;
   let given: { ids: string[]; owned: boolean } | undefined;
   try {
@@ -183,7 +261,7 @@ async function isOwn(
     if (accountOf !== null && typeof accountOf !== 'string') return false;
     if (objects !== undefined) {
       const ids = [...objects.ids];
-      given = { ids, owned: (await objects.owned(db, row.id, [...ids])) === true };
+      given = { ids, owned: (await objects.owned([...ids])) === true };
     }
   } catch {
     return false;

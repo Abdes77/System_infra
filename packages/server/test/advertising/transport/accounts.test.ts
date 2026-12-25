@@ -721,6 +721,63 @@ describe('the door of our manager', () => {
     expect(open(find('microsoft', 'listAccounts', 'Accounts/Search'))).toBe('other_object');
   });
 
+  it('without a tenant takes the lists and the closings, and nothing beside them', () => {
+    const alone = (s: Sample, request = s.request, accountOf = s.accountOf as string | null) =>
+      checkAccount({
+        door: 'manager',
+        platform: s.platform,
+        request,
+        manager: s.account,
+        accountOf,
+        noTenant: true,
+      });
+    const calls = ALL.filter((s) => s.kind === 'manager');
+    const label = (s: Sample) => `${s.platform} ${s.operation}`;
+    expect(calls.filter((s) => alone(s).ok).map(label)).toEqual([
+      'google findAccounts',
+      // Google has no closing: its wire only reads our manager there.
+      'google closeAccount',
+      'meta findAccounts',
+      'microsoft findAccounts',
+      'tiktok findAccounts',
+      'tiktok closeAccount',
+      'tiktok listTrades',
+      'linkedin findAccounts',
+      'linkedin closeAccount',
+    ]);
+    // On the row of a list, but about one account.
+    expect(alone(find('tiktok', 'readBalance'))).toEqual({ ok: false, reason: 'not_listed' });
+  });
+
+  it('LinkedIn: the closing says nothing but the end of the account', () => {
+    const s = find('linkedin', 'closeAccount');
+    const body = String(s.request.body);
+    const bodies = [
+      body.replace('PENDING_DELETION', 'ACTIVE'),
+      body.replace('"status":', '"name":'),
+      body.replace('{"status":', '{"name":"x","status":'),
+      body.replace('{"patch":', '{"x":1,"patch":'),
+      '{}',
+      undefined,
+    ];
+    for (const noTenant of [true, false])
+      for (const other of bodies) {
+        expect(other).not.toBe(body);
+        const request = { ...s.request, body: other } as WireRequest;
+        const accountOf = s.accountOf as string;
+        const { platform, account: manager } = s;
+        const answer = checkAccount({
+          door: 'manager',
+          platform,
+          request,
+          manager,
+          accountOf,
+          noTenant,
+        });
+        expect(answer, String(other)).toEqual({ ok: false, reason: 'not_listed' });
+      }
+  });
+
   it('refuses another manager, another method and a second id', () => {
     for (const s of ALL.filter((x) => x.kind === 'manager')) {
       const other = checkAccount({

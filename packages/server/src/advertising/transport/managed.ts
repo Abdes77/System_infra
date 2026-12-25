@@ -126,8 +126,11 @@ function provesCredential(platform: BuiltAdsPlatform, { status, body }: WireResp
 
 export interface ManagerInput {
   platform: AdsPlatform;
-  /** Whose features are asked and whose share is taken; the alarm names it too. */
-  tenantId: string;
+  /**
+   * Whose features are asked and whose share is taken; the alarm names it too. Null: a job of ours
+   * for no tenant, which may make the calls marked `noTenant` in the table and no others.
+   */
+  tenantId: string | null;
   hosts: readonly string[];
   request: WireRequest;
   accountOf(request: WireRequest): string | null;
@@ -138,7 +141,8 @@ export interface ManagerInput {
 /**
  * Operations of `AdsWire.manager`, called by TADM only (`advertising/managed/`). A request beside the
  * fixed table, or one that names an id that is neither our manager's nor `target`'s, is
- * `wrong_account` with an alarm for the tenant. Not inside a transaction, as `sendWire`.
+ * `wrong_account` with an alarm for the tenant; without one the caller puts the task. Not inside a
+ * transaction, as `sendWire`.
  */
 export async function sendManager(input: ManagerInput): Promise<SendAnswer> {
   const { platform, tenantId } = input;
@@ -150,7 +154,8 @@ export async function sendManager(input: ManagerInput): Promise<SendAnswer> {
 
 async function sendForManager(input: ManagerInput): Promise<SendAnswer> {
   const { tenantId, hosts, request } = input;
-  const closed = await closedFor(tenantId, input.platform, 'managed');
+  // Null, and nothing that only looks like it, is a job of ours: no features, the marked rows alone.
+  const closed = await closedFor(tenantId, input.platform, 'managed', tenantId === null);
   if (closed !== null) return closed;
   // `closedFor` lets only a platform that is built pass.
   const platform = input.platform as BuiltAdsPlatform;
@@ -180,10 +185,12 @@ async function isManagerCall(
   manager: string,
 ): Promise<boolean> {
   const { request, target } = input;
+  const noTenant = input.tenantId === null;
   try {
     const accountOf = input.accountOf(copyOf(request));
     if (accountOf !== null && typeof accountOf !== 'string') return false;
-    const answer = checkAccount({ door: 'manager', platform, request, manager, accountOf });
+    const check = { door: 'manager', platform, request, manager, accountOf, noTenant } as const;
+    const answer = checkAccount(check);
     if (!answer.ok) return false;
     const { open, needsTarget, settled } = answer;
 

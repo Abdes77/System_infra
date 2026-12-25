@@ -953,6 +953,121 @@ describe('with a row of our manager', () => {
       expect((await sendManager(business(fields))).kind).toBe('answered');
     });
 
+    describe('without a tenant', () => {
+      const alone = (s: Sample, change: Partial<ManagerInput> = {}) =>
+        sendManager(inputOf(s, { tenantId: null, ...change }));
+      /** Refused, nothing sent, one line that names the platform alone, and nobody’s alarm. */
+      const wrongAlone = async (s: Sample, change: Partial<ManagerInput>, what: string) => {
+        log.mockClear();
+        expect(await alone(s, change), what).toEqual(refused('wrong_account'));
+        expect(log.mock.calls, what).toEqual([['ads.wrong_account', { platform: s.platform }]]);
+        nothingSent();
+      };
+      /** The marked rows of the table: five lists, the trades, two closings; Google’s only reads. */
+      const MARKED = [
+        'google findAccounts',
+        'google closeAccount',
+        'meta findAccounts',
+        'microsoft findAccounts',
+        'tiktok findAccounts',
+        'tiktok closeAccount',
+        'tiktok listTrades',
+        'linkedin findAccounts',
+        'linkedin closeAccount',
+      ];
+      const marked = CALLS.filter((s) => MARKED.includes(labelOf(s)));
+
+      it('sends each marked call, on nobody’s share, and refuses each other one', async () => {
+        // Rows of tenants only: another file writes its own at the same time.
+        const ofTenants = () =>
+          withConn('migrator', 'platform', (c) =>
+            c.query(
+              `select (select coalesce(sum(used), 0)::int from platform.ads_pace_tenants
+                        where tenant_id = any($1::uuid[])) as shares,
+                      (select coalesce(sum(count), 0)::int from platform.ads_alarms
+                        where tenant_id = any($1::uuid[])) as alarms`,
+              [[a.tenantId, b.tenantId]],
+            ),
+          );
+        const before = await ofTenants();
+        for (const s of CALLS.filter((x) => !marked.includes(x)))
+          await wrongAlone(s, {}, labelOf(s));
+        log.mockClear();
+        expect(marked.map(labelOf)).toEqual(MARKED);
+        for (const s of marked) {
+          const scope = `${newId()}:`;
+          setPaceScopeForTests(scope);
+          world.reset();
+          expect((await alone(s)).kind, labelOf(s)).toBe('answered');
+          expect(world.api.map(({ body }) => body)).toEqual([s.request.body ?? '']);
+          const [window] = await withConn('migrator', 'platform', (c) =>
+            c.query('select used from platform.ads_pace where bucket = $1', [`${scope}app`]),
+          );
+          expect(window?.used, labelOf(s)).toBe(1);
+        }
+        expect(await ofTenants()).toEqual(before);
+        expect(log).not.toHaveBeenCalled();
+      });
+
+      it('a closing needs its target still, and no other word for the tenant opens anything', async () => {
+        const off = await adsTenant({ 'advertising.managed': false });
+        for (const s of marked) {
+          if (s.target !== undefined) {
+            const { id } = inputOf(s).target ?? { id: '' };
+            await wrongAlone(s, { target: { id, owned: async () => false } }, 'not owned');
+            await wrongAlone(s, { target: undefined as never }, 'no target');
+            const other = { id: foreignId(id), owned: async () => true };
+            await wrongAlone(s, { target: other }, 'another');
+          }
+          expect(await alone(s, { tenantId: off.tenantId })).toEqual(refused('feature_off'));
+        }
+        // Neither here nor at the tenant's door is a tenant that is missing by mistake a job of ours.
+        const [list] = marked as [Sample];
+        for (const tenantId of [undefined, ''] as unknown as string[]) {
+          const input = inputFor({ ...a, db: { ...a.db, tenantId } }, managedRow('google'));
+          for (const send of [() => alone(list, { tenantId }), () => sendWire(input)]) {
+            const answer = await send().catch(() => refused('feature_off'));
+            expect(answer).toEqual(refused('feature_off'));
+          }
+        }
+        nothingSent();
+      });
+
+      it('a null tenant at a door of a tenant is no job of ours: its features are asked', async () => {
+        // `a` has every feature. Only `sendManager` and `sendForSlot` may do without them, and they
+        // say so themselves: a `db` that lost its tenant says nothing.
+        const none = { ...a, db: { ...a.db, tenantId: null as unknown as string } };
+        for (const platform of PLATFORMS) {
+          const { connectionId } = await signIn(a, platform);
+          for (const row of [managedRow(platform), rowOf(platform, connectionId)])
+            expect(await sendWire(inputFor(none, row)), `${platform} ${row.origin}`).toEqual(
+              refused('feature_off'),
+            );
+          expect(await sendDiscovery(discoveryFor(none, platform, connectionId)), platform).toEqual(
+            refused('feature_off'),
+          );
+        }
+        nothingSent();
+      });
+
+      it('available, stopped and the shape are asked as ever', async () => {
+        const [list] = CALLS.filter((s) => labelOf(s) === 'meta findAccounts') as [Sample];
+        registerPlatformStop(async () => true);
+        expect(await alone(list)).toEqual(refused('platform_stopped', MINUTE));
+        // Sealed after the first look: asked again right before it leaves.
+        const answers = [false, true];
+        registerPlatformStop(async () => answers.shift() ?? true);
+        expect(await alone(list)).toEqual(refused('platform_stopped', MINUTE));
+        expect(answers).toEqual([]);
+        registerPlatformStop(null);
+        await expect(alone(list, { hosts: ['evil.example.test'] })).rejects.toThrow(TypeError);
+        expect(log.mock.calls).toEqual([['ads.wrong_account', { platform: 'meta' }]]);
+        vi.stubEnv('ADS_META_CONFIG_ID', '');
+        expect(await alone(list)).toEqual(refused('not_available'));
+        nothingSent();
+      });
+    });
+
     it('a stop of our manager holds its calls, and no account of a tenant', async () => {
       await noteRate({ platform: 'meta', accountId: MANAGERS.meta, retryAfterMs: 90_000 });
       expect(await sendManager(callOf('meta', 'findAccounts'))).toMatchObject({ reason: 'paced' });

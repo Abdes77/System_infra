@@ -67,17 +67,22 @@ export function registerPlatformStop(
 
 /**
  * The features of the tenant, then the platform, then its stop; null when all allow the call.
- * `safety` is no way round any of them. `reduces`, the answer of `onlyReduces` and of nothing else,
- * skips the features: a pause must leave at every billing stage. A check of the stop that answers
- * anything but `false` stops, and one that throws ends the call: nothing has been sent.
+ * `safety` is no way round any of them. `withoutFeatures` skips the features, and only two things say
+ * it: the answer of `onlyReduces`, because a pause must leave at every billing stage, and the two
+ * doors of our own jobs (`sendForSlot`, `sendManager` told `tenantId: null`), because a tenant that is
+ * closed or gone has no features; which requests may do without is decided by `mayOwn` and by the
+ * marked rows of `accounts.ts`. A tenant id that is null by itself skips nothing: at a door of a
+ * tenant it is a mistake, and `feature_off`. A check of the stop that answers anything but `false`
+ * stops, and one that throws ends the call: nothing has been sent.
  */
 export async function closedFor(
-  tenantId: string,
+  tenantId: string | null,
   platform: AdsPlatform,
   origin: 'managed' | 'connected',
-  reduces = false,
+  withoutFeatures = false,
 ): Promise<NotSent | null> {
-  if (!reduces && !(await hasFeatures(tenantId, platform, origin))) return notSent('feature_off');
+  if (!withoutFeatures && (tenantId === null || !(await hasFeatures(tenantId, platform, origin))))
+    return notSent('feature_off');
   if (!platformAvailable(platform).ok) return notSent('not_available');
   return stopOf(platform);
 }
@@ -104,16 +109,21 @@ const stopOf = async (platform: AdsPlatform): Promise<NotSent | null> =>
 
 /**
  * The alarm of Q41.409 and one line with our own ids; a call of our manager has no account of ours
- * to name. A failing note changes no answer.
+ * to name. A failing note changes no answer. Without a tenant `ownId` is the id of our slot, and the
+ * line is all: the alarm is counted per tenant, so the caller puts the task for staff.
  */
 export async function noteWrongAccount(
-  tenantId: string,
-  accountId: string | null,
+  tenantId: string | null,
+  ownId: string | null,
   platform: AdsPlatform,
 ): Promise<void> {
+  if (tenantId === null) {
+    console.error('ads.wrong_account', { ...(ownId === null ? {} : { slotId: ownId }), platform });
+    return;
+  }
   console.error('ads.wrong_account', {
     tenantId,
-    ...(accountId === null ? {} : { accountId }),
+    ...(ownId === null ? {} : { accountId: ownId }),
     platform,
   });
   try {
@@ -144,8 +154,8 @@ export interface TokenSource {
 }
 
 export interface Call {
-  /** Whose share of the pacing it takes. */
-  tenantId: string;
+  /** Whose share of the pacing it takes; null: nobody's, for our own jobs. */
+  tenantId: string | null;
   platform: BuiltAdsPlatform;
   /** Its key in pacing: `paceKeyOf` its account, or one of its own without an account. */
   paceKey: string;

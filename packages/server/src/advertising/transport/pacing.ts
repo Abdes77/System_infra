@@ -75,7 +75,8 @@ export interface SlotInput {
    * own, so that its stop holds nobody else.
    */
   accountId: string;
-  tenantId: string;
+  /** Whose share it takes. Null: our own jobs, in the window of our app like all, on nobody's share. */
+  tenantId: string | null;
   /** Requests this call costs: 1 (the default) to the platform's rate, less the reserve if normal. */
   cost?: number;
   /**
@@ -186,7 +187,7 @@ export async function takeSlot(input: SlotInput, options: PaceOptions = {}): Pro
         bucket: `${scope}app`,
         windowSeconds: 1,
         max,
-        tenant: safety ? null : { id: tenantId, max: share },
+        tenant: safety || tenantId === null ? null : { id: tenantId, max: share },
         cost,
       });
     }
