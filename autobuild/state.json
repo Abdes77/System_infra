@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:50:05Z",
   "runner": "016RdqYjjaQxgH3BgHzgpWfJ",
   "lean": true,
-  "current": {
-    "id": "TIP10S02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "bcfbcbd227dec4dd33f0ee6ba132f83190b163e7",
-    "issued": false,
-    "issued_at": "2026-12-25T01:42:06Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIP10S01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TIP10S02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:45:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIP10S03": {
       "status": "todo",
@@ -63,5 +58,6 @@
     "TIP10S08"
   ],
   "watchdog": "trig_01XtvLA3w94x48GwmDWYNhNM",
-  "runner_started_at": "2026-12-24T23:50:09Z"
+  "runner_started_at": "2026-12-24T23:50:09Z",
+  "reason": "replan before S03"
 }

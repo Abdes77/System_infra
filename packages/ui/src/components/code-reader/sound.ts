@@ -14,7 +14,8 @@ export interface Sound {
 /** To be called in the press of a button: a browser gives no sound to a page nobody touched. */
 export function prepareSound(): Sound {
   let context: AudioContext | undefined;
-  // Before the browser allows it a sound would wait and come at any later time.
+  // Before the browser allows it, or while a call has taken it away (`interrupted` in Safari), a
+  // sound would wait and come at any later time.
   let allowed = false;
   try {
     context = new AudioContext();
@@ -37,7 +38,8 @@ export function prepareSound(): Sound {
 
   return {
     play() {
-      if (over || !allowed || !context || context.state === 'suspended') return;
+      if (over || !allowed || !context) return;
+      if (context.state === 'suspended' || context.state === 'interrupted') return;
       try {
         const tone = context.createOscillator();
         const volume = context.createGain();

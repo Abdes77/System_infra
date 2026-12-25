@@ -112,12 +112,13 @@ async function expectLateAnswersIgnored(end: (camera: ReturnType<typeof make>) =
     await settle();
     await end(camera);
     const told = views.length;
-    if (late === 'stream') question.answer(new PretendStream(track, new PretendTrack('second')));
+    const second = new PretendTrack('second');
+    if (late === 'stream') question.answer(new PretendStream(track, second));
     else question.refuse('NotAllowedError');
     await settle();
     expect(views).toHaveLength(told);
     expect(video.play).not.toHaveBeenCalled();
-    expectAllGone(...(late === 'stream' ? [track] : []));
+    expectAllGone(...(late === 'stream' ? [track, second] : []));
   }
 }
 
@@ -388,6 +389,24 @@ describe('the camera, off in the same call', () => {
     await time.pass(59_850);
     expect(track.stops).toBe(0);
     await time.pass(150);
+    expectAllGone(track);
+    expect(view().state).toBe('ended');
+  });
+
+  it('after 60 s by the clock, when the reader answers first on a device that slept', async () => {
+    let answer: (codes: FoundCode[]) => void = () => {};
+    vi.spyOn(detector, 'detect').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await opened();
+    // Asleep: the clock goes on and no timer rings.
+    time.clock += 3_600_000;
+    answer([CODE]);
+    await settle();
+    expect(onCodes).not.toHaveBeenCalled();
     expectAllGone(track);
     expect(view().state).toBe('ended');
   });

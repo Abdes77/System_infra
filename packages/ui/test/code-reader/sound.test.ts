@@ -5,14 +5,16 @@ import { settle } from './pretend-camera.ts';
 afterEach(() => vi.unstubAllGlobals());
 
 function standIn(resume: () => Promise<void> = async () => {}) {
-  const made: { lengths: number[]; closed: number; end: () => void }[] = [];
+  const made: { lengths: number[]; closed: number; end: () => void; state: string }[] = [];
   vi.stubGlobal(
     'AudioContext',
     class {
-      state = 'running';
+      get state() {
+        return this.record.state;
+      }
       currentTime = 5;
       destination = {};
-      record = { lengths: [] as number[], closed: 0, end: () => {} };
+      record = { lengths: [] as number[], closed: 0, end: () => {}, state: 'running' };
       resume = resume;
       constructor() {
         made.push(this.record);
@@ -55,6 +57,17 @@ describe('the short sound', () => {
   it('is let go at once when nothing is heard', async () => {
     const made = standIn();
     prepareSound().end();
+    expect(made[0]?.closed).toBe(1);
+  });
+
+  it.each(['suspended', 'interrupted'])('does not wait for later when it is %s', async (state) => {
+    const made = standIn();
+    const sound = prepareSound();
+    await settle();
+    if (made[0]) made[0].state = state;
+    sound.play();
+    expect(made[0]?.lengths).toEqual([]);
+    sound.end();
     expect(made[0]?.closed).toBe(1);
   });
 

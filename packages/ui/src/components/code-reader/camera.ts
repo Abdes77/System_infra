@@ -232,7 +232,10 @@ export function createCamera(options: CameraOptions): Camera {
       if (run === me) letGo('readerFailed');
       return;
     }
-    if (run === me && codes.length > 0) onCodes(codes, at);
+    if (run !== me) return;
+    // The device may have slept while the frame was read: a code from before does not go on counting.
+    if (time.now() >= me.endsAt) letGo('ended');
+    else if (codes.length > 0) onCodes(codes, at);
   }
 
   async function listCameras(me: Run, devices: MediaDevices) {

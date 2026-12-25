@@ -7,7 +7,7 @@ the code, changed `plan.json` and the briefs, and wrote this. "Applied" means as
 
 | # | Finding | What was done |
 | --- | --- | --- |
-| A | TIP1 builds the runner | Applied. S06 writes `tools/kpi/industry/KIP10.mjs` and tests it directly; S06 stands after S07 in the order; S08 stops if the runner is missing. S06 and S08 say that only the last lines of `KIP10.mjs` are fitted if the contract differs. On 24 December the runner was on no `tip` branch of origin. |
+| A | TIP1 builds the runner | Applied; the runner is there now and the real contract is worked in: round five. |
 | B | `@zxing/library` 0.23.0 is decided | Applied in S01 (confirms four things; if one fails: `Package chosen: none`, S03 does not start) and S03 (sizes, angles, second look, maintenance mode). |
 
 ## Interfaces
@@ -26,8 +26,8 @@ the code, changed `plan.json` and the briefs, and wrote this. "Applied" means as
 | 5 | The pictures as plain data before S03 | Applied, written now: `packages/ui/test/code-reader/pictures60.json` (60 + 40, seeds 4800 to 4899), protected in every step. S03 fixes what each field means. The planner drew the 60 to see that they fit and can be seen; the reader was **not** run on them. `support/**` is protected from S05 on, so the drawing cannot be made easier either. |
 | 6 | "0 bytes" must be able to fail | Applied. **The first trial was wrong**: it put the import into `LazyFormulaEditor.tsx`, which is in no client build, so it compared two equal builds. Repeated with `Builder.tsx` (round two, finding 1): 1,053,540 bytes in both builds, difference 0, and the second build does hold the stand-in and its worker; 123 bytes when the import stands in a file of the start. Two differences: the reading is in bytes **before gzip** (gzip sizes of equal builds differ by a few bytes through the hashes in file names), and the stylesheet is measured apart, because both builds scan the reader's folder and the difference would always be 0. |
 | 7 | Bytes of the texts as a field | Applied. It stands inside `value`, because `writeReading` in `tools/kpi/lib.mjs` keeps no other field. S01 now says "no byte of JavaScript or CSS". |
-| 8 | S06 gates on having measured | Applied: exit 1 for no reading, a wrong read or a byte; a miss of the 95 % alone is exit 0 and said plainly; `--gate` in S08. |
-| 9 | Deep imports in plain node | Applied: `KIP10.mjs` starts `kip10-read.ts` with `--import tsx`. Tried: they load under tsx and under Vitest without any setting. |
+| 8 | S06 gates on having measured | Applied; how the gate tells them apart with the real runner: round five. |
+| 9 | Deep imports in plain node | Applied: `KIP10.mjs` starts `kip10/read.ts` with `--import tsx`. Tried: they load under tsx and under Vitest without any setting. |
 | 10 | Small sets in `pnpm test` | Applied: S03 8 pictures without a code, at most 5 s; S06 none of the 60, at most 2 s. |
 
 ## Gates
@@ -36,7 +36,7 @@ the code, changed `plan.json` and the briefs, and wrote this. "Applied" means as
 | --- | --- | --- |
 | 11 | S04's loop always failed | Right; replaced by the three searches. Every search and `node -e` check of the plan was run in bash in a scratch folder, once passing and once for each thing it looks for missing: all 18 pass, all 33 failing cases fail. Of the checks that call tools of the repository, those that can run today were run (`deploy-config`, `e2e-gate`, `frozen`, `findings`, `--floor`, which fails now as it should, `kpi-log`, `lint`, `check`, `bundle:report`). |
 | 12 | S07's 15 s from the JSON report | Applied and tried with a present browser file: the number runs from the start of the first test, `beforeAll` included, to the end of the last. `afterAll` is not in it; the brief says to name it over half a second. Component and bytes tests added. |
-| 13 | S08 without double runs | Applied. The gate alone runs the browser suite (`accept:run --strict`, then `--floor --raise`, `--floor`). The builder runs KIP10 once although the gate does too: it is the first meeting with the runner and takes minutes. As in S01 to S07 the gate asks for the line `Verify: exit 0` and does not run `pnpm verify` a second time (`skip_verify`, as in the archived tracks). `pnpm verify` does not contain `kpi:k1` or `kpi:k2`; only the wording for its own time limit stays. |
+| 13 | S08 without double runs | Applied. The gate alone runs the browser suite (`accept:run --strict`, then `--floor --raise`, `--floor`). The builder runs KIP10 once although the gate does too: his run stores the reading, the gate's writes nothing. As in S01 to S07 the gate asks for the line `Verify: exit 0` and does not run `pnpm verify` a second time (`skip_verify`, as in the archived tracks). `pnpm verify` does not contain `kpi:k1` or `kpi:k2`; only the wording for its own time limit stays. |
 
 ## Steps
 
@@ -89,19 +89,48 @@ S02 was issued already, so its brief is unchanged.
 **Repairs of S01's closed code (a, b, c) belong to S05**, which works in the field and its sentences anyway; S09 stays with the
 camera and the loop. S08's 12.TIP-4 now names what only a real phone can show.
 
+## Round four, 25 December 2026
+
+A reading of S02 as committed (de0ea5de1), with experiments. Its review was still repairing, so S09 and S10 look at the code first.
+
+| Point | What was done |
+| --- | --- |
+| Names and files of S02 | Corrected in S03, S05, S07, S09 (`CodeField.tsx`, `FoundSentence`, `CameraState`, `CameraTime`, `createConfirm`). |
+| S03, S05 | Applied as asked, the exact row of `close()` included. |
+| S09 too large | Split: **S09** camera, loop and when a code counts (25 cases), **S10** the component (11 cases), in this order, both before S07; S07, S06 and S08 depend on both. This replaces "29 cases, one step" of round three. Both gates look for their numbers (tried: every row there passes; one missing, a wrong word, 4 for 44 or no report fails). |
+| Row 38, one memory per code | Applied in S09 with one addition. A plain memory per code would confirm `A · B · A`, which a kept test forbids and which would make a false bar code easier. So: the frame before had it too, or a third reading within 1.5 s. Tried on a copy of `confirm.ts`: only the case of line 69 is red; in 200,000 random scenes a false code never counted with less than two equal readings within 1.5 s, nor earlier than S02's rule counts it when it is alone in view. Compared with S02's rule for the *same* frames it can count earlier (third reading, or second place in a frame): without that no second bar code could ever be confirmed. |
+| Row 40, no new picture | **Changed:** `currentTime` does not show it. Tried in Chromium: a canvas stream that is not drawn gives 0 new pictures in 1.5 s while `currentTime` runs on. Now `requestVideoFrameCallback`; S07's pretended camera draws ten times a second. |
+| Row 41, added | A reader slower than 1.5 s a frame never confirms a bar code. S03's worker stops after about 400 ms; the 1.5 s stay. |
+| Rows 42, 43, 44, added in S10 | A code typed while the dialog fades; the focus after a typed code (built in S05, tried in a browser in S07); `!open`. |
+| Length of `pnpm verify` | S02's run took 2,962 s; the briefs said 12 to 20 minutes, now 20 to 50. |
+
+## Round five, 25 December 2026: TIP1's runner (61163375c)
+
+| Point | What was done |
+| --- | --- |
+| Contract | S06 has the three figures word for word; everything without a target stands in `detail`. The stylesheet's difference is there too, no longer added to the bytes; what keeps it at 0 is `code-reader-bytes.test.ts`, which S06's gate runs. |
+| Helpers | `kip10-read.ts` would have lain directly in `tools/kpi/industry/`, where the runner refuses every other name: now `kip10/read.ts`. |
+| Exit codes without `--gate` | Read in the runner and tried with a stand-in: a plain miss is 0, a throw or an ended process 1, but **`notMeasured` is 0 as well**, and so is a missing number. So `KIP10.mjs` must throw instead, and S06's gate reads the sentence of the run: `target met`, or missed by `pictures read` alone. |
+| Stored reading | `TIP10-KIP10`, also as the id in `plan.kpis`. S06's gate compares it with its own `--no-write` run: targets as in the brief, row of TIP10S06, same number and verdict. |
+| S08 | `--gate --no-write` in the gate, `--gate` by the builder; the exit code counts. |
+| `protect` | The runner's four paths in S03, S04, S06 and S08; S05, S09, S10 and S07 protect all of `tools`. |
+
 ## Answers to the validator (0 errors)
 
-- **S01, S03 and S05 over 140 lines.** S01 holds the 27 texts and the frozen types, word for word; S03 the measurements, the
+- **S01, S03, S05, S06 and S09 over 140 lines.** S01 holds the 27 texts and the frozen types, word for word; S03 the measurements, the
   meaning of the picture fields and the table of cases, because the scratchpad with the readings does not outlive the
-  container; S05 the table of states and the three repairs of the field. Each is one
+  container; S05 the table of states and the three repairs of the field; S09 the 25 cases, what the reading of S02 found for each, and
+  the rule when a code counts (the component's 11 cases are split off into S10); S06
+  the runner's contract and how its gate tells an honest miss from a fault. Each is one
   piece of work in one folder; a split would put a step between the types and their first use.
-- **`protect` names paths that do not exist now** (S02, S03, S05, S09, S06, S07, S08). An earlier step creates each of them
-  (S01: `types.ts`, `formats.ts`, `text.ts`, `CodeReader.tsx`, `index.ts`; S02: the camera and the dialog; S03: `package`,
-  `picture.ts`, `support`); `CodeField.tsx` only if S02 keeps it; `tools/kpi/industry.mjs` comes from TIP1.
-- **No step of kind "harden"** no longer comes: TIP10S09 is one.
+- **`protect` names paths that do not exist now** (S02, S03, S05, S09, S10, S06, S07, S08). An earlier step creates each of them
+  (S01: `types.ts`, `formats.ts`, `text.ts`, `CodeReader.tsx`, `index.ts`; S02: the camera, the dialog and `CodeField.tsx`; S03: `package`,
+  `picture.ts`, `support`); the runner's four paths under `tools/kpi` come over from TIP1 before S03 (until then S03, S04, S06 and S08 name them
+  too).
+- **No step of kind "harden"** no longer comes: TIP10S09 and TIP10S10 are two.
 - **No "integrate" step in M2** came up with the fourth step there: S05 joins the ways of reading, so its kind is now `integrate`.
 
 ## Open for the coordinator
 
-- Bring in TIP1's runner before S08.
+- Bring in TIP1's runner (`tools/kpi/industry.mjs`, its two tests and `industry-fixtures/`) before S03.
 - S06 reports an honest miss of the 95 %; the repair step before S08 is yours to decide.
