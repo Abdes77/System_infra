@@ -355,6 +355,8 @@ export const VERSIONED = [
   'records_v2',
   'rt_sample',
   'schedule_settings',
+  'tax_entity_settings',
+  'tax_registrations',
   'user_groups',
 ];
 

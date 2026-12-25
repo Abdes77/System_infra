@@ -27,12 +27,14 @@ export const LOCK_WRITERS = `select pg_advisory_xact_lock(hashtextextended('erp.
 
 /**
  * The tables of `versionedTables` whose rows the product deletes for good, and the audit action of
- * the change that does it. Its entry carries the row's last version as `detail.version`.
+ * the change that does it. Its entry carries the row's last version as `detail.version`; where it
+ * does not (`tax_registrations`), the row's entries are counted (`liveVersions`).
  */
 export const REMOVALS: Readonly<Record<string, string>> = {
   import_schedules: 'import_schedule.remove',
   knowledge_playbook_overrides: 'knowledge.playbook.reset',
   knowledge_sources: 'knowledge.source.remove',
+  tax_registrations: 'finance.tax.registration.remove',
 };
 
 /**
@@ -51,6 +53,9 @@ export const EMPTY_FORMS: Readonly<
   module_settings: { key: ['module', 'key'], empty: { cleared_at: 'now()' } },
   schedule_settings: { key: [], empty: {} },
   inbox_settings: { key: [], empty: {} },
+  // Of no country pack (`zz` is never a country), so it says nothing of the entity's own
+  // (`rowOfPack`), and a save counts its version on.
+  tax_entity_settings: { key: ['legal_entity_id'], empty: { pack_id: "'zz'" } },
 };
 
 /**

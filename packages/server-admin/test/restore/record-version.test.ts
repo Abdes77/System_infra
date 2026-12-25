@@ -37,6 +37,8 @@ import {
 import { systemPolicy } from '@erp/records/system';
 import { sampleSchema } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { removeRegistration } from '../../../server/src/finance/registrations.ts';
+import { taxSettingsIn, writeTaxSettings } from '../../../server/src/finance/tax-settings.ts';
 import { removeSchedule } from '../../../server/src/import-schedules/store.ts';
 import { resetOverride } from '../../../server/src/knowledge/playbooks.ts';
 import { removeSource } from '../../../server/src/knowledge/sources.ts';
@@ -231,8 +233,8 @@ let w: Case;
 let g: RestoreTestTenant;
 let s: RestoreTestTenant;
 const oldSource = newId();
-const [scheduleId, sourceId] = [newId(), newId()];
-/** G's three rows as a client may hold them: table, version and content. */
+const [scheduleId, sourceId, registrationId, entityOfG] = [newId(), newId(), newId(), newId()];
+/** G's rows as a client may hold them: table, version and content. */
 const removable = (): Promise<Record<string, unknown>[]> =>
   onTenant(g.tenantId, (q) =>
     q(
@@ -242,6 +244,8 @@ const removable = (): Promise<Record<string, unknown>[]> =>
          from tenant.knowledge_playbook_overrides where tenant_id = $1::uuid
        union all select 'knowledge_sources', version::int, status
          from tenant.knowledge_sources where tenant_id = $1::uuid
+       union all select 'tax_registrations', version::int, vat_number
+         from tenant.tax_registrations where tenant_id = $1::uuid
        order by 1`,
       [g.tenantId],
     ),
@@ -267,6 +271,17 @@ async function seedRemovable(): Promise<void> {
        values ($1::uuid, $2::uuid, 'website', 'https://a.example/', 'a.example', 'ready')`,
       [g.tenantId, sourceId],
     );
+    await q(
+      `insert into tenant.legal_entities (tenant_id, id, code, base_currency, is_default)
+       values ($1::uuid, $2::uuid, 'EGTAX', 'USD', false)`,
+      [g.tenantId, entityOfG],
+    );
+    await q(
+      `insert into tenant.tax_registrations
+         (tenant_id, id, legal_entity_id, country, scheme, vat_number, valid_from)
+       values ($1::uuid, $2::uuid, $3::uuid, 'SE', 'vat', 'SE556000000001', '2026-01-01')`,
+      [g.tenantId, registrationId, entityOfG],
+    );
     // Deleted below by nobody's change: only the snapshot knows its version.
     await q(
       `insert into tenant.user_groups (tenant_id, id, key, name, version)
@@ -279,6 +294,7 @@ async function seedRemovable(): Promise<void> {
 async function changeAndRemove(): Promise<void> {
   await onTenant(g.tenantId, async (q) => {
     for (const table of Object.keys(REMOVALS)) {
+      if (table === 'tax_registrations') continue;
       await q(`update tenant.${table} set version = version + 2 where tenant_id = $1::uuid`, [
         g.tenantId,
       ]);
@@ -290,6 +306,29 @@ async function changeAndRemove(): Promise<void> {
   await removeSchedule({ db, actor } as Parameters<typeof removeSchedule>[0], scheduleId);
   await resetOverride(db, actor, { section: 'objections' });
   await removeSource(db, actor, { id: sourceId, expectedVersion: 3 });
+  // Its entries name no version, so each change must have one of its own, as the product's have.
+  for (let n = 0; n < 2; n++) {
+    await commitChange(db, {
+      actor,
+      action: 'finance.tax.registration.update',
+      object: { kind: 'tax_registration', id: registrationId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        await tx.query(
+          `update tenant.tax_registrations set version = version + 1
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [g.tenantId, registrationId],
+        );
+      },
+      audit: () => ({}),
+      events: () => [{ topic: 'test.registration', payload: {} }],
+    });
+  }
+  await removeRegistration(
+    { db, actor, tenant: { id: g.tenantId, name: 'G' }, limits: {} },
+    { id: registrationId },
+  );
 }
 
 /** One change of S's website source with its audit entry, as the product writes them. */
@@ -627,7 +666,31 @@ describe('a save with a version read before a tenant restore', () => {
           s.tenantId,
         ]),
       );
+      const entityId = newId();
+      const tax = () => db.read((tx) => taxSettingsIn(tx, entityId));
+      await onTenant(s.tenantId, (q) =>
+        q(
+          `insert into tenant.tax_entity_settings
+             (tenant_id, legal_entity_id, pack_id, default_sales_code)
+           values ($1::uuid, $2::uuid, 'se', 'made-after-the-point')`,
+          [s.tenantId, entityId],
+        ),
+      );
       const given = await restoreTo(s, point);
+      // Of no pack, so the entity reads its own pack's defaults; the next save counts on.
+      const left = await tax();
+      expect(left).toMatchObject({ packId: 'zz', defaultSalesCode: null, version: 2 });
+      expect(given.tax_entity_settings).toBe(2);
+      const set = { ...(left as NonNullable<typeof left>), packId: 'se' };
+      const rewritten = await onTenant(s.tenantId, (query) =>
+        writeTaxSettings(
+          { query, tenantId: s.tenantId } as unknown as Parameters<typeof writeTaxSettings>[0],
+          entityId,
+          set,
+          null,
+        ),
+      );
+      expect(rewritten.version).toBe(3);
       // The rows read as none, at a version above the one held.
       const back = await readScheduleSettings(db);
       expect(back).toEqual({ rules: none, version: 2 });
