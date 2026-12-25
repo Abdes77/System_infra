@@ -1,0 +1,547 @@
+[
+  {
+    "id": "result_taken_and_the_answer_lost",
+    "requirement": "Q41.1513",
+    "about": "The platform took the result and its answer is lost: it is counted once, whether it may be sent again or not.",
+    "needs": ["sendResults"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "conv_good",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "qualified"
+        },
+        {
+          "key": "conv_won",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "won"
+        },
+        {
+          "key": "lead_one",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z"
+        }
+      ],
+      "fates": [{ "operation": "sendResults", "nth": 1, "is": "lost_after" }]
+    },
+    "steps": [
+      { "do": "sale", "tenant": "a", "leads": ["lead_one"], "is": "qualified" },
+      { "do": "time", "to": "2027-03-03T12:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "results": [
+        {
+          "tenant": "a",
+          "lead": "lead_one",
+          "kind": "qualified",
+          "states": ["sent", "unsure"],
+          "counted": 1
+        }
+      ],
+      "sent": [{ "tenant": "a", "operation": "sendResults", "times": "some" }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "result_lost_on_its_way",
+    "requirement": "Q41.1513",
+    "about": "The result never arrived, and nobody can know: where a repeat is safe it leaves again, else staff see it as unsure; it is never forgotten in silence.",
+    "needs": ["sendResults"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "conv_good",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "qualified"
+        },
+        {
+          "key": "conv_won",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "won"
+        },
+        {
+          "key": "lead_one",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z"
+        }
+      ],
+      "fates": [{ "operation": "sendResults", "nth": 1, "is": "lost_before" }]
+    },
+    "steps": [
+      { "do": "sale", "tenant": "a", "leads": ["lead_one"], "is": "qualified" },
+      { "do": "time", "to": "2027-03-03T12:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "results": [
+        {
+          "tenant": "a",
+          "lead": "lead_one",
+          "kind": "qualified",
+          "states": ["sent", "unsure"],
+          "counted": "at_most_once"
+        }
+      ],
+      "sent": [{ "tenant": "a", "operation": "sendResults", "times": "some" }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "result_never_answered",
+    "requirement": "Q41.1513",
+    "about": "No answer ever comes: after days the result is unsure and is not sent any more.",
+    "needs": ["sendResults"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "conv_good",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "qualified"
+        },
+        {
+          "key": "conv_won",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "won"
+        },
+        {
+          "key": "lead_one",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z"
+        }
+      ],
+      "fates": [{ "operation": "sendResults", "nth": "every", "is": "lost_before" }]
+    },
+    "steps": [
+      { "do": "sale", "tenant": "a", "leads": ["lead_one"], "is": "qualified" },
+      { "do": "time", "to": "2027-03-11T12:00:00Z" },
+      { "do": "time", "to": "2027-03-13T12:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "results": [
+        {
+          "tenant": "a",
+          "lead": "lead_one",
+          "kind": "qualified",
+          "states": ["unsure"],
+          "counted": 0
+        }
+      ],
+      "sent": [
+        { "tenant": "a", "operation": "sendResults", "times": { "atMost": 8 } },
+        { "tenant": "a", "operation": "sendResults", "times": 0, "from": 3 }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "repeat_that_would_count_twice",
+    "requirement": "Q41.1513",
+    "about": "The platform would count a repeat once more, and nothing but hashes names the person: after a lost answer the result is not sent again.",
+    "needs": ["sendResults"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "conv_good",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "qualified"
+        },
+        {
+          "key": "conv_won",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "won"
+        },
+        {
+          "key": "lead_one",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z",
+          "knownBy": ["email", "phone"]
+        }
+      ],
+      "traits": ["repeatCountsTwice"],
+      "fates": [{ "operation": "sendResults", "nth": 1, "is": "lost_after" }],
+      "notAt": ["google", "meta", "tiktok"]
+    },
+    "steps": [
+      { "do": "sale", "tenant": "a", "leads": ["lead_one"], "is": "qualified" },
+      { "do": "time", "to": "2027-03-07T12:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "results": [
+        {
+          "tenant": "a",
+          "lead": "lead_one",
+          "kind": "qualified",
+          "states": ["unsure"],
+          "counted": 1
+        }
+      ],
+      "sent": [{ "tenant": "a", "operation": "sendResults", "times": 1 }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "platform_took_fewer_than_were_sent",
+    "requirement": "Q41.1513",
+    "about": "Two results leave, and the platform says that it took one of the whole request: nobody can say which, so neither counts as reported, and none is counted twice.",
+    "needs": ["sendResults"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "conv_good",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "qualified"
+        },
+        {
+          "key": "conv_won",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "won"
+        },
+        {
+          "key": "lead_one",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z"
+        },
+        {
+          "key": "lead_two",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z"
+        }
+      ],
+      "fates": [{ "operation": "sendResults", "nth": 1, "is": "answered", "received": 1 }]
+    },
+    "steps": [
+      { "do": "sale", "tenant": "a", "leads": ["lead_one", "lead_two"], "is": "qualified" },
+      { "do": "time", "to": "2027-03-03T12:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "results": [
+        {
+          "tenant": "a",
+          "lead": "lead_one",
+          "kind": "qualified",
+          "states": ["sent", "unsure"],
+          "counted": "at_most_once"
+        },
+        {
+          "tenant": "a",
+          "lead": "lead_two",
+          "kind": "qualified",
+          "states": ["sent", "unsure"],
+          "counted": "at_most_once"
+        }
+      ],
+      "sent": [{ "tenant": "a", "operation": "sendResults", "times": "some" }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "results_with_two_workers",
+    "requirement": "Q41.1513",
+    "about": "Two processes report at the same time: the result leaves once.",
+    "needs": ["sendResults"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "conv_good",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "qualified"
+        },
+        {
+          "key": "conv_won",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "won"
+        },
+        {
+          "key": "lead_one",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z"
+        }
+      ],
+      "workers": 2
+    },
+    "steps": [
+      { "do": "sale", "tenant": "a", "leads": ["lead_one"], "is": "qualified" },
+      { "do": "time", "to": "2027-03-03T12:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "results": [
+        { "tenant": "a", "lead": "lead_one", "kind": "qualified", "states": ["sent"], "counted": 1 }
+      ],
+      "sent": [{ "tenant": "a", "operation": "sendResults", "times": 1 }],
+      "alarms": []
+    }
+  }
+]

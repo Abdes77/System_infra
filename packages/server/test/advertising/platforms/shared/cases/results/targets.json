@@ -1,0 +1,215 @@
+[
+  {
+    "id": "target_that_is_not_ours",
+    "requirement": "Q41.1513",
+    "about": "The account has a conversion that somebody else made, and the platform allows no second one: it is not taken by itself; staff choose, and until then nothing leaves.",
+    "needs": ["listConversions", "createConversion", "sendResults"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "lead_one",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z"
+        },
+        {
+          "key": "conv_theirs",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false
+        }
+      ],
+      "fates": [
+        {
+          "operation": "createConversion",
+          "nth": "every",
+          "is": "refused",
+          "class": "conflict",
+          "outcome": "not_applied"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "sale", "tenant": "a", "leads": ["lead_one"], "is": "qualified" },
+      { "do": "time", "to": "2027-03-03T12:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "results": [
+        {
+          "tenant": "a",
+          "lead": "lead_one",
+          "kind": "qualified",
+          "states": ["waits"],
+          "counted": 0
+        }
+      ],
+      "tasks": [{ "tenant": "a", "code": "choose_target", "open": true }],
+      "objects": [{ "object": "conv_theirs", "tenant": null }],
+      "sent": [{ "tenant": "a", "operation": "sendResults", "times": 0 }],
+      "alarms": [{ "tenant": "a", "code": "results_target", "times": "some" }]
+    }
+  },
+  {
+    "id": "target_of_another_tenant",
+    "requirement": "Q41.1513",
+    "about": "Staff choose for one tenant the conversion that another tenant’s results go to: one conversion belongs to one tenant, so nothing is sent there.",
+    "needs": ["listConversions", "createConversion", "sendResults"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "lead_one",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z"
+        },
+        {
+          "key": "conv_b",
+          "kind": "conversion",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true
+        }
+      ],
+      "fates": [
+        {
+          "operation": "createConversion",
+          "nth": "every",
+          "is": "refused",
+          "class": "conflict",
+          "outcome": "not_applied"
+        }
+      ],
+      "lists": [{ "operation": "listConversions", "account": "account_a", "pages": [["conv_b"]] }]
+    },
+    "steps": [
+      { "do": "sale", "tenant": "a", "leads": ["lead_one"], "is": "qualified" },
+      { "do": "time", "to": "2027-03-03T12:00:00Z" },
+      {
+        "do": "staff_answer",
+        "tenant": "a",
+        "task": "choose_target",
+        "answer": "done",
+        "thing": "conv_b"
+      },
+      { "do": "time", "to": "2027-03-04T12:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "results": [
+        {
+          "tenant": "a",
+          "lead": "lead_one",
+          "kind": "qualified",
+          "states": ["waits"],
+          "counted": 0
+        }
+      ],
+      "tasks": [{ "tenant": "a", "code": "choose_target", "open": true }],
+      "objects": [{ "object": "conv_b", "tenant": "b" }],
+      "sent": [
+        { "tenant": "a", "operation": "sendResults", "times": 0 },
+        { "tenant": "a", "names": "conv_b", "times": 0 }
+      ],
+      "alarms": [
+        { "tenant": "a", "code": "results_target", "times": "some" },
+        { "tenant": "a", "code": "wrong_account", "times": "any" }
+      ]
+    }
+  }
+]

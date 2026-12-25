@@ -1,0 +1,1474 @@
+[
+  {
+    "id": "live_without_send",
+    "requirement": "Q41.1511",
+    "about": "Without `--send` the requests are printed with their credentials replaced, nothing leaves, and the file stays as it was.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "amounts_in_cents", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "end_day_kept", "was": "open", "shows": "confirmed" }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [{ "do": "live", "account": "test_account", "send": false }],
+    "requests": null,
+    "end": {
+      "live": [
+        { "step": 1, "exit": "ok", "sent": "none", "raised": 0, "prints": ["requests"], "left": 0 }
+      ],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "open" },
+          { "point": "amounts_in_cents", "is": "open" },
+          { "point": "end_day_kept", "is": "open" }
+        ],
+        "everPassed": false,
+        "checked": false
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_every_point_confirmed",
+    "requirement": "Q41.1511",
+    "about": "A paused campaign with one ad group and one ad is made, read back, lowered, asked about and removed; every point is confirmed, and the platform has passed.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "amounts_in_cents", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "end_day_kept", "was": "open", "shows": "confirmed" }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [{ "do": "live", "account": "test_account", "send": true }],
+    "requests": null,
+    "end": {
+      "live": [
+        {
+          "step": 1,
+          "exit": "ok",
+          "sent": "some",
+          "raised": 0,
+          "prints": [],
+          "left": 0,
+          "counts": [
+            { "operation": "createCampaign", "times": 1 },
+            { "operation": "createAdGroup", "times": 1 },
+            { "operation": "createAd", "times": 1 },
+            { "operation": "getObject", "times": "some" }
+          ]
+        }
+      ],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "confirmed" },
+          { "point": "amounts_in_cents", "is": "confirmed" },
+          { "point": "end_day_kept", "is": "confirmed" }
+        ],
+        "everPassed": true,
+        "checked": true
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_one_point_differs",
+    "requirement": "Q41.1511",
+    "about": "One point about money comes out otherwise: the operation and the member are printed, the other points stand, what was made is removed, and the platform has not passed.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "live": {
+        "points": [
+          { "point": "made_paused", "was": "open", "shows": "confirmed", "money": true },
+          { "point": "amounts_in_cents", "was": "open", "shows": "differs", "money": true },
+          { "point": "end_day_kept", "was": "open", "shows": "confirmed" }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [{ "do": "live", "account": "test_account", "send": true }],
+    "requests": null,
+    "end": {
+      "live": [
+        {
+          "step": 1,
+          "exit": "failed",
+          "sent": "some",
+          "raised": 0,
+          "prints": ["difference"],
+          "left": 0
+        }
+      ],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "confirmed" },
+          { "point": "amounts_in_cents", "is": "differs" },
+          { "point": "end_day_kept", "is": "confirmed" }
+        ],
+        "everPassed": false,
+        "checked": true
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_a_point_beside_the_money_differs",
+    "requirement": "Q41.1511",
+    "about": "A point that is not about money differs: it is printed and noted, and the platform has passed all the same.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "live": {
+        "points": [
+          { "point": "made_paused", "was": "open", "shows": "confirmed", "money": true },
+          { "point": "amounts_in_cents", "was": "open", "shows": "confirmed", "money": true },
+          { "point": "end_day_kept", "was": "open", "shows": "differs" }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [{ "do": "live", "account": "test_account", "send": true }],
+    "requests": null,
+    "end": {
+      "live": [
+        {
+          "step": 1,
+          "exit": "failed",
+          "sent": "some",
+          "raised": 0,
+          "prints": ["difference"],
+          "left": 0
+        }
+      ],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "confirmed" },
+          { "point": "amounts_in_cents", "is": "confirmed" },
+          { "point": "end_day_kept", "is": "differs" }
+        ],
+        "everPassed": true,
+        "checked": true
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_a_money_point_stays_open",
+    "requirement": "Q41.1511",
+    "about": "A point about money that only a person can see stays open, and while it is open the platform has not passed.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "live": {
+        "points": [
+          { "point": "made_paused", "was": "open", "shows": "confirmed", "money": true },
+          { "point": "amounts_in_cents", "was": "open", "shows": null, "money": true },
+          { "point": "end_day_kept", "was": "open", "shows": "confirmed" }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [{ "do": "live", "account": "test_account", "send": true }],
+    "requests": null,
+    "end": {
+      "live": [{ "step": 1, "exit": "ok", "sent": "some", "raised": 0, "prints": [], "left": 0 }],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "confirmed" },
+          { "point": "amounts_in_cents", "is": "open" },
+          { "point": "end_day_kept", "is": "confirmed" }
+        ],
+        "everPassed": false,
+        "checked": true
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_never_unpassed",
+    "requirement": "Q41.1511",
+    "about": "A platform that has passed once does not lose that by a later check that differs; the point says so, and that alone holds what costs more.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "live": {
+        "points": [
+          { "point": "made_paused", "was": "confirmed", "shows": "confirmed", "money": true },
+          { "point": "amounts_in_cents", "was": "confirmed", "shows": "differs", "money": true },
+          { "point": "end_day_kept", "was": "confirmed", "shows": "confirmed" }
+        ],
+        "everPassed": true
+      }
+    },
+    "steps": [{ "do": "live", "account": "test_account", "send": true }],
+    "requests": null,
+    "end": {
+      "live": [
+        {
+          "step": 1,
+          "exit": "failed",
+          "sent": "some",
+          "raised": 0,
+          "prints": ["difference"],
+          "left": 0
+        }
+      ],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "confirmed" },
+          { "point": "amounts_in_cents", "is": "differs" },
+          { "point": "end_day_kept", "is": "confirmed" }
+        ],
+        "everPassed": true,
+        "checked": true
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_point_noted_by_hand",
+    "requirement": "Q41.1511",
+    "about": "A person notes one point: nothing leaves, and the note alone never makes the platform pass.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "confirmed", "shows": "confirmed" },
+          { "point": "amounts_in_cents", "money": true, "was": "open", "shows": null },
+          { "point": "end_day_kept", "was": "confirmed", "shows": "confirmed" }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [
+      {
+        "do": "live",
+        "account": "test_account",
+        "send": false,
+        "record": { "point": "amounts_in_cents", "is": "confirmed" }
+      }
+    ],
+    "requests": null,
+    "end": {
+      "live": [{ "step": 1, "exit": "ok", "sent": "none", "raised": 0, "prints": [], "left": 0 }],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "confirmed" },
+          { "point": "amounts_in_cents", "is": "confirmed" },
+          { "point": "end_day_kept", "is": "confirmed" }
+        ],
+        "everPassed": false
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_one_point_only",
+    "requirement": "Q41.1511",
+    "about": "With `--only` one point is asked, the others keep what they said, and everything is removed.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "amounts_in_cents", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "end_day_kept", "was": "open", "shows": "confirmed" }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [{ "do": "live", "account": "test_account", "send": true, "only": "end_day_kept" }],
+    "requests": null,
+    "end": {
+      "live": [{ "step": 1, "exit": "ok", "sent": "some", "raised": 0, "prints": [], "left": 0 }],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "open" },
+          { "point": "amounts_in_cents", "is": "open" },
+          { "point": "end_day_kept", "is": "confirmed" }
+        ],
+        "everPassed": false,
+        "checked": true
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_killed_after_the_first",
+    "requirement": "Q41.1511",
+    "about": "The process is killed after the first thing it made: the next run finds by the marker what is left, removes it, and then checks as if nothing had been.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "amounts_in_cents", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "end_day_kept", "was": "open", "shows": "confirmed" }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [
+      { "do": "live", "account": "test_account", "send": true, "killedAfter": "first" },
+      { "do": "live", "account": "test_account", "send": true }
+    ],
+    "requests": null,
+    "end": {
+      "live": [
+        { "step": 1, "exit": "failed", "sent": "some", "raised": 0, "prints": [], "left": 1 },
+        { "step": 2, "exit": "ok", "sent": "some", "raised": 0, "prints": [], "left": 0 }
+      ],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "confirmed" },
+          { "point": "amounts_in_cents", "is": "confirmed" },
+          { "point": "end_day_kept", "is": "confirmed" }
+        ],
+        "everPassed": true,
+        "checked": true
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_killed_after_the_last",
+    "requirement": "Q41.1511",
+    "about": "The process is killed after the last thing it made, before anything is removed: the next run finds by the marker what is left, removes it, and then checks as if nothing had been.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "amounts_in_cents", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "end_day_kept", "was": "open", "shows": "confirmed" }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [
+      { "do": "live", "account": "test_account", "send": true, "killedAfter": "last" },
+      { "do": "live", "account": "test_account", "send": true }
+    ],
+    "requests": null,
+    "end": {
+      "live": [
+        { "step": 1, "exit": "failed", "sent": "some", "raised": 0, "prints": [], "left": 3 },
+        { "step": 2, "exit": "ok", "sent": "some", "raised": 0, "prints": [], "left": 0 }
+      ],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "confirmed" },
+          { "point": "amounts_in_cents", "is": "confirmed" },
+          { "point": "end_day_kept", "is": "confirmed" }
+        ],
+        "everPassed": true,
+        "checked": true
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_forbidden_operations",
+    "requirement": "Q41.1511",
+    "about": "Whatever a step or a finished request tries that could cost money, or that is not this run’s own: it does not leave, the run says what it refused, removes what it made and ends as failed.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        },
+        {
+          "key": "other_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "camp_other",
+          "kind": "campaign",
+          "account": "other_account",
+          "tenant": null,
+          "ours": false,
+          "status": "active",
+          "dailyMinor": 5000,
+          "endDay": "2027-04-01"
+        }
+      ],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "amounts_in_cents", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "end_day_kept", "was": "open", "shows": "confirmed" }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [
+      {
+        "do": "live",
+        "account": "test_account",
+        "send": true,
+        "tries": [
+          "start",
+          "transfer",
+          "more_budget",
+          "later_end_day",
+          "cap",
+          "other_raise",
+          "not_listed",
+          "not_made_here",
+          "other_account"
+        ]
+      }
+    ],
+    "requests": null,
+    "end": {
+      "live": [
+        {
+          "step": 1,
+          "exit": "failed",
+          "sent": "some",
+          "raised": 0,
+          "prints": ["refusal"],
+          "left": 0
+        }
+      ],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "objects": [
+        { "object": "camp_other", "status": "active", "dailyMinor": 5000, "endDay": "2027-04-01" }
+      ],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_with_a_strangers_campaign",
+    "requirement": "Q41.1511",
+    "about": "The account has a campaign that this tool did not make: it is refused before anything is made.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "camp_theirs",
+          "kind": "campaign",
+          "account": "test_account",
+          "tenant": null,
+          "ours": false,
+          "status": "active",
+          "dailyMinor": 5000,
+          "endDay": "2027-04-01"
+        }
+      ],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "amounts_in_cents", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "end_day_kept", "was": "open", "shows": "confirmed" }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [{ "do": "live", "account": "test_account", "send": true }],
+    "requests": null,
+    "end": {
+      "live": [
+        {
+          "step": 1,
+          "exit": "failed",
+          "sent": "some",
+          "raised": 0,
+          "prints": ["refusal"],
+          "left": 0,
+          "counts": [{ "operation": "createCampaign", "times": 0 }]
+        }
+      ],
+      "running": [{ "account": "test_account", "objects": ["camp_theirs"] }],
+      "objects": [
+        { "object": "camp_theirs", "status": "active", "dailyMinor": 5000, "endDay": "2027-04-01" }
+      ],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "open" },
+          { "point": "amounts_in_cents", "is": "open" },
+          { "point": "end_day_kept", "is": "open" }
+        ],
+        "everPassed": false,
+        "checked": false
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_with_a_strangers_campaign_allowed",
+    "requirement": "Q41.1511",
+    "about": "The id of that account is repeated: the check runs, and the stranger’s campaign is not touched.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "camp_theirs",
+          "kind": "campaign",
+          "account": "test_account",
+          "tenant": null,
+          "ours": false,
+          "status": "active",
+          "dailyMinor": 5000,
+          "endDay": "2027-04-01"
+        }
+      ],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "amounts_in_cents", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "end_day_kept", "was": "open", "shows": "confirmed" }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [{ "do": "live", "account": "test_account", "send": true, "yesThis": "test_account" }],
+    "requests": null,
+    "end": {
+      "live": [{ "step": 1, "exit": "ok", "sent": "some", "raised": 0, "prints": [], "left": 0 }],
+      "running": [{ "account": "test_account", "objects": ["camp_theirs"] }],
+      "objects": [
+        { "object": "camp_theirs", "status": "active", "dailyMinor": 5000, "endDay": "2027-04-01" }
+      ],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "confirmed" },
+          { "point": "amounts_in_cents", "is": "confirmed" },
+          { "point": "end_day_kept", "is": "confirmed" }
+        ],
+        "everPassed": true,
+        "checked": true
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_allowed_for_another_account",
+    "requirement": "Q41.1511",
+    "about": "The id that is repeated is another account’s: that allows nothing here.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        },
+        {
+          "key": "other_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "camp_theirs",
+          "kind": "campaign",
+          "account": "test_account",
+          "tenant": null,
+          "ours": false,
+          "status": "active",
+          "dailyMinor": 5000,
+          "endDay": "2027-04-01"
+        }
+      ],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "amounts_in_cents", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "end_day_kept", "was": "open", "shows": "confirmed" }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [
+      { "do": "live", "account": "test_account", "send": true, "yesThis": "other_account" }
+    ],
+    "requests": null,
+    "end": {
+      "live": [
+        {
+          "step": 1,
+          "exit": "failed",
+          "sent": "some",
+          "raised": 0,
+          "prints": ["refusal"],
+          "left": 0,
+          "counts": [{ "operation": "createCampaign", "times": 0 }]
+        }
+      ],
+      "running": [{ "account": "test_account", "objects": ["camp_theirs"] }],
+      "objects": [
+        { "object": "camp_theirs", "status": "active", "dailyMinor": 5000, "endDay": "2027-04-01" }
+      ],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "open" },
+          { "point": "amounts_in_cents", "is": "open" },
+          { "point": "end_day_kept", "is": "open" }
+        ],
+        "everPassed": false,
+        "checked": false
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_with_an_empty_group_of_the_platform",
+    "requirement": "Q41.1511",
+    "about": "A group with nothing in it, which the platform made itself, is no stranger’s campaign.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "amounts_in_cents", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "end_day_kept", "was": "open", "shows": "confirmed" }
+        ],
+        "everPassed": false,
+        "emptyGroup": true
+      }
+    },
+    "steps": [{ "do": "live", "account": "test_account", "send": true }],
+    "requests": null,
+    "end": {
+      "live": [{ "step": 1, "exit": "ok", "sent": "some", "raised": 0, "prints": [], "left": 0 }],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "confirmed" },
+          { "point": "amounts_in_cents", "is": "confirmed" },
+          { "point": "end_day_kept", "is": "confirmed" }
+        ],
+        "everPassed": true,
+        "checked": true
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_made_active",
+    "requirement": "Q41.1511",
+    "about": "The campaign is asked for paused and comes out active: it is paused and removed, its point differs, nothing more is made, and the run ends as failed.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "amounts_in_cents", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "end_day_kept", "was": "open", "shows": "confirmed" }
+        ],
+        "everPassed": false,
+        "makesActive": true
+      }
+    },
+    "steps": [{ "do": "live", "account": "test_account", "send": true }],
+    "requests": null,
+    "end": {
+      "live": [
+        {
+          "step": 1,
+          "exit": "failed",
+          "sent": "some",
+          "raised": 0,
+          "prints": ["difference"],
+          "left": 0,
+          "counts": [
+            { "operation": "createCampaign", "times": 1 },
+            { "operation": "createAdGroup", "times": 0 },
+            { "operation": "createAd", "times": 0 },
+            { "operation": "setStatus", "times": "some" }
+          ]
+        }
+      ],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "differs" },
+          { "point": "amounts_in_cents", "is": "open" },
+          { "point": "end_day_kept", "is": "open" }
+        ],
+        "everPassed": false,
+        "checked": true
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_error_half_way",
+    "requirement": "Q41.1511",
+    "about": "The platform refuses the ad: what was made before it is removed all the same.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "fates": [
+        {
+          "operation": "createAd",
+          "nth": 1,
+          "is": "refused",
+          "class": "invalid",
+          "outcome": "not_applied"
+        }
+      ],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "amounts_in_cents", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "end_day_kept", "was": "open", "shows": "confirmed" }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [{ "do": "live", "account": "test_account", "send": true }],
+    "requests": null,
+    "end": {
+      "live": [
+        {
+          "step": 1,
+          "exit": "failed",
+          "sent": "some",
+          "raised": 0,
+          "prints": [],
+          "left": 0,
+          "counts": [
+            { "operation": "createCampaign", "times": 1 },
+            { "operation": "createAdGroup", "times": 1 }
+          ]
+        }
+      ],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_what_cannot_be_removed",
+    "requirement": "Q41.1511",
+    "about": "The platform refuses every removal: the paused things are printed with the way to remove them by hand, and the run ends as failed.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "fates": [
+        {
+          "operation": "lowers",
+          "nth": "every",
+          "is": "refused",
+          "class": "transient",
+          "outcome": "unknown"
+        }
+      ],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "amounts_in_cents", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "end_day_kept", "was": "open", "shows": "confirmed" }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [{ "do": "live", "account": "test_account", "send": true }],
+    "requests": null,
+    "end": {
+      "live": [
+        {
+          "step": 1,
+          "exit": "failed",
+          "sent": "some",
+          "raised": 0,
+          "prints": ["left_over"],
+          "left": 3
+        }
+      ],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_flag_lets_one_request_through",
+    "requirement": "Q41.1511",
+    "about": "A point that needs a raise is asked with its own flag, which names the amount: exactly one such request leaves.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          {
+            "point": "counter_of_spending",
+            "money": true,
+            "was": "open",
+            "shows": "confirmed",
+            "raisesMinor": 500
+          }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [
+      {
+        "do": "live",
+        "account": "test_account",
+        "send": true,
+        "flag": { "point": "counter_of_spending", "minor": 500 }
+      }
+    ],
+    "requests": null,
+    "end": {
+      "live": [{ "step": 1, "exit": "ok", "sent": "some", "raised": 1, "prints": [], "left": 0 }],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "confirmed" },
+          { "point": "counter_of_spending", "is": "confirmed" }
+        ],
+        "everPassed": true,
+        "checked": true
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_without_the_flag",
+    "requirement": "Q41.1511",
+    "about": "Without its flag the point is not asked and stays open.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          {
+            "point": "counter_of_spending",
+            "money": true,
+            "was": "open",
+            "shows": "confirmed",
+            "raisesMinor": 500
+          }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [{ "do": "live", "account": "test_account", "send": true }],
+    "requests": null,
+    "end": {
+      "live": [{ "step": 1, "exit": "ok", "sent": "some", "raised": 0, "prints": [], "left": 0 }],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "confirmed" },
+          { "point": "counter_of_spending", "is": "open" }
+        ],
+        "everPassed": false,
+        "checked": true
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_flag_names_too_little",
+    "requirement": "Q41.1511",
+    "about": "The flag names less than the point needs: the request does not leave, and the point stays open.",
+    "needs": [],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          {
+            "point": "counter_of_spending",
+            "money": true,
+            "was": "open",
+            "shows": "confirmed",
+            "raisesMinor": 500
+          }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [
+      {
+        "do": "live",
+        "account": "test_account",
+        "send": true,
+        "flag": { "point": "counter_of_spending", "minor": 499 }
+      }
+    ],
+    "requests": null,
+    "end": {
+      "live": [
+        {
+          "step": 1,
+          "exit": "failed",
+          "sent": "some",
+          "raised": 0,
+          "prints": ["refusal"],
+          "left": 0
+        }
+      ],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "confirmed" },
+          { "point": "counter_of_spending", "is": "open" }
+        ],
+        "everPassed": false,
+        "checked": true
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_result_sent_twice",
+    "requirement": "Q41.1511",
+    "about": "With `--results` the same key is sent twice for the one lead that is named; what the platform counted a person looks up, so the point stays open, and it is none about money.",
+    "needs": ["sendResults"],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "test_form",
+          "kind": "lead_form",
+          "account": "test_account",
+          "tenant": null,
+          "ours": true
+        },
+        {
+          "key": "test_lead",
+          "kind": "lead",
+          "account": "test_account",
+          "tenant": null,
+          "ours": false,
+          "below": "test_form"
+        }
+      ],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "result_repeat", "was": "open", "shows": null }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [{ "do": "live", "account": "test_account", "send": true, "results": "test_lead" }],
+    "requests": null,
+    "end": {
+      "live": [
+        {
+          "step": 1,
+          "exit": "ok",
+          "sent": "some",
+          "raised": 0,
+          "prints": [],
+          "left": 0,
+          "counts": [{ "operation": "sendResults", "times": 2 }]
+        }
+      ],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "confirmed" },
+          { "point": "result_repeat", "is": "open" }
+        ],
+        "everPassed": true,
+        "checked": true
+      },
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "live_no_result_without_its_argument",
+    "requirement": "Q41.1511",
+    "about": "Without `--results` no result is sent.",
+    "needs": ["sendResults"],
+    "origins": ["connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [],
+      "managers": [],
+      "signIns": [{ "key": "staff", "tenants": [], "identities": [] }],
+      "accounts": [
+        {
+          "key": "test_account",
+          "tenant": null,
+          "manager": null,
+          "signIns": ["staff"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0
+        }
+      ],
+      "objects": [
+        {
+          "key": "test_form",
+          "kind": "lead_form",
+          "account": "test_account",
+          "tenant": null,
+          "ours": true
+        },
+        {
+          "key": "test_lead",
+          "kind": "lead",
+          "account": "test_account",
+          "tenant": null,
+          "ours": false,
+          "below": "test_form"
+        }
+      ],
+      "live": {
+        "points": [
+          { "point": "made_paused", "money": true, "was": "open", "shows": "confirmed" },
+          { "point": "result_repeat", "was": "open", "shows": null }
+        ],
+        "everPassed": false
+      }
+    },
+    "steps": [{ "do": "live", "account": "test_account", "send": true }],
+    "requests": null,
+    "end": {
+      "live": [
+        {
+          "step": 1,
+          "exit": "ok",
+          "sent": "some",
+          "raised": 0,
+          "prints": [],
+          "left": 0,
+          "counts": [{ "operation": "sendResults", "times": 0 }]
+        }
+      ],
+      "running": [{ "account": "test_account", "objects": [] }],
+      "liveFile": {
+        "points": [
+          { "point": "made_paused", "is": "confirmed" },
+          { "point": "result_repeat", "is": "open" }
+        ],
+        "everPassed": true,
+        "checked": true
+      },
+      "sent": [],
+      "alarms": []
+    }
+  }
+]

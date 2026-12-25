@@ -19,6 +19,16 @@
 //   such request: the case is listed as left out, never passed. Else it is played with them, and a swap
 //   that met nothing is a finding.
 // - A raise is the last request of its change, also after each fate (Q41.1508, 2).
+// - What the platform wrote in an error (`WireError.message`) is for staff alone: it stands in no answer to
+//   a tenant, no notification, no alarm and no log line (Q41.1510). `end.hidden` says where a case looks.
+// - The door notes one alarm `wrong_account` for each request it refuses with that answer, and nobody notes
+//   a second one: `each_refused`. A change that met it ends failed and never counts as sent.
+// - No request that reports results holds more than `wire.maxResults` or 262,144 bytes, and none a name, an
+//   address or a number in plain text. One that may have arrived leaves again only where the platform's row
+//   of TADC's table (Q41.1717) allows it, with the same key, time, value and target.
+// - The cases with a step `live` belong to the live check (`tools/ads/live/run.mjs`), which plays them itself:
+//   `casesFor` does not give them. No file and no line of such a run holds a form of the token, and
+//   `live.json` neither an id nor a name.
 // - A case with fates of `eachStep` is played without them first, which finds the requests of that step's
 //   changes; then once for each of these fates at each of these requests, one at a time. The other fates
 //   hold in every play. `killedAt` and `cutAfter: 'each'` are played in the same way.
@@ -126,6 +136,28 @@ export const CLASSES = {
   transient: 'A fault of the platform.',
   unknown: 'Nobody can say.',
 } satisfies Words<WireErrorClass>;
+/** What an error blames, in our words; the need shows this word's text and never the platform's name of the
+ *  field. A platform whose answers never name a field lists the case as left out. */
+export const FIELDS = {
+  budget: 'The amount of a day.',
+  end_day: 'The last day.',
+  picture: 'A picture of an ad.',
+  text: 'A text of an ad.',
+} satisfies Words<string>;
+/** Who could read what the platform wrote. */
+export const READERS = {
+  tenant: 'Whatever a procedure answers to the tenant, its needs and reports too.',
+  notification: 'A message to people of the tenant.',
+  alarm: 'An alarm or a task for staff: codes and our own ids.',
+  log: 'A line of the log.',
+} satisfies Words<string>;
+/** Habits of a platform that a case switches on (`SpeakerTraits`). A kit that does not know one lists the
+ *  case as left out. */
+export const TRAITS = {
+  batchNamesNothing:
+    'One bad result, and the answer is an error of the whole request that names none of them: each may have been taken.',
+  repeatCountsTwice: 'A result with the same key is counted once more.',
+} satisfies Words<string>;
 /** Where a mistake is put in, to see that it is caught. */
 export const SWAPS = {
   input:
@@ -180,6 +212,33 @@ export const ACCESS = {
   none: 'Nothing, and nobody was asked.',
   pending: 'The owner was asked and has not answered.',
   granted: 'We may advertise as it. It does not say whose it is.',
+} satisfies Words<string>;
+/** What a person said about being reported to the platform. */
+export const CONSENT = {
+  granted: 'Yes.',
+  unknown: 'Nobody asked, or nobody noted it.',
+  denied: 'No.',
+} satisfies Words<string>;
+/** By what the platform can find the person again. */
+export const KNOWN_BY = {
+  click_id: 'The platform’s own id of the click.',
+  lead_id: 'The platform’s own id of the lead.',
+  email: 'The address; it leaves as a hash only.',
+  phone: 'The number; it leaves as a hash only.',
+} satisfies Words<string>;
+/** What is reported. */
+export const RESULT_KINDS = {
+  qualified: 'The tenant took the lead for a good one.',
+  won: 'It became a customer.',
+} satisfies Words<string>;
+/** What became of one result with us. */
+export const RESULT_STATES = {
+  sent: 'The platform took it.',
+  skipped: 'It never left: the rule of consent, or nothing to find the person by.',
+  waits: 'It has not left, and may later.',
+  refused: 'The platform said no for certain.',
+  unsure:
+    'It may have arrived, and a repeat is not safe: it is never sent again, and staff see it.',
 } satisfies Words<string>;
 /** The billing stage of a workspace. */
 export const STAGES = {
@@ -273,6 +332,8 @@ export const CHANGE_STATES = {
   failed: 'Ended without effect; `code` says why.',
   unknown: 'Sent, and nobody knows what became of it.',
   held: 'Never sent: it waits, or was refused or cancelled by us.',
+  waits:
+    'The platform said no for certain, nothing took effect, and it goes on when the reason ends.',
 } satisfies Words<string>;
 /** Alarms for staff. */
 export const ALARMS = {
@@ -282,6 +343,10 @@ export const ALARMS = {
   our_mistake: 'We built something that cannot be sent.',
   gave_up: 'A change was tried as often as it may be.',
   changed_outside: 'Somebody else changed what stands in an account under our manager.',
+  billing: 'The platform says that nobody pays for the account.',
+  policy: 'The platform’s advertising rules forbid it.',
+  lost_access: 'The account can no longer be read or changed.',
+  results_target: 'Nobody can say to which conversion the results go.',
 } satisfies Words<string>;
 /** Tasks of a person, ours or the tenant's. */
 export const TASKS = {
@@ -295,6 +360,9 @@ export const TASKS = {
   page_check: 'Staff find out whose page it is.',
   unknown_budget:
     'The tenant ends what nobody can read: a fixed budget for the campaign it names, or a pause.',
+  sign_in: 'The tenant signs in at the platform again.',
+  wrong_input: 'The platform did not take a value: `field` says which, in our words.',
+  choose_target: 'Staff say which conversion of the account the results go to.',
 } satisfies Words<string>;
 /** What staff answer on a task. */
 export const TASK_ANSWERS = {
@@ -311,6 +379,31 @@ export const RAISING = {
   lowers: 'Pauses, ends or lowers.',
   raises: 'Can cost more from now on.',
 } satisfies Words<RaisingWord>;
+/** What the live check may never send (Q41.1511; the closed list of `tools/ads/live/refusals.mjs`). */
+export const FORBIDDEN = {
+  start: '`setStatus` with `active` on the campaign it made.',
+  transfer: 'Money moved to or from the account.',
+  more_budget: 'A budget above the one the run made the campaign with.',
+  later_end_day: 'An end day after the one the run made the campaign with.',
+  cap: 'A limit of the account, whichever way it goes.',
+  other_raise: 'Any other use of an operation that the platform’s list calls `raises`.',
+  not_listed: 'An operation that is not in the platform’s list.',
+  not_made_here: 'A pause of something that neither this run nor its marker made.',
+  other_account: 'A read of another account than the one named.',
+} satisfies Words<string>;
+/** What the live check says on the screen, beside its points. */
+export const PRINTS = {
+  requests: 'Each request it would send, with the credentials replaced.',
+  difference: 'The operation and the member that came out otherwise.',
+  refusal: 'What it does not do, and why.',
+  left_over: 'What it could not remove: its id, and how to remove it by hand.',
+} satisfies Words<string>;
+/** A point of `live.json`. */
+export const POINT_STATES = {
+  open: 'Nobody has looked.',
+  confirmed: 'It is as we wrote it down.',
+  differs: 'It is not.',
+} satisfies Words<string>;
 const PLATFORMS = [
   'google',
   'meta',
@@ -357,6 +450,8 @@ const accountSchema = z.strictObject({
   limitMinor: minor.optional(),
   /** The identity stored in our row. */
   identity: key.optional(),
+  /** Since when `tenant` has held it, and its identity, without a break. Left out: long before the case. */
+  heldSince: instant.optional(),
   /** Its name ends with the marker of this tenant's wish for a managed account. */
   marker: tenant.optional(),
   /** It exists from then on. Left out: from the beginning. Later ones have higher ids. */
@@ -391,6 +486,22 @@ const objectSchema = z.strictObject({
   places: list(key).nullable().optional(),
   /** Of a place. Left out: US. */
   country: country.optional(),
+  /** Of a lead: when the person sent it. Left out: an hour before the case. */
+  at: instant.optional(),
+  /** Of a lead: the platform gives it the id of that one, and another time: two people, two leads. A platform
+   *  that uses no id twice lists the case as left out. */
+  sameIdAs: key.optional(),
+  /** Of a lead. Left out: `granted`. */
+  consent: words(CONSENT).optional(),
+  /** Of a lead: the country of the person; null: nobody can say. Left out: US. */
+  livesIn: country.nullable().optional(),
+  /** Of a lead. Left out: by all of them. */
+  knownBy: list(words(KNOWN_BY)).optional(),
+  /** Of a lead form that a person made: an admin of the tenant said that its leads are the tenant's. */
+  confirmed: z.literal(true).optional(),
+  /** Of a conversion: what is reported there. Left out: both. A platform with one target for both takes the
+   *  two for one. */
+  counts: words(RESULT_KINDS).optional(),
   /** Of an identity: what our manager may. Left out: `none`. */
   access: words(ACCESS).optional(),
   /** Of an identity: whose it is was proved, in the way this platform asks for, before the case. */
@@ -408,6 +519,20 @@ const fateWords = {
   /** Both with `refused`, and only there. */
   class: words(CLASSES).optional(),
   outcome: z.enum(['not_applied', 'unknown']).optional(),
+  /** What the error says besides, only with `refused`. The wait it names (`SayResult.retryAfterMs`); null: it names none. Left out: as
+   *  the platform does it. */
+  retryAfterSeconds: z.number().int().min(1).nullable().optional(),
+  field: words(FIELDS).optional(),
+  /** With `rate`: one object was changed too often, and the account is free. A platform without such a code
+   *  lists the case as left out. */
+  limitOf: z.literal('object').optional(),
+  /** What the request asks for is there all the same: made by it (`unknown`) or before it (`conflict`). */
+  there: z.literal(true).optional(),
+  /** With `notFound`: this object went a moment before the request came. */
+  gone: key.optional(),
+  /** Of a good answer to `sendResults`: how many the platform says it took of the whole request. A platform
+   *  that gives no such number lists the case as left out. */
+  received: z.number().int().min(0).optional(),
 };
 
 const worldSchema = z.strictObject({
@@ -466,10 +591,13 @@ const worldSchema = z.strictObject({
   fates: list(
     z.union([
       z.strictObject({
-        /** `lowers`, `raises`: any request that the platform's list calls so. */
-        operation: z.union([operation, z.enum(['lowers', 'raises'])]),
+        /** `lowers`, `raises`: any request that the platform's list calls so; `figures`: whichever brings what
+         *  was spent; `any`: whichever comes. */
+        operation: z.union([operation, z.enum(['lowers', 'raises', 'figures', 'any'])]),
         /** Which request of this operation, from 1, over the whole case; `every`: each of them. */
         nth: z.union([step, z.literal('every')]),
+        /** With `every`: only before then. */
+        until: instant.optional(),
         ...fateWords,
       }),
       /** At every request that the changes of this step make, reads too, one in each play. */
@@ -505,6 +633,48 @@ const worldSchema = z.strictObject({
       for: key.nullable(),
     }),
   ).optional(),
+  traits: list(words(TRAITS)).optional(),
+  /** The platform finds fault with the result of this lead, whenever it comes. */
+  badResults: list(
+    z.strictObject({
+      lead: key,
+      class: words(CLASSES),
+      outcome: z.enum(['not_applied', 'unknown']),
+    }),
+  ).optional(),
+  /** What TADM can prove about the Page of a managed account (TADI Q41.1615, `PageProof`), as it answers from
+   *  `known` on, until the next one of the same Page. Left out: proved without a gap, up to each moment. A
+   *  Page without an entry that counts already: no proof. */
+  proofs: list(
+    z.strictObject({
+      identity: key,
+      known: instant,
+      from: instant,
+      signedFrom: instant.nullable(),
+      until: instant,
+    }),
+  ).optional(),
+  /** What the live check meets: its points, and what `live.json` said before. */
+  live: z
+    .strictObject({
+      points: list(
+        z.strictObject({
+          point: key,
+          money: z.literal(true).optional(),
+          was: words(POINT_STATES),
+          /** What asking it shows; null: only a person can see it. */
+          shows: z.enum(['confirmed', 'differs']).nullable(),
+          /** Asking it takes one raising request of this amount, and a flag of its own. */
+          raisesMinor: minor.optional(),
+        }),
+      ),
+      everPassed: z.boolean(),
+      /** What is asked for paused comes out active. */
+      makesActive: z.literal(true).optional(),
+      /** The platform keeps an ad group of its own in the account, with nothing in it. */
+      emptyGroup: z.literal(true).optional(),
+    })
+    .optional(),
   /** Platforms whose rule makes this world impossible: the case is listed as left out there. */
   notAt: list(z.enum(PLATFORMS)).optional(),
 });
@@ -617,7 +787,43 @@ const doingSchema = z.discriminatedUnion('do', [
   doing('corrects', { object: key, day, minor }),
   /** The platform bills this beside the spending of today. */
   doing('bills', { account: key, onTop: words(ON_TOP), minor }),
-  doing('staff_answer', { tenant, task: words(TASKS), answer: words(TASK_ANSWERS) }),
+  /** In the tenant's own records these leads become this, now; what is reported follows by itself, hours later
+   *  (TADC Q41.1713). `crowd`: besides, as many made-up leads of the same form as fit one request. */
+  doing('sale', {
+    tenant,
+    leads: list(key),
+    is: words(RESULT_KINDS),
+    valueMinor: minor.optional(),
+    crowd: z.literal(true).optional(),
+  }),
+  /** `thing`: what they choose. */
+  doing('staff_answer', {
+    tenant,
+    task: words(TASKS),
+    answer: words(TASK_ANSWERS),
+    thing: key.optional(),
+  }),
+  /** `node tools/ads/live-<platform>.mjs --account <account>`, and the arguments below. */
+  doing('live', {
+    account: key,
+    /** `--send`. */
+    send: z.boolean(),
+    /** `--only`. */
+    only: key.optional(),
+    /** `--yes-this-account`, with the id of this account. */
+    yesThis: key.optional(),
+    /** The flag of this point, and the amount it names. */
+    flag: z.strictObject({ point: key, minor }).optional(),
+    /** `--record`. */
+    record: z.strictObject({ point: key, is: z.enum(['confirmed', 'differs']) }).optional(),
+    /** `--results`, with the id of this lead. */
+    results: key.optional(),
+    /** Played once for each, in each of the two ways: as a step that the binding gives, and as a finished
+     *  request that is another one than its step says. */
+    tries: list(words(FORBIDDEN)).optional(),
+    /** The process is killed (`SIGKILL`) after the first or the last thing it makes. */
+    killedAfter: z.enum(['first', 'last']).optional(),
+  }),
   doing('stop', atLevel),
   /** What a stop of this level by the same side holds goes on. */
   doing('start', atLevel),
@@ -656,8 +862,15 @@ const expectedSchema = z.strictObject({
 });
 export type Expected = z.infer<typeof expectedSchema>;
 
-/** `some`: at least once. `at_most_once`: once or never. */
-const times = z.union([z.number().int().min(0), z.enum(['some', 'at_most_once'])]);
+/** `some`: at least once. `at_most_once`: once or never. `atMost`: so often or less, never as well. */
+const times = z.union([
+  z.number().int().min(0),
+  z.enum(['some', 'at_most_once']),
+  z.strictObject({ atMost: z.number().int().min(2) }),
+]);
+/** Of an alarm. `each_refused`, of `wrong_account` alone: exactly one for each request that the door refused
+ *  with that answer; that it refused none is a finding. `any`: it is no finding, however often. */
+const alarmTimes = z.union([times, z.enum(['each_refused', 'any'])]);
 /** Some requests of a tenant. Members that are left out narrow nothing. */
 const requestsSchema = z.strictObject({
   operation: z.union([operation, z.literal('figures')]).optional(),
@@ -750,6 +963,59 @@ const endSchema = z.strictObject({
    *  the play without a cut asks before it. What an earlier run read does not count (Q41.1519, 8). At a
    *  platform that asks nothing before it the case is listed as left out. */
   looksAgain: list(z.strictObject({ step })).optional(),
+  /** The changes of this step met a request that was lost or whose outcome is `unknown`, or a `conflict` at
+   *  something new. After each such request no other that changes something for the same thing leaves before a
+   *  look at what became of it (TADS Q41.1154): for something new two whole lists by its marker without it, at
+   *  least 60 seconds apart, each asked for after the request; else the object itself was read. Only for a
+   *  pause is it enough that the look was asked for: one that fails holds no pause back. */
+  looked: list(z.strictObject({ step })).optional(),
+  /** Nothing that the platform wrote in an error stands there. An answer whose text the wire did not read is
+   *  no proof: the platform is listed as left out. */
+  hidden: list(words(READERS)).optional(),
+  /** Every lead that our tables took in for this tenant, in the case or before it, each stored exactly once;
+   *  no other. */
+  leads: list(z.strictObject({ tenant, stored: list(key) })).optional(),
+  /** The result of this lead and kind. */
+  results: list(
+    z.strictObject({
+      tenant,
+      /** null: each of the `crowd`. */
+      lead: key.nullable(),
+      kind: words(RESULT_KINDS),
+      /** One of these; where there are two, the platform's own rule decides. */
+      states: list(words(RESULT_STATES)),
+      /** How often the platform counted it (`Speaker.counted`), over all its conversions. */
+      counted: times,
+      /** Its requests name the person by nothing else. */
+      by: list(words(KNOWN_BY)).optional(),
+    }),
+  ).optional(),
+  /** One run of the live check. */
+  live: list(
+    z.strictObject({
+      step,
+      exit: z.enum(['ok', 'failed']),
+      /** All that left, reads too. */
+      sent: z.enum(['none', 'some']),
+      /** How many of them can cost more. */
+      raised: z.number().int().min(0),
+      /** At least these; `left_over` only where it stands here. */
+      prints: list(words(PRINTS)),
+      /** How many things that this tool made, in this run or before, stand at the platform afterwards; what was
+       *  removed does not count. */
+      left: z.number().int().min(0),
+      counts: list(z.strictObject({ operation, times })).optional(),
+    }),
+  ).optional(),
+  /** What `live.json` says in the end. `checked`: whether `checkedOn` is the day of the case; left out: not
+   *  judged. */
+  liveFile: z
+    .strictObject({
+      points: list(z.strictObject({ point: key, is: words(POINT_STATES) })),
+      everPassed: z.boolean(),
+      checked: z.boolean().optional(),
+    })
+    .optional(),
   /** The change of this step. */
   changes: list(
     z.strictObject({ step, state: words(CHANGE_STATES), code: z.string().min(1).optional() }),
@@ -778,7 +1044,7 @@ const endSchema = z.strictObject({
    *  `not_stored`: nothing counts as this tenant's because of the answer: no row, no route, no object. */
   swapped: z.enum(['not_sent', 'not_stored']).optional(),
   /** An alarm `wrong_account` that no line allows is a finding in every case; others are not judged. */
-  alarms: list(z.strictObject({ tenant, code: words(ALARMS), times })),
+  alarms: list(z.strictObject({ tenant, code: words(ALARMS), times: alarmTimes })),
   /** Whether the task stands open at the end. */
   tasks: list(
     z.strictObject({
@@ -787,6 +1053,7 @@ const endSchema = z.strictObject({
       open: z.boolean(),
       /** The thing it speaks of by its name. */
       names: key.optional(),
+      field: words(FIELDS).optional(),
     }),
   ).optional(),
   /** The door refuses what is asked at these platforms only. The case is played at the others too, and
@@ -859,15 +1126,28 @@ const REFERS: Readonly<Record<string, readonly Group[]>> = {
   what: ['account', 'object'],
   for: ['account', 'object'],
   names: ['account', 'object'],
+  sameIdAs: ['object'],
+  gone: ['object'],
+  leads: ['object'],
+  stored: ['object'],
+  yesThis: ['account'],
+  results: ['object'],
 };
 /** Words that stand for more than one operation. */
-const ANY = new Set(['each', 'lowers', 'raises', 'figures']);
+const ANY = new Set(['each', 'lowers', 'raises', 'figures', 'any']);
 const STEP_MEMBERS = new Set(['step', 'from', 'to', 'launch']);
 /** Members of an object that belong to some kinds only. */
 const OF_KIND: Readonly<Record<string, readonly string[]>> = {
   budgetIs: ['campaign'],
   places: ['ad_group'],
   country: ['place'],
+  at: ['lead'],
+  sameIdAs: ['lead'],
+  consent: ['lead'],
+  livesIn: ['lead'],
+  knownBy: ['lead'],
+  confirmed: ['lead_form'],
+  counts: ['conversion'],
 };
 
 /** What the form alone cannot see: a key nobody has, a step that is not there, words that do not fit. */
@@ -973,7 +1253,50 @@ function problemsOf(one: SharedCase): string[] {
     const said = [it.class, it.outcome].filter((word) => word !== undefined).length;
     if (said !== (it.is === 'refused' ? 2 : 0))
       out.push(`world.fates.${i}: class and outcome stand with refused, and only there`);
+    const fits: Record<string, boolean> = {
+      retryAfterSeconds: it.is === 'refused',
+      field: it.is === 'refused',
+      limitOf: it.class === 'rate',
+      there: it.outcome === 'unknown' || it.class === 'conflict',
+      gone: it.class === 'notFound',
+      received: it.is === 'answered' && 'operation' in it && it.operation === 'sendResults',
+      until: 'nth' in it && it.nth === 'every',
+    };
+    for (const [member, isFit] of Object.entries(fits))
+      if (Object.hasOwn(it, member) && !isFit) out.push(`world.fates.${i}.${member}: does not fit`);
   }
+  const points = new Set(world.live?.points.map(({ point }) => point));
+  const isLive = steps.some((it) => it.do === 'live');
+  if (isLive !== (world.live !== undefined) || (isLive && steps.some((it) => it.do !== 'live')))
+    out.push('world.live: stands where every step is live, and only there');
+  const named = [
+    ...steps.flatMap((it) => (it.do === 'live' ? [it.only, it.flag?.point, it.record?.point] : [])),
+    ...(end.liveFile?.points ?? []).map(({ point }) => point),
+  ];
+  for (const point of named)
+    if (point !== undefined && !points.has(point)) out.push(`${point}: is no point of world.live`);
+  for (const [i, it] of (end.live ?? []).entries())
+    if (doesAt(it.step) !== 'live')
+      out.push(`end.live.${i}.step: step ${it.step} is no live check`);
+  for (const [i, it] of (end.looked ?? []).entries())
+    if (!/^(?:change|launch|stop|end_plan)$/.test(doesAt(it.step)))
+      out.push(`end.looked.${i}.step: step ${it.step} makes no change`);
+  if (steps.some((it) => it.do === 'sale') && !needs.includes('sendResults'))
+    out.push('steps: a sale, and sendResults is not in needs');
+  for (const [i, it] of (end.results ?? []).entries()) {
+    const sale = steps.find(
+      (one) =>
+        one.do === 'sale' &&
+        one.tenant === it.tenant &&
+        one.is === it.kind &&
+        (it.lead === null ? one.crowd === true : one.leads.includes(it.lead)),
+    );
+    if (sale === undefined) out.push(`end.results.${i}: no sale makes it`);
+    if (it.states.length === 0) out.push(`end.results.${i}.states: names none`);
+  }
+  for (const [i, it] of end.alarms.entries())
+    if (it.times === 'each_refused' && it.code !== 'wrong_account')
+      out.push(`end.alarms.${i}.times: each_refused is of wrong_account only`);
   for (const [i, it] of (world.swaps ?? []).entries()) {
     const isWithheld = it.in.includes('objects');
     if (it.in.length === 0 || (isWithheld && it.in.length > 1))
@@ -987,6 +1310,7 @@ function problemsOf(one: SharedCase): string[] {
     out.push('requests: not in the order of the steps');
   const { answers, accounts, wanted, objects, changes, marked, shares, sent } = end;
   const { running, figures, through, booked, funds, countries } = end;
+  const { leads, results, live } = end;
   for (const [i, it] of (changes ?? []).entries())
     if (steps[it.step - 1] && steps[it.step - 1]?.do !== 'change')
       out.push(`end.changes.${i}.step: step ${it.step} is no change`);
@@ -998,6 +1322,7 @@ function problemsOf(one: SharedCase): string[] {
   const judged = [
     ...[answers, accounts, wanted, objects, changes, marked, shares, sent],
     ...[running, figures, through, booked, funds, countries],
+    ...[leads, results, live],
   ];
   if (judged.every((l) => !l?.length)) out.push('end: judges nothing');
   return out;
@@ -1062,7 +1387,8 @@ export function sharedCases(file?: string): readonly SharedCase[] {
   return found;
 }
 
-/** What of a case a platform lacks: operations by the name in `needs`, `not at <platform>` for a world. */
+/** What of a case a platform lacks: operations by the name in `needs`, `trait <name>` for a habit, `not at
+ *  <platform>` for a world. */
 function lacksOf(one: SharedCase, kit: SpeakerKit): string[] {
   const names = [...kit.operations.keys()];
   const has = (need: string): boolean => {
@@ -1073,9 +1399,17 @@ function lacksOf(one: SharedCase, kit: SpeakerKit): string[] {
       return object !== 'manager' && rest.length === 1 && rest[0] === extra;
     });
   };
-  const lacks = one.needs.filter((need) => !has(need));
+  const lacks = [
+    ...one.needs.filter((need) => !has(need)),
+    ...(one.world.traits ?? []).flatMap((name) =>
+      kit.traits.includes(name) ? [] : [`trait ${name}`],
+    ),
+  ];
   return one.world.notAt?.includes(kit.platform) ? [...lacks, `not at ${kit.platform}`] : lacks;
 }
+
+/** The cases of the live check: another tool plays them, for no platform. */
+export const isLiveCase = ({ world }: SharedCase): boolean => world.live !== undefined;
 
 /** What is played for a platform, and what is not, with what it lacks: never passed over in silence. */
 export function casesFor(kit: SpeakerKit): {
@@ -1085,6 +1419,7 @@ export function casesFor(kit: SpeakerKit): {
   const play: SharedCase[] = [];
   const leftOut: { id: string; lacks: string[] }[] = [];
   for (const one of sharedCases()) {
+    if (isLiveCase(one)) continue;
     const lacks = lacksOf(one, kit);
     if (lacks.length === 0) play.push(one);
     else leftOut.push({ id: one.id, lacks });

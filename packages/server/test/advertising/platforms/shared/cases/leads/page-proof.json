@@ -1,0 +1,402 @@
+[
+  {
+    "id": "lead_from_before_the_page_was_proved",
+    "requirement": "Q41.1513",
+    "about": "The Page is proved to be the tenant’s since 20 February: a lead of 10 February is not stored.",
+    "needs": ["listLeads"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "lead_before",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-10T10:00:00Z"
+        },
+        {
+          "key": "lead_after",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-25T10:00:00Z"
+        }
+      ],
+      "proofs": [
+        {
+          "identity": "page_a",
+          "known": "2027-03-01T00:00:00Z",
+          "from": "2027-02-20T00:00:00Z",
+          "signedFrom": "2027-02-20T00:00:00Z",
+          "until": "2027-03-01T07:00:00Z"
+        }
+      ],
+      "notAt": ["google", "microsoft", "tiktok", "linkedin"]
+    },
+    "steps": [
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "leads", "object": "form_a" }
+    ],
+    "requests": null,
+    "end": {
+      "leads": [{ "tenant": "a", "stored": ["lead_after"] }],
+      "sent": [{ "tenant": "a", "operation": "listLeads", "times": "some" }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "lead_after_the_last_proof",
+    "requirement": "Q41.1513",
+    "about": "The last proof is of seven o’clock: the lead of eight o’clock is held back at the platform, for the Page may have changed hands since.",
+    "needs": ["listLeads"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "lead_early",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-03-01T06:00:00Z"
+        },
+        {
+          "key": "lead_late",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-03-01T08:00:00Z"
+        }
+      ],
+      "proofs": [
+        {
+          "identity": "page_a",
+          "known": "2027-03-01T00:00:00Z",
+          "from": "2027-02-20T00:00:00Z",
+          "signedFrom": "2027-02-20T00:00:00Z",
+          "until": "2027-03-01T07:00:00Z"
+        }
+      ],
+      "notAt": ["google", "microsoft", "tiktok", "linkedin"]
+    },
+    "steps": [
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "leads", "object": "form_a" }
+    ],
+    "requests": null,
+    "end": {
+      "leads": [{ "tenant": "a", "stored": ["lead_early"] }],
+      "sent": [{ "tenant": "a", "operation": "listLeads", "times": "some" }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "lead_held_back_until_the_next_proof",
+    "requirement": "Q41.1513",
+    "about": "A later proof covers the time of the lead that was held back: now it is stored, once, and nothing was lost.",
+    "needs": ["listLeads"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "lead_early",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-03-01T06:00:00Z"
+        },
+        {
+          "key": "lead_late",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-03-01T08:00:00Z"
+        }
+      ],
+      "proofs": [
+        {
+          "identity": "page_a",
+          "known": "2027-03-01T00:00:00Z",
+          "from": "2027-02-20T00:00:00Z",
+          "signedFrom": "2027-02-20T00:00:00Z",
+          "until": "2027-03-01T07:00:00Z"
+        },
+        {
+          "identity": "page_a",
+          "known": "2027-03-01T12:00:00Z",
+          "from": "2027-02-20T00:00:00Z",
+          "signedFrom": "2027-02-20T00:00:00Z",
+          "until": "2027-03-01T11:55:00Z"
+        }
+      ],
+      "notAt": ["google", "microsoft", "tiktok", "linkedin"]
+    },
+    "steps": [
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "leads", "object": "form_a" },
+      { "do": "time", "to": "2027-03-01T18:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "leads": [{ "tenant": "a", "stored": ["lead_early", "lead_late"] }],
+      "sent": [
+        { "tenant": "a", "operation": "listLeads", "times": "some", "from": 1, "to": 1 },
+        { "tenant": "a", "operation": "listLeads", "times": "some", "from": 2 }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "lead_in_a_gap_of_the_proof",
+    "requirement": "Q41.1513",
+    "about": "Between 1 and 20 February nobody proved whose the Page was: a lead of that time in a form that a person made is not stored, although the tenant says that the form is its own.",
+    "needs": ["listLeads"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "confirmed": true
+        },
+        {
+          "key": "lead_gap",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-10T10:00:00Z"
+        },
+        {
+          "key": "lead_after",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-25T10:00:00Z"
+        }
+      ],
+      "proofs": [
+        {
+          "identity": "page_a",
+          "known": "2027-03-01T00:00:00Z",
+          "from": "2027-02-01T00:00:00Z",
+          "signedFrom": "2027-02-20T00:00:00Z",
+          "until": "2027-03-01T08:55:00Z"
+        }
+      ],
+      "notAt": ["google", "microsoft", "tiktok", "linkedin"]
+    },
+    "steps": [
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "leads", "object": "form_a" }
+    ],
+    "requests": null,
+    "end": {
+      "leads": [{ "tenant": "a", "stored": ["lead_after"] }],
+      "sent": [{ "tenant": "a", "operation": "listLeads", "times": "some" }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "page_without_a_proof",
+    "requirement": "Q41.1513",
+    "about": "Nobody can say whose the Page is now: its leads are not even asked for.",
+    "needs": ["listLeads"],
+    "origins": ["managed"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "lead_one",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "below": "form_a"
+        }
+      ],
+      "proofs": [],
+      "notAt": ["google", "microsoft", "tiktok", "linkedin"]
+    },
+    "steps": [
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "leads", "object": "form_a" },
+      { "do": "time", "to": "2027-03-01T12:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "leads": [{ "tenant": "a", "stored": [] }],
+      "sent": [{ "tenant": "a", "operation": "listLeads", "times": 0 }],
+      "alarms": []
+    }
+  }
+]

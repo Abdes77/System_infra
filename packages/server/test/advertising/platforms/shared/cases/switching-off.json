@@ -208,7 +208,7 @@
           "ours": true,
           "status": "active",
           "dailyMinor": 2000,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         },
         {
           "key": "camp_two",
@@ -218,7 +218,7 @@
           "ours": true,
           "status": "active",
           "dailyMinor": 3500,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         },
         {
           "key": "camp_resting",
@@ -228,7 +228,7 @@
           "ours": true,
           "status": "paused",
           "dailyMinor": 2000,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         },
         {
           "key": "camp_b",
@@ -258,21 +258,21 @@
           "tenant": "a",
           "status": "active",
           "dailyMinor": 2000,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         },
         {
           "object": "camp_two",
           "tenant": "a",
           "status": "active",
           "dailyMinor": 3500,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         },
         {
           "object": "camp_resting",
           "tenant": "a",
           "status": "paused",
           "dailyMinor": 2000,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         },
         {
           "object": "camp_b",
@@ -364,7 +364,7 @@
           "ours": true,
           "status": "active",
           "dailyMinor": 3500,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         },
         {
           "key": "camp_resting",
@@ -415,7 +415,7 @@
           "tenant": "a",
           "status": "paused",
           "dailyMinor": 3500,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         },
         {
           "object": "camp_resting",
@@ -505,7 +505,7 @@
           "ours": true,
           "status": "active",
           "dailyMinor": 2000,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         },
         {
           "key": "camp_two",
@@ -515,7 +515,7 @@
           "ours": true,
           "status": "active",
           "dailyMinor": 3500,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         },
         {
           "key": "camp_resting",
@@ -525,7 +525,7 @@
           "ours": true,
           "status": "paused",
           "dailyMinor": 2000,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         },
         {
           "key": "camp_b",
@@ -535,7 +535,7 @@
           "ours": true,
           "status": "active",
           "dailyMinor": 7000,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         }
       ]
     },
@@ -553,28 +553,28 @@
           "tenant": "a",
           "status": "active",
           "dailyMinor": 2000,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         },
         {
           "object": "camp_two",
           "tenant": "a",
           "status": "active",
           "dailyMinor": 3500,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         },
         {
           "object": "camp_resting",
           "tenant": "a",
           "status": "paused",
           "dailyMinor": 2000,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         },
         {
           "object": "camp_b",
           "tenant": "b",
           "status": "active",
           "dailyMinor": 7000,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         }
       ],
       "sent": [

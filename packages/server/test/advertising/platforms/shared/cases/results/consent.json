@@ -1,0 +1,534 @@
+[
+  {
+    "id": "person_who_said_no",
+    "requirement": "Q41.1513",
+    "about": "A person who said no is not reported, wherever they live; the other one of the same day is.",
+    "needs": ["sendResults"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "conv_good",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "qualified"
+        },
+        {
+          "key": "conv_won",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "won"
+        },
+        {
+          "key": "lead_no",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z",
+          "consent": "denied"
+        },
+        {
+          "key": "lead_yes",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "sale", "tenant": "a", "leads": ["lead_no", "lead_yes"], "is": "qualified" },
+      { "do": "time", "to": "2027-03-03T12:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "results": [
+        {
+          "tenant": "a",
+          "lead": "lead_no",
+          "kind": "qualified",
+          "states": ["skipped"],
+          "counted": 0
+        },
+        { "tenant": "a", "lead": "lead_yes", "kind": "qualified", "states": ["sent"], "counted": 1 }
+      ],
+      "sent": [{ "tenant": "a", "operation": "sendResults", "times": "some" }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "nobody_asked_a_protected_person",
+    "requirement": "Q41.1513",
+    "about": "Nobody asked them, and they live in Germany, Norway, the United Kingdom or Switzerland, or nobody can say where: nothing leaves.",
+    "needs": ["sendResults"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "conv_good",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "qualified"
+        },
+        {
+          "key": "conv_won",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "won"
+        },
+        {
+          "key": "lead_de",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z",
+          "consent": "unknown",
+          "livesIn": "DE"
+        },
+        {
+          "key": "lead_no",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z",
+          "consent": "unknown",
+          "livesIn": "NO"
+        },
+        {
+          "key": "lead_gb",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z",
+          "consent": "unknown",
+          "livesIn": "GB"
+        },
+        {
+          "key": "lead_ch",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z",
+          "consent": "unknown",
+          "livesIn": "CH"
+        },
+        {
+          "key": "lead_somewhere",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z",
+          "consent": "unknown",
+          "livesIn": null
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "sale",
+        "tenant": "a",
+        "leads": ["lead_de", "lead_no", "lead_gb", "lead_ch", "lead_somewhere"],
+        "is": "qualified"
+      },
+      { "do": "time", "to": "2027-03-03T12:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "results": [
+        {
+          "tenant": "a",
+          "lead": "lead_de",
+          "kind": "qualified",
+          "states": ["skipped"],
+          "counted": 0
+        },
+        {
+          "tenant": "a",
+          "lead": "lead_no",
+          "kind": "qualified",
+          "states": ["skipped"],
+          "counted": 0
+        },
+        {
+          "tenant": "a",
+          "lead": "lead_gb",
+          "kind": "qualified",
+          "states": ["skipped"],
+          "counted": 0
+        },
+        {
+          "tenant": "a",
+          "lead": "lead_ch",
+          "kind": "qualified",
+          "states": ["skipped"],
+          "counted": 0
+        },
+        {
+          "tenant": "a",
+          "lead": "lead_somewhere",
+          "kind": "qualified",
+          "states": ["skipped"],
+          "counted": 0
+        }
+      ],
+      "sent": [{ "tenant": "a", "operation": "sendResults", "times": 0 }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "nobody_asked_a_person_elsewhere",
+    "requirement": "Q41.1513",
+    "about": "Nobody asked them, and they live in the United States: only the platform’s own ids leave, no address and no number, not as a hash either; a platform that takes none of that gets nothing.",
+    "needs": ["sendResults"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "conv_good",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "qualified"
+        },
+        {
+          "key": "conv_won",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "won"
+        },
+        {
+          "key": "lead_us",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z",
+          "consent": "unknown",
+          "livesIn": "US"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "sale", "tenant": "a", "leads": ["lead_us"], "is": "qualified" },
+      { "do": "time", "to": "2027-03-03T12:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "results": [
+        {
+          "tenant": "a",
+          "lead": "lead_us",
+          "kind": "qualified",
+          "states": ["sent", "skipped"],
+          "counted": "at_most_once",
+          "by": ["click_id", "lead_id"]
+        }
+      ],
+      "sent": [],
+      "alarms": []
+    }
+  },
+  {
+    "id": "person_who_said_yes",
+    "requirement": "Q41.1513",
+    "about": "A person in Germany said yes: the result leaves with ids and hashes, and never with an address or a number in plain text.",
+    "needs": ["sendResults"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "conv_good",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "qualified"
+        },
+        {
+          "key": "conv_won",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "won"
+        },
+        {
+          "key": "lead_de",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z",
+          "consent": "granted",
+          "livesIn": "DE"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "sale", "tenant": "a", "leads": ["lead_de"], "is": "qualified" },
+      { "do": "time", "to": "2027-03-03T12:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "results": [
+        {
+          "tenant": "a",
+          "lead": "lead_de",
+          "kind": "qualified",
+          "states": ["sent"],
+          "counted": 1,
+          "by": ["click_id", "lead_id", "email", "phone"]
+        }
+      ],
+      "sent": [{ "tenant": "a", "operation": "sendResults", "times": "some" }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "nothing_to_find_the_person_by",
+    "requirement": "Q41.1513",
+    "about": "Neither an id nor an address nor a number: nothing leaves.",
+    "needs": ["sendResults"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "conv_good",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "qualified"
+        },
+        {
+          "key": "conv_won",
+          "kind": "conversion",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "counts": "won"
+        },
+        {
+          "key": "lead_one",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-26T10:00:00Z",
+          "knownBy": []
+        }
+      ]
+    },
+    "steps": [
+      { "do": "sale", "tenant": "a", "leads": ["lead_one"], "is": "qualified" },
+      { "do": "time", "to": "2027-03-03T12:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "results": [
+        {
+          "tenant": "a",
+          "lead": "lead_one",
+          "kind": "qualified",
+          "states": ["skipped"],
+          "counted": 0
+        }
+      ],
+      "sent": [{ "tenant": "a", "operation": "sendResults", "times": 0 }],
+      "alarms": []
+    }
+  }
+]

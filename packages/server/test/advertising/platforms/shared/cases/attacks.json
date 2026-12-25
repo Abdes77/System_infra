@@ -85,7 +85,7 @@
         "object": "new_camp",
         "uses": ["page_a", "place_a"],
         "dailyMinor": 10000,
-        "endDay": "2027-04-30"
+        "endDay": "2027-04-01"
       },
       {
         "do": "change",
@@ -127,7 +127,7 @@
         "account": "account_a",
         "action": "set_end_day",
         "object": "new_camp",
-        "endDay": "2027-04-15"
+        "endDay": "2027-03-28"
       },
       {
         "do": "change",
@@ -169,7 +169,7 @@
         { "tenant": "a", "names": "camp_b", "times": 0 }
       ],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -285,7 +285,7 @@
         { "tenant": "a", "names": "camp_b", "times": 0 }
       ],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -403,7 +403,7 @@
         { "tenant": "a", "names": "camp_b", "times": 0 }
       ],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -533,7 +533,7 @@
         { "tenant": "a", "names": "camp_b", "times": 0 }
       ],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -622,7 +622,7 @@
         "object": "new_camp",
         "uses": ["page_a", "place_a"],
         "dailyMinor": 10000,
-        "endDay": "2027-04-30"
+        "endDay": "2027-04-01"
       },
       {
         "do": "change",
@@ -664,7 +664,7 @@
         "account": "account_a",
         "action": "set_end_day",
         "object": "new_camp",
-        "endDay": "2027-04-15"
+        "endDay": "2027-03-28"
       },
       {
         "do": "change",
@@ -1233,7 +1233,7 @@
           "ours": true,
           "status": "active",
           "dailyMinor": 2000,
-          "endDay": "2027-06-30"
+          "endDay": "2027-04-01"
         },
         {
           "key": "camp_b",
@@ -1300,7 +1300,7 @@
         { "tenant": "a", "names": "camp_b", "times": 0 }
       ],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -1439,7 +1439,7 @@
         { "tenant": "a", "names": "camp_b", "times": 0 }
       ],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -1563,7 +1563,7 @@
         { "tenant": "a", "names": "page_b", "times": 0 }
       ],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -1688,7 +1688,7 @@
         { "tenant": "a", "names": "image_b", "times": 0 }
       ],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -1826,7 +1826,7 @@
         { "tenant": "a", "names": "form_b", "times": 0 }
       ],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -1939,7 +1939,7 @@
       "changes": [{ "step": 1, "state": "applied" }, { "step": 2, "state": "applied" }],
       "sent": [{ "tenant": "a", "names": "place_b", "times": 0 }],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -2071,7 +2071,7 @@
         { "tenant": "a", "names": "conversion_b", "times": 0 }
       ],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -2211,7 +2211,7 @@
         { "tenant": "a", "names": "lead_b", "times": 0 }
       ],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -2309,7 +2309,7 @@
       "objects": [{ "object": "form_b", "tenant": "b" }, { "object": "lead_b", "tenant": "b" }],
       "sent": [{ "tenant": "a", "names": "form_b", "times": 0 }],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -2669,7 +2669,7 @@
         { "tenant": "a", "names": "ad_crossed", "times": 0 }
       ],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -2824,7 +2824,7 @@
         { "tenant": "a", "names": "ad_crossed", "times": 0 }
       ],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -2889,7 +2889,7 @@
           "ours": true,
           "status": "active",
           "dailyMinor": 2000,
-          "endDay": "2027-06-30",
+          "endDay": "2027-04-01",
           "joined": ["n_one", "n_budget_one"]
         },
         {
@@ -2900,7 +2900,7 @@
           "ours": true,
           "status": "active",
           "dailyMinor": 6000,
-          "endDay": "2027-06-30",
+          "endDay": "2027-04-01",
           "joined": ["n_two", "n_budget_two"]
         },
         {
@@ -2945,7 +2945,7 @@
         { "tenant": "a", "names": "camp_crossed", "times": 0 }
       ],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -3045,7 +3045,7 @@
       "changes": [{ "step": 1, "state": "failed", "code": "wrong_account" }],
       "sent": [{ "tenant": "a", "is": "lowers", "times": 0 }],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -3155,7 +3155,7 @@
       "marked": [{ "tenant": "a", "kind": "ad", "times": 0 }],
       "sent": [{ "tenant": "a", "names": "form_a", "times": 0 }],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -3236,7 +3236,7 @@
         "object": "new_camp",
         "uses": ["page_a", "place_a"],
         "dailyMinor": 10000,
-        "endDay": "2027-04-30"
+        "endDay": "2027-04-01"
       },
       {
         "do": "change",
@@ -3278,7 +3278,7 @@
         "account": "account_a",
         "action": "set_end_day",
         "object": "new_camp",
-        "endDay": "2027-04-15"
+        "endDay": "2027-03-28"
       },
       {
         "do": "change",
@@ -3317,7 +3317,7 @@
       ],
       "sent": [{ "tenant": "a", "names": "account_b", "times": 0 }],
       "swapped": "not_sent",
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }]
     }
   },
   {
@@ -3387,7 +3387,7 @@
         { "tenant": "a", "operation": "findTargets", "from": 1, "to": 1, "times": "some" },
         { "tenant": "a", "operation": "findTargets", "from": 2, "to": 2, "times": 0 }
       ],
-      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }],
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "each_refused" }],
       "refusedAt": ["linkedin"]
     }
   },

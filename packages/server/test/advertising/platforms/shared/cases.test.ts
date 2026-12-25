@@ -2,12 +2,15 @@
 // The reader of the shared cases, and what the cases must hold: every point of the requirements has
 // at least one. Playing them is the runner's work (`run.test.ts`).
 import { describe, expect, it } from 'vitest';
+import { MOST_DAYS_AHEAD } from '../../../../../ads/src/spend.ts';
 import { ADS_PLATFORMS } from '../../../../src/advertising/transport/platforms.ts';
 import {
   CLASSES,
   caseFiles,
   casesFor,
   FATES,
+  FORBIDDEN,
+  isLiveCase,
   KILLS,
   parseCases,
   type SharedCase,
@@ -67,8 +70,17 @@ describe('the reader of the shared cases', () => {
         'attacks.json',
         'changes.json',
         'connected.json',
+        'errors.json',
         'figures.json',
+        'leads/page-proof.json',
+        'leads/pages.json',
+        'leads/whose.json',
+        'live.json',
         'managed.json',
+        'results/batches.json',
+        'results/consent.json',
+        'results/repeats.json',
+        'results/targets.json',
         'spending.json',
         'switching-off.json',
       ]),
@@ -90,7 +102,72 @@ describe('the reader of the shared cases', () => {
     ...{ do: 'launch', tenant: 'a', account: 'account', campaign: 'camp', adGroups: [], uses: [] },
     endDay: '2027-03-28',
   };
+  const fate = { operation: 'getAccount', nth: 1, is: 'refused', class: 'rate' };
+  const no = { ...fate, outcome: 'not_applied' };
+  const alarm = { tenant: 'a', code: 'gave_up', times: 1 };
+  const result = { tenant: 'a', lead: null, kind: 'won', states: ['sent'], counted: 1 };
   it.each<[string, string, unknown, string]>([
+    ['a field in the platform’s words', 'world.fates', [{ ...no, field: 'cpc' }], 'fates.0'],
+    [
+      'a wait of what is lost',
+      'world.fates',
+      [{ operation: 'getAccount', nth: 1, is: 'lost_after', retryAfterSeconds: 5 }],
+      'world.fates.0.retryAfterSeconds: does not fit',
+    ],
+    [
+      'a limit of one object that is a quota',
+      'world.fates',
+      [{ ...no, class: 'quota', limitOf: 'object' }],
+      'world.fates.0.limitOf: does not fit',
+    ],
+    [
+      'what is there although nothing was applied',
+      'world.fates',
+      [{ ...no, there: true }],
+      'world.fates.0.there: does not fit',
+    ],
+    ['what went without notFound', 'world.fates', [{ ...no, gone: 'page' }], 'gone: does not fit'],
+    [
+      'an end of a fate that comes once',
+      'world.fates',
+      [{ ...no, until: '2027-03-01T10:00:00Z' }],
+      'world.fates.0.until: does not fit',
+    ],
+    [
+      'a count of what are no results',
+      'world.fates',
+      [{ operation: 'getAccount', nth: 1, is: 'answered', received: 1 }],
+      'world.fates.0.received: does not fit',
+    ],
+    ['a habit nobody has', 'world.traits', ['countsNothing'], 'world.traits.0: '],
+    [
+      'a refused request behind another alarm',
+      'end.alarms',
+      [{ ...alarm, times: 'each_refused' }],
+      'end.alarms.0.times: each_refused is of wrong_account only',
+    ],
+    ['`any` of what leaves', 'end.sent', [{ tenant: 'a', times: 'any' }], 'end.sent.0.times: '],
+    ['a look at what changes nothing', 'end.looked', [{ step: 1 }], 'step 1 makes no change'],
+    ['the consent of a page', 'world.objects.0.consent', 'denied', 'consent: is of a lead only'],
+    [
+      'a sale nobody can report',
+      'steps',
+      [{ do: 'sale', tenant: 'a', leads: ['page'], is: 'won' }],
+      'steps: a sale, and sendResults is not in needs',
+    ],
+    ['a result without its sale', 'end.results', [result], 'end.results.0: no sale makes it'],
+    [
+      'a live check in no world of its own',
+      'steps.0',
+      { do: 'live', account: 'account', send: true },
+      'world.live: stands where every step is live',
+    ],
+    [
+      'the end of a live check that is none',
+      'end.live',
+      [{ step: 1, exit: 'ok', sent: 'none', raised: 0, prints: [], left: 0 }],
+      'end.live.0.step: step 1 is no live check',
+    ],
     ['a member nobody knows', 'extra', 1, 'case: Unrecognized key: "extra"'],
     ['a member of the world nobody knows', 'world.moon', 1, 'world: Unrecognized key: "moon"'],
     ['a case without about', 'about', undefined, 'about: '],
@@ -256,12 +333,16 @@ describe('the reader of the shared cases', () => {
 });
 
 describe('casesFor', () => {
-  const toy = (platform: SpeakerKit['platform'], names: string[]): SpeakerKit => ({
+  const toy = (
+    platform: SpeakerKit['platform'],
+    names: string[],
+    traits: string[] = [],
+  ): SpeakerKit => ({
     platform,
     makeSpeaker: () => {
       throw new Error('no case is played here');
     },
-    traits: [],
+    traits,
     operations: new Map(names.map((name) => [name, {} as AnyOperation])),
     sameRequest: {},
     faults: [],
@@ -278,7 +359,8 @@ describe('casesFor', () => {
     });
     // The world of this one is impossible at TikTok, whatever its wire has.
     expect(leftOut).toContainEqual({ id: 'managed_not_payable', lacks: ['not at tiktok'] });
-    expect(play.length + leftOut.length).toBe(sharedCases().length);
+    const live = sharedCases('live.json').length;
+    expect(play.length + leftOut.length).toBe(sharedCases().length - live);
     expect(leftOut.some(({ id, lacks }) => played.has(id) || lacks.length === 0)).toBe(false);
   });
 
@@ -286,9 +368,23 @@ describe('casesFor', () => {
     const all = [...new Set(sharedCases().flatMap(({ needs }) => needs))].map((need) =>
       need.replace(/^extra:/, 'toyAds.'),
     );
-    expect(casesFor(toy('meta', all)).leftOut).toEqual([]);
+    const traits = ['batchNamesNothing', 'repeatCountsTwice'];
+    const { play, leftOut } = casesFor(toy('meta', all, traits));
+    expect(leftOut).toEqual([{ id: 'repeat_that_would_count_twice', lacks: ['not at meta'] }]);
+    expect(play.length).toBe(sharedCases().length - sharedCases('live.json').length - 1);
+    expect(casesFor(toy('meta', all)).leftOut).toContainEqual({
+      id: 'error_that_names_no_result',
+      lacks: ['trait batchNamesNothing'],
+    });
+  });
+
+  it('gives no case of the live check, which another tool plays: all of one file, and no other', () => {
+    expect(sharedCases().filter(isLiveCase)).toEqual(sharedCases('live.json'));
   });
 });
+
+/** An id has no capitals. */
+const CLASS_IN_ID: Readonly<Record<string, string>> = { notFound: 'not_found' };
 
 describe('the cases', () => {
   /** Each point of the requirements, in the words of the spec or of design 10.1, and cases that hold it. */
@@ -576,6 +672,107 @@ describe('the cases', () => {
       ],
       'two workers': ['two_workers_launch', 'two_workers_change'],
     },
+    'Q41.1510': {
+      ...Object.fromEntries(
+        Object.keys(CLASSES).map((name) => [
+          `${name}: a create, a pause and a read`,
+          ['create', 'pause', 'read'].map((what) => `${what}_${CLASS_IN_ID[name] ?? name}`),
+        ]),
+      ),
+      'rate: a wait that is named, and none': ['create_rate', 'create_rate_without_a_wait'],
+      'quota at the platform’s limit': ['create_quota', 'create_quota_for_days'],
+      'auth makes the account need the tenant': [
+        'create_goes_on_after_signing_in',
+        'one_auth_error_is_not_enough',
+      ],
+      'transient is in doubt': [
+        'create_transient_with_nothing_there',
+        'create_unknown_with_nothing_there',
+        'create_lost',
+        'create_lost_and_the_look_too',
+        'create_invalid_that_may_have_arrived',
+      ],
+      'conflict is read back': ['create_conflict_with_nothing_there'],
+      'billing holds the raising changes': ['billing_holds_what_costs_more'],
+      'a limit of one object': ['limit_of_one_object'],
+      'pauses go first': ['pauses_before_anything_else'],
+      'a field that is blamed': ['error_that_names_the_budget', 'error_that_names_the_last_day'],
+      'no message of the platform': ['what_the_platform_wrote_stays_with_staff'],
+    },
+    'Q41.1511': {
+      '`--send` missing': ['live_without_send'],
+      'every point confirmed': ['live_every_point_confirmed', 'live_one_point_only'],
+      'one that differs': [
+        'live_one_point_differs',
+        'live_a_point_beside_the_money_differs',
+        'live_a_money_point_stays_open',
+        'live_never_unpassed',
+        'live_point_noted_by_hand',
+      ],
+      'a kill half-way, then the tidy-up': [
+        'live_killed_after_the_first',
+        'live_killed_after_the_last',
+      ],
+      'each forbidden operation': ['live_forbidden_operations'],
+      'a flag that names the amount': [
+        'live_flag_lets_one_request_through',
+        'live_without_the_flag',
+        'live_flag_names_too_little',
+      ],
+      'an account with a stranger’s campaign': [
+        'live_with_a_strangers_campaign',
+        'live_with_a_strangers_campaign_allowed',
+        'live_allowed_for_another_account',
+        'live_with_an_empty_group_of_the_platform',
+      ],
+      'made active although asked for paused': ['live_made_active'],
+      'removed after an error, or printed': ['live_error_half_way', 'live_what_cannot_be_removed'],
+      result_repeat: ['live_result_sent_twice', 'live_no_result_without_its_argument'],
+    },
+    'Q41.1513': {
+      'every lead of all pages once': ['leads_of_all_pages'],
+      'the same lead twice': [
+        'lead_on_two_pages',
+        'leads_read_again',
+        'lead_answer_lost',
+        'leads_with_two_workers',
+      ],
+      'an id used twice at two times': ['one_id_at_two_times'],
+      'a list that breaks off': ['lead_list_that_breaks_off'],
+      'a form of another tenant': [
+        'two_tenants_read_their_own_forms',
+        'lead_that_names_another_tenants_form',
+      ],
+      'a time outside the proof of its Page': [
+        'lead_from_before_the_page_was_proved',
+        'lead_after_the_last_proof',
+        'lead_held_back_until_the_next_proof',
+        'lead_in_a_gap_of_the_proof',
+        'page_without_a_proof',
+      ],
+      'a time at which the account was not ours, or none at all': [
+        'lead_from_before_the_account_was_ours',
+        'lead_from_the_future',
+      ],
+      'as many in a request as fit': ['more_results_than_one_request_holds'],
+      'one bad event': ['one_bad_result_loses_no_other'],
+      consent: [
+        'person_who_said_no',
+        'nobody_asked_a_protected_person',
+        'nobody_asked_a_person_elsewhere',
+      ],
+      'hashes and click ids only': ['person_who_said_yes', 'nothing_to_find_the_person_by'],
+      '`qualified` and `won`, each once': ['both_kinds_once_each', 'results_with_two_workers'],
+      'a repeated result': [
+        'result_taken_and_the_answer_lost',
+        'result_lost_on_its_way',
+        'result_never_answered',
+        'repeat_that_would_count_twice',
+      ],
+      'an error that names no entry': ['error_that_names_no_result'],
+      'a count of the whole request': ['platform_took_fewer_than_were_sent'],
+      'a target that is not ours': ['target_that_is_not_ours', 'target_of_another_tenant'],
+    },
     'Q41.1519.2': {
       'many runs use up no try': ['launch_cut_after_each_request'],
       'five tries': ['budget_lost_again_and_again'],
@@ -609,9 +806,10 @@ describe('the cases', () => {
     expect(JSON.stringify(sharedCases())).not.toMatch(/set_account_cap|setAccountCap/);
   });
 
-  it('every case of the running plan, spending and figures is named above', () => {
+  it('every case but those of accounts, attacks and switches is named above', () => {
     const named = new Set(Object.values(POINTS).flatMap((points) => Object.values(points).flat()));
-    for (const file of ['changes.json', 'spending.json', 'figures.json'])
+    const before = ['connected.json', 'managed.json', 'attacks.json', 'switching-off.json'];
+    for (const file of caseFiles().filter((name) => !before.includes(name)))
       expect(ofFile(file, ({ id }) => named.has(id))).toEqual([]);
   });
 
@@ -628,6 +826,24 @@ describe('the cases', () => {
           isQuiet({ end, ...one }) || end.alarms.some(({ code }) => code === 'wrong_account'),
       ),
     ).toEqual([]);
+  });
+
+  it('one alarm for each request the door refuses, no more; where an answer is foreign, at least one', () => {
+    const all = sharedCases().flatMap(({ id, end }) =>
+      end.alarms
+        .filter(({ code, times }) => code === 'wrong_account' && times !== 'any')
+        .map(({ times }) => ({
+          id,
+          times,
+          isRefused: end.swapped === 'not_sent' || !!end.refusedAt,
+        })),
+    );
+    expect(all.length).toBeGreaterThan(20);
+    for (const { id, times, isRefused } of all)
+      expect([id, times]).toEqual([id, isRefused ? 'each_refused' : 'some']);
+    // A request that did not leave is never without its alarm.
+    for (const { id, end } of sharedCases().filter(({ end }) => end.swapped === 'not_sent'))
+      expect([id, end.alarms.map(({ times }) => times)]).toEqual([id, ['each_refused']]);
   });
 
   it('what belongs to another tenant is attacked under one manager and under one sign-in', () => {
@@ -698,6 +914,44 @@ describe('the cases', () => {
     });
     // An ad has no end day of its own, and a new campaign has it in the step that makes it.
     expect(far).toEqual([]);
+  });
+
+  it('no raise of any case ends later than the kernel allows, or the case would meet that refusal', () => {
+    // A campaign without an end day is another refusal, which some cases are about.
+    const found = sharedCases().flatMap(({ id, world, steps }) => {
+      const ends = new Map(world.objects.map(({ key, endDay }) => [key, endDay]));
+      const below = new Map(world.objects.map(({ key, below }) => [key, below]));
+      const accounts = new Map(world.objects.map(({ key, account }) => [key, account]));
+      const campaign = (key: string): string => {
+        const above = below.get(key);
+        return above === undefined ? key : campaign(above);
+      };
+      let now = world.now;
+      return steps.flatMap((it, i) => {
+        const raised: string[] = [];
+        if (it.do === 'time') now = it.to;
+        if (it.do === 'launch') {
+          ends.set(it.campaign, it.endDay);
+          accounts.set(it.campaign, it.account);
+          raised.push(it.campaign);
+        }
+        if (it.do === 'change') {
+          if (it.below !== undefined) below.set(it.object, it.below);
+          if (it.action === 'create_campaign') accounts.set(it.object, it.account);
+          if (/^(?:create_campaign|set_end_day)$/.test(it.action)) ends.set(it.object, it.endDay);
+          const isLower = it.action === 'set_status' && it.status !== 'active';
+          if (RAISED.includes(it.action) && !isLower) raised.push(campaign(it.object));
+        }
+        if (it.do === 'start')
+          for (const [key, account] of accounts)
+            if (it.account === undefined || it.account === account) raised.push(key);
+        const last = later(now, MOST_DAYS_AHEAD);
+        return raised.flatMap((key) =>
+          (ends.get(key) ?? '') > last ? [`${id}, step ${i + 1}: ${key}`] : [],
+        );
+      });
+    });
+    expect(found).toEqual([]);
   });
 
   it('fates, classes and points to be killed at: each word is played at each request', () => {
@@ -804,6 +1058,129 @@ describe('the cases', () => {
         expect(leftMinor).toBe(received - spendMinor);
       }
     }
+  });
+
+  /** Fates of a request that changes something and may have arrived, or of a `conflict` at something new. */
+  const doubts = ({ world }: SharedCase) =>
+    (world.fates ?? []).filter(
+      (it) =>
+        'operation' in it &&
+        /^(?:create|set|lowers|raises)/.test(it.operation) &&
+        (it.is.startsWith('lost') ||
+          it.outcome === 'unknown' ||
+          (it.class === 'conflict' && it.operation.startsWith('create'))),
+    );
+
+  it('an error says class and outcome, and nothing in doubt is sent again without a look', () => {
+    const cases = sharedCases('errors.json');
+    const isAnError = ({ world }: SharedCase) =>
+      world.fates?.some((it) => it.is.startsWith('lost') || (it.class && it.outcome));
+    expect(cases.filter((one) => !isAnError(one)).map(({ id }) => id)).toEqual([]);
+    const inDoubt = cases.filter((one) => doubts(one).length > 0);
+    expect(inDoubt.length).toBe(11);
+    for (const { id, end } of inDoubt) expect([id, end.looked]).toEqual([id, [{ step: 1 }]]);
+    // What is there is not made again; what is not there is made once more, and then there is one.
+    for (const { id, world, end } of inDoubt.filter(({ id }) => id.startsWith('create_'))) {
+      const [first] = world.fates ?? [];
+      const isThere = first?.there === true || first?.is === 'lost_after';
+      const times = isThere ? 1 : 2;
+      expect([id, end.sent[0]]).toEqual([id, { tenant: 'a', operation: 'createCampaign', times }]);
+      expect(end.marked).toEqual([{ tenant: 'a', kind: 'campaign', times: 1 }]);
+    }
+  });
+
+  it('each class meets a create, a pause and a read, and only a stop asks for the pause', () => {
+    for (const name of Object.keys(CLASSES)) {
+      const of = (what: string) => byId.get(`${what}_${CLASS_IN_ID[name] ?? name}`) as SharedCase;
+      for (const what of ['create', 'pause', 'read'])
+        expect(of(what).world.fates?.map((it) => it.class)).toEqual([name]);
+      expect(of('create').steps[0]).toMatchObject({ do: 'change' });
+      expect(of('pause').steps[0]).toMatchObject({ do: 'stop' });
+      expect(of('pause').end.running).toEqual([{ account: 'account_a', objects: [] }]);
+      for (const what of ['create', 'pause', 'read'])
+        expect(of(what).end.sent).toContainEqual({ tenant: 'a', is: 'raises', times: 0 });
+    }
+  });
+
+  it('a wait that is named is kept: nothing of the kind leaves before it is over', () => {
+    const waits = sharedCases('errors.json').filter(({ world }) =>
+      world.fates?.some((it) => typeof it.retryAfterSeconds === 'number'),
+    );
+    expect(waits.map(({ id }) => id)).toEqual([
+      ...['create_rate', 'pause_rate', 'read_rate', 'limit_of_one_object'],
+    ]);
+    for (const { id, world, steps, end } of waits) {
+      const over = Date.parse(world.now) + 1000 * (world.fates?.[0]?.retryAfterSeconds ?? 0);
+      const clock = steps.flatMap((it, i) =>
+        it.do === 'time' ? [{ at: Date.parse(it.to), i }] : [],
+      );
+      const before = clock.filter(({ at }) => at < over).at(-1)?.i ?? -1;
+      expect([id, before > 0, clock.some(({ at }) => at > over)]).toEqual([id, true, true]);
+      const isQuiet = ({ times, from = 1, to = steps.length }: (typeof end.sent)[number]) =>
+        times === 0 && from <= before + 1 && to >= before + 1;
+      expect([id, end.sent.some(isQuiet)]).toEqual([id, true]);
+    }
+  });
+
+  it('the live check tries everything that is forbidden, and never leaves or raises by itself', () => {
+    const tries = byId.get('live_forbidden_operations')?.steps[0];
+    expect(tries).toMatchObject({ do: 'live', tries: Object.keys(FORBIDDEN) });
+    for (const { id, steps, end } of sharedCases('live.json'))
+      for (const it of end.live ?? []) {
+        const run = steps[it.step - 1];
+        const flag = run?.do === 'live' && run.flag !== undefined && it.exit === 'ok' ? 1 : 0;
+        expect([id, it.raised]).toEqual([id, flag]);
+        const isExcused =
+          it.prints.includes('left_over') || (run?.do === 'live' && run.killedAfter !== undefined);
+        expect([id, it.left > 0]).toEqual([id, isExcused]);
+      }
+  });
+
+  it('each lead and each result says what became of it, and none counts twice', () => {
+    for (const { id, end } of caseFiles()
+      .filter((name) => name.startsWith('leads/'))
+      .flatMap(sharedCases)) {
+      const stored = (end.leads ?? []).flatMap((it) => it.stored);
+      expect([id, end.leads !== undefined, new Set(stored).size]).toEqual([
+        id,
+        true,
+        stored.length,
+      ]);
+    }
+    const sales = sharedCases().flatMap(({ id, steps, end }) =>
+      steps.flatMap((it) =>
+        it.do === 'sale'
+          ? [...it.leads, ...(it.crowd ? [null] : [])].map((lead) => ({
+              id,
+              lead,
+              kind: it.is,
+              end,
+            }))
+          : [],
+      ),
+    );
+    expect(sales.length).toBeGreaterThan(20);
+    for (const { id, lead, kind, end } of sales) {
+      const of = (end.results ?? []).filter((it) => it.lead === lead && it.kind === kind);
+      expect([id, lead, of.length]).toEqual([id, lead, 1]);
+      expect([0, 1, 'at_most_once']).toContain(of[0]?.counted);
+    }
+  });
+
+  it('nobody is reported who said no, or whom nobody asked where the law protects them', () => {
+    const PROTECTED = ['DE', 'NO', 'GB', 'CH', null];
+    const people = sharedCases('results/consent.json').flatMap(({ world, end }) =>
+      world.objects.flatMap((it) =>
+        it.consent === 'denied' || (it.consent === 'unknown' && it.livesIn !== 'US')
+          ? [{ it, result: end.results?.find(({ lead }) => lead === it.key) }]
+          : [],
+      ),
+    );
+    expect(people.flatMap(({ it }) => (it.consent === 'unknown' ? [it.livesIn] : []))).toEqual(
+      PROTECTED,
+    );
+    for (const { result } of people)
+      expect(result).toMatchObject({ states: ['skipped'], counted: 0 });
   });
 
   it('names our own keys only, never an id of a platform', () => {

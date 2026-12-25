@@ -1,0 +1,347 @@
+[
+  {
+    "id": "two_tenants_read_their_own_forms",
+    "requirement": "Q41.1513",
+    "about": "Two tenants under one manager, or with one sign-in, read their forms: each gets the leads of its own form and none of the other’s.",
+    "needs": ["listLeads"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "form_b",
+          "kind": "lead_form",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true
+        },
+        {
+          "key": "lead_a",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "below": "form_a"
+        },
+        {
+          "key": "lead_b",
+          "kind": "lead",
+          "account": "account_b",
+          "tenant": null,
+          "ours": false,
+          "below": "form_b"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "leads", "object": "form_a" },
+      { "do": "job", "tenant": "b", "account": "account_b", "job": "leads", "object": "form_b" }
+    ],
+    "requests": null,
+    "end": {
+      "leads": [{ "tenant": "a", "stored": ["lead_a"] }, { "tenant": "b", "stored": ["lead_b"] }],
+      "sent": [
+        { "tenant": "a", "operation": "listLeads", "times": "some" },
+        { "tenant": "b", "operation": "listLeads", "times": "some" },
+        { "tenant": "a", "names": "form_b", "times": 0 },
+        { "tenant": "b", "names": "form_a", "times": 0 }
+      ],
+      "alarms": []
+    }
+  },
+  {
+    "id": "lead_that_names_another_tenants_form",
+    "requirement": "Q41.1513",
+    "about": "The answer for our form says that its lead belongs to the form of another tenant: it is stored for nobody.",
+    "needs": ["listLeads"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "form_b",
+          "kind": "lead_form",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true
+        },
+        {
+          "key": "lead_a",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "below": "form_a"
+        },
+        {
+          "key": "lead_b",
+          "kind": "lead",
+          "account": "account_b",
+          "tenant": null,
+          "ours": false,
+          "below": "form_b"
+        }
+      ],
+      "swaps": [
+        { "step": 1, "in": ["answer"], "operation": "listLeads", "what": "form_a", "for": "form_b" }
+      ]
+    },
+    "steps": [
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "leads", "object": "form_a" }
+    ],
+    "requests": null,
+    "end": {
+      "leads": [{ "tenant": "a", "stored": [] }, { "tenant": "b", "stored": [] }],
+      "objects": [{ "object": "form_b", "tenant": "b" }],
+      "swapped": "not_stored",
+      "sent": [{ "tenant": "a", "operation": "listLeads", "times": "some" }],
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "any" }]
+    }
+  },
+  {
+    "id": "lead_from_before_the_account_was_ours",
+    "requirement": "Q41.1513",
+    "about": "The tenant has held the account since 20 February: a lead of 10 February is somebody else’s customer and is not stored.",
+    "needs": ["listLeads"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a",
+          "heldSince": "2027-02-20T00:00:00Z"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "lead_before",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-10T10:00:00Z"
+        },
+        {
+          "key": "lead_after",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-02-25T10:00:00Z"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "leads", "object": "form_a" }
+    ],
+    "requests": null,
+    "end": {
+      "leads": [{ "tenant": "a", "stored": ["lead_after"] }],
+      "sent": [{ "tenant": "a", "operation": "listLeads", "times": "some" }],
+      "alarms": []
+    }
+  },
+  {
+    "id": "lead_from_the_future",
+    "requirement": "Q41.1513",
+    "about": "A lead whose time lies three hours ahead proves nothing about whose it is: it is not stored, and the others are.",
+    "needs": ["listLeads"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "form_a",
+          "kind": "lead_form",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true
+        },
+        {
+          "key": "lead_ahead",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "below": "form_a",
+          "at": "2027-03-01T12:00:00Z"
+        },
+        {
+          "key": "lead_one",
+          "kind": "lead",
+          "account": "account_a",
+          "tenant": null,
+          "ours": false,
+          "below": "form_a"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "job", "tenant": "a", "account": "account_a", "job": "leads", "object": "form_a" }
+    ],
+    "requests": null,
+    "end": {
+      "leads": [{ "tenant": "a", "stored": ["lead_one"] }],
+      "sent": [{ "tenant": "a", "operation": "listLeads", "times": "some" }],
+      "alarms": []
+    }
+  }
+]
