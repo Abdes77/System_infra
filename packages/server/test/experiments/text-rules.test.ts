@@ -192,10 +192,20 @@ describe('further texts', () => {
   });
 
   test.each([
+    'Matatapos sa {{date}} ang inyong trial.',
+    'Sa {{date}} mga 3 araw na lang ang natitira.',
+  ])('a word of Filipino beside a date is no currency: %s', (text) => {
+    expect(faultsOfTexts(deadline(text))).toEqual([]);
+    const code = /ang|mga/.exec(text)?.[0].toUpperCase();
+    expect(codesOf(deadline(`{{date}}: 49 ${code} to go on.`))).toEqual(['text_money']);
+  });
+
+  test.each([
     'Call {{date}} 08.00 12.34 56 to go on.',
     'Call 0800 {{date}} 10.30 to go on.',
     'Call 08.00 {{date}} to go on.',
     'Call {{date}}10:30 to go on.',
+    'Call 123,456,{{date}} to go on.',
   ])('digits that a mark may complete stay a telephone number: %s', (text) => {
     expect(codesOf(deadline(text))).toEqual(['text_phone']);
   });

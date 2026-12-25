@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T00:31:30Z",
   "runner": "016RdqYmToSwgCt2bQoawSat",
   "lean": true,
-  "current": {
-    "id": "TAB6S11",
-    "phase": "review",
-    "attempt": 1,
-    "base": "46640639ef1721c29e2b8ee899a7c0faddc54a2d",
-    "issued": false,
-    "issued_at": "2026-12-25T12:26:43Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB6S01a": {
       "status": "done",
@@ -64,8 +55,12 @@
       "review": "applied"
     },
     "TAB6S11": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T13:45:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAB6S10": {
       "status": "todo",
@@ -128,5 +123,6 @@
     "TAB6S08b"
   ],
   "watchdog": "trig_017dVrPtYyp25ZjMKJYjRDo2",
-  "runner_started_at": "2026-12-25T00:31:33Z"
+  "runner_started_at": "2026-12-25T00:31:33Z",
+  "reason": "waits for TAB2/TAB3"
 }

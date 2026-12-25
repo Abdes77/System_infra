@@ -239,10 +239,13 @@ function ipsOf(text: string, note: Note): void {
 const SEPARATOR = String.raw`[\p{Zs}\p{Pd}\u2212\-./()_\u00b7\u2022\u2219]`;
 const JOINER = String.raw`(?:${SEPARATOR}|[:|~*+\\\[\]\u2044\u2215]|,(?=\d))`;
 const NUMBER_RUN = new RegExp(String.raw`\+?\d(?:${JOINER}*\d)*`, 'gu');
-/** A number with commas in threes, `1,000,000`, or two of them, `1,000,000-2,000,000`. */
+/**
+ * A number with commas in threes, `1,000,000`, or two of them, `1,000,000-2,000,000`. A mark after a
+ * comma may go on with it: `123,456,{{workspace}}`.
+ */
 const THREES = String.raw`[1-9]\d{0,2}(?:,\d{3})+(?:\.\d{1,2})?`;
 const IN_THREES = new RegExp(
-  String.raw`(?<![\d,])${THREES}(?:\s?[\p{Pd}/]\s?${THREES})?(?!,?\d)`,
+  String.raw`(?<![\d,])${THREES}(?:\s?[\p{Pd}/]\s?${THREES})?(?!,?(?:\d|\{\{))`,
   'gu',
 );
 /** Year first or last, as `2026-12-30`, `30.12.2026`, `30. 12. 2026`, `12/30/2026`. */
@@ -330,8 +333,13 @@ function phonesOf(shapes: readonly string[], note: Note): void {
 }
 
 const CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
-/** Codes that are a common word too, `top 10`: an amount in capitals only. */
-const ALSO_WORDS = new Set('all bam bob cop cup gel mad mop nad pen sos top try'.split(' '));
+/**
+ * Codes that are a common word too, `top 10`: an amount in capitals only. `ang` and `mga` stand in
+ * nearly every sentence of Filipino, also beside a date or a number.
+ */
+const ALSO_WORDS = new Set(
+  'all ang bam bob cop cup gel mad mga mop nad pen sos top try'.split(' '),
+);
 /** An expression for one of `words` in any case. */
 const anyCase = (words: string): string =>
   words.replace(/[a-z]/g, (letter) => `[${letter.toUpperCase()}${letter}]`);
