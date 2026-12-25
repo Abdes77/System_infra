@@ -40,8 +40,12 @@ below are in that job. Read in the code; each needs a test that is red on main f
    solved: the key goes to **single accounts that staff have checked** for such documents, **never to a
    plan**. The gap is an entry of OPEN_QUESTIONS, and told to the chain session.
 6. **Who is told.** The person responsible for payment, by email, at least 7 days before, naming the day
-   (exists); staff by the alert `deletion_due`. An account without a usable address is deleted without a
-   mail, as T11F decided and as REQUIREMENTS' 30 days ask. Unchanged; an open question with that default.
+   (exists); staff by the alert `deletion_due`. **Nobody told, nothing deleted** (the chain session,
+   25 December, 01:06 UTC): for an account without a usable address no automatic operation is made. The
+   hourly part looks again each hour, so an address entered later starts the notice and its 7 days. Once
+   its day has passed, staff get an alert of severity warning (which is mailed) that says why it was not
+   deleted; they delete it by hand or enter an address. `progress.notice` no longer stands in for a sent
+   notice. A departure from T11F's decision: recorded in DECISIONS, no owner question.
 7. **How staff see and stop it.** `lifecycle.retention`, `cancel`, `setRetention` and the switch. Their
    screen is `autobuild/UI_DEFERRED.md` line 84, not built here.
 8. **The switch**, feature key `lifecycle.auto_delete`, off everywhere at first. Staff give it to one
@@ -59,7 +63,7 @@ below are in that job. Read in the code; each needs a test that is red on main f
 
 `mayDelete(tx)` is the one question: closed, the same `closed_at` as the operation's own (for **every**
 deletion, not only automatic ones), no open restore; for an automatic one also: key on, not marked
-paused, day reached, `not_before <= now()`, notice sent 7 days ago (or none possible), on the database's clock.
+paused, day reached, `not_before <= now()`, notice sent 7 days ago (always one that was sent), on the database's clock.
 
 - **Look 1, in `check`, before Stripe.** Nothing was done yet, so key off: marked and `wait` (`queued`).
 - **Look 2, `beginRemoval`, right before the first removal.** One transaction: `lockTenant`, then
@@ -99,7 +103,8 @@ transaction (one line), or reopen asks `removalBegun`. A test here fails when th
 - **S1. The switch and the hourly part.** `features.ts`; `auto.ts` and `notice.ts` (key in the SQL, before
   the limits; mark, replace, clock); `tick.ts` (a paused or switched-off automatic operation is not
   claimed; the seam `databaseNow` in `LifecycleSeams`, never from the environment); `alert-rules.ts`
-  (`deletion_due` without paused ones); `packages/db/src/archive-drop.ts` and the restore guard (a paused
+  (`deletion_due` without paused ones; the new warning for an account nobody can be told about, with its
+  text); `packages/db/src/archive-drop.ts` and the restore guard (a paused
   operation blocks neither); `me.ts`, `billing.ts`; `testing.ts` and `isolation/world.ts` (key out).
 - **S2. The line.** `delete.ts`, `operations.ts`, `tick.ts` (checkpoint on a given transaction),
   `auto.ts` (the codes). The race is proved with two real connections in both orders, held at the lock,
@@ -107,7 +112,7 @@ transaction (one line), or reopen asks `removalBegun`. A test here fails when th
   takeover, `setRetention` and `cancel` on a paused one; key off and longer retention during `retain`;
   reopened and closed again under a staff deletion;
   key off between two slices of `purge` and of `retain`; a restore open after a failure past the mark, then
-  the next deletion; no address, closed a year ago, process clock 8 days ahead; a failure after the mark; one running at the release.
+  the next deletion; closed a year ago, notice sent, process clock 8 days ahead; a failure after the mark; one running at the release.
 - **S3. Documents.** RUNBOOK, ARCHITECTURE, DECISIONS, design part 11 (2.12), THREAT_MODEL, HUMAN_TODO,
   OPEN_QUESTIONS.
 
