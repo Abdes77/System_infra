@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
@@ -16,10 +17,14 @@ import {
   startingAmount,
   startingPercent,
 } from '../src/index.ts';
+import { PACK_LIMITS } from '../src/lists.ts';
 import { joinPath, memberPath } from '../src/path.ts';
+import { looksLikeAddress, readsAsAddress } from '../src/sections/address.ts';
 import { sectionTable } from '../src/sections/index.ts';
 import { sectionIssues } from '../src/sections/issues.ts';
 import { samplePack, schemaRules } from '../src/testing.ts';
+import { CAPITAL_RULES, capital } from '../src/words/capital.ts';
+import { wordFormFault } from '../src/words/define.ts';
 
 const EMPTY: PackRefs = { classes: [], fields: [], identifiers: [], languages: [] };
 
@@ -894,5 +899,81 @@ describe('sections of later parts, as they are designed', () => {
         { path: 'fits["*"][0].how', code: 'format' },
       ]);
     }
+  });
+});
+
+describe('the shortcuts of the check', () => {
+  const PIECES = [
+    '.',
+    ':',
+    '/',
+    '\\',
+    '@',
+    'localhost',
+    'LocalHost',
+    'www',
+    ' ',
+    '\t',
+    '\n',
+    '\r',
+    '\v',
+    '\f',
+    '\0',
+    '\x7f',
+    '\u0085',
+    '\u3002',
+    '\uff0e',
+    '\u00ad',
+    '\u212a',
+    'a',
+    'b',
+    'se',
+    'x',
+    'K',
+    '1',
+    '255',
+    '-',
+    '_',
+  ];
+
+  it('shortcut: looksLikeAddress answers as readsAsAddress for random texts of signs that matter', async () => {
+    const text = fc
+      .array(fc.constantFrom(...PIECES), { maxLength: 12 })
+      .map((pieces) => pieces.join(''));
+    await fc.assert(
+      fc.property(text, (value) => {
+        expect(looksLikeAddress(value)).toBe(readsAsAddress(value));
+      }),
+      { numRuns: 3000 },
+    );
+  });
+
+  it('shortcut: each of the 128 ASCII signs, alone and between letters', () => {
+    for (let code = 0; code < 128; code += 1) {
+      const sign = String.fromCharCode(code);
+      for (const text of [sign, `ab${sign}se`, `localhos${sign}`, `www${sign}ab`]) {
+        expect(looksLikeAddress(text), JSON.stringify(text)).toBe(readsAsAddress(text));
+      }
+    }
+  });
+
+  it('shortcut: the length of a form of 36 to 42 characters whose capital is longer', () => {
+    const limit = PACK_LIMITS.wordForm;
+    const said = new Set<string>();
+    for (const first of ['\u00df', '\ufb03', '\u0390', 'ij', '\u0133', 'a']) {
+      for (let length = 36; length <= 42; length += 1) {
+        const form = first + 'a'.repeat(length - [...first].length);
+        const long =
+          length > limit ||
+          CAPITAL_RULES.some((language) => [...capital(form, language)].length > limit);
+        expect(wordFormFault(form), `${first} ${length}`).toBe(long ? 'long' : null);
+        said.add(`${first} ${length} ${long}`);
+      }
+    }
+    // The capital alone makes these too long.
+    expect(said).toContain('\u00df 40 true');
+    expect(said).toContain('\ufb03 39 true');
+    expect(said).toContain('\u0390 39 true');
+    expect(said).toContain('\u00df 39 false');
   });
 });
