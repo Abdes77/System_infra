@@ -7576,45 +7576,74 @@ What is open (details and places in `autobuild/FINDINGS.md`):
 ## Final build, track TWS18
 
 Two guards for the websites of part 45 were built (`docs/ARCHITECTURE.md`, "The public door and safe pictures"):
-the public door (`packages/server/src/sites/door/`: signed single-use tickets, counters per address and site, a
-self-hosted sum, a way without script, the browser script's part) and `safePicture`
-(`packages/server/src/images/`: a foreign JPEG, PNG or WebP becomes new WebP files within fixed limits of time
-and memory). Nothing changes for people using the app yet: no route calls either, and there is no table,
-procedure, job, feature key or screen. TWS1 and TWS8 are among the callers to come. No file was copied; the
-runtime packages added are `altcha-lib` (MIT) and `@jsquash/jpeg`, `png`, `resize`, `webp` (Apache-2.0).
+the public door (`packages/server/src/sites/door/`: signed single-use tickets, one endpoint a ticket, counters per
+address and site in a table of its own, a self-hosted sum, a way without script; the browser script's part in
+`packages/site/src/client/ticket.ts`) and `safePicture` (`packages/server/src/images/`: a foreign JPEG, PNG or WebP
+becomes new WebP files within fixed limits of time and memory). Nothing changes for people using the app yet: no
+route calls either, and there is no screen, API procedure or feature key. TWS1 and TWS8 are among the callers to
+come. No file was copied; the runtime packages added are `altcha-lib` (MIT) and `@jsquash/jpeg`, `png`, `resize`,
+`webp` (Apache-2.0).
 
-Deploy: nothing; the project site needs SITES_SIGNING_KEY when TWS1 creates it; no migration.
+The first build (TWS18S01 to S07b) followed a spec that the repair of the design, order 41, replaced while the track
+was being built. It was rebuilt in TWS18S08 to S16: the measurement runs through TWS7's runner; the door counts in
+`platform.door_marks` (migrations 4578 and 4579, functions for the app's role, the job `door-clean`) instead of the
+table of the sign-in; `countDoor` is new; the site's limit marks `suspect` and no longer refuses; a ticket opens one
+endpoint and is used once at every one (`usedBy`); KWS9 gained (d) and (e); the script moved to `@erp/site`.
+
+Deploy: migrations 4578 and 4579 before the release, no variable needed to start; the project site needs SITES_SIGNING_KEY when TWS1 creates it; the cron of the client app cleans the table from then on.
 
 | Step | What | State | Full `pnpm verify` of the step |
 | --- | --- | --- | --- |
-| TWS18S01 | The door and its tickets | done | exit 0, 1124 s |
+| TWS18S01 | The door and its tickets (first build) | done | exit 0, 1124 s |
 | TWS18S02 | The sum, without script, the script's part | done | exit 0, 1133 s |
 | TWS18S03 | Safe pictures | done | exit 0, 1114 s |
 | TWS18S03b | 500 hostile pictures | done | exit 0, 1232 s |
 | TWS18S03c | Pictures in a hosted function | done | exit 0, 1074 s |
 | TWS18S04 | Measuring the door | done | exit 0, 1079 s |
-| TWS18S05 | Independent review of the door (no MUST; 4 SHOULD, 5 NOTE) | done | not run, tests and report only |
+| TWS18S05 | Independent review of the first door (no MUST; 4 SHOULD, 5 NOTE) | done | not run, tests and report only |
 | TWS18S05b | Repairs (8 findings repaired, 1 noted) | done | exit 0, 1103 s |
-| TWS18S06 | Documents | this section | not run, documents only |
-| TWS18S07 | Acceptance | after this section | in its report |
+| TWS18S06, S07, S07b | Documents and acceptance of the first build | done | exit 0, 1168 s (S07) |
+| TWS18S08 | KWS9 on TWS7's runner | done | exit 0, 1138 s |
+| TWS18S09 | The door's table, its functions, the job | done | exit 0, 1333 s |
+| TWS18S10 | `countDoor`, the counters, fail closed | done | exit 0, 1398 s |
+| TWS18S11, S11b | One ticket, one endpoint, once | done | exit 0, 1202 s |
+| TWS18S12 | Where the WebAssembly comes from, `picture_unavailable` | done | exit 0, 1180 s |
+| TWS18S13 | KWS9 (d) and (e), first method | done | exit 0, 1179 s |
+| TWS18S13a | A method for (e) that says how sure it is | its counted run gave no reading; finished in S13c | exit 0, 1142 s |
+| TWS18S13c | What the door costs the sign-in; `door_count_all` (4579) | done | exit 0, 1612 s |
+| TWS18S13b | The browser part moves into `@erp/site` | done | exit 0, 1640 s |
+| TWS18S14 | Independent review of the rebuilt door (Fable; no MUST; 2 SHOULD, 2 NOTE) | done | not run, report only |
+| TWS18S14b | Repairs (3 findings repaired, one of them in the documents; 1 noted) | done | exit 0, 1404 s |
+| TWS18S15 | Documents | this section | not run, documents only |
+| TWS18S16c | Acceptance | after this section | in its report |
 
 | KPI | Target | Reading | Verdict |
 | --- | --- | --- | --- |
 | KWS9 (a): sendings straight to the address | 0 of 10,000 stored | 0 | target met |
-| KWS9 (b): programs without a browser, 50 addresses | at most 1 % stored as not suspect | 94 of 10,000 (about 774 more stored as suspect) | target met, with little room |
-| KWS9 (c) and a program that solves | at most 20 stored from each address | 500 of 1,000 (25 addresses), 200 of 500 (10 addresses) | target met |
-| KWS9: 200 people, 20 without script | refused 0, suspect at most 1 %, nothing twice | refused 0, suspect 1, twice 0 | target met |
+| KWS9 (b): programs without a browser, 50 addresses | at most 1 % stored as not suspect | 94 of 10,000 (773 more stored as suspect) | target met, with little room |
+| KWS9 (c): real browsers, and a program that solves | held by the limits: at most 20 stored from each address | 500 of 1,000 (25 addresses), 200 of 500 (10 addresses) | target met |
+| KWS9: 200 people, 20 without script | refused 0, suspect at most 1 %, nothing twice | refused 0, suspect 1, twice 0 | target met for the measurement's rule only (400 an hour on the site without a check); with TWS8's 30, 20 of the 20 without script are suspect beside the robots, 15 without any |
+| KWS9 (d): one ticket twice, a double press, at the two sample endpoints | 0 done or noted twice | 0 of 5,000 | target met |
+| KWS9 (e): p95 of sign-in under 200 sendings a second, over without | code asked for and code entered at most 1.05, each interval at most 0.03 to either side; 0 rows in `auth.verification`; under 1,000 expired rows after two minutes | asked for 1.019 (1.004 to 1.037), entered 1.034 (1.017 to 1.054); quiet ratio 1.027 (without load, the second half of the turns over the first); over turns with nothing sent at all 1.032 and 1.038; 203.3 sendings a second for 600 s, 0 rows, 0 left; one machine, 4 cores | target met; the door does cost the sign-in 2 to 3 hundredths, and a true value a little over 1.05 is not shut out |
 | Hostile pictures: 500 files | 0 exceptions, none over 10 s or 512 MB | 0 exceptions, slowest 9,517 ms, most memory added 450 MB | target met |
-| K1 | pass | see autobuild/kpi.json, measured by TWS18S07 | - |
-| K2 | pass | see autobuild/kpi.json, measured by TWS18S07 | - |
+| K1 | pass | see autobuild/kpi.json, measured by TWS18S16c | - |
+| K2 | pass | see autobuild/kpi.json, measured by TWS18S16c | - |
+| K4 | pass | see autobuild/kpi.json, measured by TWS18S16c | - |
 
-The KWS9 readings are those of TWS18S05b; a later run replaces them in `autobuild/kpi.json`. The track adds no case
-to K2, because it adds no role, grant or procedure. Without a KWS9 gate, held by unit tests only: the 2 seconds,
-the limit of a site and the one over all sites. `autobuild/SPEC.md`, row KWS9, still words (c) as "reported".
+The KWS9 readings are those of TWS18S13c's counted run, taken before TWS18S13b moved the script and TWS18S14b changed
+the counters; a later run replaces them in `autobuild/kpi.json`. Earlier runs of (e) read otherwise: one of the first
+method missed (1.116 for the code entered), and the counted run of S13a gave no reading: 1.060 for the code
+entered, over the target, with an interval too wide to count (1.032 to 1.091; `docs/KPI_LOG.md`, `docs/DECISIONS.md`).
+The picture readings are of the first build; after TWS18S12 changed where the WebAssembly comes from its review read
+9,511 ms and 445 MB, and the test holds the limits in every verify. The door's cases in the isolation suites are
+`sites-door.test.ts`, the swaps of `platform-api.test.ts` and the "CF-8 admitted" case of `client-functions.test.ts`.
+Without a KWS9 gate, held by unit tests only: the 2 seconds, the limit of a site and the one over all sites.
 
-Not verified: no hosting, no real phone, no caller. The times of the sum are of this machine; the picture times
-and memory too. Q45.1805 is open until TWS1 puts `doorState()` into the health answer of `apps/site`. The browser
-script lies under `sites/door/browser/` until TWS7 brings `packages/site`.
+Not verified: no hosting, no real phone, no caller. Q45.1805 is open until TWS1 puts `doorState()` into the health
+answer. Sign-in under load was read on one machine with four cores, not on the hosted database; the times of the sum,
+of the pictures and their memory are of this machine too. How long a process stays closed after a network swallowed
+its packets was not measured. `docs/RUNBOOK.md` does not yet say what to do when the table grows or a process stays
+closed; the lines are in `docs/DECISIONS.md` (TWS18S14b, F11 and F13) for whoever merges the track.
 
 A suite of an earlier track that `docs/acceptance/suites.json` holds and no table of this report named
 (`node tools/checks/report.mjs` asks for one); this track did not run it:

@@ -2394,50 +2394,64 @@ A credential kind is another sort of bearer text that `POST /api/v1/*` accepts (
    work (`CLAUDE.md`).
 ## Add a public endpoint to sites
 
-`openDoor` (`@erp/server/sites/door`) goes first; `site` comes from the host table, the body is unread. A throw: answer 5xx, store nothing.
+`openDoor` (`@erp/server/sites/door`) goes first, before anything else reads the body. An endpoint needs a line in `DOOR_RULES` (`sites/door/rules.ts`; `openDoor` throws `TypeError` without it or for another `usedBy`) and **a driver** with exactly that rule in `DRIVERS` (`packages/server/test/sites/door/drivers.ts`), through which `rules.test.ts` sends one ticket twice; it fails for a line without one. Lines stand in the order of the name.
 
 ```ts
-const sent = await openDoor(request, site, { name: 'contact', perAddress: { window: 3600, max: 20 },
-  perSite: { window: 3600, max: 400 }, proofAfter: 2 }); // the limits KWS9 measured; a start
+export const DOOR_RULES: readonly DoorRule[] = [
+  // TWS8's form (Q45.811): 10 an hour for an address; 30 an hour on the site without a check; above 2,000 all suspect
+  { name: 'form', perAddress: { window: 3600, max: 10 }, perSite: { window: 3600, max: 2000 }, proofAfter: 30, usedBy: 'caller' },
+  { name: 'report', perAddress: { window: 3600, max: 10 }, perSite: { window: 3600, max: 500 }, proofAfter: 30, usedBy: 'door' },
+];
+```
+
+**`usedBy: 'door'` is the normal case.** The door lets a ticket through once and answers a second sending with `confirm`, `repeat: true` and a fresh ticket that carries `ticket.command` on. It cannot know whether the first one came to its end, so that ticket passes and your code runs again. It must do **twice without harm**: the same end state and answer (an answer set, a cancelling), or, for whatever adds, counts or sends, noted once by `ticket.command`, never `ticket.id`:
+
+```ts
+const sent = await openDoor(request, site, rule); // `rule`: your line; `site` from the host table, never from the request
 if (!sent.ok) return wantsJson(request) ? doorRefusal(sent) : ownPage(sent); // `Accept` asks for JSON: the script
-const { ticket, body, suspect } = sent; // `suspect`: store it, and hold it back from people's lists
-const id = newId(); // `typeId` below is a UUID too, for example the site's id
+const { ticket, body, suspect } = sent;
 const actor = { userId: null, staffId: null, requestId };
-const change: Change<void> = { actor, action: 'site.sending', object: { kind: 'site.sending', id },
-  authorize: async (tx) => { // the claim comes before every check, so a repeat still gets the first answer
-    const claim = await claimCommand(tx, { commandId: ticket.id, actor, action: 'site.sending',
-      object: { kind: 'site.sending', id: `${site.siteId}:${ticket.digest}` } });
+const id = newId();
+const change: Change<void> = { actor, action: 'site.report', object: { kind: 'site.report', id },
+  authorize: async (tx) => { // before every check, so a repeat is answered as the first was
+    const claim = await claimCommand(tx, { commandId: ticket.command, actor, action: 'site.report',
+      object: { kind: 'site.report', id: site.siteId } });
     if (claim.replay) throw new Replay(claim.result); // your own error class; it rolls back
   },
   validate: async (tx) => { /* the ticket's place belongs to the site and takes sendings; then the fields */ },
-  apply: async (tx) => { /* store */ await completeCommand(tx, ticket.id, { typeId, id, version: 1 }); },
+  apply: async (tx) => { /* store */ await completeCommand(tx, ticket.command, { typeId: site.siteId, id, version: 1 }); },
   audit, events };
-await commitChange(getTenantDb(site.tenantId), change);
+await commitChange(getTenantDb(site.tenantId), change); // `Replay`: noted before, answer as the first time
 ```
 
-- **Stored**: answer. **`Replay`**: write nothing, give the first answer again. **`ValidationError` with an issue `key_reused`** (other words, used ticket): nothing was stored, go on with `askAgain(site, sent)` as with a refusal, never "sent". **Any other error** that is not a refusal of your own: 5xx, for it may be stored all the same; the same words with the same ticket then settle it.
-- After the commit answer 2xx, 3xx or 5xx, never 4xx: an answer of your own below 500 ends the script's ticket, and a repeat is then stored twice. So a limiter of your own before the door answers a script with `doorRefusal({ ok: false, status: 429, code: 'too_many' })`, which keeps the ticket.
-- A repeat is known by its words, all fields but the door's own: a field that changes by itself between two tries (a clock, a counter, a random value) makes it a new sending, stored twice.
-- `confirm` is a question: a `cache-control: no-store` page with every name and value of `body` again (a stranger's text: escape it), `sent.ticket` in `_ticket`, `sent.place` in `_version`, `_page`, `_section`, and a button. A refusal has no words: for `too_many` leave the way back to the filled form.
-- Every form has the hidden place fields and the empty, unseen trap `_more`, and **never a ticket in a page** (`confirm` excepted). No page with a form has the referrer policy `no-referrer`. The script is `sites/door/browser/ticket.ts` (its head says what it needs; it moves to `packages/site` with TWS7); the form stops a second click after an answer.
-- `GET /_s/ticket`: `return ticketAnswer(request, site)`, behind one `createMemoryRateLimiter` for the process, its key `addressKey(clientIp(request) ?? 'none')` (`middleware/route-limiter.ts`, `middleware/client-ip.ts`; `@erp/server` exports neither yet: an app needs that export first).
-- Anybody can ask a ticket for any place: the check in `validate` is yours.
-- `name`: 1 to 40 of a-z, 0-9, `-`, one set of numbers each. `perAddress.max` holds per lane (script, no script): twice in all. `proofAfter: 0` always asks a script for the sum (no script: always `suspect`).
-- Set `SITES_SIGNING_KEY` (32 or more characters) and put `doorState()` in the health answer; without the key all is `door_closed`. The proxy must write the bare client address (`CLIENT_IP_HEADER`, `TRUSTED_PROXY_HOPS`); with none, all senders share one.
-- Not protected: a program that fetches tickets and solves sums is held only by the lane; a ticket is bound to no sender and proves no person. Who has many addresses gets `proofAfter` trusted sendings from each until `perSite.max` is used (IPv6 trust counts by /56 and /48, lanes and sums by /64); then others get a sum or `suspect`. People behind a robot's address can be refused. An address gets a new window at midnight UTC; counts in memory are per process; no limit per tenant. All limits: docs/DECISIONS.md, `TWS18S0`.
+**`usedBy: 'caller'`**, for a form, booking or order: the door notes nothing, so **your** change must keep `ticket.command`, or a double press is stored twice. `CALLER_KEEPS` names the table (`command_log` for `form`, `booking`, `order`; another name needs a line there, else `TypeError`). The same code with `object: { kind, id: `${site.siteId}:${ticket.digest}` }`: `Replay` gives the first answer; `ValidationError` `key_reused` means other words with a used ticket, nothing stored: answer `askAgain(site, sent)` as you answer a refusal, never "sent". By `ticket.command` alone a person's corrected words would be lost.
+
+- A refusal of your own (a wrong field; the transaction rolled back, nothing stored) is a 4xx. Any other error: 5xx, for it may be stored all the same. After the commit answer 2xx, 3xx or 5xx, never 4xx: without `x-door` an answer below 500 ends the script's ticket, and another press stores twice. A limiter of your own before the door refuses a script with `doorRefusal({ ok: false, status: 429, code: 'too_many' })`, which keeps it.
+- `confirm`, with `repeat` or without, is a question: a `cache-control: no-store` page with every name and value of `body` again (a stranger's text: escape it), `sent.ticket` in `_ticket`, `sent.place` in `_version`, `_page`, `_section`, and a button. A refusal has no words: for `too_many` leave the way back to the filled form.
+- `DoorUnavailable` (database away or slow; from `openDoor` and `countDoor`): answer 5xx without `x-door`, store nothing; the script keeps the ticket and the words.
+- Numbers: windows 1 to 86,400 s. `perAddress.max` holds per lane (script, no script), five times that over all sites. `proofAfter` (at most `perSite.max`): trusted sendings of the whole site in `perSite.window`; above it a script solves a sum and no script means `suspect`. `proofAfter: 0`: always a sum (pass `{ ...rule, proofAfter: 0 }` for one sending); without script there is none, and the sending passes as `suspect`. `addressTrust` (at most `perAddress.max`) may be added to give one address fewer trusted ones.
+- `perSite` stops nothing by itself: above it everybody is `suspect`. Say what `suspect` means (a form: the entry waits for a person), or cap your own writes with `countDoor`.
+- `countDoor(key, rule)` counts everything else that counts strangers, never `countRequest`: `{ allowed, count, retryAfter }`. The key starts with a word of your own and names what and who; it is hashed under the app's own secret (`SITES_SIGNING_KEY`, else `AUTH_SECRET`) and counted for that app alone.
+- Form: the hidden place fields, the empty unseen trap `_more`, **never a ticket in a page** (`confirm` excepted), referrer policy not `no-referrer`, no second click after an answer. A field that changes between two tries (clock, random value) makes it a new sending, stored twice.
+- The script is `packages/site/src/client/ticket.ts` (`doorClient`; its head says what the form's script gives it). `refused` with the code `confirm` means it got a second repeat: it may be done, say so and let the person press again. `send` rejects (no answer came) or the answer is a 5xx: the same.
+- `GET /_s/ticket?for=<name>`: `return ticketAnswer(request, site)`, behind one `createMemoryRateLimiter` for the process, keyed `addressKey(clientIp(request) ?? 'none')` (`middleware/route-limiter.ts`, `middleware/client-ip.ts`; `@erp/server` exports none of the three yet). Anybody can ask a ticket for any place: the check in `validate` is yours.
+- Put `doorState()` in the health answer. The door needs `SITES_SIGNING_KEY` (32 or more characters), else all is `door_closed`. The proxy must write the bare client address (`CLIENT_IP_HEADER`, `TRUSTED_PROXY_HOPS`); with none all senders share one.
+- Admitted, `door` noting by `command`: other words sent without script on a repeat's page, or with a used ticket over a day old, count as the first and are dropped (where that must not happen, use `caller`). Twice is possible: the same words pressed after 23 hours on an open page, or after the 14 days `command_log` keeps.
+- Not protected: a program that fetches tickets and solves sums is held by the lane only; a ticket proves no person. Many addresses, or a few IPv6 networks, use up the site's trust or make all `suspect`; people behind a robot's address can be refused, with script or without; an address starts anew at midnight UTC; no limit per tenant; at TWS8's 30, people without script are `suspect` once a busy site used them. All limits: docs/DECISIONS.md, `TWS18S`.
 
 ## Make a foreign picture safe
 
 `safePicture(bytes, { widths, waitMs })` (`@erp/server/images`) returns `{ sha256, width, height, files }` (new WebP files, no metadata) or `{ error }`. Store and serve only `files`, never the original.
 
 - In: JPEG, PNG or WebP by content (no SVG, no CMYK, no animated WebP), at most 10 MB, 40 million pixels, 16,383 a side. One to four widths of 16 to 2,560; none is made wider than the picture, so `files` can be fewer than the widths.
-- Errors: `picture_empty`, `_bytes`, `_kind`, `_animated`, `_sides`, `_pixels`, `_memory` (within the limits yet too costly, such as a very large transparent or tall one), `_broken`, `_time` (10 s), `_busy`.
+- Errors: `picture_empty`, `_bytes`, `_kind`, `_animated`, `_sides`, `_pixels`, `_memory` (within the limits yet too costly, such as a very large transparent or tall one), `_broken`, `_time` (10 s), `_busy`, and `picture_unavailable`.
+- `picture_unavailable`: this server lacks a file of its own, the thread's script or one of five `.wasm` files. It is answered before the picture is looked at, whatever its kind; do not tell the sender their picture is bad.
 - Only `picture_busy` is worth another try. Wrong options are a `TypeError`.
 - One picture at a time in a process, 20 may wait, 8 s by default; a job passes a longer `waitMs` (up to 60,000).
 - Call it before the database change, never inside it: it can take the wait and then 10 s.
 - The process needs an instance of at least 1 GB (one picture adds up to 512 MB). Waiting pictures are held by their callers.
 - No tenant or visitor limit: whoever offers it to the public limits how many pictures each sends.
-- A hosted function gets the thread's script and `.wasm` files by itself (`tools/build/functions.mjs`).
+- A hosted function gets `picture-worker.mjs` and `wasm/<name>.wasm` beside its bundle by itself when the bundle holds `safe.ts` (`FUNCTION_FILES` in `tools/build/functions.mjs`).
 
 ## Add a part to the sites
 

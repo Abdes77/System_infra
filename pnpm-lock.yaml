@@ -1897,6 +1897,9 @@ importers:
       '@erp/workflow':
         specifier: workspace:*
         version: link:../workflow
+      altcha-lib:
+        specifier: 'catalog:'
+        version: 2.10.0(cors@2.8.6)(hono@4.13.23)
       react:
         specifier: 'catalog:'
         version: 19.3.1

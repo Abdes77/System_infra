@@ -48,6 +48,7 @@
   "EXECUTE on platform_api.experiment_index_put",
   "EXECUTE on platform_api.experiment_off",
   "EXECUTE on platform_api.door_count",
+  "EXECUTE on platform_api.door_count_all",
   "EXECUTE on platform_api.door_use",
   "EXECUTE on platform_api.door_clean",
   "EXECUTE on platform_api.ads_pace_take",

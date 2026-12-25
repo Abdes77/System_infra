@@ -1,8 +1,8 @@
 // `touch` of the door's browser part starts a fetch nobody waits for (`void fresh()` in
-// packages/server/src/sites/door/browser/ticket.ts): whatever fails under it, no rejection is left
+// packages/site/src/client/ticket.ts): whatever fails under it, no rejection is left
 // without a handler in the visitor's page, and the next touch asks again.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { doorClient } from '../../src/sites/door/browser/ticket.ts';
+import { doorClient } from '../../../site/src/client/ticket.ts';
 
 const place = { versionId: 'v1', pageKey: 'home', sectionId: 's1' };
 const good = () => Response.json({ ticket: 'a-ticket' });

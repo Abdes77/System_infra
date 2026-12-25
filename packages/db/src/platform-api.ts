@@ -1369,6 +1369,14 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return r ? { count: r.count as number, expiresAt: r.expires_at as Date } : null;
     },
+    async door_count_all(counters, limitMs) {
+      const counted = await rows(
+        'select d.count, d.expires_at from platform_api.door_count_all($1::text::jsonb) d order by d.place',
+        [jsonText(counters.map(({ key, seconds, max }) => [key, seconds, max]))],
+        limitMs,
+      );
+      return counted.map((r) => ({ count: r.count as number, expiresAt: r.expires_at as Date }));
+    },
     async door_use(ticketId, until, limitMs) {
       const [r] = await rows(
         'select platform_api.door_use($1::uuid, $2::timestamptz) as first',

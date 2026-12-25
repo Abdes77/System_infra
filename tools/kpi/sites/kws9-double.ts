@@ -18,7 +18,6 @@
 // the rows do not have it, or its last sending was not answered well. And each ticket the door let
 // through for such a rule has its mark in the door's table.
 import { withConn } from '../../../packages/db/src/testing.ts';
-import { doorClient } from '../../../packages/server/src/sites/door/browser/ticket.ts';
 import { openDoor, ticketAnswer } from '../../../packages/server/src/sites/door/index.ts';
 import {
   type DoorDriver,
@@ -33,6 +32,7 @@ import {
   sending,
   ticketOf,
 } from '../../../packages/server/test/sites/door/support.ts';
+import { doorClient } from '../../../packages/site/src/client/ticket.ts';
 import { crashOnce } from './kws9-crash.ts';
 
 /** Each lane has a site of its own and one case at a time, so the rows of a case are told apart. */

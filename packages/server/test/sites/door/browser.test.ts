@@ -1,10 +1,15 @@
-// The script's part (`sites/door/browser/ticket.ts`; Q45.1801 to Q45.1803) against the real
+// The script's part (`packages/site/src/client/ticket.ts`; Q45.1801 to Q45.1803) against the real
 // `ticketAnswer`, `openDoor` and `doorRefusal`: `Page` is a browser on a page of the site and the
 // endpoint behind it, which stores the words of a ticket once as `./index.ts` asks for.
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type DoorAnswer, doorClient } from '../../../src/sites/door/browser/ticket.ts';
+import { type DoorAnswer, doorClient } from '../../../../site/src/client/ticket.ts';
 import {
   askAgain,
   type DoorDeps,
@@ -337,6 +342,20 @@ describe('at an endpoint whose tickets the door uses up', () => {
     expect(kept.toSorted()).toEqual(['five', 'four', 'one', 'three', 'two']);
     expect(page.log.filter((what) => what === 'confirm')).toEqual([]);
   });
+
+  it('a repeat of the first words leaves the ticket of other words sent meanwhile alone', async () => {
+    const page = newPage(door());
+    page.lose = ['sending'];
+    await expect(page.client.send(words('one'))).rejects.toThrow('Failed to fetch');
+    // `two` is pressed while `one` is out again, and is noted without its answer.
+    const again = page.client.send(words('one'));
+    page.answer = () => new Response(null, { status: 503 });
+    const two = page.client.send(words('two'));
+    for (const answer of await Promise.all([again, two])) expect(response(answer).status).toBe(503);
+    page.answer = undefined;
+    response(await page.client.send(words('two')));
+    expect(page.kept().map(([message]) => message)).toEqual(['one', 'two']);
+  });
 });
 
 describe('the ordinary way', () => {
@@ -444,8 +463,41 @@ describe('the answers of the door', () => {
 });
 
 describe('the file', () => {
+  it('names the place of a ticket as the door does', async () => {
+    // Compiled here: Vitest does not check types, and `pnpm typecheck` reads no test of this
+    // package. Each type is assigned to the other, so a field that one of them lacks, or has of
+    // another kind, is an error.
+    const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
+    const dir = await mkdtemp(join(tmpdir(), 'door-place-'));
+    try {
+      const door = path('../../../src/sites/door/ticket.ts');
+      const client = path('../../../../site/src/client/ticket.ts');
+      await writeFile(
+        join(dir, 'place.ts'),
+        `import type { TicketPlace as Client } from ${JSON.stringify(client)};
+import type { TicketPlace as Door } from ${JSON.stringify(door)};
+export const there = (place: Door): Client => place;
+export const back = (place: Client): Door => place;
+`,
+      );
+      const typeRoots = [path('../../../../../node_modules/@types')];
+      const config = {
+        extends: path('../../../../../tsconfig.base.json'),
+        compilerOptions: { types: ['node'], typeRoots },
+        files: ['place.ts'],
+      };
+      await writeFile(join(dir, 'tsconfig.json'), JSON.stringify(config));
+      const tsc = spawnSync(path('../../../node_modules/.bin/tsc'), ['-p', dir], {
+        encoding: 'utf8',
+      });
+      expect([tsc.stdout, tsc.status]).toEqual(['', 0]);
+    } finally {
+      await rm(dir, { recursive: true });
+    }
+  }, 60_000);
+
   it('is at most 3 kB gzip with what it imports, and takes nothing of the server', async () => {
-    const file = new URL('../../../src/sites/door/browser/ticket.ts', import.meta.url).pathname;
+    const file = new URL('../../../../site/src/client/ticket.ts', import.meta.url).pathname;
     // For the browser: an import of `node:` fails the build.
     const built = await build({
       entryPoints: [file],

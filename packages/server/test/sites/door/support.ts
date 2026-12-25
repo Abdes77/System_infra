@@ -118,7 +118,7 @@ export function fakeCounts(now: () => number): FakeCounts {
       row.count += 1;
       const allowed = row.count <= rule.max;
       const left = Math.ceil((row.ends - now()) / 1000);
-      return { allowed, count: row.count, retryAfter: allowed ? null : left, left };
+      return { allowed, count: row.count, retryAfter: allowed ? null : left, left, ends: row.ends };
     },
   };
 }

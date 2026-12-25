@@ -204,6 +204,193 @@ describe('trust and lanes', () => {
   });
 });
 
+describe('an IPv6 line and a whole site (TWS18-F10)', () => {
+  /** The rule of the form (TWS8, Q45.811) under a name of its own. */
+  const form = (over: Partial<DoorRule> = {}) =>
+    newRule({
+      perAddress: { window: 3600, max: 10 },
+      perSite: { window: 3600, max: 2000 },
+      proofAfter: 30,
+      addressTrust: undefined,
+      ...over,
+    });
+  /** The address of a network: `line` is its /56 in the /48 `block`, `network` its /64 in that. */
+  const from = (block: number, line: number, network: number) =>
+    `2001:db8:${block.toString(16)}:${((line << 8) + network).toString(16)}::1`;
+  /** A sending with script that solves the sum when it is asked for one. */
+  const solved = async (s: Stand, site: SiteRef, rule: DoorRule, ip: string) => {
+    const ticket = ticketOf(site, rule, s.deps);
+    const asked = await openDoor(sending(site, { ticket, ip }), site, rule, s.deps);
+    if (asked.ok) return { asked: false, suspect: asked.suspect };
+    const proof = await proofOf(challenged(asked));
+    const result = await openDoor(sending(site, { ticket, ip, proof }), site, rule, s.deps);
+    return { asked: true, suspect: result.ok ? result.suspect : result.code };
+  };
+  const standNow = () => {
+    const s = newStand();
+    // altcha reads the end of a sum from `Date`.
+    s.clock.at = Date.now();
+    return s;
+  };
+
+  it('2,000 sendings without a sum from one /56 do not make a person who solves the sum suspect', async () => {
+    const [s, site, rule] = [standNow(), newSite(), form()];
+    // Three addresses take the trust of the site, as admitted: the person is asked for a sum.
+    await sendMany(30, (i) => send(s, site, rule, 'plain', `203.0.113.${i % 3}`));
+    const seen = await sendMany(2000, (i) =>
+      send(s, site, rule, 'plain', from(0x77, 0x42, Math.floor(i / 10))),
+    );
+    // Nobody of the line is refused.
+    expect(seen).toEqual({ suspect: 2000 });
+    for (const ip of ['198.51.100.7', from(0x77, 0x43, 1), from(0x78, 0x42, 1)]) {
+      expect(await solved(s, site, rule, ip), ip).toEqual({ asked: true, suspect: false });
+    }
+    // Half of the site's number was free to all; then the line had 5 x perAddress.max, and was
+    // counted at the site no more.
+    const ofSite = s.counts.writes.filter((key) => key.includes(':passed-site:'));
+    expect(ofSite).toHaveLength(1001 + 50 + 3);
+    // The line itself is suspect at this site for the window, whatever it proves, and only here.
+    const neighbour = from(0x77, 0x42, 250);
+    expect(await solved(s, site, rule, neighbour)).toEqual({ asked: true, suspect: true });
+    expect(await solved(s, newSite(), rule, neighbour)).toMatchObject({ suspect: false });
+    s.clock.at += 3_600_001;
+    expect(await send(s, site, rule, 'plain', neighbour)).toBe('trusted');
+    // No key holds the address as written or in full. (Not "2001" alone: 32 hex signs of a hash
+    // hold those four by chance in one key of 2,300, and this case writes some 400 keys.)
+    for (const key of s.counts.writes) expect(key).not.toMatch(/2001:?0?db8/i);
+  }, 60_000);
+
+  it('one /48 does not either; 40 lines of eight of them still put a site into suspect, as admitted', async () => {
+    const [s, rule] = [standNow(), form({ proofAfter: 0 })];
+    const ofSite = () => s.counts.writes.filter((key) => key.includes(':passed-site:')).length;
+    /** Fifty sendings from each of the first `lines` lines of a /48. */
+    const flood = (site: SiteRef, block: number, lines: number) =>
+      sendMany(lines * 50, (i) =>
+        send(s, site, rule, 'plain', from(block, Math.floor(i / 50), Math.floor(i / 10) % 5)),
+      );
+    const one = newSite();
+    expect(await flood(one, 1, 50)).toEqual({ suspect: 2500 });
+    expect(ofSite()).toBe(1001 + 250);
+    expect(await solved(s, one, rule, '198.51.100.7')).toMatchObject({ suspect: false });
+    const [many, before] = [newSite(), ofSite()];
+    for (let block = 2; block <= 9; block += 1) await flood(many, block, 5);
+    expect(ofSite() - before).toBe(2000);
+    expect(await solved(s, many, rule, '198.51.100.8')).toMatchObject({ suspect: true });
+  }, 60_000);
+
+  it('three networks of one /56 do not take the whole trust of a site, nor does one /48', async () => {
+    for (const [name, ip] of [
+      ['one /56', (i: number) => from(0x78, 0x42, i % 3)],
+      ['one /48', (i: number) => from(0x78, i % 5, 0)],
+    ] as const) {
+      const [s, site, rule] = [newStand(), newSite(), form()];
+      const seen = await sendMany(30, (i) => send(s, site, rule, 'script', ip(i)));
+      expect(seen, name).toEqual({ trusted: 15, '429 proof_needed': 15 });
+      for (const lane of ['script', 'plain'] as const) {
+        expect(await send(s, site, rule, lane, '198.51.100.8'), name).toBe('trusted');
+      }
+    }
+  });
+
+  it('has a part of a small number, never less than one address, and not again while the site counts', async () => {
+    const [s, site] = [standNow(), newSite()];
+    const ofSite = (rule: DoorRule) =>
+      s.counts.writes.filter((key) => key.startsWith(`door:${rule.name}:passed-site:`)).length;
+    // 5 x 10 and 25 x 10 are over the site's 45: 23 are free, then a quarter or a third of 45.
+    for (const [line, taken] of [
+      [() => 1, 23 + 11],
+      [(i: number) => i % 8, 23 + 15],
+    ] as const) {
+      const small = form({ proofAfter: 0, perSite: { window: 3600, max: 45 } });
+      const ip = (i: number) => from(1, line(i), Math.floor(i / 10));
+      expect(await sendMany(100, (i) => send(s, site, small, 'plain', ip(i)))).toEqual({
+        suspect: 100,
+      });
+      expect(ofSite(small)).toBe(taken);
+      expect(await solved(s, site, small, '198.51.100.7')).toMatchObject({ suspect: false });
+    }
+    const tiny = form({ perSite: { window: 3600, max: 12 }, proofAfter: 12 });
+    expect(await sendMany(10, () => send(s, site, tiny, 'plain', from(1, 1, 1)))).toEqual({
+      trusted: 10,
+    });
+    // A lane that empties each minute does not give the line the site's hour.
+    const quick = form({
+      perAddress: { window: 60, max: 10 },
+      perSite: { window: 3600, max: 400 },
+      proofAfter: 0,
+    });
+    for (let minute = 0; minute < 10; minute += 1) {
+      await sendMany(50, (i) => send(s, site, quick, 'plain', from(1, 1, Math.floor(i / 10))));
+      s.clock.at += 60_001;
+    }
+    expect(ofSite(quick)).toBe(201 + 50);
+  }, 30_000);
+
+  it('is counted by two processes together, and not at all below half of the number', async () => {
+    const [s, site] = [standNow(), newSite()];
+    const rule = form({ proofAfter: 0, perSite: { window: 3600, max: 200 } });
+    const doors = [openDoor, (await otherProcess()).openDoor];
+    const flood = (n: number, first: number) =>
+      sendMany(n, async (i) => {
+        const early = { ...s.deps, now: () => s.clock.at - 5_000 };
+        const asked = await openDoor(sending(site, { place: newPlace() }), site, rule, early);
+        const over = { ticket: confirmed(asked), ip: from(1, 1, first + Math.floor(i / 10)) };
+        const door = doors[i % 2] as typeof openDoor;
+        const result = await door(sending(site, over), site, rule, s.deps);
+        return result.ok ? 'through' : result.code;
+      });
+    expect(await flood(100, 0)).toEqual({ through: 100 });
+    expect(new Set(countersOf(s))).toEqual(new Set(PLAIN));
+    // Each process learns it by its own next sending.
+    expect(await flood(150, 10)).toEqual({ through: 150 });
+    expect(countersOf(s).filter((what) => what === 'passed-site')).toHaveLength(102 + 50);
+    expect(await solved(s, site, rule, '198.51.100.7')).toMatchObject({ suspect: false });
+  }, 30_000);
+
+  it('has its part once in a window of the site, also when its counter began in the window before', async () => {
+    const [s, site] = [standNow(), newSite()];
+    // A third of the site's number, 66, is the part of a /48: less than 25 x 10.
+    const rule = form({ proofAfter: 0, perSite: { window: 3600, max: 200 } });
+    const ofSite = () => s.counts.writes.filter((key) => key.includes(':passed-site:')).length;
+    let sent = 0;
+    /** Sendings of one /48: a new network after each 10, a new line after each 40. */
+    const block = (n: number) =>
+      sendMany(n, () => {
+        sent += 1;
+        const network = Math.floor(sent / 10);
+        return send(s, site, rule, 'plain', from(9, Math.floor(network / 4), network % 4));
+      });
+    // The window before: half is taken, and half an hour later the /48 is counted once.
+    await block(101);
+    s.clock.at += 1_800_000;
+    await block(1);
+    expect(ofSite()).toBe(102);
+    // The next window of the site. Half is free to all; then the /48 has its third of this window,
+    // not what its counter of the window before had left and a third again when that one ends.
+    s.clock.at += 1_800_001;
+    await block(101 + 65);
+    s.clock.at += 1_800_000;
+    expect(await block(66)).toEqual({ suspect: 66 });
+    expect(ofSite() - 102).toBe(101 + 66);
+    expect(await solved(s, site, rule, '198.51.100.7')).toMatchObject({ suspect: false });
+  }, 30_000);
+
+  it('has its part also where a count given in place of the table does not say when the window ends', async () => {
+    const [s, site] = [standNow(), newSite()];
+    const rule = form({ proofAfter: 0, perSite: { window: 3600, max: 200 } });
+    const count: typeof s.deps.count = async (key, limit) => {
+      const { ends: _, ...counted } = await s.counts.count(key, limit);
+      return counted;
+    };
+    const stand = { ...s, deps: { ...s.deps, count } };
+    const seen = await sendMany(250, (i) =>
+      send(stand, site, rule, 'plain', from(3, 1, Math.floor(i / 10))),
+    );
+    expect(seen).toEqual({ suspect: 250 });
+    expect(countersOf(s).filter((what) => what === 'passed-site')).toHaveLength(101 + 50);
+  }, 30_000);
+});
+
 describe('the numbers of a rule', () => {
   /** The rule of the form (TWS8, Q45.811), word for word. */
   const form = listed({
@@ -483,6 +670,7 @@ describe('a rule that cannot be meant', () => {
       { perAddress: { window: 86_401, max: 10 } },
       { perAddress: { window: 1.5, max: 10 } },
       { perAddress: { window: 60, max: 0 }, addressTrust: 0 },
+      { perAddress: { window: 60, max: 2_147_483_648 } },
       { perSite: { window: 0, max: 10 } },
       { perSite: { window: 60, max: 0 } },
       { perSite: { window: 60, max: Number.NaN } },

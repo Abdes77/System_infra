@@ -1369,6 +1369,17 @@ export const functions: PlatformInputs = {
       { type: 'int', value: () => 60 },
     ],
   },
+  // Migration 4579: as `door_count`, for each of its keys.
+  door_count_all: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => [[`k1-doors-${t.tenantId}`, 60, 5]],
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
   door_use: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },

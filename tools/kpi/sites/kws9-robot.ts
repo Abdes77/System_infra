@@ -1,7 +1,8 @@
 // KWS9 (./kws9.mjs): a robot that uses the page's own script and solves the sums. It runs in the
 // pages of a real Chromium, bundled, and in Node; each of its sendings has a ticket of its own.
-import { doorClient } from '../../../packages/server/src/sites/door/browser/ticket.ts';
+
 import type { TicketPlace } from '../../../packages/server/src/sites/door/index.ts';
+import { doorClient } from '../../../packages/site/src/client/ticket.ts';
 
 /** What became of each sending, and how long each sum took in milliseconds. */
 export interface RobotResult {

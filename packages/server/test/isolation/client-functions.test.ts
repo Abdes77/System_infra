@@ -273,9 +273,10 @@ const SURFACE: Record<string, Surface> = {
   // database that is not retired, and the caller's own sealed credential of any database.
   databases_list: at('CF-TS6A-1'),
   database_endpoint: at('CF-TS6A-1'),
-  // CF-8 too: the door's own table (track TWS18, migration 4578; pg_temp last): counters by a
+  // CF-8 too: the door's own table (track TWS18, migrations 4578 and 4579; pg_temp last): counters by a
   // hashed key, used tickets by their id, and what is past its end deleted; no tenant, no person.
   door_count: at('CF-8'),
+  door_count_all: at('CF-8'),
   door_use: at('CF-8'),
   door_clean: at('CF-8'),
   // CF-8 too: pacing, stops and the alarm count of the advertising transport, track TADH (migration
@@ -1262,6 +1263,10 @@ describe('the chain, as erp_client, from no id at all', () => {
       const [once] = await count(60);
       expect(Object.keys(once ?? {}).sort()).toEqual(['count', 'expires_at']);
       expect(once?.count).toBe(1);
+      // Several at once: the same, with each one's place in the list and never its key.
+      const pair = [0, 5].map((max) => [`cf-door-${newId()}`, 60, max]);
+      const several = await rowsOf(q, 'door_count_all', ['jsonb'], [JSON.stringify(pair)]);
+      expect(several).toEqual([{ place: 1, count: 1, expires_at: expect.anything() }]);
       const ticket = newId();
       const use = () => rowsOf(q, 'door_use', ['uuid', 'timestamptz'], [ticket, later(HOUR)]);
       expect(await use()).toEqual([{ door_use: true }]);

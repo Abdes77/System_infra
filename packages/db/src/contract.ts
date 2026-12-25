@@ -813,6 +813,14 @@ export interface PlatformApi {
    */
   door_count(key: string, seconds: number, limitMs?: number): Promise<DoorCount | null>;
   /**
+   * Counts one more under each of 1 to 8 keys, one after the other as `door_count` does, and stops
+   * after the first count over its `max`: the answer has one count for each key counted, in their
+   * order. All or nothing: a call that fails has counted none of them. Name what many callers share
+   * last. Empty, and nothing counted, when `door_count` would answer null for one of them.
+   * `limitMs` as for `door_count`.
+   */
+  door_count_all(counters: readonly DoorCounter[], limitMs?: number): Promise<DoorCount[]>;
+  /**
    * Uses a ticket of the door up: true the first time, false ever after. The id is kept until
    * `until`, at most 26 hours. `limitMs` as for `door_count`; whether the ticket was used up is
    * then unknown.
@@ -977,6 +985,13 @@ export interface AdsManagerStore {
   lastError: AdsManagerError | null;
   /** True only when the platform just issued a token for the credential. */
   verified: boolean;
+}
+
+/** A counter `door_count_all` counts: `max` is a whole number from 0. */
+export interface DoorCounter {
+  key: string;
+  seconds: number;
+  max: number;
 }
 
 /** What `door_count` answers: the count with this call, and the end of its window. */

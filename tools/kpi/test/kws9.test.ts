@@ -9,7 +9,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { doorClient } from '../../../packages/server/src/sites/door/browser/ticket.ts';
 import type { DoorDeps, SiteRef } from '../../../packages/server/src/sites/door/index.ts';
 import {
   doorRefusal,
@@ -22,6 +21,7 @@ import {
   newSite,
   newStand,
 } from '../../../packages/server/test/sites/door/support.ts';
+import { doorClient } from '../../../packages/site/src/client/ticket.ts';
 import { readKpi, repoRoot } from '../lib.mjs';
 import { childEnv, DATABASE, kpi, measure, parseArgs } from '../sites/kws9.mjs';
 import { hourFrom, newClock } from '../sites/kws9-clock.mjs';
@@ -34,9 +34,8 @@ import {
   LOAD_RULE,
   loadPlan,
   mailOf,
-  p95,
   senderAt,
-  signInTimes,
+  sendingsOf,
 } from '../sites/kws9-load-plan.mjs';
 import {
   countStored,
@@ -45,9 +44,11 @@ import {
   KWS9_RULE,
   lastWords,
   planOf,
+  randomOf,
   STRAIGHT,
   wordsOf,
 } from '../sites/kws9-plan.mjs';
+import { intervalOf, p95, signInTimes } from '../sites/kws9-ratio.mjs';
 import { runSites } from '../sites.mjs';
 
 // No test here touches a database: a run that wants one finds that it does not answer. With
@@ -130,9 +131,20 @@ function doubles(times = 500) {
   return { times, endpoints, unmarked: 0 };
 }
 
+/** The other reading of (e), over the turns in which nothing was sent; nothing gates it. */
+const idly = () => ({
+  signIns: 900,
+  askRatio: 1.08,
+  askInterval: [1.01, 1.15],
+  askMs: 19,
+  enterRatio: 1.09,
+  enterInterval: [1.02, 1.16],
+  enterMs: 18.5,
+});
 /** What the child of (e) reports of a load of `minutes` when every target is just met. */
 function loaded(minutes = 10) {
   const sent = minutes * 12_000;
+  const all = sent * 2.5;
   return {
     value: {
       seconds: minutes * 60,
@@ -145,14 +157,22 @@ function loaded(minutes = 10) {
       askMs: { quiet: 20, load: 21 },
       enterMs: { quiet: 20, load: 21 },
       askRatio: 1.05,
+      askInterval: [1.0201, 1.0799],
       enterRatio: 1.05,
+      enterInterval: [1.0201, 1.0799],
+      idle: idly(),
       quietRatio: 1.2,
       authRows: 0,
       expiredLeft: 999,
     },
+    also: { groups: 60, middle: { ask: 1.01, enter: 1.02 }, long: { ask: 0.97, enter: 1.11 } },
     flood: {
-      passed: sent,
+      sent: all,
+      passed: all,
+      marks: all,
       suspect: 0,
+      spare: 200,
+      strayed: (all - sent) / 100,
       refused: {},
       unavailable: 0,
       latestMs: 12,
@@ -160,17 +180,27 @@ function loaded(minutes = 10) {
       cpuSeconds: 100,
     },
     people: { failed: {} as Record<string, number>, latestMs: 2 },
-    cores: { api: '0', people: '1', door: '2-3' } as ReturnType<typeof coresFor>,
+    cores: { api: '0-1', people: '1', door: '3' } as ReturnType<typeof coresFor>,
+    awake: true,
     busy: { before: [9, 1], load: [9, 1], after: [9, 1] },
     expired: 320_000,
     leftAtOnce: 999,
   };
 }
+/** What it reports of a run without any load: no door, no rows, and both states alike. */
+function quietly() {
+  const { value, also, people, cores, awake, busy } = loaded();
+  const { signIns, askMs, enterMs, quietRatio } = value;
+  const ratios = { askRatio: 1.029, enterRatio: 0.971 };
+  const intervals = { askInterval: [1.005, 1.055], enterInterval: [0.945, 0.995] };
+  const times = { signIns, askMs, enterMs, quietRatio, ...ratios, ...intervals, idle: idly() };
+  return { quiet: true, value: times, also, people, cores, awake, busy };
+}
 const context = { plan, rule: KWS9_RULE, minutes: 10, seconds: 1_700, loadBefore: '0.10' };
 /** The verdict on the hour alone, on (d) alone and on (e) alone. */
 const judgeHour = (hour: ReturnType<typeof result>) => judge({ hour }, context);
 const judgeDouble = (double: ReturnType<typeof doubles>) => judge({ double }, context);
-const judgeLoad = (load: ReturnType<typeof loaded>, minutes = 10) =>
+const judgeLoad = (load: ReturnType<typeof loaded> | ReturnType<typeof quietly>, minutes = 10) =>
   judge({ load }, { ...context, minutes });
 
 describe('the verdict', () => {
@@ -185,10 +215,10 @@ describe('the verdict', () => {
       suspect: 2,
       twice: 0,
       double: 0,
-      load: loaded().value,
+      load: { verdict: 'met', ...loaded().value },
     });
     expect(reading).toBe(
-      '(a) 0 stored; (b) 100 stored and not suspect; people refused 0, suspect 2, same words twice 0; (d) twice 0, never through 0; (e) sign-in under load over without: code asked for 1.050, code entered 1.050; 200.0 sendings a second, 0 rows in auth.verification, 999 expired rows left',
+      '(a) 0 stored; (b) 100 stored and not suspect; people refused 0, suspect 2, same words twice 0; (d) twice 0, never through 0; (e) met: sign-in under load over without: code asked for 1.050 (1.020 to 1.080), code entered 1.050 (1.020 to 1.080); 200.0 sendings a second, 0 rows in auth.verification, 999 expired rows left',
     );
     expect(detail).not.toContain('missed');
     expect(detail).toContain('800 stored as suspect');
@@ -196,7 +226,7 @@ describe('the verdict', () => {
     expect(detail).toContain('100 sums, middle 50 ms, 95th percentile 95 ms');
     expect(detail).toContain("office of 10 behind a robot's address: refused 4, suspect 3");
     expect(detail).toContain('holds for this rule only, 400 an hour');
-    expect(detail).toContain('cores: API 0, the people who sign in 1, load and door 2-3');
+    expect(detail).toContain('cores: API 0-1, the people who sign in 1, load and door 3');
     expect(detail).toContain('load of the machine before the start 0.10');
   });
 
@@ -270,12 +300,12 @@ describe('the verdict', () => {
     ['(e) not every sending let through', (l: Loaded) => (l.flood.passed -= 1)],
     ['(e) not every sending let through', (l: Loaded) => (l.flood.suspect = 1)],
     ['(e) not every sending left its mark', (l: Loaded) => (l.value.marks -= 1)],
+    ['(e) not every sending left its mark', (l: Loaded) => (l.flood.marks -= 1)],
     ['(e) the sites', (l: Loaded) => (l.value.sites = 99)],
     ['(e) the addresses', (l: Loaded) => (l.value.addresses = 99_999)],
     ['(e) sign-ins failed', (l: Loaded) => (l.people.failed = { 'no code arrived': 1 })],
     ['(e) the number of sign-ins', (l: Loaded) => (l.value.signIns = 2_999)],
     ['(e) a code asked for', (l: Loaded) => (l.value.askRatio = 1.0500001)],
-    ['(e) a code asked for', (l: Loaded) => (l.value.askRatio = Number.NaN)],
     ['(e) a code entered', (l: Loaded) => (l.value.enterRatio = 1.0500001)],
     ['(e) rows in auth.verification', (l: Loaded) => (l.value.authRows = 1)],
     ['(e) expired rows left', (l: Loaded) => (l.value.expiredLeft = 1_000)],
@@ -288,9 +318,76 @@ describe('the verdict', () => {
     expect(detail.startsWith(`missed: ${name};`)).toBe(true);
   });
 
+  // The three verdicts of (e), as docs/DECISIONS.md has them (TWS18S13a).
+  it('says met, missed, or not measured, and only the first is a pass', () => {
+    const verdict = (askRatio: number, askInterval: number[]) => {
+      const one = loaded();
+      Object.assign(one.value, { askRatio, askInterval });
+      const { value, pass, detail, reading } = judgeLoad(one);
+      const { verdict: read } = (value as { load: { verdict: string } }).load;
+      expect(reading.startsWith(`(e) ${read}: `)).toBe(true);
+      return { read, pass, said: detail.split(';')[0] };
+    };
+    expect(verdict(1.05, [1.021, 1.079])).toMatchObject({ read: 'met', pass: true });
+    const missed = { read: 'missed', pass: false, said: 'missed: (e) a code asked for' };
+    expect(verdict(1.051, [1.022, 1.08])).toEqual(missed);
+    // Even when the interval lies wholly on the good side, or the ratio wholly on the wrong one.
+    const reach = 'its interval reaches over 0.03';
+    const unsure = {
+      read: 'not measured',
+      pass: false,
+      said: `not measured: (e) a code asked for, ${reach}`,
+    };
+    expect(verdict(0.9, [0.86, 0.92])).toEqual(unsure);
+    expect(verdict(0.9, [0.88, 0.94])).toEqual(unsure);
+    expect(verdict(1.3, [1.2, 1.4])).toEqual(unsure);
+    expect(verdict(Number.NaN, [Number.NaN, Number.NaN])).toEqual(unsure);
+    const both = loaded();
+    Object.assign(both.value, { enterInterval: [1.0, 1.07] });
+    both.flood.strayed += 1;
+    expect(judgeLoad(both).detail.split(';')[0]).toBe(
+      `not measured: (e) a code entered, ${reach}, (e) the load of the turns`,
+    );
+    const asleep = { ...loaded(), awake: false };
+    const unread = { value: { load: { verdict: 'not measured' } }, pass: false };
+    expect(judgeLoad(asleep)).toMatchObject(unread);
+    expect(judgeLoad(asleep).detail).toContain('not measured: (e) the cores were not kept awake;');
+    // It says what it read all the same.
+    expect(judgeLoad(both).detail).toContain('code entered 1.05 (interval 1.000 to 1.070; 21.0 ms');
+    expect(judgeLoad(both).detail).toContain('sign-ins in each state at least 3000, 60 groups');
+    // Another target missed beside it makes it no surer.
+    both.value.authRows = 1;
+    expect(judgeLoad(both)).toMatchObject(unread);
+  });
+
+  it('says the ratios over the turns without any sending, and gates none of them', () => {
+    const one = loaded();
+    Object.assign(one.value.idle, { askRatio: 3, enterInterval: [0.5, 9] });
+    const { value, pass, detail } = judgeLoad(one);
+    expect(pass).toBe(true);
+    expect((value as { load: object }).load).toMatchObject({ idle: { askRatio: 3 } });
+    expect(detail).toContain(
+      'beside the verdict, over the turns in which nothing at all was sent (at least 900 sign-ins): code asked for 3.000 (interval 1.010 to 1.150; over 19.0 ms), code entered 1.090 (interval 0.500 to 9.000; over 18.5 ms)',
+    );
+    expect(judgeLoad(quietly()).detail).toContain('beside the verdict, over the turns');
+  });
+
+  it('of a run without any load asks for ratios of 1, give or take 0.03', () => {
+    expect(judgeLoad(quietly())).toMatchObject({ pass: true });
+    const off = quietly();
+    Object.assign(off.value, { enterRatio: 0.969, enterInterval: [0.945, 0.99] });
+    const { pass, detail } = judgeLoad(off);
+    expect(pass).toBe(false);
+    expect(detail.startsWith('missed: (e) a code entered, not 1 without a load;')).toBe(true);
+    const wide = quietly();
+    wide.value.askInterval = [0.99, 1.0601];
+    expect(judgeLoad(wide).pass).toBe(false);
+    expect(judgeLoad(wide).detail.startsWith('not measured: (e) a code asked for,')).toBe(true);
+  });
+
   it('of a short load gates the rate and the rows, and only says the ratios', () => {
     const short = loaded(1);
-    Object.assign(short.value, { askRatio: 2, enterRatio: 2, signIns: 300 });
+    Object.assign(short.value, { askRatio: 2, enterRatio: 2, askInterval: [1, 3], signIns: 300 });
     const { pass, detail } = judgeLoad(short, 1);
     expect(pass).toBe(true);
     expect(detail).toContain('(not gated in a trial): code asked for 2 ');
@@ -306,19 +403,52 @@ describe('the verdict', () => {
   });
 });
 
+type Turn = { pair: number; kind: string; load: boolean; from: number; to: number };
 describe('the load', () => {
-  it('is what the design asks: 20 minutes, a load of ten, a little over 200 a second', () => {
+  it('is what the design asks: ten minutes unbroken, a little over 200 a second', () => {
     const all = loadPlan();
-    expect(all).toMatchObject({ whole: true, loadSeconds: 600, settle: 30, sites: 100 });
-    expect(all.sendings / all.loadSeconds).toBeGreaterThan(200);
-    const { before, load, after } = all.stretches as Record<string, [number, number]>;
-    expect([before, load, after].map(([from = 0, to = 0] = [0, 0]) => to - from)).toEqual([
-      300, 600, 300,
-    ]);
-    const senders = Array.from({ length: all.sendings }, (_, i) => senderAt(all, i));
-    expect(new Set(senders.map(({ address }) => address)).size).toBe(100_000);
-    expect(new Set(senders.map(({ site }) => site)).size).toBe(100);
+    const { long } = all;
+    const turns = all.turns as Turn[];
+    expect(all).toMatchObject({ whole: true, sites: 100, longSendings: 122_000, longSettle: 30 });
+    expect(long.to - long.from).toBe(600);
+    type Sending = { due: number; load: boolean; long: boolean; line: number };
+    const both = sendingsOf(all) as Sending[];
+    const sendings = both.filter(({ load }) => load);
+    expect(sendings.length).toBe(all.sendings);
+    // In the order they are due, each with a body of its own, all in a stretch with load.
+    expect(both.every(({ due }, i) => i === 0 || due > (both[i - 1]?.due ?? 0))).toBe(true);
+    expect(sendings.every(({ line }, i) => line === i)).toBe(true);
+    /** How many of a list in order are due before that second; halved each time, not all looked at. */
+    const dueBefore = (list: Sending[], second: number) => {
+      let [low, high] = [0, list.length];
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if ((list[middle]?.due ?? 0) < second * 1000) low = middle + 1;
+        else high = middle;
+      }
+      return low;
+    };
+    const countIn = (list: Sending[], { from, to }: { from: number; to: number }) =>
+      dueBefore(list, to) - dueBefore(list, from);
+    const counts = [...turns.filter(({ load }) => load), long].map((one) => countIn(sendings, one));
+    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(sendings.length);
+    expect(new Set(counts)).toEqual(new Set([305, 122_000]));
+    // As many go to the door in a turn without load, with a body there is, and none in an idle one.
+    const spare = both.filter(({ load }) => !load);
+    const countsOf = (kind: string) =>
+      new Set(turns.filter((one) => one.kind === kind).map((one) => countIn(both, one)));
+    expect(countsOf('spare')).toEqual(new Set([305]));
+    expect(countsOf('idle')).toEqual(new Set([0]));
+    expect(spare.length).toBe(sendings.length - 122_000);
+    expect(spare.every(({ line }) => line < all.sendings)).toBe(true);
+    const unbroken = sendings.flatMap((one, i) =>
+      one.long ? [{ ...one, ...senderAt(all, i) }] : [],
+    );
+    expect(unbroken.length).toBe(122_000);
+    expect(new Set(unbroken.map(({ address }) => address)).size).toBe(100_000);
+    expect(new Set(unbroken.map(({ site }) => site)).size).toBe(100);
     // No address and no site is over its limit, and nobody passes on trust.
+    const senders = sendings.map((_, i) => senderAt(all, i));
     const each = Object.values(share(senders, ({ address }) => address));
     expect(Math.max(...each)).toBeLessThanOrEqual(LOAD_RULE.perAddress.max);
     const at = Object.values(share(senders, ({ site }) => site));
@@ -328,43 +458,154 @@ describe('the load', () => {
     for (const theirs of [homeOf, mailOf]) {
       const people = Array.from({ length: all.signIns }, (_, i) => theirs(i));
       expect(new Set(people).size).toBe(all.signIns);
+      expect(people.at(-1)).not.toMatch(/\.(25[6-9]|2[6-9]\d|[3-9]\d\d)(\.|$)/);
     }
   });
 
-  it('shrinks with its minutes, the stretches without load to half of it or 30 seconds', () => {
-    const lengths = (minutes: number) =>
-      Object.values(loadPlan(minutes).stretches as Record<string, [number, number]>).map(
-        ([from, to]) => to - from,
-      );
-    expect(lengths(1)).toEqual([30, 60, 30]);
-    expect(lengths(4)).toEqual([120, 240, 120]);
-    expect(loadPlan(1)).toMatchObject({ whole: false, settle: 3, sendings: 12_200 });
+  it('takes turns beside it, each pair with one of both, in an order without a beat', () => {
+    const { turns, long, warm, seconds, gap, pairs } = loadPlan() as unknown as Record<
+      string,
+      number
+    > & { turns: Turn[]; long: { from: number; to: number } };
+    expect(turns.every(({ from, to }) => to - from === 1.5)).toBe(true);
+    // 25 minutes with load and 25 without, and 7.5 with nothing at all.
+    const minutesOf = (kind: string) =>
+      (turns.filter((one) => one.kind === kind).length * 1.5) / 60;
+    expect(['load', 'spare', 'idle'].map(minutesOf)).toEqual([25, 25, 7.5]);
+    expect(turns.every(({ kind, load }) => load === (kind === 'load'))).toBe(true);
+    // One after the other, with the unbroken load in the middle.
+    const half = turns.findIndex(({ pair }) => pair === (pairs ?? 0) / 2);
+    const steps = turns.flatMap(({ from }, i) => (i === 0 ? [] : [from - (turns[i - 1]?.to ?? 0)]));
+    expect(steps.every((step, i) => (i + 1 === half ? step > 600 : step === 0))).toBe(true);
+    expect(turns[0]?.from).toBe(warm);
+    expect((turns[half - 1]?.to ?? 0) + (gap ?? 0)).toBe(long.from);
+    expect(turns[half]?.from).toBe(long.to + (gap ?? 0));
+    expect(turns.at(-1)?.to).toBe(seconds);
+    const kinds = Array.from({ length: pairs ?? 0 }, () => [] as string[]);
+    for (const { pair, kind } of turns) kinds[pair]?.push(kind);
+    expect(kinds.length).toBe(1_000);
+    const orders = share(kinds, (one) => one.join(' '));
+    // Each order of two and of three comes, none of them much more often than another.
+    expect(Object.keys(orders).length).toBe(2 + 6);
+    for (const [order, n] of Object.entries(orders)) {
+      const even = order.includes('idle') ? 50 : 350;
+      expect(Math.abs(n - even), order).toBeLessThan(even / 2);
+    }
+    // In each group of the interval as many idle turns, not always at the same places.
+    const idle = kinds.map((one) => one.includes('idle'));
+    const places = Array.from({ length: 100 }, (_, g) =>
+      idle.slice(g * 10, g * 10 + 10).flatMap((one, i) => (one ? [i] : [])),
+    );
+    expect(places.every((one) => one.length === 3)).toBe(true);
+    expect(new Set(places.map(String)).size).toBeGreaterThan(30);
+    // The same at every start.
+    expect(loadPlan().turns).toEqual(turns);
   });
 
-  it('counts what was due after the first seconds of a stretch, and rounds nothing', () => {
-    const all = loadPlan();
-    const { before, load } = all.stretches as Record<string, [number, number]>;
-    const quiet = before?.[0] ?? 0;
-    const signIns = Array.from({ length: all.signIns }, (_, n) => {
-      const at = n / all.signInsPerSecond;
-      const under = at >= (load?.[0] ?? 0) && at < (load?.[1] ?? 0);
-      const settling = at < quiet + 30 || (under && at < (load?.[0] ?? 0) + 30);
-      return { at, ask: settling ? 9_999 : under ? 10.4 : 10, enter: settling ? 9_999 : 20 };
+  it('shrinks with its minutes', () => {
+    const lengths = (minutes: number) => {
+      const { turns, long } = loadPlan(minutes);
+      return [turns.length * 1.5, long.to - long.from];
+    };
+    expect(lengths(1)).toEqual([345, 60]);
+    expect(lengths(4)).toEqual([1_380, 240]);
+    expect(loadPlan(1)).toMatchObject({ whole: false, longSettle: 6, longSendings: 12_200 });
+  });
+});
+
+describe('what the sign-ins say', () => {
+  const all = loadPlan(2);
+  const turns = all.turns as Turn[];
+  /** 24 sign-ins a second, as slow as `msOf` says of its turn; between the turns 9,999 ms. */
+  const signedIn = (msOf: (turn: Turn, n: number) => number) => {
+    let n = 0;
+    return Array.from({ length: all.signIns }, (_, i) => {
+      const at = i / all.signInsPerSecond;
+      const turn = turns.find(({ from, to }) => at >= from && at < to);
+      if (!turn || at < turn.from + 0.25) return { at, ask: 9_999, enter: 9_999 };
+      n += 1;
+      return { at, ask: msOf(turn, n), enter: 20 };
     });
-    const times = signInTimes(all, signIns);
-    expect(times).toEqual({
-      signIns: 2 * 270 * 6,
+  };
+
+  it('compares the turns, leaves out only the first 0.25 seconds of each, and rounds nothing', () => {
+    const { value, also } = signInTimes(
+      all,
+      signedIn(({ kind }) => ({ load: 10.4, spare: 10, idle: 8 })[kind] ?? 0),
+    );
+    expect(value).toEqual({
+      signIns: 200 * 30,
       askMs: { quiet: 10, load: 10.4 },
       enterMs: { quiet: 20, load: 20 },
       askRatio: 1.04,
+      askInterval: [1.04, 1.04],
       enterRatio: 1,
+      enterInterval: [1, 1],
       quietRatio: 1,
+      // Of the same load, over the turns in which nothing was sent.
+      idle: {
+        signIns: 60 * 30,
+        askMs: 8,
+        enterMs: 20,
+        askRatio: 1.3,
+        askInterval: [1.3, 1.3],
+        enterRatio: 1,
+        enterInterval: [1, 1],
+      },
     });
-    // Both states have enough, and a second stretch without load that is slower shows.
-    expect(times.signIns).toBeGreaterThanOrEqual(3_000);
-    const [from = 0] = (all.stretches as Record<string, [number, number]>).after ?? [];
-    const slower = signIns.map((one) => (one.at >= from ? { ...one, enter: 30 } : one));
-    expect(signInTimes(all, slower)).toMatchObject({ quietRatio: 1.5, askRatio: 1.04 });
+    expect(also).toMatchObject({ groups: 20, middle: { ask: 1.04, enter: 1 } });
+    // The unbroken load is said, and moves no ratio.
+    expect(also.long).toEqual({ ask: 999.9, enter: 499.95 });
+    const slower = signedIn(({ pair }) => (pair >= 100 ? 15 : 10));
+    expect(signInTimes(all, slower).value).toMatchObject({ quietRatio: 1.5, askRatio: 1 });
+  });
+
+  it('sees every tenth sign-in that is slower under the load', () => {
+    // From 10 to 12 ms, even; a tenth of those under load 2 ms later.
+    const random = randomOf(1);
+    const plain = signedIn(() => 10 + 2 * random());
+    const slowed = signedIn(({ load }, n) => 10 + 2 * random() + (load && n % 10 === 0 ? 2 : 0));
+    const [before, after] = [plain, slowed].map((list) => signInTimes(all, list).value);
+    expect(before?.askRatio).toBeCloseTo(1, 1);
+    expect(before?.askInterval[1]).toBeLessThan(1.02);
+    expect(after?.askRatio).toBeGreaterThan(1.07);
+    expect(after?.askInterval[0]).toBeGreaterThan(1.05);
+    // The other request was not touched.
+    expect(after?.enterRatio).toBe(1);
+  });
+
+  it('is surer with more groups that agree, less sure when they do not, the same each time', () => {
+    const state = (msOf: (group: number, i: number) => number, groups: number) =>
+      Array.from({ length: groups * 20 }, (_, i) => ({
+        group: Math.floor(i / 20),
+        ms: msOf(Math.floor(i / 20), i),
+      }));
+    const even = state((_, i) => 10 + (i % 20) / 10, 40);
+    expect(intervalOf(even, even, 40)).toEqual([1, 1]);
+    // A tenth of the groups is slow in one state only: drawn never, once or more.
+    const spells = state((group, i) => (group % 10 === 0 ? 20 : 10 + (i % 20) / 10), 40);
+    const [from = 0, to = 0] = intervalOf(spells, even, 40);
+    expect(from).toBeLessThan(1.1);
+    expect(to).toBeGreaterThan(1.6);
+    expect(intervalOf(spells, even, 40)).toEqual([from, to]);
+    // Slow in both states at once, as when the machine is: no matter.
+    expect(intervalOf(spells, spells, 40)).toEqual([1, 1]);
+  });
+
+  it('draws whole groups, as a plain reckoning does', () => {
+    const list = [5, 1, 4, 2, 3, 9].map((ms, i) => ({ ms, group: i % 2 }));
+    // One group alone is drawn whole each time.
+    const one = list.map(({ ms }) => ({ ms, group: 0 }));
+    expect(
+      intervalOf(
+        one,
+        one.map(({ ms }) => ({ ms: ms * 2, group: 0 })),
+        1,
+      ),
+    ).toEqual([0.5, 0.5]);
+    // Of two groups: only the first (5), only the second (9), or both (9).
+    const flat = [0, 1].map((group) => ({ ms: 1, group }));
+    expect(intervalOf(list, flat, 2)).toEqual([5, 9]);
   });
 
   it('takes the nearest rank, and nothing for nobody', () => {
@@ -374,8 +615,9 @@ describe('the load', () => {
 
   it('keeps the processes apart where there are cores for it', () => {
     expect(coresFor(2)).toBeNull();
-    expect(coresFor(3)).toEqual({ api: '0', people: '1', door: '2' });
-    expect(coresFor(8)).toEqual({ api: '0', people: '1', door: '2-7' });
+    expect(coresFor(3)).toEqual({ api: '0-1', people: '1', door: '2' });
+    expect(coresFor(4)).toEqual({ api: '0-1', people: '1', door: '3' });
+    expect(coresFor(8)).toEqual({ api: '0-1', people: '1', door: '3-7' });
   });
 });
 
@@ -747,6 +989,30 @@ describe('the command', () => {
     nothingRecorded();
   });
 
+  it('a run that is not sure enough is recorded as not measured, no pass; as a trial it is not', async () => {
+    const wide = loaded();
+    wide.value.enterInterval = [1.01, 1.0801];
+    childSays(plan, 0, wide);
+    expect(await run('--parts', 'e')).toBe(1);
+    const why = 'not measured: (e) a code entered, its interval reaches over 0.03;';
+    expect(printed.at(-1)).toContain(`a trial, nothing recorded: missed; ${why}`);
+    expect(printed.at(-1)).toContain('code entered 1.05 (interval 1.010 to 1.080;');
+    nothingRecorded();
+    // It takes the place of a reading that was a pass.
+    childSays(plan);
+    expect(await run('--gate')).toBe(0);
+    childSays(plan, 0, wide);
+    expect(await run('--gate')).toBe(1);
+    expect(readKpi(root).KWS9).toMatchObject({
+      pass: false,
+      value: { load: { verdict: 'not measured', enterInterval: [1.01, 1.0801] } },
+      detail: expect.stringMatching(/^not measured: /),
+    });
+    const row = log().trimEnd().split('\n').at(-1);
+    expect(row).toContain('(e) not measured: sign-in under load over without');
+    expect(row).toContain(`| target missed; ${why}`);
+  });
+
   it('a run that broke throws its reason, records nothing and ends with 1', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const signals = process.listenerCount('SIGTERM');
@@ -773,6 +1039,7 @@ describe('the command', () => {
       parts: 'abcde',
       loadMinutes: 10,
       sendings: 10_000,
+      quiet: false,
       limits: KWS9_RULE,
       small: false,
     };
@@ -789,6 +1056,7 @@ describe('the command', () => {
       loadMinutes: 1,
       small: true,
     });
+    expect(parseArgs(['--parts', 'e', '--quiet'])).toMatchObject({ quiet: true, small: true });
     // Asked for at its full size, it is a trial all the same.
     expect(parseArgs(['--load-minutes', '10']).small).toBe(true);
     expect(parseArgs(['--parts', 'p', '--rule', 'form'])).toEqual({
