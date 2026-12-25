@@ -1,0 +1,72 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/reporting/paging",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "More pages: the cursor holds Google's token.",
+  "context": {},
+  "input": {
+    "formId": null,
+    "from": "2026-12-01T12:00:00.000Z",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00235"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "leadFormSubmissionData": {
+          "resourceName": "customers/1234567890/leadFormSubmissionData/ExampleLeadId0001",
+          "id": "ExampleLeadId0001",
+          "asset": "customers/1234567890/assets/666",
+          "submissionDateTime": "2026-12-01 12:32:45-08:00",
+          "leadFormSubmissionFields": [
+            {
+              "fieldType": "EMAIL",
+              "fieldValue": "jane@example.com"
+            }
+          ]
+        }
+      }
+    ],
+    "fieldMask": "leadFormSubmissionData.id,leadFormSubmissionData.asset,leadFormSubmissionData.adGroup,leadFormSubmissionData.adGroupAd,leadFormSubmissionData.gclid,leadFormSubmissionData.submissionDateTime,leadFormSubmissionData.leadFormSubmissionFields,leadFormSubmissionData.customLeadFormSubmissionFields,campaign.id,campaign.campaignBudget,campaign.advertisingChannelType",
+    "nextPageToken": "ExamplePageToken0002"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "id": "ExampleLeadId0001",
+          "formId": "666",
+          "at": "2026-12-01T20:32:45.000Z",
+          "campaignId": "111~777~S",
+          "adGroupId": null,
+          "adId": null,
+          "fields": [
+            {
+              "name": "email",
+              "value": "jane@example.com"
+            }
+          ],
+          "clickId": null,
+          "test": false
+        }
+      ],
+      "nextCursor": {
+        "$cursor": {
+          "stage": "lead",
+          "token": "ExamplePageToken0002"
+        }
+      }
+    }
+  }
+}

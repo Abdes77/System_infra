@@ -76,6 +76,8 @@ export interface PublishInput {
 }
 export interface RollbackInput {
   toVersion: number;
+  /** The published version the caller decided on; any other, read under the lock, is `stale_base`. */
+  expectedVersion?: number;
   note?: string;
 }
 /**

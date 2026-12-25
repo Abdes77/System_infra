@@ -46,12 +46,16 @@ const expected = {
     'scheduling',
     'knowledge',
     'ledger',
+    'ads-text',
     'intake',
+    'ads',
     'ads-wire-linkedin',
     'ads-wire-meta',
     'ads-wire-tiktok',
     'inbox-widget-client',
     'site',
+    'ads-wire-microsoft',
+    'ads-wire-google',
   ],
 };
 
