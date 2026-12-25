@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T07:50:19Z",
-  "runner": "01LiNewyYEAuadggz98x8ksH",
-  "lean": true,
+  "runner": "016RdqYjF7ACNRMKuW6wfAWG",
+  "lean": false,
   "current": null,
   "steps": {
     "TAB3S02a": {
@@ -226,9 +226,9 @@
     "TAB3S15",
     "TAB3S16"
   ],
-  "watchdog": "trig_01UhDjh9gxTABYf1LNH7fato",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T07:50:22Z",
-  "taken_over_at": "2026-12-24T21:19:15Z",
+  "taken_over_at": "2026-12-25T18:06:38Z",
   "reason": "park of the account until Thursday 31 December 2026, 21:10 UTC; read autobuild/handoff/TAB3/HANDOVER.md",
   "push_failures": 1
 }
