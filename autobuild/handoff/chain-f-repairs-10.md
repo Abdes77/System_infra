@@ -54,3 +54,49 @@ here: it runs on GitHub.
 - The step handler does not get the runner's real time limit (see DECISIONS: the hook covers it).
 - The audit actions `workflow.schedule.fire_failed`, `workflow.schedules.rearm` and
   `formula.recalc.requeue` and their events are new; nothing subscribes to them.
+
+## Open, named: TS7E-F5, a paid Checkout whose webhook fails once (not started, by decision)
+
+Ordered at 04:56 UTC on 25 December 2026 with about half an hour of account left. Not begun:
+half a repair on the path that takes money and makes workspaces is worse than none, and it needs
+a platform migration, which must not go into the shared test database while other chains run
+(their lists of client-role functions would change under them). The finding:
+`git show origin/claude/final-build-ts7e:autobuild/handoff/TS7E/readings/webhook-finding.md`.
+
+The finding's smallest repair (forget the event id when the handler throws) is not enough for
+what was ordered: a repeat that arrives while the first run is still going is answered 200,
+`processed: false`, Stripe stops, and if the first run then fails the event is lost again. Plan:
+
+1. Additive platform migration. `platform.billing_events` gets `claimed_at` and `done_at`
+   (existing rows: `done_at = received_at`). New functions, security definer, granted to
+   `erp_client` and `erp_admin` by name: `billing_event_begin(event_id, lease_seconds)` answers
+   `run` (a new row, or a row not done whose claim is older than the lease, claimed anew), `busy`
+   (not done, claimed within the lease) or `done`; `billing_event_done(event_id)`;
+   `billing_event_release(event_id)` clears the claim. `billing_event_once` stays for a worker of
+   the old build and sets `done_at` at once, so a deploy is safe in both directions.
+2. `onBillingEvent` (`packages/server/src/billing/events.ts`, about 316 to 334): `done` answers
+   false as today; `busy` throws an error the route answers with a non-2xx, so Stripe repeats
+   later and never hears 200 for work that is not done; `run` does the work, then
+   `billing_event_done`; a throw calls `billing_event_release` (its own failure swallowed) and is
+   thrown on. A process that dies leaves a claim that the lease ends (5 minutes; longer than a
+   request may take).
+3. Twice-safe work, each held by a test: `signup_mark_paid` and `provision` repeated and run
+   side by side for one signup give one workspace (also for the two event kinds of one session,
+   `checkout.session.completed` and `checkout.session.async_payment_succeeded`, which have
+   different ids); `keepSubscription` writes one row per subscription; a repeated or late
+   `invoice.payment_failed` does not start the past-due clock again after a later `invoice.paid`
+   (compare the event's time with the stored one; to be read first).
+4. The lists that name every client-role function: `packages/db/test/client-role.extras.json`,
+   `packages/db/test/contract/client-role.allow.json` (frozen: a DECISIONS line with the clause
+   and an independent review), `packages/server/test/isolation-inputs/platform-api.ts`,
+   `packages/server/test/isolation/client-functions.test.ts`. Decisions S064 and S068 are
+   changed with the reason (tenant deletion cancels by subscription row and `billing.checkout`
+   accepts a tenant without one, so the missing row now costs money); `docs/ARCHITECTURE.md`
+   (the paragraph on once-only events) and the comment at the top of `provision.ts`.
+5. Red first, in `packages/server/test/billing/webhooks.test.ts`, block "once-only processing":
+   the finding's test (provisioning throws once, the repeat stores the subscription row and the
+   seat limit); `signup_mark_paid` throws once and the repeat makes the workspace; a repeat
+   beside a running first run is not answered as done, and runs once the first failed; two
+   repeats after success change nothing. On a test database of its own (as repair1 does).
+6. It changes how a workspace is made and what is charged: an independent review before it lands.
+
