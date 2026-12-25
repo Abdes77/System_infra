@@ -176,7 +176,7 @@ class Look {
     this.place = 'body';
     const text = bodyText(request.body);
     if (text === null) throw new Unreadable();
-    this.walk(parsed(text), '', []);
+    this.walk(isResults(this.platform, request, at) ? withLeadIds(text) : parsed(text), '', []);
   }
 
   private add(role: NamedRole, id: string, name = ''): void {
@@ -423,6 +423,57 @@ function parsed(text: string): unknown {
     throw new Unreadable();
   }
   if (JSON.stringify(value) !== text) throw new Unreadable();
+  return value;
+}
+
+/** The one request in which a long bare number is read: results of customers for one dataset. */
+const isResults = (platform: BuiltAdsPlatform, { method }: WireRequest, at: AddressParts) =>
+  platform === 'meta' &&
+  method === 'POST' &&
+  at.host === 'graph.facebook.com' &&
+  /^\/v27\.0\/\d+\/events$/.test(at.path);
+
+/** Two parts of the engine's own JSON that TypeScript's library does not know yet. */
+const parseWithSource = JSON.parse as (
+  text: string,
+  reviver: (name: string, value: unknown, at: { source?: string }) => unknown,
+) => unknown;
+const { rawJSON } = JSON as unknown as { rawJSON: (text: string) => object };
+
+/**
+ * `parsed` for `isResults`. Meta's lead ids are bare numbers of 15 to 17 digits, and JavaScript
+ * rounds the longer ones. Such a `lead_id` is held digit for digit while the text is compared, and is
+ * then given on as its text, but only at its one place: `data[].user_data.lead_id`. Anywhere else,
+ * or beside a member that differs from it in letter case or blanks alone, nothing is read.
+ */
+function withLeadIds(text: string): unknown {
+  const held = new Map<unknown, string>();
+  let value: unknown;
+  try {
+    value = parseWithSource(text, (name, inner, { source = '' }) => {
+      const isLong = typeof inner === 'number' && !Number.isSafeInteger(inner);
+      if (name !== 'lead_id' || !isLong || !/^[1-9]\d{14,16}$/.test(source)) return inner;
+      const raw = rawJSON(source);
+      held.set(raw, source);
+      return raw;
+    });
+  } catch {
+    throw new Unreadable();
+  }
+  if (JSON.stringify(value) !== text) throw new Unreadable();
+  const { data } = Object(value) as { data?: unknown };
+  for (const entry of Array.isArray(data) ? data : []) {
+    const user = Object(Object(entry).user_data) as Record<string, unknown>;
+    const raw = user.lead_id;
+    const id = held.get(raw);
+    if (id === undefined) continue;
+    const alike = Object.keys(user).filter((name) => lower(name.replace(/\s/g, '')) === 'lead_id');
+    if (alike.length > 1) throw new Unreadable();
+    user.lead_id = id;
+    held.delete(raw);
+  }
+  // One is left that stands somewhere else.
+  if (held.size > 0) throw new Unreadable();
   return value;
 }
 

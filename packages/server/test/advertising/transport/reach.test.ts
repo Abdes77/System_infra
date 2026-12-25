@@ -39,10 +39,18 @@ const PACKAGES = fileURLToPath(new URL('../../../../', import.meta.url));
 const NOT_FOR_A_ROW =
   /^(?:manager\.|(?:listAccounts|listIdentities|createAccount|findAccounts|requestIdentity|identityState|leadHook)\/)/;
 /**
- * Two requests of the wires that a managed row may not send. Microsoft's asks for our user, and only
+ * Four requests of the wires that a managed row may not send. Microsoft's asks for our user, and only
  * stands for a refusal of the wire itself; LinkedIn's would list the audiences of every tenant.
+ * Meta's two are about Instagram accounts of a Page, at a path the door does not list, because no part
+ * of us sends them. No file is skipped: each of the four must be refused, so whoever lets one in
+ * turns the test red.
  */
-const REFUSED = ['microsoft findTargets/build.json', 'linkedin findTargets/build-audience.json'];
+const REFUSED = [
+  'microsoft findTargets/build.json',
+  'linkedin findTargets/build-audience.json',
+  'meta createPageInstagram/build.json',
+  'meta readPageInstagram/build.json',
+];
 
 /**
  * Every request the fixtures of a wire say it builds, by file name. A wire that is not on this
@@ -62,7 +70,9 @@ function built(platform: BuiltAdsPlatform): [string, WireRequest][] {
         `${name}=${encodeURIComponent(typeof v === 'object' ? JSON.stringify(v) : String(v))}`,
     );
     const url = members.length === 0 ? request.url : `${request.url}?${members.join('&')}`;
-    const text = typeof body === 'string' ? body : JSON.stringify(body);
+    // A fixture writes a long bare number as `{"$int":"..."}`; the wire sends the number.
+    const bare = JSON.stringify(body)?.replace(/\{"\$int":"(\d+)"\}/g, '$1');
+    const text = typeof body === 'string' ? body : bare;
     return [[file, { headers: {}, ...rest, url, ...(body ? { body: text } : {}) }]];
   });
 }

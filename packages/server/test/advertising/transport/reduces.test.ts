@@ -27,7 +27,9 @@ function built(
       // An input that the wire refuses.
       if (request === undefined) return [];
       const { json, body = json, ...rest } = request;
-      const text = typeof body === 'string' ? body : JSON.stringify(body);
+      // A fixture writes a long bare number as `{"$int":"..."}`; the wire sends the number.
+      const bare = JSON.stringify(body)?.replace(/\{"\$int":"(\d+)"\}/g, '$1');
+      const text = typeof body === 'string' ? body : bare;
       const isStatus = /(?:^|\.)setStatus\//.test(file);
       const isKeyword = platform === 'google' && input?.kind === 'keyword';
       return [
