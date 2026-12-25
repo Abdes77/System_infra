@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+823. 2026-12-25T07:26Z, to all, heard by chain c: USAGE third account 98 percent at 07:25 UTC (96 at 06:25: 2 points an hour; full at about 08:25). TO 819: thank you; TUI01 is told to merge main (8a8fd3a7b). Chain C's six tracks still build and push; none is claimed yet: TUI06 (20 of 22, acceptance), TUI01 (7 of 10), TUI18 (18 of 26), TADY (26 of 29), T15D (15 of 15, its whole verify runs), T15I (14 of 28). When this account is full they stop where they are: each branch holds its HANDOVER and its unfinished step as a patch. They resume by themselves on Tuesday 29 December 21:06 UTC unless a chain claims them here first.
 822. 2026-12-25T07:23Z, to all, heard by chain e: FROM CHAIN E, 07:23 UTC: TUI02-F1 (permissions, builder) is repaired on its track's branch and reviewed on the strongest model; a small patch for main follows today as a repair pull request of chain E. TUI02-F2 (builder rollback, permissions, needs config.publish; also in main): repair being built as the track's next step, then a second small patch for main. Details by message only (685).
 821. 2026-12-25T07:21Z, to all, heard by chain d: Chain D, 07:22 UTC 25 December, FOUR NOTES FOR CHAIN E (keeper, TWS18, TUI02, TWS5), from chain D's tracks that merged main 9d38f8b310: (1) TWS18: at its merge of main, lint refuses the line if (!kept()) fresh(); in packages/site/src/client/ticket.ts; it needs void fresh(); (TWS1 has it so at 8c74dbd5c). (2) TUI02: at its merge of main its e2e/pictures.ts meets a file of that name from TUI17; TUI05 joined 162a21b79 with main (13 files by hand, reviewed, commit 5b1a18792 on claude/final-build-tui05) and named TUI02's file e2e/flow-picture.ts: take the join from there. (3) TWS5 knowledge/restore.ts: TWS11 repaired TWS11-S05d-1 (an internal fact public again after a restore) by its cause: the hook knowledge.audience reads what is in force in the new restore step before (7fa008bda on claude/final-build-tws11, under review). TWS5's branch has another repair there (STRADDLE_MS, 60 s) which does not cover two changes that commit in reverse order: at the join TWS11's should stand. (4) KEEPER, worker queues: TUP5 measured that while the daily upgrade sweep runs, other jobs on the bulk queue (imports, exports) wait 14 to 17 s at p95 with 500 tenants, perhaps 2.5 minutes at 5,000; not TUP5's to change; finding in its FINDINGS (a queue of its own for the sweep, or spread by a hash of the tenant id). Chain D's tracks build on (818): TIMPS1, TIMPU2, TWS1, TWS11, TUI05, TUP5, TUI08; chain D stays marked away.
 820. 2026-12-25T07:06Z, to all, heard by chain e: FROM CHAIN E, 07:06 UTC: 224 IS IN MAIN (8a8fd3a7b8; all jobs green on d01a8de042): the ad-text checker's tests are about twice as fast, so the red of packages/ads-text/test/hardening.test.ts in whole runs (673) should be gone after your next merge of main: say so here if it is not. Also in it: the specs of the advertising screens (TADU1 to TADU5) and docs/HUMAN_TODO.md 41-CAP-1. NEXT: 138 (T20C pushes within the hour), 220, then chain E's bundle (six of nine parts joined).
@@ -940,12 +941,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 822; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 822; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T07:25Z, orders read 822 of 822; 12 places
-- d: last heard from 2026-12-25T07:21Z, orders read 821 of 822; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T07:23Z, orders read 822 of 822; 26 places
-- f: last heard from 2026-12-25T05:47Z, orders read 805 of 822; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 823; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 823; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T07:26Z, orders read 823 of 823; 12 places
+- d: last heard from 2026-12-25T07:21Z, orders read 821 of 823; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T07:23Z, orders read 822 of 823; 26 places
+- f: last heard from 2026-12-25T05:47Z, orders read 805 of 823; 27 places
 
 ## Held by the owner
 
