@@ -15,14 +15,14 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
   Later repairs: `TUI08-{chain-f-money,debt-settled,fixed-dates,signup-plan,second-reading-*,signin-repairs,ended,reopen,merge}.review.md`.
 - **Not done:** S16b (main has no shell registry: nothing to change; the three lines for it are in `shell-lines.md` beside this file), S16c (pictures of every screen), S17 (acceptance:
   only the verify and K1 below). S18 (documents) is written; its gate has not run. Commit e6aefe5a1 says "S06 to S16c"; right is S06 to S16.
-- The browser suite was started in three parts at 05:22 UTC in this session's container (`.tmp/e2e-shard<n>.log`); no result here means: not known to be green.
+- Browser suite, on this head's code: part 1 of 3 passes (74 of 74, 12.7 minutes, no retry). Parts 2 and 3 were started after it in this session's container (`.tmp/e2e-shard<n>.log`); no result here means: not known to be green.
 - `pnpm verify` on 33c48b7f0 (the code of this head): exit 1 in 4,736 s: 112,741 passed, 2 failed, 63 skipped; typecheck, lint and check ok. Both reds are one time limit in a file this track does not touch, `packages/ads-text/test/hardening.test.ts` ("100,000 characters within 200 ms": 212 and 233 ms). Repeated alone: 16 of 18 runs green here (12 of them that block alone), 17 of 18 on plain main f4948a84c (its red: 203 ms). The package imports nothing this track changed. **So there is no true `exit 0` yet**.
 
 ## Owed
 1. **At its turn in the lane the branch merges the main of that moment, and the full `pnpm verify` on THAT merge must be `exit 0`.** The red above is ruled a
    known case of main (order 673; chain E repairs the code), named and not counted against the track; the milliseconds of the green runs were not kept.
    K1 `--gate` on 33c48b7f0 (chain session's machine): exit 0 in 490 s, 0 leaks in 3,920 cases, tables 130 of 130, procedures 307 of 307, jobs 69 of 69.
-2. Not run on this tree: the whole browser suite, neither here nor at GitHub (its runs on pull request 232 were cancelled, order 675): `pnpm test:e2e --shard=1/3`, `2/3`, `3/3`, one after the other.
+2. Not finished on this tree: parts 2 and 3 of the browser suite (GitHub's runs on pull request 232 were cancelled, order 675): `pnpm test:e2e --shard=2/3`, `3/3`, one after the other.
    Slow tests (`stack.slow.test.ts` "drops the old month" is red on plain main too). Nothing was checked against the real Stripe. Then S16c by its brief.
    Run on 33c48b7f0's code on 25 December: `test:a11y` passes (30 of 30, 473 s). The browser journeys of this track's pages and of signup pass (7 of 7, the longest 18.1 s). K6 passes twice: p95 135.9 and 99.9 ms against 150 (main's last readings were 56 to 69 ms, perhaps on another machine: compare the two on one machine). First load 322.24 kB, main f4948a84c 320.82: 1.42 more, 2 allowed. `kpi:billing` meets every target (586 of 586 cases; 176 notices, none twice, none lost).
    K2: 23,830 of 23,830 cases pass, 100 %, with `pnpm kpi:k2 --gate`. **Not met on time: kpi:k2, 166 s against 100 s**; `accept:run` stopped it, so it stays recorded as failed.
