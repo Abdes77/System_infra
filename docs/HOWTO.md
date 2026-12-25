@@ -1474,7 +1474,7 @@ pnpm ai:eval:inbox --live
 
 It writes, into `--out`, `<date>-<task>.json` (the shape of `pnpm ai:eval`'s report), `<date>-<task>.run.json`, `<date>-<task>.run.transcripts.json`, `<date>-<task>.run.md` and `<date>-<task>.run.html`, and compares the run with the baseline when there is one. Commit the files you keep under `docs/ai-eval/`.
 
-Known weakness of the set, not proof of a bad bot: `electrical.ready_to_book` and `roofing.ready_to_book` of `inbox.leads` can fail `facts_captured` and `outcome_expected`, because they expect a name and a phone number that nothing in the inbox's prompt tells the bot to ask for (`autobuild/reports/TEVL2S07b.md`, point 4). If only these two fail, the run is `FAILED` all the same and no baseline of `inbox.leads` is saved: give the report to Claude, who decides whether the scenarios or the prompt change.
+Known weakness of the set, not proof of a bad bot: `electrical.ready_to_book` and `roofing.ready_to_book` of `inbox.leads` can fail `facts_captured` and `outcome_expected`, because they expect a name and a phone number that nothing in the inbox's prompt tells the bot to ask for (`autobuild/archive/TEVL2/reports/TEVL2S07b.md`, point 4). If only these two fail, the run is `FAILED` all the same and no baseline of `inbox.leads` is saved: give the report to Claude, who decides whether the scenarios or the prompt change.
 
 **Baseline.** A person saves it, never CI, from a complete live run that passed:
 
