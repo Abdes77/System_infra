@@ -1,12 +1,22 @@
 // The local half of Q41.1504: is a speaker no kinder than Meta, and does the wire speak to it as its
 // fixtures say? TADF2S05b replaces it by TADR's shared check where that does as much. A rule may be added
 // here, none taken away.
+//
+// What it cannot see: a `findByMarker` or `findAccounts` that no longer compares the marker, because the
+// speaker says only what a fixture's answer holds (TADF2S12 has a world with other objects); and whose a
+// changed object is, because `lookOf` names the same owner for every id (TADF2S13).
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import type { WireAnswer, WireContext, WireRequest } from '@erp/ads-wire-meta';
+import type {
+  WireAnswer,
+  WireContext,
+  WireError,
+  WireRequest,
+  WireResponse,
+} from '@erp/ads-wire-meta';
 import { type AnyOperation, type WireFixture, wireFixtures } from './fixtures.ts';
-import type { Heard, Json, Look, Money, Speaker } from './speaker.ts';
+import type { Heard, Json, Look, Money, Said, Speaker } from './speaker.ts';
 
 type Members = Readonly<Record<string, Json>>;
 
@@ -36,6 +46,17 @@ const roundedDown = (minor: number, ctx: WireContext) => minor - (minor % unitOf
 const SALES: HeardAs = {
   reason: 'sales need a dataset of Meta, so they are asked for as visits are',
   heard: (input) => (input.goal === 'sales' ? { ...input, goal: 'visits' } : input),
+};
+const RATIO: HeardAs = {
+  reason: 'Meta does not take the ratio of a picture or a video',
+  heard(input) {
+    const bare = (member: string) => listIn(input, member).map(({ ratio: _ratio, ...one }) => one);
+    return { ...input, images: bare('images'), videos: bare('videos') };
+  },
+};
+const FORM_LINK: HeardAs = {
+  reason: 'an ad with a form has a link that Meta fixes; ours is lost',
+  heard: (input) => (input.leadFormId === null ? input : { ...input, finalUrl: 'https://fb.me/' }),
 };
 /** Only the one amount that belongs to the strategy: a wire that sends the other one must show. */
 const amountOf = ({ strategy, targetMinor, maxClickMinor }: Bid) =>
@@ -88,16 +109,23 @@ const eachResult = (input: Members, change: (result: Result) => Result): Members
   ...input,
   results: listIn(input, 'results').map(change),
 });
-/** The first second of a day in a zone, from how the zone writes the middle of the night before. */
-function dayBegins(day: string, timeZone: string): number {
+/** The first second of a day in a zone. The offset is taken a day before and a day after, and the earlier
+ *  of the two instants that lies in the day counts: the clock can change between midnight here and in UTC. */
+export function dayBegins(day: string, timeZone: string): number {
   const asUtc = Date.parse(`${day}T00:00:00Z`);
-  const local = new Intl.DateTimeFormat('sv-SE', {
+  const text = new Intl.DateTimeFormat('sv-SE', {
     timeZone,
     dateStyle: 'short',
     timeStyle: 'medium',
-  }).format(asUtc);
-  return asUtc - (Date.parse(`${local.replace(' ', 'T')}Z`) - asUtc);
+  });
+  const local = (instant: number) => text.format(instant).replace(' ', 'T');
+  const begins = [-DAY, DAY]
+    .map((far) => asUtc - (Date.parse(`${local(asUtc + far)}Z`) - (asUtc + far)))
+    .filter((instant) => local(instant).startsWith(day));
+  if (begins.length === 0) throw new Error(`${day} does not begin in ${timeZone}`);
+  return Math.min(...begins);
 }
+const DAY = 24 * 3_600_000;
 
 /** Applied one after the other. Each must be needed by a fixture; a whole member that a line leaves out
  *  must not stand in the request. */
@@ -187,19 +215,8 @@ export const HEARD_AS: AllHeardAs = {
     },
   ],
   createAd: [
-    {
-      reason: 'Meta does not take the ratio of a picture or a video',
-      heard(input) {
-        const bare = (member: string) =>
-          listIn(input, member).map(({ ratio: _ratio, ...one }) => one);
-        return { ...input, images: bare('images'), videos: bare('videos') };
-      },
-    },
-    {
-      reason: 'an ad with a form has a link that Meta fixes; ours is lost',
-      heard: (input) =>
-        input.leadFormId === null ? input : { ...input, finalUrl: 'https://fb.me/' },
-    },
+    RATIO,
+    FORM_LINK,
     {
       reason: 'Meta takes few buttons with a form; for any other the wire sends LEARN_MORE',
       heard(input) {
@@ -207,6 +224,17 @@ export const HEARD_AS: AllHeardAs = {
         return input.leadFormId === null || taken
           ? input
           : { ...input, callToAction: 'learn_more' };
+      },
+    },
+  ],
+  createAdOnInstagram: [RATIO, FORM_LINK],
+  'manager.createAccount': [
+    {
+      reason:
+        'the credit line of our business has no name in the request, an invoice group has one',
+      heard({ billingId, ...input }) {
+        const named = billingId === null || String(billingId).startsWith('group:');
+        return named ? { ...input, billingId: billingId as Json } : input;
       },
     },
   ],
@@ -329,6 +357,10 @@ const NAMED_IDS: Readonly<
   createAdGroup: ({ campaignId, goal }, { identityId }) =>
     goal === 'leads' || goal === 'calls' ? [campaignId, identityId] : [campaignId],
   createAd: ({ adGroupId }, { identityId }) => [adGroupId, identityId],
+  createAdOnInstagram: ({ adGroupId }, { identityId }) => [adGroupId, identityId],
+  'manager.requestIdentity': ({ identityId }) => [identityId],
+  readPageInstagram: ({ pageId }) => [pageId],
+  createPageInstagram: ({ pageId }) => [pageId],
   listLeadForms: (_input, { identityId }) => [identityId],
   createLeadForm: (_input, { identityId }) => [identityId],
   subscribeLeads: (_input, { identityId }) => [identityId],
@@ -356,8 +388,121 @@ export function lookOf(ctx: WireContext): Look {
     account: (id) => (id === accountId ? money : null),
     owner: () => money,
     pageOf: () => ctx.identityId,
+    clientPages: () => ({ granted: [], asked: [] }),
   };
 }
+
+/** `count` ids that no fixture has. */
+const others = (count: number) => Array.from({ length: count }, (_, n) => String(880_000 + n));
+
+/** The look of one fixture: `identityState` names no Page, so what is true of it must stand here. */
+function lookFor({ operation, ctx, input, value }: WireFixture): Look {
+  const look = lookOf(ctx);
+  if (operation !== 'manager.identityState') return look;
+  const { state } = (value ?? {}) as { state?: string };
+  const page = String(input.identityId);
+  const pages = {
+    granted: state === 'granted' ? [...others(1), page] : [],
+    asked: state === 'pending' ? [...others(1), page] : [],
+  };
+  return { ...look, clientPages: () => pages };
+}
+
+/** What no answer fixture of an operation shows, though a fault could hide there. */
+interface Probe {
+  reason: string;
+  /** The fixture whose context and input are used. */
+  file: string;
+  look?: Partial<Look>;
+  value: Json;
+  /** What the wire must read: the same value, or an error of its own. */
+  error?: string;
+  /** Recorded elsewhere: bodies that also show the form of this answer. */
+  forms?: () => unknown[];
+}
+const recordedBy = (operation: string) =>
+  wireFixtures.filter((one) => one.operation === operation && one.kind === 'answer').map(bodyOf);
+const page = (...items: Json[]): Json => ({ items, nextCursor: null });
+
+const LISTED = {
+  ...{ accountId: '1001', managerId: '2001', name: 'Example Roofing [a1b2c3d4e5f6]' },
+  ...{ currency: 'USD', timeZone: 'America/New_York', usable: true, payable: true },
+  cap: { amountMinor: 50_000, spentMinor: 12_345 },
+};
+const usDollars = (accountId: string): Money => ({
+  ...{ accountId, currency: 'USD', digits: 2, timeZone: 'America/New_York' },
+});
+const OBJECT = {
+  ...{ kind: 'ad_group', id: '5001', parentId: '4001', name: 'Spring [k3x9m2p7q4wd]' },
+  ...{ status: 'active', review: 'approved', reviewReasons: [], sharedBudgetId: null },
+  ...{ dailyMinor: null, lifetimeMinor: null, endDay: null, finalUrl: null },
+};
+const CAMPAIGN = { ...OBJECT, kind: 'campaign', id: '4001', parentId: null };
+const AD = { ...OBJECT, kind: 'ad', id: '6001', parentId: '5001' };
+const oneByOne = () =>
+  recordedBy('listObjects').flatMap((body) => (body as { data: unknown[] }).data);
+/** What `getObject` answers in the place of the fixture's ad set. */
+const budgetRead = (reason: string, amounts: Members): Probe => ({
+  ...{ reason, file: 'getObject/answer.json', value: { ...OBJECT, ...amounts } },
+  forms: oneByOne,
+});
+
+const PROBES: Readonly<Record<string, readonly Probe[]>> = {
+  listAccounts: [
+    {
+      reason: 'an account with a limit, and one we may only look at',
+      file: 'listAccounts/answer-last.json',
+      value: page(LISTED, { ...LISTED, usable: false }),
+    },
+  ],
+  listObjects: [
+    {
+      reason: 'an ad with a video has its link in another place',
+      file: 'listObjects/answer-ad.json',
+      look: { isVideo: () => true },
+      value: page({ ...AD, finalUrl: 'https://example.com/l/summer' }),
+    },
+  ],
+  getObject: [
+    budgetRead('a daily budget', { dailyMinor: 2500 }),
+    budgetRead('a budget for the whole time', { lifetimeMinor: 90_000 }),
+  ],
+  findByMarker: [
+    {
+      reason: 'campaigns with a budget',
+      file: 'findByMarker/answer.json',
+      value: page(
+        { ...CAMPAIGN, dailyMinor: 2500 },
+        { ...CAMPAIGN, id: '4004', lifetimeMinor: 90_000 },
+      ),
+      forms: () => recordedBy('listObjects'),
+    },
+  ],
+  uploadVideo: [
+    {
+      reason: 'the other name of the id',
+      file: 'uploadVideo/answer-video-id.json',
+      value: { id: '8002' },
+    },
+  ],
+  'manager.findAccounts': [
+    {
+      reason: 'an account of our business with a limit',
+      file: 'findAccounts/answer-all.json',
+      look: { account: usDollars },
+      value: page(LISTED),
+    },
+  ],
+  'manager.identityState': [
+    {
+      reason: 'the Page stands behind the first 100, so that the list goes on without it',
+      file: 'identityState/error-truncated.json',
+      look: { clientPages: () => ({ granted: [...others(100), '3001'], asked: [] }) },
+      value: { state: 'granted' },
+      error: 'list_truncated',
+    },
+  ],
+};
 
 const short = (value: unknown) => (JSON.stringify(value) ?? 'nothing').slice(0, 200);
 const wordsOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -444,10 +589,18 @@ function formsOf(bodies: readonly unknown[]): Map<string, Form> {
   return forms;
 }
 
+/** The same recorded bodies are asked for again and again. */
+const formsKnown = new WeakMap<readonly unknown[], Map<string, Form>>();
+function formsRecorded(bodies: readonly unknown[]): Map<string, Form> {
+  const known = formsKnown.get(bodies) ?? formsOf(bodies);
+  formsKnown.set(bodies, known);
+  return known;
+}
+
 /** What a body has that no recorded one has, and what it lacks that each of `alike` has. */
 function strangeIn(body: unknown, recorded: readonly unknown[], alike: readonly unknown[]) {
-  const known = formsOf(recorded);
-  const usual = formsOf(alike);
+  const known = formsRecorded(recorded);
+  const usual = formsRecorded(alike);
   const found: string[] = [];
   for (const [at, { types, objects }] of formsOf([body])) {
     const form = known.get(at);
@@ -484,6 +637,18 @@ interface MetaError {
 }
 const errorIn = (body: unknown): MetaError | undefined =>
   (body as { error?: MetaError } | null | undefined)?.error;
+/** The header with the wait. Its members are ids, so its form is that of the list of its values. */
+const usageIn = (response: { headers: Readonly<Record<string, string>> } | undefined): unknown =>
+  parsed(response?.headers['x-business-use-case-usage'] ?? '');
+const listOfUsage = (usage: unknown): unknown[] => Object.values(usage ?? {});
+/** The recorded forms of an error and of the header with the wait. */
+const errors = wireFixtures
+  .filter((one) => one.kind === 'error')
+  .map(bodyOf)
+  .filter(errorIn);
+const usages = wireFixtures
+  .map((one) => listOfUsage(usageIn(one.response)))
+  .filter((one) => one[0]);
 /** Answers about different kinds of object have different members. */
 const partOf = ({ input }: WireFixture) => input.kind ?? input.level;
 
@@ -499,9 +664,6 @@ export function checkSpeaker(
   { unheard = UNHEARD, heardAs = HEARD_AS }: CheckedAgainst = {},
 ): string[] {
   const found = new Set<string>();
-  const errorBodies = wireFixtures.filter((one) => one.kind === 'error').map(bodyOf);
-  const errors = errorBodies.filter(errorIn);
-
   for (const [name, operation] of operations) {
     const fixtures = wireFixtures.filter((one) => one.operation === name);
     const answers = fixtures.filter((one) => one.kind === 'answer');
@@ -513,7 +675,7 @@ export function checkSpeaker(
     const hear = (fixture: WireFixture, request: WireRequest): Heard | null => {
       try {
         const { identityId: asPage } = fixture.ctx;
-        return speaker(lookOf(fixture.ctx)).hear(request, { asPage });
+        return speaker(lookFor(fixture)).hear(request, { asPage });
       } catch (error) {
         say(fixture.file, `is not heard: ${wordsOf(error)}`);
         return null;
@@ -574,10 +736,14 @@ export function checkSpeaker(
       if (heard.accountId === null ? inAddress : heard.accountId !== ctx.accountId) {
         say(file, `the account is heard as ${heard.accountId}, not as ${ctx.accountId}`);
       }
+      // For the operations of our business, `accountId` of the context is the business.
+      const business = name.startsWith('manager.') ? ctx.accountId : null;
+      if (heard.managerId !== business) {
+        say(file, `the business is heard as ${heard.managerId}, not as ${business}`);
+      }
       const ours = new Set(leavesOf([fixture.input, ctx]));
-      for (const id of [heard.managerId, ...heard.objectIds]) {
-        if (id !== null && !ours.has(id))
-          say(file, `the id ${id} is heard, which is not in the input`);
+      for (const id of heard.objectIds) {
+        if (!ours.has(id)) say(file, `the id ${id} is heard, which is not in the input`);
       }
       const named = NAMED_IDS[name]?.(input, ctx);
       if (named && !isDeepStrictEqual(heard.objectIds, named)) {
@@ -588,16 +754,17 @@ export function checkSpeaker(
     /** What the speaker says after it heard the wire's own request, and what the wire reads in it. */
     const checkSaid = (
       fixture: WireFixture,
-      result: Parameters<Speaker['say']>[1],
-      judge: (body: unknown, answer: WireAnswer<unknown>) => void,
+      result: Said,
+      judge: (body: unknown, answer: WireAnswer<unknown>, response: WireResponse) => void,
+      look: Look = lookFor(fixture),
     ): void => {
       const request = built(fixture);
       const heard = request && hear(fixture, request);
       if (!heard) return;
       try {
-        const response = speaker(lookOf(fixture.ctx)).say(heard, result);
+        const response = speaker(look).say(heard, result);
         const body = parsed(textOf(response.body));
-        judge(body, operation.parse(fixture.ctx, fixture.input, response));
+        judge(body, operation.parse(fixture.ctx, fixture.input, response), response);
       } catch (error) {
         say(fixture.file, `is not said: ${wordsOf(error)}`);
       }
@@ -607,6 +774,40 @@ export function checkSpeaker(
       else if (!isDeepStrictEqual(answer.value, fixture.value)) {
         say(fixture.file, `the wire reads ${short(answer.value)}, not ${short(fixture.value)}`);
       }
+    };
+
+    const checkError = (fixture: WireFixture): void => {
+      const error = fixture.error as WireError | undefined;
+      const recorded = errorIn(bodyOf(fixture));
+      // A success that does not say what it should holds no code of Meta; the wire's word tells it.
+      const lost = !recorded && error?.code === 'unreadable';
+      if (!recorded && !lost) return;
+      const { code, error_subcode: sub } = recorded ?? {};
+      const asked = error?.code ?? (sub === undefined ? `${code}` : `${code}/${sub}`);
+      const usage = usageIn(fixture.response);
+      const retryAfterMs = usage === undefined ? null : (error?.retryAfterMs ?? null);
+      checkSaid(fixture, { ok: false, code: asked, retryAfterMs }, (body, answer, response) => {
+        const { status } = fixture.response ?? {};
+        if (response.status !== status) {
+          say(fixture.file, `is said with status ${response.status}, recorded with ${status}`);
+        }
+        if (recorded) {
+          for (const what of strangeIn(body, errors, errors)) say(fixture.file, what);
+        }
+        for (const what of strangeIn(listOfUsage(usageIn(response)), usages, usages)) {
+          say(fixture.file, `in the header of the wait ${what}`);
+        }
+        const said = errorIn(body);
+        if (said?.code !== code || said?.error_subcode !== sub) {
+          say(fixture.file, `${asked} is said as ${said?.code}/${said?.error_subcode}`);
+        }
+        if (!error) return checkValue(fixture, answer);
+        const read = answer.ok ? undefined : answer.error;
+        for (const member of ['class', 'code', 'outcome', 'retryAfterMs'] as const) {
+          if (read?.[member] === error[member]) continue;
+          say(fixture.file, `the wire reads the ${member} ${read?.[member]}, not ${error[member]}`);
+        }
+      });
     };
 
     for (const kind of ['build', 'answer'] as const) {
@@ -628,29 +829,26 @@ export function checkSpeaker(
           }
         });
       }
-      // An answer without Meta's own error (a `success` that is not there) has no code to be said by.
-      const recorded = fixture.kind === 'error' ? errorIn(bodyOf(fixture)) : undefined;
-      if (recorded) {
-        const { code, error_subcode: sub } = recorded;
-        const error = fixture.error as { class: string; code: string; outcome: string } | undefined;
-        const asked = error?.code ?? (sub === undefined ? `${code}` : `${code}/${sub}`);
-        checkSaid(fixture, { ok: false, code: asked }, (body, answer) => {
-          for (const what of strangeIn(body, errors, errors)) say(fixture.file, what);
-          const said = errorIn(body);
-          if (said?.code !== code || said.error_subcode !== sub) {
-            say(fixture.file, `${asked} is said as ${said?.code}/${said?.error_subcode}`);
-          }
-          if (!error) return checkValue(fixture, answer);
-          const read = answer.ok ? undefined : answer.error;
-          for (const member of ['class', 'code', 'outcome'] as const) {
-            if (read?.[member] === error[member]) continue;
-            say(
-              fixture.file,
-              `the wire reads the ${member} ${read?.[member]}, not ${error[member]}`,
-            );
-          }
-        });
+      if (fixture.kind === 'error') checkError(fixture);
+    }
+    for (const { reason, file, look, value, error, forms } of PROBES[name] ?? []) {
+      const fixture = fixtures.find((one) => one.file === file);
+      if (!fixture) {
+        say(name, `has no fixture ${file}: ${reason}`);
+        continue;
       }
+      const judge = (body: unknown, answer: WireAnswer<unknown>) => {
+        const read = answer.ok ? answer.value : answer.error.code;
+        const wanted = error ?? value;
+        if (!isDeepStrictEqual(read, wanted)) {
+          say(file, `the wire reads ${short(read)}, not ${short(wanted)}: ${reason}`);
+        }
+        const recorded = answers.map(bodyOf);
+        for (const what of strangeIn(body, [...recorded, ...(forms?.() ?? [])], recorded)) {
+          say(file, `${what}: ${reason}`);
+        }
+      };
+      checkSaid(fixture, { ok: true, value }, judge, { ...lookOf(fixture.ctx), ...look });
     }
 
     for (const [key, list] of Object.entries(unheard)) {

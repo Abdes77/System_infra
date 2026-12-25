@@ -39,6 +39,18 @@ function dayOf(name: string, value: Json | undefined): string {
   return day;
 }
 
+/** The days asked for, each in rows of its own. */
+export function daysHeard({ query }: Parts): { from: string; to: string } {
+  if (query.get('time_increment') !== '1') refuse('time_increment is not one day');
+  const range = objectOf('time_range', json('time_range', query.get('time_range') ?? ''), {
+    required: ['since', 'until'],
+  });
+  const from = dayOf('since', range.since);
+  const to = dayOf('until', range.until);
+  if (from > to) refuse('since is after until');
+  return { from, to };
+}
+
 /** Below the account, archived objects show only when the filter names their state. */
 function checkFilter(text: string | undefined, level: string, states: string | null): void {
   if (states === null) {
@@ -70,23 +82,17 @@ export function hearFigures(parts: Parts): Understood | null {
   const level = query.get('level') ?? '';
   const { name, states } = meaningOf('level', level, LEVELS);
   checkFields(parts, [`${level}_id`, ...ROW_FIELDS]);
-  if (query.get('time_increment') !== '1') refuse('time_increment is not one day');
   const windows = json('action_attribution_windows', query.get('action_attribution_windows') ?? '');
   if (JSON.stringify(windows) !== '["7d_click","1d_view"]') {
     refuse(`the windows are ${JSON.stringify(windows)}`);
   }
-  const range = objectOf('time_range', json('time_range', query.get('time_range') ?? ''), {
-    required: ['since', 'until'],
-  });
-  const from = dayOf('since', range.since);
-  const to = dayOf('until', range.until);
-  if (from > to) refuse('since is after until');
+  const { from, to } = daysHeard(parts);
   checkFilter(query.get('filtering'), level, states);
   return understood('readFigures', { level: name, from, to, cursor }, { accountId });
 }
 
 /** Whole units of the currency as decimal text. */
-function decimal(minor: number, digits: number): string {
+export function decimal(minor: number, digits: number): string {
   if (!Number.isSafeInteger(minor) || minor < 0) cannotSay(`an amount of ${minor}`);
   if (digits === 0) return String(minor);
   const text = String(minor).padStart(digits + 1, '0');

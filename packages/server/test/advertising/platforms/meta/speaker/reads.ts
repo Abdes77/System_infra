@@ -5,7 +5,8 @@
 // narrowed to. Meta answers only those, so a request that asks for other ones than this speaker answers
 // is refused: a member that was not asked for would never come back.
 import type { WireAccount, WireIdentity, WireObject } from '@erp/ads-wire-meta';
-import { amount, cannotSay, errorAnswer, jsonAnswer, lastSecond, pageAnswer } from './answer.ts';
+import { amount, cannotSay, jsonAnswer, lastSecond, pageAnswer } from './answer.ts';
+import { errorAnswer } from './errors.ts';
 import type { Look, Money, Sayer, Understood } from './look.ts';
 import {
   accountOf,
@@ -21,7 +22,7 @@ import type { Heard, Json } from './types.ts';
 
 const words = (text: string) => text.split(' ');
 
-const ACCOUNT_FIELDS = words(
+export const ACCOUNT_FIELDS = words(
   'account_id name currency timezone_name account_status business funding_source spend_cap amount_spent user_tasks',
 );
 const PAGE_FIELDS = words('id name tasks');
@@ -172,7 +173,7 @@ interface PageOf<T> {
 /** A value of an operation, which `Speaker` knows as JSON only. */
 const typed = <T>(value: Json) => value as unknown as T;
 
-function accountSaid(account: WireAccount, look: Look): Json {
+export function accountSaid(account: WireAccount, look: Look): Json {
   const { accountId, managerId, name, currency, timeZone, usable, payable, cap } = account;
   if (!isId(accountId)) cannotSay(`the account ${accountId}`);
   const money = look.account(accountId);
@@ -278,8 +279,10 @@ function creativeSaid({ id, finalUrl }: WireObject, heard: Heard, look: Look) {
     return heard.operation === 'getObject' ? {} : { creative: { id: `7${id}` } };
   }
   const page = look.pageOf(id);
-  const link_data = { link: finalUrl };
-  const object_story_spec = page === null ? { link_data } : { page_id: page, link_data };
+  const data: Json = look.isVideo?.(id)
+    ? { video_data: { call_to_action: { type: 'LEARN_MORE', value: { link: finalUrl } } } }
+    : { link_data: { link: finalUrl } };
+  const object_story_spec = page === null ? data : { page_id: page, ...data };
   return { creative: { id: `7${id}`, object_story_spec } };
 }
 
@@ -343,7 +346,7 @@ export const readAnswers: Readonly<Record<string, Sayer>> = {
   getObject(heard, value, look) {
     const [asked = null] = heard.objectIds;
     const one = typed<WireObject | null>(value);
-    if (one === null) return errorAnswer('803', asked);
+    if (one === null) return errorAnswer('803', heard);
     if (one.id !== asked) cannotSay('another object than the one asked for');
     return jsonAnswer(objectSaid(one, heard, look, 'DELETED'));
   },

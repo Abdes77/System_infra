@@ -2,8 +2,9 @@
 // docs/research/advertising-wire-meta.md, sections `listConversions`, `createConversion` and
 // `sendResults`. E-mail and phone are heard as the hashes the request holds; anything else throws.
 import type { WireError } from '@erp/ads-wire-meta';
-import { cannotSay, errorAnswer, jsonAnswer, pageAnswer } from './answer.ts';
+import { cannotSay, jsonAnswer, pageAnswer } from './answer.ts';
 import { made } from './creates.ts';
+import { errorAnswer } from './errors.ts';
 import type { Sayer, Understood } from './look.ts';
 import { checkFields, cursorOf, understood } from './reads.ts';
 import {
@@ -169,7 +170,8 @@ const sentResults: Sayer = (heard, value) => {
     if (errors.some((error) => error?.code !== failed.code)) {
       cannotSay('an error for some events of a request only');
     }
-    if (failed.code !== 'count_mismatch') return errorAnswer(failed.code, heard.objectIds[0] ?? '');
+    if (failed.code !== 'count_mismatch')
+      return errorAnswer(failed.code, heard, failed.retryAfterMs);
     const [, count] = /counted (\d+) of/.exec(failed.message) ?? [];
     counted = Number(count ?? cannotSay(`the count in "${failed.message}"`));
   }

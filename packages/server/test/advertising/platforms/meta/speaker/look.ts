@@ -19,6 +19,11 @@ export interface Look {
   owner(objectId: string): Money | null;
   /** The Page of a lead form or an ad. */
   pageOf(objectId: string): string | null;
+  /** Whether an ad shows a video: its link then stands in another place. Left out: none does. */
+  isVideo?(adId: string): boolean;
+  /** The Pages of customers a business may use, and those it asked for and waits for. All of them:
+   *  `identityState` does not say which one it is asked about. Only the operations of our business need it. */
+  clientPages?(managerId: string): { granted: readonly string[]; asked: readonly string[] } | null;
 }
 
 export type Understood = Omit<Heard, 'asPage'>;

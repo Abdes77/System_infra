@@ -10,5 +10,9 @@
   "setBid": ["kind"],
   "setEndDay": ["campaignId"],
   "createLeadForm": ["notify"],
-  "createConversion": ["kind"]
+  "createConversion": ["kind"],
+  "createAdOnInstagram": ["campaignId", "campaignKind", "businessName"],
+  "manager.createAccount": ["country", "advertiser", "identityId"],
+  "manager.findAccounts": ["marker"],
+  "manager.identityState": ["identityId"]
 }

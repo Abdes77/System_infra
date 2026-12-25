@@ -2,8 +2,9 @@
 // docs/research/advertising-wire-meta.md, sections `listLeadForms`, `listLeads`, `getLead`,
 // `createLeadForm` and `subscribeLeads`. Whose token a request carries is judged by `refusalOf`.
 import type { WireLead, WireLeadForm } from '@erp/ads-wire-meta';
-import { cannotSay, errorAnswer, jsonAnswer, pageAnswer } from './answer.ts';
+import { cannotSay, jsonAnswer, pageAnswer } from './answer.ts';
 import { made } from './creates.ts';
+import { errorAnswer } from './errors.ts';
 import type { Sayer, Understood } from './look.ts';
 import { checkFields, cursorOf, fieldsOf, understood } from './reads.ts';
 import {
@@ -189,10 +190,10 @@ export const leadAnswers: Readonly<Record<string, Sayer>> = {
     if (items.some(({ formId }) => formId !== form)) cannotSay(`a lead of another form`);
     return pageAnswer(`${form}/leads`, items.map(leadSaid), nextCursor);
   },
-  getLead({ objectIds: [id = ''] }, value) {
+  getLead(heard, value) {
     const lead = value as unknown as WireLead | null;
-    if (lead === null) return errorAnswer('803', id);
-    if (lead.id !== id) cannotSay('another lead than the one asked for');
+    if (lead === null) return errorAnswer('803', heard);
+    if (lead.id !== heard.objectIds[0]) cannotSay('another lead than the one asked for');
     return jsonAnswer(leadSaid(lead));
   },
 };

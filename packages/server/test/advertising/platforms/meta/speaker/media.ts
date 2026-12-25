@@ -3,7 +3,16 @@
 import { cannotSay, jsonAnswer } from './answer.ts';
 import { made } from './creates.ts';
 import type { Look, Sayer, Understood } from './look.ts';
-import { accountOf, idOf, meaningOf, members, type Parts, refuse, textOf } from './request.ts';
+import {
+  accountOf,
+  idOf,
+  isId,
+  meaningOf,
+  members,
+  type Parts,
+  refuse,
+  textOf,
+} from './request.ts';
 import type { Json } from './types.ts';
 
 const MIMES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
@@ -74,7 +83,12 @@ export const mediaAnswers: Readonly<Record<string, Sayer>> = {
     const image = { hash, url: 'https://example.com/i', name, width: 1200, height: 628 };
     return jsonAnswer({ images: { [name]: image } });
   },
-  uploadVideo: made,
+  uploadVideo(heard, value, look) {
+    const { id } = value as { id: string };
+    // Meta's page lists `id` and `video_id` and does not say when which one comes, so both come.
+    const isOther = isId(id) && Number(id.at(-1)) % 2 === 0;
+    return isOther ? jsonAnswer({ video_id: id, success: true }) : made(heard, value, look);
+  },
   videoState({ objectIds: [id = ''] }, value) {
     const { state } = value as { state: keyof typeof STATES };
     const [whole, processing, publishing] = STATES[state] ?? cannotSay(`the state ${state}`);

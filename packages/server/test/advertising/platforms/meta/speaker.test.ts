@@ -12,16 +12,7 @@ import {
   refusalOf,
   type Speaker,
 } from './speaker.ts';
-import { checkSpeaker, lookOf, UNHEARD } from './speaker-check.ts';
-
-/** Not built yet: the manager and the extras. S04b takes them and then the list away. */
-const OPEN = [
-  ...['manager.createAccount', 'manager.findAccounts'],
-  ...['manager.requestIdentity', 'manager.identityState'],
-  ...['readDsaDefaults', 'setDsaDefaults'],
-  ...['readPageInstagram', 'createPageInstagram', 'createAdOnInstagram'],
-  'readSpendByCountry',
-];
+import { checkSpeaker, dayBegins, lookOf, UNHEARD } from './speaker-check.ts';
 
 const ctx = {
   accountId: '1001',
@@ -44,18 +35,13 @@ const hear = (request: WireRequest, look: Look = lookOf(ctx)) =>
 const jsonOf = ({ body }: WireResponse) => JSON.parse(new TextDecoder().decode(body));
 
 describe('the speaker of Meta', () => {
-  const built = [...allOperations.keys()].filter((name) => !OPEN.includes(name));
+  const names = [...allOperations.keys()];
 
-  it('speaks 27 operations; the others are exactly those that stand open', () => {
-    expect(built).toHaveLength(27);
-    expect(OPEN).toHaveLength(10);
-    expect([...built, ...OPEN].sort()).toEqual([...allOperations.keys()].sort());
+  it('speaks all 37 operations', () => {
+    expect(names).toHaveLength(37);
   });
-  it.each(built)('%s passes the check', (name) => {
+  it.each(names)('%s passes the check', (name) => {
     expect(checkSpeaker(metaSpeaker, only(name))).toEqual([]);
-  });
-  it.each(OPEN)('%s does not pass it yet', (name) => {
-    expect(checkSpeaker(metaSpeaker, only(name))).not.toEqual([]);
   });
 });
 
@@ -120,6 +106,39 @@ describe('the check finds a speaker that', () => {
     const found = checkSpeaker(plain, only('getAccount')).join('\n');
     expect(found).toContain('error.json: says .error.code as string, recorded as number');
     expect(found).toContain('error.json: leaves out .error.message');
+  });
+  it('says an error with another status, or a wait in another unit or form', () => {
+    const answering =
+      (change: (response: WireResponse) => WireResponse) =>
+      (look: Look): Speaker => {
+        const real = metaSpeaker(look);
+        return { ...real, say: (heard, result) => change(real.say(heard, result)) };
+      };
+    const status = answering((response) => ({ ...response, status: 403 }));
+    expect(checkSpeaker(status, only('getAccount')).join('\n')).toContain(
+      'error.json: is said with status 403, recorded with 400',
+    );
+    const usage = (from: string, to: string) =>
+      answering(({ headers, ...response }) => {
+        const said = headers['x-business-use-case-usage']?.replaceAll(from, to);
+        return { ...response, headers: said ? { 'x-business-use-case-usage': said } : headers };
+      });
+    const seconds = checkSpeaker(usage('access":19', 'access":1140'), only('listObjects'));
+    expect(seconds.join('\n')).toContain('the wire reads the retryAfterMs');
+    const form = checkSpeaker(usage('"call_count"', '"calls"'), only('listObjects')).join('\n');
+    expect(form).toContain('in the header of the wait says [][].calls');
+    expect(form).toContain('in the header of the wait leaves out');
+  });
+  it('hears another business, although its id stands in the input', () => {
+    // 3001 is the Page of the customer in `build-billing-none.json`.
+    const page = hearing((heard) => ({ ...heard, managerId: '3001' }));
+    expect(checkSpeaker(page, only('manager.createAccount')).join('\n')).toContain(
+      'the business is heard as 3001, not as 2001',
+    );
+    const none = hearing((heard) => ({ ...heard, managerId: '1001' }));
+    expect(checkSpeaker(none, only('getAccount')).join('\n')).toContain(
+      'the business is heard as 1001, not as null',
+    );
   });
   it('hears another account or an id that nobody named', () => {
     const account = hearing((heard) => ({ ...heard, accountId: '1002' }));
@@ -361,7 +380,31 @@ describe('what is heard and said besides the fixtures', () => {
     const { response, answer } = failed('http_500');
     expect(response).toMatchObject({ status: 500, body: new Uint8Array() });
     expect(answer).toMatchObject({ ok: false, error: { code: 'http_500', outcome: 'unknown' } });
-    expect(() => failed('unreadable')).toThrow('no way to say');
+    // `unreadable` is a word of the wire too, but it can be said: a success without its proof.
+    for (const word of ['list_truncated', 'dsa_unclear', '']) {
+      expect(() => failed(word)).toThrow('no way to say');
+    }
+  });
+  it('unreadable is a success that does not say what it should', () => {
+    const { response, answer } = failed('unreadable');
+    expect(response.status).toBe(200);
+    expect(jsonOf(response)).toEqual({});
+    expect(answer).toMatchObject({ ok: false, error: { code: 'unreadable', outcome: 'unknown' } });
+  });
+  it.each([
+    ['Pacific/Auckland', '2027-04-04', '2027-04-03T11:00:00.000Z'],
+    ['Pacific/Auckland', '2027-04-05', '2027-04-04T12:00:00.000Z'],
+    ['Pacific/Auckland', '2027-09-26', '2027-09-25T12:00:00.000Z'],
+    ['America/New_York', '2027-03-14', '2027-03-14T05:00:00.000Z'],
+    // The clock goes from midnight to one, so the day begins then; in spring it goes back at midnight.
+    ['America/Santiago', '2027-09-05', '2027-09-05T04:00:00.000Z'],
+    ['America/Santiago', '2027-04-04', '2027-04-04T04:00:00.000Z'],
+  ])('the leads of a day in %s, %s, begin at %s, for the check as for the wire', (...row) => {
+    const [timeZone, from, begins] = row;
+    expect(new Date(dayBegins(from, timeZone)).toISOString()).toBe(begins);
+    const input = { formId: '9001', from, cursor: null };
+    const { build: buildLeads } = operationOf('listLeads');
+    expect(hear(buildLeads({ ...ctx, timeZone }, input)).input).toMatchObject({ from: begins });
   });
 
   const object: WireObject = {

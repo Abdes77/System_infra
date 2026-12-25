@@ -2,22 +2,28 @@
 // real form, so that the wire can run against a simulated platform. It is written from
 // docs/research/advertising-wire-meta.md and Meta's pages and takes only types from the wire package: a
 // mistake of the wire must show here, not be made a second time. It remembers nothing.
-import { errorAnswer } from './speaker/answer.ts';
+import type { WireResponse } from '@erp/ads-wire-meta';
 import { changeAnswers, hearChange } from './speaker/changes.ts';
 import { createAnswers, hearCreate } from './speaker/creates.ts';
+import { errorAnswer, type Said } from './speaker/errors.ts';
+import { extraAnswers, hearExtra } from './speaker/extras.ts';
 import { figureAnswers, hearFigures } from './speaker/figures.ts';
 import { hearLeads, leadAnswers } from './speaker/leads.ts';
 import type { Hearer, Look, Sayer } from './speaker/look.ts';
+import { hearManager, managerAnswers } from './speaker/manager.ts';
 import { hearMedia, mediaAnswers } from './speaker/media.ts';
 import { hearRead, readAnswers } from './speaker/reads.ts';
 import { refuse, takeApart } from './speaker/request.ts';
 import { hearResults, resultAnswers } from './speaker/results.ts';
 import type { Heard, Speaker } from './speaker/types.ts';
 
+export type { Said } from './speaker/errors.ts';
 export type { Look, Money } from './speaker/look.ts';
 export type { Heard, Json, Speaker } from './speaker/types.ts';
 
 const HEARERS: readonly Hearer[] = [
+  hearExtra,
+  hearManager,
   hearRead,
   hearCreate,
   hearChange,
@@ -35,6 +41,8 @@ const SAYERS: ReadonlyMap<string, Sayer> = new Map(
     ...figureAnswers,
     ...leadAnswers,
     ...resultAnswers,
+    ...managerAnswers,
+    ...extraAnswers,
   }),
 );
 
@@ -58,7 +66,12 @@ export function refusalOf(heard: Heard, look: Look): string | null {
   return pageOf(heard, look) === heard.asPage ? null : '200';
 }
 
-export function metaSpeaker(look: Look): Speaker {
+export interface MetaSpeaker extends Speaker {
+  /** With the wait that Meta names, for which the shared type has no place yet. */
+  say(heard: Heard, result: Said): WireResponse;
+}
+
+export function metaSpeaker(look: Look): MetaSpeaker {
   return {
     platform: 'meta',
     hear(request, { asPage }) {
@@ -74,9 +87,10 @@ export function metaSpeaker(look: Look): Speaker {
     say(heard, result) {
       const say = SAYERS.get(heard.operation);
       if (!say) throw new Error(`${heard.operation} is no operation of this speaker`);
-      const refused = refusalOf(heard, look) ?? (result.ok ? null : result.code);
-      if (refused !== null) return errorAnswer(refused, heard.objectIds[0] ?? null);
-      return say(heard, result.ok ? result.value : null, look);
+      const refused = refusalOf(heard, look);
+      if (refused !== null) return errorAnswer(refused, heard);
+      if (!result.ok) return errorAnswer(result.code, heard, result.retryAfterMs);
+      return say(heard, result.value, look);
     },
   };
 }
