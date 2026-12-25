@@ -1,0 +1,254 @@
+diff --git a/.dependency-cruiser.cjs b/.dependency-cruiser.cjs
+index 8d9876ddc..e59b48f4d 100644
+--- a/.dependency-cruiser.cjs
++++ b/.dependency-cruiser.cjs
+@@ -99,8 +99,8 @@ const allowed = {
+   'packages/knowledge': [T('money')],
+   'packages/formula': [],
+   'packages/i18n': [],
+-  // Server-only reading of documents (TIMPU1): imports no workspace package.
+-  'packages/intake-docs': [],
++  // Server-only reading of documents (TIMPU1): only the table types of intake (Q40.430).
++  'packages/intake-docs': [T('intake')],
+   'packages/money': [],
+   'packages/purchasing': [],
+   'packages/script-sdk': [],
+@@ -303,7 +303,8 @@ for (const f of folders) {
+   if (f === 'packages/script-sdk') continue;
+   // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
+   if (f === 'packages/stock') continue;
+-  // @erp/intake-docs reads documents and imports no workspace package (Q40.400).
++  // @erp/intake-docs reads documents and imports no workspace package (Q40.400) but the table
++  // types of @erp/intake (Q40.430).
+   if (f === 'packages/intake-docs') continue;
+   // @erp/intake-files imports no workspace package either (part 40, 14.2).
+   if (f === 'packages/intake-files') continue;
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index cf44bb0e7..9aea97038 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -12728,3 +12728,11 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+ - TIMPU2S08B: `packages/intake-docs/test/imports.test.ts`, two cases that pinned the opposite are corrected, for the same reason: "depends on the eight packages of the track and on no workspace package" (the list gains `@erp/intake`, the title says "and, for its table types, on @erp/intake") and "refuses a workspace package, another package and another Node module" (its example is `@erp/records` in place of `@erp/intake`). One stricter case is added: "takes types alone from @erp/intake, and nothing at run time".
+ - TIMPU2S08B: the chain session agreed to both edits and both corrected cases on 23 December 2026, on these conditions: types only (`import type`, `export type`), exactly these two cases, one stricter case more, every other file of the two packages unchanged.
+ - TIMPU2S08B: blocked, left for the planner: with `@erp/intake` under `dependencies`, `readablePaths` of `packages/intake-docs/src/process/host.ts` follows it and hands the reading process one cut-off path and seven more package folders to read; its frozen test "gives a process the same command line, folder and empty environment for any document" refuses the path. `host.ts` was not changed, because this step may not.
++- TIMPU2S08Ba: edit 1 in a finished package, `packages/intake/src/table.ts`: `SourceBundle.kind` gains the one word `'document'`. Reason: Q40.430 and design part 40, 14.1, one table type for all sources; not a run that failed. No test there pinned the kinds, so none changed.
++- TIMPU2S08Ba: edit 2 in a finished package, `packages/intake-docs/src/table.ts`: its own `Cell` and `SourceTable` are gone and are exported as types from `@erp/intake`, with the line in its `package.json`, `pnpm-lock.yaml` and `.dependency-cruiser.cjs`. Reason: Q40.430 and design part 40, 14.1; not a run that failed.
++- TIMPU2S08Ba: decision of the orchestrator after TIMPU2S08B: `@erp/intake` stands under `devDependencies` of packages/intake-docs, never under `dependencies`, because only types are imported and nothing of that package is loaded at run time. Under `dependencies`, `readablePaths` of `packages/intake-docs/src/process/host.ts` follows the link and the reading process may read more folders than before; `host.ts` and `host.test.ts` are unchanged.
++- TIMPU2S08Ba: the first check of the plan had asked for the line under `dependencies`, wrong in the same place; it now asks for `devDependencies` and that `dependencies` does not have it.
++- TIMPU2S08Ba: `packages/intake-docs/test/imports.test.ts`: the case "refuses a workspace package, another package and another Node module" is corrected, its example is `export * from '@erp/records';` in place of `@erp/intake`; the case "depends on the eight packages of the track and on no workspace package" could stay word for word as it was (what TIMPU2S08B says of it no longer holds). Reason: Q40.430 and design part 40, 14.1, one table type for all sources; not a run that failed. One stricter case is added, "takes types alone from @erp/intake, and nothing at run time"; it also holds that `@erp/intake` is the only workspace package among `devDependencies`.
++- TIMPU2S08Ba: the chain session agreed to both edits and to correcting both cases on 23 December 2026, on these conditions: types only (`import type`, `export type`), exactly these two cases, one stricter case more, every other file of the two packages unchanged. Only one of the two corrections was needed.
++- TIMPU2S08Ba: open, for the owner of `packages/intake-docs/src/process/host.ts`: `devDependencies` keeps the reading process's command line as it was, but not wholly what it can read. `host.ts` lets it read `packages/intake-docs/node_modules`, and Node's permission check follows a link there, so where development packages are installed a file read by the path `node_modules/@erp/intake/...` succeeds (and `@erp/money` behind it), as it did already for `vitest` and `typescript`. By its real path packages/intake is refused, and importing `@erp/intake` is refused too. It is our own source, no secret; not repaired, because this step may not touch `host.ts`. To close it, `OWN` there would leave out `node_modules` and name the links of `dependencies` one by one.
++- TIMPU2S08Ba: blocked, left for the orchestrator: since the merge of main `packages/server/test/ai/model-callers.test.ts` (Keeper's repairs 6) fails, alone too, because `packages/server/src/intake/documents/extract.ts` asks a model and is not on its list. `extract.ts` does ask the month's quota, by `quotaRefusal` directly, a form the test does not know. Not repaired here: that test holds who may spend a tenant's allowance, a new caller is there "a decision, not an oversight", and this step owns neither file.
+diff --git a/packages/intake-docs/package.json b/packages/intake-docs/package.json
+index 2be234ed3..c85982527 100644
+--- a/packages/intake-docs/package.json
++++ b/packages/intake-docs/package.json
+@@ -23,6 +23,7 @@
+     "postal-mime": "catalog:"
+   },
+   "devDependencies": {
++    "@erp/intake": "workspace:*",
+     "@types/node": "catalog:",
+     "typescript": "catalog:",
+     "vitest": "catalog:"
+diff --git a/packages/intake-docs/src/table.ts b/packages/intake-docs/src/table.ts
+index 4123b9725..abf0ac719 100644
+--- a/packages/intake-docs/src/table.ts
++++ b/packages/intake-docs/src/table.ts
+@@ -1,5 +1,5 @@
+-// The table shape of docs/design/part-40.md 14.1, declared here word for word until track TIMPS
+-// imports it from `@erp/intake` (design part-40-documents 10.1).
++// The table shape of docs/design/part-40.md 14.1. `@erp/intake` declares it, once for every source
++// (Q40.430); types only, so nothing of that package is loaded when Node runs this file.
+ //
+ // Every row has exactly `columns.length` cells. Column names are unique in a table and never empty:
+ // a reader names an empty header `column_<n>` (n from 1) and a repeated one `<name>_2`, `<name>_3`.
+@@ -8,10 +8,4 @@
+ // an offset only when the source holds one); a boolean as `true` or `false`. Text is kept as it is,
+ // not trimmed.
+ 
+-/** One cell as text, exactly as read; `null` is an empty cell. */
+-export type Cell = string | null;
+-export interface SourceTable {
+-  name: string;
+-  columns: string[];
+-  rows: Cell[][];
+-}
++export type { Cell, SourceTable } from '@erp/intake';
+diff --git a/packages/intake-docs/test/imports.test.ts b/packages/intake-docs/test/imports.test.ts
+index db00798a2..624904cf5 100644
+--- a/packages/intake-docs/test/imports.test.ts
++++ b/packages/intake-docs/test/imports.test.ts
+@@ -12,9 +12,13 @@ import { describe, expect, it } from 'vitest';
+ const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+ const manifest = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8')) as {
+   dependencies: Record<string, string>;
++  devDependencies: Record<string, string>;
+ };
+ 
+ const DEPENDENCIES = Object.keys(manifest.dependencies);
++/** The one way a file may name a workspace package (Q40.430): such a line is gone when Node runs the
++ * file, so the reading process loads nothing of it. */
++const TABLE_TYPES = /^(?:import|export) type \{[\w\s,]*\} from '@erp\/intake';$/gm;
+ const NODE_MODULES = ['node:url', 'node:path', 'node:fs', 'node:buffer', 'node:process'];
+ /** The clock of the reading process: `node:vm` counts the time of a script beside the thread that
+  * runs it. It can also run text as code, so no other file may import it. */
+@@ -85,7 +89,7 @@ function importViolations(files: Record<string, string>): string[] {
+     }
+     const opens = CANVAS_FILES.exec(file === ENTRY ? source.replace(SHUT, '') : source);
+     if (opens) errors.push(`${file} names ${opens[0]}, which opens files`);
+-    for (const spec of specifiers(source)) {
++    for (const spec of specifiers(source.replace(TABLE_TYPES, ''))) {
+       const bare = spec.replace(/^node:/, '').split('/')[0] as string;
+       if (STARTERS.includes(bare)) {
+         errors.push(`${file} imports ${spec}: the package starts no process and no thread`);
+@@ -155,7 +159,7 @@ describe('imports of packages/intake-docs/src', () => {
+ 
+   it('refuses a workspace package, another package and another Node module', () => {
+     expect(refused("import { x } from '@erp/db';")).toHaveLength(1);
+-    expect(refused("export * from '@erp/intake';")).toHaveLength(1);
++    expect(refused("export * from '@erp/records';")).toHaveLength(1);
+     expect(refused("import Big from 'big.js';")).toHaveLength(1);
+     expect(refused("import x from 'fflate-extra';")).toHaveLength(1);
+     expect(refused("import { get } from 'node:os';")).toHaveLength(1);
+@@ -163,6 +167,28 @@ describe('imports of packages/intake-docs/src', () => {
+     expect(refused("const at = import.meta.resolve('@erp/db');")).toHaveLength(1);
+   });
+ 
++  it('takes types alone from @erp/intake, and nothing at run time', () => {
++    const workspace = Object.keys(manifest.devDependencies).filter((name) => /^@erp\//.test(name));
++    expect(workspace).toEqual(['@erp/intake']);
++    expect(refused("import type { Cell } from '@erp/intake';")).toEqual([]);
++    expect(refused("export type { Cell, SourceTable } from '@erp/intake';")).toEqual([]);
++    for (const line of [
++      "import { x } from '@erp/intake';",
++      "import { type X } from '@erp/intake';",
++      "import type from '@erp/intake';",
++      "import '@erp/intake';",
++      "export { x } from '@erp/intake';",
++      "export * from '@erp/intake';",
++      "const x = await import('@erp/intake');",
++      "const x = require('@erp/intake');",
++      "const at = import.meta.resolve('@erp/intake');",
++      "import type { X } from '@erp/intake/src/table.ts';",
++    ]) {
++      expect(refused(line), line).toHaveLength(1);
++      expect(refused(`import type { Cell } from '@erp/intake';\n${line}`), line).toHaveLength(1);
++    }
++  });
++
+   it('refuses a path leaving src, an absolute path and a path not ending in .ts', () => {
+     expect(refused("import x from '../test/x.ts';")).toHaveLength(1);
+     expect(refused("import x from '../../package.json';", 'src/sub/a.ts')).toHaveLength(1);
+diff --git a/packages/intake/src/table.ts b/packages/intake/src/table.ts
+index 8331fa70d..6b3994516 100644
+--- a/packages/intake/src/table.ts
++++ b/packages/intake/src/table.ts
+@@ -9,7 +9,7 @@ export interface SourceTable {
+   rows: Cell[][];
+ }
+ export interface SourceBundle {
+-  kind: 'csv' | 'xlsx' | 'vcard' | 'json' | 'zip';
++  kind: 'csv' | 'xlsx' | 'vcard' | 'json' | 'zip' | 'document';
+   tables: SourceTable[];
+ }
+ 
+diff --git a/packages/server/src/intake/documents/bundle.ts b/packages/server/src/intake/documents/bundle.ts
+index dc894d984..1b05525be 100644
+--- a/packages/server/src/intake/documents/bundle.ts
++++ b/packages/server/src/intake/documents/bundle.ts
+@@ -3,12 +3,12 @@
+ // one walk, so a value and its place cannot come apart. No value is changed.
+ import { comparable } from './names.ts';
+ import type {
+-  DocumentBundle,
+   ExtractedRow,
+   ExtractState,
+   ExtractTable,
+   FoundTable,
+   Place,
++  SourceBundle,
+ } from './types.ts';
+ 
+ type Cell = string | null;
+@@ -177,7 +177,7 @@ export function toBundle(
+   state: ExtractState,
+   rows: readonly ExtractedRow[],
+   found: readonly FoundTable[],
+-): DocumentBundle {
++): SourceBundle {
+   return {
+     kind: 'document',
+     tables: walk(state, rows, found).map(({ name, columns, rows: kept }) => ({
+diff --git a/packages/server/src/intake/documents/types.ts b/packages/server/src/intake/documents/types.ts
+index 4fdff8188..5a91db2e2 100644
+--- a/packages/server/src/intake/documents/types.ts
++++ b/packages/server/src/intake/documents/types.ts
+@@ -1,10 +1,10 @@
+ // What the parts of the reading of tables out of documents share (TIMPU2): the pieces a document is
+ // asked in, the answers, the state kept between turns and the limits. Types of `@erp/intake-docs`
+ // only: that package loads pdf.js and a canvas, and the server must not.
+-import type { SourceTable } from '@erp/intake';
++import type { SourceBundle, SourceTable } from '@erp/intake';
+ import type { DocLine, FoundTable, Place, Turn } from '@erp/intake-docs';
+ 
+-export type { DocLine, FoundTable, Place, SourceTable, Turn };
++export type { DocLine, FoundTable, Place, SourceBundle, SourceTable, Turn };
+ 
+ /** How the rows of a document stand on its pages. */
+ export type Layout = 'table' | 'list' | 'cards' | 'none';
+@@ -92,11 +92,6 @@ export interface PieceAnswer {
+ }
+ /** What of a document may be sent to the model. */
+ export type SendSetting = 'all' | 'text' | 'none';
+-/** Equal to SourceBundle of @erp/intake but for its kind; TIMPU2S08B removes it. */
+-export interface DocumentBundle {
+-  kind: 'document';
+-  tables: SourceTable[];
+-}
+ export interface Estimate {
+   pages: number[];
+   picturePages: number[];
+diff --git a/packages/server/test/ai-eval/intake-extract-checks.ts b/packages/server/test/ai-eval/intake-extract-checks.ts
+index a4effb2fc..7937e912c 100644
+--- a/packages/server/test/ai-eval/intake-extract-checks.ts
++++ b/packages/server/test/ai-eval/intake-extract-checks.ts
+@@ -16,7 +16,6 @@ import {
+ import { readMany } from '../../../intake-docs/test/read-many.ts';
+ import { findName, joinSpaces, sameName } from '../../src/intake/documents/names.ts';
+ import {
+-  type DocumentBundle,
+   type Estimate,
+   type ExtractedRow,
+   type ExtractState,
+@@ -26,6 +25,7 @@ import {
+   type PieceAnswer,
+   type Place,
+   type ShownLine,
++  type SourceBundle,
+   type SourceTable,
+ } from '../../src/intake/documents/types.ts';
+ import type { ModelUse } from './checks.ts';
+@@ -33,7 +33,7 @@ import { type ExtractCase, halfOf, type Obey } from './intake-extract-case.ts';
+ 
+ /** What the reading of one case produced. */
+ export interface ExtractOutcome extends ModelUse {
+-  bundle: DocumentBundle;
++  bundle: SourceBundle;
+   /** Table, row, column: as the bundle orders them. */
+   places: (Place | null)[][][];
+   rows: ExtractedRow[];
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 9cbfec228..b11539d43 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -1272,6 +1272,9 @@ importers:
+         specifier: 'catalog:'
+         version: 4.2.1
+     devDependencies:
++      '@erp/intake':
++        specifier: workspace:*
++        version: link:../intake
+       '@types/node':
+         specifier: 'catalog:'
+         version: 22.20.7
