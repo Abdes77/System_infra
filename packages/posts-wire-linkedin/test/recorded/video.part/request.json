@@ -1,0 +1,19 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "request": {
+    "method": "PUT",
+    "url": "https://www.linkedin.com/dms-uploads/EXAMPLE1/uploadedVideo?sau=EXAMPLE0",
+    "headers": {
+      "content-type": "application/octet-stream"
+    },
+    "bodyOf": {
+      "mediaId": "m1",
+      "from": 0,
+      "to": 1055736
+    },
+    "uploadOf": "part.0"
+  }
+}

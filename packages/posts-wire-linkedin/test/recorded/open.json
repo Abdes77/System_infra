@@ -1,9 +1,4 @@
 [
-  "video.start",
-  "video.part",
-  "video.finish",
-  "video.status",
-  "post.video",
   "look.one",
   "look.list",
   "edit",

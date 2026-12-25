@@ -12,8 +12,7 @@ import { NO_ACCOUNT_FACTS } from '@erp/posts';
 import { mediaOf, planOf } from '../../../posts/test/walk/run.ts';
 import { accounts, facts, readAccounts, readFacts } from '../../src/accounts.ts';
 import { figures } from '../../src/figures.ts';
-import { prepare, readPrepare } from '../../src/picture.ts';
-import { publish, readPublish } from '../../src/post.ts';
+import { prepare, publish, readPrepare, readPublish } from '../../src/post.ts';
 import type { RequestKey } from './keys.ts';
 
 export interface Recorded {
@@ -82,6 +81,34 @@ const STARTED = doneWith({
   keptUntil: '2027-01-15T08:00:00.000Z',
 });
 
+const film = (mediaId: string, bytes: number, alt = 'Example alternative text'): SendMedia =>
+  mediaOf({ mediaId, kind: 'video', format: 'mp4', bytes, alt });
+/** The file of the page's sample, one part; and our largest one, seven parts. */
+const SHORT = planned({ media: [film('m1', 1_055_736)] });
+const LONG = planned({ media: [film('m1', 26_214_400)] });
+const videoStarted = (name: string, token: string, bytes: number, count: number): Prepared => {
+  const values: Record<string, string> = { video: `urn:li:video:${name}`, token };
+  const addresses: Record<string, string> = {};
+  for (let i = 0; i < count; i += 1) {
+    values[`from.${i}`] = String(i * 4_194_304);
+    values[`to.${i}`] = String(Math.min((i + 1) * 4_194_304, bytes));
+    addresses[`part.${i}`] =
+      `https://www.linkedin.com/dms-uploads/${name}/uploadedVideo?sau=EXAMPLE${i}`;
+  }
+  return doneWith({ values, addresses, keptUntil: '2027-01-15T08:00:00.000Z' });
+};
+const sentParts = (done: Prepared, count: number, more: Record<string, string> = {}): Prepared => {
+  const etags = Object.fromEntries(
+    Array.from({ length: count }, (_, i) => [
+      `etag.${i}`,
+      `/ambry-videoei/signedId/EXAMPLEPART${i + 1}.bin`,
+    ]),
+  );
+  return { ...done, values: { ...done.values, ...etags, ...more } };
+};
+const SHORT_STARTED = videoStarted('EXAMPLE1', '', 1_055_736, 1);
+const LONG_STARTED = videoStarted('EXAMPLE7', 'EXAMPLE-TOKEN', 26_214_400, 7);
+
 export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
   'accounts.list': listed(null, [
     'body.elements',
@@ -113,6 +140,30 @@ export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
   ),
   'image.start': prepared(ONE, doneWith({}), ['body.value.uploadUrl', 'body.value.image']),
   'image.upload': prepared(ONE, STARTED, []),
+  'video.start': {
+    build: () => prepare(SHORT, doneWith({})),
+    // An answer is for a file of its own size: the one that names the video of seven parts, the long one.
+    read: (r) => {
+      const long = new TextDecoder().decode(r.body).includes('urn:li:video:EXAMPLE7');
+      return readPrepare(r, long ? LONG : SHORT, doneWith({}));
+    },
+    needs: [
+      'body.value.video',
+      'body.value.uploadInstructions.0.uploadUrl',
+      'body.value.uploadInstructions.0.firstByte',
+      'body.value.uploadInstructions.0.lastByte',
+    ],
+  },
+  'video.part': prepared(SHORT, SHORT_STARTED, ['headers.etag']),
+  'video.finish': prepared(LONG, sentParts(LONG_STARTED, 7), []),
+  'video.status': prepared(SHORT, sentParts(SHORT_STARTED, 1, { whole: '1' }), [
+    'body.id',
+    'body.status',
+  ]),
+  'post.video': posted(
+    planned({ media: [film('m1', 1_055_736)], title: 'Example title' }),
+    sentParts(SHORT_STARTED, 1, { whole: '1', ready: '1' }),
+  ),
   'image.status': prepared(
     THREE,
     doneWith({ values: uploaded(3) }),

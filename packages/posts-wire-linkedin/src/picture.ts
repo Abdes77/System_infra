@@ -23,7 +23,7 @@ import { instantOf, linkedInInstant, msOf } from './time.ts';
 /** The most bytes of a file in one request, as `wire.ts` allows. */
 const MAX_UPLOAD = 6_291_456;
 const MAX_ADDRESS = 8_000;
-const DAY = 86_400_000;
+export const DAY = 86_400_000;
 /** LinkedIn names no rhythm: two minutes in all. */
 const WAIT: WireWait = { kind: 'wait', ms: 5_000, most: 24 };
 
@@ -97,7 +97,7 @@ export const prepare: PostWire['prepare'] = (t, done): WireRequest | null => {
 };
 
 /** `done` with more in it; what stood there stays. */
-const keep = (
+export const keep = (
   done: Prepared,
   values: Readonly<Record<string, string>>,
   more: Partial<Pick<Prepared, 'addresses' | 'keptUntil'>> = {},
@@ -107,7 +107,7 @@ const keep = (
  * Whether an address handed out is one of LinkedIn's own for uploads: `https`, its host without user or
  * port, below `/dms-uploads/`. The gate fills placeholders in an address, so it may hold none.
  */
-function isUploadAddress(url: string): boolean {
+export function isUploadAddress(url: string): boolean {
   const start = `https://${UPLOAD_HOST}/dms-uploads/`;
   if (url.length > MAX_ADDRESS || !url.startsWith(start) || url.length === start.length) {
     return false;

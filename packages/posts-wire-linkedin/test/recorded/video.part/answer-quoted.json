@@ -1,0 +1,27 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 200,
+    "headers": {
+      "etag": "\"e4383924336106965d6cd2a111beaceb\""
+    }
+  },
+  "value": {
+    "kind": "prepared",
+    "values": {
+      "video": "urn:li:video:EXAMPLE1",
+      "token": "",
+      "from.0": "0",
+      "to.0": "1055736",
+      "etag.0": "e4383924336106965d6cd2a111beaceb"
+    },
+    "draftId": null,
+    "addresses": {
+      "part.0": "https://www.linkedin.com/dms-uploads/EXAMPLE1/uploadedVideo?sau=EXAMPLE0"
+    },
+    "keptUntil": "2027-01-15T08:00:00.000Z"
+  }
+}
