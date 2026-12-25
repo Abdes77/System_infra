@@ -4,14 +4,14 @@ Branch `claude/final-build-t15i-f` (chain C's `claude/final-build-t15i` stays as
 
 ## Where the track stands
 
-- 16 of 28 steps done (06 reviewed at 757f40282). **Merge 6** (main 67c333883, new rules: a job names its account, new tables and columns stand in `lifecycle/export-columns.ts`, a stored limit of 0 means none) comes before 07 and gets an independent review; the run is paused for it. Merge 4 (350d17ba0) and merge 5 (e761fbe15: T15D's reviewed head 3e9fce74e with main dc560ea14) are made and independently reviewed (`autobuild/reports/T15Imerge4.review.md`, `T15Imerge5.review.md`). One full verify covers both; its result is a `- T15I merge 5 verify` line in `docs/DECISIONS.md`. When that line is missing, run it.
+- 06 is reviewed (757f40282); 07 is built (8ee8fa468), its review runs. **Merges 6 (main 67c333883) and 7 (main c235e15c7: T15D, TAS8) are made in a side checkout**: when this branch does not hold them, make them again by `autobuild/side/merge6.handback.md` and `merge7.handback.md`, else ONE independent review of both is owed (`autobuild/reports/T15Imerge6.review.md`, money, permissions, isolation; the points are at the end of the hand-backs) before T15IS09 is issued. The account's weekly limit is near (25 December, 21:00 UTC); it resets on Thursday 31 December, 13:00 UTC. S5a of T15D is NOT in main at c235e15c7. Merge 4 (350d17ba0) and merge 5 (e761fbe15: T15D's reviewed head 3e9fce74e with main dc560ea14) are made and independently reviewed (`autobuild/reports/T15Imerge4.review.md`, `T15Imerge5.review.md`). One full verify covers both; its result is a `- T15I merge 5 verify` line in `docs/DECISIONS.md`. When that line is missing, run it.
 - Then `node autobuild/ab.mjs resume` and the loop: 06, 07, 09, 10, 12, 13, 15, 16, 16b, 17, 18, 19, 20. One full verify per group: {06, 07, 09, 10}, {12, 13, 15, 16}, {16b, 17}, 19.
 - The reviews of 06, 09, 10, 12, 16b, 17 run on `fable` at `high` while the account is under 70 percent of its Fable week: the plan says opus, because naming fable there could put a builder on it; the orchestrator starts the printed review with that model by hand. Once done so, the step's FABLE_OWED row is marked done.
 - After 16: the line `- T15I merge3:` and the K6 reading `T15IMAIN` (`autobuild/steps/NEEDS.md`).
 
 ## Prepared drafts
 
-`autobuild/side/drafts5/` holds the drafts moved onto merge 5 (patch, lines, hand-back per step); a step not there has only its old draft in `autobuild/side/`. When `next` has issued the step as a build: `git apply --index --3way <patch> && git reset -q && cat <lines> >> docs/DECISIONS.md`, then start its builder: read the draft line by line against the brief, repair, do not write anew. Read `autobuild/side/side-PLAN-NOTES.handback.md` for the step first.
+`autobuild/side/drafts6/` (when it is there) holds the drafts moved onto merge 6, the attack repairs in their steps; else `autobuild/side/drafts5/` holds the drafts moved onto merge 5 (patch, lines, hand-back per step); a step not there has only its old draft in `autobuild/side/`. When `next` has issued the step as a build: `git apply --index --3way <patch> && git reset -q && cat <lines> >> docs/DECISIONS.md`, then start its builder: read the draft line by line against the brief, repair, do not write anew. Read `autobuild/side/side-PLAN-NOTES.handback.md` for the step first.
 
 ## Open points
 

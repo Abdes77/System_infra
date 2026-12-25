@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "016RdqYhXR8TouPNe3pRWQwa",
   "lean": true,
-  "current": {
-    "id": "T15IS07",
-    "phase": "review",
-    "attempt": 1,
-    "base": "2d945a9a6c3437c3774b67b881e0e696c689416d",
-    "issued": false,
-    "issued_at": "2026-12-25T19:50:04Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15IS05a": {
       "status": "done",
@@ -131,11 +122,15 @@
       "review": "applied"
     },
     "T15IS07": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "node autobuild/steps/t15i-checks.mjs beside packages/server/test/invoicing"
-      ]
+      ],
+      "done_at": "2026-12-25T20:47:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T15IS08": {
       "status": "done",
@@ -230,5 +225,6 @@
   ],
   "watchdog": "trig_0173cACmc5466Az86NYE9xcH",
   "runner_started_at": "2026-12-23T02:54:16Z",
-  "taken_over_at": "2026-12-25T14:47:02Z"
+  "taken_over_at": "2026-12-25T14:47:02Z",
+  "reason": "T15I: merges 6 and 7 and their review before T15IS09"
 }

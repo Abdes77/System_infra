@@ -121,6 +121,7 @@ describe('200 postings of one company at once, 20 of them refused', () => {
     // Which posting runs is known by its own context; the number it took is on the counter by then.
     const running = new AsyncLocalStorage<Cause | null>();
     const lost: { cause: Cause; n: number }[] = [];
+    const cuts: Promise<unknown>[] = [];
     usePostingFaultForTests(async (tx) => {
       const cause = running.getStore() ?? null;
       if (cause === null) return;
@@ -128,17 +129,19 @@ describe('200 postings of one company at once, 20 of them refused', () => {
         'select next_value::text as next from tenant.record_counter_scopes where scope like $1',
         [`%${seller}%`],
       );
-      const n = Number(rows[0]?.next) - 1;
+      // Noted before the connection is ended: the call answers as soon as the driver sees the end,
+      // which can be before the server has told this function of it.
+      lost.push({ cause, n: Number(rows[0]?.next) - 1 });
       if (cause === 'cut off') {
         const [own] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
         // Only the posting's own role may end it. Waits until the backend is gone; the next
         // statement of the posting finds out.
-        const ended = await withConn('client', 'tenant', (c) =>
+        const cut = withConn('client', 'tenant', (c) =>
           c.query('select pg_terminate_backend($1::int, 10000) as ended', [Number(own?.pid)]),
         );
-        expect(ended).toEqual([{ ended: true }]);
+        cuts.push(cut);
+        await cut;
       }
-      lost.push({ cause, n });
       if (cause === 'fault') throw new ValidationError([{ path: 'id', code: 'planted' }]);
     });
     const calls = await Promise.all(
@@ -171,7 +174,9 @@ describe('200 postings of one company at once, 20 of them refused', () => {
     // A connection lost inside a started transaction is a 500 by the platform's rule (design part
     // 31, 2.10): nobody can say to the caller that trying again is safe. No other answer is one.
     expect(said('cut off')).toEqual(new Set(['500 INTERNAL_SERVER_ERROR']));
-    // Six had taken a number, three by each cause, and a later posting got every one of them.
+    // Asked here and not in the posting, whose answer is given by then: each was really ended.
+    expect(await Promise.all(cuts)).toEqual(Array.from({ length: 3 }, () => [{ ended: true }]));
+    // Six had taken a number, three by each cause.
     expect(lost.map(({ cause }) => cause).sort()).toEqual([
       ...Array.from({ length: 3 }, () => 'cut off'),
       ...Array.from({ length: 3 }, () => 'fault'),
@@ -180,7 +185,6 @@ describe('200 postings of one company at once, 20 of them refused', () => {
     const numbers = await Promise.all(made.map(({ id }) => numberOf(id)));
     const given = numbers.filter((n) => n !== null).map(String);
     expect(given.sort()).toEqual(Array.from({ length: 180 }, (_, i) => nth(i + 1)));
-    expect(given).toEqual(expect.arrayContaining(lost.map(({ n }) => nth(n))));
     expect(made.filter((_, i) => numbers[i] === null)).toEqual(refused);
     expect(await counters()).toEqual({ seller: [181], beside: [2] });
 
@@ -199,6 +203,8 @@ describe('200 postings of one company at once, 20 of them refused', () => {
       return numberOf(id);
     };
     expect(await again('cut off')).toBe(nth(181));
+    // A later posting got every number that was lost: 181 when none of the 200 came after it.
+    expect([...given, nth(181)]).toEqual(expect.arrayContaining(lost.map(({ n }) => nth(n))));
     expect(await again('fault')).toBe(nth(182));
     expect(await again('no price')).toBe(nth(183));
     expect(await counters()).toEqual({ seller: [184], beside: [2] });
