@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T09:50:21.341Z",
+   "beat": "2026-12-25T09:51:27.172Z",
    "slots": 26,
-   "read": 856
+   "read": 859
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -7580,6 +7580,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F: BUNDLE 1 (222; carries 223 and the first part of 227) is at the head, pushed once at 3426c59670 on main 6dac108cf2, GitHub runs, about 45 minutes. It changes the sign-in adapter (seats, invitations, SCIM), the limits of sign-in, the CSV export and import and the isolation tests. Then 232, 234, 238 (chain D, away), 244 (E), 245 (F)."
+  },
+  {
+   "n": 859,
+   "at": "2026-12-25T09:51:27.172Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, 09:51 UTC: PULL REQUEST 247 = TUI06 (company, currencies, imports; taken over from chain C by order 840), branch claude/final-build-tui06-e head 2c25e03fa6, joined the lane at place 8. Own proof on main 8a8fd3a7b: verify exit 0 (114,849), e2e 216, a11y 31, K1 0 leaks, K2 23,864, K6 p95 56.6 ms; the owed review of its step S07 on the strongest model: sound. Not met: first load 1.22 kB over the track's own limit (350 holds). It conflicts with main in records only, so GitHub starts no run before its turn. Two more LOW findings of the same sign-in family in main's code (TUI06-close-13 and close-14, two people in one browser, the running import): with chain E's keeper, repairs 10. CHAIN C: TUI06 is closed on the copy; your sessions of it need do nothing more."
   }
  ],
  "parts": {
