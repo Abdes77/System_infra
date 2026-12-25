@@ -1,10 +1,11 @@
 // Rebuild (docs/design/part-02.md section 2.12): the queue is disposable. Per tenant, one change
-// through `commitChange` writes a pointer again for every outbox row that is not processed and
-// has not failed for good (`attempts < 10`). A pointer written twice is harmless: the queue's
-// exclusive key and `tenant.jobs_done` decide. The client role points only at rows it may point
-// at (never `job.staff.*`: the database refuses those pointers for `erp_client`); the admin role
-// points only at the staff rows. The pending rows are those of both outbox tables
-// (`OUTBOX_SOURCE`, part 11 2.3): an event written before the switch of the flag is pointed at too.
+// through `commitChange` writes a pointer again for every outbox row that is not processed and has
+// not failed for good (`attempts < 10`). A pointer written twice is harmless: the queue's exclusive
+// key and `tenant.jobs_done` decide. Which rows is one choice (`topics`): the staff rows
+// (`job.staff.*`) or all others; as whom is another (`role`, `tenantRole`). The client role points
+// at the others only: the database refuses it the pointers of staff rows. The pending rows are
+// those of both outbox tables (`OUTBOX_SOURCE`, part 11 2.3): an event written before the switch of
+// the flag is pointed at too.
 import {
   type Change,
   commitChange,
@@ -13,6 +14,7 @@ import {
   platformApi,
   type TenantReadTx,
   type TenantWriteTx,
+  withTickReach,
   writePointer,
 } from '@erp/db';
 
@@ -22,13 +24,26 @@ const STAFF_TOPIC = 'job.staff.';
 const TENANT_PAGE = 500;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export type RebuildTopics = 'tenant' | 'staff';
+
 export interface RebuildOptions {
   /** One tenant only. */
   tenantId?: string;
   /** These tenants only (default: every active tenant). */
   tenantIds?: readonly string[];
-  /** The role the pointers are written as (default `client`; `admin` writes staff rows only). */
+  /** The role the pointers are written as (default `client`). */
   role?: 'client' | 'admin';
+  /**
+   * `reach`: the tenants are opened by the reach of each database (`withTickReach`), and `role` is
+   * for the list of tenants only. For a process of the staff side, with or without a `CLIENT_*`
+   * address.
+   */
+  tenantRole?: 'reach';
+  /**
+   * Whose events: `staff` the staff jobs' (`job.staff.*`), `tenant` all others (default).
+   * `erp_client` may not point at staff rows, so `staff` needs the role `admin` or `tenantRole`.
+   */
+  topics?: RebuildTopics;
   /** Called once per tenant that got pointers. */
   onTenant?: (tenantId: string, pointers: number) => void;
 }
@@ -40,17 +55,17 @@ export interface RebuildResult {
   pointers: number;
 }
 
-/** The topic condition of the role: constant SQL, no parameter. */
-function topicFilter(role: 'client' | 'admin'): string {
-  return role === 'admin'
+/** The topic condition of a set: constant SQL, no parameter. */
+function topicFilter(topics: RebuildTopics): string {
+  return topics === 'staff'
     ? `left(topic, ${STAFF_TOPIC.length}) = '${STAFF_TOPIC}'`
     : `left(topic, ${STAFF_TOPIC.length}) <> '${STAFF_TOPIC}'`;
 }
 
-function pending(role: 'client' | 'admin'): string {
+function pending(topics: RebuildTopics): string {
   return `from ${OUTBOX_SOURCE} o
            where tenant_id = $1::uuid and processed_at is null and attempts < ${MAX_ATTEMPTS}
-             and ${topicFilter(role)}`;
+             and ${topicFilter(topics)}`;
 }
 
 /** The active tenants, walked with `sweep_tenants` in pages. */
@@ -66,7 +81,11 @@ async function activeTenants(role: 'client' | 'admin'): Promise<string[]> {
   }
 }
 
-function rebuildChange(tenantId: string, role: 'client' | 'admin'): Change<number> {
+function rebuildChange(
+  tenantId: string,
+  role: 'client' | 'admin',
+  topics: RebuildTopics,
+): Change<number> {
   return {
     actor: { userId: null, staffId: null, requestId: 'jobs:rebuild' },
     action: 'jobs.rebuild',
@@ -75,7 +94,7 @@ function rebuildChange(tenantId: string, role: 'client' | 'admin'): Change<numbe
     validate: async () => {},
     async apply(tx: TenantWriteTx) {
       const rows = await tx.query<{ id: string; topic: string; run_at: Date }>(
-        `select id::text, topic, greatest(available_at, now()) as run_at ${pending(role)}
+        `select id::text, topic, greatest(available_at, now()) as run_at ${pending(topics)}
           order by created_at, id`,
         [tx.tenantId],
       );
@@ -88,8 +107,8 @@ function rebuildChange(tenantId: string, role: 'client' | 'admin'): Change<numbe
       }
       return rows.length;
     },
-    audit: (pointers) => ({ pointers, role }),
-    events: (pointers) => [{ topic: 'jobs.rebuilt', payload: { pointers, role } }],
+    audit: (pointers) => ({ pointers, role, topics }),
+    events: (pointers) => [{ topic: 'jobs.rebuilt', payload: { pointers, role, topics } }],
   };
 }
 
@@ -98,9 +117,22 @@ function rebuildChange(tenantId: string, role: 'client' | 'admin'): Change<numbe
  * do gets no change. Throws `TypeError` for a tenant id that is not a UUID.
  */
 export async function rebuildPointers(options: RebuildOptions = {}): Promise<RebuildResult> {
+  if (options.tenantRole !== 'reach') return rebuild(options);
+  return withTickReach(() => rebuild(options));
+}
+
+async function rebuild(options: RebuildOptions): Promise<RebuildResult> {
   const role = options.role ?? 'client';
   if (role !== 'client' && role !== 'admin') {
     throw new TypeError('rebuildPointers: the role is "client" or "admin"');
+  }
+  const topics = options.topics ?? 'tenant';
+  if (topics !== 'tenant' && topics !== 'staff') {
+    throw new TypeError('rebuildPointers: the topics are "tenant" or "staff"');
+  }
+  const byReach = options.tenantRole === 'reach';
+  if (topics === 'staff' && role === 'client' && !byReach) {
+    throw new TypeError('rebuildPointers: the staff topics need the role "admin" or the reach');
   }
   const given =
     options.tenantId !== undefined
@@ -116,16 +148,16 @@ export async function rebuildPointers(options: RebuildOptions = {}): Promise<Reb
   const tenants = given ?? (await activeTenants(role));
   const result: RebuildResult = { tenants: 0, pointers: 0 };
   for (const tenantId of tenants) {
-    const db = getTenantDb(tenantId, role);
+    const db = byReach ? getTenantDb(tenantId) : getTenantDb(tenantId, role);
     const found = await db.read(async (tx: TenantReadTx) => {
       const rows = await tx.query<{ found: boolean }>(
-        `select exists (select 1 ${pending(role)}) as found`,
+        `select exists (select 1 ${pending(topics)}) as found`,
         [tenantId],
       );
       return rows[0]?.found === true;
     });
     if (!found) continue;
-    const pointers = await commitChange(db, rebuildChange(tenantId, role));
+    const pointers = await commitChange(db, rebuildChange(tenantId, role, topics));
     if (pointers === 0) continue;
     result.tenants++;
     result.pointers += pointers;

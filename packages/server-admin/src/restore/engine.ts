@@ -602,9 +602,10 @@ const finishingPhase: RestorePhase = async (ctx) => {
   }
   if (!run.dryRun && run.phaseCursor.pointers !== true) {
     // The queue is rebuilt from the outbox for this tenant (design 2.6): pointers of the events
-    // still pending, for both roles. Repeatable: a pointer written twice is harmless.
+    // still pending, the tenant's and the staff jobs'. Repeatable: a pointer written twice is
+    // harmless.
     await rebuildPointers({ tenantId: run.tenantId, role: 'client' });
-    await rebuildPointers({ tenantId: run.tenantId, role: 'admin' });
+    await rebuildPointers({ tenantId: run.tenantId, role: 'admin', topics: 'staff' });
     await ctx.saveCursor({ ...run.phaseCursor, pointers: true });
     if (ctx.outOfTime()) return { again: true };
   }

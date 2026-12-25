@@ -84,12 +84,15 @@ async function insertRows(tenant: TestTenant): Promise<void> {
   );
 }
 
-/** Sessions of the snapshot pools connected to `database`, seen by another role. */
+/**
+ * Sessions of the snapshot pool of `erp_ops` connected to `database`, seen by another role. That of
+ * `erp_admin` is another pool (T12HS03): it reads the platform's part of the same copy.
+ */
 async function snapshotSessions(database: string): Promise<number> {
   const [row] = await withConn('migrator', 'platform', (c) =>
     c.query<{ n: number }>(
       `select count(*)::int as n from pg_stat_activity
-        where datname = $1 and application_name = 'erp_snapshot'`,
+        where datname = $1 and application_name = 'erp_snapshot' and usename = 'erp_ops'`,
       [database],
     ),
   );
@@ -138,7 +141,9 @@ afterAll(async () => {
 describe('snapshotTenantDb on a copy', () => {
   it('reads the copy, only its tenant, as it was at the capture', async () => {
     const seen = await snapshotTenantDb(a.tenantId, tenantOverride).read(async (tx) => {
-      const [db] = await tx.query<{ name: string }>('select current_database()::text as name');
+      const [db] = await tx.query<{ name: string; role: string }>(
+        'select current_database()::text as name, current_user::text as role',
+      );
       const counts: Record<string, { mine: number; other: number; all: number }> = {};
       for (const table of TABLES) {
         const [row] = await tx.query<{ mine: number; other: number; all: number }>(
@@ -150,9 +155,11 @@ describe('snapshotTenantDb on a copy', () => {
         );
         counts[table] = row as { mine: number; other: number; all: number };
       }
-      return { db: db?.name, counts };
+      return { db: db?.name, role: db?.role, counts };
     });
     expect(seen.db).toBe(tenantOverride.database);
+    // The copy holds the rights of the moment of the capture: erp_ops had its own then.
+    expect(seen.role).toBe('erp_ops');
     for (const table of TABLES) {
       // One row of A at the capture (the second came after it); none of B or any other tenant.
       expect(seen.counts[table], table).toEqual({ mine: 1, other: 0, all: 0 });
@@ -236,7 +243,8 @@ describe('snapshotTenantDb on a copy', () => {
           await tx.query('select pg_sleep(0.4)');
           const [row] = await tx.query<{ n: number; inside: number }>(
             `select $1::int as n, (select count(*)::int from pg_stat_activity
-               where datname = current_database() and application_name = 'erp_snapshot') as inside`,
+               where datname = current_database() and application_name = 'erp_snapshot'
+                 and usename = current_user) as inside`,
             [n],
           );
           return row;

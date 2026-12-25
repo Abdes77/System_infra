@@ -27,7 +27,12 @@ export {
   type ServingKind,
   servesCursor,
 } from './lane.ts';
-export { type RebuildOptions, type RebuildResult, rebuildPointers } from './rebuild.ts';
+export {
+  type RebuildOptions,
+  type RebuildResult,
+  type RebuildTopics,
+  rebuildPointers,
+} from './rebuild.ts';
 export {
   configureJobs,
   defineJob,

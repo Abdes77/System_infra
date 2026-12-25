@@ -5,8 +5,9 @@
 import type { DbRole } from './contract.ts';
 import type { Env } from './env.ts';
 import { newId } from './id.ts';
+import { forgetReach, reachRole, staffDatabaseIds, unreachedReason } from './reach.ts';
 import { tenantDatabaseIds } from './registry.ts';
-import { openTenantPool, type Sql } from './tenant-db.ts';
+import { openTenantPool, type Sql, tenantStatement } from './tenant-db.ts';
 
 export type IsolationDefectCode =
   | 'not_table'
@@ -32,14 +33,25 @@ export interface IsolationReport {
   checkedAt: string;
   durationMs: number;
   databases: { id: string; relations: number; defects: IsolationDefect[] }[];
+  /**
+   * The databases that were not probed: this process does not reach them (`reason` is one of
+   * `ReachWhy`; another host may) or they could not be opened (the code of the error). Never a
+   * defect, and `ok` is false while there is one. The probe always answers the list; it is optional
+   * for a stand-in of a test.
+   */
+  unreached?: { id: string; reason: string }[];
 }
 
 export interface IsolationProbeOptions {
-  /** The role the probe connects as; default `admin`. */
+  /**
+   * The role the probe connects as; default the one each database is reached by (`tenantReach`): as
+   * `erp_admin` it would see nothing in a database in state B and find nothing there.
+   */
   role?: DbRole;
   /**
-   * The tenant databases to probe; default every one the role reaches: the environment's and the
-   * registry's with a credential of the role (`tenantDatabaseIds`).
+   * The tenant databases to probe; default `staffDatabaseIds`, and with a `role` every one that
+   * role reaches: the environment's and the registry's with a credential of it
+   * (`tenantDatabaseIds`).
    */
   databaseIds?: string[];
   /** The schemas whose relations are examined; default every `tenant*` schema but `tenant_fn`. */
@@ -52,7 +64,7 @@ export interface IsolationProbeOptions {
   clientRole?: string;
 }
 
-const ROLES: readonly DbRole[] = ['admin', 'client', 'migrator'];
+const ROLES: readonly DbRole[] = ['admin', 'client', 'ops', 'migrator'];
 // tenancy §2.2; PostgreSQL prints it with extra brackets and `::text`, so compare without them
 // (as packages/db/test/contract/rls-catalog.test.ts does).
 const POLICY = `tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid`;
@@ -407,24 +419,48 @@ async function probeDatabase(
 }
 
 /**
+ * The pool to probe `id` on, once a connection of it has answered. The reach is asked anew and not
+ * taken from a kept answer: `erp_admin` meets no refusal here after a flip, it only sees less.
+ */
+async function openForProbe(id: string, opts: IsolationProbeOptions): Promise<Sql> {
+  const { env } = opts;
+  if (!opts.role) forgetReach(id, env);
+  const role = opts.role ?? (await reachRole(id, env));
+  const sql = await openTenantPool(id, role, env);
+  await tenantStatement(sql, id, role, env, 'select 1');
+  return openTenantPool(id, role, env);
+}
+
+/**
  * Probes the tenant databases one at a time on the pools `getTenantDb` uses and reports every
- * broken rule of tenancy §1 and §2. Writes nothing; an unexpected database error rejects.
+ * broken rule of tenancy §1 and §2. Writes nothing. A database that is not reached from here or
+ * cannot be opened is named under `unreached`; an unexpected error of one that is open rejects.
  */
 export async function probeIsolation(opts: IsolationProbeOptions = {}): Promise<IsolationReport> {
   const started = Date.now();
-  const role = opts.role ?? 'admin';
-  if (!ROLES.includes(role)) throw new Error(`unknown role "${String(role)}"`);
-  // Default: every database the role reaches, the environment's and the registry's (TS6AS11).
-  const databaseIds = opts.databaseIds ?? (await tenantDatabaseIds({ role, env: opts.env }));
+  const { role, env } = opts;
+  if (role !== undefined && !ROLES.includes(role)) {
+    throw new Error(`unknown role "${String(role)}"`);
+  }
+  const databaseIds =
+    opts.databaseIds ?? (await (role ? tenantDatabaseIds({ role, env }) : staffDatabaseIds(env)));
   const databases: IsolationReport['databases'] = [];
+  const unreached: { id: string; reason: string }[] = [];
   for (const id of databaseIds) {
-    const result = await probeDatabase(await openTenantPool(id, role, opts.env), opts);
-    databases.push({ id, ...result });
+    let sql: Sql;
+    try {
+      sql = await openForProbe(id, opts);
+    } catch (error) {
+      unreached.push({ id, reason: unreachedReason(error) });
+      continue;
+    }
+    databases.push({ id, ...(await probeDatabase(sql, opts)) });
   }
   return {
-    ok: databases.every((d) => d.defects.length === 0),
+    ok: unreached.length === 0 && databases.every((d) => d.defects.length === 0),
     checkedAt: new Date(started).toISOString(),
     durationMs: Date.now() - started,
     databases,
+    unreached,
   };
 }

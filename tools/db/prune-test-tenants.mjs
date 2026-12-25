@@ -284,6 +284,7 @@ export async function deleteClosedTestTenants(options = {}) {
 
   // Loaded only now, after the guard: they read the URLs of the environment.
   const { tenantDatabases, withConn } = await import('../../packages/db/src/testing.ts');
+  const { reachRole } = await import('../../packages/db/src/reach.ts');
   const { deleteTenant, hasOpenRestoreRun } = await import(
     '../../packages/server-admin/src/procedures/delete.ts'
   );
@@ -322,6 +323,7 @@ export async function deleteClosedTestTenants(options = {}) {
       parallel,
       tenantDatabases,
       withConn,
+      reachRole,
       deleteTenant,
       hasOpenRestoreRun,
     });
@@ -358,6 +360,7 @@ async function deleteLocked(o) {
     parallel,
     tenantDatabases,
     withConn,
+    reachRole,
     deleteTenant,
     hasOpenRestoreRun,
   } = o;
@@ -414,7 +417,9 @@ async function deleteLocked(o) {
       await Promise.all(
         lanes.map(async (lane) => {
           try {
-            await withConn('admin', database.target, async (conn) => {
+            // As the role the database is reached by: in state B erp_admin holds nothing there.
+            const role = await reachRole(database.id);
+            await withConn(role, database.target, async (conn) => {
               for (const id of lane) {
                 try {
                   await conn.query('select tenant_fn.purge_tenant($1::uuid)', [id]);

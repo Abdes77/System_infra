@@ -287,7 +287,7 @@ describe('rebuildPointers', () => {
 
     const rest = await rebuildPointers({ tenantIds: [b.tenantId, c.tenantId] });
     expect(rest.tenants).toBe(2);
-    const staff = await rebuildPointers({ tenantIds: ids(), role: 'admin' });
+    const staff = await rebuildPointers({ tenantIds: ids(), role: 'admin', topics: 'staff' });
     expect(staff).toEqual({ tenants: 1, pointers: 1 });
     const staffPointers = (await pointers(a)).filter((p) => p.outbox_id === staffRef);
     expect(staffPointers).toEqual([
@@ -311,7 +311,7 @@ describe('rebuildPointers', () => {
     // A second rebuild and worker run change nothing.
     const auditsBefore = await Promise.all(tenants.map(rebuildAudits));
     expect(await rebuildPointers({ tenantIds: ids() })).toEqual({ tenants: 0, pointers: 0 });
-    expect(await rebuildPointers({ tenantIds: ids(), role: 'admin' })).toEqual({
+    expect(await rebuildPointers({ tenantIds: ids(), role: 'admin', topics: 'staff' })).toEqual({
       tenants: 0,
       pointers: 0,
     });

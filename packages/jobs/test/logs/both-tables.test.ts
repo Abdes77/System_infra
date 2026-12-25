@@ -353,7 +353,11 @@ describe('the job runner reads both outbox tables (Q11.8)', () => {
     expect(pointed).not.toContain(failedNew);
 
     await deletePointers(a);
-    const admin = await rebuildPointers({ tenantId: a.tenantId, role: 'admin' });
+    const admin = await rebuildPointers({
+      tenantId: a.tenantId,
+      role: 'admin',
+      topics: 'staff',
+    });
     expect(admin.pointers).toBe(1);
     expect((await pointersOf(a)).map((p) => p.outbox_id)).toEqual([staffRow]);
     // The staff row is not this test's to run: closed again before the client pointers return.

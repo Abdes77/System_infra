@@ -395,7 +395,13 @@ describe('a tenant database reached only through sealed credentials (target mult
       }
       expectSeal(await rejection(purgeTenantData(tenantId(), bad)));
       expectSeal(await rejection(purgeOrder('b', bad)));
-      expectSeal(await rejection(probeIsolation({ env: bad, databaseIds: ['b'] })));
+      // The probe names what it cannot open instead of ending there (T12HS03).
+      const report = await probeIsolation({ env: bad, databaseIds: ['b'] });
+      expect(report).toMatchObject({
+        ok: false,
+        databases: [],
+        unreached: [{ id: 'b', reason: 'SEAL_FAILED' }],
+      });
       for (const error of errors) expectClean(error);
     }
     // Nothing of the refused writes reached b.

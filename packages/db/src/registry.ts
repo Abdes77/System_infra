@@ -31,6 +31,9 @@ export const CREDENTIAL_TTL_MS = 5 * 60_000;
 export const UNUSABLE_TTL_MS = 60_000;
 /** How long a query for the list still without an answer is waited for by a call with `maxAgeMs`. */
 const LIST_SHARE_MS = 30_000;
+/** The databases a loop over all of them serves: no restored copy, and in service. */
+export const SERVED_KINDS: readonly DatabaseKind[] = ['shared', 'dedicated'];
+export const SERVED_STATES: readonly DatabaseState[] = ['active', 'draining'];
 
 export interface ListDatabasesOptions {
   /** The role whose platform connection reads the list; default the process role. */
@@ -296,8 +299,8 @@ export async function tenantDatabaseIds(opts: TenantDatabaseIdsOptions = {}): Pr
   const role = opts.role ?? currentDbRole();
   const envIds = Object.keys(loadDbEnv(role, commandEnv(undefined, opts.env)).tenantUrls);
   const ids = new Set(envIds);
-  const kinds = opts.kinds ?? ['shared', 'dedicated'];
-  const states = opts.states ?? ['active', 'draining'];
+  const kinds = opts.kinds ?? SERVED_KINDS;
+  const states = opts.states ?? SERVED_STATES;
   const wanted = (await listDatabases({ role: readerOf(role), env: opts.env }))
     .filter(
       (entry) =>

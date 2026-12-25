@@ -320,3 +320,29 @@ export function targetFromArgs(argv: string[]): string | undefined {
   const inline = argv.find((a) => a.startsWith('--target='));
   return inline?.slice('--target='.length);
 }
+
+/** The names of this machine in an address. */
+const LOOPBACK_NAMES = new Set(['localhost', '127.0.0.1', '::1']);
+
+/** Whether a database URL leads to this machine; false for a text that is no URL. */
+export function isLoopbackUrl(url: string): boolean {
+  try {
+    return LOOPBACK_NAMES.has(new URL(url).hostname.toLowerCase().replace(/^\[(.*)\]$/, '$1'));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Where a database URL leads, whoever signs in: server, port and database. The pooled and the direct
+ * name of a Neon endpoint are one server, and so are the names of this machine.
+ */
+export function placeOfUrl(url: string): string {
+  const u = new URL(url);
+  const host = u.hostname.toLowerCase().replace(/^([^.]+)-pooler\./, '$1.');
+  return JSON.stringify([
+    isLoopbackUrl(url) ? 'localhost' : host,
+    u.port || '5432',
+    decodeURIComponent(u.pathname),
+  ]);
+}

@@ -28,11 +28,12 @@ const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((f)
   f.endsWith('.ts'),
 );
 // Code that opens a transaction or reaches the connection pools directly, also through the pool
-// seams of tenant-db.ts (track TS6A: `openTenantPool`, `tenantPool`, `tenantAdminPool` and
-// `tenantStatement`, one statement on a role's pool outside any tenant transaction and so without
-// `hosting.enter`): a file that reaches a pool through them stays on the list below.
+// seams of tenant-db.ts (track TS6A: `openTenantPool`, `tenantPool` and `tenantStatement`, one
+// statement on a role's pool outside any tenant transaction and so without `hosting.enter`; T12HS03:
+// `tenantReachPool` and `reachStatement`, the same on the pool a database is reached by): a file that
+// reaches a pool through them stays on the list below.
 const opensTransactions =
-  /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(|\b(?:openTenantPool|tenantPool|tenantAdminPool|tenantStatement)\(/;
+  /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(|\b(?:openTenantPool|tenantPool|tenantReachPool|tenantStatement|reachStatement)\(/;
 
 // Every function the entry point exports today.
 const ENTRY_FUNCTIONS = [
@@ -74,8 +75,10 @@ const ENTRY_FUNCTIONS = [
   // TS6CS07 (part 30, 2.12): one fixed read (`pg_database_size`) on the admin pool of one tenant
   // database, for no tenant and outside any transaction.
   'databaseSizeBytes',
-  // T11AS08: the tenant database ids with an admin connection, from the environment and the
-  // registry (`tenantDatabaseIds`); opens no tenant database.
+  // T12HS03: `datedPartsStatus` once per tenant database, a refused one named with its reason.
+  'datedPartsByDatabase',
+  // T11AS08: the ids of all tenant databases (`staffDatabaseIds`), or of the environment's; opens
+  // no tenant database.
   'datedPartsDatabaseIds',
   // T11AS08: a pure reading of the rows of `datedPartsStatus` (ends, estimates, warnings).
   'datedPartsReport',
@@ -194,6 +197,9 @@ const ENTRY_FUNCTIONS = [
   'snapshotTenantDb',
   // T12GS06b: the limit of a wait on the lock of staff changes, a number; reaches no database.
   'staffChangeWaitMs',
+  // T12HS03: the ids of every tenant database, from the environment and the registry's list; it
+  // opens no tenant database and no credential.
+  'staffDatabaseIds',
   'sweepCommands',
   // T11AS08 (design 2.8): fixed deletes (or, with `look`, counts) of the given transaction's
   // tenant on the old outbox and jobs_done; opens nothing.
@@ -202,6 +208,9 @@ const ENTRY_FUNCTIONS = [
   // TS6AS04a: the ids of the tenant databases the role can reach (environment and registry); it
   // reads the registry and the role's own credentials through platformApi, opens no tenant pool.
   'tenantDatabaseIds',
+  // T12HS03: fixed reads of `staff_reach.state()` and the role catalog on the `erp_ops` and `erp_admin`
+  // pools of one tenant database; it answers a role's name and no handle.
+  'tenantReach',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
   'tenantTableIssues',
@@ -214,6 +223,9 @@ const ENTRY_FUNCTIONS = [
   'updateOutboxRow',
   // T12GS03b: the UUID version 7 floor of a time, as `tenant_fn.uuid7_floor`; reaches no database.
   'uuid7Floor',
+  // T12HS03: runs a function in a scope in which a `getTenantDb` handle without a role opens its
+  // tenant by `tenantReach`; opens nothing itself.
+  'withTickReach',
   // TS6CS06: runs a function in a scope that only stops the touch of one database id.
   'withoutTouch',
   // T12D repair: one more audit row (one fixed insert) in the given transaction of a commitChange,
@@ -431,6 +443,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'platform-api.ts',
         // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
         'purge.ts',
+        // T12HS03: the look that decides as which role a tenant database is opened for background
+        // work: fixed reads of its reach record and the role catalog, no row of a tenant.
+        'reach.ts',
         // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
         'restore.ts',
         'role-safety.ts',

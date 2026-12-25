@@ -22,7 +22,7 @@ import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resealCredentials } from '../../../../tools/db/databases.mjs';
 import { type Change, DatabaseMismatchError, SealError } from '../../src/contract.ts';
-import { datedPartsDatabaseIds } from '../../src/dated-parts.ts';
+import { datedPartsByDatabase, datedPartsDatabaseIds } from '../../src/dated-parts.ts';
 import { DbEnvError, type Env } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
 import { databaseUrl, resetRegistryCaches, tenantDatabaseIds } from '../../src/registry.ts';
@@ -229,14 +229,20 @@ describe('a malformed DATABASE_SECRET_KEYS (TS6AS11)', () => {
 });
 
 describe('the list of the hourly look at the dated parts under a key ring that does not parse', () => {
-  it('fails as the registry does, and still answers the databases the environment names when asked for those', async () => {
+  it('names every database all the same, and the ones of the environment when asked for those', async () => {
     // Review of the merge of main: the look (packages/server-admin, parts-tick.ts) took the
     // environment's list on main, which could not fail; with the registry's list a key ring that
-    // does not parse stopped the look for every database, also those the environment names.
+    // does not parse stopped the look for every database, also those the environment names. Since
+    // T12HS03 the list asks for no credential: `q`, which the ring does not open, is in it, and the
+    // reading of its parts is what fails.
     const bad: Env = { ...envE, DATABASE_SECRET_KEYS: `${K1},x` };
-    const whole = await rejection(datedPartsDatabaseIds({ env: bad }));
-    expect(whole).toBeInstanceOf(DbEnvError);
-    expectClean(whole);
+    expect(await datedPartsDatabaseIds({ env: bad })).toEqual(
+      await datedPartsDatabaseIds({ env: envE }),
+    );
+    expect(await datedPartsDatabaseIds({ env: bad })).toContain(Q);
+    const [status] = await datedPartsByDatabase({ env: bad, databaseIds: [Q] });
+    expect(status).toEqual({ databaseId: Q, parts: [], unreached: expect.any(String) });
+    expectClean(new Error(status?.unreached ?? ''));
     // The environment's own (`main`, and `b` under `pnpm test:split`), and nothing of the
     // registry: `q` has a client URL only.
     const own = tenantDatabases()

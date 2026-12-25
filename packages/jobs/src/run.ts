@@ -15,6 +15,12 @@
 // limits; a run whose transaction found every place of its tenant taken for the whole wait
 // (`TenantBusyError`) is queued again after the wait the error names, like a continuation, and
 // uses no attempt. After every run the configured `afterRun` gets the tenant.
+//
+// The reach (track T12H, `tenantRole: 'reach'`): a staff run opens its tenant as the role the
+// database is reached by, `erp_ops` or `erp_admin`, and its handler's own `getTenantDb(id)` does
+// the same; the platform stays with the role of the process. A database this process reached when
+// the job was taken and does not reach any more (`TenantReachOffError`) is no failure either: the
+// job is queued again, for a host that does.
 import {
   type Change,
   commitChange,
@@ -33,8 +39,10 @@ import {
   TenantBusyError,
   type TenantDb,
   TenantNotFoundError,
+  TenantReachOffError,
   type TenantWriteTx,
   tenantWorkSettingsOf,
+  withTickReach,
 } from '@erp/db';
 import {
   parseQueueData,
@@ -42,6 +50,7 @@ import {
   type QueueJob,
   type QueueJobData,
   SETTLE_JOB,
+  type WorkQueueName,
 } from '@erp/db/queue';
 import {
   configuredAfterRun,
@@ -59,6 +68,8 @@ import { reportableError, throttledReport } from './report.ts';
 const JOB_TOPIC = 'job.';
 /** The time limit of one run (design 2.5); pg-boss's expiry of 30 s is the backstop. */
 export const RUN_LIMIT_MS = 20_000;
+/** The wait of a job whose database this process does not reach any more, in seconds. */
+const REACH_OFF_WAIT_SECONDS = 30;
 const MAX_MESSAGE = 500;
 const CODE = /^[A-Za-z0-9_.-]{1,64}$/;
 const SCRUB_FAILED = 'error message withheld (the scrubber failed)';
@@ -71,6 +82,11 @@ export interface RunJobOptions {
   queue: Queue;
   /** The process's database role (default `currentDbRole()`). */
   role?: DbRole;
+  /**
+   * `reach`: the run opens its tenant by the reach of the database (`withTickReach`), and `role` is
+   * for the platform only. For the jobs of the staff side; without it every opening is as `role`.
+   */
+  tenantRole?: 'reach';
   /** The job names subscribed to a topic (default: the registry's `subscribersOf`). */
   subscribersOf?: (topic: string) => readonly string[];
   /** The time limit of the handler in milliseconds (default 20000; tests pass less). */
@@ -111,8 +127,8 @@ class DoneElsewhere extends Error {
 
 type Decision =
   | { kind: 'done' | 'skipped' }
-  // `n`: the number of the continuation's key.
-  | { kind: 'again'; afterSeconds: number; n: number; data: QueueJobData; def: JobDef }
+  // `n`: the number of the continuation's key; `on`: the queue it goes to.
+  | { kind: 'again'; afterSeconds: number; n: number; data: QueueJobData; on: string }
   // `error` is the thrown value, kept in memory only for the report of a final failure: it is
   // never passed to the queue, to `failureOf` or to a log line.
   | { kind: 'failed'; code: string; message: string; error?: unknown };
@@ -163,6 +179,10 @@ async function doneAlready(tx: TenantWriteTx, ref: string, job: string): Promise
   await outboxRow(tx, ref, LOCK_EVENT);
   return (await tx.query(IS_DONE, [tx.tenantId, ref, job])).length > 0;
 }
+
+/** The tenant of a run: by its database's reach inside `withTickReach`, else as `role`. */
+const tenantOf = (tenantId: string, role: DbRole, { tenantRole }: RunJobOptions): TenantDb =>
+  tenantRole === 'reach' ? getTenantDb(tenantId) : getTenantDb(tenantId, role);
 
 const defaultSubscribers = (topic: string): string[] => subscribersOf(topic).map((j) => j.name);
 
@@ -306,7 +326,7 @@ async function decide(
 ): Promise<Decision> {
   const { tenantId, ref } = data;
   if (data.job === SETTLE_JOB) {
-    await settleEvents(getTenantDb(tenantId, role), data.refs ?? []);
+    await settleEvents(tenantOf(tenantId, role, options), data.refs ?? []);
     return { kind: 'done' };
   }
   const def = jobByName(data.job);
@@ -316,7 +336,7 @@ async function decide(
   const runtime = await platformApi(role).tenant_runtime(tenantId);
   if (!runtime || runtime.status === 'closed') return { kind: 'skipped' };
   setTenantWorkLimit(tenantId, tenantWorkSettingsOf(runtime.limits));
-  const db = getTenantDb(tenantId, role);
+  const db = tenantOf(tenantId, role, options);
   const subscribers = options.subscribersOf ?? defaultSubscribers;
   // The event is read inside the job's tenant before anything is recorded, so an outbox id of
   // another tenant leaves no trace, not even a "done" for a missing feature.
@@ -362,7 +382,7 @@ async function decide(
     options.timeLimitMs ?? RUN_LIMIT_MS,
   );
   const again = againOf(result, data.n);
-  if (again !== null) return { kind: 'again', ...again, data, def };
+  if (again !== null) return { kind: 'again', ...again, data, on: def.queue };
   if (ref) await markEventDone(db, ref, def.name, names, doneOptions(hold, since));
   return { kind: 'done' };
 }
@@ -381,6 +401,11 @@ async function afterRun(tenantId: string): Promise<void> {
  * continuation or fails it with `{ code, message }`. Resolves to what became of it.
  */
 export async function runJob(fetched: QueueJob, options: RunJobOptions): Promise<RunOutcome> {
+  if (options.tenantRole !== 'reach') return runOnce(fetched, options);
+  return withTickReach(() => runOnce(fetched, options));
+}
+
+async function runOnce(fetched: QueueJob, options: RunJobOptions): Promise<RunOutcome> {
   const { queue } = options;
   const role = options.role ?? currentDbRole();
   let data: QueueJobData | null = null;
@@ -399,7 +424,13 @@ export async function runJob(fetched: QueueJob, options: RunJobOptions): Promise
         // Every place of the tenant was taken: tried again after the wait, no attempt used.
         const def = error instanceof TenantBusyError ? jobByName(data.job) : undefined;
         if (def && error instanceof TenantBusyError) {
-          return { kind: 'again', afterSeconds: error.retryAfterSeconds, n: data.n + 1, data, def };
+          const afterSeconds = error.retryAfterSeconds;
+          return { kind: 'again', afterSeconds, n: data.n + 1, data, on: def.queue };
+        }
+        // Not reached from here any more: this or another host takes it later, no attempt used.
+        if (error instanceof TenantReachOffError) {
+          const afterSeconds = REACH_OFF_WAIT_SECONDS;
+          return { kind: 'again', afterSeconds, n: data.n + 1, data, on: fetched.queue };
         }
         return { kind: 'failed', ...failureOf(error), error };
       })
@@ -412,7 +443,7 @@ export async function runJob(fetched: QueueJob, options: RunJobOptions): Promise
   if (d.kind === 'again') {
     const next: QueueJobData = { ...d.data, n: d.n };
     await queue.send(
-      d.def.queue,
+      d.on as WorkQueueName,
       next,
       d.afterSeconds > 0 ? { startAfter: new Date(Date.now() + d.afterSeconds * 1000) } : {},
     );
@@ -425,7 +456,7 @@ export async function runJob(fetched: QueueJob, options: RunJobOptions): Promise
       // job's tenant only; when that fails, the consumer of `dead` still records the failure.
       const { tenantId, ref } = data;
       await Promise.resolve()
-        .then(() => failEvent(getTenantDb(tenantId, role), ref))
+        .then(() => failEvent(tenantOf(tenantId, role, options), ref))
         .catch(() => {});
     }
     console.error(

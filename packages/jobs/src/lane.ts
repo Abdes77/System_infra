@@ -20,10 +20,16 @@
 // which does. It does not take the final failures of queue `dead` either, so it sends a touch of
 // its own when a run of it has failed for the last time.
 //
+// A worker whose jobs open their tenants by reach (`tenantRole`, track T12H) opens no queue of a
+// database this process does not reach: no job is taken there and no heartbeat written, so that a
+// drain pass or a worker of another host serves it. The lane asks again later. One that is open
+// asks before each heartbeat; when the answer is `off` it writes none and the worker closes it and
+// starts it anew.
+//
 // The sign of life of a worker (`ServesNote`, TS6CS08) is here too, since the worker writes it and
 // the drain pass reads it: one job cursor of the platform per kind, `jobs.serves:<kind>`, which
 // names the databases the worker serves, so the drain pass leaves them alone without asking them.
-import { type DbRole, touchDatabase, withoutTouch } from '@erp/db';
+import { type DbRole, tenantReach, touchDatabase, withoutTouch } from '@erp/db';
 import {
   dispatchDatabaseIds,
   JobFailure,
@@ -265,6 +271,7 @@ export function parseServesNote(cursor: string | null): ServesNote | null {
 function workHandler(
   queue: Queue,
   role: DbRole,
+  tenantRole: 'reach' | undefined,
   overlap: () => Promise<boolean>,
   since: Date,
 ): WorkHandler {
@@ -284,7 +291,13 @@ function workHandler(
         return queue.fail(name, id, info);
       },
     };
-    await runJob(job, { queue: view, role, overlap, since });
+    await runJob(job, {
+      queue: view,
+      role,
+      ...(tenantRole ? { tenantRole } : {}),
+      overlap,
+      since,
+    });
     const failed = failure as JobFailureInfo | null;
     if (failed) throw new JobFailure(failed.code, failed.message);
   };
@@ -358,6 +371,7 @@ export interface LaneSettings {
   id: string;
   startedAt: Date;
   role: Extract<DbRole, 'client' | 'admin'>;
+  tenantRole?: 'reach';
   kind: Extract<WorkerKind, 'worker' | 'staff'>;
   queues: readonly WorkQueueName[];
   dispatch: boolean;
@@ -366,6 +380,8 @@ export interface LaneSettings {
   graceMs: number;
   /** The pause before a database that could not be opened is tried again. */
   reopenMs: number;
+  /** The pause before a database that is not reached from here is asked again. */
+  offMs: number;
   /** The turn a lane waits for before it opens its database. */
   turn: () => Turn;
   /** Whether a database may be opened now; asked before every try. */
@@ -377,6 +393,8 @@ export interface LaneSettings {
   maySleep: (databaseId: string) => boolean;
   /** Called when a lane is open: its first heartbeat has been written. */
   onOpened: (databaseId: string) => void;
+  /** Called when an open lane found that its database is not reached any more: it is to be closed. */
+  onOff: (databaseId: string) => void;
   /** The clock of idling, `mayWait` and sleeping, in milliseconds. */
   now: () => number;
   /** The pauses between two dispatch passes and between two claims of the due schedules. */
@@ -426,7 +444,7 @@ export function startLane(
   lastTouch?: number | null,
 ): Lane {
   const databaseId = database.id;
-  const { id, kind, role, dispatch, build, graceMs, startedAt, now } = settings;
+  const { id, kind, role, tenantRole, dispatch, build, graceMs, startedAt, now } = settings;
   const queues = [...settings.queues];
   const waitMs = Math.max(graceMs, MIN_CLOSE_MS);
   const { pause, wake } = pauses();
@@ -441,6 +459,8 @@ export function startLane(
   let beatAt: number | null = null;
   /** Whether the last one failed because the database refused the password. */
   let refused = false;
+  /** Whether this process did not reach the database when it was last asked (`tenantRole`). */
+  let off = false;
   // Activity: when the last was, how many there were, and the jobs that run now.
   let activeAt = 0;
   let stirs = 0;
@@ -506,9 +526,26 @@ export function startLane(
     return claimableSchedules(scheduleOptions, now(), times, (name) => claimedAt.get(name) ?? null);
   };
 
+  /** Asks whether this process reaches the database; one line when it does not any more. */
+  const reached = async (): Promise<boolean> => {
+    if (!tenantRole) return true;
+    const { role: as, why } = await tenantReach(databaseId);
+    const was = off;
+    off = as === 'off';
+    if (off && !was) {
+      console.warn(`worker.database_off ${JSON.stringify({ id, kind, databaseId, why })}`);
+    }
+    return !off;
+  };
+
   const beat = async (queue: Queue, as: string | null): Promise<void> => {
     const at = Date.now();
     try {
+      if (!(await reached())) {
+        beatAt = null;
+        if (!closing) settings.onOff(databaseId);
+        return;
+      }
       await queue.beat({ id, kind, queues, build: as, startedAt });
       beatAt = at;
       refused = false;
@@ -545,8 +582,12 @@ export function startLane(
   };
 
   let beaten = false;
-  /** Opens the queue, beats and takes jobs; a lane told to close meanwhile takes none. */
-  const openOnce = async (): Promise<Queue> => {
+  /**
+   * Opens the queue, beats and takes jobs; a lane told to close meanwhile takes none. Null, without
+   * a connection of the queue, when this process does not reach the database.
+   */
+  const openOnce = async (): Promise<Queue | null> => {
+    if (!(await reached())) return null;
     const queue = await openQueue({
       databaseId,
       supervise: true,
@@ -568,7 +609,7 @@ export function startLane(
       const ids = settings.tenantIds ? [id] : undefined;
       const since = new Date(Date.now() + SINCE_SLACK_MS);
       const handler = counted(
-        workHandler(queue, role, () => buildsOverlap(queue, ids, build), since),
+        workHandler(queue, role, tenantRole, () => buildsOverlap(queue, ids, build), since),
       );
       for (const name of queues) if (!closing) await queue.work(name, handler);
       return queue;
@@ -641,7 +682,7 @@ export function startLane(
     if (kind === 'worker') {
       track(
         loop('dead', DEAD_EVERY_MS, async () => {
-          await consumeDead(queue, { role });
+          await consumeDead(queue, { role, ...(tenantRole ? { tenantRole } : {}) });
           return false;
         }),
       );
@@ -651,13 +692,14 @@ export function startLane(
   /** Tries the database until it is open or the lane closes. */
   const openUntilOpen = async (): Promise<void> => {
     while (!closing) {
+      let waitFor = settings.reopenMs;
       turn = settings.turn();
       await turn.mine;
       try {
         if (closing) return;
         if (settings.mayOpen(databaseId)) {
           open = await openOnce();
-          if (!closing) {
+          if (open && !closing) {
             served = true;
             openedAt = now();
             stir();
@@ -665,7 +707,8 @@ export function startLane(
             run(open);
             settings.onOpened(databaseId);
           }
-          return;
+          if (open) return;
+          waitFor = settings.offMs;
         }
       } catch (error) {
         // A database nobody wants any more needs no line about its opening.
@@ -674,7 +717,7 @@ export function startLane(
         turn.end();
         tried();
       }
-      await pause(settings.reopenMs);
+      await pause(waitFor);
     }
   };
   const opening = openUntilOpen();

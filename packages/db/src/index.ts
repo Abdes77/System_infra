@@ -33,9 +33,11 @@ export * from './contract.ts';
 // migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a). Nor is the drop of an
 // archived month (T11FS02), for the same reason.
 export {
+  type DatabasePartsStatus,
   type DatedPartAction,
   type DatedPartStatus,
   type DatedPartsOptions,
+  datedPartsByDatabase,
   datedPartsDatabaseIds,
   datedPartsStatus,
 } from './dated-parts.ts';
@@ -142,6 +144,15 @@ export {
   staffChangeWaitMs,
 } from './platform-api.ts';
 export { purgeOrder, purgeTenantBatch } from './purge.ts';
+// T12HS03: as which role a tenant database is opened for background work of the staff side.
+export {
+  type ReachWhy,
+  staffDatabaseIds,
+  type TenantReach,
+  TenantReachOffError,
+  tenantReach,
+  withTickReach,
+} from './reach.ts';
 // The registry lookups (TS6AS04a, part 30 4.1); `databaseUrl` and the cache seams stay internal
 // (tools import them from src/registry.ts by path), so `getTenantDb` stays the way to tenant data.
 export {

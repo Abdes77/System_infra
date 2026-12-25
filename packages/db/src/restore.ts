@@ -1,9 +1,9 @@
 // The stage of a tenant restore (docs/design/part-38.md §3.2, §4.3; track TRST1): one call of an
-// owner function of the tenant's database each, on the admin role's pool, as `purgeTenantData`.
-// The functions check the table, the columns and the tenant of every row themselves (design
-// 2.5); the rows travel as JSON text cast to `jsonb` in SQL and are never parsed here, so big
-// integers, numerics, microseconds and bytes keep their exact value.
-import { tenantAdminPool } from './tenant-db.ts';
+// owner function of the tenant's database each, as the role its reach answers, as
+// `purgeTenantData`. The functions check the table, the columns and the tenant of every row
+// themselves (design 2.5); the rows travel as JSON text cast to `jsonb` in SQL and are never parsed
+// here, so big integers, numerics, microseconds and bytes keep their exact value.
+import { tenantReachPool } from './tenant-db.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -40,7 +40,7 @@ export async function restoreStagePut(
     throw new TypeError(`${fn}: the columns must be a list of names`);
   }
   if (typeof rowsJson !== 'string') throw new TypeError(`${fn}: the rows must be JSON text`);
-  const pool = await tenantAdminPool(tenantId);
+  const pool = await tenantReachPool(tenantId);
   const [row] = await pool.unsafe(
     `select tenant_fn.restore_stage_put($1::uuid, $2::uuid, $3::text, $4::int4, $5::text[],
        $6::text::jsonb) as n`,
@@ -54,7 +54,7 @@ export async function restoreStageClear(tenantId: string, runId: string): Promis
   const fn = 'restoreStageClear';
   assertUuid(fn, 'tenant id', tenantId);
   assertUuid(fn, 'run id', runId);
-  const pool = await tenantAdminPool(tenantId);
+  const pool = await tenantReachPool(tenantId);
   const [row] = await pool.unsafe('select tenant_fn.restore_stage_clear($1::uuid, $2::uuid) as n', [
     tenantId,
     runId,

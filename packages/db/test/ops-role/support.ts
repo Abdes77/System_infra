@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
-import { afterAll } from 'vitest';
+import { afterAll, vi } from 'vitest';
 import { envOf, startCluster } from '../../../../tools/standby/pg-local.mjs';
 import type { Change, SqlRunner } from '../../src/contract.ts';
 import { newId } from '../../src/id.ts';
@@ -98,6 +98,37 @@ export const tenantUrl = (env: Env, role: 'MIGRATOR' | 'CLIENT' | 'ADMIN' | 'OPS
   env[`${role}_TENANT_DATABASE_URL`] ?? '';
 export const platformUrl = (env: Env, role: 'MIGRATOR' | 'OPS' = 'MIGRATOR') =>
   env[`${role}_PLATFORM_DATABASE_URL`] ?? '';
+
+/** `env` with the addresses of these roles only. */
+export const only = (
+  env: Env,
+  ...roles: ('ADMIN' | 'OPS' | 'CLIENT' | 'MIGRATOR' | 'DISPATCH')[]
+): Env =>
+  Object.fromEntries(Object.entries(env).filter(([name]) => roles.some((r) => name.startsWith(r))));
+
+/**
+ * `env` as a process of the staff side has it that nobody gave an address of `erp_ops`: the plain
+ * names and `ADMIN_*`, both of `erp_admin`.
+ */
+export const adminOnly = (env: Env): Env => ({
+  ...only(env, 'ADMIN'),
+  PLATFORM_DATABASE_URL: env.ADMIN_PLATFORM_DATABASE_URL ?? '',
+  TENANT_DATABASE_URL: tenantUrl(env, 'ADMIN'),
+});
+
+/**
+ * Makes `env` the environment of the process, until `vi.unstubAllEnvs()`: every database address is
+ * one of it.
+ */
+export function processEnv(env: Env): void {
+  for (const name of Object.keys(process.env)) {
+    if (/_DATABASE_URL(_[A-Z0-9_]+)?$/.test(name)) vi.stubEnv(name, undefined);
+  }
+  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+}
+
+/** The URL of the dispatcher, which alone sees every pointer and every job. */
+export const dispatchUrl = (env: Env): string => env.DISPATCH_TENANT_DATABASE_URL ?? '';
 
 export const differences = (env: Env): Promise<ReachDifference[]> =>
   on(tenantUrl(env), reachDifference);

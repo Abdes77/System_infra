@@ -195,8 +195,9 @@ beforeAll(async () => {
        status text not null default 'running', state jsonb,
        started_at timestamptz not null default now(), updated_at timestamptz not null default now())`,
   );
-  await onLiveMeta(`grant usage on schema ${META} to erp_admin`);
-  await onLiveMeta(`grant select on ${META}.online_steps to erp_admin`);
+  // As the real `meta` has it: the engine reads the tenant's copy as erp_ops (T12HS03).
+  await onLiveMeta(`grant usage on schema ${META} to erp_admin, erp_ops`);
+  await onLiveMeta(`grant select on ${META}.online_steps to erp_admin, erp_ops`);
   await withConn('migrator', 'platform', (conn) =>
     conn.query(`insert into ${META}.online_steps (id, status) values ($1, 'done')`, [STEP_BEFORE]),
   );

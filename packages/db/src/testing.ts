@@ -24,6 +24,7 @@ import { LOCAL_SUPERUSER } from './local-superuser.ts';
 import { forceLogFlag, type LogFlag, setLogFlagClock } from './logs.ts';
 import { flipToOps, giveBack, type ReachState, reachGate, reachState } from './ops-reach.ts';
 import { openQueue, type Queue, type QueueOverrides } from './queue.ts';
+import { reachRole } from './reach.ts';
 import { configuredDomains } from './resolve-tenant.ts';
 import { endReportingPools, openTenantPool, reportingPool, tenantStatement } from './tenant-db.ts';
 
@@ -148,10 +149,13 @@ export function tenantDatabases(): TenantDatabase[] {
   }));
 }
 
-/** Deletes every row of one tenant in every tenant database (`tenant_fn.purge_tenant`). */
+/**
+ * Deletes every row of one tenant in every tenant database (`tenant_fn.purge_tenant`), as the role
+ * each database is reached by.
+ */
 export async function purgeTenant(tenantId: string): Promise<void> {
   for (const db of tenantDatabases()) {
-    await withConn('admin', db.target, async (conn) => {
+    await withConn(await reachRole(db.id), db.target, async (conn) => {
       await conn.query('select tenant_fn.purge_tenant($1::uuid)', [tenantId]);
     });
   }

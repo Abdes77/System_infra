@@ -88,13 +88,21 @@ const OPEN_TURN_MS = 10_000;
 const START_WAIT_MS = 5_000;
 /** The pause before a queue that could not be opened is tried again. */
 const REOPEN_MS = 5_000;
+/** The pause before a database this process does not reach (`tenantRole`) is asked again. */
+const OFF_MS = 60_000;
 /** What `stop()` gives a lane beside the grace of its jobs; then it resolves without that lane. */
 const STOP_SLACK_MS = 5_000;
 const MAX_LOG_MESSAGE = 300;
 
 export interface StartWorkerOptions {
-  /** The database role the jobs run in. */
+  /** The database role the jobs run in; with `tenantRole` that of the platform only. */
   role: Extract<DbRole, 'client' | 'admin'>;
+  /**
+   * `reach` (the staff side): the jobs open their tenants by the reach of each database
+   * (`withTickReach` of `@erp/db`). Of a database this process does not reach no job is taken, and
+   * it gets no heartbeat.
+   */
+  tenantRole?: 'reach';
   /** The kind of the heartbeat row; a `worker` also takes the final failures of `dead`. */
   kind: Extract<WorkerKind, 'worker' | 'staff'>;
   /** The queues whose jobs this process runs. */
@@ -137,6 +145,8 @@ export interface StartWorkerOptions {
   refreshMs?: number;
   /** Test seam: the pause before a database that could not be opened is tried again (5000). */
   reopenMs?: number;
+  /** Test seam: the pause before a database that is not reached is asked again (60000). */
+  offMs?: number;
   /**
    * Test seam: whether the worker says on the platform which databases it serves (`ServesNote`).
    * Default true, but false with `tenantIds` or `schema`: such a worker serves only a part of a
@@ -257,12 +267,14 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     id,
     startedAt: new Date(),
     role,
+    ...(options.tenantRole ? { tenantRole: options.tenantRole } : {}),
     kind,
     queues,
     dispatch,
     build,
     graceMs,
     reopenMs,
+    offMs: options.offMs ?? OFF_MS,
     turn: turns(OPEN_AT_ONCE, OPEN_TURN_MS),
     // A database that is not open yet may have been retired since the last list that answered.
     mayOpen: (databaseId) => !lookFailed || databaseId === MAIN || woken.has(databaseId),
@@ -270,6 +282,13 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     onOpened: (databaseId) => {
       woken.delete(databaseId);
       if (noted.has(databaseId)) void clearNote(databaseId);
+    },
+    // A new lane, which opens once the database is reached again.
+    onOff: (databaseId) => {
+      const database = wanted.get(databaseId);
+      if (!database) return;
+      void closeLane(databaseId);
+      openLane(database);
     },
     now,
     dispatchEveryMs: options.dispatchEveryMs ?? DISPATCH_EVERY_MS,

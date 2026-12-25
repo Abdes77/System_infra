@@ -1,9 +1,11 @@
-// pnpm jobs:rebuild [--target dev|test|split|e2e|perf] [--tenant <id>] [--staff]
-// Writes the pointers of every unprocessed outbox row with `attempts < 10` again, tenant by tenant
+// pnpm jobs:rebuild [--target dev|test|split|e2e|perf] [--tenant <id>] [--staff] Writes the
+// pointers of every unprocessed outbox row with `attempts < 10` again, tenant by tenant
 // (docs/design/part-02.md section 2.12), as `erp_client`; `--staff` writes the pointers of the
-// staff jobs (`job.staff.*`) as `erp_admin` instead. Prints one line per tenant that got pointers
-// and the totals; exits 1 on an invalid tenant id or any other error.
+// staff jobs (`job.staff.*`) instead, as the role each tenant database is reached by (`erp_ops` or
+// `erp_admin`). Prints one line per tenant that got pointers and the totals; exits 1 on an invalid
+// tenant id or any other error.
 import { fileURLToPath } from 'node:url';
+import { setDbRole } from '../../packages/db/src/db-role.ts';
 import { commandEnv, type Env, targetFromArgs } from '../../packages/db/src/env.ts';
 import { endTenantPools } from '../../packages/db/src/tenant-db.ts';
 import { rebuildPointers } from '../../packages/jobs/src/rebuild.ts';
@@ -61,8 +63,11 @@ async function main(argv: string[]): Promise<void> {
   // The connections of `@erp/db` read the process environment when they open: set it first.
   Object.assign(process.env, rebuildEnv(args.target));
   const role = args.staff ? 'admin' : 'client';
+  // The role that lists and looks up the tenants on the platform.
+  setDbRole(role);
   const result = await rebuildPointers({
     role,
+    ...(args.staff ? { tenantRole: 'reach', topics: 'staff' } : {}),
     ...(args.tenantId ? { tenantId: args.tenantId } : {}),
     onTenant(tenantId, pointers) {
       console.log(`jobs:rebuild tenant ${tenantId}: ${pointers} pointer(s)`);

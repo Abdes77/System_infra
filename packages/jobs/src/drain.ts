@@ -3,13 +3,15 @@
 // worker has shown a heartbeat for 30 seconds. The databases are those a worker serves
 // (`queueDatabases()`, TS6CS08). A worker says on the platform which databases it serves
 // (`ServesNote`, lane.ts): while that is fresh the pass leaves them alone without a connection, so
-// it costs their hosts nothing. Per other tenant database the pass opens a queue, beats
-// as kind `drain`, runs one supervise pass (pg-boss returns expired jobs only there), dispatches
-// once (when asked), then fetches and runs one job at a time with `runJob` while at least
-// `minStartMs` (3 seconds) of the budget are left (a client pass with dispatch syncs and claims
-// its schedules first), takes the final failures of `dead` (client only) and closes the
-// queue. It never uses pg-boss's `work` loop: `fetch` and the queue's exclusive keys decide which
-// pass runs a job, so two overlapping passes never run one job twice.
+// it costs their hosts nothing. Per other tenant database the pass opens a queue, beats as kind
+// `drain`, runs one supervise pass (pg-boss returns expired jobs only there), dispatches once (when
+// asked), then fetches and runs one job at a time with `runJob` while at least `minStartMs` (3
+// seconds) of the budget are left (a client pass with dispatch syncs and claims its schedules
+// first), takes the final failures of `dead` (client only) and closes the queue. With `tenantRole:
+// 'reach'` (track T12H) a database this process does not reach is left alone before its queue is
+// opened, and once more before each fetch. It never uses pg-boss's `work` loop: `fetch` and the
+// queue's exclusive keys decide which pass runs a job, so two overlapping passes never run one job
+// twice.
 //
 // A dedicated database that is asleep (`sleepsNow`, sleep.ts) is left alone too, whoever put it to
 // sleep: the note of a worker that died counts until its time or the next touch. Where an operator
@@ -22,6 +24,7 @@ import {
   type DbRole,
   listDatabases,
   platformApi,
+  tenantReach,
   touchDatabase,
   withoutTouch,
 } from '@erp/db';
@@ -95,8 +98,14 @@ export interface DrainOptions {
    * `DRAIN_MIN_START_MS`): a queue whose jobs need longer names it, so none is cut off.
    */
   minStartMs?: number;
-  /** The database role the jobs run in. */
+  /** The database role the jobs run in; with `tenantRole` that of the platform only. */
   role: Extract<DbRole, 'client' | 'admin'>;
+  /**
+   * `reach` (the staff side): the jobs open their tenants by the reach of each database
+   * (`withTickReach` of `@erp/db`). One this process does not reach is left alone: no job is taken
+   * and no heartbeat written there, and the answer names it (`unreached`).
+   */
+  tenantRole?: 'reach';
   /** The kind of worker whose heartbeat keeps the drain away. */
   kind: Extract<WorkerKind, 'worker' | 'staff'>;
   /** The queues whose jobs this pass runs. */
@@ -151,6 +160,8 @@ export interface DrainResult {
   failed: number;
   /** The time the whole drain took, in milliseconds. */
   ms: number;
+  /** With `tenantRole`: the databases this process does not reach; absent when there is none. */
+  unreached?: string[];
 }
 
 // One heartbeat row per process, so a cron call every minute does not add a row every minute.
@@ -443,7 +454,7 @@ async function restOf(
  * one database is logged (`drain.error`) and the next database is tried.
  */
 export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
-  const { budgetMs, role, kind, dispatch } = options;
+  const { budgetMs, role, tenantRole, kind, dispatch } = options;
   const queues = [...options.queues];
   const build = options.build ?? null;
   const minStartMs = options.minStartMs ?? DRAIN_MIN_START_MS;
@@ -464,6 +475,16 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
   const scheduleOptions: ScheduleOptions = {
     ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
     ...(options.scheduleNames ? { scheduleNames: options.scheduleNames } : {}),
+  };
+
+  /** Asks whether this process reaches the database; one that it does not is named once. */
+  const reached = async (databaseId: string): Promise<boolean> => {
+    if (!tenantRole) return true;
+    const { role: as, why } = await tenantReach(databaseId);
+    if (as !== 'off') return true;
+    result.unreached = [...(result.unreached ?? []), databaseId];
+    console.warn(`drain.database_off ${JSON.stringify({ kind, databaseId, why })}`);
+    return false;
   };
 
   const pass = async (queue: Queue, rest: DrainRest | null, dedicated: boolean): Promise<void> => {
@@ -503,10 +524,14 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
     }
     // One job at a time: a job is fetched only when it starts, so none waits fetched and unrun.
     let found = true;
-    while (found && left() >= minStartMs) {
+    let on = true;
+    while (on && found && left() >= minStartMs) {
       found = false;
       for (const name of queues) {
         if (left() < minStartMs) break;
+        // A database that is not reached any more keeps its jobs.
+        on = await reached(databaseId);
+        if (!on) break;
         const [job] = await queue.fetch(name, { batchSize: 1 });
         if (!job) continue;
         found = true;
@@ -515,6 +540,7 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
           runJob(job, {
             queue,
             role,
+            ...(tenantRole ? { tenantRole } : {}),
             timeLimitMs: Math.max(1, Math.min(RUN_LIMIT_MS, left())),
             overlap: () =>
               buildsOverlap(
@@ -533,7 +559,9 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
         }
       }
     }
-    if (role === 'client' && left() > 0) await consumeDead(queue, { role });
+    if (role === 'client' && on && left() > 0) {
+      await consumeDead(queue, { role, ...(tenantRole ? { tenantRole } : {}) });
+    }
     const ms = Date.now() - passStarted;
     result.ran = true;
     result.dispatched += dispatched;
@@ -561,6 +589,8 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
     if (openMs <= 0 || (quickest !== null && openMs < Math.min(quickest, OPEN_TRY_MS))) break;
     let queue: Queue | null = null;
     try {
+      // Asked before the queue is opened: `off` writes nothing there, not even a connection of it.
+      if (!(await answersWithin(openMs, reached(databaseId)))) continue;
       const began = Date.now();
       queue = await openWithin(openMs, {
         databaseId,

@@ -27,10 +27,10 @@
 // docs/DECISIONS.md changes it) is the other owner run: it drops one month of a table registered
 // with retention `archive` once an archive holds exactly its rows per tenant. Not exported either.
 import type postgres from 'postgres';
-import { commandEnv, type Env, loadDbEnv } from './env.ts';
+import type { Env } from './env.ts';
 import { quoteIdent } from './migrate.ts';
-import { tenantDatabaseIds } from './registry.ts';
-import { openTenantPool, tenantStatement } from './tenant-db.ts';
+import { environmentDatabaseIds, staffDatabaseIds, unreachedReason } from './reach.ts';
+import { openTenantPool, reachStatement } from './tenant-db.ts';
 
 /** What one run did to one part (or, with `part` null, to the run itself). */
 export interface DatedPartAction {
@@ -483,35 +483,60 @@ export async function maintainDatedParts(
 }
 
 /**
- * The tenant database ids `datedPartsStatus` can read, sorted: those with an `erp_admin` URL in
- * `env` (default: the process environment) and those the registry has a sealed `admin` credential
- * of (`tenantDatabaseIds`, design part-30 2.3). Opens no tenant database (T11AS08: the admin cron
- * route skips an id of `platform.databases` without a connection). The registry's part fails as a
- * whole when the registry cannot be read (the platform, a key ring that does not parse, a
- * credential that does not open); with `registry: false` the answer is the environment's ids
- * alone, read without any database: what the hourly look falls back to, so it never stops for the
- * databases the environment names.
+ * The tenant database ids whose parts are looked at, sorted: `staffDatabaseIds`, so one that this
+ * process does not reach is in the list as well, and `datedPartsStatus` says so. Opens no tenant
+ * database and no credential. It fails as a whole when the registry cannot be read (the platform);
+ * with `registry: false` the answer is the ids the environment names for a role of the staff side
+ * (`erp_admin`, `erp_ops`), read without any database: what the hourly look falls back to, so it
+ * never stops for the databases the environment names.
  */
 export async function datedPartsDatabaseIds(
   opts: Pick<DatedPartsOptions, 'env'> & { registry?: boolean } = {},
 ): Promise<string[]> {
-  if (opts.registry === false) {
-    return Object.keys(loadDbEnv('admin', commandEnv(undefined, opts.env)).tenantUrls).sort();
-  }
-  return tenantDatabaseIds({ role: 'admin', env: opts.env });
+  if (opts.registry === false) return environmentDatabaseIds(['admin', 'ops'], opts.env);
+  return staffDatabaseIds(opts.env);
 }
 
-/** Every part of every registered table of tenant database `databaseId`, read as `erp_admin`. */
+/** The parts of one tenant database, or why they could not be read. */
+export interface DatabasePartsStatus {
+  databaseId: string;
+  parts: DatedPartStatus[];
+  /** Null when `parts` was read; else a reason of the reach (`ReachWhy`) or the code of an error. */
+  unreached: string | null;
+}
+
+/**
+ * `datedPartsStatus` of every database of `databaseIds` (default `datedPartsDatabaseIds`), one row
+ * for each: a database that is not reached from here, or cannot be opened, has its row with the
+ * reason.
+ */
+export async function datedPartsByDatabase(
+  opts: Pick<DatedPartsOptions, 'env'> & { databaseIds?: readonly string[] } = {},
+): Promise<DatabasePartsStatus[]> {
+  const { env } = opts;
+  const out: DatabasePartsStatus[] = [];
+  for (const databaseId of opts.databaseIds ?? (await datedPartsDatabaseIds({ env }))) {
+    try {
+      out.push({ databaseId, parts: await datedPartsStatus(databaseId, { env }), unreached: null });
+    } catch (error) {
+      out.push({ databaseId, parts: [], unreached: unreachedReason(error) });
+    }
+  }
+  return out;
+}
+
+/**
+ * Every part of every registered table of tenant database `databaseId`, read as the role the
+ * database is reached by. One that is not reached from here is a `TenantReachOffError`, never an
+ * empty list, which would read as a table without parts.
+ */
 export async function datedPartsStatus(
   databaseId: string,
   opts: Pick<DatedPartsOptions, 'env'> = {},
 ): Promise<DatedPartStatus[]> {
   assertDatabaseId('datedPartsStatus', databaseId);
-  const sql = await openTenantPool(databaseId, 'admin', opts.env);
-  const rows = await tenantStatement(
-    sql,
+  const rows = await reachStatement(
     databaseId,
-    'admin',
     opts.env,
     `select s.parent, s.part, s.lower_id::pg_catalog.text as lower_id,
             s.upper_id::pg_catalog.text as upper_id, s.lower_at, s.upper_at, s.est_rows

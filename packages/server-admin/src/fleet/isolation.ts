@@ -80,17 +80,26 @@ export function setIsolationCheckForTests(next: IsolationCheckSeam | null): void
 }
 
 const DATABASE_CODE = /^[A-Za-z][A-Za-z0-9_.-]{0,59}$/;
+const codeOf = (code: string): string => (DATABASE_CODE.test(code) ? code : 'error');
 
 /** The probe's entry of `id`, or the code of what went wrong. */
 async function probeOne(probe: typeof probeIsolation, id: string): Promise<IsolationCheckDatabase> {
   try {
     const report = await probe({ role: 'admin', databaseIds: [id] });
     const entry = report.databases.find((d) => d.id === id);
-    if (!entry) return { id, relations: 0, defects: [], error: 'not_probed' };
+    if (!entry) {
+      // It could not be opened: the code of the error, as for one the probe threw.
+      const code = report.unreached?.find((d) => d.id === id)?.reason;
+      return {
+        id,
+        relations: 0,
+        defects: [],
+        error: codeOf((code ?? 'not_probed').replaceAll(' ', '_')),
+      };
+    }
     return { id, relations: entry.relations, defects: entry.defects };
   } catch (error) {
-    const code = fleetErrorCode(error);
-    return { id, relations: 0, defects: [], error: DATABASE_CODE.test(code) ? code : 'error' };
+    return { id, relations: 0, defects: [], error: codeOf(fleetErrorCode(error)) };
   }
 }
 

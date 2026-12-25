@@ -1,20 +1,22 @@
 // getTenantDb: the only way to tenant data (docs/contracts/tenancy.md §4.1). One connection pool
-// per database URL, at most `TENANT_POOL_MAX` of them, the least recently used ended first
-// (design part-30 2.3); the URL of a database comes from the environment or the registry's
-// sealed credential (registry.ts). The database of a tenant comes from `platform.tenants.database_id`
+// per database URL, at most `TENANT_POOL_MAX` of them, the least recently used ended first (design
+// part-30 2.3); the URL of a database comes from the environment or the registry's sealed
+// credential (registry.ts). The database of a tenant comes from `platform.tenants.database_id`
 // through `tenant_runtime` and is cached for a short time. A transaction of an app role has a
 // deadline (design part-02 2.10): 5 s in an API process, 30 s in a worker, none for the migrator.
-// Every transaction reads the tenant's storage state in its prologue; a write of an app role
-// first takes the tenant's shared records lock (design part-02 2.15). Every transaction of an app
-// role is checked by the database it lands in, `hosting.enter` (design part-30 2.4), in a
-// statement it sends anyway; a tenant that moved is looked up and tried once more. A transaction
-// of the role `client` first takes a place of its tenant's cap on database work (tenant-work.ts,
-// design part-06 2.9), one for all its attempts.
-// A handle made with `{ copy: 'reporting' }` reads, as role `client`, on the reporting copy of the
-// tenant's database when one is configured and usable (design part-32 2.13), with the same place of
-// the cap and the same prologue, `hosting.enter` included; it never writes. Such a read that the
-// copy refuses, that is cancelled by a recovery conflict on the copy, or that loses its connection
-// to it, runs once more on the database itself, under the place it already holds.
+// Every transaction reads the tenant's storage state in its prologue; a write of an app role first
+// takes the tenant's shared records lock (design part-02 2.15). Every transaction of an app role is
+// checked by the database it lands in, `hosting.enter` (design part-30 2.4), in a statement it
+// sends anyway; a tenant that moved is looked up and tried once more. A transaction of the role
+// `client` first takes a place of its tenant's cap on database work (tenant-work.ts, design part-06
+// 2.9), one for all its attempts. A handle made with `{ copy: 'reporting' }` reads, as role
+// `client`, on the reporting copy of the tenant's database when one is configured and usable
+// (design part-32 2.13), with the same place of the cap and the same prologue, `hosting.enter`
+// included; it never writes. Such a read that the copy refuses, that is cancelled by a recovery
+// conflict on the copy, or that loses its connection to it, runs once more on the database itself,
+// under the place it already holds. Inside `withTickReach` (reach.ts, track T12H) a handle made
+// without a role opens the tenant's database by the reach of that database, `erp_ops` or
+// `erp_admin`, asked for each attempt; the tenant is looked up as the role of the process.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
 import { markHeldUp, markInTransaction } from './connection-failure.ts';
@@ -48,6 +50,7 @@ import {
 } from './env.ts';
 import { JSON_TYPES } from './json-types.ts';
 import { platformApi } from './platform-api.ts';
+import { forgetReach, inTickReach, isPermissionDenied, reachRole } from './reach.ts';
 import {
   cachedDatabaseUrl,
   databaseUrl,
@@ -478,14 +481,47 @@ function forgetDatabaseId(tenantId: string, databaseId: string, role: DbRole, en
 }
 
 /**
- * The admin role's pool of one tenant's database, found by the tenant's `database_id`. Internal
- * to this package (restore.ts): the database id and URL never leave it.
+ * One statement outside any transaction on the tenant database `databaseId`, as the role of its
+ * reach (reach.ts). A kept answer that is wrong by now meets a 42501, which undoes the statement
+ * whole: the reach is asked again and the statement runs once more. `TenantReachOffError` where
+ * this process does not reach the database: nothing was sent. Internal to this package.
  */
-export async function tenantAdminPool(tenantId: string): Promise<Sql> {
-  if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
-    throw new TypeError('tenantAdminPool: the tenant id must be a UUID');
+export async function reachStatement(
+  databaseId: string,
+  env: Env | undefined,
+  text: string,
+  params: readonly unknown[] = [],
+): Promise<postgres.Row[]> {
+  const run = async (): Promise<postgres.Row[]> => {
+    const role = await reachRole(databaseId, env);
+    const sql = await openTenantPool(databaseId, role, env);
+    return tenantStatement(sql, databaseId, role, env, text, params);
+  };
+  try {
+    return await run();
+  } catch (failure) {
+    if (!isPermissionDenied(failure)) throw failure;
+    forgetReach(databaseId, env);
+    return run();
   }
-  return openTenantPool(await databaseIdOf(tenantId, 'admin', undefined), 'admin');
+}
+
+/** Single statements on one tenant's database, each by its reach (`reachStatement`). */
+export interface TenantReachPool {
+  unsafe(text: string, params?: readonly unknown[]): Promise<postgres.Row[]>;
+}
+
+/**
+ * The way to one tenant's database for the owner functions the staff side calls (restore.ts), found
+ * by the tenant's `database_id`, which is looked up as `erp_admin`. Internal to this package: the
+ * database id and URL never leave it.
+ */
+export async function tenantReachPool(tenantId: string): Promise<TenantReachPool> {
+  if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
+    throw new TypeError('tenantReachPool: the tenant id must be a UUID');
+  }
+  const databaseId = await databaseIdOf(tenantId, 'admin', undefined);
+  return { unsafe: (text, params) => reachStatement(databaseId, undefined, text, params) };
 }
 
 const RECORD_STORAGES: readonly string[] = ['legacy', 'copying', 'split'] satisfies RecordStorage[];
@@ -604,7 +640,18 @@ interface TenantContext {
   env: Env | undefined;
   /** Set for a handle made with `{ copy: 'reporting' }`: it reads only, never writes. */
   copy?: 'reporting';
+  /** Set for a handle made without a role: `role` is then that of the process. */
+  bare?: true;
+  /**
+   * Set for a transaction that opens by the reach of the database (a bare handle inside
+   * `withTickReach`): the role that looks the tenant up on the platform, and notes a write there.
+   */
+  platformRole?: DbRole;
 }
+
+/** The context a transaction of `context` runs with, decided where it begins. */
+const scoped = (context: TenantContext): TenantContext =>
+  context.bare && inTickReach() ? { ...context, platformRole: context.role } : context;
 
 /** Where one attempt of a transaction runs, chosen before it begins. */
 interface TxRoute {
@@ -652,9 +699,9 @@ function mainRoute(databaseId: string, sql: Sql, { copy }: TenantContext): TxRou
  */
 async function copyRouteOf(
   tenantId: string,
-  { role, env, copy }: TenantContext,
+  { role, env, copy, platformRole }: TenantContext,
 ): Promise<TxRoute | null> {
-  if (copy !== 'reporting' || role !== 'client') return null;
+  if (copy !== 'reporting' || role !== 'client' || platformRole) return null;
   const databaseId = await databaseIdOf(tenantId, role, env);
   const { state, url } = await reportingRoute(databaseId, env);
   if (state.usable && url !== null) {
@@ -743,10 +790,11 @@ type PlaceHolder = 'self' | StorageScope | null;
  */
 async function inTenantTransaction<T>(
   tenantId: string,
-  context: TenantContext,
+  given: TenantContext,
   mode: 'read only' | 'read write',
   fn: (tx: TenantWriteTx) => Promise<T>,
 ): Promise<T> {
+  const context = scoped(given);
   const copyRoute = context.copy ? await copyRouteOf(tenantId, context) : null;
   const outer = storageScopes().getStore();
   let place: TenantWorkPlace | null = null;
@@ -758,7 +806,7 @@ async function inTenantTransaction<T>(
     const holder = outer?.placeHolder;
     inherited =
       outer?.tenantId === tenantId && !outer.ended && holder && !holder.ended ? holder : null;
-    if (inherited === null && context.role === 'client') {
+    if (inherited === null && context.role === 'client' && !context.platformRole) {
       place = await takeTenantWorkPlace(tenantId);
     }
     return place ? 'self' : inherited;
@@ -767,7 +815,7 @@ async function inTenantTransaction<T>(
   try {
     if (copyRoute) {
       const entered: Entered = {};
-      const attempt = { started: false };
+      const attempt: Attempt = { started: false, ran: false };
       try {
         return await transactionOn(
           copyRoute,
@@ -838,12 +886,17 @@ interface Entered {
   refusal?: Error;
 }
 
+/** How far an attempt came: `started` once it holds its connection, `ran` once `fn` was called. */
+interface Attempt {
+  started: boolean;
+  ran: boolean;
+}
+
 /**
- * `routedTransaction` on the database `databaseId`. With a limit, its deadline starts once it
- * holds its connection (after `begin`, so not while it waits for the pool). When the deadline passes, the statements it is running are cancelled, every
- * later `tx.query` rejects with `TransactionTimeoutError`, and so does the call once the
- * transaction is rolled back; the settings end with it, so the connection goes back to the pool
- * without a tenant and with the server's settings.
+ * `routedTransaction` on the database `databaseId`: as the role of the context, or in the scope of
+ * `withTickReach` as that of the database's reach. A kept reach that is wrong by now (the database
+ * changed its state) meets a 42501 before `fn` ran: the reach is asked again and the transaction
+ * runs once more. One raised by `fn` is the caller's and never runs anything again.
  */
 async function onDatabase<T>(
   databaseId: string,
@@ -854,9 +907,42 @@ async function onDatabase<T>(
   placeHolder: PlaceHolder,
   entered: Entered,
 ): Promise<T> {
+  const attempt: Attempt = { started: false, ran: false };
+  const as = (own: TenantContext): Promise<T> =>
+    asRole(databaseId, tenantId, own, mode, fn, placeHolder, entered, attempt);
+  if (!context.platformRole) return as(context);
+  const byReach = async (): Promise<T> =>
+    as({ ...context, role: await reachRole(databaseId, context.env) });
+  try {
+    return await byReach();
+  } catch (failure) {
+    if (attempt.ran || !isPermissionDenied(failure)) throw failure;
+  }
+  forgetReach(databaseId, context.env);
+  attempt.started = false;
+  return byReach();
+}
+
+/**
+ * One transaction on the database `databaseId` as the role of `context`. With a limit, its deadline
+ * starts once it holds its connection (after `begin`, so not while it waits for the pool). When the
+ * deadline passes, the statements it is running are cancelled, every later `tx.query` rejects with
+ * `TransactionTimeoutError`, and so does the call once the transaction is rolled back; the settings
+ * end with it, so the connection goes back to the pool without a tenant and with the server's
+ * settings.
+ */
+async function asRole<T>(
+  databaseId: string,
+  tenantId: string,
+  context: TenantContext,
+  mode: 'read only' | 'read write',
+  fn: (tx: TenantWriteTx) => Promise<T>,
+  placeHolder: PlaceHolder,
+  entered: Entered,
+  attempt: Attempt,
+): Promise<T> {
   const { role, env } = context;
   const sql = await openTenantPool(databaseId, role, env);
-  const attempt = { started: false };
   let again: Sql | undefined;
   try {
     return await transactionOn(
@@ -878,7 +964,7 @@ async function onDatabase<T>(
   }
   return transactionOn(
     mainRoute(databaseId, again, context),
-    { started: false },
+    attempt,
     tenantId,
     context,
     mode,
@@ -890,13 +976,13 @@ async function onDatabase<T>(
 
 /**
  * One attempt of `inTenantTransaction` on the pool of `route` (the database itself, or its
- * reporting copy); `attempt.started` once the transaction holds its connection.
+ * reporting copy).
  */
 async function transactionOn<T>(
   route: TxRoute,
-  attempt: { started: boolean },
+  attempt: Attempt,
   tenantId: string,
-  { role, env }: TenantContext,
+  { role, env, platformRole }: TenantContext,
   mode: 'read only' | 'read write',
   fn: (tx: TenantWriteTx) => Promise<T>,
   placeHolder: PlaceHolder,
@@ -1089,6 +1175,7 @@ async function transactionOn<T>(
               }
             : { tenantId, storage, query };
           transactionKeys.set(handle, databaseKey);
+          attempt.ran = true;
           return storageScopes().run(scope, () => fn(handle));
         };
         if (limitMs > 0) timer = setTimeout(expire, limitMs);
@@ -1120,7 +1207,7 @@ async function transactionOn<T>(
   scope.ended = true;
   log('tx.slow');
   // Committed, on this database: a dedicated one is noted as in use, beside the caller's way.
-  if (mode === 'read write') noteWrite(databaseId, role, env);
+  if (mode === 'read write') noteWrite(databaseId, platformRole ?? role, env);
   return result;
 }
 
@@ -1137,21 +1224,24 @@ function copyOf(opts: TenantDbOptions | undefined): 'reporting' | undefined {
 
 /**
  * Tenant data of one tenant. `env` is for the online-step runner, which names its own target;
- * application code uses `getTenantDb`. `opts.copy = 'reporting'` gives a handle that reads on
- * the reporting copy (role `client`, when usable) and never writes.
+ * application code uses `getTenantDb`. `opts.copy = 'reporting'` gives a handle that reads on the
+ * reporting copy (role `client`, when usable) and never writes. `bare`: the caller named no role,
+ * so `role` is that of the process, and a transaction inside `withTickReach` opens by the reach.
  */
 export function tenantDbFor(
   tenantId: string,
   role: DbRole,
   env?: Env,
   opts?: TenantDbOptions,
+  bare = false,
 ): TenantDb {
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
     throw new TypeError('getTenantDb: the tenant id must be a UUID');
   }
   assertNotDispatch(role, 'getTenantDb');
   const copy = copyOf(opts);
-  const context: TenantContext = copy ? { role, env, copy } : { role, env };
+  const context: TenantContext = { role, env, ...(copy ? { copy } : {}) };
+  if (bare) context.bare = true;
   const db: TenantDb = {
     tenantId,
     ...(copy ? { copy } : {}),
@@ -1181,24 +1271,25 @@ export async function runWriteTransaction<T>(
 /**
  * The only way to tenant data: routes by `tenants.database_id`, cached. With
  * `{ copy: 'reporting' }` the reads of role `client` may run on the database's reporting copy.
+ * Without a role a transaction runs as the role of the process, and inside `withTickReach` as the
+ * one its database is reached by.
  */
 export function getTenantDb(tenantId: string, role?: DbRole, opts?: TenantDbOptions): TenantDb {
-  return tenantDbFor(tenantId, role ?? currentDbRole(), undefined, opts);
+  return tenantDbFor(tenantId, role ?? currentDbRole(), undefined, opts, role === undefined);
 }
 
 /**
- * Deletes every row of one tenant in its database: `tenant_fn.purge_tenant` on the admin role,
- * which only the staff API's tenant deletion calls. Nothing is written to the audit log or the
- * outbox, since those rows go too. `env` names the connection variables (default the process
- * environment), as `tenantDbFor` takes them (TS6AS09: a test target's registry database).
+ * Deletes every row of one tenant in its database: `tenant_fn.purge_tenant` as the role the
+ * database is reached by, which only the staff API's tenant deletion calls. Nothing is written to
+ * the audit log or the outbox, since those rows go too. `env` names the connection variables
+ * (default the process environment), as `tenantDbFor` takes them (TS6AS09: a test target's registry
+ * database). Where this process does not reach the database it is a `TenantReachOffError`: nothing
+ * was deleted.
  */
 export async function purgeTenantData(tenantId: string, env?: Env): Promise<void> {
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
     throw new TypeError('purgeTenantData: the tenant id must be a UUID');
   }
   const databaseId = await databaseIdOf(tenantId, 'admin', env);
-  const sql = await openTenantPool(databaseId, 'admin', env);
-  await tenantStatement(sql, databaseId, 'admin', env, 'select tenant_fn.purge_tenant($1::uuid)', [
-    tenantId,
-  ]);
+  await reachStatement(databaseId, env, 'select tenant_fn.purge_tenant($1::uuid)', [tenantId]);
 }

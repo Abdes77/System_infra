@@ -151,6 +151,30 @@ describe('runIsolationCheck', () => {
     expect(await readFakeInboxSince(MAIL, since)).toHaveLength(2);
   });
 
+  it('keeps the reason of a database the probe names as not reached', async () => {
+    const id = `t11d_${SUFFIX}_off`;
+    const answer = async (reason: string) => {
+      const check = await runIsolationCheck({
+        now: at(7200),
+        databaseIds: [id],
+        cursorPrefix: PREFIX,
+        probe: async () => ({
+          ok: false,
+          checkedAt: NOW.toISOString(),
+          durationMs: 1,
+          databases: [],
+          unreached: [{ id, reason }],
+        }),
+        deps: { env: {} },
+      });
+      expect(check.ok).toBe(false);
+      return check.databases;
+    };
+    const row = { id, relations: 0, defects: [] };
+    expect(await answer('ECONNREFUSED')).toEqual([{ ...row, error: 'ECONNREFUSED' }]);
+    expect(await answer('no credential')).toEqual([{ ...row, error: 'no_credential' }]);
+  });
+
   it('throws IsolationRunningError and writes nothing while another check holds the lease', async () => {
     const other = newId();
     const lease = `${PREFIX}.isolation.running`;
