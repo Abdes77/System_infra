@@ -78,9 +78,11 @@ const recordCard =
       for (const [fieldId, value] of Object.entries(values)) {
         const field = type.fields.find((f) => f.id === fieldId.toLowerCase());
         // Hidden from the caller, or no field at all: the card does not say which. The save drops
-        // the value of a field the caller may only read, and a number sent for a field it numbers
-        // itself, so a card of it would promise too much.
-        if (!field || readonly.includes(field.id) || field.autoNumber) return 'hidden';
+        // the value of a field the caller may only read, and one sent for a field it numbers,
+        // computes or fills itself, so a card of it would promise too much.
+        if (!field || readonly.includes(field.id) || field.autoNumber || field.filled) {
+          return 'hidden';
+        }
         const old = now && {
           // What a name of the past stands for may be gone, or not be the caller's to see.
           old: await shownValue(field, now[field.id], tools, beside, tools.own('unknown')),

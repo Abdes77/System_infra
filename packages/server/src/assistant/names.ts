@@ -7,6 +7,7 @@ import { effectiveConfig, type LiveObject, parseConfigDoc, type StoredObject } f
 import { loadConfigInput } from '@erp/config/server';
 import { ForbiddenError, ValidationError } from '@erp/db';
 import { NotFoundError } from '@erp/records';
+import { isSystemField } from '@erp/records/model';
 import { parseSlotId } from '@erp/scheduling';
 import { ORPCError } from '@orpc/server';
 import { parseMentions } from '../comments/mentions.ts';
@@ -135,7 +136,9 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     return {
       id: found.id,
       name: found.name,
-      fields: found.fields.filter((f) => !f.unpublished && !access.hidden.includes(f.id)),
+      fields: found.fields
+        .filter((f) => !f.unpublished && !access.hidden.includes(f.id))
+        .map((f) => (f.computed || isSystemField(found, f) ? { ...f, filled: true } : f)),
     };
   }
   async function values(typeId: string, id: unknown): Promise<Members> {
@@ -492,6 +495,10 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     own,
     hide,
     name,
+    lockedThrough: async (legalEntityId, area) => {
+      const { locks } = await call<{ locks: Members[] }>('finance.periods.list', { legalEntityId });
+      return (byId(locks, String(area), 'area')?.lockedThrough as string | undefined) ?? null;
+    },
     setting: async (module, key, change) => {
       const view = await call<{ settings: SettingNow[] }>('settings.module.get', { module });
       const now = byId(view.settings, String(key), 'key');
