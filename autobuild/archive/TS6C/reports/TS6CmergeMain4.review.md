@@ -77,7 +77,7 @@ SHOULD-2. docs/HOWTO.md:2182-2184: the note leaves out what the variable costs.
 - Failure caused: a hosted dedicated database named this way, which the note now makes the usual way, is woken by every poll of that route in the client and staff API projects, so it does not stay asleep. That is the cost this track exists to save; no data is at risk.
 - Fix: one sentence in the HOWTO note that points to that RUNBOOK item.
 
-NOTE-1. docs/HOWTO.md:2182 says "every process with `DATABASE_SECRET_KEYS`"; the code says every such process that signs in as `erp_client` or `erp_admin` (the copy job as `erp_backup` cannot call the function). The threat model row and the finding say it exactly; the guide errs on the safe side.
+NOTE-1. [Shortened by the track, order 685 of the board: a wording of docs/HOWTO.md on finding TS6C-L2-1; it erred on the safe side.]
 
 NOTE-2. docs/RUNBOOK.md:2637-2641 (after a switch to the standby) still offers "or seal them anew" for `dispatch` without the pointer to the HOWTO note that item 4 above it got.
 

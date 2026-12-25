@@ -7588,8 +7588,9 @@ The job worker, the nightly copies and an hourly capacity look follow the regist
 databases; an idle dedicated database can sleep. Platform migrations `3020` to `3023`. No new
 variable is needed to start a process, no screen, no feature key. Described in
 `docs/ARCHITECTURE.md`, "Worker, copies and capacity over the registry (track TS6C)", and four
-sections of `docs/RUNBOOK.md`. Every planned step was built; TS6CS14 was replaced by TS6CS14a and
-TS6CS14b. Sleeping is off until an operator switches it on.
+sections of `docs/RUNBOOK.md`. Every planned step was built, but
+one is not met: the three acceptance suites of the track are not in the acceptance run (below). TS6CS14
+was replaced by TS6CS14a and TS6CS14b. Sleeping is off until an operator switches it on.
 
 | Measure | Target | Reading (TS6CS14b, 24 December 2026) | main |
 | --- | --- | --- | --- |
@@ -7619,6 +7620,11 @@ times 300).
 
 Left open:
 
+- Finding TS6C-L2-2: on a sleeping database some background jobs can run up to two hours after a write,
+  later than some of them promise. No data is lost. Sleeping stays off for customers until then.
+- The suites `sleep`, `worker-registry` and `backup-registry` are not in the acceptance run yet: they need
+  109 s and its core list is full. `pnpm verify` runs all their cases.
+- Findings TS6C-L2-1 (low, for track TS6B), TS6C-L2-3 and TS6C-L2-4 (low, only with a second region).
 - `/api/health/ready` reads the queue figures of every database a variable names, also a sleeping,
   retired or restored one.
 - Finding TS6C-M2-1: without a worker and with many awake databases the drain pass over

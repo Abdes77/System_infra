@@ -2669,6 +2669,10 @@ Sleeping is off for everybody until an operator switches it on. Switch it on onl
 workers and the staff app run the code of this track (TS6CS10: the alert rules know sleep), or a
 sleeping database raises `worker_down`. No deployment is needed.
 
+Do not switch it on for a customer yet: until finding TS6C-L2-2 is repaired, some background jobs on a
+sleeping database (quotas, record counts, the clean-up of stuck messages and bookings) can run up to
+two hours late.
+
 1. Set `MIGRATOR_PLATFORM_DATABASE_URL` as for the other `db:databases` commands
    (`docs/HOWTO.md`, "Register a database and its credentials"), or pass `--target <t>`.
 2. All dedicated databases: `pnpm db:databases sleep on`, and `pnpm db:databases sleep off`.
