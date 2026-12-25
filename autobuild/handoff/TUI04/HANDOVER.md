@@ -26,7 +26,7 @@ Whoever takes over needs only this branch and this file. The board's order 808 g
 
 ## Verified, and on what
 
-- **S01f on main `0f415bde3`: full verify exit 0 in 3,349 s, 114,847 passed;** K2 100 % (23,864 cases). K1 `--gate` on S01f: running at 10:40 UTC, result in the next commit.
+- **S01f on main `0f415bde3`: full verify exit 0 in 3,349 s, 114,847 passed;** K2 100 % (23,864 cases). K1 `--gate` on S01f (this also covers the merge of main): exit 0, 0 leaks (3979 cases, 0 failed; tenant tables covered 133 of 133; tenant procedures covered 316 of 316; tenant jobs covered 69 of 69).
 - K1 `--gate` on S01e's code before the merge: exit 0, 0 leaks in 3,831 cases, all tables, procedures and jobs covered.
 - **S03b with its review, on main `fccd63fb6` (merge `ea7626fc4`): full verify exit 0 in 3,216 s.** The builder's, before the review's repairs: exit 0 in 3,560 s, 110,942 tests. The review also read the merge by hand and looked at the trigger form in Chromium.
 - `pnpm kpi:k1 --gate` on `ea7626fc4` (holds all rights code to S01d): exit 0 in 363 s, 0 leaks in 3,831 cases.
