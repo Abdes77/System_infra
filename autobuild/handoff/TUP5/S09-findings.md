@@ -1,8 +1,12 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 20:46 UTC. Second copy. No planted fault is in the tree. `autobuild/handoff/TUP5/S09-wip.patch` holds the
-repair of findings 3 and 4 (the check, two fixtures, its test); `pnpm exec vitest run tools/checks/test/personal-tables.test.ts`
-(30 cases) and `node tools/checks/personal-tables.mjs` (7334 files) are green on it; the full verify has not run on it. Nothing here is a report: `autobuild/reports/TUP5S09.md` does not exist yet.
+Written 25 December 2026, 20:48 UTC. Third copy. No planted fault is in the tree. `autobuild/handoff/TUP5/S09-wip.patch` holds:
+(a) the repair of findings 3 and 4 (the check, two fixtures, its test), green: `pnpm exec vitest run
+tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/personal-tables.mjs` (7334 files);
+(b) the repair of finding 1 (packages/server-admin/src/lifecycle/export.ts `ROWS_KEPT_OUT`, `hiddenFromTenant` exported by
+packages/db/src/index.ts and named in packages/db/test/write-path/exports.test.ts) with the new case
+packages/server-admin/test/export-delete/personal-layer.test.ts, **written and not yet run**: neither red without the repair nor
+green with it has been seen. Typecheck, lint and the full verify have not run on any of it.
 
 ## Done so far
 
@@ -14,7 +18,9 @@ repair of findings 3 and 4 (the check, two fixtures, its test); `pnpm exec vites
   packages/runtime/src/data/cache.ts lines 600 to 834, `git show --remerge-diff 035d69ad3 -- apps packages tools` whole (17 files).
 - Ran, green: `pnpm test packages/server/test/export packages/server/test/jobs/accounts.test.ts packages/server/test/personal`
   (15 files, 194 tests, exit 0); `pnpm test packages/server-admin/test/export-delete packages/server-admin/test/logs
-  packages/server-admin/test/restore` (33 files, 288 tests, exit 0). Running when this was written: packages/db/test; then
+  packages/server-admin/test/restore` (33 files, 288 tests, exit 0); `pnpm test packages/db/test` (193 files, 4644 tests, exit 0); `pnpm test packages/config/test
+  packages/api-contract/test packages/records/test/owner` (2305 tests, exit 0). Running when this was written: billing and
+  client-functions. Before that list:
   config, api-contract, records owner, billing, client-functions (script in the scratchpad, log first.log; not kept).
 - `node autobuild/steps/tup5-checks.mjs reviewed --control TUP5S01 ... TUP5S10a`: passes, no review was dropped, so no line
   `Reviewed here:` is owed.
@@ -28,13 +34,16 @@ repair of findings 3 and 4 (the check, two fixtures, its test); `pnpm exec vites
    This is choice 2 of the brief. Decision I was about to take: leave them out by the same map, the audit tables by
    `hiddenFromTenant('t')` (then it must be exported by packages/db/src/index.ts), the outbox by `topic like 'personal.%'`, with a
    case (an archive of a tenant with a row of `personal_users`, a row `personal.changed` and an event `personal.swept` holds none of
-   the three, nor the word `has_layout`). `EXPORT_RULE` can stay 1: no archive of `main` ever held such a row. State: only read.
+   the three, nor the word `has_layout`). `EXPORT_RULE` can stay 1: no archive of `main` ever held such a row.
+   State: **repair written, its case not yet run** (see the head of this file). The events another part writes about a `personal.*`
+   procedure are not covered: only the topic `personal.%` is left out of the outbox tables; whether TAS1's events name the procedure
+   in their payload was not looked at.
 2. **A restore's row, cut when read, is whole in two other places.** packages/server-admin/src/restore/swap.ts, lines 712 to 735:
    the detail (`tables`, `versions`, `outbox.byTopic`, `reopened`) is also the payload of the event `tenant.restore.applied`
    (`feed: feed.all`), and the raw row and the raw event both go into the archive (finding 1's file; export-columns.ts names
    `audit_log.detail` and `outbox.payload`). `withoutPersonalCounts` (packages/server/src/procedures/audit.ts) cuts only what
-   `audit.list` and the log's export answer. Not yet looked at: who else reads an event's payload for a tenant's reader (the change
-   feed, webhooks, workflows). The row cannot be written without the versions: an undo reads them (`loggedVersions`). A repair would
+   `audit.list` and the log's export answer. Looked at: packages/server/src/feed/filter.ts reads no payload, and
+   packages/server/src/webhooks/events.ts defines four events, none of a restore; so the archive is the one way out found. The row cannot be written without the versions: an undo reads them (`loggedVersions`). A repair would
    be the same cut as SQL in `REPLACED_VALUES` of export-columns.ts (detail and payload of that kind), with a case that compares it to
    `auditDetails`. State: only read.
 3. **The check does not hold the files that may name a table to `ownRows`.** tools/checks/personal-tables.mjs, lines 525 to 533:
@@ -65,8 +74,11 @@ repair of findings 3 and 4 (the check, two fixtures, its test); `pnpm exec vites
 
 ## Not looked at yet
 
-- The screens: apps/client/src/views/settings/personal.tsx, personal-access.ts, own-api.ts, the change of views/shell.tsx
-  (`useConfigFollows`), apps/admin/src/routes/personal-switch/, apps/admin/src/staff-session.ts.
+- Read since: apps/client/src/own-api.ts, views/settings/personal-access.ts, personal.tsx lines 1 to 330 (the page offers all
+  members alike and reads nothing of a colleague's layer; its save goes through `work.api`, its two readings after a save through
+  `work.cache`; "Try again" and the loader read through the plain `api`, whose late answer is emptied when `me` names another: not
+  attacked yet). Not read: personal.tsx from line 330, the change of views/shell.tsx (`useConfigFollows`),
+  apps/admin/src/routes/personal-switch/, apps/admin/src/staff-session.ts.
 - Every planted fault of the brief (none planted yet): the lines `Existing case:` for 11, 17, the race, the outage; `ownerOf`,
   `followOwner`, the `versions` cut, `reopened`, `tablesLeftOut`, the three faults of the company's page, `shellOf` by `ctx.features`.
 - packages/server/test/personal/attacks.test.ts (new): `attack 14`, `attack 16` (2), `attack two companies`, `attack leaver` (2).
