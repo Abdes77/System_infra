@@ -449,6 +449,28 @@ describe('a workspace whose subscriptions are not all as usual', () => {
     }
   });
 
+  it('staff corrected the workspace a hand-made one names, and older events come late: the right one gets it', async () => {
+    const wrong = await paidSignup();
+    await rig.mock.cancel(wrong.sub);
+    const right = await paidSignup();
+    await rig.mock.cancel(right.sub);
+    const next = byHand(right.sub, 'active', { tenantId: wrong.tenantId });
+    held(next).customer = `cus_new_${next}`;
+    const failed = await rig.hold(() => rig.mock.renew(next, 'failed'));
+    const late = [
+      about('invoice.payment_failed', failed.id),
+      buildEvent('customer.subscription.updated', held(next)),
+    ];
+    held(next).metadata = { tenantId: right.tenantId };
+    for (const event of late) {
+      await done(event);
+      expect(await clockOf(wrong.tenantId)).toBeNull();
+      expect(await subscriptionsOf(wrong.tenantId)).toHaveLength(1);
+      expect(await subscriptionsOf(right.tenantId)).toHaveLength(2);
+      expect(await clockOf(right.tenantId)).not.toBeNull();
+    }
+  });
+
   it('its own subscriptions are judged whatever Stripe customer they hang on', async () => {
     const { tenantId, sub, next } = await debit();
     held(next).customer = `cus_other_${next}`;
