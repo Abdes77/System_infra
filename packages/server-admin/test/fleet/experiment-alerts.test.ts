@@ -44,8 +44,12 @@ const NIL = '00000000-0000-0000-0000-000000000000';
 
 /** Every id an alert of this file may be keyed by. */
 const mine = new Set<string>([NIL]);
+/**
+ * An id before those of the files beside this one: a statement answers the 200 lowest ids, and some of
+ * those files keep 200 open tests at a time.
+ */
 const own = (): string => {
-  const id = newId();
+  const id = newId().replace(/^..../, '0000');
   mine.add(id);
   return id;
 };
@@ -399,6 +403,11 @@ describe('experiment_applied', () => {
     });
   });
 
+  it('says who takes back a winner that turns worse: the watch, and staff only what they applied', () => {
+    const { body } = alertText(rule.code, { test: NIL });
+    expect(body).toContain('so does a winner that turns worse, unless staff put it into use');
+  });
+
   it('says nothing of an apply by staff, of an undone one, and of a test that is not watched', async () => {
     await apply(await test({ state: 'watching', winner: 'b' }), { by: 'staff' });
     await apply(await test({ state: 'watching', winner: 'b' }), { undone: ago(HOUR) });
@@ -447,6 +456,14 @@ describe('experiment_returned', () => {
 
 describe('experiment_worse', () => {
   const rule = experimentWorseRule;
+
+  it('says what may have been noted: a winner that does worse, or a split nobody can judge', () => {
+    // `warn` of `nextMove` has the code `worse:<goal>` or `broken_split`; the alert holds neither.
+    const { body } = alertText(rule.code, { test: NIL, at: ago(HOUR) });
+    expect(body).toContain('does worse than the previous version');
+    expect(body).toContain('not shared out as planned');
+  });
+
   const watching = { state: 'watching', winner: 'b', watchFrom: ago(3 * DAY) } as const;
   const worseOf = { tenantId: tenantA, version: 'b', code: 'engine.worse' };
 

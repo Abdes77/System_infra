@@ -34,7 +34,7 @@
     },
     "experiment_applied": {
       "title": "A test winner is in use and watched",
-      "body": "The winner of test {{test}} is in use and is watched for 14 days, while some go on getting the previous version. Nothing has to be done. A limit that refuses the winner brings the previous version back, and you are told when the winner does worse or cannot be taken back. The alert closes when the watch ends."
+      "body": "The winner of test {{test}} is in use and is watched for 14 days, while some go on getting the previous version. Nothing has to be done. A limit that refuses the winner brings the previous version back, and so does a winner that turns worse, unless staff put it into use: that one stays, and you are told. You are also told when a winner was taken back or cannot be. The alert closes when the watch ends."
     },
     "experiment_returned": {
       "title": "A test winner was taken back",
@@ -42,7 +42,7 @@
     },
     "experiment_worse": {
       "title": "A watched winner turned worse",
-      "body": "The watch of test {{test}} noted at {{at}} that the winner in use does worse than it should. It stays in use and is still limited as before, so nothing has to be done to stay safe. Look up the test by this id and take the winner back if you want the previous version. The alert closes when the watch ends, or for a tenant's test one day after the note."
+      "body": "The watch of test {{test}} noted at {{at}} that the winner in use does worse than the previous version, or that the versions were not shared out as planned, so that nobody can tell. The winner stays in use and is still limited as before, so nothing has to be done to stay safe. Look up the test by this id and take the winner back if you want the previous version. The alert closes when the watch ends, or for a tenant's test one day after the note."
     },
     "experiment_undo_blocked": {
       "title": "A test winner could not be changed back or put into use",
