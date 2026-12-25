@@ -256,6 +256,8 @@ describe('the rules', () => {
           connector: [
             'google_calendar',
             'microsoft_calendar',
+            'airtable_signin',
+            'jobber',
             'google_ads',
             'meta_ads',
             'microsoft_ads',
@@ -281,6 +283,8 @@ describe('the rules', () => {
           connector: [
             'google_calendar',
             'microsoft_calendar',
+            'airtable_signin',
+            'jobber',
             'google_ads',
             'meta_ads',
             'microsoft_ads',

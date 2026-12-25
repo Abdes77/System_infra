@@ -73,3 +73,10 @@ No full `pnpm verify`, as ordered.
 ## Open
 
 The faults at the top. Nothing is committed. The change to the Airtable source has had no independent review.
+
+## After the push (25 December 2026, 21:12 UTC)
+
+GitHub's `tests (6)` was red on 00bf0adce, by the join: `packages/server-admin/test/fleet/alert-rules.test.ts` spells out the
+connectors of the staff alert `oauth_client_refused`, which main builds from the registry. `airtable_signin` and `jobber` have
+an OAuth client of ours, so the alert rightly names them; the test's two lists now do too, still exact. The four files of tests
+around it: 123 passed. Changed after the independent reader had finished, so not read by them.
