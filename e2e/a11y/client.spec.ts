@@ -12,7 +12,10 @@ const ACME = tenantHost('acme');
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 
-type Config = { pages: { id: string; key: string }[]; recordTypes: { id: string; key: string }[] };
+type Config = {
+  pages: { id: string; key: string }[];
+  recordTypes: { id: string; key: string; fields: { id: string; key: string }[] }[];
+};
 
 async function configOf(page: import('@playwright/test').Page): Promise<Config> {
   return (await call(page, ACME, 'config.resolved')).data.config as Config;
@@ -120,8 +123,15 @@ const SAMPLE_PANELS = `
 test('panels of modules on a record page', async ({ page }) => {
   await signIn(page, 'admin@acme.test', ACME);
   const config = await configOf(page);
+  // A company of its own with only a name: the website of a seeded one is as wide as a phone allows,
+  // so the check at 360 px would measure the detail block.
   const companyType = config.recordTypes.find((t) => t.key === 'company');
-  const rows = (await call(page, ACME, 'records.list', { typeId: companyType?.id })).data.rows;
+  const nameField = companyType?.fields.find((f) => f.key === 'name')?.id as string;
+  const made = await call(page, ACME, 'records.create', {
+    typeId: companyType?.id,
+    values: { [nameField]: unique('Panels') },
+  });
+  expect(made.status, JSON.stringify(made.data)).toBe(200);
   await page.route('**/packages/blocks/src/panels.ts*', async (route) => {
     const url = new URL(route.request().url());
     url.hostname = '127.0.0.1'; // *.localhost does not resolve in Node
@@ -131,7 +141,7 @@ test('panels of modules on a record page', async ({ page }) => {
       body: `${await original.text()}\n${SAMPLE_PANELS}`,
     });
   });
-  await page.goto(pageUrl(config, 'company_detail', `?item=${rows[0].id}`));
+  await page.goto(pageUrl(config, 'company_detail', `?item=${made.data.id}`));
 
   const block = page.locator('[data-slot="module-panels-block"]');
   const tab = (name: string) => block.getByRole('tab', { name, exact: true });

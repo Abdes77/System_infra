@@ -4,16 +4,7 @@
   "started_at": "2026-12-24T23:34:53Z",
   "runner": "016RdqYhqdExtVU6yiz49CRD",
   "lean": true,
-  "current": {
-    "id": "TIP14S04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ff82f77b131dac98038f078618283b1fe5eb5e1d",
-    "issued": false,
-    "issued_at": "2026-12-25T05:18:34Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIP14S01": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TIP14S04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T09:03:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIP14S05": {
       "status": "todo",
