@@ -226,7 +226,14 @@ async function readDocuments<T extends Record<string, unknown>>(
                 order by d.posted_at, d.id limit $6) d
          ${join}
         order by d.posted_at, d.id${join ? ', r.kind' : ''}`,
-      [tenantId, period?.from ?? null, period?.to ?? null, after?.at ?? null, after?.id ?? null, limit],
+      [
+        tenantId,
+        period?.from ?? null,
+        period?.to ?? null,
+        after?.at ?? null,
+        after?.id ?? null,
+        limit,
+      ],
     );
   });
 }
@@ -431,7 +438,8 @@ async function writeFile(
     // Whole documents only, for the position is the document's.
     let bytes = 0;
     const end = rows.findIndex((r, i) => {
-      if (bytes >= (options.pageBytes ?? DOCUMENT_PAGE_BYTES) && r.id !== rows[i - 1]?.id) return true;
+      if (bytes >= (options.pageBytes ?? DOCUMENT_PAGE_BYTES) && r.id !== rows[i - 1]?.id)
+        return true;
       bytes += Number(r.bytes);
       return false;
     });

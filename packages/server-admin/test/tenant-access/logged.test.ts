@@ -155,7 +155,8 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'lifecycle/documents.ts',
-    expression: "const n: unknown = await getTenantDb(tenantId, 'admin').read(countPostedDocuments);",
+    expression:
+      "const n: unknown = await getTenantDb(tenantId, 'admin').read(countPostedDocuments);",
     kind: 'exempt',
     reason: `how many posted documents there are, a number only, which staff confirm: ${DELETION}`,
   },

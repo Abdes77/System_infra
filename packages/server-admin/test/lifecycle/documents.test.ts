@@ -426,7 +426,10 @@ describe('a deletion by staff of a tenant with posted documents', () => {
     const { tenantId } = await newTenant('dcs');
     for (let i = 1; i <= 5; i += 1) {
       // Two of them posted at the same time.
-      const one = await plantDocument(tenantId, `2026-0${i < 4 ? 3 : 4}-0${Math.max(i, 2)}T00:00:00Z`);
+      const one = await plantDocument(
+        tenantId,
+        `2026-0${i < 4 ? 3 : 4}-0${Math.max(i, 2)}T00:00:00Z`,
+      );
       if (i !== 2) await plantFile(tenantId, one, 'pdf', `%PDF ${i}`.padEnd(300 * i, '.'));
       if (i === 3) await plantFile(tenantId, one, 'einvoice', '<Invoice/>');
     }
@@ -541,38 +544,42 @@ describe('what comes or changes before the writes of the tenant end', () => {
         }),
     ],
   ];
-  it.each(changes)('%s right after the mark: all is written anew, and that is in it', async (what, change) => {
-    const { tenantId } = await newTenant('dcl');
-    const first = await plantDocument(tenantId, '2026-03-02T00:00:00Z');
-    await plantFile(tenantId, first, 'pdf', '%PDF');
-    const id = await askedByStaff(tenantId);
-    let lines = 0;
-    let expected = new Map<string, Omit<Line, 'files'>>();
-    const { state } = await go(id, {
-      afterLine: async () => {
-        lines += 1;
-        if (lines > 1) return;
-        await change(tenantId, first);
-        expected = await inDatabase(tenantId);
-      },
-      afterPhase: async (next) => {
-        // Taken back with the closing: free to be reopened while it writes anew.
-        if (next === 'documents') {
-          expect((await operationRow(id))?.cursor.removalStartedAt ?? null).toBeNull();
-        }
-      },
-    });
-    expect([state, lines]).toEqual(['done', 2]);
-    const { documents, stored } = await kept(tenantId, id, '-pass2');
-    expect(documents.size).toBe(expected.size);
-    for (const [one, row] of expected) expect(documents.get(one)).toMatchObject(row);
-    expect([...stored.keys()].sort()).toEqual(
-      [...documents.values()].flatMap((d) => d.files.map((f) => String(f.entry))).sort(),
-    );
-    expect(stored.has(`${first}/pdf.pdf`)).toBe(true);
-    if (what === 'a file stored') expect(stored.get(`${first}/einvoice.xml`)).toBe('<Late/>');
-    expect((await operationRow(id))?.progress).toMatchObject({ documentsPass: 2 });
-  }, 60_000);
+  it.each(changes)(
+    '%s right after the mark: all is written anew, and that is in it',
+    async (what, change) => {
+      const { tenantId } = await newTenant('dcl');
+      const first = await plantDocument(tenantId, '2026-03-02T00:00:00Z');
+      await plantFile(tenantId, first, 'pdf', '%PDF');
+      const id = await askedByStaff(tenantId);
+      let lines = 0;
+      let expected = new Map<string, Omit<Line, 'files'>>();
+      const { state } = await go(id, {
+        afterLine: async () => {
+          lines += 1;
+          if (lines > 1) return;
+          await change(tenantId, first);
+          expected = await inDatabase(tenantId);
+        },
+        afterPhase: async (next) => {
+          // Taken back with the closing: free to be reopened while it writes anew.
+          if (next === 'documents') {
+            expect((await operationRow(id))?.cursor.removalStartedAt ?? null).toBeNull();
+          }
+        },
+      });
+      expect([state, lines]).toEqual(['done', 2]);
+      const { documents, stored } = await kept(tenantId, id, '-pass2');
+      expect(documents.size).toBe(expected.size);
+      for (const [one, row] of expected) expect(documents.get(one)).toMatchObject(row);
+      expect([...stored.keys()].sort()).toEqual(
+        [...documents.values()].flatMap((d) => d.files.map((f) => String(f.entry))).sort(),
+      );
+      expect(stored.has(`${first}/pdf.pdf`)).toBe(true);
+      if (what === 'a file stored') expect(stored.get(`${first}/einvoice.xml`)).toBe('<Late/>');
+      expect((await operationRow(id))?.progress).toMatchObject({ documentsPass: 2 });
+    },
+    60_000,
+  );
 
   it('something new at every line: documents_incomplete after three writings, nothing removed', async () => {
     const { tenantId } = await newTenant('dci');
@@ -620,33 +627,37 @@ describe('a document that cannot be kept whole', () => {
       },
     ],
   ];
-  it.each(broken)('%s: %s, with its id, and nothing is removed', async (_what, code, spoil) => {
-    const { tenantId } = await newTenant('dcm');
-    const whole = await plantDocument(tenantId, '2026-03-02T00:00:00Z');
-    await plantFile(tenantId, whole, 'pdf', '%PDF Z');
-    const lost = await plantDocument(tenantId, '2026-04-02T00:00:00Z');
-    const file = await plantFile(tenantId, lost, 'pdf', '%PDF A');
-    const before = (await rowCounts('tenant', tenantId, COUNTED)) as Record<string, number>;
-    const id = await askedByStaff(tenantId);
-    try {
-      spoil(file);
-      expect((await go(id)).state).toBe('failed');
-    } finally {
-      files.none = false;
-    }
-    const row = await operationRow(id);
-    expect(row?.error_code).toBe(code);
-    expect(row?.progress).toMatchObject({
-      documentsProblem: code,
-      documentIds: [code === 'no_file_store' ? whole : lost],
-    });
-    await expectWhole(tenantId, id, before);
-    // Put back, staff ask again and it goes.
-    writeFileSync(file.path, '%PDF A');
-    const again = await askedByStaff(tenantId);
-    expect((await go(again)).state).toBe('done');
-    expect((await kept(tenantId, again)).stored.get(`${lost}/pdf.pdf`)).toBe('%PDF A');
-  }, 60_000);
+  it.each(broken)(
+    '%s: %s, with its id, and nothing is removed',
+    async (_what, code, spoil) => {
+      const { tenantId } = await newTenant('dcm');
+      const whole = await plantDocument(tenantId, '2026-03-02T00:00:00Z');
+      await plantFile(tenantId, whole, 'pdf', '%PDF Z');
+      const lost = await plantDocument(tenantId, '2026-04-02T00:00:00Z');
+      const file = await plantFile(tenantId, lost, 'pdf', '%PDF A');
+      const before = (await rowCounts('tenant', tenantId, COUNTED)) as Record<string, number>;
+      const id = await askedByStaff(tenantId);
+      try {
+        spoil(file);
+        expect((await go(id)).state).toBe('failed');
+      } finally {
+        files.none = false;
+      }
+      const row = await operationRow(id);
+      expect(row?.error_code).toBe(code);
+      expect(row?.progress).toMatchObject({
+        documentsProblem: code,
+        documentIds: [code === 'no_file_store' ? whole : lost],
+      });
+      await expectWhole(tenantId, id, before);
+      // Put back, staff ask again and it goes.
+      writeFileSync(file.path, '%PDF A');
+      const again = await askedByStaff(tenantId);
+      expect((await go(again)).state).toBe('done');
+      expect((await kept(tenantId, again)).stored.get(`${lost}/pdf.pdf`)).toBe('%PDF A');
+    },
+    60_000,
+  );
 
   it('a document without files needs no file storage', async () => {
     const { tenantId } = await newTenant('dcn');
@@ -838,12 +849,16 @@ describe('a deletion of an earlier release', () => {
   it.each([
     ['objects', { filesRemoved: 0 }],
     ['purge', {}],
-  ] as const)('past the line, in %s: documents_incomplete while there are posted ones', async (phase, more) => {
-    const { tenantId, id } = await old(phase, more);
-    expect((await go(id)).state).toBe('failed');
-    expect((await operationRow(id))?.error_code).toBe('documents_incomplete');
-    expect((await rowCounts('tenant', tenantId, ['rt_invoice'])).rt_invoice).toBe(1);
-  }, 30_000);
+  ] as const)(
+    'past the line, in %s: documents_incomplete while there are posted ones',
+    async (phase, more) => {
+      const { tenantId, id } = await old(phase, more);
+      expect((await go(id)).state).toBe('failed');
+      expect((await operationRow(id))?.error_code).toBe('documents_incomplete');
+      expect((await rowCounts('tenant', tenantId, ['rt_invoice'])).rt_invoice).toBe(1);
+    },
+    30_000,
+  );
 });
 
 describe('how long they are kept', () => {

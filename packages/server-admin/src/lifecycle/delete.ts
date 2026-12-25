@@ -1168,7 +1168,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
               await askPosted(operation),
             );
           } catch (error) {
-            if (!(error instanceof LifecycleError) || error.code !== 'posted_unreadable') throw error;
+            if (!(error instanceof LifecycleError) || error.code !== 'posted_unreadable')
+              throw error;
             // The tenant's database is away: the same deletion, its notice sent, looks again later.
             // `deletion_stuck` tells staff when that goes on. Nothing is open here that a wait leaves behind.
             await save();

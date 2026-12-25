@@ -258,7 +258,7 @@ describe('a deleted tenant that a restore of the platform database brings back',
       'select retained from platform.deletion_certificates where tenant_id = $1::uuid',
       [tenantId],
     );
-    const keys = (certificate?.retained as { key: string }[]).map((f) => f.key);
+    const keys = ((certificate?.retained ?? []) as { key: string }[]).map((f) => f.key);
     expect(keys.some((key) => key.includes(last.id))).toBe(true);
     expect(keys.filter((key) => key.includes(first.id))).toEqual([]);
     expect(JSON.stringify(await entryOf(tenantId, last.id))).not.toContain(first.id);

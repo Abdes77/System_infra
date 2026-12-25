@@ -14,8 +14,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { closedInvoice, newEntity } from '../../../db/test/documents/support.ts';
 import { rowCounts } from '../../../db/test/lifecycle/support.ts';
 import '../../src/index.ts';
-import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
 import { DELETION_STUCK_RULE } from '../../src/lifecycle/alert-rules.ts';
+import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
 import {
   createDeleteRunner,
   type DeletePhase,
@@ -1609,7 +1609,9 @@ describe('between the two looks', () => {
   ];
   it.each(
     changes.flatMap(([what, plant, state, code]) =>
-      (['retain', 'documents', 'objects'] as const).map((phase) => [what, phase, plant, state, code] as const),
+      (['retain', 'documents', 'objects'] as const).map(
+        (phase) => [what, phase, plant, state, code] as const,
+      ),
     ),
   )('%s before phase %s stops an automatic deletion', async (_what, phase, plant, state, code) => {
     const w = await byItself();

@@ -79,9 +79,10 @@ describe('lockedGuardPrints', () => {
       await asAdmin(async (other) => {
         expect(await free(other)).toEqual([]);
         await expect(
-          other.query('select 1 from tenant.legal_entities where tenant_id = $1 for update nowait', [
-            tenantId,
-          ]),
+          other.query(
+            'select 1 from tenant.legal_entities where tenant_id = $1 for update nowait',
+            [tenantId],
+          ),
         ).rejects.toMatchObject({ code: '55P03' });
       });
     });

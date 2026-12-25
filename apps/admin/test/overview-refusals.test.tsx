@@ -179,41 +179,44 @@ describe.each(['en', 'ar-XB'])('the refusals of the Overview tab in %s', (lang) 
   it.each([
     [1, 'one'],
     [12, 'other'],
-  ] as const)('%d posted documents: the number is shown, confirmed and sent', async (count, form) => {
-    const said = (text: string) => text.replaceAll('{{count}}', String(count));
-    const button = () =>
-      [...document.querySelectorAll('button')].find(
-        (b) => b.textContent === texts().delete.confirm,
-      ) as HTMLButtonElement;
-    const box = () => document.querySelector<HTMLButtonElement>('#delete-posted');
-    fake.data = { reason: 'posted_documents', fields: [String(count)] };
-    fake.deletions.length = 0;
-    await mount(lang);
-    await press(texts().delete.open);
-    await typeSubdomain();
-    expect(box()).toBeNull();
-    await press(texts().delete.confirm);
-    expect(fake.deletions).toEqual([{ tenantId: 't1', confirmSubdomain: 'globex' }]);
-    expect(alertText()).toBe(said(texts().delete.posted[`found_${form}`]));
-    expect(document.querySelector('label[for="delete-posted"]')?.textContent).toBe(
-      said(texts().delete.posted[`confirm_${form}`]),
-    );
-    // Not before the box is ticked.
-    expect(button().disabled).toBe(true);
-    await act(async () => box()?.click());
-    await settle();
-    expect(button().disabled).toBe(false);
-    // One more was posted meanwhile: the new number, not confirmed yet.
-    fake.data = { reason: 'posted_documents', fields: [String(count + 20)] };
-    await press(texts().delete.confirm);
-    expect(fake.deletions[1]).toEqual({
-      tenantId: 't1',
-      confirmSubdomain: 'globex',
-      confirmPostedDocuments: count,
-    });
-    expect(alertText()).toContain(String(count + 20));
-    expect(button().disabled).toBe(true);
-  });
+  ] as const)(
+    '%d posted documents: the number is shown, confirmed and sent',
+    async (count, form) => {
+      const said = (text: string) => text.replaceAll('{{count}}', String(count));
+      const button = () =>
+        [...document.querySelectorAll('button')].find(
+          (b) => b.textContent === texts().delete.confirm,
+        ) as HTMLButtonElement;
+      const box = () => document.querySelector<HTMLButtonElement>('#delete-posted');
+      fake.data = { reason: 'posted_documents', fields: [String(count)] };
+      fake.deletions.length = 0;
+      await mount(lang);
+      await press(texts().delete.open);
+      await typeSubdomain();
+      expect(box()).toBeNull();
+      await press(texts().delete.confirm);
+      expect(fake.deletions).toEqual([{ tenantId: 't1', confirmSubdomain: 'globex' }]);
+      expect(alertText()).toBe(said(texts().delete.posted[`found_${form}`]));
+      expect(document.querySelector('label[for="delete-posted"]')?.textContent).toBe(
+        said(texts().delete.posted[`confirm_${form}`]),
+      );
+      // Not before the box is ticked.
+      expect(button().disabled).toBe(true);
+      await act(async () => box()?.click());
+      await settle();
+      expect(button().disabled).toBe(false);
+      // One more was posted meanwhile: the new number, not confirmed yet.
+      fake.data = { reason: 'posted_documents', fields: [String(count + 20)] };
+      await press(texts().delete.confirm);
+      expect(fake.deletions[1]).toEqual({
+        tenantId: 't1',
+        confirmSubdomain: 'globex',
+        confirmPostedDocuments: count,
+      });
+      expect(alertText()).toContain(String(count + 20));
+      expect(button().disabled).toBe(true);
+    },
+  );
 });
 
 describe('the confirmation of a deletion', () => {
