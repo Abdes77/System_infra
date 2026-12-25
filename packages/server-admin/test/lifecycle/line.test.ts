@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { closedInvoice, newEntity } from '../../../db/test/documents/support.ts';
 import { rowCounts } from '../../../db/test/lifecycle/support.ts';
 import '../../src/index.ts';
+import { DELETION_STUCK_RULE } from '../../src/lifecycle/alert-rules.ts';
 import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
 import {
   createDeleteRunner,
@@ -21,6 +22,7 @@ import {
   type DeleteRunnerOptions,
   type DeletionLook,
   mayDelete,
+  NOTICE_WAIT_MS,
   removalBegun,
 } from '../../src/lifecycle/delete.ts';
 import { createOperation, getOperation, type Operation } from '../../src/lifecycle/operations.ts';
@@ -40,6 +42,7 @@ import {
   quietly,
   type RunToEndOptions,
   registered,
+  retainedLines,
   runToEnd,
   setAutoDelete,
   setStatus,
@@ -857,6 +860,17 @@ describe('posted financial documents', () => {
       databaseNow: async () => now,
     });
   const invoices = async (id: string) => (await rowCounts('tenant', id, ['rt_invoice'])).rt_invoice;
+  /** The ids of the documents in the `documents` files of the deletion's last pass. */
+  const documentsKept = async (w: World, pass = '') => {
+    const out: unknown[] = [];
+    for (const f of await registered(w.id)) {
+      if (f.kind !== 'documents' || !f.object_key.endsWith(`-${w.op.id}${pass}.jsonl.gz`)) continue;
+      for (const line of await retainedLines(f.object_key)) {
+        if ('document' in line) out.push((line.document as { id: string }).id);
+      }
+    }
+    return out.sort();
+  };
 
   it.each(['posted', 'reversed'] as const)(
     'a %s invoice: cancelled at the first look, before Stripe is asked, and not made again until closed anew',
@@ -894,9 +908,13 @@ describe('posted financial documents', () => {
     expect(await invoices(other.id)).toBe(1);
   });
 
-  it('staff delete a tenant with a posted invoice, asked for or taken over, and nobody is asked', async () => {
+  // Step S5a: such a deletion went on without keeping them until then; now it keeps them first.
+  it('staff delete a tenant with a posted invoice, asked for or taken over: it stands in the ops store', async () => {
     const [asked, waiting] = [await byStaff(), await byItself()];
-    for (const w of [asked, waiting]) await plantInvoice(w.id, 'posted');
+    const planted = new Map<string, string>();
+    for (const w of [asked, waiting]) {
+      planted.set(w.id, (await plantInvoice(w.id, 'posted')).invoice);
+    }
     await sql('update platform.tenant_operations set requested_by = $2::uuid where id = $1::uuid', [
       waiting.op.id,
       owner.staffId,
@@ -905,7 +923,79 @@ describe('posted financial documents', () => {
       await go(w);
       await expectEnd(w, 'done', null);
       expect(await invoices(w.id)).toBe(0);
+      expect(await documentsKept(w)).toEqual([planted.get(w.id)]);
     }
+  });
+
+  describe('`tenants.delete` asks staff about them', () => {
+    const ask = (w: World, more: object = {}) =>
+      app.call(
+        'tenants.delete',
+        { tenantId: w.id, confirmSubdomain: w.subdomain, ...more },
+        owner.cookie,
+      );
+    const tenantOnly = async (label: string): Promise<World> => {
+      const t = await newTenant(label);
+      made.push(t.tenantId);
+      await storeTenantFile(stores.objects, t.tenantId, 'bytes');
+      return { id: t.tenantId, subdomain: t.subdomain, op: {} as Operation, automatic: false };
+    };
+    const operationsOf = (id: string) =>
+      platformCount('platform.tenant_operations where tenant_id = $1::uuid', id);
+
+    it('says how many and does nothing until that number is confirmed; then the audit row has it', async () => {
+      const w = await tenantOnly('lnq');
+      await plantInvoice(w.id, 'posted');
+      await plantInvoice(w.id, 'reversed');
+      await plantInvoice(w.id, 'draft');
+      for (const more of [{}, { confirmPostedDocuments: 0 }, { confirmPostedDocuments: 3 }]) {
+        const res = await ask(w, more);
+        expect(res.status).toBe(409);
+        expect(res.data).toMatchObject({ data: { reason: 'posted_documents', fields: ['2'] } });
+      }
+      expect(await operationsOf(w.id)).toBe(0);
+      expect(await invoices(w.id)).toBe(3);
+      const res = await ask(w, { confirmPostedDocuments: 2 });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const { operationId, deleted } = res.data as { operationId: string; deleted: boolean };
+      if (!deleted) {
+        await go({ ...w, op: (await getOperation(operationId)) as Operation });
+      }
+      expect(await platformCount('platform.tenants where id = $1::uuid', w.id)).toBe(0);
+      const audits = await sql<{ n: number }>(
+        `select (detail->>'postedDocuments')::int as n from platform.staff_audit
+          where action = 'tenants.delete' and target = $1 and detail->>'operationId' = $2`,
+        [`tenant:${w.id}`, operationId],
+      );
+      expect(audits).toEqual([{ n: 2 }]);
+    }, 60_000);
+
+    it.each(['down', 'no count'] as const)(
+      'no answer (%s) refuses too, whatever is confirmed, and leaves a waiting deletion as it is',
+      async (how) => {
+        const w = await byItself();
+        const before = await operationRow(w.op.id);
+        deaf.set(w.id, how);
+        try {
+          for (const more of [{}, { confirmPostedDocuments: 0 }, { confirmPostedDocuments: 1 }]) {
+            const res = await quietly(() => ask(w, more));
+            expect(res.status).toBe(409);
+            expect(res.data).toMatchObject({ data: { reason: 'posted_unreadable' } });
+          }
+        } finally {
+          deaf.delete(w.id);
+        }
+        expect(await operationRow(w.op.id)).toEqual(before);
+        await expectUntouched(w);
+      },
+    );
+
+    it('a tenant without any, or with a draft only, is not asked about', async () => {
+      const w = await tenantOnly('lnw');
+      await plantInvoice(w.id, 'draft');
+      const res = await ask(w);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+    }, 60_000);
   });
 
   it("a deletion of staff does not open the tenant's database for the question, so it may be away", async () => {
@@ -1220,11 +1310,31 @@ describe('posted financial documents', () => {
       await expectEnd(w, 'done', null);
     }, 40_000);
 
-    it('a deletion of staff goes on, and closes the tenant', async () => {
+    // Step S5a: it went on and removed such an invoice; now it takes the mark back and keeps it.
+    it('a deletion of staff keeps it in a second writing, goes on, and closes the tenant', async () => {
       const w = await byStaff();
-      await go(w, { afterLine: async () => void (await plantInvoice(w.id, 'posted')) });
+      let invoice = '';
+      const marks: unknown[] = [];
+      await go(w, {
+        afterLine: async () => {
+          marks.push(await mark(w));
+          invoice ||= (await plantInvoice(w.id, 'posted')).invoice;
+        },
+        afterPhase: async (next) => {
+          if (next === 'documents') marks.push(await mark(w), await hosted(w.id));
+        },
+      });
       await expectEnd(w, 'done', null);
       expect(await hosted(w.id)).toBe('read_only');
+      expect(await documentsKept(w)).toEqual([]);
+      expect(await documentsKept(w, '-pass2')).toEqual([invoice]);
+      // The first writing, the line, back without mark and closing, the line again.
+      expect(marks).toHaveLength(6);
+      expect(marks[0]).toBeNull();
+      expect(marks[2]).toEqual(expect.any(String));
+      expect(marks[3]).toBeNull();
+      expect(marks[4]).not.toBe('read_only');
+      expect(marks[5]).toEqual(expect.any(String));
     });
   });
 
@@ -1240,16 +1350,48 @@ describe('posted financial documents', () => {
     await expectEnd(w, 'done', null);
   });
 
+  // Step S5a (T15Dmerge8-M1): these two failed after five tries, and the account got a second notice.
+  it.each(['down', 'no count'] as const)(
+    'no answer when it is due (%s): the same deletion waits an hour, without an end, and goes on',
+    async (how) => {
+      const w = await byItself();
+      const told = (await operationRow(w.op.id))?.notice_sent_at;
+      deaf.set(w.id, how);
+      try {
+        for (let tries = 0; tries < 7; tries += 1) {
+          expect((await go(w)).state).toBe('queued');
+          expect(await operationRow(w.op.id)).toMatchObject({
+            state: 'queued',
+            error_code: null,
+            not_before: at(NOTICE_WAIT_MS),
+          });
+        }
+        // Nothing new is made or told; after a day staff are.
+        expect((await hourly(w)).detail).toMatchObject({ created: 0, noticesSent: 0 });
+        const stuck = async (now: Date) =>
+          (await DELETION_STUCK_RULE.evaluate({ now, tenantIds: [w.id] })).map((c) => c.subjectId);
+        // Due since yesterday (told 8 days ago): named at that day and one more.
+        expect(await stuck(at(-1))).toEqual([]);
+        expect(await stuck(T0)).toEqual([w.id]);
+      } finally {
+        deaf.delete(w.id);
+      }
+      expect((await operationRow(w.op.id))?.notice_sent_at).toEqual(told);
+      await expectUntouched(w);
+      await go(w);
+      await expectEnd(w, 'done', null);
+    },
+  );
+
   it.each([
-    ['check', 'down'],
-    ['check', 'no count'],
+    ['documents', 'down'],
     ['objects', 'down'],
     ['objects', 'no count'],
   ] as const)(
     'no answer in phase %s (%s): nothing goes, it is tried again, and goes on once there is one',
     async (phase, how) => {
       const w = await byItself();
-      if (phase === 'objects') await toLine(w);
+      await go(w, stopAt(phase), { maxRuns: 1 });
       deaf.set(w.id, how);
       try {
         expect((await go(w, {}, { maxRuns: 2 })).state).toBe('running');
@@ -1266,8 +1408,9 @@ describe('posted financial documents', () => {
     },
   );
 
-  it('never an answer: it ends failed, with its code and nothing removed, and is made anew a day later', async () => {
+  it('never an answer at the line: it ends failed, with its code and nothing removed, and is made anew a day later', async () => {
     const w = await byItself();
+    await toLine(w);
     deaf.set(w.id, 'down');
     try {
       await go(w);
@@ -1466,7 +1609,9 @@ describe('between the two looks', () => {
   ];
   it.each(
     changes.flatMap(([what, plant, state, code]) =>
-      (['retain', 'objects'] as const).map((phase) => [what, phase, plant, state, code] as const),
+      (['retain', 'documents', 'objects'] as const).map(
+        (phase) => [what, phase, plant, state, code] as const,
+      ),
     ),
   )('%s before phase %s stops an automatic deletion', async (_what, phase, plant, state, code) => {
     const w = await byItself();
@@ -1476,8 +1621,9 @@ describe('between the two looks', () => {
       stopAt(phase, () => plant(w)),
     );
     await expectEnd(w, state, code);
-    // `retain` looks before it writes: no file for a deletion that ends.
-    expect((await registered(w.id)).length > 0).toBe(phase === 'objects');
+    // `retain` and `documents` look before they write: no file for a deletion that ends.
+    const kinds = new Set((await registered(w.id)).map((f) => f.kind));
+    expect([...kinds]).toEqual(phase === 'retain' ? [] : ['audit']);
   });
 
   it('a notice that is not 7 days old by the database stops it at the line', async () => {

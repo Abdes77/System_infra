@@ -1,7 +1,8 @@
 // Retained files (track T11F, docs/design/part-11.md 2.11 and 2.16): rows that must be kept after
 // they leave the database (the audit log of a deleted tenant for `audit_keep_years`, owner B4;
 // the archived audit months of `archive.ts`) are written as JSON lines to one gzip file of the
-// ops store, `retained/<tenant>/<kind>/<name>.jsonl.gz`, through the resumable writer of
+// ops store, `retained/<tenant>/<kind>/<name>.jsonl.gz` (the files of the posted documents, kind
+// `documentfiles`, as `.tar.gz`; `documents.ts`), through the resumable writer of
 // `writer.ts`, and registered in `platform.retained_archives` with its rows, bytes, SHA-256 and
 // `expires_at`. One function, `writeRetainedFile`, writes and registers one such file across as
 // many slices as it takes; no other copy of it exists.
@@ -20,8 +21,9 @@ import { hashBack, openWriter, type WriterCursor } from './writer.ts';
 export type RetainedSourceKind = 'deletion' | 'archive';
 
 /**
- * A tenant table whose rows a deletion keeps besides the audit log (design 2.11): part 15 adds
- * its table (posted financial documents) with one line, and widens the `kind` check of
+ * A plain tenant table whose rows a deletion keeps besides the audit log (design 2.11). The posted
+ * financial documents are not listed here: `documents.ts` keeps them by the registry of the typed
+ * tables, each with its lines and files. A new kind widens the `kind` check of
  * `platform.retained_archives` in its own migration. The rows of the tenant are written in
  * (`at`, `id`) order to one file per UTC month of `at`, under `retained/<tenant>/<kind>/`, before
  * the table is purged.
@@ -37,7 +39,7 @@ export interface RetainedTable {
   id: string;
 }
 
-/** The tables a deletion keeps besides the audit log; empty until part 15 adds one. */
+/** The plain tables a deletion keeps besides the audit log and the posted documents; none today. */
 export const RETAINED_ON_DELETION: readonly RetainedTable[] = [];
 
 /** Where a page stopped: the time of its last row (ISO UTC, in microseconds) and its id. */
@@ -63,7 +65,7 @@ export const AUDIT_ROW_SOURCE: RetainedRowSource = Object.freeze({
   id: 'id',
 });
 
-const IDENT = /^[a-z_][a-z0-9_]{0,62}$/;
+export const IDENT = /^[a-z_][a-z0-9_]{0,62}$/;
 const KIND = /^[a-z]{1,40}$/;
 
 /** The row source of a table of `RETAINED_ON_DELETION`; a TypeError for a malformed entry. */
@@ -88,6 +90,8 @@ export interface RetainedRow {
   line: string;
   at: string;
   id: string;
+  /** The bytes of the row instead of `line`, for a file that is no JSON lines. */
+  pieces?: readonly Uint8Array[];
 }
 
 /**
@@ -166,12 +170,16 @@ export interface RetainedFileCursor {
   periodFrom: string;
   periodTo: string;
   expiresAt: string;
+  /** From when the years of `expiresAt` count (ISO); null or absent: `periodTo`. */
+  countedFrom?: string | null;
   /** Rows written up to the last saved page. */
   rows: number;
   /** The position of the last row written; null before the first page. */
   after: RetainedPosition | null;
   /** The writer's cursor at the last saved page; null before the first. */
   writer: WriterCursor | null;
+  /** The tail is written: nothing but the finish is left. */
+  ended?: true;
 }
 
 /** A retained file once registered: what a certificate or a run report names. */
@@ -183,6 +191,7 @@ export interface RetainedFile {
   periodFrom: string;
   periodTo: string;
   expiresAt: string;
+  countedFrom: string | null;
   rows: number;
   bytes: number;
   sha256: string;
@@ -197,6 +206,7 @@ export function newRetainedFile(input: {
   periodFrom: string;
   periodTo: string;
   expiresAt: string;
+  countedFrom?: string;
   after: RetainedPosition | null;
 }): RetainedFileCursor {
   return {
@@ -206,6 +216,7 @@ export function newRetainedFile(input: {
     periodFrom: input.periodFrom,
     periodTo: input.periodTo,
     expiresAt: input.expiresAt,
+    ...(input.countedFrom ? { countedFrom: input.countedFrom } : {}),
     rows: 0,
     after: input.after,
     writer: null,
@@ -223,6 +234,12 @@ export interface WriteRetainedFileInput {
    * finished without one more read that answers nothing.
    */
   pageSize?: number;
+  /** The bytes before the first row, asked for right before that one is written. */
+  head?(): Promise<Uint8Array>;
+  /** The bytes after the last row. */
+  tail?(): Uint8Array;
+  /** The bytes of the finished file after which it takes no further page, though there are more. */
+  maxBytes?: number;
   /** False when no further page may start (the slice's budget). */
   room(): boolean;
   /** Keeps the file's cursor (the operation's checkpoint); a throw stops the writing. */
@@ -246,21 +263,31 @@ export async function writeRetainedFile(
     return { done: await registerRetainedFile(input.tenantId, file, null, input.db, store) };
   }
   const writer = await openWriter(store, file.key, file.writer ?? undefined);
-  let whole = false;
+  let whole = file.ended === true;
   for (;;) {
     if (!input.room()) return { more: file };
+    whole ||= input.maxBytes !== undefined && (file.writer?.bytes ?? 0) >= input.maxBytes;
     const page: RetainedRow[] = whole ? [] : await input.readPage(file.after);
     const last = page[page.length - 1];
     if (!last) {
-      // Saved first, so a restart after the finish knows the file as finished.
-      if (!file.writer) {
+      // Saved first, so a restart after the finish knows the file as finished, its tail included.
+      if (input.tail && !file.ended) {
+        await writer.append(input.tail());
+        file = { ...file, ended: true, writer: await writer.checkpoint() };
+        await input.save(file);
+      } else if (!file.writer) {
         file = { ...file, writer: await writer.checkpoint() };
         await input.save(file);
       }
       const finished = await writer.finish();
       return { done: await registerRetainedFile(input.tenantId, file, finished, input.db, store) };
     }
-    await writer.append(Buffer.from(page.map((r) => `${r.line}\n`).join(''), 'utf8'));
+    if (input.head && !file.writer) await writer.append(await input.head());
+    if (last.pieces) {
+      for (const row of page) for (const piece of row.pieces ?? []) await writer.append(piece);
+    } else {
+      await writer.append(Buffer.from(page.map((r) => `${r.line}\n`).join(''), 'utf8'));
+    }
     file = {
       ...file,
       rows: file.rows + page.length,
@@ -280,6 +307,7 @@ type ArchiveRow = {
   period_from: string;
   period_to: string;
   expires_at: string;
+  counted_from: string | null;
   rows: string | number;
   bytes: string | number;
   sha256: string;
@@ -307,17 +335,18 @@ export async function registerRetainedFile(
     sum = await hashBack(store, file.key);
   }
   const columns = `id::text as id, object_key, kind, source, ${ISO('period_from')},
-            ${ISO('period_to')}, ${ISO('expires_at')}, rows, bytes, sha256`;
+            ${ISO('period_to')}, ${ISO('expires_at')}, ${ISO('counted_from')}, rows, bytes, sha256`;
   const [written] = await db.query<ArchiveRow>(
     `insert into platform.retained_archives
        (id, tenant_id, kind, source, object_key, period_from, period_to, rows, bytes, sha256,
-        expires_at)
+        expires_at, counted_from)
      values ($1, $2::uuid, $3, $4, $5, $6::timestamptz, $7::timestamptz, $8, $9, $10,
-             $11::timestamptz)
+             $11::timestamptz, $12::timestamptz)
      on conflict (object_key) do update
        set period_from = excluded.period_from, period_to = excluded.period_to,
            rows = excluded.rows, bytes = excluded.bytes, sha256 = excluded.sha256,
-           expires_at = excluded.expires_at, removed_at = null
+           expires_at = excluded.expires_at, counted_from = excluded.counted_from,
+           removed_at = null
      where retained_archives.source = 'archive'
      returning ${columns}`,
     [
@@ -332,6 +361,7 @@ export async function registerRetainedFile(
       sum.bytes,
       sum.sha256,
       file.expiresAt,
+      file.countedFrom ?? null,
     ],
   );
   // Nothing written: a deletion's file that is registered already.
@@ -350,6 +380,7 @@ export async function registerRetainedFile(
     periodFrom: row.period_from,
     periodTo: row.period_to,
     expiresAt: row.expires_at,
+    countedFrom: row.counted_from,
     rows: Number(row.rows),
     bytes: Number(row.bytes),
     sha256: row.sha256,
@@ -372,7 +403,7 @@ export async function correctExpiry(tenantId: string, file: RetainedFile): Promi
       [tenantId],
     );
     if (!row) return;
-    const expiresAt = expiresAfter(file.periodTo, Number(row.years));
+    const expiresAt = expiresAfter(file.countedFrom ?? file.periodTo, Number(row.years));
     if (expiresAt === file.expiresAt) return;
     await tx.query(
       `update platform.retained_archives set expires_at = $2::timestamptz

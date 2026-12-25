@@ -58,7 +58,7 @@
     },
     "lifecycle_failed": {
       "title": "A tenant {{kind}} operation failed",
-      "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. posted_unreadable: the tenant's database could not be asked for posted financial documents. Open the tenant's operations in the admin app and fix the cause. Start an export again. Do not start a deletion again by hand when the system had started it by itself: a deletion by hand does not ask for posted financial documents. A new one that asks again is made after 24 hours. Before you delete a tenant by hand after a failure, look for its posted documents (runbook, \"A failed deletion\")."
+      "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. posted_unreadable: the tenant's database could not be asked for posted financial documents. Open the tenant's operations in the admin app and fix the cause. document_file_missing, document_file_altered: a stored file of a posted financial document is not in the file storage, or is not the one that was stored; no_file_store: the file storage is not set up; documents_incomplete: posted documents changed while they were being kept. With these four nothing was deleted, unless the operation shows removalStartedAt. Start an export again. Do not start a deletion again by hand when the system had started it by itself: a new one is made after 24 hours. What to do: docs/RUNBOOK.md, \"A failed deletion\"."
     },
     "archive_refused": {
       "title": "The archive drop of {{month}} was refused",
@@ -82,7 +82,11 @@
     },
     "deletion_withheld": {
       "title": "A closed tenant is kept: it has posted financial documents",
-      "body": "Tenant {{tenantId}} is closed and its data would have been due for automatic deletion on {{day}}. It has at least one posted invoice or credit note, which the law makes the customer keep, so it is not deleted automatically. Deleting the tenant by hand in the admin app also deletes these documents. What to do: docs/RUNBOOK.md, \"Kept for its posted documents\"."
+      "body": "Tenant {{tenantId}} is closed and its data would have been due for automatic deletion on {{day}}. It has at least one posted invoice or credit note, which the law makes the customer keep, so it is not deleted automatically. When you delete the tenant by hand in the admin app, these documents are first written to the storage for retained files. What to do: docs/RUNBOOK.md, \"Kept for its posted documents\"."
+    },
+    "deletion_stuck": {
+      "title": "The automatic deletion of a closed tenant does not go on",
+      "body": "Tenant {{tenantId}} is closed and its day for deletion is {{day}}. For more than a day the deletion should have been announced or carried out, and it was not. Often the tenant's database does not answer the question about posted financial documents. Nothing was deleted, and the system tries again every hour. What to look at: docs/RUNBOOK.md, \"An automatic deletion that does not go on\"."
     },
     "experiment_figures_missing": {
       "title": "A test is missing {{percent}} % of its results",
