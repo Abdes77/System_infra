@@ -2,7 +2,7 @@
 // Q45.107), and the way back from an address to a page. What lies under `/_s/` is served by the
 // routes of the same app.
 import { createHash } from 'node:crypto';
-import type { SiteBase, SiteDoc, SitePage } from '@erp/site';
+import { SITE_IMAGE_WIDTHS, type SiteBase, type SiteDoc, type SitePage } from '@erp/site';
 
 /** `https`; on a local stack (`localhost`) `http` with the port of `SITES_DOMAIN`. */
 export function siteOrigin(host: string): string {
@@ -20,8 +20,15 @@ export const styleAddress = (versionId: string, hash: string): string =>
 
 export const scriptAddress = (hash: string): string => ownAddress(`script/${hash}.js`);
 
+/** The widest a picture is served in. */
+const WIDEST = Math.max(...SITE_IMAGE_WIDTHS);
+
+/**
+ * A picture in the smallest width of `SITE_IMAGE_WIDTHS` at least `width` wide, else in the widest:
+ * no other width is answered, and `width` is what a document claims, which nobody checked.
+ */
 export const pictureAddress = (id: string, width: number): string =>
-  ownAddress(`i/${id}/${width}.webp`);
+  ownAddress(`i/${id}/${SITE_IMAGE_WIDTHS.find((one) => one >= width) ?? WIDEST}.webp`);
 
 /** The hash in the name of a file that never changes under its name. */
 export const contentHash = (content: string | Uint8Array): string =>

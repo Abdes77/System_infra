@@ -4,7 +4,9 @@
 //
 // Browsers keep a file for a year, for its address names its content. The hosting network keeps what
 // is the tenant's (style, pictures) for 60 s only: an "off" takes it away as fast as a page. The
-// script and the fonts are ours and the same for every site.
+// script and the fonts are ours and the same for every site. A page the network still keeps after a
+// release names the style and the script of the one before: such a name gives today's file, which is
+// kept for a minute only, for the next release changes what lies there.
 import { getTenantDb } from '@erp/db';
 import { type SiteDoc, siteCss } from '@erp/site';
 import { getPath } from 'hono/utils/url';
@@ -71,9 +73,11 @@ export const fileRoutes = (assets: () => SiteAssets = siteAssets): readonly Site
     const design = await designOf(site, versionId);
     if (design === null) return null;
     const css = siteCss(design);
-    if (hash !== contentHash(css)) return null;
-    const headers = { 'Content-Type': 'text/css; charset=utf-8', ...OF_THE_SITE };
-    return keptAnswer(request, `"${hash}"`, css, headers);
+    const today = contentHash(css);
+    // No table knows the hash of an earlier release, so a made-up one is answered like an old one.
+    const keep = hash === today ? OF_THE_SITE : KEPT_MINUTE_HEADERS;
+    const headers = { 'Content-Type': 'text/css; charset=utf-8', ...keep };
+    return keptAnswer(request, `"${today}"`, css, headers);
   }),
   fileRoute('/_s/style/fonts/:file', 'font', async (request, _site, { file }) => {
     const bytes = assets().fonts.get(file);
@@ -84,8 +88,6 @@ export const fileRoutes = (assets: () => SiteAssets = siteAssets): readonly Site
   fileRoute('/_s/script/:file', 'script', async (request, _site, { hash }) => {
     const { script } = assets();
     if (script === null) return null;
-    // A page that is still kept may name the script of the release before: it gets today's, which
-    // nobody may then keep under that name.
     const keep = hash === script.hash ? OF_OURS : KEPT_MINUTE_HEADERS;
     const headers = { 'Content-Type': 'text/javascript; charset=utf-8', ...keep };
     return keptAnswer(request, `"${script.hash}"`, script.bytes, headers);

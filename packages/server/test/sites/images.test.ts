@@ -1,12 +1,12 @@
 // The pictures of a website (track TWS1, docs/design/part-45.md 4; autobuild/SPEC.md Q45.110): what
-// `safePicture` made is stored once per site, read back byte for byte, served in the nearest width
-// there is, and no change that fails or repeats leaves a file. Whose pictures are whose is in
-// test/isolation/sites.test.ts. A tenant of this file only; made-up pictures.
+// `safePicture` made is stored once per site, read back byte for byte, served in the widths of
+// `SITE_IMAGE_WIDTHS` and no other, and no change that fails or repeats leaves a file. Whose pictures
+// are whose is in test/isolation/sites.test.ts. A tenant of this file only; made-up pictures.
 import { readdirSync } from 'node:fs';
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
-import { pictureWidths } from '@erp/site';
+import { pictureWidths, SITE_IMAGE_WIDTHS } from '@erp/site';
 import {
   afterAll,
   afterEach,
@@ -40,15 +40,32 @@ import { makeSite, platformSql, tenantSql } from './support.ts';
 
 /** Which write of the store fails, counted from 1; 0: none. */
 const failing = vi.hoisted(() => ({ write: 0, seen: 0 }));
+/** How often the store was asked for, an object read from it, and a tenant's database asked for. */
+const counted = vi.hoisted(() => ({ store: 0, reads: 0, db: 0 }));
+vi.mock('@erp/db', async (original) => {
+  const real = await original<typeof import('@erp/db')>();
+  return {
+    ...real,
+    getTenantDb: (...args: Parameters<typeof real.getTenantDb>) => {
+      counted.db += 1;
+      return real.getTenantDb(...args);
+    },
+  };
+});
 vi.mock('../../src/adapters/object-store.ts', async (original) => {
   const real = await original<typeof import('../../src/adapters/object-store.ts')>();
   return {
     ...real,
     objectStore: (): ObjectStore | null => {
+      counted.store += 1;
       const store = real.objectStore();
       return (
         store && {
           ...store,
+          read: (ref) => {
+            counted.reads += 1;
+            return store.read(ref);
+          },
           write: async (input) => {
             failing.seen += 1;
             if (failing.seen === failing.write) throw new Error('the store is full');
@@ -169,8 +186,10 @@ describe('a picture is stored and served', () => {
     const added = await change(site.siteId, stored);
     expect(added.repeated).toBe(false);
 
-    for (const one of safe.files) {
-      const served = await siteImage(site, added.id, one.width);
+    // Its own width, 640, is none that is asked for: the next one of the list gives that file.
+    expect(safe.files.map(({ width }) => width)).toEqual([480, 640]);
+    for (const [n, one] of safe.files.entries()) {
+      const served = await siteImage(site, added.id, SITE_IMAGE_WIDTHS[n] ?? 0);
       expect(served?.width).toBe(one.width);
       expect(Buffer.from(served?.bytes ?? []).equals(Buffer.from(one.bytes))).toBe(true);
       expect(served?.etag).toBe(`"${safe.sha256}-${one.width}"`);
@@ -192,28 +211,50 @@ describe('a picture is stored and served', () => {
     expect(await db().read((tx) => siteImageIds(tx, site.siteId))).toEqual(new Set([added.id]));
   });
 
-  it('in the nearest width there is, and in no other', async () => {
+  it('in the widths of the list, each by the next file there is, and in no other', async () => {
     const site = await newSite();
     const big = await add(site, wide);
     const small = await add(site, narrow);
     for (const [asked, given] of [
-      [1, 480],
       [480, 480],
-      [481, 960],
-      [961, 1440],
+      [960, 960],
+      [1440, 1440],
       [1920, 1920],
     ] as const) {
       expect((await siteImage(site, big.id, asked))?.width, `${asked}`).toBe(given);
     }
-    for (const asked of [1, 300, 301, 1920]) {
+    for (const asked of SITE_IMAGE_WIDTHS) {
       expect((await siteImage(site, small.id, asked))?.width, `${asked}`).toBe(300);
     }
-    for (const asked of [0, -1, 1.5, 1921, 1e9, Number.NaN, Number.POSITIVE_INFINITY]) {
+    for (const asked of [0, -1, 1.5, 480.5, 1921, 1e9, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(await siteImage(site, big.id, asked), `${asked}`).toBeNull();
     }
+    // Not in the width of its own file either.
+    expect(await siteImage(site, small.id, 300)).toBeNull();
     for (const id of ['', 'x', `${big.id}'`, big.id.toUpperCase(), newId()]) {
       expect(await siteImage(site, id, 480), id).toBeNull();
     }
+  });
+
+  it('asked for in every number from 1 to 1,920: four reads, and the others ask nobody', async () => {
+    const site = await newSite();
+    const { id } = await add(site, wide);
+    const count = async (widths: readonly number[]) => {
+      Object.assign(counted, { store: 0, reads: 0, db: 0 });
+      const given: number[] = [];
+      for (const width of widths) {
+        const served = await siteImage(site, id, width);
+        if (served) given.push(served.width);
+      }
+      return { given, ...counted };
+    };
+    const all = Array.from({ length: 1920 }, (_, n) => n + 1);
+    const four = { given: [480, 960, 1440, 1920], store: 4, reads: 4, db: 4 };
+    expect(await count(all)).toEqual(four);
+    const others = all.filter((width) => !four.given.includes(width));
+    expect(others).toHaveLength(1916);
+    expect(await count(others)).toEqual({ given: [], store: 0, reads: 0, db: 0 });
+    expect(await count(four.given)).toEqual(four);
   });
 
   it('is null when its object is gone', async () => {
@@ -221,7 +262,7 @@ describe('a picture is stored and served', () => {
     const stored = await putSitePicture(db(), site.siteId, narrow);
     const added = await change(site.siteId, stored);
     dir = useLocalStore();
-    expect(await siteImage(site, added.id, 300)).toBeNull();
+    expect(await siteImage(site, added.id, 480)).toBeNull();
   });
 
   it('is still there when its file_objects rows are gone (a tenant restore)', async () => {
@@ -236,7 +277,7 @@ describe('a picture is stored and served', () => {
       ],
     ]);
     expect(await objectRows(fileIds)).toEqual([]);
-    expect((await siteImage(site, added.id, 300))?.width).toBe(300);
+    expect((await siteImage(site, added.id, 480))?.width).toBe(300);
   });
 });
 
@@ -491,7 +532,7 @@ describe('without an object store', () => {
     vi.stubEnv('APP_ENV', 'production');
     const missing = { name: 'SitePictureError', code: 'store_missing' };
     await expect(putSitePicture(db(), site.siteId, wide)).rejects.toMatchObject(missing);
-    await expect(siteImage(site, added.id, 300)).rejects.toMatchObject(missing);
+    await expect(siteImage(site, added.id, 480)).rejects.toMatchObject(missing);
     await expect(dropStoredPicture(t.tenantId, stored)).resolves.toBeUndefined();
   });
 });

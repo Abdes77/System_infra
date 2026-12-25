@@ -48,6 +48,11 @@ import {
 
 const YEAR = 'public, max-age=31536000, immutable';
 const TENANTS = 'max-age=60, stale-if-error=600';
+/** A name whose content may change: no browser keeps it, the network for a minute. */
+const MINUTE = {
+  'cache-control': 'public, max-age=0, must-revalidate',
+  'vercel-cdn-cache-control': 'max-age=60',
+};
 
 let site: Online;
 /** Another site of the same tenant, and one of another tenant. */
@@ -125,8 +130,22 @@ describe('the style', () => {
     const agreed = await putVersion(t, siteId, example('restaurant'), { number: 2, live: false });
     const open = await putVersion(t, siteId, example('restaurant'), { number: 3, yes: false });
     const agreedStyle = styleOf(example('restaurant'), agreed.versionId);
-    expect((await get(app, agreedStyle)).status).toBe(200);
+    const agreedOld = styleAddress(agreed.versionId, contentHash('old'));
+    const shown = async () => {
+      for (const path of [agreedStyle, agreedOld]) {
+        const answer = await get(app, path);
+        expect([answer.status, await answer.text()], path).toEqual([
+          200,
+          siteCss(example('restaurant').design),
+        ]);
+      }
+    };
+    const hidden = async () => {
+      for (const path of [agreedStyle, agreedOld]) await isPlain404(app, path);
+    };
+    await shown();
     await isPlain404(app, styleOf(example('restaurant'), open.versionId));
+    await isPlain404(app, styleAddress(open.versionId, contentHash('old')));
     const flags = [t.tenantId, newId(), siteId, agreed.versionId];
     await tenantSql(t, 'migrator', [
       [
@@ -135,25 +154,69 @@ describe('the style', () => {
         flags,
       ],
     ]);
-    await isPlain404(app, agreedStyle);
+    await hidden();
     await tenantSql(t, 'migrator', [
       ['delete from tenant.site_flags where tenant_id = $1::uuid', [t.tenantId]],
     ]);
-    expect((await get(app, agreedStyle)).status).toBe(200);
+    await shown();
     await tenantSql(t, 'migrator', [
       decisionStatement(t.tenantId, siteId, agreed.versionId, newId(), 'withdrawn'),
     ]);
-    await isPlain404(app, agreedStyle);
+    await hidden();
   });
 
-  it('of another site or tenant, with another hash or under another name: the plain 404', async () => {
+  it("with the hash of a release before, or a made-up one: today's, for a minute only", async () => {
+    const app = appWith();
+    const { t, siteId, versionId, host } = await onlineSite(doc, { t: site.t });
+    const css = siteCss(doc.design);
+    const today = await get(app, styleOf(doc, versionId), host);
+    const etag = today.headers.get('etag') ?? '';
+    expect(etag).toBe(`"${contentHash(css)}"`);
+    const second = await putVersion(t, siteId, example('restaurant'), { number: 2, live: false });
+    for (const [id, bytes] of [
+      [versionId, css],
+      [second.versionId, siteCss(example('restaurant').design)],
+    ] as const) {
+      for (const hash of ['0'.repeat(16), contentHash('the release before')]) {
+        const path = styleAddress(id, hash);
+        const answer = await get(app, path, host);
+        expect([answer.status, await answer.text()], path).toEqual([200, bytes]);
+        const headers = headersOf(answer);
+        const own = `"${contentHash(bytes)}"`;
+        expect(headers, path).toEqual({ ...headersOf(today), ...MINUTE, etag: own });
+        expect(headers['cache-control'], path).not.toMatch(/immutable|31536000/);
+        const head = await get(app, path, host, { method: 'HEAD' });
+        expect([head.status, await head.text(), headersOf(head)], path).toEqual([200, '', headers]);
+        for (const method of ['GET', 'HEAD']) {
+          const init = { method, headers: { 'if-none-match': own } };
+          const held = await get(app, path, host, init);
+          const { 'content-type': _type, ...rest } = headers;
+          expect([held.status, await held.text(), headersOf(held)], path).toEqual([304, '', rest]);
+        }
+        // Who holds what the name once meant has not got today's.
+        const old = await get(app, path, host, { headers: { 'if-none-match': `"${hash}"` } });
+        expect(old.status, path).toBe(200);
+      }
+    }
+    // Today's own name is still kept long, whatever was asked in between.
+    const again = await get(app, styleOf(doc, versionId), host);
+    expect(headersOf(again)).toEqual(headersOf(today));
+    expect(headersOf(again)['cache-control']).toBe(YEAR);
+  });
+
+  it('of another site or tenant, with a malformed hash or under another name: the plain 404', async () => {
     const app = appWith();
     const right = styleOf(doc, site.versionId);
     await isPlain404(app, styleOf(example('restaurant'), sister.versionId));
     await isPlain404(app, styleOf(example('consultancy'), other.versionId));
     await isPlain404(app, right, other.host);
+    for (const { versionId } of [sister, other]) {
+      await isPlain404(app, styleAddress(versionId, '0'.repeat(16)));
+    }
     for (const wrong of [
-      styleAddress(site.versionId, '0'.repeat(16)),
+      ...['', '0', '0'.repeat(15), '0'.repeat(17), 'g'.repeat(16), 'A'.repeat(16), 'none'].map(
+        (hash) => styleAddress(site.versionId, hash),
+      ),
       styleAddress(newId(), contentHash(siteCss(doc.design))),
       right.toUpperCase().replace('/_S/STYLE', '/_s/style'),
       `${right}x`,
@@ -169,15 +232,17 @@ describe('the style', () => {
 });
 
 describe('the pictures', () => {
-  it('in the nearest width there is: a year in browsers, a minute in the network', async () => {
+  it('in the four widths of a page: a year in browsers, a minute in the network', async () => {
     const app = appWith();
     for (const [asked, given] of [
-      [1, 480],
       [480, 480],
-      [481, 960],
+      [960, 960],
+      [1440, 960],
       [1920, 960],
     ] as const) {
-      const answer = await get(app, pictureAddress(pictures.site, asked));
+      const path = `/_s/i/${pictures.site}/${asked}.webp`;
+      expect(pictureAddress(pictures.site, asked)).toBe(path);
+      const answer = await get(app, path);
       expect([answer.status, await answer.text()], `${asked}`).toEqual([200, `site ${given}`]);
       expect(headersOf(answer)).toMatchObject({
         'cache-control': YEAR,
@@ -191,6 +256,50 @@ describe('the pictures', () => {
       });
       expect(held.status).toBe(304);
     }
+  });
+
+  it('in any other width: the plain 404, and no page names one', async () => {
+    const app = appWith();
+    for (const width of [1, 300, 479, 481, 700, 959, 961, 1441, 1919]) {
+      await isPlain404(app, `/_s/i/${pictures.site}/${width}.webp`);
+    }
+    // What a document claims is turned into the next width of the list.
+    for (const [claimed, named] of [
+      [1, 480],
+      [480, 480],
+      [481, 960],
+      [700, 960],
+      [1441, 1920],
+      [1920, 1920],
+      [5000, 1920],
+    ] as const) {
+      const path = `/_s/i/${pictures.site}/${named}.webp`;
+      expect(pictureAddress(pictures.site, claimed), `${claimed}`).toBe(path);
+    }
+  });
+
+  it('a picture only a draft names, or none, is served by its id: a fault, repaired in TWS1S08c (finding TWS1-F1)', async () => {
+    const app = appWith();
+    const made = await onlineSite(example('craftsman'), { t: site.t });
+    const named = await addPicture(made.t, made.siteId, 'draft');
+    const loose = await addPicture(made.t, made.siteId, 'loose');
+    const draft = withPicture(named);
+    const { versionId } = await putVersion(made.t, made.siteId, draft, { number: 2, yes: false });
+    for (const [id, text] of [
+      [named, 'draft 480'],
+      [loose, 'loose 480'],
+    ] as const) {
+      const answer = await get(app, pictureAddress(id, 480), made.host);
+      expect([answer.status, await answer.text()]).toEqual([200, text]);
+    }
+    // Nothing a visitor is shown holds the id, and the draft itself shows nothing.
+    for (const path of ['/', '/sitemap.xml', '/robots.txt']) {
+      const answer = await get(app, path, made.host);
+      expect(answer.status, path).toBe(200);
+      const text = await answer.text();
+      for (const id of [named, loose, versionId]) expect(text, path).not.toContain(id);
+    }
+    await isPlain404(app, styleOf(draft, versionId), made.host);
   });
 
   it('of another site, of another tenant, of nobody, under another name: the plain 404', async () => {
@@ -228,6 +337,18 @@ describe('the pictures', () => {
       vi.stubEnv('NODE_ENV', 'test');
     }
   });
+});
+
+it('below what robots.txt allows besides private links lie these four routes', () => {
+  // A new one here is found by search engines: judge first whether what it answers is public.
+  const allowed = ['/_s/style/', '/_s/script/', '/_s/i/'];
+  const paths = BASE_SITE_ROUTES.map(({ path }) => path);
+  expect(paths.filter((path) => allowed.some((start) => path.startsWith(start)))).toEqual([
+    '/_s/style/:file',
+    '/_s/style/fonts/:file',
+    '/_s/script/:file',
+    '/_s/i/:id/:file',
+  ]);
 });
 
 describe('the script and the fonts, the same for every site', () => {

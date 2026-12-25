@@ -24,10 +24,12 @@ import {
   plainAnswer,
   sealAnswer,
 } from '../../src/sites/headers.ts';
+import { flagVersion } from '../../src/sites/index.ts';
 import { PREVIEW_PATH } from '../../src/sites/preview.ts';
 import { siteRoutes } from '../../src/sites/routes.ts';
 import type { SiteRoute } from '../../src/sites/serve.ts';
 import { useLocalStore } from '../files/support.ts';
+import { inChange } from './seams-support.ts';
 import {
   addPicture,
   ask,
@@ -44,7 +46,7 @@ import {
   ticketFor,
   withPicture,
 } from './serve-support.ts';
-import { nameSite, removeSiteNames } from './support.ts';
+import { nameSite, removeSiteNames, setStatus, tenantSql } from './support.ts';
 
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
@@ -275,6 +277,10 @@ describe('the addresses every site has (S08a2), word for word', () => {
       [files.picture, { ...TENANTS, ...type('image/webp') }],
       [files.font, { ...OURS, ...type('font/woff2') }],
       [files.script, { ...OURS, ...type('text/javascript; charset=utf-8') }],
+      [
+        styleAddress(one.versionId, '0'.repeat(16)),
+        { ...MINUTE, ...type('text/css; charset=utf-8') },
+      ],
       [scriptAddress('0'.repeat(16)), { ...MINUTE, ...type('text/javascript; charset=utf-8') }],
       ['/robots.txt', { ...PAGE, ...PLAIN }],
       ['/sitemap.xml', { ...PAGE, ...type('application/xml; charset=utf-8') }],
@@ -310,6 +316,88 @@ describe('the addresses every site has (S08a2), word for word', () => {
       const init = { headers: { 'if-none-match': '*' } };
       const answer = await ask(app, `https://${one.host}${link}${path}`, init);
       expect([answer.status, headersOf(answer)], path).toEqual([200, { ...PRIVATE, ...own }]);
+    }
+  });
+
+  it('below a private link every answer there is says `no-store` and `noindex`', async () => {
+    const { t } = site;
+    /** A site of its own whose private link no longer opens, and why. */
+    const closed = async (close: (made: Online) => Promise<void>): Promise<string> => {
+      const made = await onlineSite(example('craftsman'), { t });
+      const address = `https://${made.host}${PREVIEW_PATH}${await linkTo(t, made.versionId)}`;
+      expect((await ask(everySite(), address)).status).toBe(200);
+      await close(made);
+      return address;
+    };
+    const expired = await closed(({ versionId }) =>
+      tenantSql(t, 'migrator', [
+        [
+          `update tenant.site_previews set expires_at = now() - interval '1 second'
+            where tenant_id = $1::uuid and version_id = $2::uuid`,
+          [t.tenantId, versionId],
+        ],
+      ]),
+    );
+    const waiting = await closed(({ versionId }) =>
+      inChange(t, (tx) => flagVersion(tx, versionId, ['fake_bank'])),
+    );
+    const off = await closed(({ siteId }) => setStatus(t, siteId, 'stopped'));
+    const here = `https://${one.host}${link}`;
+    const real = everySite();
+    const cases: [name: string, url: string, status: number, method?: string][] = [
+      ['the page', here, 200],
+      ['a picture', `${here}${files.picture}`, 200],
+      ['no page', `${here}/nothing`, 404],
+      ['an expired token', expired, 404],
+      ['a waiting version', waiting, 404],
+      ['an off site', off, 404],
+      ['no token', `https://${one.host}${PREVIEW_PATH}`, 404],
+      ['a made-up token', `https://${one.host}${PREVIEW_PATH}${newPortalToken()}`, 404],
+      ['an unknown host', `https://nobody.${SITES}${link}`, 404],
+      ['the ticket', `${here}${ticketFor(one.versionId)}`, 404],
+      ['an unknown file', `${here}/_s/nothing.js`, 404],
+      ['a width no page names', `${here}/_s/i/${picture}/481.webp`, 404],
+      [
+        'the style of a release before',
+        `${here}${styleAddress(one.versionId, '0'.repeat(16))}`,
+        404,
+      ],
+      ['HEAD', here, 200, 'HEAD'],
+      ['HEAD of no page', `${here}/nothing`, 404, 'HEAD'],
+      ['POST', here, 404, 'POST'],
+      ['PUT', here, 404, 'PUT'],
+      ['DELETE of a file', `${here}${files.style}`, 404, 'DELETE'],
+      ['written otherwise', here.replace('/_s/preview/', '/%5Fs/%70review/'), 200],
+    ];
+    for (const [name, url, status, method = 'GET'] of cases) {
+      const answer = await ask(real, url, { method });
+      expect(answer.status, name).toBe(status);
+      const { 'content-type': _type, ...headers } = headersOf(answer);
+      expect(headers, name).toEqual(PRIVATE);
+    }
+
+    // What the real route cannot be made to answer: an error of any kind, too many, a kept answer.
+    const below = `${PREVIEW_PATH}:token/*` as `/_s/${string}`;
+    const thrown = [new Error('broken'), 'broken', { broken: true }, null, undefined];
+    for (const what of thrown) {
+      const throwing = route(below, () => Promise.reject(what), { needs: 'open' });
+      const answer = await ask(newApp([throwing]), `${here}/x`);
+      expect(answer.status, String(what)).toBe(500);
+      const { 'x-request-id': id, ...headers } = headersOf(answer);
+      expect(id, String(what)).toBeTruthy();
+      expect(headers, String(what)).toEqual({ ...PRIVATE, ...PLAIN });
+    }
+    const limited = newApp([
+      route(below, async () => new Response('x', { headers: TENANTS }), {
+        needs: 'open',
+        limit: { windowSeconds: 60, max: 1 },
+      }),
+    ]);
+    for (const status of [200, 429]) {
+      const answer = await ask(limited, `${here}/x`);
+      expect(answer.status).toBe(status);
+      const { 'retry-after': wait, 'content-type': _type, ...headers } = headersOf(answer);
+      expect([headers, wait !== undefined]).toEqual([PRIVATE, status === 429]);
     }
   });
 

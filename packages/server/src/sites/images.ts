@@ -1,7 +1,7 @@
 // The pictures of a website (track TWS1, docs/design/part-45.md 4; autobuild/SPEC.md Q45.110).
 // What `safePicture` made belongs to one site, is stored once under its SHA-256 and served in the
-// nearest width there is. Adding takes two calls, because the object store may not be asked inside
-// a transaction:
+// widths of `SITE_IMAGE_WIDTHS` only. Adding takes two calls, because the object store may not be
+// asked inside a transaction:
 //
 //   const stored = await putSitePicture(db, siteId, picture);          // no transaction open
 //   const added = await commitChange(db, { apply: (tx) => addSiteImage(tx, siteId, stored, from) });
@@ -25,8 +25,8 @@ import type { SiteRef } from './host.ts';
 export const SITE_IMAGE_KIND = 'site_image';
 
 const CONTENT_TYPE = 'image/webp';
-/** The widest a picture is ever asked for. */
-const WIDEST = Math.max(...SITE_IMAGE_WIDTHS);
+/** The widths that are answered. */
+const SERVED: ReadonlySet<number> = new Set(SITE_IMAGE_WIDTHS);
 /** How many files go to the object store at once. */
 const AT_ONCE = 4;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -261,17 +261,18 @@ export async function siteImageIds(run: SqlRunner, siteId: string): Promise<Read
 }
 
 /**
- * The picture `id` of this site in the smallest width at least `width` wide, else the widest there
- * is; `width` is a whole number from 1 to 1,920. Null for any other width, for an id that is no
- * picture of this site, and for a missing object.
+ * The picture `id` of this site in its smallest file at least `width` wide, else in its widest.
+ * Null for a `width` that is not one of `SITE_IMAGE_WIDTHS`, before the store or the database is
+ * asked: a stranger can cause no more reads of a picture than there are widths. Null too for an id
+ * that is no picture of this site, and for a missing object.
  */
 export async function siteImage(
   site: SiteRef,
   id: string,
   width: number,
 ): Promise<{ bytes: Uint8Array; width: number; etag: string } | null> {
+  if (!SERVED.has(width)) return null;
   const store = theStore();
-  if (!Number.isInteger(width) || width < 1 || width > WIDEST) return null;
   // The id is a visitor's: nothing but a uuid reaches the database.
   if (!UUID.test(id)) return null;
   const { tenantId, siteId } = site;

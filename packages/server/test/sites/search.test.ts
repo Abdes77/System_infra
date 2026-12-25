@@ -2,12 +2,23 @@
 // autobuild/SPEC.md Q45.106): `robots.txt`, and in `sitemap.xml` every page that may be found, in
 // every language with its others, at the main address; kept as a page is. Every "off" of both is in
 // order.test.ts. Tenants of this file only.
+import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
+import { robotsRules } from '@erp/knowledge';
 import type { SiteDoc } from '@erp/site';
 import { parseDocument } from 'htmlparser2';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { pagePath } from '../../src/sites/addresses.ts';
+import { newPortalToken } from '../../src/portal/session.ts';
+import {
+  contentHash,
+  pagePath,
+  pictureAddress,
+  scriptAddress,
+  styleAddress,
+} from '../../src/sites/addresses.ts';
 import { createSiteApp } from '../../src/sites/app.ts';
+import { PREVIEW_PATH } from '../../src/sites/preview.ts';
+import { BASE_SITE_ROUTES } from '../../src/sites/routes.ts';
 import { sitemapOf } from '../../src/sites/search.ts';
 import {
   ask,
@@ -18,6 +29,7 @@ import {
   ownName,
   SITES,
   stillClock,
+  ticketFor,
 } from './serve-support.ts';
 import { nameSite, removeSiteNames } from './support.ts';
 
@@ -74,11 +86,21 @@ function entriesOf(text: string): Entry[] {
 }
 
 describe('robots.txt', () => {
-  it('allows everything but `/_s/` and names the map; kept as a page', async () => {
+  it('shuts `/_s/` but for what a page needs and private links, names the map; kept as a page', async () => {
     const answer = await ask(app, `https://${site.host}/robots.txt`);
     expect([answer.status, await answer.text()]).toEqual([
       200,
-      `User-agent: *\nDisallow: /_s/\n\nSitemap: https://${site.host}/sitemap.xml\n`,
+      [
+        'User-agent: *',
+        'Allow: /_s/style/',
+        'Allow: /_s/script/',
+        'Allow: /_s/i/',
+        'Allow: /_s/preview/',
+        'Disallow: /_s/',
+        '',
+        `Sitemap: https://${site.host}/sitemap.xml`,
+        '',
+      ].join('\n'),
     ]);
     const { etag = '', ...headers } = headersOf(answer);
     expect(headers).toMatchObject({
@@ -90,6 +112,41 @@ describe('robots.txt', () => {
       headers: { 'if-none-match': etag },
     });
     expect(held.status).toBe(304);
+  });
+
+  it('read as a search engine does: style, script, pictures and private links, nothing else of ours', async () => {
+    const rules = robotsRules(await (await ask(app, `https://${site.host}/robots.txt`)).text());
+    const link = `${PREVIEW_PATH}${newPortalToken()}`;
+    const style = styleAddress(site.versionId, contentHash('style'));
+    const picture = pictureAddress(newId(), 480);
+    /** An address of every route there is; a new route is a red test until it is judged here. */
+    const addresses: Record<string, string> = {
+      '/_s/style/:file': style,
+      '/_s/style/fonts/:file': '/_s/style/fonts/manrope-wght.woff2',
+      '/_s/script/:file': scriptAddress(contentHash('script')),
+      '/_s/i/:id/:file': picture,
+      '/_s/ticket': ticketFor(site.versionId),
+      '/_s/preview/:token/*': `${link}/kontakt`,
+    };
+    expect(BASE_SITE_ROUTES.map(({ path }) => path).sort()).toEqual(Object.keys(addresses).sort());
+    const { '/_s/ticket': ticket = '', ...open } = addresses;
+    const pages = ['/', '/sv/legal', '/sitemap.xml'];
+    for (const path of [...Object.values(open), link, `${link}${picture}`, `${link}${style}`]) {
+      expect(rules.allows(path), path).toBe(true);
+    }
+    for (const path of pages) expect(rules.allows(path), path).toBe(true);
+    for (const path of [
+      ticket,
+      '/_s/ticket',
+      '/_s/',
+      '/_s/form',
+      '/_s/styles',
+      '/_s/style',
+      '/_s/images/1',
+      '/_s/preview',
+    ]) {
+      expect(rules.allows(path), path).toBe(false);
+    }
   });
 });
 

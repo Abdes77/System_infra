@@ -179,6 +179,53 @@ describe('a private link', () => {
     },
   );
 
+  it('and the public page name no width that is not answered, whatever the document claims', async () => {
+    const app = newApp();
+    const claimed = [300, 700, 1600, 5000];
+    const siteId = newId();
+    await tenantSql(t, 'client', [siteStatement(t.tenantId, siteId)]);
+    const picture = await addPicture(t, siteId, 'small', [300]);
+    let n = 0;
+    const doc = JSON.parse(JSON.stringify(withPicture(picture)), (_, value) => {
+      if (value?.image !== picture) return value;
+      n += 1;
+      return { ...value, width: claimed[n % claimed.length] };
+    }) as SiteDoc;
+    expect(n).toBeGreaterThanOrEqual(claimed.length);
+    const { versionId } = await putVersion(t, siteId, doc);
+    const site = `https://${await nameSite(t.tenantId, siteId, freeName())}`;
+    const link = `${site}${PREVIEW_PATH}${await linkTo(t, versionId)}`;
+    for (const start of [site, link]) {
+      const sets = new Set<string>();
+      const addresses = new Set<string>();
+      for (const page of doc.pages) {
+        const url = `${start}${page.path === '/' ? '' : page.path}`;
+        const html = await (await ask(app, url)).text();
+        for (const [, src = '', set = ''] of html.matchAll(
+          /<img[^>]* src="([^"]+)" srcSet="([^"]+)"/g,
+        )) {
+          const candidates = set.split(', ').map((one) => one.split(' ')[0] ?? '');
+          expect(new Set(candidates).size, set).toBe(candidates.length);
+          expect(candidates).toContain(src);
+          sets.add(set.replaceAll(/\S+\/(\d+\.webp)/g, '$1'));
+          for (const address of [src, ...candidates]) addresses.add(new URL(address, url).href);
+        }
+      }
+      expect([...sets].sort(), start).toEqual([
+        '480.webp 300w',
+        '480.webp 480w, 960.webp 700w',
+        '480.webp 480w, 960.webp 960w, 1440.webp 1440w, 1920.webp 1600w',
+        '480.webp 480w, 960.webp 960w, 1440.webp 1440w, 1920.webp 1920w',
+      ]);
+      expect(addresses.size).toBe(4);
+      for (const address of addresses) {
+        expect(address.startsWith(`${start}/`), address).toBe(true);
+        const answer = await ask(app, address);
+        expect([answer.status, await answer.text()], address).toEqual([200, 'small 300']);
+      }
+    }
+  });
+
   it('shows the data of its loaders, and is shown when one fails, which is reported', async () => {
     const app = newApp();
     const { link, doc } = await shown('new');

@@ -25,8 +25,20 @@ async function atMainAddress(
   return keptAnswer(c.req.raw, `"${contentHash(body)}"`, body, headers);
 }
 
-const robotsOf = (origin: string): string =>
-  `User-agent: *\nDisallow: /_s/\n\nSitemap: ${origin}/sitemap.xml\n`;
+/**
+ * A search engine must see a page as people do, with its style, script and pictures; and only one
+ * that may fetch a private link sees its `noindex` (`sealAnswer`) and does not list the address with
+ * the token. `Allow` first, for readers that take the first match instead of the longest.
+ */
+const robotsOf = (origin: string): string => `User-agent: *
+Allow: /_s/style/
+Allow: /_s/script/
+Allow: /_s/i/
+Allow: /_s/preview/
+Disallow: /_s/
+
+Sitemap: ${origin}/sitemap.xml
+`;
 
 export const robotsAnswer = (c: Context, site: LiveSite): Promise<Response> =>
   atMainAddress(c, site, '/robots.txt', 'text/plain; charset=utf-8', async () =>
