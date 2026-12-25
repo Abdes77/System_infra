@@ -111,7 +111,7 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     );
     // The stored state as the sweep would store it (`billing_advance`), at once: left at `closed`, a
     // tenant whose new end passes before the next sweep would keep it and never be closed.
-    await tx.query(
+    const [stored] = await tx.query<{ state: string }>(
       `update platform.tenant_billing b
           set state = s.state,
               state_since = least(now(), coalesce(
@@ -119,9 +119,13 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
                              when 'restricted' then s.restricted_at
                              when 'shut' then s.shut_at end, now()))
          from platform_api.billing_state($1::uuid) s
-        where b.tenant_id = $1::uuid`,
+        where b.tenant_id = $1::uuid
+       returning b.state`,
       [input.tenantId],
     );
+    // The database's clock decides: an end it takes for over, under a policy without read-only days,
+    // would leave the workspace open in the table and closed for every call.
+    if (stored?.state === 'closed') refuse(errors, [{ path: 'until', code: 'not_future' }]);
     await context.audit.record(tx, {
       target: `tenant:${input.tenantId}`,
       detail: {

@@ -1922,14 +1922,14 @@
     "delete": {
       "open": "Delete",
       "title": "Delete {{name}}?",
-      "description": "All data of this tenant, its sign-in rows and its platform rows are removed for good. Export it first. Nothing is cancelled at Stripe: cancel the subscription there.",
+      "description": "All data of this tenant, its sign-in rows and its platform rows are removed for good. Export it first. Its subscriptions at Stripe are cancelled at once, before anything is removed; nothing is paid back.",
       "closedFirst": "Close the tenant before it can be deleted.",
       "confirmLabel": "Type the subdomain {{subdomain}} to confirm",
       "cancel": "Cancel",
       "confirm": "Delete tenant",
       "mismatch": "The subdomain does not match.",
       "failed": "The tenant was not deleted.",
-      "reopened": "The tenant was not deleted: someone else just opened it again. Its subscriptions at Stripe are cancelled."
+      "reopened": "The tenant was not deleted: someone else opened it again meanwhile. If it had subscriptions at Stripe, they are cancelled now."
     },
     "members": {
       "none": "This tenant has no members.",

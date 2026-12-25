@@ -4,7 +4,7 @@
 // 4.3): any other failure stops the deletion with `TenantDeleteError` before anything is removed,
 // and the procedure answers `CONFLICT` `stripe_cancel_failed` naming the subscription. Then the
 // procedure marks the tenant (`removal_started_at`), so that nobody opens it again, or answers
-// `CONFLICT` `reopened` when staff just did. Then it
+// `CONFLICT` `reopened` when staff opened it meanwhile (also when it was closed anew since). Then it
 // removes the tenant's objects from the object store (`t/<tenant>/…`), runs
 // `tenant_fn.purge_tenant` in the tenant's database, and in one platform transaction removes the
 // tenant's platform rows (its restore runs and billing notices included; its `trial_uses` rows
@@ -179,8 +179,12 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
   if (!UUID.test(input.tenantId)) {
     throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'invalid_id' }] } });
   }
-  const [tenant] = await authDb('admin').query<{ status: string; subdomain: string }>(
-    'select status, subdomain from platform.tenants where id = $1::uuid',
+  const [tenant] = await authDb('admin').query<{
+    status: string;
+    subdomain: string;
+    closed_at: string | null;
+  }>(
+    'select status, subdomain, closed_at::text as closed_at from platform.tenants where id = $1::uuid',
     [input.tenantId],
   );
   if (!tenant) throw errors.NOT_FOUND();
@@ -197,15 +201,28 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
     throw errors.CONFLICT({ data: { reason: 'restore_open' } });
   }
   // From here on the workspace cannot be opened again (`tenants.reopen`), also when the removal fails
-  // half-way: a part of its data is gone. Staff who opened it since the read above win.
-  const beforeRemoval = async (): Promise<void> => {
-    const [marked] = await authDb('admin').query(
-      `update platform.tenants set removal_started_at = coalesce(removal_started_at, now())
-        where id = $1::uuid and status = 'closed' returning 1 as one`,
-      [input.tenantId],
-    );
-    if (!marked) throw errors.CONFLICT({ data: { reason: 'reopened' } });
-  };
+  // half-way: a part of its data is gone. The cancelling took its time, so what was read above is read
+  // again under the lock of the tenant row: staff who opened it since win, also when it was closed anew
+  // (that closing nobody confirmed), and so does a restore that began (its row waits for this lock).
+  const beforeRemoval = (): Promise<void> =>
+    authDb('admin').transaction(async (tx) => {
+      const [now] = await tx.query<{ same: boolean }>(
+        `select status = 'closed' and closed_at is not distinct from $2::timestamptz as same
+           from platform.tenants where id = $1::uuid for update`,
+        [input.tenantId, tenant.closed_at],
+      );
+      // Another deletion was faster.
+      if (!now) throw errors.NOT_FOUND();
+      if (!now.same) throw errors.CONFLICT({ data: { reason: 'reopened' } });
+      if (await hasOpenRestoreRun(input.tenantId, tx)) {
+        throw errors.CONFLICT({ data: { reason: 'restore_open' } });
+      }
+      await tx.query(
+        `update platform.tenants set removal_started_at = coalesce(removal_started_at, now())
+          where id = $1::uuid`,
+        [input.tenantId],
+      );
+    });
   try {
     // `cancelSubscriptions` is not given: the staff procedure always cancels them first.
     await deleteTenant(

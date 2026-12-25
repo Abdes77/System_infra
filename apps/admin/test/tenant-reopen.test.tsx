@@ -1,6 +1,7 @@
 // Opening a closed tenant again from its overview. The app's real API client is used; only oRPC's
 // link, the part that sends, is a fake under it.
 import type { TenantDetail } from '@erp/api-contract-admin';
+import { QueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -219,6 +220,33 @@ describe('a closed tenant', () => {
     await click(confirm());
     expect(host.querySelector('[data-slot="overview-said"]')?.textContent).toBe(tx('reopen.said'));
   });
+
+  it.each([
+    [refusal('CONFLICT', { reason: 'reopened' }), 'delete.reopened'],
+    [new TypeError('Failed to fetch'), 'delete.failed'],
+  ])(
+    'a deletion that is refused or fails says so, and the tenant is read anew: %s',
+    async (error, words) => {
+      const answer = link.answer;
+      link.answer = async (path, input) => {
+        if (path === 'tenants.delete') throw error;
+        return answer?.(path, input);
+      };
+      const host = await draw();
+      const open = async () => click(button(host, tx('delete.open')));
+      await open();
+      await type(field(dialog(), tx('delete.confirmLabel', { subdomain: 'acme' })), 'acme');
+      await click(button(dialog(), tx('delete.confirm')));
+      expect(problem()).toBe(tx(words));
+      const reads = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+      await click(button(dialog(), tx('delete.cancel')));
+      expect(reads).toHaveBeenCalledWith({ queryKey: ['tenants'] });
+      reads.mockRestore();
+      // Begun anew, the dialog tells nothing of before.
+      await open();
+      expect(problem()).toBeUndefined();
+    },
+  );
 
   it('an open tenant shows nothing of it', async () => {
     page = await mount(

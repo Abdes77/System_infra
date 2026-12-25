@@ -56,9 +56,13 @@ your copy.
 Deleting is final and only works on a closed tenant. First export the tenant (above) and keep
 the archive. Then, in the staff application: open the tenant, choose Close, then Delete and type the
 subdomain to confirm. All its rows, its files and its sign-in rows are removed; people who also
-belong to other customers keep their accounts. Nothing is cancelled at Stripe: the delete answer
-and the audit entry give the Stripe customer and subscription ids; cancel them by hand in the
-Stripe dashboard. Practise on your computer with `pnpm rehearse:restore`.
+belong to other customers keep their accounts. Its subscriptions at Stripe are cancelled first, at once
+and without paying anything back; the Stripe customer stays. When Stripe does not cancel one, nothing is
+removed and the page says only "The tenant was not deleted": see "Deleting a tenant cancels its
+subscriptions" below. The audit entry gives the Stripe customer and subscription ids. Practise on your
+computer with `pnpm rehearse:restore`.
+
+A deletion that fails later has removed a part already. Choose Delete again: it goes on where it stopped.
 
 When to delete: a customer who closed their account is deleted 30 days after closing
 (`docs/REQUIREMENTS.md` section 9, B4). Nothing deletes
@@ -78,13 +82,22 @@ nothing, so its members find everything as it was, and a session that has not ru
    a new end the workspace would stay shut. After that day it can be read for the days of its billing policy
    (30), then it closes again.
 3. It reaches the members within 30 seconds. An overdue payment still counts: such a workspace opens read-only or
-   shut, as before (tab Billing).
+   shut, as before (tab Billing). One whose subscription has ended opens in full, and nothing is charged until the
+   customer subscribes again: agree on that with him first.
 
 It is refused when somebody else opened or closed the tenant since the page was read; while its data is being
 restored; and once **Delete** has begun to remove data, also when that failed half-way: then only Delete, again,
-helps. A deletion that failed before migration `5989` is not marked: look for a `tenants.delete` that somebody tried
-before you open such a tenant. If staff open the tenant while Delete is still cancelling at Stripe, nothing is
-deleted, but the subscriptions may be cancelled already: look at the customer in Stripe.
+helps (a restore brings its rows back but not its files, so it does not make such a tenant open again). If staff open
+the tenant while Delete is still cancelling at Stripe, nothing is deleted, but the subscriptions may be cancelled
+already: look at the customer in Stripe.
+
+- A restore of a closed tenant does not go on by itself, because the job workers skip closed tenants. While it waits,
+  neither opening nor deleting works. Finish it with `pnpm tenant:restore resume`, or end it with `cancel` (see the
+  section on restoring one tenant).
+- A deletion that failed before migration `5989` is not marked, and a failed one leaves no row in the staff audit log.
+  Before you open a tenant that was closed before that release, export it and look into `manifest.json`. Its data is
+  gone already, and it can only be deleted, when nearly every count whose name begins with `tenant.` is 0, or when
+  `objects` (the uploaded files in the archive) is 0 although `tenant.file_objects` counts some.
 
 "Extend the trial" and "Change the rules" do not open a closed tenant (the first is refused; the second is stored
 and opens nothing).

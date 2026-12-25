@@ -80,6 +80,14 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
       await navigate({ to: '/tenants' });
     },
   });
+  const leaveDelete = () => {
+    setConfirmDelete(false);
+    setTyped('');
+    if (!remove.isError) return;
+    // A refused or failed deletion tells of a newer state: opened again meanwhile, or half removed.
+    remove.reset();
+    void queryClient.invalidateQueries({ queryKey: ['tenants'] });
+  };
   const billing = tenant.billing;
   return (
     <div className="flex flex-col gap-6">
@@ -173,10 +181,7 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
           {tenant.status === 'closed' ? (
             <Dialog
               open={confirmDelete}
-              onOpenChange={(open) => {
-                setConfirmDelete(open);
-                if (!open) setTyped('');
-              }}
+              onOpenChange={(open) => (open ? setConfirmDelete(true) : leaveDelete())}
             >
               <DialogTrigger asChild>
                 <Button variant="destructive">{t('delete.open')}</Button>
@@ -209,7 +214,7 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
                   ) : null}
                 </div>
                 <DialogFooter>
-                  <Button variant="outline" onClick={() => setConfirmDelete(false)}>
+                  <Button variant="outline" onClick={leaveDelete}>
                     {t('delete.cancel')}
                   </Button>
                   <Button
