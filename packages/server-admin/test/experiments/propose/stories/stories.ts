@@ -468,8 +468,10 @@ export const STORIES: readonly Story[] = [
         } else {
           const { versions: made } = await runs(home, key);
           expect(made[1]?.content, point).toEqual(versions[0]);
-          // Called again it was with the same id, for which a kind makes one version.
-          expect([...new Set(await home.prepared(key))], point).toEqual([found[0]?.id]);
+          const calls = await home.prepared(key);
+          expect([...new Set(calls)], point).toEqual([found[0]?.id]);
+          // Only where its ref was lost the kind is called again, with the same id: it makes one version.
+          expect(calls.length, point).toBeLessThanOrEqual(point === 'after_prepare' ? 2 : 1);
         }
         await home.setSubjects(key, []);
       }

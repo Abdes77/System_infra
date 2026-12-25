@@ -52,6 +52,7 @@ const FOUND_BY: Record<Fault, readonly string[]> = {
   spends_on: ['PS14'],
   unknown_cost_is_nothing: ['PS14', 'PS15'],
   asks_a_lost_one_again: ['PS16'],
+  makes_a_version_again: ['PS16'],
   makes_a_second_test: ['PS16'],
   starts_an_old_draft: ['PS17'],
   tests_any_plan: ['PS18'],

@@ -11,7 +11,7 @@ import {
   TRIED,
 } from './answers.ts';
 import { type Fault, memoryHome } from './memory-home.ts';
-import { LISTS, SORTS, standIn } from './stories/kinds.ts';
+import { LISTS, missingOf, SORTS, standIn } from './stories/kinds.ts';
 
 const seed = seedOf(process.env.KTB_SEED);
 const answers = answersOf(seed);
@@ -72,6 +72,19 @@ describe(`the answers of KTB_SEED=${seed}`, () => {
       const met = new Set(of(group).map((a) => `${a.kind} ${a.list}`));
       expect([...met].sort(), group).toEqual(pairs);
     }
+  });
+
+  // `expected` and the home both ask `missingOf`, so its answers are said here once more by hand.
+  it('are expected to lack these codes of the staff', () => {
+    const missing = SORTS.map((kind) =>
+      LISTS.map((list) => missingOf(standIn(kind, 'platform', { list }))),
+    );
+    expect(missing).toEqual([
+      [[], ['text_words_never'], ['text_words_never', 'text_exclaims_most']],
+      [[], ['price_floor:EUR'], ['price_floor:EUR', 'price_change_most']],
+      [[], ['offer_card'], ['offer_card', 'offer_trial_days_most']],
+      [[], ['plan_features_always'], ['plan_features_always', 'plan_extras_most']],
+    ]);
   });
 
   it('hold every way to be wrong', () => {

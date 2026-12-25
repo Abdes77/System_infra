@@ -1,23 +1,18 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T00:06:37Z",
   "runner": "016RdqYhVbz9akyiTBSGAWhq",
   "lean": true,
-  "current": {
-    "id": "TAB4S01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "0defa886a9498d96359ba5dec66066e4ebbddc3f",
-    "issued": false,
-    "issued_at": "2026-12-25T00:06:42Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB4S01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:43:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAB4S02a": {
       "status": "todo",
@@ -134,5 +129,6 @@
     "TAB4S09b"
   ],
   "watchdog": "trig_01616Bn7w5oococuJsBdpS5E",
-  "runner_started_at": "2026-12-25T00:06:40Z"
+  "runner_started_at": "2026-12-25T00:06:40Z",
+  "reason": "round 2 of the plan review goes in before TAB4S02a"
 }

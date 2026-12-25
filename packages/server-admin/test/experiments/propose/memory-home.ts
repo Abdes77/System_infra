@@ -35,6 +35,7 @@ export const FAULTS = [
   'spends_on',
   'unknown_cost_is_nothing',
   'asks_a_lost_one_again',
+  'makes_a_version_again',
   'makes_a_second_test',
   'starts_an_old_draft',
   'tests_any_plan',
@@ -339,7 +340,7 @@ export function memoryHome(scope: Scope, fault?: Fault): ProposalStoryHome {
       stop(before);
       return;
     }
-    if (p.ref === null) {
+    if (p.ref === null || has('makes_a_version_again')) {
       prepared.push({ kind: p.kind, id: p.id });
       reach('after_prepare');
       p.ref = `made-${p.id}`;
