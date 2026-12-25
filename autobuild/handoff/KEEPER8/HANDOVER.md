@@ -1,6 +1,6 @@
 # Keeper's repairs 8: handover for a stranger
 
-**State: 25 December 2026, 07:15 UTC. IN WORK, no pull request.** Branch `claude/keeper-repairs-8-e`, begun at chain C's `claude/keeper-repairs-7-c` (a9ded14e9), main 9d38f8b31 and then 8a8fd3a7b merged in. Read `autobuild/handoff/KEEPER7/HANDOVER.md` for the six items of repairs 7; all are in this branch. Rulings K8R1 to K8R3: `docs/DECISIONS.md`. Findings K8-F1 to K8-F3: `autobuild/FINDINGS.md`.
+**State: 25 December 2026, 09:40 UTC. READY; the chain session opens the pull request.** Branch `claude/keeper-repairs-8-e`, begun at chain C's `claude/keeper-repairs-7-c` (a9ded14e9), main 9d38f8b31 and then 8a8fd3a7b merged in. Read `autobuild/handoff/KEEPER7/HANDOVER.md` for the six items of repairs 7; all are in this branch. Rulings K8R1 to K8R3: `docs/DECISIONS.md`. Findings K8-F1 to K8-F3: `autobuild/FINDINGS.md`.
 
 ## What is in it
 
@@ -16,4 +16,22 @@
 ## Left, and why
 
 - c, `reports/xlsx.test.ts` "stops a list at 10,000 rows" (5 s on GitHub, run 51733507904, first attempt): NO CAUSE SHOWN, unchanged. The case takes 0.4 to 0.5 s alone (building the 10,001 rows is one insert of 80 ms in the set-up), at most 1.1 s beside 12 busy processes and at most 1.1 s in 14 runs beside the files that ran beside it on GitHub. There its neighbours were not slow. The planner knows nothing of the new rows, so each of the 50 pages sorts all rows that are left (2 ms a page); with an `analyze` the case is about 15 percent faster, which does not explain 5 s. No state of the table's statistics gave a slow plan.
-- e, time-outs seen in a whole verify: `assistant-files/procedures.test.ts`, `network/sessions.test.ts`, `sso/integration.test.ts`, `assistant/screens-hostile.test.ts`. Alone the longest case of each takes 2.8 s (84 calls in turn, 10 to 30 ms each), 0.5 s, 0.6 s and 8.4 s (limit 60 s). No slow set-up per case (a workspace takes 0.15 to 0.2 s). Six cases of one file at 5 s and one of 0.5 s at 30 s look like a stop of the worker or the database, not a slow test. A whole verify with the server's log of lock waits is under way.
+- e, time-outs seen in a whole verify: `assistant-files/procedures.test.ts`, `network/sessions.test.ts`, `sso/integration.test.ts`, `assistant/screens-hostile.test.ts`. Alone the longest case of each takes 2.8 s (84 calls in turn, 10 to 30 ms each), 0.5 s, 0.6 s and 8.4 s (limit 60 s). No slow set-up per case (a workspace takes 0.15 to 0.2 s). Six cases of one file at 5 s and one of 0.5 s at 30 s look like a stop of the worker or the database, not a slow test. A whole verify with the server's log of lock waits was green and showed waits only inside tests that make them. NO CAUSE SHOWN, unchanged.
+
+## Checked at d4117b122
+
+| Check | Result |
+| --- | --- |
+| K1 | 0 leaks, 3,956 cases, 0 failed; tables 133 of 133, procedures 316 of 316, jobs 69 of 69 |
+| `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed` | both ok |
+| `pnpm verify` | exit 0 in 3,035 s: 2,622 files passed, 34 skipped; 114,155 tests passed, 63 skipped |
+| `pnpm test:e2e` | exit 0: 212 passed |
+
+An earlier whole verify at dbbb03a20, with the log of lock waits, was green too (114,138 tests).
+
+## Not verified
+
+- c and e have no cause shown: these time-outs can come back.
+- The last small edits after the reviews (item d's two last points, one more status in the test of item f) were not read again; the whole verify ran on them.
+- Main 0f415bde3 was joined AFTER the whole verify and the browser suites. Only four record files conflicted (both sides kept) and no code file was changed on both sides. On the joined tree only typecheck, lint, check and the two gates ran; the whole suite on it is the pull request's.
+- The three request cases of item d have a limit of 60 s (5 s before) and the "12 columns of 100,000" case 60 s (30 s before), because counting takes four runs; the count is the bound (K8R3).
