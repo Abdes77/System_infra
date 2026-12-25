@@ -134,3 +134,9 @@ Nothing waits for these; the default is built (`docs/design/part-54.md`).
 One question for the accountant. Nothing waits for it; the default is built.
 
 - **C15T-1. Which kinds of service does a company that uses the app sell to private persons in other EU countries, and which of them are taxed in the customer's country?** By the EU's rules most services (consulting, for example) are taxed where the seller is, while telephone, broadcasting and online services are taxed where the customer lives. Some have a place of their own: work on a building, a hotel night, a visit to an event, a restaurant meal, a repair, hiring out a vehicle. Default: the seller's country, unless a service is marked as taxed at the customer. Please ask the accountant whether that default is right for the company's business, and which of its services need the mark. Please ask too about private persons outside the EU: online services and consulting to them seem to owe no EU VAT, while the app charges the seller's (not changed yet). Too little care here means VAT paid to the wrong country.
+
+### Part 41: advertising, the platforms' own fees and taxes (25 December 2026)
+
+One question. Nothing waits for it; the default is built.
+
+- **C41-1. May a customer's prepaid advertising money pay a platform's own country fee or tax?** Google and Meta add about 2 to 5 percent for ads shown in Austria, France, Italy, Spain, Turkey and the United Kingdom, after the ads ran and outside every limit; TikTok and Microsoft can add sales tax by our company's address. Default: no. They are our cost, out of our fee: the customer's money pays for ads alone, we hold back the highest possible fee when we set a platform's limit, and ads on accounts we pay for run in the United States only. A yes would let those ads run in other countries; it needs a sentence in the terms that every customer accepts anew, and the fee shown as its own amount on the customer's page.

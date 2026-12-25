@@ -46,8 +46,14 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
    first step names, for each thing the track needs, the code of this repository or the package
    it uses (`autobuild/specs/part-41/platform-reuse.md`, design section 13), and a builder who
    finds a fitting piece later uses it and says so in its report.
-6. **No screen** (builder rule 16): a screen a track would need goes to
-   `autobuild/UI_DEFERRED.md`.
+6. **Screens** (changed 25 December 2026; the sentence that stood here, "no screen, it goes to
+   `autobuild/UI_DEFERRED.md`", was out of date since 23 December and was wrongly given to four tracks
+   that night). Builder rule 16 and `docs/REQUIREMENTS.md` section 23 are the rule: screens are built
+   now and no row goes into `autobuild/UI_DEFERRED.md`. In part 41 the screens have tracks of their
+   own, TADU1 to TADU5 (`autobuild/specs/TADU1` to `TADU5`), the one home of every advertising
+   screen; a server track builds no screen, keeps each procedure complete for one (one call returns
+   what the screen shows) and writes what a screen must show of its own under "For the screens" in
+   its report.
 7. **No call to an advertising platform, and nothing that spends money.** No test, tool or step
    calls a platform's API, creates an account or an app with a platform, or uses a real
    credential. A builder reads the vendor's documentation (WebFetch, WebSearch) before writing a
