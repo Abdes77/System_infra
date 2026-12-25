@@ -12,7 +12,7 @@ Take a time in a test as the shortest of five runs or as CPU time, never as one 
 **No full `pnpm verify` in this step:** the run of TIMPVDS04 covers it (board order 159, line in docs/DECISIONS.md). Stop what you started.
 
 **Reviewer.** You did not see the work and are asked to break it. Run the step's tests yourself; plant at least three faults in the code (one of
-them named here: the status label looked up by `id` instead of `index`) and see a test go red for each, then restore the file; follow each operation or export to everyone who
+them named here: the status label looked up by the settings' `index` instead of its `id`) and see a test go red for each, then restore the file; follow each operation or export to everyone who
 can call it; feed each rule an input it was not written for. Throwaway tests are deleted. The report lists what you ran, planted and read;
 a review that ran nothing does not count. After a change of yours: the step's tests and the three phases.
 
@@ -39,26 +39,49 @@ Files of track TIMPV1; the shared lists of TIMPVDS02.
 
 ## Interfaces
 
-Exports for 03b and 03c: the fields of a board and of a subitem object, the cells of one row with its notices, `NOTICE_CODES = ['...', ...]` **as one literal list of every notice code of the three source files** (the gate of 03c reads it), and a type made from it, so that no other code can be given.
+Exports for 03b to 03d: the fields of a board and of a subitem object, the cells of one row with its notices, `NOTICE_CODES = ['...', ...]` **as one literal list of every notice code of the three source files** (the gate of 03d reads it), and a type made from it, so that no other code can be given.
 
 **Fields.** First ours, column = the vendor's API key: `id`, `name`, `created_at`, `updated_at`, `group` (choice, options from the groups; not on subitems) and, for subitems and multi-level boards only, `parent_item` (reference to the parent's object): from it `read` knows that all levels are asked for. Their `key` has a form no column id can have, so a column with
 the id `name` hides nothing. Then the columns, column = title, key = column id. Types and shapes by the table of the note, read from the **typed** members. Settled here:
 
-- status: option value and cell both by `index`; dropdown by `id`; both forms of the settings. An option the saved list does not know gives the row's own label and a notice; no label is an empty cell
-- **rollup** (a column whose `capabilities.calculated.function` is there and not `NONE`): a leaf's `BatteryValue` has one entry whose `key` is the index of its label, so the leaf keeps its status; leaves of number, date and timeline columns come in their own types. A cell with `is_leaf` false is empty, one counted notice for each such column. A leaf with several entries, or none that is an option: empty, with a notice
+- status: the option value is the label's `id` in the settings (in the older text form, the map key); the cell is looked up by the value's `index` (in a `BatteryValue`, the entry's `key`), which is that id; the settings' `index` only orders the options. Dropdown by `id`. Both forms of the settings. An option the saved list does not know gives the row's own label and a notice; no label is an empty cell
+- **rollup** (a column whose `capabilities.calculated.function` is there and not `NONE`): a leaf's `BatteryValue` has one entry whose `key` we read as that id (our reading of the page), so the leaf keeps its status; leaves of number, date and timeline columns come in their own types. In a column with rollup, a cell with `is_leaf` false is empty and counted (`cells_calculated`); in any other column `is_leaf` is not looked at, since it is false for every item with subitems, on classic boards too, where the value is the item's own. A leaf with several entries, or none that is an option: empty, `cell_unreadable`
 - timeline and week: two fields, the second named as pipedrive.ts names the end of a range. Date: type `dateTime`; the pair in `value` is UTC: with a time ISO with `Z`, without one the plain day; one that cannot be read empties the cell, with a notice
-- links (`board_relation`, `dependency`): the ids of `linked_item_ids`, joined by `|`, never `display_value` or `text`. `refersTo` only with exactly one target board. **Two or more targets: no `refersTo`, and one notice for the column.** The file head says how a caller resolves the ids: an item's id is found over all objects read, and a target that is no object of the list is a sub-item, archived or hidden board
+- links (`board_relation`, `dependency`, the latter under the alias `dependency_ids`): the ids of `linked_item_ids`, joined by `|`, never `display_value` or `text`. `refersTo` only with exactly one target board. **Two or more targets: no `refersTo`, and one notice for the column.** The file head says how a caller resolves the ids: an item's id is found over all objects read, and a target that is no object of the list is a sub-item, archived or hidden board
 - people: ids of `kind: "person"`, joined by `|`; teams and agents counted. Numbers: from the decimal text, never the float; the unit is a notice, never a guessed currency
-- `mirror`, `formula`, `progress`, `button`, `auto_number`, `last_updated`, `creation_log`, `item_id`, `subtasks`: not asked for, one notice for each kind of reason with the count; `file` and `doc` the same (files are TIMPF's). An unknown type: its `text`, with a notice
+- `mirror`, `formula`, `progress`, `button`, `auto_number`, `last_updated`, `creation_log`, `item_id`, `subtasks`: not asked for, one notice for each kind of reason with the count; `file`, `doc` and `direct_doc` the same (files are TIMPF's). `item_assignees` and an unknown type: its `text`, with a notice. `team`, `world_clock` and `color_picker` by their `text`
 - a joined cell ends after a whole id, with a notice for the rest. Maps, never plain objects, for ids from the vendor. Lengths are looked at before members; one index for each row; too many characters on a page are `too_large`
+
+**The notices**, for all source files; the fake's list (TIMPVDS01b) is written from this table. What is known from the columns alone (not asked for, several targets, unit, settings that cannot be read) is given by `fields`, once. `read` gives only what a cell or a row shows, and each cell or row counts once; a list begun anew within a read counts again.
+`object` is the object's key; `column` is the column of the field.
+
+| Code | Given by | `object`, `column` | `count` |
+| --- | --- | --- | --- |
+| `boards_left_out` | `objects` | none | boards of another type on this page (not `sub_items_board`) |
+| `calls_needed` | `objects` | object | calls a whole read takes, when over 100 |
+| `columns_calculated` | `fields` | object | `mirror`, `formula`, `progress`, `auto_number`, `button` |
+| `columns_held_elsewhere` | `fields` | object | `last_updated`, `creation_log`, `item_id`, `subtasks` |
+| `columns_with_files` | `fields` | object | `file`, `doc`, `direct_doc` |
+| `column_type_unknown` | `fields` | both | 1 |
+| `links_to_several_boards` | `fields` | both | target boards |
+| `number_unit` | `fields` | both | 1 |
+| `settings_unreadable` | `fields` | both | 1 |
+| `too_many_fields` | `fields` | object; none from `joinFields` | columns over the limit |
+| `option_unknown` | `read` | both | cells with the row's own label |
+| `cells_calculated` | `read` | both | parents' cells left empty |
+| `cell_unreadable` | `read` | both | cells emptied: a date, a value, a typed member that is not there |
+| `teams_left_out` | `read` | both | teams and agents |
+| `ids_cut` | `read` | both | links, people or tags left out of a cell that is too long |
+| `rows_moved`, `rows_not_compared`, `board_too_long` | `read` | object | TIMPVDS03c |
+| `subitems_not_given`, `subitems_without_parent` | `read` | object | TIMPVDS03d |
 
 ## Done when
 
 - describe `cells`: one row of every column type, empty and full, by a table written by hand; both settings forms, a label renamed, added and switched off after `fields` (row 8)
-- describe `calculated`: leaf and parent of status, number, date and timeline; the function `NONE`; every parent cell empty and counted, every leaf value kept
+- describe `calculated`: leaf and parent of status, number, date and timeline; the function `NONE`; every parent cell empty and counted, every leaf value kept; a classic parent with subitems keeps its status, number and date
 - describes `links` (row 7, two boards), `dates` (row 11: Auckland, Honolulu, a day without a time), `people` (row 24), `numbers` (row 25), `odd names` (rows 20 and 21), `sizes` (rows 22, 23 and 26: count the looks, not the time), `fields`, `options` pass
-- every code given is in `NOTICE_CODES`; the three phases pass
+- `NOTICE_CODES` is the list of the table; every code given is in it, with the members the table names; the three phases pass
 
 ## Out of scope
 
-Calls, cursors, objects, registration, texts of the notices (03c).
+Calls, cursors, objects, registration, texts of the notices (03d).

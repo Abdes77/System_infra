@@ -8,7 +8,7 @@ none skipped or todo, a type check of the step's test file (the repository's typ
 too), and the three phases, two at once: `(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)`, then
 `node tools/verify.mjs --only check`.
 Take a time in a test as the shortest of five runs or as CPU time, never as one reading of the clock; limits stay as they are.
-It runs all of packages/server/test/intake/sources and packages/server/test/connectors once. This step's full run also covers TIMPVDS03a, 03b and 03c, which had none.
+It runs all of packages/server/test/intake/sources and packages/server/test/connectors once. This step's full run also covers TIMPVDS03a to 03d, which had none.
 
 **The full verify, once, last, alone**, when all of that passes. It takes 55 to 75 minutes here, so start it with `run_in_background` and
 `timeout: 7200000` (the default stops it after 30 minutes):
@@ -41,9 +41,9 @@ The builder of this step did not build the connector or the source, and its revi
 
 - **autobuild/HARDENING_LIST.md whole**: 30 ranked suspicions; each is only that until a test proves it, and "Dropped" says what the kit already holds
 - docs/THREAT_MODEL.md section "Data from a connected platform (track TIMPV1)"; docs/design/part-40-sources-review.md section 1
-- whole: packages/server/src/connectors/types/monday.ts, packages/server/src/intake/sources/monday.ts, monday-cells.ts, monday-subitems.ts
+- whole: packages/server/src/connectors/types/monday.ts, packages/server/src/intake/sources/monday.ts, monday-cells.ts, monday-long.ts, monday-subitems.ts
 - by their describe titles (`grep -n "describe("`), then what you need: the track's other tests and fakes/monday.ts; harden.test.ts lines 1 to 130 and its tests A3, A4, A5 and A8
-- the reviews of TIMPVDS02 to 03c; `git show origin/claude/youthful-faraday-hk8jed:autobuild/handoff/reviews/timpvg-fable-s09.md`, "MUST" and "SHOULD", as questions to this source
+- the reviews of TIMPVDS02 to 03d; `git show origin/claude/youthful-faraday-hk8jed:autobuild/handoff/reviews/timpvg-fable-s09.md`, "MUST" and "SHOULD", as questions to this source
 
 ## Owns
 
@@ -59,7 +59,7 @@ Files of track TIMPV1, `call.ts`, packages/egress, packages/server/src/procedure
 **Report** `## Looked at`: a table with one row for each row of the list, `| H1 | what was tried | what happened | the test, by file and name |`, H1 to H30. Rows 1 to 5, 7, 8, 10 to 13, 15 and 29 have tests from the steps before (10 is closed: changes are `full`): read them, try to break what they leave open, and name them.
 Each row below has a describe that starts with its name (`H9 subitems`) and at least one passing test in monday-harden.test.ts:
 
-- H6 a cursor that dies, in a board, a group and a page of parents, twice too; H9 subitems (null lists on every page, at one parent too; lists cut short on every page; a child board that changes); H14 rows that move, between groups too; H16 a query that costs too much, on an account with a small budget; H17 odd and long cursors; H18 3,000 boards and the number of requests; H19 a smaller page in the middle of a list
+- H6 a cursor that dies, in a board, a group and a page of parents, twice too; H9 subitems (null lists on every page, at one parent too; lists cut short on every page; a child board that changes); H14 rows that move, between groups too, with a loss and a gain that cancel out; H16 a query that costs too much, on an account with a small budget, with the error as HTTP 429 too: the read must not wait for a day on a page that can never fit (every page after the first; what remains of the first is a known limit and a finding, since the runner sees only the status); H17 odd and long cursors; H18 3,000 boards and the number of requests; H19 a smaller page in the middle of a list
 - H20 columns named like ours, H21 names of the prototype, H22 answers of 4 MiB (count the looks at members, not the time), H23 12,000 links in one cell, H24 teams and agents, H25 numbers and large ids, H26 JSON inside a text
 - H27 formulas and mirrors, H28 1,001 and 3,000 items in one board and two boards in one answer (what the kit's `too-many-rows` cannot show here), H30 the vendor's error texts
 
@@ -67,7 +67,7 @@ And `beyond the list`: at least these, and what you think of yourself:
 
 - saved state changed by hand: every member of the source's cursor of another type, very long, `__proto__`; waiting ids of another board; another vendor's cursor
 - two tenants with one board id, two reads that overlap: nothing kept in a module between two questions (options, maps, inputs)
-- every request of a whole kit run is `POST /v2` with a document of the closed set; the version header is always there; never two calls for one question. The same refused question goes out twice at most, and only at one parent
+- every request of a whole kit run is `POST /v2` with a document of the closed set; the version header is always there; never two calls for one question. The same refused question goes out again only at one row, one id or one parent; a wait after `rate_limited` or `unavailable` is not meant
 - every regular expression on 100,000 characters under 50 ms, as the shortest of five runs (one reading alone went red twice for TIMPVG in a full run, 76 and 92 ms, where a quiet machine needs 11)
 - the feature off: no call; a workflow step calling an `import_*` operation is the known gap until TIMPVH: say so, do not close it
 

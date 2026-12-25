@@ -6,14 +6,14 @@ its row. Facts about the vendor come from `autobuild/VENDOR_FACTS.md`, read on t
 `docs/design/part-40-vendors/monday-com.md`. "Unconfirmed" marks a row that stands or falls with a fact no page
 settles. Corrected on 24 December 2026 to the requests the plan makes. What is said about the kit, the runner and the gate was read in their code.
 
-For the builders (S02, S03a, S03b, S03c) and the adversarial tester (S04). High: rows or values are wrong or missing without
+For the builders (S02, S03a to S03d) and the adversarial tester (S04). High: rows or values are wrong or missing without
 a word, or something is written at the vendor. Medium: a read cannot end, the customer's other tools or our
 worker suffer, or fewer values are wrong. Low: the rest. Inside a class the costliest comes first.
 
 Short names:
 
 - **Connector**: `packages/server/src/connectors/types/monday.ts`
-- **Source**: `packages/server/src/intake/sources/monday.ts`, `monday-cells.ts`, `monday-subitems.ts`
+- **Source**: `packages/server/src/intake/sources/monday.ts`, `monday-cells.ts`, `monday-long.ts`, `monday-subitems.ts`
 - **Fake**: `packages/server/test/intake/sources/fakes/monday.ts`
 - **Tests** are meant for a new `packages/server/test/intake/sources/monday-harden.test.ts` unless another file
   is named. **Kit** is `kit.ts` with `cases.ts` and `cases-extra.ts` in the same folder.
@@ -48,8 +48,9 @@ The connector judges the answer alone; what needs the question (board, limit, fi
 - **Wrong:** the rows are taken, the failed columns are empty cells, and a null cursor ends the read as whole.
 - **Expected:** an answer with `errors` is never a complete page. The known codes give their `SourceErrorCode`
   (sign-in, right, not found, minute limit, day limit, expired cursor, too costly), an unknown one `bad_answer`.
-  Only an error whose `path` ends in one column's value may leave that cell empty, with a counted notice.
-- **Concerns:** Connector (reading the answer), Source (the notice). The kit sends errors only as HTTP statuses.
+  No exception for an error in one column's value: the page is refused. That one such cell can stop a board is a
+  known limit in the head of the connector.
+- **Concerns:** Connector (reading the answer). The kit sends errors only as HTTP statuses.
 - **Test:** a table of code, place (`errors[].extensions.code`, `error_code`), with and without `data`, on page 1 and
   on page 2, against the expected code and 0 rows handed on.
 
@@ -100,12 +101,14 @@ The connector judges the answer alone; what needs the question (board, limit, fi
 - **Wrong:** `cursor_expired`, the object is read anew from its first row, the same happens again, and after three times
   the run pauses for good (Q40.338). Each start spends the customer's calls again.
 - **Expected:** a board of over 100 calls is read group by group (`groups(ids:) { items_page }`), each with a cursor of its
-  own; when one dies, only its group begins anew. What cannot end this way is refused with the notice `board_too_long` and
+  own; when one dies, only its group begins anew. Long is judged on every page, from the calls made and those left, since
+  `items_count` may be too low and a size once halved stays. What cannot end this way is refused with the notice `board_too_long` and
   no further call, and `objects` gives the calls beforehand (`calls_needed`). The cursor holds the time of its first
   request, so one older than 60 minutes costs no call. The same for pages of parents: 100,000 parents are 1,000 calls.
 - **Concerns:** Source; the caller TIMPVW. Unconfirmed: the code of an expired cursor; the time held in our own does not need it.
 - **Test:** the kit's clock moved 61 minutes after page 2 of a large board, with a Fake that ages its cursors by that
-  clock: the drive ends with all rows and fewer than twice the calls of one read; a group that dies twice is refused.
+  clock: the drive ends with all rows and fewer than twice the calls of one read; a group that dies twice is refused;
+  a board found long only on a later page has no third start.
   `expired-cursor` of the kit proves only the code.
 
 ### 7. Links look empty because the plain text of a linked column is null
@@ -127,7 +130,8 @@ The connector judges the answer alone; what needs the question (board, limit, fi
   label; a switched-off dropdown label still set in a row; a group renamed or removed meanwhile.
 - **Wrong:** `id` and `index` are mixed and a row says "Lost" for "Won"; one read holds the old and the new name of one label; a
   label added later is the bare number `7` (`choiceCell` gives an id without an option as it is).
-- **Expected:** one key for options and cells; the saved options give the label on every page; an option unknown to them gives the
+- **Expected:** one key for options and cells: the label's `id` in the settings, which is the `index` of the value (the settings'
+  `index` is only the order); the saved options give the label on every page; an option unknown to them gives the
   vendor's own label of that row, with a notice; no label is an empty cell. `|` in a label is `/` in options and cells.
 - **Concerns:** Source (options and cells), Connector (asking `index` and `label`).
 - **Test:** labels in shuffled order with different `id` and `index`; a rename and an addition after page 1; both settings forms.
@@ -141,7 +145,7 @@ The connector judges the answer alone; what needs the question (board, limit, fi
   and as a board of its own, so each row is imported twice; levels are missing, or children come as parents.
 - **Expected:** children are read nested in pages of their parents, since `items_page` of a child board may be refused
   (`InvalidArgumentException`); the nested list is compared with `subitems_ids`, and what is missing is asked for with
-  `items(ids:)` on the next page, never passed over; `subitems: null` with `FIELD_LIMIT_EXCEEDED` is read again with fewer parents;
+  `items(ids:)` on the next page, never passed over; one that now stands on another board is counted, not an error; `subitems: null` with `FIELD_LIMIT_EXCEEDED` is read again with fewer parents;
   a `sub_items_board` is one object only; its columns are compared on each page; the child board comes from the parent's `subtasks` column, and a key it does not name is `not_found`; a row without a
   parent is kept and counted; every level comes once. `items_page` of a multi-level board gives the top level only unless
   it is asked with `hierarchy_scope_config: "allItems"`, and cells with rollup only with `capabilities: [CALCULATED]`.
@@ -191,18 +195,19 @@ What stays to be shown: with `since` the requests are those of a whole read, no 
 
 ### 14. Rows edited, moved or added while the board is read
 
-- **Input:** an unread row is dragged into a group already read; a row is edited while the read is ordered by last update; one item stands
+- **Input:** an unread row is dragged into a group already read, while another is added to a later one, so that the sums agree; a row is edited while the read is ordered by last update; one item stands
   on two pages, or twice on one page.
 - **Wrong:** the moved row is missing and the read is `done`; two rows with one id in one page can make a save in one statement fail.
 - **Expected:** never ordered by last update; an id twice on a page is one row, the later one; what a cursor does with moved rows is
-  written down. The vendor promises no frozen list, so `items_count` against the rows read is a notice (`rows_moved`).
-- **Concerns:** Source. Unconfirmed: whether a cursor freezes the list, and any default order.
+  written down. The vendor promises no frozen list, so `items_count` of the first answer is compared with the rows that are neither newer nor
+  changed since the read began and were not on the page before; what is short is a notice (`rows_moved`, "at most"). A read that cannot rule a loss out is not a plain `done`.
+- **Concerns:** Source. Unconfirmed: whether a cursor freezes the list, any default order, and whether `updated_at` moves with a change of group or place.
 - **Test:** a Fake with a live list: a move after page 1 gives the row, or a notice, never plain `done`; one page with a repeated id.
 
 ### 15. The limit of a day and the limit of a minute are mixed up
 
 - **Input:** `DAILY_LIMIT_EXCEEDED`, "Minute limit rate exceeded", `COMPLEXITY_BUDGET_EXHAUSTED`, `IP_RATE_LIMIT_EXCEEDED`,
-  `maxConcurrencyExceeded` and `FIELD_LIMIT_EXCEEDED`, each once with status 200 and once with 429; rate headers that show 0 calls left in the minute (no header tells of the day).
+  `maxConcurrencyExceeded` and `FIELD_LIMIT_EXCEEDED`, each once with status 200 and once with 429 (the error page gives 429 to the minute, complexity, concurrency and address limits); rate headers that show 0 calls left in the minute (no header tells of the day).
 - **Wrong:** a minute limit read as `quota_spent` stops the read at once; a day limit read as `rate_limited` goes on asking. "Little left"
   gives a wait of 30 s where only midnight UTC helps, or a wait of hours that kills the cursor (row 6).
 - **Expected:** in a 200, day is `quota_spent` and the others `rate_limited`, but for `FIELD_LIMIT_EXCEEDED` (row 9) and a budget too small for the query (row 16). `waitMs` tells the two apart, and rows are always handed on
@@ -217,8 +222,9 @@ What stays to be shown: with `since` the requests are those of a whole read, no 
   budget for a minute (1,000,000) is below the cost of one page; any status 400 on page 2 that has nothing to do with the cursor.
 - **Wrong:** `refused` ends a read that would work with 100 rows; as `rate_limited` the same query is asked for 24 hours. Copied
   from Pipedrive, a 400 on a used cursor is `cursor_expired`, so the board starts anew three times.
-- **Expected:** too costly is `too_large`, so the runner halves the size; so is a spent budget while the headers show it nearly full.
-  The first request asks for 100 rows, and its cost bounds the later ones. `cursor_expired` only when the vendor says so, or when the cursor is
+- **Expected:** too costly is `too_large`, so the runner halves the size; so is a spent budget inside a 200 while the headers show it nearly full.
+  With 429 nobody reads the answer: the first request asks for a fifth of the size, and its cost bounds the later ones, by the smaller of the budget and
+  5,000,000. The same refused request goes out again only at one row. `cursor_expired` only when the vendor says so, or when the cursor is
   older than its life; any other 400 is `refused`.
 - **Concerns:** Connector, Source.
 - **Test:** a Fake that counts cost by rows and columns: the read ends whole with a smaller size kept; a 400 without a word about the

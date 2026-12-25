@@ -1,4 +1,4 @@
-# TIMPVDS03b · The source `monday`: boards, users, and the whole read of a board
+# TIMPVDS03b · The source `monday`: boards, users, and a board read by its cursor
 
 ## Gate note
 
@@ -18,14 +18,14 @@ a review that ran nothing does not count. After a change of yours: the step's te
 
 ## Outcome
 
-Every active board of an account can be listed, described and read whole; a read that cannot be whole ends with a code, and one that lost something says so. Subitems follow in 03c.
+Every active board of an account can be listed, described and read to its end by one cursor; a read that cannot go on ends with a code. Boards too long for one cursor and rows that move under the read follow in 03c, subitems in 03d. Nothing can start a read before TIMPVW, so the steps in between are never in use.
 
 ## Read
 
 - packages/server/src/connectors/types/monday.ts; packages/server/src/intake/sources/monday-cells.ts, define.ts; run.ts lines 600 to 655 and `readSlice`
 - pipedrive.ts (the pattern: head, `failureOf`, `columnsOf`, `readByCursor`); pipedrive.test.ts lines 1 to 80; the exports of fakes/monday.ts
 - autobuild/SPEC.md Q40.287 to Q40.290; docs/design/part-40-sources-review.md section 1 (V1 to V11); autobuild/VENDOR_FACTS.md "Boards", "Items and paging", "Limits", "Added at planning"
-- autobuild/HARDENING_LIST.md rows 3 to 6, 12 to 19, 28 and 29: suspicions; rows 3, 4, 5, 12, 13, 14, 28 and 29 are closed here
+- autobuild/HARDENING_LIST.md rows 3 to 5, 12, 13, 15 to 19, 28 and 29: suspicions; rows 3, 4, 5, 12, 13, 28 and 29 are closed here
 
 ## Owns
 
@@ -42,40 +42,33 @@ Files of track TIMPV1; the kit and its cases; the shared lists of TIMPVDS02.
 
 **What the source judges**, since only it knows the question: another board's id on the board **or on a row** is `bad_answer`; more rows than asked for is `bad_answer`; `{ empty: true }` is "no rows, finished" on the first page and `bad_answer` later (the kit's `empty-body`); `{ field_limit: true }` is `too_large`, and `rate_limited` when one parent was asked.
 
-**Objects.** Key: the board's id, its pattern checked before any call. `count` = `items_count`. A **classic** board whose subtasks column names another board also gives the object `<parent>.<child>` (its reading is 03c; label `<board> / <column title>`, `count` null). A multi-level board, whose column names itself, gives none, and a board listed as `sub_items_board` is no object: no row comes twice. `document`,
-`custom_object` and other types: a counted notice. 100 boards a page; the list ends at an empty page. `too_large` gives an empty page whose cursor holds a smaller limit (50, 25, 5, 1) and the page worked out anew. For each object whose read takes over 100 calls a notice `calls_needed` with the number, from the parent's `items_count` by the rule below and the one call for its fields: so the preview shows it beforehand.
+**Objects.** Key: the board's id, its pattern checked before any call. `count` = `items_count`. A **classic** board whose subtasks column names another board also gives the object `<parent>.<child>` (its reading is 03d; label `<board> / <column title>`, `count` null). A multi-level board, whose column names itself, gives none, and a board listed as `sub_items_board` is no object: no row comes twice. 100 boards a page; the list ends at an empty page. `too_large` gives an empty page whose cursor holds a smaller limit (50, 25, 5, 1) and the page worked out anew. For each object whose read takes over 100 calls a notice `calls_needed` with the number, by the rule below and the one call for its fields (for a subitem object 100 of the parent's `items_count` a call): so the preview shows it beforehand. `document`, `custom_object` and other types are `boards_left_out`.
 
 **Lists by page number** (boards, users): the cursor holds the page, the limit and the last id handed on. The next question asks page n and, as `before`, page n-1: if its last id is another one, rows have moved and the answer is `cursor_expired`.
 
-**Reading.** The source's cursor is its own small JSON, checked by a schema: object, vendor's cursor, time of its first request (`ctx.now`), group, the count of the first page, rows handed on, the largest limit. It holds no text of the customer.
+**Reading.** The source's cursor is its own small JSON, checked by a schema that refuses an unknown member: object, vendor's cursor, time of its first request (`ctx.now`), `cap`. TIMPVDS03c and 03d add members, so its reading and writing is one exported pair of functions. It holds no text of the customer.
 
-- another object: `cursor_expired` **before any request**; 60 minutes since the first request likewise, but for long boards (below). The vendor's refusal of an old cursor is `cursor_expired`; any other 400 stays `refused`
-- **size**: the first request of a board asks for `min(100, size)` rows, every later one for `size` (docs/DECISIONS.md, TIMPVDS01a). So a board of n rows takes 1 call up to 100, else 1 + ceil((n - 100) / 500). From the cost of the first page and the account's budget a minute the cursor keeps the largest limit that stays under eight tenths of it
+- another object: `cursor_expired` **before any request**; 60 minutes since the first request likewise (03c changes that for long boards). The vendor's refusal of an old cursor is `cursor_expired`; any other 400 stays `refused`
+- **size**: the first request of a board asks for `max(1, ceil(size / 5))` rows (100 at 500; docs/DECISIONS.md, TIMPVDS01a), every later one for `max(1, floor(cap * size / 500))`. `cap` is 500, or the largest limit whose cost, by the first page, stays under eight tenths of the smaller of the account's budget a minute and 5,000,000 (the vendor's limit of one query); where no header gives the budget it is taken as 1,000,000, the smallest the page names. So no refused request goes out again as it was, but at one row: the runner halves 500 to 250 to 125, and a fixed 100 would go out three times.
+  A board of n rows takes 1 call up to 100, else 1 + ceil((n - 100) / cap); `callsFor`, exported, is the one place of this rule
 - all levels are asked for when the saved fields have `parent_item`; an answer whose `hierarchy_type` says otherwise is `cursor_expired`. No page is thrown away for it
 - each page compares the board with the question: gone, or not `active`, is `not_found`; a saved column that is gone, archived or of another type is `cursor_expired`; a new column changes nothing
-- **rows that move**: the first and the last page both say `items_count`. Fewer rows handed on than the smaller of the two: the notice `rows_moved` with the difference, never a plain `done`. Rows of a group begun anew count once: the cursor keeps the count of the finished groups and that of the present one. An id twice on a page is one row, the later one. A cursor equal to the one just used is `bad_answer`. `waitMs` is handed on with the rows
-
-**Long boards.** A cursor dies after 60 minutes, and the same board begun anew dies again. So when the first answer shows that more than 100 calls are left:
-
-- a classic board with fewer groups than such calls is read **group by group**, each with its own cursor and time (that first page is given without rows; one call). The next group is the smallest id, as text, after the present one among the `groups` each page names, so no list is kept and none is skipped when one goes. When a group's cursor has died, that group alone begins anew; its rows are handed on again under
-  the same ids, which the caller saves over (design section 8, "A page read twice is an upsert there")
-- a long board that cannot be read by groups (levels, or more groups than calls) counts as one group: it begins anew once by the same rule
-- **refused:** a group whose cursor died twice, and, already after the first answer, a board that counts as one group and needs over 1,500 calls: an empty page with the notice `board_too_long` and the calls, then `too_large` **with no further request**, never `cursor_expired`, after which the caller would start at row 1 three times. 1,500 calls in 60 minutes is 2.4 s a call, our judgement: a line in docs/DECISIONS.md
+- an id twice on a page is one row, the later one. a cursor equal to the one just used is `bad_answer`; `waitMs` is handed on with the rows
 
 **What changed: `full`** (Q40.289). Every row has `changedAt` from `updated_at`; `since` changes no request; no early stop at an older row.
 
-**Known limits**, in the head of the file: each read of changes costs a whole read; deleted, archived items and archived boards are not named or counted; whether `updated_at` moves with a link, a comment or a subitem; the runner never raises a halved size, so one dense stretch makes the rest dearer; the spent day; the pinned version and `2027-04`.
+**Known limits**, in the head of the file: each read of changes costs a whole read; deleted, archived items and archived boards are not named or counted; whether `updated_at` moves with a link, a comment or a subitem; the runner never raises a halved size, so one dense stretch makes the rest dearer; the spent day; a first page that costs more than the budget and is refused with HTTP 429, which the runner sees as a status only and waits for (a finding for the chain session); the pinned version and `2027-04`.
 
 ## Done when
 
 - describe `gone`: a board removed, archived or hidden between two pages, and every forged key of row 3, give the code and no row, never `done`; `refusals`: each code of the connector, day against minute, and row 29 (both answers give `signed_out` through `askSource(open, 'account')`)
 - describe `cursors`: every exchanged pair of boards is `cursor_expired` with no request; the same after 61 minutes; a swapped `board.id` in the rows of page 2 is `bad_answer` (row 4); two boards, 1,001 and 3,000 rows in one answer (row 28)
-- describe `lists that move`: boards and users with one removed, added at the front and reordered after page 1 (row 5); `columns that change`: row 13; `rows that move`: row 14, the row or the notice
-- describe `long boards`: a fake board of over 100 calls (small pages set by the test) with a wait of 61 minutes in the third group: all rows, fewer than twice the calls of one read; the two refusals make no further request
+- describe `lists that move`: boards and users with one removed, added at the front and reordered after page 1 (row 5); `columns that change`: row 13
+- describe `sizes`: after `too_large` on page 1 and on page 3 no request goes out twice but at one row; a costly row and a small budget give a `cap` under which no later page is refused, also when the fake refuses with HTTP 429; no header: the smallest budget; a cost of 0 or none: 500
 - describe `objects`: boards of all kinds of row 12 with their notices, `calls_needed`, and 3,000 boards by count of requests; `reading`: the requests of the large board are 100, 500, 500, 500, 500
 - describe `changes`: with `since` the requests are those of a whole read; an `updated_at` nobody can read is null; describes `account` and `users` pass
 - both registry lists have one added line; the three phases pass
 
 ## Out of scope
 
-Subitems, the levels' own tests and the kit's cases (03c); a call from TIMPVW; the runner; screens.
+Long boards and rows that move (03c); subitems, the levels' own tests and the kit's cases (03d); a call from TIMPVW; the runner; screens.

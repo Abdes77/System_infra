@@ -303,3 +303,88 @@ Review of plan TIMPVD for model, effort and cost, at 89cfbf2d6. I read only; I r
     - Evidence: TIMPVM needed TIMPVMS11 ("Texts for every notice") after its run was archived, and TIMPVG added TIMPVGS10b ("texts from the catalog").
     - Correction: the last part of S03 adds `connectors.importNotices.<code>` to en.json and ar-XB.json, with a test that every notice code in the source has a text. Remove the catalogs from its `protect`. S04's full run covers it.
 
+
+## Second round: one critic, 25 December 2026, all 11 findings applied
+
+Second review of plan TIMPVD: 11 findings, 4 MUST and 7 SHOULD. From reading only; nothing was run or changed.
+
+**1. MUST: the documents as briefed are not valid GraphQL, and nothing in the track can notice.**
+- Files: `autobuild/steps/TIMPVDS02.md` (operations table), `TIMPVDS01b.md` (`DOCUMENTS`).
+- Evidence:
+  - The group form of `import_page` asks `groups { id }` and `groups(ids: [$group]) { items_page }` under one board. `import_children` asks `columns(types: [subtasks])` beside the guard's `columns { id type archived }`. GraphQL refuses one response name with different arguments unless one has an alias. The table gives aliases only to `before` and `child`.
+  - Fragments collide too. VENDOR_FACTS gives `LocationValue.country` as a text and `CountryValue.country` as an object (`code`). The same name with two shapes is refused even on different types.
+  - The fake compares the query character for character with its own text. No `graphql` package is installed, and nobody may call the vendor. A query the vendor refuses would pass every gate.
+- Change:
+  - S02, after the table, add: "A field asked twice in one selection with different arguments has an alias: `one: groups(ids: [$group])`, `subtasks: columns(types: [subtasks])`, `links: column_values(types: [subtasks])`. A name with different types in two fragments has one too: `country_value: country { code }`."
+  - S01b "Done when", `documents`, add: "each document is parsed by a small reader in the test: brackets close; every variable is declared and used; no response name stands twice in one selection, fragments included, with other arguments or with and without members; a planted `groups { id } groups(ids: [$group]) { id }` is refused."
+
+**2. MUST: reading by groups can still lose a row without a word, and a removed group stops the read.**
+- Files: `TIMPVDS03b.md` "rows that move" and "Long boards"; `TIMPVDS02.md` "Answers".
+- Evidence:
+  - The notice compares only rows handed on with the smaller `items_count`. Row A moves from an unread group into one already read and is lost. Row B is created in, or moved into, a later group and is read, or read twice. The sums match, so the read is a plain `done`. HARDENING row 14 says "never plain `done`". On a board of over 50,000 rows read for an hour this is ordinary.
+  - 03b takes the next group from the previous page's list. If that group is deleted or archived before it is asked for, `groups(ids:)` is an empty list. S02 names no code for that. By its "missing `items_page`" rule it is `bad_answer`, although 03b says no group is skipped "when one goes".
+- Change:
+  - 03b, "rows that move", add: "The cursor keeps the time the read began, also when a group begins anew. A row with a later `created_at` is not counted. In a read by groups a row with a later `updated_at` is not counted either, since it may have been handed on from another group before. The notice then says how many rows at most may be missing. Whether `updated_at` moves with a change of group is a known limit and a point of the live check."
+  - S02 "Answers", add: "`groups(ids:)` that is an empty list: `{ board, group_gone: true }`, no rows and no error."
+  - 03b "Long boards", add: "`group_gone`: an empty page, and the next group."
+  - 03b "Done when", `long boards`, add: "one row moved to a group already read while another is added to a later one gives the notice; a group removed just before it is asked for does not stop the read."
+
+**3. MUST: the same refused request still goes out several times.** The first round's repair was made for parents only.
+- File: `TIMPVDS03b.md` "size"; also `TIMPVDS03c.md` and `TIMPVDS04.md`.
+- Evidence:
+  - The first request asks `min(100, size)`. After `too_large` the runner halves 500 to 250 to 125 (`run.ts`, `half`), so the identical request for 100 rows goes out three times. 03c gives exactly this reason for `ceil(size / 5)`. S04 demands "twice at most, and only at one parent".
+  - The kit's `too-many-rows` meets it. 3,001 copies of 100 rows are about 65 million characters, over the 4 MiB limit, so the answer is `too_large` and is built three times (0.5 s and 0.25 GB each by the planning figure).
+  - The largest limit kept in the cursor has the same fault: with 120 kept, the sizes 500, 250 and 125 all ask for 120. So has `import_items` "up to 100 a call".
+  - That limit is bounded only by eight tenths of the minute's budget, which is 8M points of a 10M account. VENDOR_FACTS caps one query at 5M.
+- Change:
+  - 03b: "the first request of a board asks for `max(1, ceil(size / 5))` rows (100 at 500), every later one for `max(1, floor(cap * size / 500))`. `cap` is 500, or the largest limit whose cost, by the first page, stays under eight tenths of the smaller of the account's budget a minute and 5,000,000."
+  - 03c: "asks for them with `import_items`, `max(1, ceil(size / 5))` ids a call".
+  - S04: "The same refused question goes out again only at one row, one id or one parent."
+
+**4. MUST: whether a board is long is judged once, from a count that can be far too low, so the endless restart remains.** This is first-round architecture finding 3.
+- File: `TIMPVDS03b.md` "Long boards"; the same in 03c.
+- Evidence:
+  - The decision is taken "when the first answer shows that more than 100 calls are left", from `items_count`. TIMPVDS01a says of that count: "nothing about subitems, levels or archived items". A multi-level board with 8,000 top rows and 60,000 rows in all looks like 17 calls and takes 121.
+  - The runner never raises a halved size, so a board judged at 60 calls can take 500.
+  - If the vendor ties a cursor to the 100 rows it was made with (unconfirmed, HARDENING row 19), every board takes five times the calls worked out.
+  - In all three cases a dead cursor is plain `cursor_expired`. The caller starts at row 1 with size 500, and the same happens again.
+- Change:
+  - 03b, replace "So when the first answer shows that more than 100 calls are left:" with: "The cursor counts the calls made. Each page works out the calls left from `items_count` and the rows the last page really gave. A board is long as soon as calls made plus calls left are over 100; calls made alone are enough, since `items_count` may leave out the lower levels. When the first answer shows it:"
+  - Add a bullet: "a board found long only later goes on. When its cursor dies it begins anew once, by groups where it can be, and is refused the second time. The limit of 1,500 calls is looked at on each page too."
+  - Known limits, add: "on a multi-level board `calls_needed` is a lower bound, and `rows_moved` can miss a loss, until the live check shows what `items_count` counts."
+  - "Done when", `long boards`, add: "a multi-level board whose `items_count` names the top rows only, and a board whose size is halved after page 1, each with a wait of 61 minutes: no third start."
+
+**5. SHOULD: a board that must end in `too_many_rows` is not refused beforehand.**
+- File: `TIMPVDS03b.md` "refused".
+- Evidence: the runner stops an object at 250,000 rows (`SOURCE_LIMITS.objectRows`). The brief refuses only over 1,500 calls, which is 750,000 rows. A board of 300,000 rows costs about 500 calls, half a Standard day, and then stops, although the first answer names its count.
+- Change: replace "a board that counts as one group and needs over 1,500 calls" with "a board whose `items_count` is over `SOURCE_LIMITS.objectRows`, by groups or not (for a subitem object this count is of parents and does not apply), or a board that counts as one group and needs over 1,500 calls". Add that case to the refusals in "Done when".
+
+**6. SHOULD: the notice codes and where each is given are fixed nowhere, but two agents need them.**
+- Files: `TIMPVDS01b.md`, `TIMPVDS03a.md`.
+- Evidence: 01b writes `SourceFake.notices` by hand, before 03a invents the codes. The kit's `notices` case compares code, object, column and sum exactly, and only over the notices of `read`. Only `calls_needed`, `rows_moved`, `board_too_long` and `subitems_not_given` have names. 03a does not say whether "one notice for the column" (two targets, unit, columns not asked for) comes from `fields` or from every page. On every page its sum would depend on the number of pages.
+- Change: put a table in 03a "Interfaces" and point to it from 01b "Read": code, question that gives it, `object`/`column`, what `count` counts. Add the rule: "What is known from the columns alone (not asked for, several targets, unit, settings that cannot be read) is given by `fields`, once. `read` gives only what a cell or a row shows, and each cell or row counts once."
+
+**7. SHOULD: S02's rules for answers would make the lists fail.**
+- File: `TIMPVDS02.md` "Answers".
+- Evidence: "With `me`: `boards: []` is `not_found`. `boards` that … holds … more than one board … `bad_answer`" is written for every operation. `import_objects` gives up to 100 boards, and 03b ends that list "at an empty page". 03b would then never see an end.
+- Change: begin that bullet with "In `import_fields`, `import_page` and `import_children` (and for `child` in `import_items`):". Add: "In `import_objects` and `import_users` an empty list is `rows: []`; only a null or missing list, or a null member, is `bad_answer`."
+
+**8. SHOULD: one subitem moved to another board between two pages stops the whole object.**
+- File: `TIMPVDS03c.md` "a list the vendor cut".
+- Evidence: the page guard says "a subitem of another board … is `bad_answer`". Ids kept for the next page are asked for later with `items(ids:)`, which answers wherever the item stands now. A person who moves or converts one subitem meanwhile ends the read with `bad_answer`, which is never tried again.
+- Change: after "deleted meanwhile", add: "An item asked for by id that now stands on another board is no longer a subitem of this one: it is left out and counted in `subitems_not_given`, never `bad_answer`. An id that was not asked for is `bad_answer`." Add the case to `cut lists`.
+
+**9. SHOULD: TIMPVDS03b is too large for Sonnet at medium.**
+- File: `autobuild/plan.json`, step TIMPVDS03b.
+- Evidence: after the redesign it holds `account`, objects, users, two guarded page lists, a limit worked out from cost, a cursor schema, the column guard, the count of moved rows, group reading with restarts, and two refusals. It has 12 describes and closes 8 rows of the hardening list. The state across pages is where rows get lost, and it has no kit case: the kit runs only in 03c and never reads a long board. Findings 2 to 4 add to it.
+- Change: either set `"model": "opus", "effort": "high"` with the `why` "the state of a read over many cursors, where a mistake loses rows and no kit case shows it", or move "Long boards" and `rows that move`, with their two describes, into a step between 03b and 03c.
+
+**10. SHOULD: HARDENING_LIST row 2 contradicts S02.**
+- File: `autobuild/HARDENING_LIST.md` row 2, "Expected".
+- Evidence: it says "Only an error whose `path` ends in one column's value may leave that cell empty, with a counted notice". S02 says an answer with `errors` is "**never** a page, whatever `data` holds", and calls row 2 closed. S04 reads the list whole and would report or build the opposite.
+- Change: replace that sentence with "No exception for an error in one column's value: the page is refused. That one such cell can stop a board is a known limit in the head of the connector." Drop "Source (the notice)" from "Concerns". Add the known limit to S02.
+
+**11. SHOULD: the gate of 05b fails on the form the brief shows.**
+- Files: `TIMPVDS05b.md` "Interfaces"; `plan.json`, second check of TIMPVDS05b.
+- Evidence: the check wants a line that starts with `12.TIMPVD-` and the text `12.TIMPVD-2 ` with a space after the number. The brief writes `**12.TIMPVD-2**`, and the Pipedrive section it reads as a model starts its items with `- [ ] `. A right section in either form is refused.
+- Change: add to the HUMAN_TODO bullet: "each item starts at the beginning of its line as in the ready-made entry, `12.TIMPVD-2 (…) **…**`: the number not bold, no `- [ ]`, a space after it".

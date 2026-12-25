@@ -1,4 +1,4 @@
-# TIMPVDS03c · The source `monday`: subitems, levels, all cases of the kit, the notices' texts
+# TIMPVDS03c · The source `monday`: rows that move, and boards too long for one cursor
 
 ## Gate note
 
@@ -8,62 +8,69 @@ none skipped or todo, a type check of the step's test file (the repository's typ
 too), and the three phases, two at once: `(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)`, then
 `node tools/verify.mjs --only check`.
 Take a time in a test as the shortest of five runs or as CPU time, never as one reading of the clock; limits stay as they are.
-It also runs all of packages/server/test/intake/sources and packages/server/test/connectors once, wants every case of the kit passed in monday-cases.test.ts, the figures of KIMP20 to KIMP22 at target, and a text in both catalogs and a line in NOTICES.md for every code of `NOTICE_CODES`.
 
 **No full `pnpm verify` in this step:** the run of TIMPVDS04 covers it (board order 159, line in docs/DECISIONS.md). Stop what you started.
 
 **Reviewer.** You did not see the work and are asked to break it. Run the step's tests yourself; plant at least three faults in the code (one of
-them named here: the ids the vendor cut off are dropped instead of asked for) and see a test go red for each, then restore the file; follow each operation or export to everyone who
+them named here: the ids of the page before are no longer compared) and see a test go red for each, then restore the file; follow each operation or export to everyone who
 can call it; feed each rule an input it was not written for. Throwaway tests are deleted. The report lists what you ran, planted and read;
 a review that ran nothing does not count. After a change of yours: the step's tests and the three phases.
 
 ## Outcome
 
-Subitems and every level of a multi-level board are read whole, also where the vendor cuts its nested list. Every case of the kit passes, and each notice has a sentence a person understands.
+A read that may have missed a row says so, and a board of any length is either read to its end or refused at once. No case of the kit shows either, so the tests here are the only proof.
 
 ## Read
 
-- packages/server/src/intake/sources/monday.ts and monday-cells.ts; packages/server/src/connectors/types/monday.ts, the operations `import_children` and `import_items`; `readLines` in pipedrive.ts (a list finished by ids on the next page)
-- autobuild/VENDOR_FACTS.md "Subitems" and "Added at planning"; autobuild/HARDENING_LIST.md rows 6 and 9
-- packages/server/test/intake/sources/kit.ts lines 78 to 185 and 355 to 520, then only the cases that fail; pipedrive.test.ts where it calls `sourceCases`
-- `git show origin/claude/final-build-timpvg:autobuild/handoff/TIMPVG/NOTICES.md` if it is there (the form); `connectors.pipedrive` in packages/i18n/locales/en.json
+- packages/server/src/intake/sources/monday.ts and its test; monday-cells.ts, the table of notices in autobuild/steps/TIMPVDS03a.md; run.ts, `readSlice`
+- autobuild/VENDOR_FACTS.md "Items and paging" and "Added at planning" (groups, `items_count`); autobuild/reports/TIMPVDS01a.md "Not confirmed"; docs/design/part-40-sources.md section 8
+- fakes/monday.ts: the live list, its switches, groups, the clock
+- autobuild/HARDENING_LIST.md rows 6, 14, 16 and 19: suspicions; rows 6 and 14 are closed here
 
 ## Owns
 
-- packages/server/src/intake/sources/monday-subitems.ts; packages/server/test/intake/sources/monday-subitems.test.ts and monday-cases.test.ts (`source cases: monday`); autobuild/handoff/TIMPVD/NOTICES.md (all new)
-- in monday.ts the lines that hand a subitem object to the new file; `connectors.importNotices.<code>` in en.json, and ar-XB.json by `pnpm i18n:test-language`: added keys only; a key another track has already added stays as it is and is used
-- repairs of the track's earlier files with a test each, named in the report; `- TIMPVDS03c:` lines in docs/DECISIONS.md
+- packages/server/src/intake/sources/monday-long.ts and packages/server/test/intake/sources/monday-long.test.ts (both new): the state of a read over many cursors as pure functions (after this answer: what is counted, what comes next), and the tests of it through the real runner
+- in monday.ts the lines that use it and the members of the cursor; repairs of the track's earlier files with a test each, named in the report; `- TIMPVDS03c:` lines in docs/DECISIONS.md
 
 ## Do not change
 
-Files of track TIMPV1; the kit and its cases (a case that cannot pass is a finding in the report, never a loosened case); the shared lists of TIMPVDS02.
+Files of track TIMPV1; the kit and its cases; the shared lists of TIMPVDS02.
 
 ## Interfaces
 
-**The object `<parent>.<child>`.** A sub-item board may refuse to be paged itself, so the pages are pages of **parents**, with `subitems` nested.
+**Rows that move** (`rows_moved`). No page says that a cursor freezes its list, so a row can go to where the read has already been. The rule: **a read that cannot rule a loss out is never a plain `done`.**
 
-- parents asked = `max(1, ceil(size / 5))`, so 100 at the size 500 and fewer after each `too_large` until it is one: the runner halves 500 to 250 to 125, and with "at most 100" the same refused request would go out three times
-- the guard of each page: the parent board and its rows as in 03b; its subtasks column still names the child board of the key, else `not_found`; the **child board's** columns against the saved fields (gone, archived, another type: `cursor_expired`); a subitem of another board, or under a parent that is not its `parent_item`, is `bad_answer`; one without a `parent_item` is kept and counted
-- **a list the vendor cut**: each parent also gives `subitems_ids`. Ids that did not come go into the source's own cursor, with nothing else about them, and the next page asks for them with `import_items`, up to 100 a call, before the next parents. Only an id that `items(ids:)` does not give either is missing for good (deleted meanwhile): the notice `subitems_not_given` with the count.
-  **No read ends `done` with an id neither handed on nor counted**
-- more than 1,000 subitems on a page: with several parents `too_large`; with one, the first 1,000 are handed on and the rest waits in the cursor. At most 2,000 ids wait there, and our whole cursor stays under the runner's 65,536 characters; more is `too_large`, so one item with over 3,000 subitems stops its object with a code: a known limit in the file head
-- a page of parents without subitems is an empty page. `rows_moved` counts parents seen against `items_count`. Long boards as in 03b, counted in pages of parents: 10,000 parents are 100 calls
+- The first answer of the whole read gives `expected` = its `items_count`, and `began` = `ctx.now` less 60 s (two clocks). Both stay as they are when a group or the board begins anew
+- A row handed on is **counted** when its `created_at` and `updated_at` can both be read and neither is later than `began`, and its id was not on the page before. The first condition: a later row is new, or may come from another group or place. The second: one row moved to the front shifts all others, so the last row of a page comes again at the head of the next and would stand for the lost one. The cursor holds the ids of one page
+- At the end `counted` under `expected` gives `rows_moved` with the difference: so many rows **at most** may be missing. A row that was only edited, or deleted, during the read counts too; that is meant. A read finished by its first answer gives no notice
+- By groups the count of the finished groups and that of the present one stand apart, so a group begun anew counts once
+- **`rows_not_compared`**, the rows for which the vendor gives no number: all of them where `items_count` is null and the read took more than one page; on a multi-level board, where more rows older than `began` came than `expected`, its count names the top rows only: those are compared, and the lower rows are the count of this notice
 
-**Levels.** `import_page` with `all_levels` gives every level of a multi-level board in one flat list; an id twice, on one page or two, is one row by its id; `parent_item` gives the tree.
+**Long boards.** A cursor dies after 60 minutes, and the same board begun anew dies again. The cursor counts the calls made with the present vendor's cursor. Each page works out the calls left: the rows of `items_count` not yet handed on, divided by the limit of the next request after the first page, by the rows the last page really gave from the second page on. A board is **long** as soon as calls made plus calls left are over 100, and stays so; calls made alone are enough, since `items_count` may leave out the lower levels. When the first answer shows it:
 
-**Texts.** One plain sentence for each code in `connectors.importNotices.<code>`, for the person who runs the import, with `{{count}}` where it helps: what was left out or changed, and what to do. `board_too_long` says how to divide the board. In NOTICES.md, at most 80 lines, for TIMPVW: each code, which question gives it, what the person should do, its key; the calls a read takes; the account's tier and
-the design's "stop at half", which only the caller can hold (TIMPVDS02); the size kept after `too_large`; how links to two boards are resolved.
+- a classic board with fewer groups than such calls is read **group by group**, each with its own cursor and time (that first page is given without rows; one call). The next group is the smallest id, as text, after the present one among the `groups` each page names, so no list is kept and none is skipped when one goes. `group_gone`: an empty page, and the next group. When a group's cursor has died, that group alone begins anew; its rows are handed on again under
+  the same ids, which the caller saves over (design section 8, "A page read twice is an upsert there")
+- a long board that cannot be read by groups (levels, or more groups than calls) counts as one group: it begins anew once by the same rule
+
+A board found long only later goes on. When its cursor dies it begins anew once, by groups where it can be, and is refused the second time. A board that is not long gives `cursor_expired`, as in 03b (the kit's `expired-cursor`).
+
+**Begin anew:** when our own clock says that the cursor is dead, the new first page is the call of this question; when the vendor said so, the answer is an empty page and the next question asks (one call a page).
+
+**Refused:** a group, or a board that counts as one, whose cursor died twice; and beforehand, after the first answer, a board whose `items_count` is over `SOURCE_LIMITS.objectRows`, by groups or not (the runner would stop there anyway, after the calls were spent; for a subitem object this count is of parents and does not apply), or a board that counts as one group and needs over 1,500 calls. That limit is looked at on each page too, for a group by the calls made.
+The answer is an empty page with the notice `board_too_long` and the calls, then `too_large` **with no further request**, never `cursor_expired`, after which the caller would start at row 1 three times. 1,500 calls in 60 minutes is 2.4 s a call, our judgement: a line in docs/DECISIONS.md.
+
+**Known limits**, in the head of the file: whether `updated_at` moves with a change of place or group is not known, and a move that leaves it alone can be missed; so can a shift by more than a whole page between two calls. On a multi-level board `calls_needed` is a lower bound, and a lost lower row shows only as `rows_not_compared`, until the live check shows what `items_count` counts. Rows handed on again count again in the runner's 250,000.
 
 ## Done when
 
-- every case of `SOURCE_CASES` and `EXTRA_CASES` passes in `source cases: monday`, and .tmp/intake-sources/monday.json is at target
-- describe `cut lists`: a nested list cut at 25 without a word, in one parent and in all; a parent with 501 and one with 1,200 subitems; an id deleted between the two pages (the notice); a stop after each page; every subitem once
-- describe `subitems`: null lists under the field limit are read again smaller, each request asking for fewer parents, and all rows come once; at one parent `rate_limited`; crossed keys of row 9 refused without a row; cursors of a board and of its subitem object exchanged
-- describe `child columns`: a column of the child board goes, is archived, changes its type (`cursor_expired`), is added (nothing); `long boards`: subitems by groups, with a wait of 61 minutes
-- describe `levels`: every level once, with parents; the union of ids over all objects of the account has no id twice
-- describe `notices`: every code of `NOTICE_CODES` is given by at least one test and has a text in both catalogs
+- describe `rows that move`: **2,000 made-up histories** (`fast-check`, installed; the seed printed) over the pure functions and a small list in the test, not through the runner, so in seconds: between any two pages up to four rows are created, deleted, edited, moved in the list or to another group; pages of 5; whole and by groups (the 100 calls are an argument); a cursor that stands for a place, and one for a row. Every row that was there all the time is handed on, or the notice counts at least the missing ones. Each of the two conditions of "counted", taken out, turns it red
+- in it by hand, through the runner: a move after page 1; one row moved to a group already read while another is added to a later one gives the notice; nothing changed gives none; an `items_count` of null, of the top rows, of all levels
+- describe `long boards`: a fake board of over 100 calls (small pages set by the test) with a wait of 61 minutes in the third group: all rows, fewer than twice the calls of one read, no notice; a group removed just before it is asked for does not stop the read; a group added; 10,100 rows are not long
+- describe `begins anew`: a multi-level board whose `items_count` names the top rows only, and a board whose size is halved after page 1, each with waits of 61 minutes: no third start; the same with the vendor's refusal instead of our clock
+- describe `refused beforehand`: 250,001 rows with and without groups, over 1,500 calls, a group that dies twice: the notice, `too_large`, and no further request
+- describe `cursor`: every member of another type, missing or unknown is `cursor_expired` with no request; the longest cursor (500 ids of 19 digits, a vendor's cursor of 16,384 characters) stays under `SOURCE_LIMITS.cursorChars`
 - the three phases pass
 
 ## Out of scope
 
-Files, comments and docs of monday.com; a call from TIMPVW; the runner; screens.
+Subitems (03d); the texts of the notices (03d); the runner; screens.
