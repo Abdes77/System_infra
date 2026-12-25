@@ -53,3 +53,58 @@
 - A builder of each code step runs one full `pnpm verify`; the gates run typecheck, lint and check.
 - No Fable review: nothing here is on the list of `autobuild/COORDINATION.md` section 13. No step for a contract record: no frozen file changes.
 - `packages/server/src/posts/wires.ts` belongs to TPO1; S15 enters the wires only if it exists by then.
+
+## Second reading, 24 December 2026 (chain F)
+
+Three critics read the briefs S04 to S15 (a, b) and the built code of S01 to S02 as an attacker (h, with the defects D1 to D4); track TPO12 reported one more (t). Each finding was checked in `packages/posts`, `packages/posts-wire-meta` and `docs/research/posting-meta.md` before it was applied. No step was split or renumbered; `plan.json` and the checks did not change (no protected file is needed). S01a, S01b, S02 and S03 are untouched.
+
+| No. | Finding | Where, and what was done |
+| --- | --- | --- |
+| a1 | A Reel's status without `video_status` was read as good | S05: a row of the table, `publish_status` `error`, `needs` |
+| a2 | A refused change of a Reel "reads as by hand" | S08: `refused` with the code of a `POST` |
+| a3, b6 | `objectAccount` stood under two files | S04: `account-of.ts`; S07 and S11 read it |
+| a4, a5 | `quota_total`, and an entry of `granted` without its members | S04: `unclear`, `needs` |
+| a6 | `MANAGE` alone counted for a Page | S04: for Instagram only |
+| a7 | One `request.json` for several forms | Common file, section 3; S05, S07 name the form |
+| a8 | `walk` shows no headers or bodies, cannot resume, has no time | S05, S07: a wrapper and a small loop of their own |
+| a9 | `unseen` was always `not_public` | S08: only when the upload is complete, else `not_yet` |
+| a "settled" | `otherIds` and `altMax` 1,000 are there | S05, S07, S08 say so; S14 only holds them |
+| b1, b4, b5 | S14: cases that cannot fit, acts the pretended network lacks, seven functions | S14, after reading `contract*.ts`, `sending.ts`, `network.ts`. Added: the network is made without `worksForMs`, or a draft made at the finish is never ready |
+| b2 | The live tool's own `send` | S13: placeholders, `uploadHosts`, five cases |
+| b3, h8 | Our app without readable fields was read as `[]` | S11: `unclear`, `needs`, tests |
+| b7 | A notice without post or time | S09: `comment` null, the notice stays |
+| b8 | Instagram's first comment is not on the research page | Added there after opening the page (`POST /<IG_MEDIA_ID>/comments?message=`); S13 names the place |
+| h1, h11 | Placeholders in addresses; ids out of `done` | S05, S07 |
+| h2 | `deleted_id` of another post | S08; without it `success` is enough (only that "must be there") |
+| h3, h4, h7 | An answer about another id, or an id that is not new | S05, S07, S08, S10 |
+| h5, h6 | Hiding, answering, changing or removing the account or a post by mistake | S08, S10: `TypeError` |
+| h9 | The same change twice in one notice | S09, changed: the **last** of several alike stays. With the first, "hidden, shown, hidden" would end as shown |
+| h10, h15 | Own comments; figures of another post, twice, by day | S09, S10; S11 |
+| h12, h14 | Tasks as text, contradictions; `DELETE` on `subscribed_apps`, `method` or `batch` in a body | S04 |
+| h13, D1, D2 | Cursors: length, control characters, circles | S04 (`pageOf`); S12 for every list, and 100 pages at most for TPO1, TPO2, TPO6; S15 |
+| D3, D4 | Numbers that lost digits, long numbers as text; bodies the engine refuses | S04, "Repairs". All four defects were reproduced |
+| h, `maxResponseBytes` | 8 MiB of JSON block | S12: no request sets it |
+| h, mentions | `@[<page id>]` in a drafted answer | S10: sent as it is; `For TPO6:` the caller shows it first |
+| t | 401, 404, 429 with an unreadable body must be `unclear` (`wire.ts` lines 41 to 44) | S03 has 401 and 404 so, and 429 as `later` whatever the body. S04 owns `errors.ts` and repairs 429; S14 tries all three at every call |
+| t | The shared cases let a dropped link or picture, or a token in `error.code`, pass | S14: cases of its own; S12: every code out of a written list |
+
+Not taken as proposed:
+
+- D2, "a count in the opaque step": the stated limit was taken, for a count would change the cursor every list is asked with.
+- h5, the remark on `accountOf`: the guard stands where the request is built (S10), not a second time in S04.
+- h14, the four requests only `accountOf` can stop: S04 demanded all four already; only what was missing was added.
+- h13 at each list: `pageOf` is the one place; S12 tries it at every reader.
+- Nothing was found wrong outright.
+
+`validate`: no error; one warning, "no step of kind harden", answered above.
+
+### Meta's pages read again, 24 December 2026
+
+`docs/research/posting-meta.md` is corrected in place, nine pages more; each fact below was opened at Meta's own page. What only Meta's SDK shows is marked "SDK only" and stays a question.
+
+- **Signature**: settled, one header for all objects; the question `fb_notice_signature` is gone. No brief had to change.
+- **Tasks for a post**: `CREATE_CONTENT` alone, as each request's own page says; the guide's three tasks would shut out editors. S04 says so, and that comments want `MODERATE`, figures `ANALYZE`.
+- **Entry of `subscribed_apps`**: the app's id. An entry with the Page's id is `unclear`, else the caller would cut off `leadgen` (S11, with a test). `fb_fields_own` stays.
+- **`/me/accounts`** without `fields` answers tokens: S04, with a test. **Insight ids** and **mentions**: S11; S05, S10.
+- Three questions more (`fb_mention_signs`, `fb_comment_hidden`, `fb_comment_object`), one less: 60, of them 46 for the live tool, 14 by hand (S13, S15). `open.json`, the checks and `plan.json` read none of these numbers.
+- `granted_me` stays: its halves stand on two pages, the whole on none.

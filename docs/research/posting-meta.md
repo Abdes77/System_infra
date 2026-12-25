@@ -1,6 +1,6 @@
 # What posting on Facebook and Instagram sends to Meta and what comes back
 
-Track TPO10, steps TPO10S01a (pages, requests) and TPO10S01b (error codes, pages that differ, the live check). What
+Track TPO10, steps TPO10S01a (pages, requests) and TPO10S01b (error codes, pages that differ, the live check); corrected in a second reading on 2026-12-24. What
 Meta's pages say, for version v27.0.
 
 How to read it:
@@ -13,7 +13,7 @@ How to read it:
 - `D` is `https://developers.facebook.com`, `P` is `D/documentation/instagram-platform`, `Q` is
   `P/instagram-graph-api/reference`.
 - `access_token` stands in many of Meta's examples; the package never writes it.
-- Nothing here comes from Meta's SDK, and no request was sent to Meta.
+- No request was sent to Meta. What only Meta's own SDK shows (`facebook-python-business-sdk`, read on 2026-12-24) is marked **SDK only**: a hint, never a confirmation. It stays a question for the live check.
 
 ## Pages read
 
@@ -79,6 +79,15 @@ All read on 2026-12-24. Link targets are stripped from the fetched text.
 | SR secure requests (S01b) | https://developers.facebook.com/docs/graph-api/guides/secure-requests | 2026-12-24 | - (`appsecret_proof`; no error code for a missing one) |
 | page post comments (S01b) | https://developers.facebook.com/docs/graph-api/reference/page-post/comments | 2026-12-24 | - (no sample answer) |
 | video comments (S01b) | https://developers.facebook.com/docs/graph-api/reference/video/comments | 2026-12-24 | - (no sample answer) |
+| webhooks start (second reading) | https://developers.facebook.com/docs/graph-api/webhooks/getting-started | 2026-12-24 | - (the signature of every notice) |
+| messenger webhooks (second reading) | https://developers.facebook.com/documentation/business-messaging/messenger-platform/webhooks.md | 2026-12-24 | - (a sample answer of `subscribed_apps` with `subscribed_fields`) |
+| pages start (second reading) | https://developers.facebook.com/documentation/pages-api/getting-started.md | 2026-12-24 | - (a sample answer of `/user_id/accounts` without `fields`) |
+| manage pages (second reading) | https://developers.facebook.com/documentation/pages-api/manage-pages.md | 2026-12-24 | - (tasks) |
+| page insights guide (second reading) | https://developers.facebook.com/documentation/pages-api/platforminsights/page.md | 2026-12-24 | - (a sample answer of `/{page-post-id}/insights`) |
+| video insights guide (second reading) | https://developers.facebook.com/documentation/video-api/guides/insights.md | 2026-12-24 | - (a sample answer of `video_insights`) |
+| check permissions (second reading) | https://developers.facebook.com/documentation/facebook-login/guides/permissions/request-revoke.md | 2026-12-24 | - (a sample answer of `/{user-id}/permissions`) |
+| graph overview (second reading) | https://developers.facebook.com/docs/graph-api/overview | 2026-12-24 | - (`/me`) |
+| page mentioning (second reading) | https://developers.facebook.com/documentation/development/features-reference/page-mentioning | 2026-12-24 | - (the feature behind `@[…]`) |
 | F8 AI-generated media | https://transparency.meta.com/enforcement/taking-action/transparency-for-ai-generated-media | 2026-12-23 | the text: on 2026-12-24 only the title came, the rest is loaded by script. What the design took from it keeps the design's day |
 
 **Paging** (holds for every list, page "paging"): `{ "data": [...], "paging": { "cursors": { "after", "before" }, "previous", "next" } }`.
@@ -108,13 +117,13 @@ API with Unified Login the pages that have a column for it name a "Business Inte
   - `tasks` values: the overview's table names `ADVERTISE`, `ANALYZE`, `CREATE_CONTENT` ("Publish content as the Page on the Page"), `MANAGE`, `MANAGE_LEADS`, `MESSAGING`, `MODERATE`, `VIEW_MONETIZATION_INSIGHTS`; the Page reference (at `/{page_id}/assigned_users`) also `PROFILE_PLUS_CREATE_CONTENT`, `PROFILE_PLUS_FULL_CONTROL`, `PROFILE_PLUS_MANAGE` and more.
   - Which task may post to Instagram, the pages differ: the overview gives it to `MODERATE` ("If an Instagram account is connected to the Page, publish content to Instagram from Facebook, respond to and delete comments"), I2 and I6 want `MANAGE` or `CREATE_CONTENT`.
   - The Page has a field `has_transitioned_to_new_page_experience`, bool, "indicates whether a page has transitioned to new page experience or not" (not asked for).
-  - Never ask for `access_token`: a Page node can give the Page's token.
+  - Never ask for `access_token`: a Page node can give the Page's token. **`fields` is always sent**: without it the answer holds `access_token` of every Page ("pages start": "Each object contains information about a specific Page including the name, ID, a short-lived Page access token, tasks you can perform on the Page, and more"; its sample has `access_token`, `category`, `category_list`, `name`, `id`, `tasks`).
 - Answer: put together from the edge's and the nodes' fields: `{"data":[{"id":"3001","name":"Example Plumbing","username":"exampleplumbing","tasks":["CREATE_CONTENT","MODERATE"],"instagram_business_account":{"id":"17841400000000001","username":"example.plumbing","name":"Example Plumbing"}}],"paging":{"cursors":{"before":"QQ","after":"Qg"}}}`
 - Must be there: `data`, `data[].id`, `data[].name`
-- Page: https://developers.facebook.com/docs/graph-api/reference/user/accounts , https://developers.facebook.com/docs/graph-api/reference/page , https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user.md , https://developers.facebook.com/documentation/pages-api/overview.md
+- Page: https://developers.facebook.com/docs/graph-api/reference/user/accounts , https://developers.facebook.com/docs/graph-api/reference/page , https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user.md , https://developers.facebook.com/documentation/pages-api/overview.md , https://developers.facebook.com/documentation/pages-api/getting-started.md
 - Read: 2026-12-24
 - Confirmed: no
-- Not confirmed: the field list with the expansion; `limit` and its maximum; the shape of the answer; which tasks a Page of the new kind answers.
+- Not confirmed: the field list with the expansion; `limit` and its maximum; the answer with `username` and the joined Instagram account (`data[]` with `name`, `id` and `tasks` is shown); which tasks a Page of the new kind answers.
 
 ### granted
 
@@ -122,12 +131,12 @@ API with Unified Login the pages that have a column for it name a "Business Inte
 - Fields:
   - no fields asked. Parameters of the edge: `permission` "Permission name", `status` `enum{granted, declined, expired}` "Permission status".
   - Permission node: `permission` string "Name of the permission" (default), `status` enum "Permission status" (default).
-- Answer: put together: `{"data":[{"permission":"pages_show_list","status":"granted"},{"permission":"pages_manage_posts","status":"declined"}],"paging":{}}`. The page's own words: `data` "A list of Permission nodes.", `paging`.
+- Answer: put together: `{"data":[{"permission":"pages_show_list","status":"granted"},{"permission":"pages_manage_posts","status":"declined"}],"paging":{}}`. The page's own words: `data` "A list of Permission nodes.", `paging`. "check permissions" shows it for `GET /{user-id}/permissions`: `{"data":[{"permission":"public_profile","status":"granted"},{"permission":"user_friends","status":"declined"}]}`. "graph overview": "The /me node is a special endpoint that translates to the object ID of the person or Page whose access token is currently being used".
 - Must be there: `data`, `data[].permission`, `data[].status`
-- Page: https://developers.facebook.com/docs/graph-api/reference/user/permissions , https://developers.facebook.com/docs/graph-api/reference/permission
+- Page: https://developers.facebook.com/docs/graph-api/reference/user/permissions , https://developers.facebook.com/docs/graph-api/reference/permission , https://developers.facebook.com/documentation/facebook-login/guides/permissions/request-revoke.md , https://developers.facebook.com/docs/graph-api/overview
 - Read: 2026-12-24
 - Confirmed: no
-- Not confirmed: the path with `me`; a sample answer.
+- Not confirmed: the whole path `/me/permissions` on one page (its two halves and the answer are shown).
 
 ### facts
 
@@ -168,11 +177,11 @@ The read of the day's limit; `ig.limit` is the same request.
 
 - Method and path: `POST /<page-id>/feed`
 - Fields:
-  - `message`: "The main body of the post. The message can contain mentions of Facebook Pages , @[page-id]". F2: "Either link or message must be supplied." No length on the pages.
+  - `message`: "The main body of the post. The message can contain mentions of Facebook Pages , @[page-id]". "page mentioning": "To use Page Mentioning, your app needs to have been granted the pages_read_engagement and pages_manage_posts permissions"; it is a feature with App Review. What Meta makes of these signs without it, no page says. F2: "Either link or message must be supplied." No length on the pages.
   - `link`: "The URL of a link to attach to the post." "If the viewer or app cannot see the url of link , the post will fail."
   - `published`: default true; "Set to true to publish the post immediately (default) or false to publish later". `scheduled_publish_time`: F1 "between 10 minutes and 30 days from the time of the API request"; F2 "between 10 minutes and 75 days".
   - `attached_media`: not on F1 and not among the fields of F2. F6 lists it for changing a post, `list<Object>` with `media_fbid` numeric string. For a new post it is shown on F3: `attached_media[0]={"media_fbid":"1002088839996"}`, `attached_media[1]=…`; "you can publish a multi-photo post using the returned ids by using the /page-id/feed endpoint" (its sample writes `/me/feed`). F3: "When publishing to a page using the Graph API Explorer the media_fbid s must appear as an array in one Value box, [{"media_fbid":"photo_id"},{"media_fbid":"photo_id"}]".
-  - Needs: a Page token of a person with `CREATE_CONTENT`; `pages_manage_posts`, `pages_read_engagement`, `pages_show_list`.
+  - Needs (F2, under Publishing): a Page token of a person with `CREATE_CONTENT`; `pages_manage_posts`, `pages_read_engagement`, `pages_show_list`. F1 asks for more, see "Pages that differ".
 - Answer: `{"id":"3001_9001"}` (F2 "Response {"id":"post-id"}", F1 "page_post_id"; F3 "A successful Graph API request returns the Page Post ID"). The post's address (F1): `https://www.facebook.com/<page_post_id>`.
 - Must be there: `id`
 - Page: https://developers.facebook.com/docs/graph-api/reference/page/feed , https://developers.facebook.com/documentation/pages-api/posts.md , https://developers.facebook.com/docs/graph-api/reference/page/photos
@@ -396,7 +405,7 @@ The request of `ig.status`.
   - `message` "Supports Emoji".
   - `is_ai_generated` boolean, optional, since v27.0: "Set is_ai_generated to true to add the disclosure or false to clear it. If the parameter is omitted, the post's existing disclosure value is preserved." (v27 changelog). F6 also lists `is_published` boolean and `attached_media`, without a word on what they do.
   - "An app can only update a Page post if the post was made using that app."
-  - "This endpoint does not return Reels." (F6). No page read shows changing a Reel's text by `description`.
+  - "This endpoint does not return Reels." (F6). No page read shows changing a Reel's text by `description`. SDK only: `POST /<video-id>` takes `description`, `DELETE /<video-id>` exists, and `permalink_url` is a field of the video; nothing there speaks of Reels.
 - Answer: `{"success": true}` (F6 Return Type `{ success: bool }`)
 - Must be there: `success`
 - Page: https://developers.facebook.com/docs/graph-api/reference/page-post , https://developers.facebook.com/documentation/pages-api/posts.md , https://developers.facebook.com/documentation/development/graph-api/changelog/version27.0
@@ -438,13 +447,13 @@ The request of `ig.status`.
   - "only fields with subscriptions at both the page and app levels will get Webhooks" (page `subscribed_apps`).
   - "Webhooks are not sent for Ad Posts, but are sent for Comments on Ad Posts."
   - The page: "a page admin with MODERATE privileges must grant the app the pages_manage_metadata permission"; the guide: `pages_manage_metadata` and `pages_show_list` "are required for the feed webhooks".
-  - Delivery, from the setup page of the Instagram webhooks (same Webhooks product): header `X-Hub-Signature-256` "preceded with sha256=", a SHA256 signature "using the payload and your app's App Secret"; answer "200 OK"; "a maximum of 1000 updates"; retries "over the next 36 hours", dropped after; `entry[].time` "when the Event Notification was sent (not when the change that triggered the notification occurred)". Check of the address: `GET` with `hub.mode=subscribe`, `hub.challenge`, `hub.verify_token`.
+  - Delivery, for every object ("webhooks start"): "We sign all Event Notification payloads with a SHA256 signature and include the signature in the request's X-Hub-Signature-256 header, preceded with sha256= ."; "Generate a SHA256 signature using the payload and your app's App Secret"; answer "200 OK"; "a maximum of 1000 updates"; retries "over the next 36 hours", dropped after; `entry[].time` "when the Event Notification was sent (not when the change that triggered the notification occurred)". Check of the address: `GET` with `hub.mode=subscribe`, `hub.challenge`, `hub.verify_token`.
 - Answer: the guide's sample shape (a post) with the listed comment fields put in (the sample wraps it in a list): `{"object":"page","entry":[{"id":"3001","time":1798102802,"changes":[{"field":"feed","value":{"from":{"id":"6001","name":"Example Person"},"item":"comment","verb":"add","post_id":"3001_9001","comment_id":"9001_9101","parent_id":"3001_9001","created_time":1798102800,"message":"Are you open on Sunday?"}}]}]}`
 - Must be there: `entry.0.id`, `entry.0.changes.0.value.comment_id`
-- Page: https://developers.facebook.com/docs/graph-api/webhooks/reference/page , https://developers.facebook.com/documentation/pages-api/webhooks-for-pages.md , https://developers.facebook.com/documentation/instagram-platform/webhooks/setup.md , https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps
+- Page: https://developers.facebook.com/docs/graph-api/webhooks/reference/page , https://developers.facebook.com/documentation/pages-api/webhooks-for-pages.md , https://developers.facebook.com/docs/graph-api/webhooks/getting-started , https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps
 - Read: 2026-12-24
 - Confirmed: no
-- Not confirmed: a sample notification of a comment; what `parent_id` is for a comment directly on the post; which verbs come for comments; whether the signature header is the same for Pages (only the Instagram page read says so).
+- Not confirmed: a sample notification of a comment; what `parent_id` is for a comment directly on the post; which verbs come for comments.
 
 ### ig.notice
 
@@ -471,7 +480,7 @@ The request of `ig.status`.
   - `filter` `enum { toplevel, stream }`: "toplevel - This is the default. It returns all top-level comments in chronological order, as ordered on Facebook." "stream - All-level comments in chronological order."
   - `order` `enum{chronological, reverse_chronological}` is a parameter on the pages of `page-post/comments` and `video/comments` (corrected by TPO10S01b, 2026-12-24): "Preferred ordering of the comments. Accepts chronological (oldest first) and reverse chronological (newest first). If the comments can be ranked, then the order will always be ranked regardless of this modifier." So the newest first is **not** certain, and a reader must not stop at the first old comment. `object/comments` lists `order` only as a field of the **summary** answer ("Order in which comments were returned.") and says: "set the filter parameter to stream or use the order field."
   - `since` datetime "Lower bound of the time range to consider" (same two pages; not used).
-  - The comment reference lists the fields `id`, `can_comment`, `can_reply_privately`, `comment_count`, `is_private`, `like_count`, `live_broadcast_timestamp`, `parent`, `private_reply_conversation`, `user_likes`. It does **not** list `message`, `from`, `created_time` or `is_hidden`, and **none of its fields names the post**. `message`, `from`, `created_time` show in the guide's sample answer.
+  - The comment reference lists the fields `id`, `can_comment`, `can_reply_privately`, `comment_count`, `is_private`, `like_count`, `live_broadcast_timestamp`, `parent`, `private_reply_conversation`, `user_likes`. It does **not** list `message`, `from`, `created_time` or `is_hidden`, and **none of its fields names the post**. `message`, `from`, `created_time` show in the guide's sample answer. SDK only: `message`, `from`, `created_time`, `is_hidden` and `object` are fields of the Comment.
   - "For the following nodes, the /comments endpoint returns empty data if you read it with a User access token : Album Photo Post Video". "To access the comment IDs for a Page post you must be able to perform the MODERATE task". Largest `limit`: none named.
   - Needs (guide): a Page token; `pages_manage_engagement`, `pages_read_engagement`, `pages_read_user_engagement`; the tasks `MODERATE` and `CREATE_CONTENT`.
 - Answer: `{"data":[{"created_time":"2026-12-24T09:05:00+0000","from":{"name":"Example Person","id":"6001"},"message":"Are you open on Sunday?","id":"9001_9101"}],"paging":{"cursors":{"before":"QQ","after":"Qg"}}}`
@@ -499,6 +508,7 @@ The request of `ig.status`.
 - Method and path: `POST /<comment-id>/comments` (the page: `POST /v27.0/{object-id}/comments`)
 - Fields:
   - `message` "The comment text."; one of `attachment_id`, `attachment_share_url`, `attachment_url`, `message`, `source` must be there.
+  - `@[PSID]` in `message`, or several with commas, `@[PSID,PSID]` (the ID of a person at the Page, or of a Page), is a mention: "A notification will be sent to the person who has been mentioned by the Page." The guide names the feature Page Mentioning for it.
   - Needs: "A Page access token requested by a person who can perform the MODERATE task"; `pages_manage_engagement`. The can_comment field "indicates whether it is possible to reply to that comment."
   - The guide, under "Reply to a Comment", instead writes `POST` "to the ID for the comment" (`/comment_id`, `message` with `@[PSID]`), and `POST /page_post_id` to mention on a post; the comment reference says `POST /{comment_id}` with `message` **updates** the comment. The guide's "Comment on a Post" is `POST /page_post_id/comments`.
   - "If a Page is unpublished no one will be able to comment". "If you try to comment as a User you will see a 1705 error code".
@@ -512,7 +522,7 @@ The request of `ig.status`.
 
 - Method and path: `POST /<comment-id>`
 - Fields:
-  - `is_hidden` boolean: "Is this comment hidden? Only applicable to Page comments".
+  - `is_hidden` boolean: "Is this comment hidden? Only applicable to Page comments". A parameter of the change; as a field to read it is SDK only.
 - Answer: Return Type `{ success: bool }`: `{"success": true}`
 - Must be there: `success`
 - Page: https://developers.facebook.com/docs/graph-api/reference/comment
@@ -526,12 +536,12 @@ The request of `ig.status`.
   - none ("This endpoint doesn't have any parameters."). Each entry is an Application node with `subscribed_fields` `list<enum>` "Webhook fields to which the app has subscribed on the page" (default).
   - "If your Page has not installed any apps, the API will return an empty data set."
   - Needs a Page token of a person with `CREATE_CONTENT`, `MANAGE` or `MODERATE`; `pages_manage_metadata`, `pages_show_list`.
-- Answer: the guide's sample with `subscribed_fields` put in (its sample has `category`, `link`, `name`, `id` and writes the id as `{page-id}`): `{"data":[{"name":"Example App","id":"5001","subscribed_fields":["feed"]}]}`
+- Answer: `{"data":[{"category":"Business","link":"https://example.com/app","name":"Example App","id":"5001","subscribed_fields":["feed"]}]}`, the sample of "messenger webhooks" for `GET /<PAGE_ID>/subscribed_apps` (there `"id": "<APP_ID>"`). The guide of the Page's webhooks writes the id of the same entry as `{page-id}` and has no `subscribed_fields`: see "Pages that differ".
 - Must be there: `data`
-- Page: https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps , https://developers.facebook.com/documentation/pages-api/webhooks-for-pages.md
+- Page: https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps , https://developers.facebook.com/documentation/pages-api/webhooks-for-pages.md , https://developers.facebook.com/documentation/business-messaging/messenger-platform/webhooks.md
 - Read: 2026-12-24
 - Confirmed: no
-- Not confirmed: a sample answer with `subscribed_fields`; that `id` of an entry is the app's id.
+- Not confirmed: that `id` of an entry is the app's id, for two samples contradict each other.
 
 ### fb.fields.write
 
@@ -539,7 +549,7 @@ The request of `ig.status`.
 - Fields:
   - `subscribed_fields` `array<enum {feed, mention, …}>` "Page Webhooks fields that you want to subscribe", required. The samples give one name (`leadgen`, `feed`); the webhooks setup page says "Separate field names with commas."
   - "It is possible to subscribe to more fields at the page level than the app level. However, only fields with subscriptions at both the page and app levels will get Webhooks."
-  - No page read says whether the call replaces the list or adds to it.
+  - No page read says whether the call replaces the list or adds to it (looked for again on 2026-12-24, "messenger webhooks" too).
   - Needs as `fb.fields.read`.
 - Answer: Return Type `{ success: bool }`; the guide's sample writes `{"success": "true"}` (a text), the setup page `{"success": true}`.
 - Must be there: `success`
@@ -555,6 +565,7 @@ The request of `ig.status`.
   - "Returns results in reverse chronological order by default." "Returns only top-level comments. Replies to comments are not included unless you use field expansion to request the replies field." "Returns a maximum of 50 comments per query." "Comments cannot be filtered by timestamp." A promoted post also returns the ad's comments.
   - `user`: "ID of IG User who created the IG Comment. Only returned if the app user created the IG Comment, otherwise username will be returned instead." `from`: `id` "The Instagram-scoped ID (IGSID)", `username`. `username`: needs `instagram_manage_comments`. `hidden` `true`/`false`; `parent_id` "if this comment was created on another IG Comment"; `text`; `timestamp` "ISO 8601".
   - Not returned: comments on age-gated media; comments of restricted users.
+  - The same page, "Creating" (the live tool's own first comment, no request of the wire): `POST /<IG_MEDIA_ID>/comments?message=<MESSAGE_CONTENT>`, `message` required, in the query; answer `{"id":"17870000000000003"}`; "Comments on live video IG Media are not supported." `instagram_basic`, `instagram_manage_comments`, `pages_read_engagement`.
 - Answer: the page's sample with node fields put in: `{"data":[{"id":"17870000000000001","text":"Are you open on Sunday?","timestamp":"2026-12-24T09:05:00+0000","username":"example.person","from":{"id":"6002","username":"example.person"},"hidden":false}],"paging":{"cursors":{"before":"QQ","after":"Qg"}}}`
 - Must be there: `data`, `data.0.id`, `data.0.timestamp`
 - Page: https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-media/comments.md , https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-comment.md
@@ -623,12 +634,12 @@ The request of `ig.status`.
   - "By June 15, 2026, a number of the Page Insights metrics will be deprecated for all API versions. The API returns an invalid metric error when calling any of these metrics."
   - No page read says that `/<post>/insights` serves a Reel; F6 says "This endpoint does not return Reels."
   - `post_impressions_unique`: the insights page lists `post_impressions_unique*` "Deprecated above Graph API v25"; the v25 announcement lists `{post-id}/insights/post_impressions_unique*` among the metrics "deprecated in June 2026 for all API versions"; the deprecated-metrics page lists `post_impressions_unique* (Alternative: post_total_media_view_unique)` under "By June 15, 2025".
-- Answer: put together from InsightsResult (`name`, `period`, `values` "list<InsightsValue>", `title`, `description`, `id`): `{"data":[{"name":"post_media_view","period":"lifetime","values":[{"value":13}],"title":"Views","description":"Text","id":"3001_9001/insights/post_media_view/lifetime"}],"paging":{}}`
+- Answer: the form of the sample in "page insights guide" for `/{page-post-id}/insights`, which asks three reaction metrics (`"period":"lifetime"`, `"values":[{"value":226}]`, `"id":"{page-post-id}/insights/post_reactions_like_total/lifetime"`), with our metrics: `{"data":[{"name":"post_media_view","period":"lifetime","values":[{"value":13}],"title":"Views","description":"Text","id":"3001_9001/insights/post_media_view/lifetime"}],"paging":{}}`
 - Must be there: `data`
-- Page: https://developers.facebook.com/docs/graph-api/reference/insights , https://developers.facebook.com/docs/graph-api/reference/page-post/insights , https://developers.facebook.com/docs/graph-api/reference/insights-result
+- Page: https://developers.facebook.com/docs/graph-api/reference/insights , https://developers.facebook.com/docs/graph-api/reference/page-post/insights , https://developers.facebook.com/docs/graph-api/reference/insights-result , https://developers.facebook.com/documentation/pages-api/platforminsights/page.md
 - Read: 2026-12-24
 - Confirmed: no
-- Not confirmed: a sample answer (the shape of `values[]`); what an empty `data` means here.
+- Not confirmed: a sample with our metrics (the shape is shown with others); what an empty `data` means here.
 
 ### fb.figures.reel
 
@@ -637,12 +648,12 @@ The request of `ig.status`.
   - `metric` "A list of available metrics", `period`; Reels metrics, all `lifetime`: `blue_reels_play_count` ("The number of times your reel starts to play after an impression is already counted. ... This metric excludes replays."), `fb_reels_replay_count`, `fb_reels_total_plays` ("... includes replays."), `post_impressions_unique` ("The number of people who saw your reel at least once ... This metric is estimated."), `post_video_avg_time_watched`, `post_video_followers`, `post_video_likes_by_reaction_type`, `post_video_retention_graph`, `post_video_social_actions`, `post_video_view_time`.
   - Still served: the video insights page carries no mark of an end on any of these. The v25 announcement lists `{video-id}/video_insights/post_impressions_unique` among the "Video Impressions" metrics to be "deprecated in June 2026 for all API versions". The v27 changelog (November 2026) says it has happened: "3-second video viewers and video Reach, which were deprecated with Graph API v26.0 after being announced with v25.0"; it does not name the metric itself, and the v26 changelog does not mention it. It ends `total_video_consumption_rate` for all versions. Neither the v25 list, the v27 changelog nor the deprecated-metrics page names `fb_reels_total_plays` or `blue_reels_play_count`.
   - "Data is only available for the past 2 years." Needs `pages_manage_engagement`, `read_insights`, a Page token of a person with `ANALYZE`.
-- Answer: put together: `{"data":[{"name":"fb_reels_total_plays","period":"lifetime","values":[{"value":13}],"title":"Plays","description":"Text","id":"8001/video_insights/fb_reels_total_plays/lifetime"}],"paging":{}}`
+- Answer: the form of the sample in "video insights guide" for `video_insights` (`"values":[{"value":89}]`, `"id":"323790578640877/video_insights/total_video_views/lifetime"`), with our metric: `{"data":[{"name":"fb_reels_total_plays","period":"lifetime","values":[{"value":13}],"title":"Plays","description":"Text","id":"8001/video_insights/fb_reels_total_plays/lifetime"}],"paging":{}}`
 - Must be there: `data`
-- Page: https://developers.facebook.com/docs/graph-api/reference/video/video_insights , https://developers.facebook.com/blog/post/2026/02/18/introducing-graph-api-v25-and-marketing-api-v25/ , https://developers.facebook.com/documentation/development/graph-api/changelog/version27.0 , https://developers.facebook.com/docs/platforminsights/page/deprecated-metrics
+- Page: https://developers.facebook.com/docs/graph-api/reference/video/video_insights , https://developers.facebook.com/blog/post/2026/02/18/introducing-graph-api-v25-and-marketing-api-v25/ , https://developers.facebook.com/documentation/development/graph-api/changelog/version27.0 , https://developers.facebook.com/docs/platforminsights/page/deprecated-metrics , https://developers.facebook.com/documentation/video-api/guides/insights.md
 - Read: 2026-12-24
 - Confirmed: no
-- Not confirmed: a sample answer; whether `fb_reels_total_plays` and `blue_reels_play_count` are served today; that `post_impressions_unique` is refused now, as the announcements say.
+- Not confirmed: a sample with a metric of a Reel; whether `fb_reels_total_plays` and `blue_reels_play_count` are served today; that `post_impressions_unique` is refused now, as the announcements say.
 
 ### ig.figures
 
@@ -804,7 +815,9 @@ What each page says, and what is built. Where one is stricter, the stricter is b
 | **People reached by a Reel (`post_impressions_unique`)** | `video_insights` lists it without a mark of an end | v25 announcement: ended in June 2026 for all versions; v27 changelog: video Reach has ended | **Not asked for**: one refused metric can fail the whole request. `fb_reels_total_plays` is asked alone, and "reached" of a Reel is "not given" until the live check |
 | Figures of a small Page | insights: "100 or more likes" | PE: "at least 100 Page followers" | No number is built: what Meta does not give is "not given" |
 | The window of a Page's limit | RL, "Pages": "a rolling 24 hour window" | RL, header `call_count`: "over a rolling one hour period" | No window is built: only the wait Meta names |
-| The signature of a notice | `P/webhooks/setup`: `X-Hub-Signature-256` | the pages of the Page's webhooks do not speak of it | The same check for both |
+| The signature of a notice | "webhooks start", for all objects: "We sign all Event Notification payloads … X-Hub-Signature-256"; `P/webhooks/setup` the same | the pages of the Page's webhooks (F5) do not speak of it | The same check for both: silence is no other rule, and the general page covers every object |
+| **Tasks for a post on a Page** | F2 (`feed`, Publishing), F3 (`photos`), F4 (Reels) and "pages start": `CREATE_CONTENT` | F1: "must be able to perform the `CREATE_CONTENT`, `MANAGE`, and `MODERATE` tasks", with `pages_manage_engagement` and `pages_read_user_engagement` besides; "manage pages" writes "and/or" | `CREATE_CONTENT`, here not the stricter: each request's own page asks for it alone, F1 covers changing and deleting too, and all three would shut out an editor who may post. If F1 is right, we expect Meta to refuse the post (code 10 or 200 to 299, `no_right`), so nothing would be public |
+| **Id of an entry of `subscribed_apps`** | "messenger webhooks": `"id": "<APP_ID>"`, beside `subscribed_fields` | F5 guide: `"id": "{page-id}"`, without `subscribed_fields` | The app's id: the reference calls each entry an Application node, and the fuller sample names it. An entry with the Page's own id is `unclear`, never "our app is not there". On the live list (`fb_fields_own`) |
 
 ## For the live check
 
@@ -815,6 +828,7 @@ careful value under "Pages that differ" or in the request's section holds. The c
 
 - fb_text_longest: Does Meta take an unpublished Page post of 63,206 UTF-16 units and give the whole text back? (live tool)
 - fb_text_over: Does Meta refuse an unpublished Page post of 63,207 UTF-16 units? (live tool)
+- fb_mention_signs: Does an unpublished Page post with `@[<page id>]` in its text give these signs back unchanged in `message`? (live tool)
 - fb_second_step: Does `POST /<post>` with `is_published=true` make a post public that was made with `published=false`? (live tool)
 - fb_feed_unpublished: Does `/<page>/feed` list a post that was made with `published=false`? (live tool)
 - fb_feed_fields: Does `/<page>/feed` answer our whole list of fields, with `application.id` and `attachments.data[].unshimmed_url`? (live tool)
@@ -849,6 +863,8 @@ careful value under "Pages that differ" or in the request's section holds. The c
 - fb_comments_order: Does `/<post>/comments` take `order=reverse_chronological` and give the newest first? (live tool)
 - fb_comment_one: Does `GET /<comment>` answer `message`, `created_time` and `from`? (live tool)
 - fb_comment_post: Is the first number of a comment's id the second number of its post's id? (live tool)
+- fb_comment_hidden: Does `GET /<comment>` with `fields=is_hidden` say whether a comment is hidden? (live tool)
+- fb_comment_object: Does `GET /<comment>` with `fields=object` name the post the comment belongs to? (live tool)
 - fb_comment_answer: Does an answer made with `POST /<comment>/comments` stand under that comment? (live tool)
 - fb_comment_stranger: Does Meta name `from` for a comment of a person who has nothing to do with the app? (by hand)
 - ig_comments_fields: Does `/<media>/comments` take our `fields`, `limit` and `after` and answer them? (live tool)
@@ -857,7 +873,6 @@ careful value under "Pages that differ" or in the request's section holds. The c
 - fb_notice_comment: Does the notice of a new comment on a Page post hold `comment_id`, `post_id`, `from`, `message` and `created_time`? (by hand)
 - fb_notice_parent: Is `parent_id` in the notice of a comment directly on a post the id of the post? (by hand)
 - fb_notice_verbs: Do changing, removing, hiding and showing a comment each send a notice with one of the verbs `edited`, `remove`, `hide` and `unhide`? (by hand)
-- fb_notice_signature: Do notices of a Page carry the header `X-Hub-Signature-256`? (by hand)
 - ig_notice_page: Do notices of Instagram comments come when `comments` is chosen in the app dashboard and the Page has our app with Facebook's fields alone? (by hand)
 - fb_fields_own: Does `GET /<page>/subscribed_apps` answer an entry whose `id` is our app's id, with `subscribed_fields`? (live tool)
 - fb_fields_replace: Does `POST /<page>/subscribed_apps` replace the list of `subscribed_fields` instead of adding to it? (by hand)

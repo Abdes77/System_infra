@@ -39,7 +39,7 @@ Tests walk a wire with `walk`, `planOf`, `mediaOf`, `json`, `bare` of `packages/
 
 Each request the package can write has a key. When a step builds one it adds, in `test/recorded/requests.ts`, `{ wire, build, read, needs }`, takes the key out of `test/recorded/open.json`, and writes the files of `test/recorded/<key>/`:
 
-- `request.json`: `{ "page", "read", "confirmed", "note", "request": { "method", "path", "query", "headers", "body", "account", "uploadOf" } }`, the last members only where set; the proof and the token are left out.
+- `request.json`: `{ "page", "read", "confirmed", "note", "request": { "method", "path", "query", "headers", "body", "account", "uploadOf" } }`, the last members only where set; the proof and the token are left out. It holds **one** form of the request; address, headers and body of every other form are compared word for word in the step's own test file.
 - `answer.json` (the ordinary good answer), `answer-<case>.json`: `{ "page", "read", "confirmed", "note", "answer": { "status", "headers", "body" or "text" }, "value" }`; `value` is what the reader must return as `value`.
 - `error-<case>.json`: the same with `"error"`, the `WireError` expected.
 
