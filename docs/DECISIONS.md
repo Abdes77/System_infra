@@ -12877,6 +12877,7 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 - TUI01S07: a list row that leads to a page the person may not open stays as it is: it looks pressable and nothing opens. A block does not know whether its event leads somewhere; telling it is a change of the block contract (see the report of the step).
 - TUI01S07 (review): Escape in the header's search closes the open results and keeps what was typed; the next Escape empties the field (on a phone it puts the field away). The browser emptied the field at the first press before, and the old results came back for a quarter of a second.
 - TUI01, merge of main (25691b4a5): the page Settings, Scheduling (TUI17) moved to `apps/client/src/screens/` and got the entry in Settings its track asked for (`scheduling`: label `meetings:settings.title`, feature `schedule.core`, grant `customize`, as the page's own check and its procedures); without the feature it is not there, not locked. The conversation of the inbox is measured against the frame of TUI01 (its heights were those of the old one).
+- TUI01S08: the full verify and the whole browser suite are taken once, before the step, on the merged code; the gate reads their records (result pass, full count of tests, taken after the last change of code: `tui01-checks.mjs record` and `suite`) in place of running the browser suite a second time (order 825 of the board: no repeated runs). Every other command of the gate still runs, and GitHub runs both suites again before main.
 
 ## Repair TUI02-F1 (25 December 2026)
 

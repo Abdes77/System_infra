@@ -29,7 +29,7 @@ Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `be
 
 ## Then
 
-1. `node autobuild/ab.mjs next`: S08 (acceptance). It needs about two and a half hours on this kind of machine. On a fresh machine copy the baseline first: `mkdir -p .tmp && gunzip -c autobuild/handoff/TUI01/tui01-baseline.json.gz > .tmp/tui01-baseline.json`.
+1. `node autobuild/ab.mjs next`: S08 (acceptance). The orchestrator first takes the full verify and the whole browser suite and commits their records (the brief says how); then the step. On a fresh machine copy the baseline first: `mkdir -p .tmp && gunzip -c autobuild/handoff/TUI01/tui01-baseline.json.gz > .tmp/tui01-baseline.json`.
    - Tests that main itself renamed or removed since f1fd90d20 are named in the moves file with main's commit.
    - The browser floor in tools/accept only goes up. The browser suite had 198 s left under its 2,400 s BEFORE main was merged; if it passes every test but not the time: the brief of S08 says what to do.
 2. S09 (documents).

@@ -913,10 +913,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        {
-          "cmd": "pnpm accept:run --only test:e2e --strict",
-          "timeout_s": 3000
-        },
+        "node autobuild/steps/tui01-checks.mjs suite test:e2e",
         {
           "cmd": "pnpm accept:run --only test:a11y --strict",
           "timeout_s": 900
