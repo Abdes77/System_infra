@@ -1,0 +1,57 @@
+{
+  "operation": "createKeywords",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/matchtype?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "campaignId": "9000000301",
+    "adGroupId": "9000000401",
+    "keywords": [
+      {
+        "text": "pipe repair",
+        "match": "exact"
+      },
+      {
+        "text": "pipe repair",
+        "match": "phrase"
+      },
+      {
+        "text": "pipe repair",
+        "match": "broad"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Keywords",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "AdGroupId": "9000000401",
+      "Keywords": [
+        {
+          "Text": "pipe repair",
+          "MatchType": "Exact",
+          "Status": "Active"
+        },
+        {
+          "Text": "pipe repair",
+          "MatchType": "Phrase",
+          "Status": "Active"
+        },
+        {
+          "Text": "pipe repair",
+          "MatchType": "Broad",
+          "Status": "Active"
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

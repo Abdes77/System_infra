@@ -1,0 +1,151 @@
+{
+  "operation": "sendResults",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/applyofflineconversions?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Nothing at all; only a gclid; an e-mail address with nothing before the @; a phone without country code; a click id and an address that are none. Nothing is left to send, and Microsoft refuses an empty list (5600). That changes nothing. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+  "input": {
+    "conversionId": "Won deals",
+    "results": [
+      {
+        "key": "result-1",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-2",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "gclid": "example-gclid"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-3",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "+news@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-4",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": null,
+        "phone": "(202) 555-0142",
+        "consent": "granted"
+      },
+      {
+        "key": "result-5",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "not a click id"
+        },
+        "platformLeadId": null,
+        "email": "jo.example.com",
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "TrackingId": "00000000-0000-4000-8000-000000000001",
+      "Type": "ApiFaultDetail",
+      "BatchErrors": [],
+      "OperationErrors": [
+        {
+          "Code": 5600,
+          "Details": null,
+          "ErrorCode": "OfflineConversionsNullOrEmpty",
+          "Message": "The list of offline conversions cannot be null or empty."
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "key": "result-1",
+        "error": {
+          "class": "invalid",
+          "code": "no_match_key",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-2",
+        "error": {
+          "class": "invalid",
+          "code": "no_match_key",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-3",
+        "error": {
+          "class": "invalid",
+          "code": "no_match_key",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-4",
+        "error": {
+          "class": "invalid",
+          "code": "no_match_key",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-5",
+        "error": {
+          "class": "invalid",
+          "code": "no_match_key",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      }
+    ]
+  }
+}

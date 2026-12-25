@@ -1,0 +1,92 @@
+{
+  "operation": "sendResults",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/offlineconversion?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Exactly 90 days ago, a moment ago and right now. Each goes letter for letter, so that a repeat is recognised.",
+  "input": {
+    "conversionId": "Won deals",
+    "results": [
+      {
+        "key": "result-1",
+        "kind": "won",
+        "at": "2026-10-06T15:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a01"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-2",
+        "kind": "won",
+        "at": "2027-01-04T14:59:59.123Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a02"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-3",
+        "kind": "won",
+        "at": "2027-01-04T15:00:00.0Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a03"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/OfflineConversions/Apply",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "OfflineConversions": [
+        {
+          "ConversionName": "Won deals",
+          "ConversionTime": "2026-10-06T15:00:00Z",
+          "MicrosoftClickId": "00000000000000000000000000000a01",
+          "ConversionValue": 900,
+          "ConversionCurrencyCode": "USD"
+        },
+        {
+          "ConversionName": "Won deals",
+          "ConversionTime": "2027-01-04T14:59:59.123Z",
+          "MicrosoftClickId": "00000000000000000000000000000a02",
+          "ConversionValue": 900,
+          "ConversionCurrencyCode": "USD"
+        },
+        {
+          "ConversionName": "Won deals",
+          "ConversionTime": "2027-01-04T15:00:00.0Z",
+          "MicrosoftClickId": "00000000000000000000000000000a03",
+          "ConversionValue": 900,
+          "ConversionCurrencyCode": "USD"
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}
