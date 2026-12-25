@@ -1,8 +1,8 @@
 {
  "name": "KAD1",
- "step": "TADSS02d",
- "at": "2026-12-25T08:55:58.296Z",
+ "step": "TADSS02c",
+ "at": "2026-12-25T11:30:06.587Z",
  "exit": 0,
- "seconds": 805,
- "hash": "1aa7c57117ed0ec3b343928544066bf4747cc15ac0e9289565b13f204a568b38"
+ "seconds": 849,
+ "hash": "2a815d488f34def0bf07fa07d7237c493831c3299027034a2e51cc4e08f0bb5d"
 }
