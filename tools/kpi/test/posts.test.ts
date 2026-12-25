@@ -168,8 +168,8 @@ describe('the numbers of the rule files', () => {
   it('are all known; a new one ends the measurement', () => {
     const rules = structuredClone(rulesOf('linkedin'));
     expect(numbersOf(rules).map(([path]: [string]) => path)).toContain('pictures.maxPixels');
-    rules.linkTitle.max = 400;
-    expect(() => numbersOf(rules)).toThrow(/linkTitle\.max/);
+    rules.linkTitle.min = 1;
+    expect(() => numbersOf(rules)).toThrow(/linkTitle\.min/);
   });
 
   it('have a planted fault each, one stricter than the limit that counts', () => {
@@ -243,6 +243,55 @@ describe('a run', () => {
     expect(findPlant(plant, 7)).toMatchObject({ found: true, code: 'part' });
     const none = { ...plant, rules: rulesOf('youtube') };
     expect(findPlant(none, 7)).toMatchObject({ found: false, documents: 500 });
+  });
+
+  it('finds a network that wants a link with every button, and one that takes none', () => {
+    const found = ['needs', 'bars'].map((way) =>
+      findPlant(
+        plantsOf().find(({ name }: Plant) => name === `google_business:choices.link.${way}`),
+        7,
+      ),
+    );
+    expect(found).toMatchObject([
+      { found: true, code: 'link_missing' },
+      { found: true, code: 'link_not_taken' },
+    ]);
+  });
+
+  it('has posts at Google with each button, with and without a link, and offers without either', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 300; i += 1) {
+      for (const { network, sent } of judgeCase(documentAt(7, i)).pairs) {
+        if (network !== 'google_business' || sent?.refused !== null) continue;
+        const { link, options } = sent.plan;
+        const kind = options.topic === 'offer' ? 'offer' : 'post';
+        seen.add(
+          `${kind}, ${options.button ?? 'no button'}, ${link === null ? 'no link' : 'link'}`,
+        );
+      }
+    }
+    expect([...seen].sort()).toEqual([
+      'offer, no button, no link',
+      'post, book, link',
+      'post, call, no link',
+      'post, learn_more, link',
+      'post, no button, link',
+      'post, no button, no link',
+    ]);
+  });
+
+  it('has posts at Google that the check refuses for the link or the button alone', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 3_000; i += 1) {
+      const kase = documentAt(7, i);
+      if (!kase.how?.includes('answer')) continue;
+      for (const { network, codes } of judgeCase(kase).pairs) {
+        if (network === 'google_business' && codes.length === 1) seen.add(codes[0]);
+      }
+    }
+    expect([...seen]).toEqual(
+      expect.arrayContaining(['link_missing', 'link_not_allowed', 'not_supported']),
+    );
   });
 
   it('counts a post that the network refuses, with its code', () => {

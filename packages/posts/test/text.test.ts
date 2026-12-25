@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Counting and fitting a text (autobuild/steps/TPO9-DEFINITIONS.md, rules 8, 9, 10, 15).
+// Counting and fitting a text (autobuild/archive/TPO9/steps/TPO9-DEFINITIONS.md, rules 8, 9, 10, 15).
 import { readFileSync } from 'node:fs';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';

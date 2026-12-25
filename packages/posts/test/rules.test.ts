@@ -157,14 +157,15 @@ const GOLDEN: Record<Network, Values> = {
   linkedin: {
     ...usual,
     network: 'linkedin',
+    rev: 2,
     text: { ...plainText, max: 3_000 },
     link: by('field', 'field', 'in_text', 'in_text'),
-    linkTitle: { max: null, required: true },
+    linkTitle: { max: 399, required: true },
     pictures: {
       ...noPictureNumbers,
       max: 10,
       maxPixels: 36_152_319,
-      altMax: 4_086,
+      altMax: 4_085,
       by: 'bytes',
     },
     video: {
@@ -208,8 +209,15 @@ const GOLDEN: Record<Network, Values> = {
     comments: 'none',
     phoneInText: false,
     choices: [
-      one('topic', ['standard', 'offer', 'event'], false),
-      one('button', ['learn_more', 'book', 'call'], false),
+      {
+        ...one('topic', ['standard', 'offer', 'event'], false),
+        link: { needs: [], bars: ['offer'] },
+      },
+      {
+        ...one('button', ['learn_more', 'book', 'call'], false),
+        unless: { key: 'topic', is: ['offer'] },
+        link: { needs: ['learn_more', 'book'], bars: ['call'] },
+      },
       asked('heading', 'text', true, ['offer', 'event']),
       asked('from', 'date', true, ['offer', 'event']),
       asked('to', 'date', true, ['offer', 'event']),
@@ -317,8 +325,11 @@ const PAGES: Record<string, string> = {
   L10: `${LINKEDIN}developer-ai-policy`,
   L11: `${LINKEDIN}data-storage-requirements`,
   L15: `${LINKEDIN}community-management/shares/videos-api`,
+  // The article page is not in the register of design part 58; its code here is ours.
+  LA: `${LINKEDIN}integrations/ads/advertising-targeting/version/article-ads-integrations`,
   G1: `${GOOGLE}my-business/content/posts-data`,
   G2: `${GOOGLE}my-business/reference/rest/v4/accounts.locations.localPosts`,
+  G2a: `${GOOGLE}my-business/reference/rest/v4/accounts.locations.localPosts`,
   G2b: `${GOOGLE}my-business/reference/rest/v4/accounts.locations.media`,
   G3: 'https://support.google.com/business/answer/7213077',
   T1: 'https://developers.tiktok.com/doc/content-posting-api-reference-direct-post',
@@ -334,7 +345,8 @@ const PAGES: Record<string, string> = {
   Y3: `${GOOGLE}youtube/terms/developer-policies`,
   Y5: `${GOOGLE}youtube/v3/guides/using_resumable_upload_protocol`,
 };
-const READ_LATER = ['F4', 'I2', 'Y1', 'Y5'];
+const READ_LATER = ['F4', 'G2a', 'I2', 'Y1', 'Y5'];
+const READ_TPO9S09D = ['LA'];
 
 /** The paths each page is the source of; `(f)` marks what is not confirmed. */
 const SOURCES: Record<Network, Record<string, string>> = {
@@ -353,7 +365,8 @@ const SOURCES: Record<Network, Record<string, string>> = {
     I4: 'comments',
   },
   linkedin: {
-    L1: 'link linkTitle pictures.max(f) pictures.altMax once edit remove',
+    L1: 'link linkTitle pictures.max(f) once edit remove',
+    LA: 'linkTitle.max pictures.altMax',
     L5: 'pictures.maxPixels pictures.by',
     L7: 'figureDays',
     L8: 'text.max text.count(f)',
@@ -365,6 +378,7 @@ const SOURCES: Record<Network, Record<string, string>> = {
   google_business: {
     G1: 'link edit remove choices',
     G2: 'text.max(f) text.count(f) once comments',
+    G2a: 'choices.0.link choices.1.unless choices.1.link',
     G2b: 'pictures.max pictures.minBytes pictures.minWidth pictures.minHeight pictures.by',
     G3: 'phoneInText',
   },
@@ -392,8 +406,8 @@ const SOURCES: Record<Network, Record<string, string>> = {
 const BUILT_LESS: Record<Network, readonly string[]> = {
   facebook: [],
   instagram: ['pictures.max'],
-  linkedin: [],
-  google_business: ['pictures.max'],
+  linkedin: ['pictures.altMax'],
+  google_business: ['pictures.max', 'choices.0.link', 'choices.1.unless'],
   tiktok: ['comments'],
   x: ['text.count', 'pictures.max', 'edit', 'comments'],
   youtube: ['video.parts.most', 'edit'],
@@ -412,7 +426,8 @@ describe('rulesOf', () => {
       const want = Object.entries(SOURCES[network]).flatMap(([code, paths]) =>
         paths.split(' ').map((path) => {
           const what = path.replace('(f)', '');
-          const day = READ_LATER.includes(code) ? '2026-12-24' : '2026-12-23';
+          const later = READ_LATER.includes(code) ? '2026-12-24' : '2026-12-23';
+          const day = READ_TPO9S09D.includes(code) ? '2026-12-25' : later;
           return `${what} ${PAGES[code]} ${day} ${!path.endsWith('(f)')}`;
         }),
       );
@@ -509,6 +524,9 @@ describe('readRules', () => {
     ['linkedin', 'automatic'],
     ['linkedin', 'planAhead'],
     ['google_business', 'phoneInText'],
+    ['google_business', 'choices.0.link'],
+    ['google_business', 'choices.1.unless'],
+    ['google_business', 'choices.1.link'],
     ['facebook', 'aiMark.picture'],
     ['youtube', 'aiMark.video'],
   ] as const)('refuses %s without the source of %s', (network, what) => {

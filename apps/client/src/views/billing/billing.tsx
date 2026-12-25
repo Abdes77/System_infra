@@ -4,8 +4,9 @@
 import { useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, Button } from '@erp/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { api, meQuery, queryClient, signOut } from '../../api';
+import { ownWork } from '../../own-api';
 
 const POLL_MS = 5_000;
 
@@ -28,8 +29,10 @@ export function BillingPage() {
     },
     queryClient,
   );
+  // The address is made for the payer who asks: nobody after them is taken there.
+  const [work] = useState(ownWork);
   const portal = useMutation({
-    mutationFn: () => api.billing.portal(),
+    mutationFn: () => work.api.billing.portal(),
     onSuccess: ({ url }) => window.location.assign(url),
   });
   const data = status.data;
@@ -122,7 +125,8 @@ export function LockedLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mx-auto flex min-h-svh max-w-3xl flex-col gap-6 p-6">
+    // No frame around it: it keeps the notch and the home bar free itself.
+    <div className="mx-auto flex min-h-svh max-w-3xl flex-col gap-6 px-[max(1.5rem,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))] pt-[max(1.5rem,env(safe-area-inset-top,0px))] pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]">
       <header className="flex items-center justify-between gap-4">
         <span className="truncate font-semibold">{name}</span>
         <div className="flex items-center gap-2">

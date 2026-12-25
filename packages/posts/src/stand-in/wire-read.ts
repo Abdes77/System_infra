@@ -1,6 +1,7 @@
 // What both halves of the pretended wire read and write an answer with.
 import { instantOf, msOf } from '../time.ts';
 import type { WireAnswer, WireError, WireErrorClass, WireRequest, WireResponse } from '../wire.ts';
+import { refusalIn } from './refusals.ts';
 
 export const value = <T>(x: T): WireAnswer<T> => ({ ok: true, value: x });
 export const wrong = (kind: WireErrorClass, code: string, retryAfterMs: number | null = null) => ({
@@ -34,14 +35,12 @@ const CLASSES: Readonly<Record<number, WireErrorClass>> = {
   404: 'not_found',
   429: 'later',
 };
-/** A 4xx counts only with a code of the network in its body: a page of something between us says nothing. */
+/** A 4xx counts only with a code we know in its body: a page of something between us says nothing. */
 export function errorOf(r: WireResponse): WireError | null {
   if (r.status >= 200 && r.status < 300) return null;
-  const code = word(at(read(r), 'refused'));
+  const code = refusalIn(at(read(r), 'refused'));
   const kind = Object.hasOwn(CLASSES, r.status) ? CLASSES[r.status] : undefined;
-  if (kind === undefined || code === null || !/^[a-z][a-z0-9_]{0,39}$/.test(code)) {
-    return UNCLEAR.error;
-  }
+  if (kind === undefined || code === null) return UNCLEAR.error;
   const wait = /^[0-9]{1,6}$/.exec(r.headers['retry-after'] ?? '');
   return wrong(kind, code, kind === 'later' && wait ? Number(wait[0]) * 1_000 : null);
 }

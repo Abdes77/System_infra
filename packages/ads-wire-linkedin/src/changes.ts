@@ -19,11 +19,14 @@ import type {
   WireStatus,
 } from './wire.ts';
 
-function update(path: ReturnType<typeof objectPath>, patch: object): WireRequest {
+export function update(path: ReturnType<typeof objectPath>, patch: object): WireRequest {
   return restRequest({ method: 'POST', path, restliMethod: 'PARTIAL_UPDATE', body: { patch } });
 }
 
-const updated = parsing([204], (_ctx, { id }: { id: string }) => ({ ok: true, value: { id } }));
+export const updated = parsing([204], (_ctx, { id }: { id: string }) => ({
+  ok: true,
+  value: { id },
+}));
 
 /** The budget and the bid stand on the ad group: LinkedIn's campaign has neither. */
 function adGroupPath(ctx: WireContext, { kind, id }: { kind: string; id: string }) {

@@ -63,6 +63,10 @@
     "deletion_untold": {
       "title": "A closed tenant was not deleted: nobody could be told",
       "body": "Tenant {{tenantId}} is closed and its data was due for deletion on {{day}}. Nobody could be told 7 days before: there is no usable email address, or the notice could not be sent. So it is not deleted automatically. Delete the tenant by hand in the admin app, or see docs/RUNBOOK.md."
+    },
+    "experiment_figures_missing": {
+      "title": "A test is missing {{percent}} % of its results",
+      "body": "For {{count}} visitors or customers of test {{test}} the result that decides the test never came. That is {{percent}} % of those whose time is over, and above 2 % the test names no winner. Find out why the results are missing and check the source they come from. The alert closes by itself when the share is 2 % or less again, or when the test ends."
     }
   },
   "reasons": {

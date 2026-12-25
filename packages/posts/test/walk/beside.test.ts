@@ -13,7 +13,7 @@ import {
   type Network,
   type PostKind,
 } from '../../src/rules.ts';
-import type { WireRequest } from '../../src/wire.ts';
+import type { SendPlan, WireRequest } from '../../src/wire.ts';
 import { linkedinBeside, metaBeside, tiktokFacts } from './beside.ts';
 import type { Sample } from './frame.ts';
 import { google } from './google.ts';
@@ -108,8 +108,83 @@ describe('comments at Facebook', () => {
         { id: 'our-app', subscribed_fields: ['messages'] },
       ],
     });
-    expect(comments.fields?.read(answer, 'our-app')).toEqual({ ok: true, value: ['messages'] });
-    expect(comments.fields?.read(answer, 'new-app')).toEqual({ ok: true, value: [] });
+    expect(comments.fields?.read(answer, 'our-app', page)).toEqual({
+      ok: true,
+      value: ['messages'],
+    });
+    expect(comments.fields?.read(answer, 'new-app', page)).toEqual({ ok: true, value: [] });
+  });
+});
+
+// Meta's guide shows an entry with the id of the Page, its reference one with the id of the app
+// (docs/DECISIONS.md, TPO9S11).
+describe('the fields of an entry that carries the id of the Page', () => {
+  const { fields } = comments;
+  if (!fields) throw new Error('none');
+  const other = { id: 'another-app', subscribed_fields: ['feed'] };
+  const ours = { id: 'our-app', subscribed_fields: ['messages'] };
+  const ofPage = { id: '5', subscribed_fields: ['leadgen'] };
+  const told = (data: unknown, more = {}, account = page) =>
+    fields.read(json(200, { data, ...more }), 'our-app', account);
+  const isUnclear = { ok: false, error: { class: 'unclear' } };
+
+  it('are told, and the next write still holds them', () => {
+    const said = told([other, ofPage]);
+    expect(said).toEqual({ ok: true, value: ['leadgen'] });
+    if (!said.ok) throw new Error('not read');
+    const next = fields.write(page, [...said.value, 'feed']);
+    expect(bodyOf(next)).toEqual({ subscribed_fields: ['leadgen', 'feed'] });
+  });
+
+  it('are all told when several carry it, each once', () => {
+    const second = { id: '5', subscribed_fields: ['messages', 'leadgen'] };
+    expect(told([ofPage, second])).toEqual({ ok: true, value: ['leadgen', 'messages'] });
+  });
+
+  it('are told of the Page behind an Instagram account too', () => {
+    const instagramAccount = { ...page, externalId: '17', parentExternalId: '5' };
+    expect(told([ofPage], {}, instagramAccount)).toEqual({ ok: true, value: ['leadgen'] });
+  });
+
+  it('are not known when it says none, as in the sample of the guide', () => {
+    const sample = { category: 'Business', link: 'https://a.example', name: 'My App', id: '5' };
+    for (const data of [[sample], [ofPage, sample], [{ ...sample, subscribed_fields: [] }]]) {
+      expect(told(data)).toMatchObject(isUnclear);
+    }
+  });
+
+  it('do not count beside an entry of our app', () => {
+    expect(told([ofPage, ours])).toEqual({ ok: true, value: ['messages'] });
+    expect(told([{ id: '5' }, ours])).toEqual({ ok: true, value: ['messages'] });
+  });
+
+  it('are none only where neither our app nor the Page has an entry', () => {
+    expect(told([other])).toEqual({ ok: true, value: [] });
+    expect(told([])).toEqual({ ok: true, value: [] });
+    expect(told([{ ...ours, subscribed_fields: [] }])).toEqual({ ok: true, value: [] });
+  });
+
+  it('are none on a first connection, whatever another app leaves out and with marks of the one page', () => {
+    const paging = { cursors: { before: 'a', after: 'b' } };
+    expect(told([other], { paging })).toEqual({ ok: true, value: [] });
+    expect(told([{ id: 'another-app' }], { paging })).toEqual({ ok: true, value: [] });
+    expect(told([{ id: 'another-app' }, ours])).toEqual({ ok: true, value: ['messages'] });
+  });
+
+  it('are not known where the answer can hide some', () => {
+    const more = { paging: { next: 'https://graph.facebook.com/next' } };
+    expect(told([other], more)).toMatchObject(isUnclear);
+    expect(told([ofPage], more)).toMatchObject(isUnclear);
+    expect(told([ours], more)).toEqual({ ok: true, value: ['messages'] });
+    for (const data of [
+      [{ id: 'our-app' }],
+      [{ ...ours, subscribed_fields: ['messages', { name: 'leadgen' }] }],
+      [{ ...ofPage, subscribed_fields: 'leadgen' }],
+      [{ subscribed_fields: ['leadgen'] }],
+      undefined,
+    ]) {
+      expect(told(data)).toMatchObject(isUnclear);
+    }
   });
 });
 
@@ -316,6 +391,34 @@ describe('a request', () => {
     expect(body({ button: 'call' })).toMatchObject({
       topicType: 'STANDARD',
       callToAction: { actionType: 'CALL' },
+    });
+  });
+
+  it('to Google never drops a link or a button: what does not go together is not sent', () => {
+    const link = { url: 'https://ours.example/a', title: null };
+    const sent = (more: Partial<SendPlan>) => () =>
+      bodyOf(google.publish(planOf('locations/2', more), done, 'k')).callToAction;
+    const url = link.url;
+    expect(sent({ link })()).toEqual({ actionType: 'LEARN_MORE', url });
+    expect(sent({ link, options: { button: 'book' } })()).toEqual({ actionType: 'BOOK', url });
+    expect(sent({ options: { button: 'call' } })()).toEqual({ actionType: 'CALL' });
+    expect(sent({})()).toBeUndefined();
+    expect(sent({ link, options: { button: 'call' } })).toThrow(TypeError);
+    expect(sent({ options: { button: 'book' } })).toThrow(TypeError);
+    expect(sent({ options: { button: 'learn_more' } })).toThrow(TypeError);
+    expect(sent({ link, options: { topic: 'offer' } })).toThrow(TypeError);
+    expect(sent({ options: { topic: 'offer', button: 'call' } })).toThrow(TypeError);
+  });
+
+  it('to Google is known again by the address of an offer', () => {
+    const post = {
+      name: 'accounts/1/locations/2/localPosts/3',
+      state: 'LIVE',
+      offer: { redeemOnlineUrl: 'https://ours.example/b?utm_campaign=abc' },
+    };
+    const said = google.readLook(json(200, { localPosts: [post] }), planOf('l'), done, null);
+    expect(said).toMatchObject({
+      value: { posts: [{ link: 'https://ours.example/b?utm_campaign=abc' }] },
     });
   });
 });

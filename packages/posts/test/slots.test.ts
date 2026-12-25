@@ -203,8 +203,15 @@ function judge({ plan: doc, week, cut }: { plan: PlanDoc; week: number; cut: num
 }
 
 describe('10,000 generated plans over three weeks', () => {
-  it.each([1, 2, 3, 4, 5])('set %i of 2,000 plans', async (seed) => {
-    for (const sample of await fc.sample(arbCase, { seed, numRuns: 2000 })) judge(sample);
+  // Seeds 1 to 5 with 2,000 plans each, judged in parts of 400 so that no test comes near its time
+  // limit. A part draws all of its seed's plans, which costs little, and judges only its own.
+  const PARTS = [1, 2, 3, 4, 5].flatMap((seed) =>
+    [1, 2, 3, 4, 5].map((part) => [seed, part] as const),
+  );
+
+  it.each(PARTS)('seed %i, part %i of 5, 400 plans', async (seed, part) => {
+    const samples = await fc.sample(arbCase, { seed, numRuns: 2000 });
+    for (const sample of samples.slice((part - 1) * 400, part * 400)) judge(sample);
   });
 });
 

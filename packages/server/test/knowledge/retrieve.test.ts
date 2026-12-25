@@ -7,7 +7,6 @@
 // over 500 active facts and prints it always; the 30 ms target is checked only with
 // `KNOWLEDGE_KPI=1` (as `INBOX_KPI` of inbox/kpi.test.ts: no timing target in `pnpm verify`).
 import { performance } from 'node:perf_hooks';
-import { newId } from '@erp/db/id';
 import { CORE_CATEGORIES, KNOWLEDGE_CATEGORIES } from '@erp/knowledge';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -18,43 +17,11 @@ import {
   retrieveKnowledge,
 } from '../../src/knowledge/retrieve.ts';
 import { FACTS, QUESTIONS, type SetFact } from './retrieval-set.ts';
-import { inChange, type KnowledgeTenant, knowledgeTenant } from './support.ts';
+import { type KnowledgeTenant, knowledgeTenant, seedFacts } from './support.ts';
 
 const KPI = process.env.KNOWLEDGE_KPI === '1';
 /** The p95 target of one `retrieveKnowledge` call over 500 facts, checked with `KNOWLEDGE_KPI=1`. */
 const P95_TARGET_MS = 30;
-
-/** Inserts facts as rows of the tenant (plain SQL in one change); returns their ids in order. */
-async function seed(t: KnowledgeTenant, facts: readonly SetFact[]): Promise<string[]> {
-  const ids = facts.map(() => newId());
-  await inChange(t.db, (tx) =>
-    tx.query(
-      `insert into tenant.knowledge_items (tenant_id, id, source_id, origin, category, title,
-         content, quote, page_url, key, pinned, archived_at, position)
-       select $1::uuid, f.id, case when f.origin = 'website' then f.id end, f.origin, f.category,
-              f.title, f.content,
-              case when f.origin = 'website' then 'a quote from the page' end,
-              case when f.origin = 'website' then 'https://example.test/' end,
-              case when f.origin = 'website' then 'key-' || f.id::text end,
-              f.pinned, case when f.archived then now() end, f.position
-         from unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[], $7::boolean[],
-                     $8::boolean[], $9::int[])
-           as f(id, origin, category, title, content, pinned, archived, position)`,
-      [
-        tx.tenantId,
-        ids,
-        facts.map((f) => f.origin),
-        facts.map((f) => f.category),
-        facts.map((f) => f.title),
-        facts.map((f) => f.content),
-        facts.map((f) => f.pinned === true),
-        facts.map((f) => f.archived === true),
-        facts.map((f) => f.position ?? 0),
-      ],
-    ),
-  );
-  return ids;
-}
 
 const titles = (facts: readonly { title: string }[]) => facts.map((fact) => fact.title);
 
@@ -99,10 +66,10 @@ beforeAll(async () => {
     knowledgeTenant('krc'),
     knowledgeTenant('krk'),
   ]);
-  const ids = await seed(a, FACTS);
+  const ids = await seedFacts(a, FACTS);
   for (const [i, fact] of FACTS.entries()) idOf.set(fact.title, ids[i] as string);
   // Tenant B holds facts with the same words as tenant A's.
-  await seed(b, [
+  await seedFacts(b, [
     {
       category: 'financing',
       title: 'Payment plans',
@@ -125,7 +92,7 @@ beforeAll(async () => {
   ]);
   // More core facts than `coreFacts` returns: 35 manual and 35 website services facts, a pinned
   // fact of a category outside the core, one outside the core and not pinned, one archived.
-  await seed(capped, [
+  await seedFacts(capped, [
     ...Array.from(
       { length: 35 },
       (_, i): SetFact => ({
@@ -162,7 +129,7 @@ beforeAll(async () => {
       archived: true,
     },
   ]);
-  await seed(big, manyFacts());
+  await seedFacts(big, manyFacts());
 }, 60_000);
 
 describe('retrieveKnowledge on the retrieval set (KK3)', () => {

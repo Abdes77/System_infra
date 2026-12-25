@@ -48,7 +48,7 @@ function postIn(x: unknown): LookPost | null {
     state: STATES[said] as LookPost['state'],
     url: word(at(x, 'searchUrl')),
     text: word(at(x, 'summary')),
-    link: word(at(x, 'callToAction', 'url')),
+    link: word(at(x, 'callToAction', 'url')) ?? word(at(x, 'offer', 'redeemOnlineUrl')),
     at: word(at(x, 'createTime')),
     ours: null,
   };
@@ -127,8 +127,14 @@ export const google: Sample & Pick<PostWire, 'accounts' | 'readAccounts'> = {
       schedule: { startDate: dayOf(from), endDate: dayOf(to) },
     };
     const offer = { couponCode: code, termsConditions: terms, redeemOnlineUrl: redeem_at };
-    // To call, the button takes the place's own number and no address.
+    // To call, the button takes the place's own number and no address; an offer shows no button at all.
+    // The check refuses such a post: here nothing is left out in silence.
     const isCall = button === 'CALL';
+    const isLinked = t.link !== null;
+    const isOffer = topicType === 'OFFER' && (isLinked || t.options.button !== undefined);
+    if (isOffer || (isCall ? isLinked : t.options.button !== undefined && !isLinked)) {
+      throw new TypeError('the link and the button do not go together');
+    }
     return send(`${POSTS}/${placeOf(t)}/localPosts`, {
       languageCode: t.language,
       summary: t.text,
