@@ -35,7 +35,7 @@ Written 25 December 2026, 04:42 UTC. Branch `claude/final-build-tws11`; everythi
 ## Owed
 - `pnpm kpi:k1 --gate` on the merged code; the stronger-model reviews (Fable row below).
 - TWS11-S06-1, S06-5 and S07b-8 are S06b's.
-- For the chain session to decide: TWS11-S07b-9 (a private fact about a named person that the model files outside `team` is stored) and S07b-10 (harmless team facts refused by the brief's wording). Default until then: as the brief says.
+- Ruling of the chain session, 25 December 04:43 UTC, in S06b's brief (item 9): TWS11-S07b-9 is closed there (private facts about a person refused in EVERY category); S07b-10 stays refused (union membership is a special kind of personal data), a firm's own membership of a trade body stays stored, with a test.
 - For the pull request: how large a staff export can grow by the website's pictures (at most 60 shown a website, plus hidden ones), and that another tenant's files cannot come in: the store builds the key from the exported tenant. Planted by S07b's review (bytes read by the row's `object_key`): "archives the pictures of the website with their bytes, hidden ones too" in `export-delete.test.ts` goes red. S06b changes that place: plant it again there.
 - Fable: the TWS11 row in `autobuild/FABLE_OWED.md` (S05a to S07b); add each later step's commits.
 - For TWS5, told to the chain session: TWS11-S05d-1 (`restore.ts` reads audit rows by the start of their transaction; before the first internal file).

@@ -30,7 +30,9 @@ No migration: `4549` is S08's, and none is needed.
    Unknown, removed or another tenant's id: `NOT_FOUND`; stale version: `CONFLICT`; a write under the tenant's knowledge lock.
 7. **The logo**: `chooseLogo` never takes a hidden or removed picture; when the logo a reading set is hidden or removed, the best shown one of the last reading takes its place at the next run, and until then readers leave it out as today. A logo a person chose is never replaced; hiding it leaves the profile without one.
 8. **The alternative text is text about people too** (TWS11-S07b-8): `altOf` in `packages/knowledge/src/profile/brand-pictures.ts` judges it with `personalFact` as a fact of category `team` and keeps null when it is refused ("Anna Berg, 070-…"). A picture without its text is still a picture. Nothing is deployed, so no stored row needs a repair.
-9. Audit rows and events carry ids and states, never an address, a text or a key.
+9. **A private fact about a person in every category** (ruling of the chain session, 25 December 2026, 04:43 UTC, closes TWS11-S07b-9): the model chooses the category, so the category must not decide. `personalFact` (`packages/knowledge/src/profile/people.ts`) applies `sensitive` and `private_details` in EVERY category whenever a person is named or can be told from the text; "Anna Berg has diabetes" under `other` is refused like under `team`. A fact about the business that names no person stays: its telephone number, its address, "we help people with dementia". `team_elsewhere` stays for `team` only. Names are found by form and by what stands beside them, with no list of names; what is not found stands in the report. The 5 ms limit stays; the call in `extract.ts` does not change.
+   **Membership of a trade union** (TWS11-S07b-10, same ruling: stays refused): it is a special kind of personal data in European law, so "member of the plumbers' union" about a person goes. A company's own membership of a trade body ("the firm is a member of the plumbers' guild") names no person and stays stored.
+10. Audit rows and events carry ids and states, never an address, a text or a key.
 
 ## Read
 
@@ -38,7 +40,8 @@ No migration: `4549` is S08's, and none is needed.
 
 ## Owns
 
-- `brand-pictures.ts` of the server and `altOf` in that of `packages/knowledge/src/profile`, with a test; new `packages/server/src/knowledge/pictures.ts` (list, hide, remove, clear); the pictures' part of `sources.ts`; a job in `jobs.ts`; contract, handlers, isolation inputs, isolation jobs, matrix; `packages/server-admin/src/lifecycle/export.ts` (back to main's); a row in `knowledge-door-allow.json`; catalog text of the new code; tests; the sentences in `docs/{ARCHITECTURE,HOWTO,RUNBOOK}.md` and `docs/DECISIONS.md`; the three rows in `autobuild/FINDINGS.md` (S06-1, S06-5, S07b-8)
+- `people.ts` of `packages/knowledge/src/profile` and its test (item 9);
+- `brand-pictures.ts` of the server and `altOf` in that of `packages/knowledge/src/profile`, with a test; new `packages/server/src/knowledge/pictures.ts` (list, hide, remove, clear); the pictures' part of `sources.ts`; a job in `jobs.ts`; contract, handlers, isolation inputs, isolation jobs, matrix; `packages/server-admin/src/lifecycle/export.ts` (back to main's); a row in `knowledge-door-allow.json`; catalog text of the new code; tests; the sentences in `docs/{ARCHITECTURE,HOWTO,RUNBOOK}.md` and `docs/DECISIONS.md`; the five rows in `autobuild/FINDINGS.md` (S06-1, S06-5, S07b-8, S07b-9, S07b-10)
 
 ## Never
 
@@ -59,8 +62,11 @@ No migration: `4549` is S08's, and none is needed.
 - the job: cut off between object and row, twice at once, the store failing, `knowledge.*` off, ids of another tenant in its event: nothing of theirs is touched
 - the tenant's deletion leaves no object of a picture in any state
 
+- item 9: the same sentence under every category the extraction knows, red before the change; names of several languages, one word, with a title, in capitals; for each a fact of the business beside it that stays; one test for the difference between a person's union and the firm's guild; all 482 cases of `people.test.ts` stay green, unchanged unless the ruling contradicts one (say which)
+
 ## For the reviewer
 
+Item 9: plant "only category team" again and see tests fail; try places, products and company names that look like a person ("Anna Berg Dental AB", "St. Mary Hospital"): what a business must be able to say stays.
 Can a file be deleted that something still shows, or stay for ever after a person removed it? Can one tenant see, hide or remove another's? Read every reader of `tenant.knowledge_images` and of `file_objects` (does the new kind come up in a list of attachments, in a record's files, in csv, print or kept files?). Plant faults in the rule of "dropped", in the count, in the tenant's condition of the job and of `list`, and see tests fail.
 
 ## Out of scope
