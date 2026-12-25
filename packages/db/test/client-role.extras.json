@@ -206,5 +206,8 @@
   "EXECUTE on tenant.totals_key",
   "EXECUTE on tenant.totals_add",
   "EXECUTE on tenant.totals_add_1",
-  "EXECUTE on tenant.totals_sum"
+  "EXECUTE on tenant.totals_sum",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.tax_entity_settings",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.tax_registrations",
+  "SELECT, INSERT on tenant.tax_vat_checks"
 ]

@@ -1,0 +1,18 @@
+{
+  "operation": "setBid",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 4709: zero or less is not valid.",
+  "input": {
+    "kind": "campaign",
+    "id": "9000000301",
+    "bid": {
+      "strategy": "target_cost",
+      "targetMinor": 0,
+      "maxClickMinor": null
+    }
+  },
+  "code": "bad_amount",
+  "field": "bid.targetMinor"
+}

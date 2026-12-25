@@ -1,0 +1,24 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/query/grammar",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "In `LIKE` the characters [ ] % _ stand in square brackets; then a backslash and a quote get a backslash (research, OP11). Such a name is invented.",
+  "context": {},
+  "input": {
+    "query": "L'Isle 50%_[a]",
+    "kind": "place",
+    "country": "FR"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT geo_target_constant.id, geo_target_constant.canonical_name, geo_target_constant.country_code, geo_target_constant.target_type, geo_target_constant.status FROM geo_target_constant WHERE geo_target_constant.name LIKE '%L\\'Isle 50[%][_][[]a[]]%' AND geo_target_constant.country_code = 'FR' AND geo_target_constant.status = 'ENABLED' LIMIT 25"
+    }
+  }
+}
