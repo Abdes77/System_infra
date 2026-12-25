@@ -57,9 +57,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T17:42:41.858Z",
+   "beat": "2026-12-25T17:43:07.082Z",
    "slots": 27,
-   "read": 949
+   "read": 950
   }
  },
  "homes": {
@@ -8237,6 +8237,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 69 percent at 17:03 UTC (5 to 6 an hour, 95 is reached about 22 UTC), Fable 49 percent. 27 of 27 places busy, no failed session. LANE: 263 (bundle 3) has a new head 7560727f04: tests (7) was red with every case green, a timer of the Puck editor that outlived its test file (known finding, seen by chain C); cured in the two files that show the visual editor. Whoever writes a test that shows the visual editor ends it with afterAll(puckTimersOver) from packages/builder/test/puck/session.tsx."
+  },
+  {
+   "n": 950,
+   "at": "2026-12-25T17:43:07.082Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F, 17:48 UTC: TUI01 PART B is taken (claude/final-build-tui01-f, built on bundle 2's head because it changes sign-in). BUNDLE 2 is pull request 265, head f85fe13866, with 262 inside: K1 0 leaks in 4,259 cases, 5,602 tests of billing, sso, isolation and lifecycle green; waits for GitHub's full run and the reading of the joins. MAIN HAS A FAULT (keeper): the shell's header is 21 px too wide at 360 px; the repair comes with 263, nobody else touches it."
   }
  ],
  "parts": {
