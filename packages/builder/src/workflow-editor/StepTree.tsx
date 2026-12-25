@@ -1,6 +1,6 @@
 // The steps of a workflow as nested lists with headed lanes. Which steps there are, where one may
 // go and what a removal takes away is the model's (`@erp/workflow/editor`); this draws it.
-import { text, useTranslation } from '@erp/i18n';
+import { useTranslation } from '@erp/i18n';
 import {
   Button,
   Dialog,
@@ -30,7 +30,7 @@ import { coveredText, issueText } from './issue-text.ts';
 import { RefusedNote } from './RefusedNote.tsx';
 import { type CardActions, StepCard } from './StepCard.tsx';
 import { StepDrawer } from './StepDrawer.tsx';
-import { type StepLookups, stepWords } from './step-words.ts';
+import { type StepLookups, stepIdsOf, stepLabels, stepName, stepWords } from './step-words.ts';
 import { useCheck } from './use-workflow-check.ts';
 import { useWorkflowEditor } from './WorkflowEditor.tsx';
 
@@ -48,11 +48,6 @@ interface Asking {
   type: Step['type'];
   at: WorkflowTreePosition;
   opener: HTMLElement;
-}
-
-/** The cards of every lane, in the order they are read. */
-function idsOf(lane: WorkflowTreeLane): string[] {
-  return lane.cards.flatMap((c) => [c.id, ...c.lanes.flatMap(idsOf)]);
 }
 
 export function StepTree({ lookups, offId }: { lookups: FormLookups; offId: string | undefined }) {
@@ -84,18 +79,9 @@ export function StepTree({ lookups, offId }: { lookups: FormLookups; offId: stri
     [lookups, store.objects],
   );
   const byId = new Map(body.steps.map((s) => [s.id, s]));
-  const drawn = idsOf(top);
-  const nameOf = (step: Step) => text(step.name, lang).trim() || t(`steps.${step.type}.name`);
-  // Two cards of one name are told apart by a number.
-  const labels = new Map<string, string>();
-  const seen = new Map<string, number>();
-  for (const id of drawn) {
-    const step = byId.get(id) as Step;
-    const name = nameOf(step);
-    const n = (seen.get(name) ?? 0) + 1;
-    seen.set(name, n);
-    labels.set(id, n === 1 ? name : t('tree.nth', { name, number: n }));
-  }
+  const drawn = stepIdsOf(top);
+  const nameOf = (step: Step) => stepName(t as never, step, lang);
+  const labels = stepLabels(t as never, body, lang);
   const labelOf = (id: string) => labels.get(id) ?? '';
 
   useEffect(() => {

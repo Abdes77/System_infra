@@ -683,7 +683,7 @@ describe('the drawer of a step', () => {
       drawer()!.querySelector<HTMLInputElement>('[data-slot="localized-row"] input');
     await press(part(s(1), 'step-open'), 'Enter');
     await rest();
-    expect(drawer()!.textContent).toContain('Only the name of this step');
+    expect(drawer()!.textContent).toContain('How long it waits');
     await click(save());
     await rest();
     expect(draft(source)).toEqual(body);

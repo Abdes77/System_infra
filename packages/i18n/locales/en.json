@@ -4298,13 +4298,29 @@
     },
     "steps": {
       "condition": {
-        "name": "Condition"
+        "name": "Condition",
+        "when": "Only when",
+        "hint": "A formula that gives yes or no. The two paths are in the list of steps."
       },
       "createRecord": {
-        "name": "Create a record"
+        "name": "Create a record",
+        "type": "Record type"
       },
       "updateRecord": {
-        "name": "Change a record"
+        "name": "Change a record",
+        "target": "Which record",
+        "targets": {
+          "trigger": "The record that started it",
+          "var": "A record made by an earlier step",
+          "formula": "Another record"
+        },
+        "var": "Which of them",
+        "varOption": "{{name}} ({{step}})",
+        "unknownVar": "{{name}} (not found)",
+        "type": "Record type",
+        "chooseType": "Choose a record type.",
+        "id": "Which record of this type",
+        "idHint": "A formula that gives the record."
       },
       "email": {
         "name": "Send an e-mail"
@@ -4316,13 +4332,50 @@
         "name": "Ask for approval"
       },
       "wait": {
-        "name": "Wait"
+        "name": "Wait",
+        "how": "How long it waits",
+        "time": "For a time",
+        "until": "Until a date",
+        "amount": "Number",
+        "unit": "Unit",
+        "units": {
+          "hours": "Hours",
+          "days": "Days"
+        },
+        "amountProblem": "Enter a whole number that makes 1 to {{max}} hours ({{days}} days).",
+        "date": "Date",
+        "dateHint": "A formula that gives a date, or a date and time."
       },
       "callConnector": {
         "name": "Call a connected system"
       },
       "ai": {
         "name": "Ask the AI"
+      },
+      "formulaFull": "A formula may have at most {{max}} characters.",
+      "values": {
+        "title": "Values",
+        "field": "Field {{n}}",
+        "value": "Value for {{field}}",
+        "unknownField": "an unknown field",
+        "add": "Add a field",
+        "remove": "Remove the value for {{field}}",
+        "removeShort": "Remove",
+        "full": "A step can set at most {{max}} fields.",
+        "missing": "A new record also needs: {{fields}}.",
+        "unwritable": "{{field}} gets its value by itself, so what is written here is not used.",
+        "noType": "Fields can be added once the record type is known.",
+        "dropTitle": "Change the record type?",
+        "dropText_one": "The value of {{count}} field that the new type does not have is removed.",
+        "dropText_other": "The values of {{count}} fields that the new type does not have are removed.",
+        "dropKeep": "Keep it as it is",
+        "dropConfirm": "Change"
+      },
+      "saveAs": {
+        "label": "What later steps can use",
+        "optional": "What later steps can use (optional)",
+        "hint": "A short name: small letters, digits and _, starting with a letter, at most 40. Not old, input, trigger_user or id.",
+        "used": "Later steps use “{{name}}”: {{steps}}. Change them too."
       }
     }
   }

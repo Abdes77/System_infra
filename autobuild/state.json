@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:42:10Z",
   "runner": "01LiNewyyvWCKDdHyBnMdYDj",
   "lean": true,
   "current": {
     "id": "TUI04S06",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "59036f3d6d260efda2a83e4f2c051627cb573af7",
-    "issued": true,
-    "issued_at": "2026-12-25T13:58:21Z"
+    "issued": false,
+    "issued_at": "2026-12-25T13:58:21Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TUI04S01": {
@@ -206,5 +208,6 @@
   ],
   "watchdog": "trig_016hsgu8Tocrxtq9c1aud37G",
   "runner_started_at": "2026-12-23T21:42:22Z",
-  "taken_over_at": "2026-12-25T06:44:39Z"
+  "taken_over_at": "2026-12-25T06:44:39Z",
+  "reason": "account full until 31 December 21:00 UTC; S06 waits for its independent review"
 }

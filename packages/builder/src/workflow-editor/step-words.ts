@@ -1,6 +1,7 @@
 // One line of what a step does, for its card. Where no words fit, the stored formula itself.
 import { text, type useTranslation } from '@erp/i18n';
 import type { Recipients, Step, WorkflowBody } from '@erp/workflow';
+import { type WorkflowTreeLane, workflowTreeLanes } from '@erp/workflow/editor';
 import type { FormLookups } from '../forms/index.ts';
 
 /** The `t` of `useTranslation`. */
@@ -25,6 +26,29 @@ const cut = (words: string): string => {
   const all = [...words];
   return all.length > STEP_WORDS_MAX ? `${all.slice(0, STEP_WORDS_MAX - 1).join('')}…` : words;
 };
+
+/** The cards of every lane, in the order they are read. */
+export function stepIdsOf(lane: WorkflowTreeLane): string[] {
+  return lane.cards.flatMap((c) => [c.id, ...c.lanes.flatMap(stepIdsOf)]);
+}
+
+/** A step's own name, or its type's. */
+export const stepName = (t: Translate, step: Step, lang: string): string =>
+  text(step.name, lang).trim() || t(`workflowEditor:steps.${step.type}.name`);
+
+/** What each drawn step is called; two cards of one name are told apart by a number. */
+export function stepLabels(t: Translate, body: WorkflowBody, lang: string): Map<string, string> {
+  const byId = new Map(body.steps.map((s) => [s.id, s]));
+  const labels = new Map<string, string>();
+  const seen = new Map<string, number>();
+  for (const id of stepIdsOf(workflowTreeLanes(body))) {
+    const name = stepName(t, byId.get(id) as Step, lang);
+    const n = (seen.get(name) ?? 0) + 1;
+    seen.set(name, n);
+    labels.set(id, n === 1 ? name : t('workflowEditor:tree.nth', { name, number: n }));
+  }
+  return labels;
+}
 
 export function stepWords(
   t: Translate,
