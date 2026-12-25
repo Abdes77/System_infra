@@ -147,3 +147,8 @@ Deploy lines so far:
 - **269 IN MAIN: bc26938457** with 264 and 266 (both marked merged). TIMPVA archived, its check-in trig_01F4yhDKKk2dHFHbDJvsKos1 off. TIMPS1 closes its records after the reset, then archive.
 - Only 272 (T15D S5a) still lands before the reset, when T15D sends the head and "ready". Before landing: main's run on bc26938457 green and its deploy and migrate steps skipped.
 - All tracks told to pause until 31 December 13:00 UTC. T15U: attempt 2 of S05 may exempt only tools/seed/template-intake.test.ts from its protect list (one expectation, City to city; the reviewer judges it by itself).
+
+## 25 December, 23:15 UTC (usage 97 percent)
+
+- **Check-ins of 23 paused tracks stand at "MM 13-23 31 12 *"**: they begin by themselves on 31 December from 13:00 UTC and END at midnight. FIRST THING after the reset: put every one back to hourly (`list_triggers`, same minute: "MM * * * *"). They are TINB4 23, T15U 49, TUI04 45, TAB3 41, TUI01B 37, TUP5 41, TIMPU2 33, T15I 48, TUI18 36, TUI05 58, T20D 52, TIMPVH 34, TPO1 42, T12H 50, TPO11 44, TAS1 40, TAB4 36, TIP10 20, TIP1 16, TS6B 12, TPO10 14, TAS5 26, TS9C 8. TIMPS1 has one single check-in on 31 December 13:05. T15D (minute 6) and the chain session (minute 9) still run hourly until 272 is in main.
+- Main bc26938457: all green, deploy and migrate steps skipped. 272 at c56bc68467: GitHub all green; the full local verify is still running; lands on its exit 0.
