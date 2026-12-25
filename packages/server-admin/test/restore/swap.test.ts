@@ -20,6 +20,7 @@
 // - V: two posted invoices from before the point; another posted, or one paid, after the check, before
 //   and while the swap runs (`changed_since:rt_invoice` at the swap).
 // Captures and copies are dropped in `afterAll`.
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
   applyDraftOps,
   commitVersion,
@@ -1311,6 +1312,12 @@ describe('an invoice written between the check and the end of the swap', () => {
           async (c) => {
             ended = runToEnd(runId);
             await swapWaits(c);
+            // Past `deadlock_timeout` the swap looks for a deadlock no more, so one would end the
+            // payment here. Ended in the swap it would not show: the swap is tried again (40P01).
+            const [row] = await c.query<{ ms: number }>(
+              `select setting::int as ms from pg_settings where name = 'deadlock_timeout'`,
+            );
+            await sleep(Number(row?.ms) + 500);
             await pay(c);
           },
         );
