@@ -7,6 +7,7 @@ import { buildAccessPolicy } from '@erp/permissions';
 import type { SchemaView } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
 import {
+  type FieldsFilledInput,
   fieldsFilled,
   fieldsShown,
   formulaPublishIssues,
@@ -257,11 +258,16 @@ describe('formulaPublishIssues', () => {
   });
 
   it('fieldsFilled: what fills a field hidden from the publisher stays as it is', () => {
-    const filled = (before: ConfigStack, after: ConfigStack) =>
+    const filled = (
+      before: ConfigStack,
+      after: ConfigStack,
+      more: Partial<FieldsFilledInput> = {},
+    ) =>
       fieldsFilled({
+        ...more,
         prev: schemaOf(before),
         next: schemaOf(after),
-        policy: rightsOf(before)(schemaOf(before)),
+        rights: rightsOf(before),
         below: () => ({
           prev: schemaOf(stack([], before.layers[0]?.doc.objects as Obj[] | undefined)),
           next: schemaOf(stack([], after.layers[0]?.doc.objects as Obj[] | undefined)),
@@ -285,12 +291,28 @@ describe('formulaPublishIssues', () => {
     // Not changed, or not hidden, or on a type they can neither read nor write records of.
     expect(filled(at({ ...day, unique: false }), at({ ...day, order: 7 }))).toEqual([]);
     expect(filled(at(), at({}, { unique: true }))).toEqual([]);
-    expect(filled(at(), at({}, {}, { unique: true }))).toEqual([]);
+    expect(filled(at(), at({}, {}, day))).toEqual([]);
+    // Unique tells by the count of its check, and a link by the deletion of its target, to people
+    // with no right on the type itself.
+    const code = [`objects.${VAULT_CODE} field_hidden`];
+    expect(filled(at(), at({}, {}, { unique: true }))).toEqual(code);
+    const alone = { ownTypeIds: new Set([VAULT]) };
+    expect(filled(at(), at({}, {}, { unique: true }), alone)).toEqual([]);
+    // What a formula put into their own records may be somebody else's.
+    expect(filled(at({}, {}, day), at({}, {}, { ...day, unique: true }), alone)).toEqual(code);
     // A calculated field over the secret is hidden with it.
     const over = (formula: string) => stack([...BASE, ticket(), calc(formula)]);
     expect(filled(over('x_secret'), over('x_secret & "?"'))).toEqual([
       `objects.${F.calc} field_hidden`,
     ]);
+
+    // What was hidden in the version that held it, and comes back hidden or not.
+    const gone = stack([...rest, ticket()]);
+    const held = at({ tags: ['pii'] });
+    const earlier = new Map([[F.secret, [{ schema: schemaOf(held), rights: rightsOf(held) }]]]);
+    expect(filled(gone, at({ unique: true }))).toEqual([]);
+    expect(filled(gone, at({ unique: true }), { earlier })).toEqual(said);
+    expect(filled(gone, at(), { earlier })).toEqual([]);
 
     // The template's own change is staff's; the workspace's change over it is not.
     const layered = (body: Obj, own: Obj[] = []) =>
@@ -299,5 +321,47 @@ describe('formulaPublishIssues', () => {
     expect(filled(layered({}), layered({ unique: true }))).toEqual([]);
     expect(filled(layered({}), layered({}, [own]))).toEqual(said);
     expect(filled(layered({}, [own]), layered({}))).toEqual(said);
+  });
+
+  it('fieldsFilled: every member that fills or answers, and for whom', () => {
+    const LINKED = id(27);
+    const only = (allowed: string, more: Obj = {}): Obj => ({
+      ...role,
+      body: {
+        ...(role.body as Obj),
+        rules: {
+          [TICKET]: { [allowed]: { allow: true }, fields: { [LINKED]: 'hidden' }, ...more },
+        },
+      },
+    });
+    const filled = (holder: Obj, was: Obj, is: Obj) => {
+      const [before, after] = [was, is].map((body) =>
+        stack([holder, ticket(), type(VAULT, 'x_vault'), field(LINKED, 'x_linked', body)]),
+      ) as [ConfigStack, ConfigStack];
+      const [prev, next] = [schemaOf(before), schemaOf(after)];
+      const none = { types: [] };
+      const below = () => ({ prev: none, next: none });
+      return fieldsFilled({ prev, next, rights: rightsOf(before), below }).length;
+    };
+    const day = { defaultValue: { formula: '"a"' } };
+    // Any of the three rights on the type gets an answer of what fills it.
+    for (const right of ['read', 'create', 'update']) {
+      expect(filled(only(right), {}, day), right).toBe(1);
+    }
+    expect(filled(only('delete'), {}, day)).toBe(0);
+    const link = { type: 'reference', targetTypeId: VAULT };
+    const holder = only('read');
+    expect(filled(holder, link, { ...link, onDelete: 'block' })).toBe(1);
+    expect(filled(holder, link, { ...link, onDelete: 'cascade' })).toBe(1);
+    expect(filled(holder, { ...link, onDelete: 'block' }, link)).toBe(1);
+    expect(filled(holder, link, { ...link, onDelete: 'clear' })).toBe(0);
+    expect(filled(holder, link, { ...link, targetTypeId: TICKET })).toBe(1);
+    expect(filled(holder, { type: 'reference' }, link)).toBe(1);
+    const unit = { type: 'orgUnit' };
+    expect(filled(holder, unit, { ...unit, orgUnitDefault: 'creator' })).toBe(1);
+    const entity = { type: 'legalEntity' };
+    expect(filled(holder, entity, { ...entity, required: true })).toBe(1);
+    // Neither fills it nor answers for it.
+    expect(filled(holder, {}, { required: true, indexed: true, tags: ['pii'], order: 4 })).toBe(0);
   });
 });

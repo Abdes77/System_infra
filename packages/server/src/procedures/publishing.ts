@@ -73,7 +73,7 @@ function managersOf(effective: EffectiveConfig): string[] {
  * condition or a rule the write changes may not read what is hidden from that member.
  * Fields (`fieldsShown`), for the same people: no field that was hidden from that member may be
  * one they see once the write is live, whatever of the write opens it; and the write may not
- * change what fills such a field or whether it is unique (`fieldsFilled`).
+ * change what fills such a field or what answers for its values (`fieldsFilled`).
  * Then, given `memberIds` (reads the tenant's current members, called only when a role loses
  * `manageMembers`, before the lock; the staff API gives none), `last_admin`: under the per-tenant
  * lock of role assignments, when a member held a live role granting `manageMembers` before and
@@ -162,17 +162,30 @@ export function publishCheck(
       );
       const opened = fieldsShown({ prev, next, rights, earlier });
       const said = new Set(opened.map((i) => i.path));
-      // Nor may they change what fills a field they do not see, or whether it is unique.
+      // Nor may they change what fills a field they do not see, or what answers for its values.
       const alone = ({ layers }: ConfigStack) =>
         toSchemaView(
           effectiveConfig({ layers, doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] } }),
         );
-      const filled = fieldsFilled({
+      const filling = {
         prev,
         next,
-        policy: rights.was(prev),
+        rights: rights.was,
+        earlier,
         below: () => ({ prev: alone(before), next: alone(after) }),
-      });
+      };
+      let filled = fieldsFilled(filling);
+      if (filled.length > 0 && userId !== null) {
+        // A type somebody made and gave to no role yet is hidden from its maker too: judged once
+        // more with the types that hold nothing of anybody else.
+        const at = new Set(filled.map((i) => i.path));
+        const asked = next.types
+          .filter((t) => t.fields.some((f) => at.has(`objects.${f.id}`)))
+          .map((t) => t.id);
+        const others = await inTransaction((tx) => typesWrittenByOthers(tx, asked, userId));
+        const ownTypeIds = new Set(asked.filter((id) => !others.includes(id)));
+        if (ownTypeIds.size > 0) filled = fieldsFilled({ ...filling, ownTypeIds });
+      }
       exceeding.push(...opened, ...filled.filter((i) => !said.has(i.path)));
       issues.push(...exceeding);
     }

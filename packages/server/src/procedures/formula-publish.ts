@@ -131,60 +131,91 @@ export function fieldsShown({ prev, next, rights, earlier }: FieldsShownInput): 
   return issues.sort(byPath);
 }
 
-/** What fills a field, keeps it unique or shows it: the members `fieldsFilled` judges. */
-const FILLING = ['unique', 'defaultValue', 'computed', 'autoNumber', 'showWhen'] as const;
-/** The same of a field, compared as written; `unique: false` is no `unique`. */
-const filling = (field: FieldDef | undefined): string =>
+/**
+ * What answers for the values of a field to people who do not see it: `unique` refuses a new
+ * record (and its check is shown as a count), a link refuses the deletion of the record it points
+ * at, or goes with it.
+ */
+const ANSWERING = ['unique', 'onDelete', 'targetTypeId'] as const;
+/** What fills a field or shows it. */
+const FILLING = ['defaultValue', 'computed', 'autoNumber', 'showWhen', 'orgUnitDefault'] as const;
+/**
+ * The same of a field, compared as written. `unique: false` is no `unique` and `clear` is what a
+ * link without `onDelete` does; a `required` legal entity gets the default one.
+ */
+const written = (field: FieldDef | undefined, members: readonly (keyof FieldDef)[]): string =>
   JSON.stringify(
-    FILLING.map((member) => {
+    members.map((member) => {
       const value = field?.[member];
       if (value === undefined || value === false) return null;
+      if (member === 'onDelete' && value === 'clear') return null;
       return typeof value === 'object' ? Object.entries(value).sort() : value;
     }),
   );
+const answering = (field: FieldDef | undefined): string => written(field, ANSWERING);
+const filling = (field: FieldDef | undefined): string =>
+  written(field, field?.type === 'legalEntity' ? [...FILLING, 'required'] : [...FILLING]);
 
 export interface FieldsFilledInput {
   prev: SchemaView;
   next: SchemaView;
-  /** The published rights of the publisher. */
-  policy: AccessPolicy;
+  /** The rights of the publisher by the published roles, in a schema. */
+  rights: (schema: SchemaView) => AccessPolicy;
+  /** As `fieldsShown` takes them. */
+  earlier?: FieldsShownInput['earlier'];
   /** The schemas of the template layers alone, below each side; asked only when a field changed. */
   below: () => { prev: SchemaView; next: SchemaView };
+  /** The record types nobody but the publisher ever wrote a record of. Absent: none. */
+  ownTypeIds?: ReadonlySet<string>;
 }
 
 /**
  * `exceeds_own_rights` (`field_hidden`) at each field that is hidden from the publisher in the
- * published version and of which the write changes `unique`, `defaultValue`, `computed`,
- * `autoNumber` or `showWhen`, though the formula names nothing hidden: a unique field with a
- * default answers a create with whether some record holds a value the person may not read. A field
- * of a record type they may neither read nor create nor update records of answers them nothing, so
- * who only edits the data model still may. A change that is the template's alone, on both sides,
- * is staff's.
+ * published version, or was in a version that held one the write brings back, and of which the
+ * write changes what answers for its values (`ANSWERING`) or what fills it (`FILLING`), though no
+ * formula names anything hidden: a unique field with a default answers a create with whether some
+ * record holds a value the person may not read. What fills a field of a record type they may
+ * neither read nor create nor update records of tells them nothing, so who only edits the data
+ * model still may change that; and a field without a formula, on a record type only they ever
+ * wrote records of, holds nothing but what they wrote. A change that is the template's alone, on
+ * both sides, is staff's.
  */
-export function fieldsFilled({ prev, next, policy, below }: FieldsFilledInput): ValidationIssue[] {
+export function fieldsFilled(input: FieldsFilledInput): ValidationIssue[] {
+  const { prev, next, rights, earlier } = input;
+  const policy = rights(prev);
   const hidden = hiddenIn(policy, prev);
   const fieldsOf = (schema: SchemaView) =>
     new Map(schema.types.flatMap((t) => t.fields.map((f) => [f.id, f] as const)));
-  const now = fieldsOf(next);
+  const published = fieldsOf(prev);
   let templates: { was: Map<string, FieldDef>; now: Map<string, FieldDef> } | undefined;
+  const same = (a: FieldDef, b: FieldDef): boolean =>
+    answering(a) === answering(b) && filling(a) === filling(b);
   const isTemplates = (field: FieldDef, after: FieldDef): boolean => {
     if (templates === undefined) {
-      const layers = below();
+      const layers = input.below();
       templates = { was: fieldsOf(layers.prev), now: fieldsOf(layers.next) };
     }
     const [was, is] = [templates.was.get(field.id), templates.now.get(field.id)];
-    if (was === undefined || is === undefined) return false;
-    return filling(was) === filling(field) && filling(is) === filling(after);
+    return was !== undefined && is !== undefined && same(was, field) && same(is, after);
   };
   const issues: ValidationIssue[] = [];
-  for (const type of prev.types) {
+  for (const type of next.types) {
     const entry = Object.hasOwn(policy.types, type.id) ? policy.types[type.id] : policy.all;
-    if (!entry?.read.allow && !entry?.create.allow && !entry?.update.allow) continue;
+    const works = entry?.read.allow || entry?.create.allow || entry?.update.allow;
+    const own = input.ownTypeIds?.has(type.id) === true && type.storage === 'json';
+    const differs = (was: FieldDef, is: FieldDef): boolean =>
+      !(own && !was.computed && !was.defaultValue && !was.autoNumber) &&
+      (answering(was) !== answering(is) || (!!works && filling(was) !== filling(is)));
     for (const field of type.fields) {
-      const after = now.get(field.id);
-      if (after === undefined || filling(after) === filling(field)) continue;
-      if (!hidden(type.id, field.id) || isTemplates(field, after)) continue;
-      issues.push(refusal(field.id, 'field_hidden'));
+      const was = published.get(field.id);
+      const refused =
+        was !== undefined
+          ? differs(was, field) && hidden(type.id, field.id) && !isTemplates(was, field)
+          : (earlier?.get(field.id) ?? []).some((held) => {
+              const old = fieldsOf(held.schema).get(field.id);
+              return old !== undefined && differs(old, field) && hiddenThen(held, field.id, rights);
+            });
+      if (refused) issues.push(refusal(field.id, 'field_hidden'));
     }
   }
   return issues.sort(byPath);

@@ -1,12 +1,24 @@
 // What a version of the past held stays judged (configuration.md §7.14; review 1 of repairs 1): a
 // field that comes back under its id is judged by the versions that held it as a field, with the
-// roles those versions had. The tests run in order.
+// roles those versions had, and a field hidden from the publisher keeps what answers for its
+// values, so no refusal of a deletion or of a new record tells what it holds. The tests run in order.
 import type { ConfigObject } from '@erp/config';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
-import { add, en, field, ok, publishDesk, refusals, remove, shown } from './publish-desk.ts';
+import {
+  add,
+  en,
+  field,
+  ok,
+  publishDesk,
+  refusals,
+  remove,
+  shown,
+  unseen,
+  update,
+} from './publish-desk.ts';
 import {
   AMOUNT,
   COMPANY,
@@ -102,5 +114,38 @@ describe('what was hidden from the publisher stays judged', () => {
   it('by the version that held the id as a field: it comes back', async () => {
     const res = await desk.publishAs(editor, [add(TOTAL, 'x_total', plain)]);
     expect(refusals(res)).toEqual([shown(TOTAL)]);
+  });
+
+  it('a field that comes back hidden keeps what fills it', async () => {
+    ok(await desk.publishAs(admin, [remove(TAGGED)]));
+    const filled = { ...tagged, unique: true, defaultValue: { formula: 'name' } };
+    const res = await desk.publishAs(editor, [add(TAGGED, 'x_tagged', filled)]);
+    expect(refusals(res)).toEqual([unseen(TAGGED)]);
+    ok(await desk.publishAs(editor, [update(TAGGED, 'x_tagged', tagged)]));
+  });
+
+  it.each([
+    ['refuses the deletion of its target', LINK, 'x_link', { ...link, onDelete: 'block' }],
+    ['deletes with its target', LINK, 'x_link', { ...link, onDelete: 'cascade' }],
+    ['points somewhere', LOOSE, 'x_loose', { ...link, onDelete: 'block' }],
+    ['points elsewhere', LINK, 'x_link', { ...link, targetTypeId: DEAL }],
+  ])('a hidden link comes to be one that %s: refused', async (_, fieldId, key, body) => {
+    expect(refusals(await desk.publishAs(editor, [update(fieldId, key, body)]))).toEqual([
+      unseen(fieldId),
+    ]);
+  });
+  it('a hidden link with the default written out is the same link', async () => {
+    ok(await desk.publishAs(editor, [update(LINK, 'x_link', { ...link, onDelete: 'clear' })]));
+    ok(await desk.publishAs(admin, [update(LINK, 'x_link', { ...link, onDelete: 'block' })]));
+  });
+
+  const OWN = id(7);
+  const KEPT = id(8);
+  it('what only the publisher wrote records of hides nothing from them', async () => {
+    const body = { name: en('Own'), pluralName: en('Owns'), storage: 'json' };
+    const kept = { ...text, typeId: OWN };
+    const object = { id: OWN, kind: 'record_type', key: 'x_own', body };
+    ok(await desk.publishAs(editor, [{ op: 'add', object }, add(KEPT, 'x_kept', kept)]));
+    ok(await desk.publishAs(editor, [update(KEPT, 'x_kept', { ...kept, unique: true })]));
   });
 });
