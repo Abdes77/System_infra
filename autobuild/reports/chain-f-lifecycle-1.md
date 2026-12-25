@@ -334,3 +334,10 @@ Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated
   Known and written down: Stripe is cancelled before the line; `removalBegun` stays true after a failure past it.
 - The account is full at about 05:05 UTC: no new full verify that would end after 04:55. The repairs' proof is the full
   verify after S3 and the merge of main.
+- 04:00 UTC. **S3 is written** (10 files under docs/; document checks exit 0), not committed yet: its sentence on the 7 days
+  after the email matches S2's repair of `notice.ts`, so it is committed right after that repair. Until then both are in
+  the newest snapshot of the work branch. Later: when chain D's plan page leaves the key out, the RUNBOOK sentence and the
+  THREAT_MODEL point go; when TUI08 is in, "reopening by hand" and the count of open questions; when S4 is in, "for no
+  account yet" in seven documents and the code `posted_documents`. BUILD_REPORT gets the results of verify and reviews.
+- *Next, in this order:* commit S2's repairs, commit S3, merge main, fable review of the whole diff, repairs, full verify,
+  K1 gate, frozen `--reviewed`, report. No full verify that would end after 04:55 UTC today.
