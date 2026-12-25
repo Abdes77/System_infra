@@ -632,4 +632,39 @@ describe('a field that comes back under the id of a removed one (review G of cha
     );
     expect(list.status, JSON.stringify(list.data)).toBe(200);
   });
+
+  it('a rollback to another type is refused too when the field is live on both sides', async () => {
+    const id = newId();
+    await live(field(id, 'number'));
+    const old = (await draft()).baseVersion;
+    await live({ op: 'remove', id });
+    await live(field(id, 'text'));
+    const newest = (await draft()).baseVersion;
+    const made = await answer<{ id: string }>(
+      as(admin()).call('records.create', {
+        typeId: DEAL,
+        values: { [NAME]: 'Holds text', [STAGE]: 'lead', [id]: 'abc' },
+      }),
+    );
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+
+    const refused = await answer<{ data?: { issues: unknown[] } }>(
+      as(admin()).call('builder.rollback', { toVersion: old }),
+    );
+    expect(refused.status, JSON.stringify(refused.data)).toBe(422);
+    expect(refused.data.data?.issues).toEqual([
+      { path: `objects.${id}`, code: 'type_changed', message: expect.stringContaining('text') },
+    ]);
+    expect((await draft()).baseVersion).toBe(newest);
+    const list = await answer<unknown>(
+      as(admin()).call('records.list', { typeId: DEAL, sort: [{ field: id, dir: 'asc' }] }),
+    );
+    expect(list.status, JSON.stringify(list.data)).toBe(200);
+
+    // The version in between has no such field: a rollback to it is as free as removing the field.
+    const back = await answer<unknown>(
+      as(admin()).call('builder.rollback', { toVersion: old + 1 }),
+    );
+    expect(back.status, JSON.stringify(back.data)).toBe(200);
+  });
 });

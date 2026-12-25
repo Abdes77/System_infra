@@ -1,31 +1,33 @@
-// The refusal of a field that comes back under a removed field's id with another type (review G of
-// chain F, G9), shared by `builder.publish`, `builder.rollback` (`publishCheck`) and the template
+// The refusal of a field whose id holds old values of another type (review G of chain F, G9), shared by `builder.publish`, `builder.rollback` (`publishCheck`) and the template
 // upgrades of `@erp/server-admin`.
 import { type ConfigIssue, type EffectiveConfig, toSchemaView } from '@erp/config';
 import { lastFieldTypesIn } from '@erp/config/server';
 import { fieldsWithValues } from '@erp/records';
 
 /**
- * The fields the write makes live under the id of a field that was removed, with another type, while
- * records still hold what was written under the old one. `changeIssues` (configuration.md §4.4)
- * compares neighbouring versions only, so it does not see them; every sort, filter and save of such a
- * record would fail. Removing a field keeps its values, so the same field can come back with them;
- * with no value left the id may take any type. The records are read only for a field added with a
- * type its id did not have last.
+ * The fields the write makes live with another type than their id had last, while records, deleted
+ * ones too (they can be restored), still hold what was written under that type: every sort, filter
+ * and save of such a record would fail. The last type is the published one of a field that is live
+ * now, else the one of its newest version. `changeIssues` (configuration.md §4.4) does not see them:
+ * it compares neighbouring versions only, so not a field that was removed in between, and a rollback
+ * does not run it at all. Removing a field keeps its values, so the same field can come back with
+ * them; with no value left the id may take any type. The records are read only for a field whose
+ * type differs.
  */
 export async function reusedFieldIssues(
   tx: Parameters<typeof lastFieldTypesIn>[0],
   was: EffectiveConfig,
   now: EffectiveConfig,
 ): Promise<ConfigIssue[]> {
-  const known = new Set(was.objects.map((o) => o.id));
-  const added = now.objects.flatMap((o) => (o.kind === 'field' && !known.has(o.id) ? [o] : []));
-  if (added.length === 0) return [];
-  const last = await lastFieldTypesIn(
-    tx,
-    added.map((f) => f.id),
+  const fields = now.objects.flatMap((o) => (o.kind === 'field' ? [o] : []));
+  const last = new Map<string, string>(
+    was.objects.flatMap((o) => (o.kind === 'field' ? [[o.id, o.body.type] as const] : [])),
   );
-  const changed = added.filter((f) => last.has(f.id) && last.get(f.id) !== f.body.type);
+  const added = fields.filter((f) => !last.has(f.id)).map((f) => f.id);
+  if (added.length > 0) {
+    for (const [id, type] of await lastFieldTypesIn(tx, added)) last.set(id, type);
+  }
+  const changed = fields.filter((f) => last.has(f.id) && last.get(f.id) !== f.body.type);
   if (changed.length === 0) return [];
   const issues: ConfigIssue[] = [];
   for (const type of toSchemaView(now).types) {
@@ -34,7 +36,7 @@ export async function reusedFieldIssues(
       issues.push({
         path: `objects.${id}`,
         code: 'type_changed',
-        message: `Records still hold the values of the removed field with this id, whose type was ${last.get(id)}. Add the field as a new one, or bring it back with its old type.`,
+        message: `Records, deleted ones included, still hold values of the field with this id, whose type was ${last.get(id)}. Use a new field, or this one with that type.`,
       });
     }
   }
