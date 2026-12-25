@@ -4,20 +4,15 @@
   "started_at": "2026-12-24T23:52:01Z",
   "runner": "016RdqYh99g942KikmZkmKss",
   "lean": true,
-  "current": {
-    "id": "TAS1S01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "91f5d803c8831451304ec6c4fd9a912818ecb32d",
-    "issued": false,
-    "issued_at": "2026-12-24T23:52:06Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS1S01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:16:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS1S02a": {
       "status": "todo",
