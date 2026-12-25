@@ -31,7 +31,7 @@
 // settings row, an invited portal user, and an active one signed in on the tenant's portal host
 // (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
-// its own (T14ES05, T14ES06).
+// its own (T14ES05, T14ES06), and that entity a Swedish tax registration (T15KS06).
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04).
 import { createHash } from 'node:crypto';
@@ -1052,6 +1052,7 @@ async function buildTenant(
     },
   });
   const subscriptionId = newId();
+  const intakeOfferId = newId();
   const memberRowId = await onHeld('platform', async (c) => {
     await c.query(
       `insert into auth.subscription (id, plan, reference_id, status, seats)
@@ -1187,6 +1188,22 @@ async function buildTenant(
        values ('tenant:' || $1::text, $1::uuid, false, $2, $3::uuid)`,
       [seeded.tenantId, `${sentinel} reason`, newId()],
     );
+    // An open offer of the tenant to the shelf of learned import profiles (TIMPL1S03): its text and
+    // its unfamiliar header are the sentinel.
+    await c.query(
+      `insert into platform.intake_profile_offers
+         (id, tenant_id, offered_by, state, signatures, body, unfamiliar)
+       values ($1::uuid, $2::uuid, $3::uuid, 'offered', array[$4::text], $5::text::jsonb,
+               array[$6::text])`,
+      [
+        intakeOfferId,
+        seeded.tenantId,
+        user(ownerEmail),
+        createHash('sha256').update(`k1-offer-${seeded.tenantId}`).digest('hex'),
+        JSON.stringify({ version: 1, from: [`${sentinel} header`] }),
+        `${sentinel} header`,
+      ],
+    );
     return String(row?.id);
   });
   // The keys of the sign-in functions (migration 0100): a session token of the owner on the
@@ -1256,6 +1273,17 @@ async function buildTenant(
       rate: plan.manualRate.rate,
       note: `${sentinel} rate`,
     },
+  );
+
+  // A tax registration of that entity (part 15), its VAT number the sentinel. Plain SQL: the entity
+  // has no country, so the product would refuse it until a country pack is applied.
+  const taxRegistrationId = newId();
+  await asBuildOwner(
+    seeded.tenantId,
+    `insert into tenant.tax_registrations
+       (tenant_id, id, legal_entity_id, country, scheme, vat_number, valid_from)
+     values ($1::uuid, $2::uuid, $3::uuid, 'SE', 'vat', $4, '2020-01-01')`,
+    [seeded.tenantId, taxRegistrationId, entity.id, sentinel],
   );
 
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
@@ -1663,6 +1691,7 @@ async function buildTenant(
     groupVersion: group.version,
     entityId: entity.id,
     entityVersion: entity.version,
+    taxRegistrationId,
     manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
@@ -1695,6 +1724,7 @@ async function buildTenant(
     ssoConnectionId: ssoConnection.id,
     scimTokenId: scimToken.id,
     directoryGroupId: directoryGroup.id,
+    intakeOfferId,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
@@ -1760,6 +1790,7 @@ async function buildTenant(
       ids.orgUnitId,
       ids.groupId,
       ids.entityId,
+      ids.taxRegistrationId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,
@@ -1788,6 +1819,7 @@ async function buildTenant(
       ids.ssoConnectionId,
       ids.scimTokenId,
       ids.directoryGroupId,
+      ids.intakeOfferId,
       ids.portalUserId,
       ids.portalActiveUserId,
       ids.portalRoleId,
@@ -2305,8 +2337,8 @@ const uuidLiteral = (id: string): string => {
 
 /**
  * Everything of tenant B a caller could change, as text: its rows in every tenant table, its
- * organization, members, invitations, subscriptions and sessions, and its platform rows. The
- * request counters (`usage_daily`) are left out: every request to B's host counts, refused or not.
+ * organization, members, invitations, subscriptions and sessions, and its platform rows. Of
+ * `usage_daily` the request counters are left out: every request to B's host counts, refused or not.
  */
 async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
@@ -2417,6 +2449,20 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.experiment_units x where x.user_id = $1::uuid',
       'owner',
     ],
+    'platform.trial_uses': ['x::text', 'platform.trial_uses x where x.tenant_id = $1::uuid'],
+    'platform.billing_notices': [
+      'x::text',
+      'platform.billing_notices x where x.tenant_id = $1::uuid',
+    ],
+    'platform.funnel_events': ['x::text', 'platform.funnel_events x where x.tenant_id = $1::uuid'],
+    // What a request to B's host counts, refused or not, and what the sweep over every tenant sets
+    // are left out; what B used of anything else is compared.
+    'platform.usage_daily': [
+      'x::text',
+      `platform.usage_daily x
+         where x.tenant_id = $1::uuid and x.metric not like 'over.%'
+           and x.metric not in ('api_calls', 'api_errors', 'records', 'storage_bytes', 'seats')`,
+    ],
     'platform.ads_pace_tenants': [
       'x::text',
       'platform.ads_pace_tenants x where x.tenant_id = $1::uuid',
@@ -2429,6 +2475,10 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.experiment_switches': [
       'x::text',
       'platform.experiment_switches x where x.tenant_id = $1::uuid',
+    ],
+    'platform.intake_profile_offers': [
+      'x::text',
+      'platform.intake_profile_offers x where x.tenant_id = $1::uuid',
     ],
   };
   // One statement for all entries, the ids in its text.

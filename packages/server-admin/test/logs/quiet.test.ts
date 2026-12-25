@@ -189,9 +189,9 @@ const report = (personal: boolean): JsonObject => ({
     ids: [],
   },
   objects: { checked: true, missing: 1, missingIds: [], newerKept: 2, newerIds: [] },
-  access: { tenantRolesChanged: ['x'] },
+  access: { tenantRolesChanged: ['x'], roleDefinitionsChanged: [{ id: 'a' }, { id: 'b' }] },
 });
-const REST = { objectsMissing: 1, objectsNewer: 2, usersChanged: 1 };
+const REST = { objectsMissing: 1, objectsNewer: 2, usersChanged: 1, rolesChanged: 2 };
 const PLAIN = { tables: 2, removed: 3, added: 3, kept: 14, setAside: 4, ...REST };
 const FULL = { tables: 4, removed: 58, added: 69, kept: 91, setAside: 13, ...REST };
 
@@ -207,7 +207,7 @@ describe('the totals of a dry run', () => {
   it('quiet totals: without personal rows both read the same, and an empty report gives zeros', () => {
     for (const forTenant of [true, false]) {
       expect(reportTotals(report(false), { forTenant })).toEqual(PLAIN);
-      expect(Object.values(reportTotals({}, { forTenant }))).toEqual(Array(8).fill(0));
+      expect(Object.values(reportTotals({}, { forTenant }))).toEqual(Array(9).fill(0));
     }
   });
 

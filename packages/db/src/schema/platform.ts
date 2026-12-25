@@ -1026,6 +1026,39 @@ export const adsPaceTenants = platformSchema.table(
 );
 
 /**
+ * A learned import profile (track TIMPL1, migration 4030): made by staff from offers, it names no
+ * workspace; read by erp_client only through `platform_api.intake_profiles_by_signature`.
+ */
+export const intakeProfiles = platformSchema.table(
+  'intake_profiles',
+  {
+    id: uuid('id').primaryKey(),
+    name: text('name').notNull(),
+    version: integer('version').notNull().default(1),
+    state: text('state').notNull(),
+    signatures: text('signatures').array().notNull(),
+    body: jsonb('body'),
+    publishedBy: uuid('published_by'),
+    publishedAt: at('published_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('intake_profiles_name_check', sql`char_length(${t.name}) between 1 and 80`),
+    check('intake_profiles_version_check', sql`${t.version} >= 1`),
+    check('intake_profiles_state_check', sql`${t.state} in ('published', 'retired', 'withdrawn')`),
+    check('intake_profiles_signatures_check', sql`platform.intake_signatures_ok(${t.signatures})`),
+    check('intake_profiles_body_gone', sql`(${t.body} is null) = (${t.state} = 'withdrawn')`),
+    check(
+      'intake_profiles_body_check',
+      sql`jsonb_typeof(${t.body}) = 'object' and octet_length(${t.body}::text) <= 65536`,
+    ),
+    index('intake_profiles_signatures_idx')
+      .using('gin', t.signatures)
+      .where(sql`${t.state} = 'published'`),
+  ],
+);
+
+/**
  * The stop of an account at an advertising platform, or of the whole platform (account `*`), over
  * all processes (migration 4100): reached by erp_client only through `platform_api.ads_hold_*`.
  */
@@ -1112,5 +1145,65 @@ export const adsManagers = platformSchema.table(
       'ads_managers_last_error_check',
       sql`${t.lastError} in ('inbox_mismatch', 'inbox_unreadable', 'sign_in_again', 'bad_shape', 'secrets_unavailable')`,
     ),
+  ],
+);
+
+/**
+ * A workspace's offer to that shelf (migration 4030); a row without `offered_by` is a withdrawal
+ * that came before its offer. Reached by erp_client only through `platform_api.intake_profile_*`.
+ */
+export const intakeProfileOffers = platformSchema.table(
+  'intake_profile_offers',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    offeredBy: uuid('offered_by'),
+    offeredAt: at('offered_at').notNull().defaultNow(),
+    state: text('state').notNull(),
+    signatures: text('signatures').array().notNull(),
+    body: jsonb('body'),
+    unfamiliar: text('unfamiliar').array().notNull().default(sql`'{}'`),
+    profileId: uuid('profile_id'),
+    reviewedBy: uuid('reviewed_by'),
+    reviewedAt: at('reviewed_at'),
+    reason: text('reason'),
+  },
+  (t) => [
+    check(
+      'intake_profile_offers_state_check',
+      sql`${t.state} in ('offered', 'published', 'rejected', 'withdrawn')`,
+    ),
+    check(
+      'intake_profile_offers_signatures_check',
+      sql`case when ${t.offeredBy} is null
+            then ${t.state} = 'withdrawn' and cardinality(${t.signatures}) = 0
+            else platform.intake_signatures_ok(${t.signatures}) end`,
+    ),
+    check(
+      'intake_profile_offers_body_gone',
+      sql`(${t.body} is null) = (${t.state} in ('rejected', 'withdrawn'))`,
+    ),
+    check(
+      'intake_profile_offers_body_check',
+      sql`jsonb_typeof(${t.body}) = 'object' and octet_length(${t.body}::text) <= 65536`,
+    ),
+    check(
+      'intake_profile_offers_unfamiliar_check',
+      sql`platform.intake_headers_ok(${t.unfamiliar})
+            and (${t.body} is not null or cardinality(${t.unfamiliar}) = 0)`,
+    ),
+    check(
+      'intake_profile_offers_reason_check',
+      sql`${t.reason} in ('not_a_known_system', 'looks_like_data', 'duplicate', 'wrong_mapping')`,
+    ),
+    index('intake_profile_offers_tenant_idx').on(t.tenantId, t.offeredAt),
+    index('intake_profile_offers_profile_idx')
+      .on(t.profileId)
+      .where(sql`${t.profileId} is not null`),
+    index('intake_profile_offers_state_idx')
+      .on(t.state, t.offeredAt, t.id)
+      .where(sql`${t.offeredBy} is not null`),
   ],
 );

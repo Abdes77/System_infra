@@ -50,6 +50,7 @@ import { authPhase, noOwnerAfter } from './access.ts';
 import { COUNT_PAGE_KEYS, countingPhase } from './count.ts';
 import { failureCode, REFUSAL_CODE, RestoreError, RestoreRefusal } from './errors.ts';
 import { checkRestoreGuards } from './replay.ts';
+import { accessToReview } from './roles.ts';
 import {
   PLATFORM_DATABASE,
   type RestoreSource,
@@ -229,6 +230,7 @@ export function reportTotals(
     objectsMissing: 0,
     objectsNewer: 0,
     usersChanged: 0,
+    rolesChanged: 0,
   };
   const tables = asObject(report.tables);
   for (const [name, value] of Object.entries(tables)) {
@@ -259,6 +261,8 @@ export function reportTotals(
   }
   const changed = asObject(report.access).tenantRolesChanged;
   if (Array.isArray(changed)) totals.usersChanged = changed.length;
+  const roles = asObject(report.access).roleDefinitionsChanged;
+  if (Array.isArray(roles)) totals.rolesChanged = roles.length;
   return totals;
 }
 
@@ -423,8 +427,8 @@ export async function requestRun(
     if (confirm.trim().toLowerCase() !== tenant.subdomain.toLowerCase()) {
       throw refuse('subdomain_mismatch');
     }
-    const changed = asObject(preview.report.access).tenantRolesChanged;
-    if (Array.isArray(changed) && changed.length > 0 && input.confirmAccessChanges !== true) {
+    const changed = accessToReview(asObject(preview.report.access));
+    if (changed.length > 0 && input.confirmAccessChanges !== true) {
       throw refuse('access_review_required');
     }
     at = preview.at;

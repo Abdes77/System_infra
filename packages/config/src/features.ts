@@ -460,6 +460,10 @@ export const FEATURES = [
       "Ad texts written by the AI and checked against the advertising platforms' rules before they are used; off unless granted",
   },
   {
+    key: 'finance.tax',
+    description: 'Tax setup from the country pack and VAT number checks; off unless granted',
+  },
+  {
     key: 'personal.layout',
     description:
       "A user's own order of the menu and the blocks, and what they hide, over the app of their role; off unless granted",

@@ -97,6 +97,9 @@ const ENTRY_FUNCTIONS = [
   'isDbUnavailable',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
   'isReservedSubdomain',
+  // Keeper repairs 3 (KR3-23): a pure look-up of an error in the set of those that ended a write
+  // while it waited for the tenant's locks; it reaches no database and changes nothing.
+  'isWriteHeldUp',
   // TS6AS04a (part 30, 4.1): the registry list through `platform_api.databases_list`, read only;
   // it opens no tenant connection and no transaction.
   'listDatabases',
@@ -222,6 +225,8 @@ const NAMES_THE_LIMIT = ['TransactionTimeoutError', 'setTransactionLimitMs'];
 const STATEMENT_TEXT = ['FEED_EPOCH_SQL', 'FEED_HORIZON_SQL', 'RESTORE_SWAP_SQL'];
 // TS10AS05: a pure check of rendered DDL text (part 33, 2.6); it parses a string and runs nothing.
 const CHECKS_TEXT = ['checkRenderedSql'];
+// Keeper repairs 3: a pure check of a caught error, which says whether a write was held up.
+const CHECKS_ERROR = ['isWriteHeldUp'];
 
 describe('the write path is the only writable tenant transaction (§5.1)', () => {
   it('lists the functions of the entry point: a new one must be reviewed here', () => {
@@ -235,12 +240,21 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
   it('exports no function whose name suggests a transaction, or a pool or a connection, but the two that write into a given transaction and the two of the transaction limit', () => {
     const names = Object.keys(entry).filter((n) => WRITE_NAMES.test(n));
     expect(names.sort()).toEqual(
-      [...WRITES_INTO_TX, ...NAMES_THE_LIMIT, ...STATEMENT_TEXT, ...CHECKS_TEXT].sort(),
+      [
+        ...WRITES_INTO_TX,
+        ...NAMES_THE_LIMIT,
+        ...STATEMENT_TEXT,
+        ...CHECKS_TEXT,
+        ...CHECKS_ERROR,
+      ].sort(),
     );
     expect(typeof entry.RESTORE_SWAP_SQL).toBe('string');
     expect(typeof entry.FEED_EPOCH_SQL).toBe('string');
     expect(typeof entry.FEED_HORIZON_SQL).toBe('string');
     expect(new entry.TransactionTimeoutError(1)).toBeInstanceOf(Error);
+    // The check answers yes or no about an error, and no for any it was not given.
+    expect(entry.isWriteHeldUp.length).toBe(1);
+    expect(entry.isWriteHeldUp(new Error('x'))).toBe(false);
     // The setter takes a number of milliseconds and returns nothing: no handle, no transaction.
     expect(entry.setTransactionLimitMs.length).toBe(1);
     expect(() => entry.setTransactionLimitMs(0)).toThrow(TypeError);

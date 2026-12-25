@@ -204,6 +204,7 @@ const restored = (personal: boolean) => ({
   replays: ['config.republish'],
   imports: { stopped: 1 },
   totals: { marked: 2 },
+  versions: { records: 12, ...(personal ? { personal_values: 9 } : {}) },
 });
 /** What every reader of the tenant gets of the row with the members' own things. */
 const restoredAsSeen = (row: ReturnType<typeof restored>) => ({
@@ -426,6 +427,7 @@ describe('audit.list', () => {
         { tables: 3, outbox: 4 },
       ],
       [{ tables: { personal_users: 1 } }, { tables: {} }],
+      [{ versions: { personal_values: 7 } }, { versions: {} }],
       [{ outbox: { byTopic: { 'personal.changed': 2 } } }, { outbox: { byTopic: {} } }],
       [
         { outbox: { setAside: 2, byTopic: { 'personal.changed': 2 } } },
