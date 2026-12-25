@@ -36,3 +36,36 @@ Verdict: **do not cut specs from this text yet; the structure can stay.** 17 MUS
 | 41 to 46 | NOTE | Input of panels, place `deal`, quoted clause, set-off in the way, logo and joined facts, tasks, metering, rules of the code, keyed hash | 5.1, 5.4, 20, 6.7, 6.8, 16, 4.5 |
 
 Not checked by the reviewer: any law, the licences of the PDF libraries, the inbox code for `TSAL18`, the mail provider's rules. Nothing was run; the races were found by reading.
+
+## Round 2 (24 December 2026, on `03f27a6fb`, the design with all twenty specs)
+
+Two fresh reviewers side by side: A read the tracks of the sale (TSAL1, 2, 5, 8, 9, 10, 12, 13, 14, 16, 17), B those of agreements, customers and campaigns (TSAL3, 4, 6, 7, 11, 12, 15, 18, 19, 20). Verdict of both: **not ready to build, the structure can stay.** A: 9 MUST, 16 SHOULD, 7 NOTE. B: 10 MUST, 17 SHOULD, 8 NOTE. All were accepted.
+
+| No. | Weight | Finding | Repair |
+| --- | --- | --- | --- |
+| A1 | MUST | A refused yes left half its writes | A savepoint; only the refusal and the notice stay (6.3) |
+| A2 | MUST | The check got the units' prices, not the total | `decideSale` takes `amount`: the total of the accepted offer (6.2) |
+| A3 | MUST | The undo could not give a sold unit back | The undo moves it itself with `onlyFrom` (6.7) |
+| A4 | MUST | A sale with an advance could not be credited | Lines of the advance count with ours; `advance_on_invoice` for a part (6.7) |
+| A5 | MUST | A price with tax that no net price in cents reaches could not be invoiced | The nearest total that can be reached (TSAL10) |
+| A6 | MUST | A lost sale opened again was a dead end, or won by itself | Opening empties the answer and the prices (6.2) |
+| A7 | MUST | A part-payment case stayed tied to a lost sale | Let go of when taken off or lost (TSAL9) |
+| A8 | MUST | The steps of TSAL10 could not be built in their order | New order |
+| A9 | MUST | An approved online order of a new buyer who needs a check could never go through | `customerFromBuyerInChange`, then the check, then the sale (6.3, A56-52-6) |
+| A10 to A17 | SHOULD | Second receipt of a deposit, order of steps, price 0, handover while called off or out with a renter, end of a hold at sending, rows of a set, two cores for followers | 6.5, 6.7, 6.9, 5.1, A54-52-3 and the specs |
+| A18 to A23 | SHOULD | Foundations of erasure not in `main`, origin of an order taken by a person, two owners of `others`, lock order, a check's outcome seen from traces, settings without a screen | A00-52-3, 6.3, 6.2, screen 2a and the specs |
+| A24, A25, B27, B34 | SHOULD | Steps too large, closing steps on the wrong tier | Six more steps, 236 in all; closing steps build on opus |
+| B1 | MUST | *Sign* was refused by the trigger of TSAL3 | The trigger lets `sign_wanted` change (TSAL4) |
+| B2, B3 | MUST | An amendment replaced the version in force too early, or could never be signed | Only a signature replaces the signed version, found by its number (6.8) |
+| B4 | MUST | A fully signed agreement could be cancelled as if it had never bound | `already_signed` also for a completed request (6.8) |
+| B5 | MUST | `signedDocumentsOf` was built by nobody | TSAL11 (5.3) |
+| B6 | MUST | The nightly work did not run without sales | `defineNightly`, each part for its own feature (6.11) |
+| B7 | MUST | Nobody registered the proof that somebody is a customer | `sales.won`, by the later of TSAL8 and TSAL15 (6.10) |
+| B8 | MUST | A reminder recorded its contact after the letter had left | In the change that claims it (TSAL17) |
+| B9 | MUST | The stop page could not take the lock of a refusal | The lock is over the keyed hash (TSAL15) |
+| B10 | MUST | A customer of the portal could see more after a merge | Said in the preview and confirmed (6.10) |
+| B11 to B15 | SHOULD | Restore of a held file, end after the last signature, two letters at once, file of an open request swept away, code gone round by the tablet | TSAL11 |
+| B16 to B20 | SHOULD | Receipt without a source, sale with an agreement deleted, calls parts 49 and 55 must make, stop without an event, losing a sale blocked | TSAL5, 8, 4; 6.8; A49-52-2, A55-52-2 |
+| B21 to B26 | SHOULD | Calls and enquiries after a restore, answered call shown as missed, service reminder never counted, history parts without a builder, refusals of a merge not asked again, names of settings | 4, 6.10, A54-52-1, A54-52-2 and the specs |
+
+Of the notes, all were taken over. Not checked by the reviewers: laws, licences, the rules of providers and marketplaces, the figures of the KPIs. Nothing was run.

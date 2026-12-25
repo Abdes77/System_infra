@@ -24,7 +24,7 @@
     "TIP14",
     "TUI01"
    ],
-   "steps_estimate": 14,
+   "steps_estimate": 16,
    "branch": "claude/final-build-tsal8",
    "priority": 6
   },
@@ -37,7 +37,7 @@
     "T15I",
     "TFIN1"
    ],
-   "steps_estimate": 17,
+   "steps_estimate": 19,
    "branch": "claude/final-build-tsal2",
    "priority": 6
   },
@@ -215,7 +215,7 @@
     "TLST6",
     "TUI01"
    ],
-   "steps_estimate": 7,
+   "steps_estimate": 8,
    "branch": "claude/final-build-tsal20",
    "priority": 6
   },
@@ -226,7 +226,7 @@
    "needs": [
     "TUI01"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 10,
    "branch": "claude/final-build-tsal15",
    "priority": 6
   },

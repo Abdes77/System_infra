@@ -47,7 +47,7 @@ Needs: TSAL5 and TIP7 in `main`. This page quotes what the track needs from othe
 - **Q52.1412 A sale that is undone.** `sale.undone` changes no report. A `draft` is no longer offered; for one that was sent the panel says "the register still has the buyer: tell it", proposes `status` with the status `back` when the register has it, and the way by hand. One notice.
 - **Q52.1413 Rights and traces.** Reading: who may read the unit and the sale. The named action `report` on the type `sale`. The event `register.report.changed` `{ reportId, state }`; the audit row has the register, the kind and the hash; the call's log holds no body; no log and no error holds a fact.
 - **Q52.1414 Forgetting.** A line in the eraser `sales`: `answer` of the person's reports is emptied; number, day and state stay. A marked value in KSAL13. The table is not rewound, so nothing is brought back.
-- **Q52.1415 Screen.** Register (screen 22).
+- **Q52.1415 Screen.** Register (screen 22), and the section "Registers" on `/settings/sales` for the company's own `registers`.
 
 ## Questions answered
 
@@ -113,9 +113,9 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TSAL14S03 | The adapter | `defineRegisterReporter`, stand-in, the purpose in TIP7's list | each fault on demand; refused in production; an answer with a name in it is cut; stopped for all; none bound | opus, high | opus, high | Q52.1411 |
 | TSAL14S04 | Sending | `sales.register.send`, `registers.send` | two at once; facts changed between press and job; presser left; buyer erased; killed before, during and after the call: one arrives; feature off meanwhile; the assistant asks first | opus, high | opus, high | Q52.1406, Q52.1407, Q52.1416, Q52.1418, Q52.1421, Q52.1422 |
 | TSAL14S05 | Finding, and what comes later | `registers.find`, "send again", `sale.undone` | found, not found, late; again refused before "not there"; undone before and after; restored in between | opus, high | opus, high | Q52.1408, Q52.1409, Q52.1412, Q52.1420 |
-| TSAL14S06 | Screen: register | screen 22 of design section 16 | component tests of every state; `e2e/sales-register.spec.ts` (new); by hand on a phone, sent on a desk | opus, high | opus, high | Q52.1415 |
+| TSAL14S06 | Screen: register | screen 22 of design section 16, the section on `/settings/sales` | component tests of every state; `e2e/sales-register.spec.ts` (new); by hand on a phone, sent on a desk; a register of one's own made and used | opus, high | opus, high | Q52.1415 |
 | TSAL14S07 | Measuring | KSAL4, KSAL13 (this track's parts) in `tools/kpi/sales.mjs`; K1 and K2 cases; time of K1 before and after | the KPIs run in the gate, each with a planted fault it must find | opus, high | opus, high | all |
-| TSAL14S08 | Acceptance and documents | ARCHITECTURE, HOWTO "Add a register", the runbook's line for a restore, pictures of the screen for the owner's page, the "ready" message with its Deploy line | the acceptance below as API tests in `packages/server/test/registers/` | sonnet, medium | opus, high | all |
+| TSAL14S08 | Acceptance and documents | ARCHITECTURE, HOWTO "Add a register", the runbook's line for a restore, pictures of the screen for the owner's page, the "ready" message with its Deploy line | the acceptance below as API tests in `packages/server/test/registers/` | opus, high | opus, high | all |
 | TSAL14S09 | Independent review of the track | findings repaired, written in `docs/DECISIONS.md` | a test for each finding repaired; the reviewer runs the tests, tries to break them and lists what was run and read | opus, high | opus, high | all |
 
 ## Acceptance of the track

@@ -11213,7 +11213,7 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 
 The design is `docs/design/part-52.md` (28 decisions in its section 3). What other parts must know:
 
-- Twenty tracks instead of seven, 230 steps. Signing is `TSAL11` and no longer `TSAL4`; consent is `TSAL15` and no longer `TSAL7`; the sale itself is `TSAL8`.
+- Twenty tracks instead of seven, 236 steps. Signing is `TSAL11` and no longer `TSAL4`; consent is `TSAL15` and no longer `TSAL7`; the sale itself is `TSAL8`.
 - One table, `tenant.unit_bookings`, says whether a unit is free. Every module asks `holdUnit` in its own change; an end lapses by reading, a job only tidies up. Rejected: an exclusion constraint of the database, and `schedule_holds`.
 - Part 48, section 15, is answered: the holder changes at the handover; a credit note never undoes a sale by itself, a person does with `sales.undo`; only part 52 calls `setSalePrice`; a line with `into` is held and its state and holder are not moved.
 - A sale is won at the customer's yes (default) or at the last signature. States: `open`, `won`, `lost`, `undone`.
