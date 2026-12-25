@@ -460,6 +460,10 @@ export const FEATURES = [
       "Ad texts written by the AI and checked against the advertising platforms' rules before they are used; off unless granted",
   },
   {
+    key: 'finance.tax',
+    description: 'Tax setup from the country pack and VAT number checks; off unless granted',
+  },
+  {
     key: 'lifecycle.auto_delete',
     description:
       'A closed workspace is deleted by itself after its retention and a notice; staff only, never shown to customers; off unless granted',

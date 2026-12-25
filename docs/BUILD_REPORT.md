@@ -4693,7 +4693,7 @@ Track T14K put country packs into a workspace: the table `tenant.country_pack_en
 - T14KS07: acceptance run, replaced by T14KS07a because one of its gate checks matched its own shell.
 - T14KS08: these documents.
 
-The acceptance run's full `pnpm verify` exited 0 in 1524 s (1,434 test files, 51,998 tests passed, 48 skipped). The gate of T14KS07a then ran `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k1` (217.4 s), `kpi:k2`, `kpi:k4`, `kpi:k6`, `test:a11y` (29 passed) and `test:e2e`; all passed (readings recorded at commit e174d698b; `docs/acceptance/suites.json` now holds those of the closing run). `kpi:k1` took 211 to 247 s during this track, close to or above its 240 s limit in `accept:run`.
+The acceptance run's full `pnpm verify` exited 0 in 1524 s (1,434 test files, 51,998 tests passed, 48 skipped). The gate of T14KS07a then ran `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k1` (217.4 s), `kpi:k2`, `kpi:k4`, `kpi:k6`, `test:a11y` (29 passed) and `test:e2e`; all passed (readings recorded at commit e174d698b; `docs/acceptance/suites.json` held those of the closing run at commit 491485be2). `kpi:k1` took 211 to 247 s during this track, close to or above its 240 s limit in `accept:run`.
 
 | KPI | Start | End (T14KS07a) | Verdict |
 | --- | --- | --- | --- |
@@ -7166,6 +7166,162 @@ The track adds no security finding to `docs/security/findings.json`. These are t
 For the next tracks: a claim of one bare word lifts nothing, so `facts.proven` has to hold "licensed plumber" or "licensed and insured", in the wording the ad will use; and the first try stands at its floor of 57, so a further word that costs a brief needs a new round of recording.
 
 Closing, 23 December 2026, after the merge of `main` 869ea4c4 (head 3ac9d3353): the full `pnpm verify` exit 0 in 1,245 s (64,354 tests passed, 48 skipped, none failed; over the 1,000 s limit on time alone), `pnpm test:e2e` 190 passed, KAD9 100 % / 95 % (57 of 60) / 0, KX1, KX2 and KX7 100 %, K6 navigation p95 58.9 ms and shell 319.77 kB, both `--reviewed` checks exit 0.
+
+## Final build, track TADK
+
+Track TADK added `packages/ads` (`@erp/ads`): the kernel of advertising, pure arithmetic and data. It holds the plan
+format and its checks, the difference between a plan and what runs, the spending guard, the watchdog, the budget
+functions and a simulated platform for tests; with it came the KPI command `tools/kpi/ads-kernel.mjs` (KAD1) and two
+development or small dependencies from the npm registry (`fast-check`, `get-east-asian-width`, both MIT). Nothing
+changes for people using the app: no app or package imports it, and there is no screen, table, migration, procedure,
+job, variable or feature key. The server core (TADS) is the first to use it.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TADKS01 | Package and types | done |
+| TADKS02 | Capability data | done |
+| TADKS03 | checkPlan, structure | done |
+| TADKS04 | checkPlan, rules | done |
+| TADKS05 | Changes, keys, markers, landing addresses | done |
+| TADKS06 | planChanges: creating | done |
+| TADKS07 | planChanges: changing | done |
+| TADKS07A | Two contract members, and the pause of a dropped account | done |
+| TADKS08 | Calendar | done |
+| TADKS09 | Fixed cases of what an item can cost | done |
+| TADKS09B | Fixed cases of the guard and the watchdog | done |
+| TADKS10 | Cost of an item | done |
+| TADKS11 | Up to the end day, funds, worstCase | done |
+| TADKS12 | guardChanges | done |
+| TADKS13 | watchSpend | done |
+| TADKS13A | The total by calendar month | done |
+| TADKS13B | Room in time | done |
+| TADKS13C | A later month is never dearer | done |
+| TADKS14 | Budgets and funded days | done |
+| TADKS15 | The simulated platform | done |
+| TADKS15B | The day of a raise | done |
+| TADKS15C | A change on its way | done |
+| TADKS16 | Histories and the stand-in of the server | done |
+| TADKS16B | The watchdog alone | done |
+| TADKS17 | What must hold | done |
+| TADKS17B | KAD1: the command and 100,000 histories | done |
+| TADKS18 | Independent proof and harden | done |
+| TADKS19 | Licences, acceptance, documents | this step |
+
+No step was replaced (no `<id>a`); TADKS07A, TADKS09B, TADKS13A, TADKS13B, TADKS13C, TADKS15B, TADKS15C, TADKS16B and
+TADKS17B were split off or added by the plan. One side task made the tests faster (`autobuild/reports/TADKS17-time.md`,
+which reports its own aim of 28 s as not reached while the limit of 30 s held).
+
+What the proofs found before the end, all mended and kept as tests: the total in the month after the next and a higher
+rate there (TADKS17, 100,000 histories); a cut passed where the month could be used up and a start allowed in a month
+others had left (TADKS18, independent proof); a value sent again often enough made an account unreadable (review of
+TADKS18); inputs that threw or took very long (TADKS17B, TADKS18).
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 997 s, 63,591 tests passed, 48 skipped, none failed (TADKS19, 24 December 2026) |
+| `pnpm test packages/ads/` | exit 0, 29 test files and 4306 tests passed (24 December 2026) |
+| `ERP_SLOW_TESTS=1 pnpm test packages/ads/test/calendar.slow.test.ts` | exit 0, 36 passed (TADKS18) |
+| `node autobuild/steps/tadk-checks.mjs time 30` | exit 0, 22.6, 22.2 and 20.7 s, median 22.2 of 30 (TADKS18) |
+| `node tools/kpi/ads-kernel.mjs --histories 100000 --seed 18 --gate` | exit 0, 0 violations, 619 s on 4 processors (review of TADKS18, the last change of `packages/ads/src`) |
+| `node tools/kpi/ads-kernel.mjs --plant all --histories 20000 --seed 17 --gate` | exit 0, 11 of 11 planted faults found (TADKS17B); at the end of TADKS18 `once plants` found every planted fault again |
+| `node --import tsx packages/ads/test/independent/run.ts --histories 20000 --seed 41` | exit 0, 0 violations, all six spoiled guards found (TADKS18) |
+| `node autobuild/steps/tadk-checks.mjs speed 5` | exit 0, `guardChanges` 0.51 ms, 0.49 ms at a month end (TADKS18) |
+| `pnpm check:licences` | exit 0 (TADKS19) |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0 (TADKS19) |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0 (TADKS19) |
+| `node tools/kpi/ads-kernel.mjs --seed 19 --gate` | 0 violations in 100,000 histories, 456 s on 4 processors (gate of TADKS19; `autobuild/kpi.json`) |
+| `node tools/kpi/ads-kernel.mjs --plant all --histories 20000 --seed 19 --gate` | 11 of 11 planted faults found (gate of TADKS19) |
+| `pnpm check:selftest` | pass, 203 fixtures of 37 checks (gate of TADKS19; `docs/acceptance/suites.json`) |
+| `pnpm kpi:k6 --gate` | pass (gate of TADKS19; the K6 row below) |
+| `pnpm test:e2e` | not run by this step; the track's closing runs it |
+
+| KPI | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KAD1 limits and funds hold | 0 violations in 100,000 histories with the shares of Q41.130; `guardChanges` <= 5 ms; at most 30 minutes | not applicable (the package is new) | 0 violations (seed 18; 0 without the watchdog); 941305 months and 55748763 moments checked; a raise allowed in 87.7 %, refused in 94.4 %; watchdog dead in 49.8 % of the histories; 0.46 ms, 0.47 ms at a month end; 619 s | met |
+| KAD1 is not blind | each of the 11 planted faults found within 20,000 histories | not applicable | 11 of 11; histories needed with seed 17: forget_in_flight 550, forget_open_days 38, no_next_month 2, no_total 2, no_funds 11, ignore_since 57, free_lowering 38, linkedin_as_tiktok 187, utc_days 317, half_rate 20, forget_left_month 181 | met |
+| Watchdog alone | 0 of 2,000 histories over a limit with a platform that keeps only its day rule | not applicable | 0 of 2,000 stories, 53,082 looks, pauses in 42.4 % of them (review of TADKS16B) | met |
+| K6 navigation and shell size | not worse than at the start | navigation p95 80.3 ms, shell 319.71 kB gzip | navigation p95 53.7 ms, shell 319.7 kB gzip (gate of TADKS19); no app imports `@erp/ads`, so it is not in the client bundle | met |
+| K1 tenant isolation | 0 leaks over >= 40 cases | main's reading | not run | not run: no table, procedure, job or migration, nothing imports the package |
+| K2 permission matrix | 100 % of >= 500 cases | main's reading | not run | not run: no table, procedure, job or migration, nothing imports the package |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | main's reading | not run | not run: no table, procedure, job or migration, nothing imports the package |
+| K4 migration under load | 0 failed of >= 5000 | main's reading | not run | not run: no table, procedure, job or migration, nothing imports the package |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | main's reading | not run | not run: no table, procedure, job or migration, nothing imports the package |
+| K7 template fixtures | 100 % of fixtures | main's reading | not run | not run: no table, procedure, job or migration, nothing imports the package |
+
+`pnpm accept:run --only verify` stops at its 1,000 s limit on this machine; the full `pnpm verify` of TADKS19 was run to
+its end instead, and no limit was raised. The track changes no frozen contract file and adds no security finding.
+
+Not verified:
+
+- The first `pnpm kpi:k6 --gate` after main was merged (7b676ef01) ended with exit 1 and no reading. Its output was lost by
+  the track session's script, so the cause is unknown. Five later runs passed: 89.9 and 75.5 ms on 7b676ef01, then 78.6,
+  63.2 and 68.5 ms after the second merge, alone on the machine, with 319.8 kB each time.
+- The full `pnpm verify` and `pnpm test:e2e` on the merged tree. Both passed before the merges, on fce5e862d (1,029 s, 63,591
+  tests; 190 browser tests).
+- The values that are still `confirmed: false` in `CAPABILITIES`: Google, the smallest budget of search and
+  performance_max and `settleHours`; Meta, the smallest budget, `effectMinutes` and the 30 seconds between two budget
+  changes; Microsoft, the smallest budget; TikTok, LinkedIn and Amazon, `figureDelayMinutes`, `settleHours` and
+  `effectMinutes`. Meta's page on daily budgets was not read at its source after 22 December 2026 (`docs/HUMAN_TODO.md`,
+  41-TADK-1). No call was ever made to an advertising platform.
+- A platform that breaks its own published rule. A person's campaign started after the last reading of a connected
+  account. A rate that rises by more than the margin of 10 %.
+- `pnpm test:e2e` and GitHub's checks of the pull request, which the closing of the track runs.
+- A cut in an account with broken data passes without being judged, as Q41.116 asks; no way was found for the kernel
+  itself to make such data.
+- The time of the package's tests (`time 30`) depends on the machine: 19 to 33 s on the same tree on 24 December 2026.
+  It is not much cheaper because the profiles of all 29 files are flat (the largest function has 4 %, collecting garbage
+  8 %, starting and loading the files 5 %). The one larger gain found, some 7 %, is to let 23 of the files share a
+  process in `vitest.config.ts`, a file of all tracks, which was not changed (second part of
+  `autobuild/reports/TADKS18.review.md`).
+- 3,000 changes on one campaign in one call take 2.9 s in `guardChanges` (and 3,000 accounts 1.1 s in `fundedUntil`);
+  left as they are.
+- Failures outside the track, all in `autobuild/FINDINGS.md`, each passing alone: TADK-F1
+  (`packages/server/test/isolation/access-scopes.test.ts`, set-up), TADK-F2
+  (`packages/server-admin/test/plans/billing-policies.test.ts`), TADK-F3 (`tools/db/prune-test-tenants.test.ts`,
+  120 s time-out on a grown test database).
+
+## Final build, track T15K
+
+Track T15K built the tax setup from the country pack: three tables (migrations `1500` to `1502`), the server code in `packages/server/src/finance/`, the pack applier `packs/tax.ts`, VAT number checks against VIES, nine procedures `finance.tax.*` and `finance.vat.*`, and the feature key `finance.tax` (off). No screen. Described in `docs/ARCHITECTURE.md` section "Tax setup from the country pack (track T15K)", runbook section "Tax setup and VAT checks (track T15K)" and how-to "Add a country pack".
+
+**Steps.**
+
+- T15KS01: the old starter set of `@erp/tax` removed; the country packs are the one source of rates.
+- T15KS02: the three tables, their lists and `docs/contracts/tenancy.md` §1.4.
+- T15KS03 (replaced by T15KS03a): codes from the pack, settings and the tax applier.
+- T15KS04: tax registrations.
+- T15KS05: VAT number checks, stored evidence and the daily cap.
+- T15KS06: the feature key, the nine procedures and their isolation cases.
+- T15KS07: the permission matrix and one walk through the API; no product code changed.
+- T15KS08: hardening and the threat-model rows TV-1 to TV-10; no behaviour changed.
+- T15KS09, T15KS09a, T15KS09b: the acceptance run. The first ended blocked on tests outside the track, the second on the time of `kpi:k1` alone; T15KS09b closed it.
+- T15KS10a (in place of T15KS10): these documents.
+
+The full `pnpm verify` of T15KS09b exited 0 in 2602 s (84,208 tests passed, 62 skipped). `test:a11y` passed (29), `test:e2e` passed (191 passed, 0 failed), and `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k2`, `kpi:k4` and `kpi:k6` passed.
+
+| KPI | Start | End (T15KS09b) | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 failed of 3376 cases; tables 123/123, procedures 293/293, jobs 65/65 (main f1fd90d20) | 0 failed of 3435 cases; tables 126/126, procedures 302/302, jobs 65/65 | 0 leaks; the suite `kpi:k1` is not met, on time only |
+| K2 permissions | 19573 of 19573 | 19618 of 19618 (91.2 s of 100) | pass |
+| K4 upgrade | 0 failed of 5170 (main f1fd90d20) | 0 failed of 5114; jobs 0 lost, 0 twice; 1500 to 1502 applied under load | pass |
+| K6 feel | T15KS02: 62.7 ms, 319.72 kB; T15KMAIN (24 December): 65.8 ms, 318.81 kB | 75.5 ms, 318.83 kB | pass |
+| KA browser suite | 190 passed, 0 failed | 191 passed, 0 failed, 0 flaky, 0 skipped | pass |
+
+**`kpi:k1` is not met, on time only.** This track's gate, before main b069e2035 was merged (its `docs/acceptance/suites.json` and `autobuild/kpi.json` have since been replaced by main's), recorded it as `fail`: stopped at 240.1 s of 240. Run to its end afterwards it had 0 leaks in 3,435 cases. Earlier full runs of this track, on 2,849 cases, took 267, 263 and 279 s. This track's cases are 5 to 6 s of it. With main b069e2035 merged it takes 368 s (0 leaks in 3,882 cases) and `kpi:k2` 129 s of 100 (23,854 of 23,854); main alone takes 357 s and 128 s on the same machine. No limit was raised.
+
+**Every `kpi:k4` reading of the acceptance runs.** T15KS09a: 2 failed of 5,113; 2 failed of 5,115 (both missed); then 0 failed of 5,238. T15KS09b: 0 failed of 5,112, then 0 failed of 5,114. The two misses come from a defect of the graceful stop on `main` (`autobuild/FINDINGS.md`, T15K-F4), repaired by pull request 178, which this branch holds since the merge of main f1fd90d20.
+
+**K2 has little room:** on the last merge of main 91 to 101 s in T15KS09b against a limit of 100 s, and stopped at the limit in its gates more than once (`autobuild/FINDINGS.md`, T15K-F6).
+
+**Frozen clause changed:** `docs/contracts/tenancy.md` §1.4 (`tenant.tax_vat_checks`: `SELECT, INSERT` only; record lines in `docs/DECISIONS.md`; review `autobuild/archive/T15K/reports/T15KS02.review.md`, the merged text now in the file in `autobuild/archive/T15K/reports/T15Kmerge5.review.md`).
+
+**Independent reviews.** The rows T15K of `autobuild/FABLE_OWED.md` name nine, all done on Opus: T15KS02 (tables and the frozen clause), T15KS03a (settings and the applier), T15KS04 and T15KS05 (registrations and VAT checks, each reviewed twice), T15KS06 (procedures and isolation), the merge of main b069e2035 with the frozen clause, and the merges of main 3ba862cac, fccd63fb6 and f4948a84c. The reports of all steps are `autobuild/archive/T15K/reports/T15KS0*.review.md` (T15KS01, 02, 03a, 04 to 08), with second reviews of T15KS04 and T15KS05. The second review of T15KS05 found one defect, repaired: an asker with its own VAT number passed over a newer `invalid` check of another. The merges of main and the gate checks have reviews `T15Kmerge1` to `T15Kmerge8`, `T15Kguard` and `T15KS09b.checks`.
+
+**Closing run** (24 December 2026, after the archive; the code is that of T15KS09b's gate): `pnpm verify` exit 0 in 2445 s (84,208 tests passed, 62 skipped); `pnpm kpi:k1 --gate` exit 0 in 253 s, over its 240 s (0 leaks in 3,435 cases); `pnpm kpi:k2 --gate` exit 0 in 90 s (19,618 of 19,618); both `--reviewed` checks and `--floor` pass.
+
+**Not verified:** a live VIES call (`docs/HUMAN_TODO.md` 9.T15V-1); `kpi:k1` within 240 s; `kpi:k3`, `kpi:k5` and `kpi:k7`, not run by this track; `node tools/accept/run.mjs --check`; the hosted deployment. This documents step ran no full `pnpm verify`; the closing run of the track is its proof.
+
+**Deploy:** a merge to `main` applies tenant migrations `1500`, `1501` and `1502` (additive) to the hosted database (the `migrate` job of `.github/workflows/ci.yml`) before the `deploy` job. No variable is needed: with `VIES_SOURCE` unset a hosted environment asks VIES. No online step and no start-up check.
 
 ## Chain F: the automatic deletion of closed accounts, made safe to switch on (chain-f-lifecycle-1)
 
