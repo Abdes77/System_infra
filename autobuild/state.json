@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "016RdqYjSk8pGBf5cNjvpq4C",
   "lean": true,
-  "current": {
-    "id": "T12HS03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7b59bee8ae8a5616547fab930eacd311ea356d21",
-    "issued": false,
-    "issued_at": "2026-12-25T15:38:51Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -28,8 +19,12 @@
       "attempts": 1
     },
     "T12HS03": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T18:35:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T12HS04a": {
       "status": "todo",
@@ -183,5 +178,6 @@
     "T12HS19"
   ],
   "watchdog": "trig_01ASCpkdMoH1kVLoAZGyJw7S",
-  "runner_started_at": "2026-12-25T01:57:29Z"
+  "runner_started_at": "2026-12-25T01:57:29Z",
+  "reason": "review notes into S04a, S04c, S09, S12, S19; merge of main"
 }
