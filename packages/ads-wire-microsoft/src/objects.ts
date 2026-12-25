@@ -2,7 +2,7 @@
 // what cannot be read looks careful (active, budget null), and nothing is left out without an error.
 import { askUser } from './accounts.ts';
 import { faultOf, partialErrors, unreadable } from './errors.ts';
-import { fromVendor } from './money.ts';
+import { fromVendor, withCurrency } from './money.ts';
 import type { WireNote } from './note.ts';
 import {
   campaignRequest,
@@ -12,6 +12,7 @@ import {
   idText,
   isObject,
   readJson,
+  refusal,
   refuse,
 } from './request.ts';
 import type {
@@ -20,6 +21,7 @@ import type {
   WireError,
   WireObject,
   WireObjectKind,
+  WireOperation,
   WireOperations,
   WireRequest,
   WireResponse,
@@ -116,11 +118,14 @@ const KINDS: Readonly<Record<WireObjectKind, Kind>> = {
 
 // ---------- requests ----------
 
-/** `KINDS[kind]` alone would find members that every object has, and make an address of them. */
-const kindOf = (kind: WireObjectKind): Kind =>
-  Object.hasOwn(KINDS, kind)
-    ? KINDS[kind]
-    : refuse('not_supported', 'kind', 'This kind of object is not known.');
+/**
+ * `KINDS[kind]` alone would find members that every object has, and take `['campaign']` for a campaign:
+ * its budget would then be read as none.
+ */
+const isKind = (kind: unknown): kind is WireObjectKind =>
+  typeof kind === 'string' && Object.hasOwn(KINDS, kind);
+const NO_KIND = ['not_supported', 'kind', 'This kind of object is not known.'] as const;
+const kindOf = (kind: unknown): Kind => (isKind(kind) ? KINDS[kind] : refuse(...NO_KIND));
 
 /** The parent as Microsoft wants it: the account for a campaign, else the object above. */
 function parentMember(ctx: WireContext, kind: WireObjectKind, parentId: string | null): Row {
@@ -293,7 +298,25 @@ function readList(
 
 // ---------- operations ----------
 
-export const listObjects: WireOperations['listObjects'] = {
+/** Ad groups, ads and keywords hold no amount: they are read with any currency, also for a stop. */
+const isCampaign = ({ kind }: { kind: WireObjectKind }) => kind === 'campaign';
+
+/** A read of one of the four kinds. Of another one `build` asked nothing, so no answer is read. */
+const readingKinds = <I extends { kind: WireObjectKind }, O>(
+  operation: WireOperation<I, O>,
+): WireOperation<I, O> =>
+  withCurrency(
+    {
+      ...operation,
+      parse: (ctx, input, response) =>
+        isKind(input.kind)
+          ? operation.parse(ctx, input, response)
+          : { ok: false, error: refusal(...NO_KIND) },
+    },
+    isCampaign,
+  );
+
+export const listObjects: WireOperations['listObjects'] = readingKinds({
   effect: 'read',
   build: listRequest,
   parse(ctx, input, response) {
@@ -301,9 +324,9 @@ export const listObjects: WireOperations['listObjects'] = {
     if (!answer.ok) return answer;
     return { ok: true, value: { items: answer.value.map(({ item }) => item), nextCursor: null } };
   },
-};
+});
 
-export const getObject: WireOperations['getObject'] = {
+export const getObject: WireOperations['getObject'] = readingKinds({
   effect: 'read',
   build(ctx, { kind, id, parentId }) {
     const { list, ids, asked } = kindOf(kind);
@@ -326,7 +349,7 @@ export const getObject: WireOperations['getObject'] = {
     const object = readObject(ctx, kind, parentId, row);
     return object?.id === id ? { ok: true, value: object } : { ok: false, error: unreadable(list) };
   },
-};
+});
 
 /** Our marker: 12 characters without white space. A shorter one would find what is not ours. */
 export function checkMarker(marker: unknown): void {
@@ -335,7 +358,7 @@ export function checkMarker(marker: unknown): void {
   }
 }
 
-export const findByMarker: WireOperations['findByMarker'] = {
+export const findByMarker: WireOperations['findByMarker'] = readingKinds({
   effect: 'read',
   build(ctx, input) {
     checkMarker(input.marker);
@@ -353,7 +376,7 @@ export const findByMarker: WireOperations['findByMarker'] = {
     }
     return { ok: true, value: { items, nextCursor: null } };
   },
-};
+});
 
 export const findTargets: WireOperations['findTargets'] = {
   effect: 'read',

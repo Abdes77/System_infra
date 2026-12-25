@@ -2203,10 +2203,19 @@ Microsoft Advertising's REST interface, version 13, and read its answers and rep
 connection and holds no credential: a request names its secrets, and the server adds them at the gate. It
 follows the contract `src/wire.ts` (the same bytes as `autobuild/specs/part-41/wire.ts.txt`) and was built
 from `docs/research/advertising-wire-microsoft.md`; nothing was sent to Microsoft. `WIRE_NOTES` says for each
-of the 31 operations what it refuses, what it does not send and what is not confirmed (22 are not): read it
+of the 31 operations what it refuses, what it does not send and what is not confirmed (23 are not): read it
 before a call. `createCampaign` cannot set places, so a new campaign advertises worldwide until
 `microsoftTargeting` has set them; it may be set active only after `readTargets` shows a wanted place in force
 and the intent `PeopleIn`. No app or package imports it yet.
+
+The nine operations that send an amount or whose answer is read as one (`createCampaign`, `setBudget`, `setBid`,
+`sendResults`, `listObjects`, `getObject`, `findByMarker`, `submitReport`, `downloadReport`) take a context only
+when `currencyDigits` are the digits of `currency` in `src/vendor/currencies.json`. Else `build` throws
+`bad_currency` and `parse` answers it, for a change with the outcome `unknown`. `listObjects`, `getObject` and
+`findByMarker` ask for it only for a campaign: ad groups, ads and keywords hold no amount and are read with any
+pair, so a campaign can always be stopped. A pair that fits another account than this one is not seen: take the
+currency from `getAccount`, which gives `usable: false` for one outside the table. A server test keeps that table
+equal to `@erp/money`: whoever changes a currency there changes the file too.
 
 The exports of `src/index.ts` (besides the types of the contract and of the side operations):
 

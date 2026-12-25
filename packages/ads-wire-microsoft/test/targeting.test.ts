@@ -174,6 +174,22 @@ describe('every member of the input of setTargets', () => {
     expect(refusalProblems({ code: 'bad_id', field: 'criterionId' }, run)).toEqual([]);
   });
 
+  it('refuses a hole and what is no place, and builds nothing of them', () => {
+    const excludedPlaces = [place('43000002')];
+    const hole = new Array(1) as WirePlace[];
+    for (const list of [hole, [undefined], [null], ['43000001'], [[]], [place('1'), null]]) {
+      const places = list as WirePlace[];
+      for (const hasPlace of [false, true]) {
+        refused('bad_place', 'targeting.places', inputOf({ places, excludedPlaces }, hasPlace));
+        refused(
+          'bad_place',
+          'targeting.excludedPlaces',
+          inputOf({ excludedPlaces: places }, hasPlace),
+        );
+      }
+    }
+  });
+
   it('refuses a radius that is no number', () => {
     for (const change of [
       { km: Number.NaN },
@@ -227,6 +243,18 @@ describe('setTargets never says done for fewer places', () => {
   it('nor when ids of another form stand beside a fault', () => {
     const json = { CampaignCriterionIds: { Id: '9000001001' }, OperationErrors: [REFUSAL] };
     expect(parse(json)).toMatchObject({ ok: false, error: { code: '1464', outcome: 'unknown' } });
+  });
+
+  it('nor when one id stands for two rows', () => {
+    for (const ids of [
+      ['1', '1'],
+      [1, '1'],
+    ]) {
+      expect(parse({ CampaignCriterionIds: ids, NestedPartialErrors: [] })).toMatchObject({
+        ok: false,
+        error: { code: 'unreadable', field: 'CampaignCriterionIds', outcome: 'unknown' },
+      });
+    }
   });
 
   it('gives the ids in the order of the rows', () => {
@@ -286,6 +314,33 @@ describe('readTargets', () => {
     }
   });
 
+  it('takes no radius for a limit that nobody can have set', () => {
+    for (const [Radius, RadiusUnit] of [
+      ['801', 'Kilometers'],
+      [501, 'Miles'],
+      ['40075', 'Kilometers'],
+      [40_075, 'Kilometers'],
+      ['9999999999999999999', 'Kilometers'],
+      ['9999999999999999999', 'Miles'],
+    ]) {
+      expect(read('Radius', {}, { Radius, RadiusUnit })).toMatchObject(UNREADABLE);
+    }
+    for (const [Radius, RadiusUnit, km] of [
+      ['800', 'Kilometers', 800],
+      ['500', 'Miles', 804.672],
+    ]) {
+      const { places } = answered(read('Radius', {}, { Radius, RadiusUnit }));
+      expect(places[0]).toMatchObject({ place: { km }, inForce: true });
+    }
+  });
+
+  it('asks only for a type it can read', () => {
+    for (const type of ['Targets', 'Age', 'location', '', null, undefined, {}, 'constructor']) {
+      const run = () => readTargets.build(CTX, { campaignId: CAMPAIGN, type: type as TargetType });
+      expect(refusalProblems({ code: 'not_supported', field: 'type' }, run)).toEqual([]);
+    }
+  });
+
   it('turns miles into kilometres with three decimals', () => {
     const km = (Radius: unknown, RadiusUnit: string) =>
       answered(read('Radius', {}, { Radius, RadiusUnit })).places[0]?.place;
@@ -304,6 +359,8 @@ it('notes say what a caller must know', () => {
   expect(TARGETING_NOTES.setTargets?.note).toMatch(
     /financial services, insurance, education, employment and housing/,
   );
+  expect(TARGETING_NOTES.setTargets?.note).toContain('an entry that is no place');
   expect(TARGETING_NOTES.readTargets?.note).toContain('worldwide');
+  expect(TARGETING_NOTES.readTargets?.note).toContain('over 800 km or 500 miles');
   expect(TARGETING_NOTES.setIntent?.note).toContain('only readTargets proves');
 });

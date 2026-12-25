@@ -124,16 +124,18 @@ describe('a campaign', () => {
   });
 
   it.each([
-    [1, 2, 0.01],
-    [1999, 2, 19.99],
-    [100000, 2, 1000],
-    [1500, 0, 1500],
-    [12345, 3, 12.345],
-  ])('%i minor units with %i digits are %d', (dailyMinor, currencyDigits, amount) => {
-    expect(campaignOf({ dailyMinor }, { ...BASE_CONTEXT, currencyDigits }).DailyBudget).toBe(
-      amount,
-    );
-  });
+    [1, 'USD', 2, 0.01],
+    [1999, 'USD', 2, 19.99],
+    [100000, 'USD', 2, 1000],
+    [1500, 'JPY', 0, 1500],
+    [12345, 'KWD', 3, 12.345],
+  ])(
+    '%i minor units of %s with %i digits are %d',
+    (dailyMinor, currency, currencyDigits, amount) => {
+      const ctx = { ...BASE_CONTEXT, currency, currencyDigits };
+      expect(campaignOf({ dailyMinor }, ctx).DailyBudget).toBe(amount);
+    },
+  );
 
   it('refuses a budget that is no amount above 0', () => {
     for (const dailyMinor of [0, -1, 12.5, Number.NaN]) {
@@ -268,8 +270,48 @@ describe('an ad', () => {
     `https://?m=${MARKER}`,
     `https://#${MARKER}`,
     `https://:443/${MARKER}`,
+    `https://a\u0000b.example/${MARKER}`,
+    `https://www.example.com/${MARKER}\u0000`,
+    `https://www.example.com/\u001b/${MARKER}`,
+    `https://www.example.com/?a=\u007f&m=${MARKER}`,
+    `https://www.example.com/\u0085#${MARKER}`,
+    // No URL parser reads these.
+    `https://exa%00mple.com/${MARKER}`,
+    `https://xn--a/${MARKER}`,
+    `https://example.com:99999/${MARKER}`,
+    `https://exa<mple.com/${MARKER}`,
+    `https://example.com|x/${MARKER}`,
+    // A parser reads this one, but nobody sees which host it is.
+    `https://%65xample.com/${MARKER}`,
   ])('refuses the address "%s"', (finalUrl) => {
     refused('bad_url', 'finalUrl', () => adOf({ finalUrl }));
+  });
+
+  it.each([
+    `https://www.example.com/a%20b/?m=${MARKER}&from=100%25`,
+    `https://www.example.com/?off=100%&m=${MARKER}`,
+    `https://www.example.com/%zz#${MARKER}`,
+    `http://example.com:8080?m=${MARKER}`,
+    `https://b\u00fccher.example/${MARKER}`,
+    `https://xn--bcher-kva.example/${MARKER}`,
+    `https://\u043f\u0440\u0438\u043c\u0435\u0440.example/${MARKER}`,
+    `https://\u4f8b\u3048.example/\u4fee\u7406?m=${MARKER}`,
+    `https://\u0645\u062b\u0627\u0644.example/${MARKER}`,
+    `https://www.example.com/caf\u00e9?name=J\u00f6rg&m=${MARKER}`,
+  ])('sends the address "%s" exactly as it is given', (finalUrl) => {
+    expect(adOf({ finalUrl }).FinalUrls).toEqual([finalUrl]);
+  });
+
+  it('takes an address with an umlaut in its host for the ten thousandth time too', () => {
+    // `URL.canParse` of our Node says no to it for good after some 5,000 calls.
+    const finalUrl = `https://m\u00fcller.example/?m=${MARKER}`;
+    let count = 0;
+    for (let i = 0; i < 10_000; i++) count += adOf({ finalUrl }).FinalUrls.length;
+    expect(count).toBe(10_000);
+  });
+
+  it('has a note that says which characters of an address nobody looks at', () => {
+    expect(CREATE_NOTES.createAd?.note).toMatch(/no URL parser reads.*soft hyphen.*not looked at/);
   });
 });
 

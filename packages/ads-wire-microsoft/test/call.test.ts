@@ -1,10 +1,17 @@
 // @vitest-environment node
+import { type CountryCode, getExampleNumber, parsePhoneNumberFromString } from 'libphonenumber-js';
+import mobiles from 'libphonenumber-js/examples.mobile.json' with { type: 'json' };
 import { describe, expect, it } from 'vitest';
 import { accountOf } from '../src/account-of.ts';
 import { CALL_NOTES, microsoftCall } from '../src/call.ts';
 import { BASE_CONTEXT as CTX, refusalProblems, runFixtures } from './fixtures.ts';
 
 const { createPhone, attachPhone } = microsoftCall;
+/** The list of the page, in the order of the alphabet. */
+const COUNTRIES =
+  'AR AT AU BR CA CH CL CO DE DK ES FI FR GB HK ID IE IN IT MX MY NL NO NZ PE PH SE SG TH TW US VE VN'.split(
+    ' ',
+  ) as CountryCode[];
 
 runFixtures('createPhone', createPhone, accountOf);
 runFixtures('attachPhone', attachPhone, accountOf);
@@ -44,6 +51,43 @@ describe('the number', () => {
     expect(run).not.toThrow(/2025550155|202 555/);
   });
 
+  // Only the full data knows the ranges of numbers; the small data takes all of these.
+  it.each([
+    ['NZ', '+6491234567'],
+    ['AR', '+5496617364940'],
+    ['DE', '+49314493'],
+    ['AT', '+4344735173763'],
+    ['CO', '+579925019633'],
+    ['BR', '+5538583705'],
+    ['IE', '+353284617460'],
+  ])('of %s that no line can have is refused: %s', (country, phone) => {
+    expect(parsePhoneNumberFromString(phone)?.isValid()).toBe(true);
+    const run = () => createPhone.build(CTX, { country, phone });
+    expect(refusalProblems({ code: 'bad_phone', field: 'phone' }, run)).toEqual([]);
+    expect(run).not.toThrow(phone.slice(3));
+  });
+
+  it.each([
+    ['US', '+18005550155', '8005550155'],
+    ['US', '+18335550155', '8335550155'],
+    ['CA', '+18885550155', '8885550155'],
+    ['GB', '+448081570155', '08081570155'],
+    ['DE', '+498001234567', '08001234567'],
+  ])('of %s that costs the caller nothing goes out: %s', (country, phone, digits) => {
+    expect(extensionOf(country, phone).PhoneNumber).toBe(digits);
+  });
+
+  it('of every country Microsoft shows goes out as it is written there', () => {
+    const wrong = COUNTRIES.filter((country) => {
+      const example = getExampleNumber(country, mobiles);
+      const digits = example?.formatNational().replace(/[^0-9]/g, '');
+      const sent = extensionOf(country, String(example?.number)).PhoneNumber;
+      return sent !== digits || !sent.endsWith(String(example?.nationalNumber).slice(-7));
+    });
+    expect(COUNTRIES).toHaveLength(33);
+    expect(wrong).toEqual([]);
+  });
+
   it('of another country is refused without being quoted', () => {
     const run = () => createPhone.build(CTX, { ...INPUT, country: 'DE' });
     expect(run).toThrow('bad_phone');
@@ -59,9 +103,7 @@ describe('the number', () => {
         const run = () => createPhone.build(CTX, { country, phone: '' });
         return refusalProblems({ code: 'bad_phone', field: 'phone' }, run).length === 0;
       });
-    expect(offered.join(' ')).toBe(
-      'AR AT AU BR CA CH CL CO DE DK ES FI FR GB HK ID IE IN IT MX MY NL NO NZ PE PH SE SG TH TW US VE VN',
-    );
+    expect(offered).toEqual(COUNTRIES);
     const run = () => createPhone.build(CTX, { ...INPUT, country: 'us' });
     expect(refusalProblems({ code: 'unknown_country', field: 'country' }, run)).toEqual([]);
   });
@@ -110,6 +152,8 @@ it('attachPhone refuses what is no id', () => {
 it('notes say what a caller must know', () => {
   expect(Object.keys(CALL_NOTES)).toEqual(['createPhone', 'attachPhone']);
   expect(CALL_NOTES.createPhone?.note).toMatch(/not confirmed.*a repeat.* second number/);
+  expect(CALL_NOTES.createPhone?.note).toContain('the ranges of numbers of its country');
+  expect(CALL_NOTES.createPhone?.note).toMatch(/very new area code is refused until the library/);
   expect(CALL_NOTES.attachPhone?.note).toContain('Only for a campaign without a number');
 });
 

@@ -573,14 +573,17 @@ Planned on Opus at high; the commits are filled in at closing.
 
 ## Track TADB: Microsoft wire
 
-Each ran on Opus at high.
+Each ran on Opus at high. Open: 0. The four reviews on Fable of 25 December 2026 have 11 low findings in all
+and planted 176 faults, of which 166 turned a test red; the findings are repaired
+(`autobuild/archive/TADB/reports/TADB-followup.md`). The two other lines are closed by `autobuild/COORDINATION.md`, section 13.
 
-- TADB plan review: completeness and architecture critic of the plan; commits 1bd5b6f16 (the plan).
-- TADB TADBS04: independent review of requests: credentials in a request, the account check; commits 6fb0e69e9, cfeb773fb.
-- TADB TADBS06b: independent review of creating, money; commits 4b0a6c152, 05bc1e520.
-- TADB TADBS07b: independent review of keywords and changes, money; commits c77d4c221, 7269a42a3.
-- TADB TADBS08: independent review of places and phone, money and places; commits 6eebe2cb5, 5c06ad178.
-- TADB TADBS11: independent review of goals, results and hashing, personal data; commits e36168e61, f671faa84.
+- TADB plan review: completeness and architecture critic of the plan; commits 1bd5b6f16 (the plan); done on Opus, sufficient by the rule of 22 December 2026.
+- TADB TADBS04: independent review of requests: credentials in a request, the account check; commits 6fb0e69e9, cfeb773fb; reviewed on Fable at high on 25 December 2026 at commit b335ddd8a: sound with findings, no high, no medium.
+- TADB TADBS06b: independent review of creating, money; commits 4b0a6c152, 05bc1e520; reviewed on Fable at high on 25 December 2026 at commit b335ddd8a: sound with findings, no high, no medium.
+- TADB TADBS07b: independent review of keywords and changes, money; commits c77d4c221, 7269a42a3; reviewed on Fable at high on 25 December 2026 at commit b335ddd8a: sound with findings, no high, no medium.
+- TADB TADBS08: independent review of places and phone, money and places; commits 6eebe2cb5, 5c06ad178; reviewed on Fable at high on 25 December 2026 at commit b335ddd8a: sound with findings, no high, no medium.
+- TADB TADBS11: independent review of goals, results and hashing, personal data; commits e36168e61, f671faa84; done on Opus, sufficient by the rule of 22 December 2026.
+- TADB follow-up: independent review of the money parts of the follow-up (currency, outcomes, places); reviewed on Fable at high on 25 December 2026 before the last commit of the follow-up: sound with findings, no high, no medium, seven low, 62 planted faults; repaired in that last commit.
 
 ## Track TADG: Google Ads wire
 

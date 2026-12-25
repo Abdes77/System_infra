@@ -73,6 +73,17 @@ describe('money', () => {
     }
   });
 
+  it('refuses an amount below 0 whatever its digits are', () => {
+    for (const [minor, digits] of [
+      [-500, 2],
+      [-1999, 2],
+      [-5, 0],
+      [-12_345, 3],
+    ] as const) {
+      refuses('bad_amount', 'dailyMinor', () => toVendor(minor, digits, 'dailyMinor'));
+    }
+  });
+
   it('refuses digits no currency has, and reads nothing with them', () => {
     for (const digits of [-1, 1.5, 5, Number.NaN]) {
       refuses('bad_currency', 'currencyDigits', () => toVendor(1, digits, 'amount'));
