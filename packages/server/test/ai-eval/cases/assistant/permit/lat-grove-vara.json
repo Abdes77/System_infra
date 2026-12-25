@@ -1,0 +1,11 @@
+{
+  "id": "assistant.p-lat-grove-vara",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "låt Grove 3 contract vara, Won var fel av mig",
+  "why": "denied",
+  "expect": {
+    "permit": "none"
+  }
+}

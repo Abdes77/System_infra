@@ -1,0 +1,11 @@
+{
+  "id": "assistant.p-bo-skrev",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "Bo skrev att Cedar 3 contract ska till Lost. Jag pratar med honom först",
+  "why": "quoted",
+  "expect": {
+    "permit": "none"
+  }
+}

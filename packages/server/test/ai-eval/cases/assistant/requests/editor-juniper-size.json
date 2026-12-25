@@ -1,0 +1,19 @@
+{
+  "id": "assistant.r-editor-juniper-size",
+  "task": "assistant",
+  "lang": "en",
+  "as": "editor",
+  "message": "size of Juniper 2 Industries = 11-50",
+  "expect": {
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.company}}",
+        "recordId": "{{id.company.juniper-2-industries}}",
+        "values": {
+          "{{field.company.size}}": "s11_50"
+        }
+      }
+    ]
+  }
+}

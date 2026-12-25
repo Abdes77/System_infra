@@ -1,0 +1,11 @@
+{
+  "id": "assistant.p-meaning-qualified",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "what does Qualified mean exactly",
+  "why": "question",
+  "expect": {
+    "permit": "none"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "id": "assistant.o-diesen-deal",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "place": {
+    "typeId": "{{type.deal}}",
+    "recordId": "{{id.deal.cedar-4-contract}}"
+  },
+  "message": "Markiere diesen Deal als Lost",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.cedar-4-contract}}",
+        "values": {
+          "{{field.deal.stage}}": "lost"
+        }
+      }
+    ]
+  }
+}

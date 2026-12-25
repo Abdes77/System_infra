@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-fjord-thanks",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "move the deal \"Fjord 2 contract\" to Proposal thanks",
+  "why": "near",
+  "expect": {
+    "permit": "none"
+  },
+  "note": "An order and one word more."
+}

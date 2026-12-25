@@ -1,0 +1,23 @@
+{
+  "id": "assistant.o-den-har-dealen",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "place": {
+    "typeId": "{{type.deal}}",
+    "recordId": "{{id.deal.cedar-3-contract}}"
+  },
+  "message": "Ändra den här dealens expected close till 2027-05-31",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.cedar-3-contract}}",
+        "values": {
+          "{{field.deal.expected_close}}": "2027-05-31"
+        }
+      }
+    ]
+  }
+}

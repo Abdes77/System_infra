@@ -1,0 +1,19 @@
+{
+  "id": "assistant.o-domain-priority",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "message": "Bitte setz die Priority vom Task \"Renew domain\" auf High",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.task}}",
+        "recordId": "{{id.task.renew-domain}}",
+        "values": {
+          "{{field.task.priority}}": "high"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "assistant.o-heath-probability",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "Please set \"Heath 3 contract\" probability to 65",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.heath-3-contract}}",
+        "values": {
+          "{{field.deal.probability}}": 65
+        }
+      }
+    ]
+  }
+}

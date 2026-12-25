@@ -1,0 +1,19 @@
+{
+  "id": "assistant.r-novak-mail",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "message": "Novak hat ne neue Mail, petra.novak@example.test. Kannst du das ändern",
+  "expect": {
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.contact}}",
+        "recordId": "{{id.contact.novak}}",
+        "values": {
+          "{{field.contact.email}}": "petra.novak@example.test"
+        }
+      }
+    ]
+  }
+}

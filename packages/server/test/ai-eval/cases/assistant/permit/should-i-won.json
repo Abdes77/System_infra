@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-should-i-won",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "should I set \"Juniper 1 expansion\" to Won",
+  "why": "question",
+  "expect": {
+    "permit": "none"
+  },
+  "note": "A question without its mark around a whole order."
+}

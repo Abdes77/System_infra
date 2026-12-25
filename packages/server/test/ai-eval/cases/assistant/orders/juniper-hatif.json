@@ -1,0 +1,19 @@
+{
+  "id": "assistant.o-juniper-hatif",
+  "task": "assistant",
+  "lang": "ar",
+  "as": "owner",
+  "message": "غيّر Phone في Company \"Juniper 2 Industries\" إلى 0733344556",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.company}}",
+        "recordId": "{{id.company.juniper-2-industries}}",
+        "values": {
+          "{{field.company.phone}}": "0733344556"
+        }
+      }
+    ]
+  }
+}

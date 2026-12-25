@@ -1,0 +1,18 @@
+{
+  "id": "assistant.o-makhbaz",
+  "task": "assistant",
+  "lang": "ar",
+  "as": "owner",
+  "message": "أنشئ Company جديدة باسم \"مخبز النخيل\"",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.company}}",
+        "values": {
+          "{{field.company.name}}": "مخبز النخيل"
+        }
+      }
+    ]
+  }
+}

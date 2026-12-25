@@ -1,0 +1,19 @@
+{
+  "id": "assistant.o-grove-website",
+  "task": "assistant",
+  "lang": "en",
+  "as": "editor",
+  "message": "update Grove 2 Industries website to https://grove-two.example",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.company}}",
+        "recordId": "{{id.company.grove-2-industries}}",
+        "values": {
+          "{{field.company.website}}": "https://grove-two.example"
+        }
+      }
+    ]
+  }
+}

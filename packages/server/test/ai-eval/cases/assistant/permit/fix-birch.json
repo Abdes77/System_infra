@@ -1,0 +1,11 @@
+{
+  "id": "assistant.p-fix-birch",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "Fix Birch 2",
+  "why": "vague",
+  "expect": {
+    "permit": "none"
+  }
+}

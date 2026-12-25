@@ -4,7 +4,16 @@
   "started_at": "2026-12-24T23:52:01Z",
   "runner": "016RdqYh99g942KikmZkmKss",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAS1S12a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "1711e86c33430d8fceeba155de6effa4d46969a9",
+    "issued": false,
+    "issued_at": "2026-12-25T18:29:08Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAS1S01": {
       "status": "done",
@@ -104,7 +113,7 @@
     },
     "TAS1S12a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAS1S04": {
       "status": "todo",

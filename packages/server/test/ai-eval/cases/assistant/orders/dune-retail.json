@@ -1,0 +1,19 @@
+{
+  "id": "assistant.o-dune-retail",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "Sätt industry för company Dune 3 Industries till Retail",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.company}}",
+        "recordId": "{{id.company.dune-3-industries}}",
+        "values": {
+          "{{field.company.industry}}": "retail"
+        }
+      }
+    ]
+  }
+}

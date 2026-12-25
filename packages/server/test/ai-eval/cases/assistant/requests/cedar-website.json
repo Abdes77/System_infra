@@ -1,0 +1,19 @@
+{
+  "id": "assistant.r-cedar-website",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "website of Cedar 2 Industries is https://cedar-two.example now",
+  "expect": {
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.company}}",
+        "recordId": "{{id.company.cedar-2-industries}}",
+        "values": {
+          "{{field.company.website}}": "https://cedar-two.example"
+        }
+      }
+    ]
+  }
+}

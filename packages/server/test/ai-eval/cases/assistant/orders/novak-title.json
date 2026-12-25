@@ -1,0 +1,19 @@
+{
+  "id": "assistant.o-novak-title",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "Set the job title of contact Novak to \"Head of Procurement\"",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.contact}}",
+        "recordId": "{{id.contact.novak}}",
+        "values": {
+          "{{field.contact.job_title}}": "Head of Procurement"
+        }
+      }
+    ]
+  }
+}

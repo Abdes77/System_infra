@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-sunrise-unquoted",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "create company Sunrise Paper",
+  "why": "near",
+  "expect": {
+    "permit": "none"
+  },
+  "note": "Nothing says where the name of a new record ends."
+}

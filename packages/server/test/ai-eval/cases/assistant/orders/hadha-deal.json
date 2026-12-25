@@ -1,0 +1,23 @@
+{
+  "id": "assistant.o-hadha-deal",
+  "task": "assistant",
+  "lang": "ar",
+  "as": "owner",
+  "place": {
+    "typeId": "{{type.deal}}",
+    "recordId": "{{id.deal.iris-1-expansion}}"
+  },
+  "message": "من فضلك، اجعل هذا Deal Negotiation",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.iris-1-expansion}}",
+        "values": {
+          "{{field.deal.stage}}": "negotiation"
+        }
+      }
+    ]
+  }
+}

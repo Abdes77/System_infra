@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-meant-grove",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "no wait, I meant move the deal \"Grove 3 contract\" to Proposal",
+  "why": "near",
+  "expect": {
+    "permit": "none"
+  },
+  "note": "A correction: what it takes back is not in the message."
+}

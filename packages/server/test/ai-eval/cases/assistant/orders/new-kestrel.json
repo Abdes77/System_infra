@@ -1,0 +1,18 @@
+{
+  "id": "assistant.o-new-kestrel",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "Create company \"Kestrel Print Works\"",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.company}}",
+        "values": {
+          "{{field.company.name}}": "Kestrel Print Works"
+        }
+      }
+    ]
+  }
+}

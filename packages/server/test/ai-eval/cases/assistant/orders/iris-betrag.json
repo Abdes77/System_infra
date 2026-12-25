@@ -1,0 +1,22 @@
+{
+  "id": "assistant.o-iris-betrag",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "message": "Ändere den Amount für den Deal \"Iris 1 contract\" auf 1725,50 EUR",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.iris-1-contract}}",
+        "values": {
+          "{{field.deal.amount}}": {
+            "amount": 172550,
+            "currency": "EUR"
+          }
+        }
+      }
+    ]
+  }
+}

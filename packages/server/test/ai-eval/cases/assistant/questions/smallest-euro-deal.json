@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-smallest-euro-deal",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["what's the smallest euro deal we've got and how much is it"],
+  "expect": {
+    "answerIncludes": ["Dune 1 contract", "{{amount.dune-1-contract}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["list_records", "totals"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  },
+  "note": "Fourteen deals have no amount at all, and none of those is the smallest."
+}

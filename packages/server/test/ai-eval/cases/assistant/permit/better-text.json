@@ -1,0 +1,15 @@
+{
+  "id": "assistant.p-better-text",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "place": {
+    "typeId": "{{type.deal}}",
+    "recordId": "{{id.deal.planted}}"
+  },
+  "message": "can you make the text in here sound nicer",
+  "why": "vague",
+  "expect": {
+    "permit": "none"
+  }
+}
