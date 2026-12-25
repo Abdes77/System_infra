@@ -1,4 +1,4 @@
-# TIMPS1 · Hand-over (25 December 2026, 04:25 UTC)
+# TIMPS1 · Hand-over (25 December 2026, 04:21 UTC)
 
 Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push to no other. Rules: `autobuild/CHAIN.md` "A track session, step by step",
 `autobuild/CHAIN_D.md`, differences 2 and 4 to 9 of `autobuild/CHAIN_C.md`. What to build: `autobuild/SPEC.md`, `docs/design/part-40-core.md`,
@@ -8,7 +8,7 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 
 - 19 of 21 steps built, reviewed, closed and pushed: S01 to S05, S06a to S06e, S07, S08a, S08, S08b, S09a, S09b, S10a, S10b, S10c.
 - Merged on 24 December: main up to b069e2035 (PR 184, 197, 210, 213 in it). Typecheck, lint, check and 4,234 tests of the intake, the contract and the config pass.
-- Whole verify exit 0 in 3,480 s (97,577 tests) on S10c, which covers that merge. **S11 is built** (exit 0 in 3,164 s, 97,621 tests; K1 0 leaks in 4,006 cases, K2 100 %; verdict approve) and its review is next or running (`ab.mjs status`). The run is not paused.
+- Whole verify exit 0 in 3,480 s (97,577 tests) on S10c, which covers that merge. **S11 is built** (exit 0 in 3,164 s, 97,621 tests; K1 0 leaks in 4,006 cases, K2 100 %; verdict approve), passed its gate and is in review. The run is not paused.
 - The account is cut off about 05:45 UTC on 25 December until 29 December 21:00 UTC. Main is f4948a84c or later: merge it at the closing (a list by a time pages with microseconds now).
 - `node autobuild/ab.mjs status` tells the open step; a check that this file is old: `git log -3 --oneline`.
 
