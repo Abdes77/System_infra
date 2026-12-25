@@ -5,7 +5,9 @@
 // The ids of posts, comments, pictures and videos name no account. Where one of them stands in a request,
 // also beside our own organisation, the token alone is the guard, and one person's token can serve several
 // pages (`TOKEN_ALONE` in test/whole.test.ts lists them by name). So the caller takes such an id only from
-// what it stored for this very account.
+// what it stored for this very account. The numbers and persons asked about in `organizationsLookup` and
+// `people` are compared by nobody either: there is only a name to read there, and the same request asks for the
+// names of others.
 import type { PostWire, WireRequest } from '@erp/posts';
 import { ADDRESS } from './errors.ts';
 import { commentOf, isPostUrn, organizationIdOf, videoUrn } from './ids.ts';

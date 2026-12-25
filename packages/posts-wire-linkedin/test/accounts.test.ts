@@ -332,6 +332,7 @@ describe('facts', () => {
     ['a 404 beside statuses 200', batch({}, { 7: closed(7) }, { 7: 200 })],
     ['a 404 without words', batch({}, { 7: { status: 404 } })],
     ['a 404 as a text', batch({}, { 7: { message: 'x', status: '404' } })],
+    ['a 404 without words', batch({}, { 7: { message: '7000000000000000009', status: 404 } })],
     ['lists', batch([], [])],
     ['an empty body', bare(200)],
   ])('is unclear: %s', (_name, answer) => {

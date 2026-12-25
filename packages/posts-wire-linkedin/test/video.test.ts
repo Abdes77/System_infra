@@ -309,6 +309,7 @@ describe('the borders of the parts', () => {
     ['null', null],
     ['no text', 7],
     ['endless', 'x'.repeat(8001)],
+    ['too long once its signs are escaped', '"'.repeat(4001)],
   ])('is unclear for a token that is %s', (_name, uploadToken) => {
     const answer = startedWith(instructionsFor(5), { uploadToken });
     expect(readPrepare(answer, plan(5), EMPTY)).toStrictEqual(failed('unclear', 'unclear'));

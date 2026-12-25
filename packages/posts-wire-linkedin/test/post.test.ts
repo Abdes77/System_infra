@@ -389,6 +389,13 @@ describe('an answer that is no success leaves `done` as it was', () => {
     expect(readPrepare(answer, t, done)).toStrictEqual(failed(kind, code));
   });
 
+  it('a second start with the picture of the first one: the post would show that one twice', () => {
+    const two = plan({ media: pictures(2) });
+    const { done } = prepareAll(two, [startedAt(1), bare(201)]);
+    expect(readPrepare(startedAt(1), two, done)).toStrictEqual(failed('unclear', 'strange_answer'));
+    expect(readPrepare(startedAt(2), two, done).ok).toBe(true);
+  });
+
   it('keeps the address in `url` alone', () => {
     const put = prepare(t, uploading) as WireRequest;
     const { url, ...others } = put;

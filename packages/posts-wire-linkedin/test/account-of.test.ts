@@ -123,6 +123,25 @@ describe('a request that names the organisation', () => {
 });
 
 describe('a request that carries its account', () => {
+  it.each(rows(CARRIED))(
+    '%s beside another organisation under any name is not ours',
+    (_name, r) => {
+      if (r.method === 'POST') return expect(r.body).toBeDefined();
+      const url = `${r.url}${r.url.includes('?') ? '&' : '?'}onBehalfOf=${encodeURIComponent(urn('8'))}`;
+      expect(() => accountOf({ ...r, url })).toThrow(TypeError);
+    },
+  );
+
+  it.each(['facts', 'names of organisations', 'names of persons', 'the states of pictures'])(
+    '%s can only be read',
+    (name) => {
+      const r = CARRIED[name] as WireRequest;
+      for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
+        expect(accountOf({ ...r, method }), method).toBeNull();
+      }
+    },
+  );
+
   it.each(rows(CARRIED))('%s', (_name, r) => {
     expect(accountOf(r)).toBe(OWN);
     expect(accountOf({ ...r, account: '8' })).toBe('8');

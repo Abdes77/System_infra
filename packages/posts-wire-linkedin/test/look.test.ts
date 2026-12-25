@@ -324,6 +324,8 @@ describe('an entry of the list', () => {
     ['a person as author', { author: `urn:li:person:${ACCOUNT}` }],
     ['an author that is no text', { author: { id: ORG } }],
     ['words that are no text', { commentary: ['Hello'] }],
+    ['an article that is a list', { content: { article: [{ source: 'https://a.example/' }] } }],
+    ['a content that is a text', { content: 'https://a.example/' }],
     ['a link that is no text', { content: { article: { source: { url: 'https://a.example/' } } } }],
   ])('with %s spoils the look unless it is older than the sending', (_what, more) => {
     const beside = entryOf({ id: UGC });

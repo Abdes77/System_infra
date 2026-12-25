@@ -238,6 +238,16 @@ describe('whose account a request names', () => {
     }
   });
 
+  it('ours also where another organisation is only asked about: names and facts are no act', () => {
+    for (const name of ['the facts', 'the names of organisations']) {
+      const r = (CALLS.find((call) => call.name === name) as Call).build(OURS);
+      const url = r.url.replace(OWN, FOREIGN);
+      expect(url, name).not.toBe(r.url);
+      expect(linkedin.accountOf({ ...r, url }), name).toBe(OWN);
+      expect(r.method, name).toBe('GET');
+    }
+  });
+
   it('ours also with an id of a foreign account: the list "the token alone is the guard"', () => {
     const found = new Set<string>();
     for (const call of CALLS) {

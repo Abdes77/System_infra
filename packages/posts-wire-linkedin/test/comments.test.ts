@@ -181,6 +181,8 @@ describe('the list of comments', () => {
     ['any URN', { commentUrn: undefined, object: undefined }],
     ['one id alone', { commentUrn: urn(ACTIVITY, 9) }],
     ['words that are a text', { message: { text: ['Words'] } }],
+    ['a message that is an object', { message: 'Words' }],
+    ['a message that is no list', { message: [{ text: 'Words' }] }],
   ])('an entry without %s makes the page unclear', (_name, more) => {
     expect(read(paged([comment(1), comment(2, more)]))).toMatchObject(lost);
   });
@@ -212,6 +214,16 @@ describe('one comment', () => {
       error: { class: 'not_found', code: 'gone', retryAfterMs: null },
     });
     expect(one.read(bare(404), ACCOUNT, COMMENT)).toMatchObject(lost);
+  });
+
+  it('the same number under another activity is another comment', () => {
+    const other = 'urn:li:activity:7100000000000000002';
+    const told = (more: Record<string, unknown>) =>
+      one.read(json(200, comment(3, more)), ACCOUNT, COMMENT);
+    expect(told({ commentUrn: urn(other, 3) })).toMatchObject(lost);
+    expect(told({ commentUrn: undefined, object: other })).toMatchObject(lost);
+    // A post has other names beside its activity.
+    expect(told({ commentUrn: urn(UGC, 3), object: UGC })).toMatchObject({ ok: true });
   });
 
   it('refuses a comment that is none', () => {

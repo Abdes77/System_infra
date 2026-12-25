@@ -130,6 +130,10 @@ function started(r: WireResponse, t: SendPlan, done: Prepared, i: number): WireA
   if (!answer.ok) return answer;
   const { image, url, expires } = answer.value;
   if (!isUploadAddress(url)) return failed('unclear', 'strange_address');
+  // One picture in two places of the post would stand for a file that is lost.
+  if (picturesOf(t).some((_, other) => other !== i && done.values[`image.${other}`] === image)) {
+    return failed('unclear', 'strange_answer');
+  }
   const until = expires ?? instantOf(msOf(t.now) + DAY);
   // The earliest of the addresses that were handed out, and it stays once set.
   const keptUntil =

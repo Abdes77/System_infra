@@ -11,7 +11,7 @@ import { commentOf, isPostUrn, organizationIdOf, organizationUrn } from './ids.t
 import { mayBeBy } from './look.ts';
 import { names } from './names.ts';
 import { notices, readNotice, verifyNotice } from './notice.ts';
-import { at, countOf, isTextOrNone, pageOf, startOf, textOf } from './read.ts';
+import { at, countOf, pageOf, startOf, textAt, textOf } from './read.ts';
 import { get, post as send, value } from './request.ts';
 import { linkedInInstant } from './time.ts';
 
@@ -60,8 +60,8 @@ function foundIn(
   const comment =
     commentOf(at(entry, 'commentUrn')) ??
     commentOf(`urn:li:comment:(${textOf(at(entry, 'object'))},${id})`);
-  const words = at(entry, 'message', 'text');
-  if (comment === null || comment.id !== id || !isTextOrNone(words)) return null;
+  const words = textAt(entry, 'message', 'text');
+  if (comment === null || comment.id !== id || words === undefined) return null;
   return {
     externalId: comment.urn,
     postExternalId,
@@ -69,7 +69,7 @@ function foundIn(
     authorRef: actor,
     authorName: null,
     // A comment can hold a picture and no words.
-    text: textOf(words) ?? '',
+    text: words ?? '',
     at: time,
     // By who wrote it, also where a member wrote for the organisation; its older URN counts too.
     own: mayBeBy(actor, account.externalId),
@@ -133,8 +133,12 @@ const one: NonNullable<CommentWire['one']> = {
       // The comment's `object`, which can be an `activity`: the notice or the stored post knows better.
       const object = at(json, 'object');
       const found = isThread(object) ? foundIn(json, account, object, null) : null;
-      // Another number would be another comment.
-      return found !== null && commentOf(found.externalId)?.id === asked?.id ? found : null;
+      const told = commentOf(found?.externalId);
+      // Another number would be another comment, and so is the same one under another activity: an answer
+      // would go out there. Under a post it proves nothing, for that has several names.
+      if (told === null || told.id !== asked?.id) return null;
+      const areActivities = [told.thread, asked.thread].every((x) => ACTIVITY.test(x));
+      return areActivities && told.thread !== asked.thread ? null : found;
     });
   },
 };

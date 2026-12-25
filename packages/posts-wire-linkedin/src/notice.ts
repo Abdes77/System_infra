@@ -130,7 +130,7 @@ export const notices: NonNullable<CommentWire['notices']> = {
       start: value(`${start}`),
     });
   },
-  read(r, _account, _since, page) {
+  read(r, { externalId }, _since, page) {
     const start = startOf(page);
     return readAnswer(r, 'read', [200], (json) => {
       const found = start === null ? null : pageOf(json, start, countOf(json, MOST));
@@ -138,7 +138,9 @@ export const notices: NonNullable<CommentWire['notices']> = {
       // These rows never name the share. A row that cannot be read spoils the page: nothing else would
       // tell of that comment.
       const { notices: items, whole } = noticesIn(found.items, () => null);
-      return whole ? { items, next: found.next === null ? null : `${found.next}` } : null;
+      // The request names one organisation: a notice for another one would go to that one's owner.
+      const isOurs = items.every((notice) => notice.accountExternalId === externalId);
+      return whole && isOurs ? { items, next: found.next === null ? null : `${found.next}` } : null;
     });
   },
 };

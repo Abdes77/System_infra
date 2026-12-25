@@ -6,7 +6,7 @@ import type { LookAnswer, LookPost, PostWire, SendPlan, WireAnswer } from '@erp/
 import { failed, readAnswer } from './errors.ts';
 import { isPostUrn, organizationUrn } from './ids.ts';
 import { fromLittle } from './little.ts';
-import { at, countOf, isTextOrNone, pageOf, startOf, textOf } from './read.ts';
+import { at, countOf, pageOf, startOf, textAt, textOf } from './read.ts';
 import { finder, get, type Path, value } from './request.ts';
 import { linkedInInstant, msOf } from './time.ts';
 
@@ -183,16 +183,16 @@ function postIn(entry: unknown, { account, linkCode }: SendPlan): LookPost | nul
   const state = stateOf(entry);
   if (!isPostUrn(externalId) || state === null) return null;
   if (!mayBeBy(at(entry, 'author'), account.externalId)) return null;
-  const commentary = at(entry, 'commentary');
-  const source = at(entry, 'content', 'article', 'source');
-  if (!isTextOrNone(commentary) || !isTextOrNone(source)) return null;
-  const text = fromLittle(textOf(commentary) ?? '');
+  const commentary = textAt(entry, 'commentary');
+  const source = textAt(entry, 'content', 'article', 'source');
+  if (commentary === undefined || source === undefined) return null;
+  const text = fromLittle(commentary ?? '');
   return {
     externalId,
     state,
     url: urlOf(externalId),
     text,
-    link: textOf(source) ?? linkIn(text, linkCode),
+    link: source ?? linkIn(text, linkCode),
     at: timeOf(entry),
     // LinkedIn names no app.
     ours: null,

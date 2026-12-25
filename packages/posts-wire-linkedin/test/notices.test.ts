@@ -262,6 +262,7 @@ describe('the list of notices', () => {
   it.each<[string, Record<string, unknown>]>([
     ['without an id', { generatedActivity: undefined }],
     ['without an organisation', { organizationalEntity: undefined }],
+    ['of another organisation', { organizationalEntity: 'urn:li:organization:2' }],
     ['without an action', { action: undefined }],
     ['with an empty action', { action: '' }],
     ['with an action that is no text', { action: 4 }],

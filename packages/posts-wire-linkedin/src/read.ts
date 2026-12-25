@@ -17,9 +17,21 @@ export function at(x: unknown, ...path: (string | number)[]): unknown {
 export const textOf = (x: unknown): string | null =>
   typeof x === 'string' && x !== '' ? wellFormed(x).replaceAll('\0', '\uFFFD') : null;
 
-/** Whether `x` is a text or stands for none: what is there in another form could hide words from a person. */
-export const isTextOrNone = (x: unknown): boolean =>
-  x === undefined || x === null || typeof x === 'string';
+/**
+ * The text at a path; null when it, or what holds it, is not there. undefined when one of them is there in
+ * another form (a text or a list in the place of an object): that could hide words from a person.
+ */
+export function textAt(x: unknown, ...path: string[]): string | null | undefined {
+  let value = x;
+  for (const name of path) {
+    if (value === undefined || value === null) return null;
+    if (!isObject(value) || Array.isArray(value)) return undefined;
+    value = at(value, name);
+  }
+  return value === undefined || value === null || typeof value === 'string'
+    ? textOf(value)
+    : undefined;
+}
 
 /** A whole number of 0 or more, sent as a number or in digits; null when it is none we can hold. */
 export function wholeOf(x: unknown): number | null {
