@@ -5,6 +5,7 @@ import type { Json, JsonObject } from '@erp/config';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { removeConnection } from '../../../src/connectors/index.ts';
+import { sha256Hex } from '../../../src/hash.ts';
 import {
   getIntakeSource,
   type ReadState,
@@ -376,7 +377,8 @@ describe('objects', () => {
       n: 1,
       at: null,
       left: [CLUBHOUSE],
-      last: CLUBHOUSE,
+      // Of its two bases, in whatever order.
+      page: sha256Hex([BOAT_YARD, CLUBHOUSE].sort().join()),
     });
     s.fault = at(BASES_PATH, () => basesAnswer([aBase(CLUBHOUSE), aBase(PRIVATE)], 'itrNext2'));
     expect(await ask('objects', page.cursor)).toEqual({ ok: false, code: 'cursor_expired' });
@@ -395,7 +397,12 @@ describe('objects', () => {
     s.fault = at(BASES_PATH, () => basesAnswer(three, 'itrNext'));
     const second = await objectsPage((await objectsPage()).cursor);
     expect(second.items.map((item) => item.key)).toEqual([MEMBERS_KEY]);
-    expect(JSON.parse(second.cursor ?? '')).toEqual({ n: 2, at: null, left: [third], last: third });
+    expect(JSON.parse(second.cursor ?? '')).toEqual({
+      n: 2,
+      at: null,
+      left: [third],
+      page: sha256Hex([BOAT_YARD, CLUBHOUSE, third].sort().join()),
+    });
     const moved = [...three.slice(1), aBase(PRIVATE)];
     s.fault = at(BASES_PATH, () => basesAnswer(moved, 'itrNext2'));
     expect(await ask('objects', second.cursor)).toEqual({ ok: false, code: 'cursor_expired' });

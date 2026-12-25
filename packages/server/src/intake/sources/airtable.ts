@@ -8,8 +8,9 @@
 // What cannot be read whole ends with a code.
 //
 // The list of objects. Every page asks for its page of bases again. When that page had a next one,
-// the cursor holds its last base: if the page now ends elsewhere, bases have moved between the pages
-// and one would be missed without a word, so it is `cursor_expired`.
+// the cursor holds a hash of the ids of its bases: if they are others now, bases have moved between the
+// pages and one would be missed without a word, so it is `cursor_expired`. Its last base alone does
+// not tell: another one may have taken the place of one that was given.
 //
 // Reading. The cursor of `read` is the vendor's offset, unchanged. Without a sort or a view the order
 // of records is arbitrary, so nothing here rests on an order: no place is counted and no last row
@@ -55,6 +56,7 @@
 // ignored, every row is given, no filter is built, and `changedAt` is always null.
 import type { Json, JsonObject } from '@erp/config';
 import { z } from 'zod';
+import { sha256Hex } from '../../hash.ts';
 import { airtableFields, airtableRow, attachmentsOf, sumNotices } from './airtable-cells.ts';
 import {
   defineIntakeSource,
@@ -109,9 +111,15 @@ const objectsPlace = z.strictObject({
   at: z.string().regex(OFFSET).nullable(),
   /** The bases of that page still to be given; `null`: all of them. */
   left: z.array(z.string().regex(BASE)).min(1).nullable(),
-  /** The last base of that page, when another page came after it. */
-  last: z.string().regex(BASE).optional(),
+  /** `setOf` the bases of that page, when another page came after it. */
+  page: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
 });
+
+/** Which bases a page holds, in whatever order, as a text of one length. */
+const setOf = (ids: Iterable<string>): string => sha256Hex([...new Set(ids)].sort().join());
 
 /** A cursor as it was written here; anything else is `cursor_expired`, and is read anew. */
 function placeIn<T>(schema: z.ZodType<T>, cursor: string): Outcome<T> {
@@ -251,7 +259,7 @@ async function nextBase(ctx: SourceContext, from: FilesPlace | null): Promise<Ou
     },
   };
   const cursor =
-    from === null ? null : JSON.stringify({ n: 1, at: from.at, left: from.left, last: from.last });
+    from === null ? null : JSON.stringify({ n: 1, at: from.at, left: from.left, page: from.page });
   const listed = await airtable.objects(watched, { cursor, params: {} });
   if (!listed.ok) return listed;
 
@@ -270,12 +278,12 @@ async function nextBase(ctx: SourceContext, from: FilesPlace | null): Promise<Ou
   }
 
   // Where the list of objects goes on is where the next base is.
-  const after: Pick<z.infer<typeof objectsPlace>, 'at' | 'left' | 'last'> = listed.value.cursor ===
+  const after: Pick<z.infer<typeof objectsPlace>, 'at' | 'left' | 'page'> = listed.value.cursor ===
   null
     ? { at: null, left: [] }
     : JSON.parse(listed.value.cursor);
-  const { at, left, last } = after;
-  const bases = { at, left, ...(last !== undefined && { last }) };
+  const { at, left, page } = after;
+  const bases = { at, left, ...(page !== undefined && { page }) };
   return good({
     items: [],
     place: pastTable({ ...bases, ...NO_TABLE, base, tables }),
@@ -387,7 +395,7 @@ export const airtable = defineIntakeSource({
   async objects(ctx, { cursor }) {
     const place = cursor === null ? null : placeIn(objectsPlace, cursor);
     if (place !== null && !place.ok) return place;
-    const { n = 0, at = null, left = null, last } = place?.value ?? {};
+    const { n = 0, at = null, left = null, page } = place?.value ?? {};
 
     const answer = await ctx.call('import_bases', at === null ? {} : { offset: at });
     if (!answer.ok) {
@@ -398,9 +406,9 @@ export const airtable = defineIntakeSource({
     if ((empty && cursor !== null) || (next !== undefined && next === at)) {
       return failed('bad_answer');
     }
-    const end = textOf(rows.at(-1)?.id);
-    // A base that left the page has pulled the next one into it, which `left` does not name.
-    if (last !== undefined && end !== last) return failed('cursor_expired');
+    const listed = new Map(rows.map((row) => [textOf(row.id), row]));
+    // A base that left the page has pulled another one into it, which `left` does not name.
+    if (page !== undefined && setOf(listed.keys()) !== page) return failed('cursor_expired');
 
     const counts = new Map<string, number>();
     const count = (code: string): void => {
@@ -409,7 +417,6 @@ export const airtable = defineIntakeSource({
     // A company can block the integration this way.
     if (cursor === null && rows.length === 0 && next === undefined) count('no_bases');
 
-    const listed = new Map(rows.map((row) => [textOf(row.id), row]));
     const bases = (left ?? [...listed.keys()]).filter((id) => {
       const base = listed.get(id);
       if (base === undefined) count('base_gone');
@@ -443,11 +450,12 @@ export const airtable = defineIntakeSource({
       }
     }
 
-    // A page of bases keeps the last base it had when it was first listed.
-    const mark = left === null ? (next === undefined ? undefined : end) : last;
+    // A page of bases keeps the hash it had when it was first listed.
+    const first = left === null && next !== undefined;
+    const mark = first ? setOf(listed.keys()) : page;
     const after =
       rest.length > 0
-        ? { at, left: rest, ...(mark !== undefined && { last: mark }) }
+        ? { at, left: rest, ...(mark !== undefined && { page: mark }) }
         : next === undefined
           ? null
           : { at: next, left: null };
@@ -471,6 +479,8 @@ export const airtable = defineIntakeSource({
     if (empty) return failed('bad_answer');
     const found = rows.find((row) => row.id === table);
     if (found === undefined) return failed('not_found');
+    // The two columns of our own would look like a table without any.
+    if (!Array.isArray(found.fields)) return failed('bad_answer');
     const { fields, notices } = airtableFields(base, found, rows);
     return good({ items: fields, cursor: null, ...(notices.length > 0 && { notices }) });
   },
