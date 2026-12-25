@@ -13,6 +13,9 @@ Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/f
 
 - 22:15 UTC: V14 was green (exit 0 in 5,244 s, 135,472 tests), but S19's gate was red: its new assertion on the last column of the preview needs the repair that lies in S27. The bundle now holds the same four steps without that assertion (S19 and S26 each green alone); it goes back in its own commit after S27's gate: `git apply autobuild/handoff/TUI05/last-column-assertion.patch`, run e2e/a11y/views.spec.ts. The full verify of that set is named V15 (worktree wt-V15); read "V15" for "V14" below.
 
+- 23:40 UTC: V15 ended red (exit 1 in 5,073 s): 1 failed, 135,471 passed. The one: packages/server/test/sites/door/counters.test.ts, "has its part once in a window of the site, also when its counter began in the window before". It is main's (TWS18), no step here touches it, and it was green in V14 on the same product code; it depends on where a time window begins (guess, not looked into). Not excused and not a listed known red. PAUSED here until Thursday 31 December 13:00 UTC; `ab.mjs` is paused, nothing runs.
+- First after the pause: read that test and run it alone some times; if it is a flaw of the test or of main, write it down with a number for its owner (mend it only if it stops us, and have that reviewed); then the full verify again on the same set (V16).
+
 ### Next step
 1. `git fetch`, `git log`, `node autobuild/ab.mjs status`. 34 of 35 done: V14 went through, go to 3. Still 30: go to 2. In between: go on with the first step not closed.
 2. If the scratchpad is alive, read V14.log there (red: mend, run again). If the container is new: fetch the bundle, worktree `wt-V14` at its HEAD in the scratchpad, copy scripts/ into the scratchpad (their paths name it), `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`, then `verify-and-close.sh V14 wt-V14 S19=<commit> S26=<commit> S27=<commit> S29=<commit>`.
