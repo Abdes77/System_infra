@@ -3270,8 +3270,9 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   always verified (`STRIPE_WEBHOOK_SECRET`; no secret, no webhook), then `onBillingEvent`
   applies the event. The plugin's own handlers never run. Events: `checkout.session.completed`
   and `checkout.session.async_payment_succeeded` (an `unpaid` session marks nothing),
-  `invoice.payment_failed`, `invoice.paid`, `customer.subscription.updated` and
-  `customer.subscription.deleted`.
+  `invoice.payment_failed`, `invoice.paid`, `invoice.voided` and
+  `invoice.marked_uncollectible` (a debt that went without a payment; the second only when staff
+  forgave it), `customer.subscription.updated` and `customer.subscription.deleted`.
 - A payment event is processed once, and counts as processed only when its work is done. A row
   in `platform.billing_events` means done. In front of it stands
   `platform.billing_event_claims` (migration `0647`): `platform_api.billing_event_begin(event_id,

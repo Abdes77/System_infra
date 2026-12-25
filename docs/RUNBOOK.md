@@ -2444,6 +2444,28 @@ While servers of the build before `0647` still answer webhooks, they do not see 
 a server takes an open event as new, records it and does the work in its old way. The row is
 then gone from this list although its work may have failed; that case is the first section's.
 
+## The events the Stripe endpoint must send
+
+The webhook endpoint at Stripe (Developers, Webhooks, `https://app.<domain>/api/auth/stripe/webhook`)
+must have these eight events selected; the server does nothing with any other
+(`HANDLED_EVENTS` in `packages/server/src/billing/events.ts`):
+
+| Event | What the server does on it |
+|---|---|
+| `checkout.session.completed`, `checkout.session.async_payment_succeeded` | the paid signup gets its workspace and its subscription row; a paid `billing.checkout` gets its row |
+| `customer.subscription.updated`, `customer.subscription.deleted` | status, seats and plan as Stripe has them now; the end |
+| `invoice.payment_failed` | starts the non-payment clock, when the payment is still owed at Stripe |
+| `invoice.paid` | clears the clock, when no attempted invoice of the subscription is left open |
+| `invoice.voided` | the same as a payment: staff voided the invoice that was owed |
+| `invoice.marked_uncollectible` | the same, when staff wrote it off by hand; an invoice Stripe wrote off by itself after its last try clears nothing |
+
+An event that is not selected is never sent, and nothing here notices that it is missing. Without
+the last two, a customer whose debt staff forgave at Stripe stays overdue, and is shut in the end,
+until the next invoice of the subscription is paid: a month, or a year on a yearly plan. Look at
+the endpoint's list whenever a customer says so. An event that happened while it was not selected
+is not sent afterwards by selecting it: resend it from the event's page in the dashboard (15
+days), or have the next payment clear the clock.
+
 ## Plans, trial offers, stage overrides and the billing sweep (track T06B)
 
 The staff pages for these are deferred (`autobuild/UI_DEFERRED.md`); until they are built, call the staff API procedures named below with a staff session (`plans.*` and `trials.offers.save`/`end` need `plans.write`, the owner role; `overrides.setStage` and `trials.extend` need `billing.override`, which support also holds). Each call is audited with its reason.

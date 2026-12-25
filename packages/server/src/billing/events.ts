@@ -19,6 +19,9 @@
 //                                   the invoice itself is still open there after an attempt
 //   invoice.paid                    billing_set_past_due(tenant, null), when a clock runs and no
 //                                   attempted invoice of the subscription is left open at Stripe
+//   invoice.voided                  the same: a debt can go without a payment
+//   invoice.marked_uncollectible    the same, when staff forgave the invoice; one Stripe wrote off
+//                                   by itself after its last try is still owed, and clears nothing
 //   customer.subscription.updated   the subscription's status and seat quantity (the seat limit)
 //                                   as Stripe holds them now, and the tenant's plan: the price's
 //                                   lookup key, when a plan with that key exists (tenant_set_plan;
@@ -51,6 +54,8 @@ export const HANDLED_EVENTS: ReadonlySet<string> = new Set([
   'checkout.session.async_payment_succeeded',
   'invoice.payment_failed',
   'invoice.paid',
+  'invoice.voided',
+  'invoice.marked_uncollectible',
   'customer.subscription.updated',
   'customer.subscription.deleted',
 ]);
@@ -343,6 +348,25 @@ async function settled(deps: BillingDeps, subscriptionId: string): Promise<boole
 }
 
 /**
+ * Why Stripe itself writes an invoice off when its tries are over. Such an invoice "remains
+ * outstanding" (docs.stripe.com/billing/subscriptions/overview, read on 25 December 2026); one
+ * with another reason, as `user_forgiven`, was forgiven by hand.
+ */
+const GIVEN_UP = new Set<string>(['max_payment_attempts', 'payment_not_received']);
+
+/**
+ * Whether the invoice, as Stripe holds it now, is no debt any more although nobody paid it: void,
+ * or written off by hand. One written off without a reason given is not taken for forgiven.
+ */
+async function forgiven(deps: BillingDeps, invoiceId: string | undefined): Promise<boolean> {
+  if (!invoiceId) return false;
+  const invoice = await (deps.stripe ?? stripeClient()).invoices.retrieve(invoiceId);
+  if (invoice.status !== 'uncollectible') return invoice.status === 'void';
+  const reason = invoice.status_details?.uncollectible?.reason;
+  return !!reason && !GIVEN_UP.has(reason);
+}
+
+/**
  * `invoice.payment_failed` (`since`: when it happened) and `invoice.paid` (`since` null) are only
  * the occasion to look. The non-payment clock is started when the failure is owed at Stripe now
  * (`failureOwed`), so a failure that arrives after the invoice was paid starts none. It is
@@ -350,13 +374,15 @@ async function settled(deps: BillingDeps, subscriptionId: string): Promise<boole
  * of one of two failed invoices clears none, nor a payment that arrives after a newer failure;
  * while no clock runs a payment asks Stripe nothing. A read that fails throws: the event is
  * released and repeated. An invoice that names no subscription says nothing about one, and an
- * invoice of no tenant changes nothing.
+ * invoice of no tenant changes nothing. `invoice.voided` and `invoice.marked_uncollectible` are
+ * occasions like a payment (`writtenOff`: the second, which counts only when it was forgiven).
  */
 async function invoiceEvent(
   api: PlatformApi,
   deps: BillingDeps,
   invoice: Stripe.Invoice,
   since: Date | null,
+  writtenOff = false,
 ): Promise<void> {
   const refs = invoiceRefs(invoice);
   if (!refs.subscriptionId) return;
@@ -370,6 +396,7 @@ async function invoiceEvent(
   if (!tenantId) return;
   if (since === null) {
     if (!(await api.tenant_runtime(tenantId))?.pastDueSince) return;
+    if (writtenOff && !(await forgiven(deps, invoice.id))) return;
     if (!(await settled(deps, refs.subscriptionId))) return;
   } else if (!(await failureOwed(deps, refs.subscriptionId, invoice.id))) {
     return;
@@ -457,7 +484,11 @@ async function applyEvent(api: PlatformApi, deps: BillingDeps, event: Stripe.Eve
       await invoiceEvent(api, deps, event.data.object, new Date(event.created * 1000));
       break;
     case 'invoice.paid':
+    case 'invoice.voided':
       await invoiceEvent(api, deps, event.data.object, null);
+      break;
+    case 'invoice.marked_uncollectible':
+      await invoiceEvent(api, deps, event.data.object, null, true);
       break;
     case 'customer.subscription.updated':
     case 'customer.subscription.deleted':

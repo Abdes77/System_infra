@@ -57,12 +57,18 @@ async function pastDueOf(tenantId: string): Promise<Date | null> {
  * when the invoice is read again.
  */
 function invoiceEventOf(
-  type: 'invoice.payment_failed' | 'invoice.paid',
+  type:
+    | 'invoice.payment_failed'
+    | 'invoice.paid'
+    | 'invoice.voided'
+    | 'invoice.marked_uncollectible',
   sub: string,
   status: 'open' | 'paid' | 'void' | 'uncollectible',
   attempted = true,
 ) {
-  const event = fixture(type);
+  // The two events without a payment have the shape of a payment's (the stand-in has no fixture of them).
+  const paid = type === 'invoice.payment_failed' ? type : 'invoice.paid';
+  const event = { ...fixture(paid), type };
   event.id = `evt_${crypto.randomUUID()}`;
   const invoice = event.data.object;
   invoice.id = `in_${crypto.randomUUID().replaceAll('-', '')}`;
@@ -791,6 +797,60 @@ describe('an event whose work failed or is still running', () => {
     expect(await pastDueOf(tenantId)).toEqual(since);
     await rig.mock.payInvoice(first.id);
     expect(await pastDueOf(tenantId)).toBeNull();
+  });
+
+  // Review R14 (second look), S1: a debt can go without a payment.
+  it('an invoice voided or forgiven by hand clears the clock as a payment does; one Stripe wrote off by itself does not', async () => {
+    for (const [type, status, reason, cleared] of [
+      ['invoice.voided', 'void', null, true],
+      ['invoice.marked_uncollectible', 'uncollectible', 'user_forgiven', true],
+      ['invoice.marked_uncollectible', 'uncollectible', 'max_payment_attempts', false],
+      ['invoice.marked_uncollectible', 'uncollectible', 'payment_not_received', false],
+      // Not said who wrote it off: not taken for forgiven.
+      ['invoice.marked_uncollectible', 'uncollectible', null, false],
+    ] as const) {
+      const { tenantId, sub } = await paidSignup(2);
+      const failed = await rig.mock.renew(sub, 'failed');
+      const since = await pastDueOf(tenantId);
+      expect(since, `${type} ${reason}`).not.toBeNull();
+      const event = invoiceEventOf(type, sub, status);
+      // The event is about the invoice that failed, as Stripe holds it now.
+      rig.mock.state.invoices.delete(event.data.object.id);
+      event.data.object.id = failed.id;
+      Object.assign(rig.mock.state.invoices.get(failed.id) ?? {}, {
+        status,
+        status_details: reason ? { uncollectible: { reason } } : undefined,
+      });
+      const res = await rig.post(event);
+      expect([res.status, await res.json()], `${type} ${reason}`).toEqual([
+        200,
+        { received: true, processed: true },
+      ]);
+      expect(await pastDueOf(tenantId), `${type} ${reason}`).toEqual(cleared ? null : since);
+    }
+  });
+
+  it('of two failed invoices one is voided: the clock runs on, and a voided one asks Stripe nothing while no clock runs', async () => {
+    const { tenantId, sub } = await paidSignup(2);
+    const never = new Proxy(rig.stripe, {
+      get: (t, k) => {
+        if (k === 'invoices' || k === 'subscriptions') throw new Error('Stripe was asked');
+        return Reflect.get(t, k);
+      },
+    });
+    const idle = invoiceEventOf('invoice.voided', sub, 'void');
+    expect(await onBillingEvent(idle, { ...provisioning(), stripe: never })).toBe(true);
+    await rig.mock.renew(sub, 'failed');
+    const second = await rig.mock.renew(sub, 'failed');
+    const since = await pastDueOf(tenantId);
+    expect(since).not.toBeNull();
+    const voided = invoiceEventOf('invoice.voided', sub, 'void');
+    rig.mock.state.invoices.delete(voided.data.object.id);
+    voided.data.object.id = second.id;
+    Object.assign(rig.mock.state.invoices.get(second.id) ?? {}, { status: 'void' });
+    expect((await rig.post(voided)).status).toBe(200);
+    expect(await recorded(voided.id)).toBe(true);
+    expect(await pastDueOf(tenantId)).toEqual(since);
   });
 
   it('a read of the invoice, or of the open invoices, that fails releases the event', async () => {
