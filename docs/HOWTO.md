@@ -86,6 +86,11 @@ Also, when the type holds money or other data a role must not see:
 - Copy the role rules of the closest existing type for every role, and prove the answers in
   `packages/server/test/crm-template.test.ts`.
 - A computed rollup needs its reference `indexed`, or the formula is refused (`needs_index`).
+- Lines of a parent that keeps a total of them follow the parent: a role that may change only some
+  parents (its own) gets, on the line type's `create`, `update` and `delete`, the link rule
+  `"via": [{ "field": "<the line's reference to the parent>", "action": "update" }]`, as `sales` has
+  for `quote_line` (docs/design/part-12.md 2.9). Without it anyone who may create a line changes the
+  total of another person's parent. Prove it like `packages/server/test/crm-quote-lines.test.ts`.
 - A print template for a CRM type is a page with root `print.document`, `feature: 'print.templates'`
   and the three CRM roles, in `templates/crm/objects/print_templates.json`. It is validated by
   `packages/config/test/templates/templates.test.ts`.
@@ -99,6 +104,10 @@ Also, when the type holds money or other data a role must not see:
 Add `{ key, description }` to `FEATURES` in `packages/config/src/features.ts`, then name the key
 from a block or procedure. A new key starts off: no plan has it until you give it one in the
 admin app (plans, or an override per customer). `pnpm check` runs `feature-keys`.
+A key that is a switch of the platform and nothing a customer should read (today
+`lifecycle.auto_delete`) also goes into `STAFF_ONLY_FEATURES` in the same file: `me.get` and
+`billing.plans` then leave it out. A hosted database knows a new key only after `pnpm seed:platform`;
+until then setting it is refused with `unknown_feature`.
 
 ## Add an org unit kind
 
@@ -227,6 +236,8 @@ resumable; use `forEachTenant(fn)` for each tenant's context. A number is never 
 part of the build uses its own block `<NN>00` to `<NN>99` (`autobuild/CHAIN.md`, rule 1). `0001`
 was the example and may be recorded in older databases; `pnpm db:online` leaves such a row alone.
 Run `pnpm db:online`; progress is kept in `meta.online_steps`. Release the migration first.
+
+A column of a restored tenant table (`restore` in `packages/db/src/tenant-tables.ts`) that is new and must be filled is filled by an online step, never by the migration or by the first use of the row alone. A tenant restore to a time before a migration gives the restored rows only the column's default; it is refused for an online step finished since (`online_step_since:<id>`), and for nothing else. When the default is right for every old row, no step is needed: say so in the migration's comment.
 CI never runs online steps: after the release that adds one, run `pnpm db:online` against the
 hosted database (`docs/RUNBOOK.md`, "Release a new build...").
 
@@ -440,7 +451,7 @@ Frozen files are every file under `packages/*/test/contract/` and every `docs/co
 test under `e2e/`, the word `retries` there, an axe scan that leaves something out (`.exclude(`,
 `.include(`, `.disableRules(`, `.withRules(`, `.withTags(`, `.options(`), a Playwright
 configuration whose `retries` is not `0` or that sets `grep` or `grepInvert`, a `testIgnore` other
-than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--retries`, `--grep`,
+than `['pwa/**', 'perf/**', 'second-factor/**']`, and a script that runs `playwright test` with `--retries`, `--grep`,
 `--grep-invert`, `-g`, `--last-failed` or `--shard`.
 
 1. The default is to repair the test, never to skip it. `only`, `retries`, the configurations and
@@ -614,6 +625,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test:e2e` | Playwright suite of `e2e/` except pwa and perf, accessibility scans included |
 | `pnpm test:a11y` | only the accessibility scans |
 | `pnpm test:pwa`, `pnpm test:perf` | installable-app tests and navigation timing on a production build |
+| `pnpm test:second-factor` | the page `/login/second-factor` on a stack with the authenticator deployed (`e2e/second-factor`) |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference exchange rates older than the hourly job takes, or repairs one stored day, as the migrator (`docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm billing:revenue --from <YYYY-MM-DD> [--target <t>]` | stores what companies paid from that day on, read from Stripe's lists of invoices, refunds and disputes; may be run again; prints one JSON line and exits 1 when something could not be stored (`docs/RUNBOOK.md`, "Revenue from Stripe") |
@@ -649,6 +661,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `node tools/checks/e2e-gate.mjs --reviewed` | the review report of every entry of `tools/e2e-gate-allow.json` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export; gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check |
+| `pnpm deletions:check [--url <platform database>] [--local]` | names the workspaces that were deleted and stand in the platform database again, after a restore (`docs/RUNBOOK.md`, "After a restore: deleted workspaces that stand again"); reads only |
 | `pnpm email:orphans [--remove]` | lists the domains the email provider holds that no row of `platform.email_domains` holds, and with `--remove` deletes them (`docs/RUNBOOK.md`, "Orphan domains at the email provider") |
 | `pnpm test:live email-domain` | adds `LIVE_EMAIL_DOMAIN` at the provider, prints its DNS records, verifies it once they exist, sends one message to `LIVE_EMAIL_TO`, removes it; skipped without the keys |
 | `pnpm test:live schedule-calendly` | calls `current_user` and `event_types` of Calendly with `CALENDLY_LIVE_TOKEN`; skipped without it |
@@ -660,6 +673,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
 | `pnpm exec tsx tools/config/storage.ts --to-rows\|--to-patches\|--to-documents\|--check rows\|--check patches [--tenant <id>]` | moves one tenant's configuration between storage 1 and 2, converts its overrides to patches, or lists the tenants not done (part 4) |
+| `pnpm exec tsx tools/config/hidden-reads.ts [--tenant <id>] [--target <t>]` | lists, per tenant, the published defaults, show-when conditions, rules and role conditions that read a field hidden from some role; reads only and prints ids and role keys; exits 1 when a tenant could not be read (`docs/RUNBOOK.md`, "Definitions that read a hidden field") |
 | `pnpm standby:check`, `pnpm standby:init [--names a,b] [--rebuild]` | the roles of each standby pair; sets up or rebuilds a standby (`docs/RUNBOOK.md`, "Set up the standby") |
 | `pnpm standby:migrate` | with a standby, instead of `pnpm db:migrate`: standbys first |
 | `pnpm standby:status`, `pnpm standby:watch [--once]`, `pnpm standby:resume` | state and lag; the watcher; restarting a stopped copy |
@@ -1242,6 +1256,13 @@ it (design part 38, 2.4). Do all of this in the same change:
    means something else, and never read a meaning (new, edited twice) from its value. When the
    product deletes rows of the table for good, its audit entry names the row's last `version`, and
    the table and that action go into `REMOVALS` of `packages/server-admin/src/restore/versions.ts`.
+5. Name its columns for the export of a workspace, which goes to the customer: one line in
+   `TENANT_COLUMNS` (`packages/server-admin/src/lifecycle/export-columns.ts`), and one in
+   `COLUMNS_LEFT_OUT` (table, column, reason) for each secret, token hash or note of staff; a column with the id of a
+   staff member is named and gets a line in `REPLACED_VALUES`. Raise `EXPORT_RULE` there when
+   something that was in the archive is taken out. The same
+   for a new column of a table that exists. Until then it is in no export, and
+   `packages/server/test/export/export-secrets.test.ts` is red.
 
 ## Add a table that names a tenant outside schema tenant
 
@@ -1966,7 +1987,7 @@ see "Add a limit key" above.
 
 1. Add the member to `FAIR_USE` in `packages/config/src/fair-use.ts` (`{ key, default }`; the key
    matches the `overrides.setLimit` pattern, e.g. `rate.webhook`) and to `FairUse`, and read it in
-   `fairUseOf` with `orDefault` (a positive whole number, else the default). A quota key has
+   `fairUseOf` with `orDefault` (`isLimitValue`: a whole number of 0 or more, 0 allows none, else the default). A quota key has
    `default: null` (see "Add a quota").
 2. Read the value only through `fairUseOf(ctx.limits)` (or the limits of `tenant_runtime` in a job).
 3. Where the limit would act, ask `limitsMode(limits)` (`packages/server/src/limits/mode.ts`).
@@ -2734,7 +2755,24 @@ The workspace needs the feature key `signin.sso`. There is no screen yet: an adm
       `https://<host>/api/sso/oidc/callback/<connection id>`, one per host of the workspace; each host
       people sign in on) at the vendor;
    3. switch it on: the same call with `id`, `version` and `status: 'active'` (the issuer's discovery
-      document is read then; Microsoft's `common` issuer is refused).
+      document is read then; Microsoft's `common`, `organizations` and `consumers` are refused).
+
+   **Who may come in.** We let in people whose address is in a domain you have verified, when your
+   provider shows that the address is really theirs.
+   - **Google:** only accounts of your Google organisation. Verify every domain your organisation uses
+     in Google, and set the application's audience to "Internal". Private Google accounts are refused,
+     even with a company address.
+   - **Microsoft Entra ID:** use your own directory's address,
+     `https://login.microsoftonline.com/<directory ID>/v2.0`.
+   - **Okta:** use your organisation's address. With a login domain of your own, verify that domain.
+   - **Other providers:** the provider must say that the address is confirmed (`email_verified`), in the
+     ID token and for the claim `email`. If it does not, either serve it under a verified domain, or
+     save the connection with `oidc.companyOnly: true`: only people of our company can sign in through
+     this application. Say so only if strangers cannot create an account there. Else new colleagues are
+     refused (`sso_email_unproven`) until they have an account here by the emailed code or an
+     invitation. `ssoList` shows `issuerKind`; the statement is needed for `unknown` only, is refused
+     for a provider where anybody can have an account (`oidc_issuer_shared`), and has to be made again
+     after a change of the issuer or the client id.
 3. **SAML.** A connection needs the provider's entity id, its `https` sign-on address and its signing
    certificate (PEM), also as a draft. At the provider, the reply (ACS) address is
    `https://<host>/api/sso/saml/acs` and our metadata address is
@@ -2754,7 +2792,10 @@ The workspace needs the feature key `signin.sso`. There is no screen yet: an adm
 
 A person whose account exists already gets a six-digit code by mail at their first sign-on. To make
 company sign-on the only way in, `signin.policySet` with `policy.ssoRequired` and
-`policy.breakGlassUserId` (first with `dryRun`; it needs `signin.policy`).
+`policy.breakGlassUserId` (first with `dryRun`; it needs `signin.policy`). The rule and its connection
+then stay in force also when the plan loses `signin.policy` or `signin.sso`; without the keys the
+connection can be listed and removed (`signin.ssoList`, `signin.ssoRemove`) and the rule loosened
+(`signin.policyLoosen`), not edited.
 
 ## Give a tenant a SCIM token
 
@@ -3042,7 +3083,7 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
 
 ## Keep a table after deletion
 
-A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; empty today), before it purges the tenant (track T11F). For a table that must outlive its tenant (posted financial documents, say), in one change:
+A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; empty today), before it purges the tenant (track T11F). For a table that must outlive its tenant (posted financial documents, say), in one change (it keeps whole tables only: an invoice that is a record of a customer's own type is not kept this way, `docs/OPEN_QUESTIONS.md`, C11F-1):
 
 1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id }`. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
 2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists `audit` and your kind (additive; never edit `1130`).

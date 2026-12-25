@@ -1,6 +1,6 @@
 // The effective sign-in policy (docs/design/part-05.md sections 2.5 and 2.8, step T05S03a): every
-// row of the table of 2.5 for the deployed sets that matter, both fallbacks, `satisfies`,
-// `limitsFor` and `policyOf`.
+// row of the table of 2.5 for the deployed sets that matter, a saved row that holds without the keys
+// and where the deployment cannot meet it (J-3), `satisfies`, `limitsFor` and `policyOf`.
 import { createTestTenant, withConn } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
 import {
@@ -40,23 +40,21 @@ const ROW_LIMITS = {
 /** Company sign-on is required of nobody (docs/design/part-12.md 2.20). */
 const NO_SSO_REQUIRED = { ssoRequired: false, breakGlassUserId: null, ssoDomains: [] };
 
-describe('effectivePolicy: legacy tenant (neither key)', () => {
+describe('effectivePolicy: legacy tenant (neither key, no row)', () => {
   it.each([
     ['dormant', NONE],
     ['everything deployed', EVERYTHING],
   ])(
     'is the emailed code, optional second factor, 30 days idle, 90 days total, no box (%s)',
     (_n, deployed) => {
-      for (const row of [null, ROW]) {
-        expect(effectivePolicy(row, [], deployed)).toEqual({
-          methods: ['email-code'],
-          secondFactor: 'optional',
-          idleSeconds: 30 * DAY,
-          rememberIdleSeconds: null,
-          absoluteSeconds: 90 * DAY,
-          ...NO_SSO_REQUIRED,
-        });
-      }
+      expect(effectivePolicy(null, [], deployed)).toEqual({
+        methods: ['email-code'],
+        secondFactor: 'optional',
+        idleSeconds: 30 * DAY,
+        rememberIdleSeconds: null,
+        absoluteSeconds: 90 * DAY,
+        ...NO_SSO_REQUIRED,
+      });
       expect(effectivePolicy(null, ['core', 'builder'], deployed)).toEqual(LEGACY_POLICY);
     },
   );
@@ -104,16 +102,9 @@ describe('effectivePolicy: a key and no row', () => {
       DEFAULT_POLICY,
     );
   });
-
-  it('a row is ignored without signin.policy', () => {
-    const p = effectivePolicy(ROW, ['signin.methods'], EVERYTHING);
-    expect(p.methods).toEqual(ALL_FIRST);
-    expect(p.secondFactor).toBe('optional');
-    expect(p.idleSeconds).toBe(12 * HOUR);
-  });
 });
 
-describe('effectivePolicy: signin.policy with a row', () => {
+describe('effectivePolicy: a saved row', () => {
   const both = ['signin.methods', 'signin.policy'];
 
   it("takes the row's methods, second factor and limits", () => {
@@ -131,18 +122,17 @@ describe('effectivePolicy: signin.policy with a row', () => {
     expect(effectivePolicy(ROW, both, ['google', 'totp']).methods).toEqual(['email-code']);
   });
 
-  it('without signin.methods only the emailed code survives, the limits stay the row', () => {
-    const p = effectivePolicy(ROW, ['signin.policy'], EVERYTHING);
-    expect(p.methods).toEqual(['email-code']);
-    expect(p.idleSeconds).toBe(ROW_LIMITS.idleSeconds);
-    expect(p.absoluteSeconds).toBe(ROW_LIMITS.absoluteSeconds);
+  it('is the same whatever keys the tenant holds: they only open the editor (J-3)', () => {
+    const held = effectivePolicy(ROW, both, EVERYTHING);
+    for (const keys of [[], ['core'], ['signin.policy'], ['signin.methods']]) {
+      expect(effectivePolicy(ROW, keys, EVERYTHING), keys.join()).toEqual(held);
+    }
   });
 
-  it('a row without the emailed code and with nothing deployed falls back to the emailed code', () => {
+  it('a row none of whose methods is deployed accepts none: it never becomes the emailed code', () => {
     const row = { ...ROW, methods: ['password', 'google'], second_factor: 'optional' };
-    expect(effectivePolicy(row, both, NONE).methods).toEqual(['email-code']);
-    expect(effectivePolicy(row, both, ['passkey']).methods).toEqual(['email-code']);
-    // not dropped to the emailed code when a method the row names is deployed
+    expect(effectivePolicy(row, both, NONE).methods).toEqual([]);
+    expect(effectivePolicy(row, both, ['passkey']).methods).toEqual([]);
     expect(effectivePolicy(row, both, ['password']).methods).toEqual(['password']);
   });
 
@@ -190,29 +180,25 @@ describe('effectivePolicy: the platform address', () => {
   });
 });
 
-describe('effectivePolicy: the two fallbacks', () => {
+describe('effectivePolicy: a row the deployment cannot meet is never read as less (J-3)', () => {
   const both = ['signin.methods', 'signin.policy'];
 
-  it('never an empty method list: the emailed code', () => {
-    for (const deployed of [NONE, TOTP_ONLY, ['google']]) {
-      const row = { ...ROW, methods: ['password'] };
-      const p = effectivePolicy(row, both, deployed);
-      expect(p.methods).toEqual(['email-code']);
-    }
-    expect(effectivePolicy({ ...ROW, methods: [] }, both, EVERYTHING).methods).toEqual([
-      'email-code',
-    ]);
-  });
-
-  it('required falls back to optional when neither totp nor passkey is deployed', () => {
-    for (const deployed of [NONE, PASSWORD_ONLY, ['google', 'microsoft']]) {
-      expect(effectivePolicy(ROW, both, deployed).secondFactor).toBe('optional');
+  it('no method left stays none, so nobody satisfies it', () => {
+    for (const keys of [both, []]) {
+      for (const deployed of [NONE, TOTP_ONLY, ['google']]) {
+        const p = effectivePolicy({ ...ROW, methods: ['password'] }, keys, deployed);
+        expect(p.methods).toEqual([]);
+        expect(satisfies(p, ['email-code', 'totp'])).toBe(false);
+      }
+      expect(effectivePolicy({ ...ROW, methods: [] }, keys, EVERYTHING).methods).toEqual([]);
     }
   });
 
-  it('required stays required when totp or passkey is deployed', () => {
-    for (const deployed of [['totp'], ['passkey'], ['password', 'totp'], EVERYTHING]) {
-      expect(effectivePolicy(ROW, both, deployed).secondFactor).toBe('required');
+  it('required stays required whatever is deployed and whatever keys are held', () => {
+    for (const keys of [both, []]) {
+      for (const deployed of [NONE, PASSWORD_ONLY, ['totp'], ['passkey'], EVERYTHING]) {
+        expect(effectivePolicy(ROW, keys, deployed).secondFactor).toBe('required');
+      }
     }
   });
 });
@@ -346,7 +332,7 @@ describe('policyOf', () => {
     expect(r.version).toBe(0);
   });
 
-  it('a tenant with neither key is legacy and reads no row', async () => {
+  it('a tenant with neither key and no row is legacy', async () => {
     const tenant = await createTestTenant();
     const r = await policyOf(tenant.tenantId, features(['core']), env);
     expect(r.policy).toEqual(LEGACY_POLICY);
@@ -359,13 +345,15 @@ describe('policyOf', () => {
     expect(r.policy).toEqual(LEGACY_POLICY);
   });
 
-  it('a tenant with signin.methods only has the default and ignores a stored row', async () => {
+  it('a tenant without signin.policy keeps its stored row, with its version', async () => {
     const tenant = await createTestTenant();
     await insertRow(tenant);
-    const r = await policyOf(tenant.tenantId, features(['signin.methods']), env);
-    expect(r.policy.idleSeconds).toBe(12 * HOUR);
-    expect(r.policy.methods).toEqual(['email-code']); // nothing is built, so nothing is deployed
-    expect(r.version).toBe(0);
+    for (const keys of [[], ['signin.methods']]) {
+      const r = await policyOf(tenant.tenantId, features(keys), env);
+      expect(r.policy).toMatchObject({ ...ROW_LIMITS, secondFactor: 'required' });
+      expect(r.policy.methods).toEqual(['email-code']); // nothing is built, so nothing is deployed
+      expect(r.version).toBe(1);
+    }
   });
 
   it('a tenant with signin.policy and no row has the default', async () => {
@@ -383,7 +371,7 @@ describe('policyOf', () => {
     expect(r.policy.rememberIdleSeconds).toBe(7 * DAY);
     expect(r.policy.absoluteSeconds).toBe(48 * HOUR);
     expect(r.policy.methods).toEqual(['email-code']);
-    expect(r.policy.secondFactor).toBe('optional'); // nothing deployed: the fallback
+    expect(r.policy.secondFactor).toBe('required'); // also with nothing deployed
     expect(r.version).toBe(1);
   });
 
@@ -400,7 +388,7 @@ describe('policyOf', () => {
     const r = await policyOf(tenant.tenantId, features(['signin.policy']), env);
     expect(r.policy).toEqual({
       methods: ['email-code'],
-      secondFactor: 'optional',
+      secondFactor: 'required',
       ...ROW_LIMITS,
       ...NO_SSO_REQUIRED,
     });
@@ -425,7 +413,7 @@ describe('policyOf', () => {
     const r = await policyOf(tenant.tenantId, NOTHING_BUILT, env);
     expect(r.policy).toEqual({
       methods: ['email-code'],
-      secondFactor: 'optional',
+      secondFactor: 'required',
       ...ROW_LIMITS,
       ...NO_SSO_REQUIRED,
     });
@@ -451,13 +439,14 @@ describe('policyOf', () => {
     expect(await policyOf(bare.tenantId, both, unset)).toEqual({
       policy: { ...DEFAULT_POLICY, methods: ['email-code'] },
       version: 0,
+      row: null,
     });
     const withRow = await createTestTenant();
     await insertRow(withRow);
-    expect(await policyOf(withRow.tenantId, both, unset)).toEqual({
+    expect(await policyOf(withRow.tenantId, both, unset)).toMatchObject({
       policy: {
         methods: ['email-code'],
-        secondFactor: 'optional',
+        secondFactor: 'required',
         ...ROW_LIMITS,
         ...NO_SSO_REQUIRED,
       },

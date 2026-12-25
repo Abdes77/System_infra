@@ -505,6 +505,7 @@ describe('F-40: a field that decides who may see a record', () => {
   const STAGE = objectOf('field', 'stage', DEAL).id;
   const DEAL_COMPANY = objectOf('field', 'company', DEAL).id;
   const DEAL_NAME = objectOf('field', 'name', DEAL).id;
+  const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
   const isWon = {
     v: 1,
     root: { op: 'not', arg: { op: 'eq', left: { field: STAGE }, right: { value: 'won' } } },
@@ -541,6 +542,23 @@ describe('F-40: a field that decides who may see a record', () => {
       }),
     );
     expect(await updated(as, DEAL, [DEAL_COMPANY])).toBe(true);
+    expect(await updated(as, DEAL, [STAGE])).toBe(false);
+  }, 60_000);
+
+  it('is asked for what a rule wants of the record a link leads to', async () => {
+    // Who may update the company sees its deals: the update rule of the company decides too.
+    const named = {
+      v: 1,
+      root: { op: 'eq', left: { field: COMPANY_NAME }, right: { value: 'A' } },
+    };
+    const as = await contextWith(
+      roleWith('via_update', {
+        [COMPANY]: { read: { allow: true }, update: { allow: true, when: named } },
+        [DEAL]: { read: { allow: true, via: [{ field: DEAL_COMPANY, action: 'update' }] } },
+      }),
+    );
+    expect(await updated(as, DEAL, [DEAL_COMPANY])).toBe(true);
+    expect(await updated(as, COMPANY, [COMPANY_NAME])).toBe(true);
     expect(await updated(as, DEAL, [STAGE])).toBe(false);
   }, 60_000);
 

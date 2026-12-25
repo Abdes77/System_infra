@@ -1,7 +1,7 @@
 // The network allow-list on every request that takes or makes a session (Q12.69, step T12FS03):
-// a tenant that holds `signin.network` and has a policy row is reached only from its ranges, by
+// a tenant that has a policy row, whatever keys it holds (J-3), is reached only from its ranges, by
 // `/api/rpc/*`, by `/api/auth/*` and by the end of an OAuth flow; every other tenant notices
-// nothing and pays no statement. The database is wrapped with a counter (`authDb`, `platformApi`,
+// nothing and pays one statement in 30 seconds. The database is wrapped with a counter (`authDb`, `platformApi`,
 // `getTenantDb` and `commitChange` of `@erp/db`), so a case sees every statement a request sends,
 // and a read of the policy can be made to fail.
 
@@ -415,7 +415,7 @@ describe('what else is wrong with the session', () => {
     }
   });
 
-  it('T12F check 2: a caller of authenticate that forgets the features is still checked', async () => {
+  it('T12F check 2: authenticate itself checks, whoever calls it', async () => {
     const p = await party();
     await setNetworkPolicy(p.tenant.tenantId, ['203.0.113.0/24']);
     const host = {
@@ -748,10 +748,10 @@ describe('the end of an OAuth flow', () => {
 });
 
 describe('what the check costs', () => {
-  it('T12F check 8: nothing without the key, one read per 30 s with it', async () => {
+  it('T12F check 8: one read per 30 s, with the key and without it', async () => {
     const [on, off] = [await party(), await party(false)];
     const net = randomNetwork();
-    // Both have a row: without the key it is not even looked at.
+    // Both have a row: it holds without the key too.
     await setNetworkPolicy(on.tenant.tenantId, [net.range]);
     await setNetworkPolicy(off.tenant.tenantId, [net.range]);
     // The clock of the tenant state stands still, so nothing is read again in between.
@@ -775,7 +775,8 @@ describe('what the check costs', () => {
     const [coldOn, coldOff] = [await me(on), await me(off)];
     expect(policyReads(coldOn)).toHaveLength(1);
     expect(coldOn).toHaveLength(warmOn.length + 1);
-    expect(coldOff).toEqual(warmOff);
+    expect(policyReads(coldOff)).toHaveLength(1);
+    expect(coldOff).toHaveLength(warmOff.length + 1);
 
     const seen = async (p: Party) => {
       const { result, sent } = await counted(() =>
@@ -794,15 +795,13 @@ describe('what the check costs', () => {
   it('T12F check 8: a support session and a portal caller are decided without a statement', async () => {
     const tenantId = newId();
     const request = new Request('https://x.test/');
-    const features = [FEATURE_SIGNIN_NETWORK];
     const { result, sent } = await counted(() =>
       Promise.all([
-        networkRefuses({ tenantId, features, request, supportStaffId: newId() }),
-        networkRefuses({ tenantId, features, request, kind: 'portal' }),
-        networkRefuses({ tenantId, features: ['core', 'signin.policy'], request }),
+        networkRefuses({ tenantId, request, supportStaffId: newId() }),
+        networkRefuses({ tenantId, request, kind: 'portal' }),
       ]),
     );
-    expect(result).toEqual([false, false, false]);
+    expect(result).toEqual([false, false]);
     expect(sent).toEqual([]);
   });
 });
@@ -820,12 +819,12 @@ describe('when the list holds', () => {
     return [await call(outside), await call(inside)];
   }
 
-  it('T12F check 9: the key switched off by the override keeps the list and applies it no more', async () => {
+  it('T12F check 9: the key switched off by the override keeps the list and its force', async () => {
     const p = await party();
     await setNetworkPolicy(p.tenant.tenantId, LIST);
     expect(await answers(p)).toEqual([CODE, 'ok']);
     await overrideFeatures(p.tenant.tenantId, { [FEATURE_SIGNIN_NETWORK]: false });
-    expect(await answers(p)).toEqual(['ok', 'ok']);
+    expect(await answers(p)).toEqual([CODE, 'ok']);
     expect(await storedNetworkPolicy(p.tenant.tenantId)).toEqual(LIST);
     await overrideFeatures(p.tenant.tenantId, { [FEATURE_SIGNIN_NETWORK]: true });
     expect(await answers(p)).toEqual([CODE, 'ok']);

@@ -77,7 +77,7 @@ beforeEach(async () => {
   await setLimits(ws.tenantId, {
     [DAY_LIMIT]: 300,
     'limits.enforce': 0,
-    'voice.seconds_month': 0,
+    'voice.seconds_month': null,
     'db.concurrent': 20,
   });
 });
@@ -220,9 +220,9 @@ describe('many people of one workspace', () => {
 });
 
 describe('limits that are none', () => {
-  it('0, a fraction, a negative or an endless number: the default of 1,800 seconds, never no limit', async () => {
+  it('a fraction, a negative or an endless number: the default of 1,800 seconds, never no limit', async () => {
     const today = new Date().toISOString().slice(0, 10);
-    for (const limit of [0, -1, 1.5, 1e300]) {
+    for (const limit of [-1, 1.5, 1e300]) {
       await setLimits(ws.tenantId, { [DAY_LIMIT]: limit });
       await forgetSeconds(ws.tenantId);
       await sql(
@@ -233,6 +233,15 @@ describe('limits that are none', () => {
       expect(await issue(send(honest(4))), String(limit)).toEqual(DAY_USED);
       expect(calls, String(limit)).toBe(0);
     }
+  });
+
+  it('a day of 0 seconds allows none, also not the first second', async () => {
+    await setLimits(ws.tenantId, { [DAY_LIMIT]: 0 });
+    await forgetSeconds(ws.tenantId);
+    for (const seconds of [1, 4]) {
+      expect(await issue(send(honest(seconds))), String(seconds)).toEqual(DAY_USED);
+    }
+    expect(calls).toBe(0);
   });
 
   it('`observe` lets the month pass and never the day', async () => {

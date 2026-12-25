@@ -238,6 +238,17 @@ describe('FieldInput: validation and read-only', () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(host.querySelector('[role=alert]')).not.toBeNull();
   });
+  it('says why an amount with two readings is refused', async () => {
+    const { host, onChange } = await edit(f('money'), null, 'KWD');
+    type(host.querySelector('input') as Element, '2,500');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(host.querySelector('[role=alert]')?.textContent).toBe(
+      'This amount can be read in two ways. Write “.” before the decimals, or leave out the sign between the thousands.',
+    );
+    type(host.querySelector('input') as Element, '2.500');
+    expect(onChange).toHaveBeenLastCalledWith({ amount: 2500, currency: 'KWD' });
+    expect(host.querySelector('[role=alert]')).toBeNull();
+  });
   it('refuses a number that is not one', async () => {
     const { host, onChange } = await edit(f('number'), null);
     type(host.querySelector('input') as Element, 'abc');

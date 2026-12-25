@@ -9,6 +9,7 @@ import { withConn } from '@erp/db/testing';
 import { resetReportThrottle } from '@erp/jobs/testing';
 import type Stripe from 'stripe';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BillingEventBusy } from '../../src/billing/events.ts';
 import {
   type BillingDeps,
   createStripeClient,
@@ -121,6 +122,18 @@ async function deliver(...events: Stripe.Event[]) {
 const pastDueOf = async (tenantId: string) =>
   (await platformApi().tenant_runtime(tenantId))?.pastDueSince ?? null;
 
+/**
+ * A company whose clock runs, although nothing is owed any more: its failed invoice was paid and that
+ * event did not arrive. (An open invoice would keep the clock running after the next renewal.)
+ */
+async function owingTenant() {
+  const paying = await paidTenant(rig);
+  const failed = (await rig.mock.renew(paying.subscriptionId, 'failed')) as Stripe.Invoice;
+  expect(await pastDueOf(paying.tenantId)).not.toBeNull();
+  await rig.hold(() => rig.mock.payInvoice(failed.id));
+  return paying;
+}
+
 /** The calls to Stripe made while `work` runs. */
 async function callsDuring(work: () => Promise<unknown>): Promise<string[]> {
   const calls: string[] = [];
@@ -142,7 +155,7 @@ function permutations<T>(items: readonly T[]): T[][] {
 }
 
 describe('the order of storing and marking', () => {
-  it('revenue is stored before the event is marked', async () => {
+  it('revenue is stored before the event is recorded as done', async () => {
     const renewal = await quietRenewal();
     const real = platformApi();
     const seen: string[] = [];
@@ -152,13 +165,17 @@ describe('the order of storing and marking', () => {
         seen.push('revenue_put');
         return real.revenue_put(rows);
       },
-      async billing_event_once(id) {
-        seen.push(`billing_event_once with ${(await stored(renewal.id)).length} row`);
-        return real.billing_event_once(id);
+      async billing_event_begin(id, token) {
+        seen.push('billing_event_begin');
+        return real.billing_event_begin(id, token);
+      },
+      async billing_event_finish(id, token) {
+        seen.push(`billing_event_finish with ${(await stored(renewal.id)).length} row`);
+        return real.billing_event_finish(id, token);
       },
     };
     expect(await onBillingEvent(renewal.event, { ...deps(), platform })).toBe(true);
-    expect(seen).toEqual(['revenue_put', 'billing_event_once with 1 row']);
+    expect(seen).toEqual(['billing_event_begin', 'revenue_put', 'billing_event_finish with 1 row']);
     expect(await stored(renewal.id)).toMatchObject([
       {
         source: 'invoice',
@@ -171,14 +188,14 @@ describe('the order of storing and marking', () => {
   });
 
   it('a killed process loses nothing: the event comes again, the rows stay, its work is done once', async () => {
-    const paying = await paidTenant(rig);
-    await rig.mock.renew(paying.subscriptionId, 'failed');
-    expect(await pastDueOf(paying.tenantId)).not.toBeNull();
+    const paying = await owingTenant();
     const renewal = await quietRenewal(paying.subscriptionId);
     const real = platformApi();
     const killed: PlatformApi = {
       ...real,
-      billing_event_once: () => Promise.reject(new Error('killed')),
+      billing_set_past_due: () => Promise.reject(new Error('killed')),
+      // A killed process frees nothing: the event stays taken until its 300 seconds are over.
+      billing_event_release: () => Promise.reject(new Error('killed')),
     };
     await expect(onBillingEvent(renewal.event, { ...deps(), platform: killed })).rejects.toThrow(
       'killed',
@@ -188,6 +205,14 @@ describe('the order of storing and marking', () => {
     expect(await recorded(renewal.event.id)).toBe(false);
     expect(await pastDueOf(paying.tenantId)).not.toBeNull();
 
+    await expect(onBillingEvent(renewal.event, deps())).rejects.toThrow(BillingEventBusy);
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.billing_event_claims set claimed_at = claimed_at - interval '301 seconds'
+          where event_id = $1`,
+        [renewal.event.id],
+      ),
+    );
     const work = vi.fn(real.billing_set_past_due);
     const again = { ...deps(), platform: { ...real, billing_set_past_due: work } };
     expect(await onBillingEvent(renewal.event, again)).toBe(true);
@@ -197,31 +222,35 @@ describe('the order of storing and marking', () => {
     expect(await stored(renewal.id)).toEqual(rows);
   });
 
-  it('events repeated and out of order leave the same rows', async () => {
-    const orders = permutations([0, 1, 2, 3]);
-    expect(orders).toHaveLength(24);
-    for (const order of orders) {
-      const renewal = await quietRenewal();
-      const refund = await refundOf(renewal.id, { amount: 700 });
-      const lost = await disputeOf(renewal.id, 'withdrawn');
-      const won = await disputeOf(renewal.id, 'reinstated');
-      const events = [
-        renewal.event,
-        chargeEvent(refund),
-        buildEvent('charge.dispute.funds_withdrawn', lost),
-        buildEvent('charge.dispute.funds_reinstated', won),
-      ];
-      const sent = order.map((i) => events[i] as Stripe.Event);
-      await deliver(...sent, ...sent);
-      expect(await sums(renewal.id, refund.id, lost.id)).toEqual({
-        invoice: 3000,
-        refund: -700,
-        dispute: -2300,
-        dispute_won: 2300,
-      });
-      for (const event of events) expect(await recorded(event.id)).toBe(true);
-    }
-  });
+  // All 24 orders, in four cases by the event that comes first.
+  it.each([0, 1, 2, 3])(
+    'events repeated and out of order leave the same rows (first: %i)',
+    async (first) => {
+      const orders = permutations([0, 1, 2, 3]).filter((order) => order[0] === first);
+      expect(orders).toHaveLength(6);
+      for (const order of orders) {
+        const renewal = await quietRenewal();
+        const refund = await refundOf(renewal.id, { amount: 700 });
+        const lost = await disputeOf(renewal.id, 'withdrawn');
+        const won = await disputeOf(renewal.id, 'reinstated');
+        const events = [
+          renewal.event,
+          chargeEvent(refund),
+          buildEvent('charge.dispute.funds_withdrawn', lost),
+          buildEvent('charge.dispute.funds_reinstated', won),
+        ];
+        const sent = order.map((i) => events[i] as Stripe.Event);
+        await deliver(...sent, ...sent);
+        expect(await sums(renewal.id, refund.id, lost.id)).toEqual({
+          invoice: 3000,
+          refund: -700,
+          dispute: -2300,
+          dispute_won: 2300,
+        });
+        for (const event of events) expect(await recorded(event.id)).toBe(true);
+      }
+    },
+  );
 
   it('a refund before its invoice puts the rows of both', async () => {
     const renewal = await quietRenewal();
@@ -294,22 +323,27 @@ describe('what each event brings', () => {
     expect(await sums(renewal.id, id, second.id)).toEqual({ invoice: 3000, refund: -300 });
   });
 
-  it('a refund that failed, its events in every order', async () => {
-    for (const order of permutations([0, 1, 2, 3])) {
-      const renewal = await quietRenewal();
-      const pending = await refundOf(renewal.id, { amount: 1200, status: 'pending' });
-      const events = [chargeEvent(pending)];
-      events.push(buildEvent('refund.updated', await moveRefund(pending.id, 'succeeded')));
-      const failed = await moveRefund(pending.id, 'failed');
-      events.push(buildEvent('refund.updated', failed), buildEvent('refund.failed', failed));
-      await deliver(...order.map((i) => events[i] as Stripe.Event));
-      expect(await sums(renewal.id, pending.id)).toEqual({
-        invoice: 3000,
-        refund: -1200,
-        refund_failed: 1200,
-      });
-    }
-  });
+  it.each([0, 1, 2, 3])(
+    'a refund that failed, its events in every order (first: %i)',
+    async (first) => {
+      const orders = permutations([0, 1, 2, 3]).filter((order) => order[0] === first);
+      expect(orders).toHaveLength(6);
+      for (const order of orders) {
+        const renewal = await quietRenewal();
+        const pending = await refundOf(renewal.id, { amount: 1200, status: 'pending' });
+        const events = [chargeEvent(pending)];
+        events.push(buildEvent('refund.updated', await moveRefund(pending.id, 'succeeded')));
+        const failed = await moveRefund(pending.id, 'failed');
+        events.push(buildEvent('refund.updated', failed), buildEvent('refund.failed', failed));
+        await deliver(...order.map((i) => events[i] as Stripe.Event));
+        expect(await sums(renewal.id, pending.id)).toEqual({
+          invoice: 3000,
+          refund: -1200,
+          refund_failed: 1200,
+        });
+      }
+    },
+  );
 
   it('a dispute lost, then won', async () => {
     const renewal = await quietRenewal();
@@ -392,13 +426,17 @@ describe('what gives no row', () => {
   });
 
   it('an event of another kind costs no call and is no event of revenue', async () => {
+    const subscription = rig.mock.state.subscriptions.get(company.subscriptionId);
+    const event = buildEvent('customer.subscription.updated', subscription);
     const calls = await callsDuring(async () => {
-      const subscription = rig.mock.state.subscriptions.get(company.subscriptionId);
-      const event = buildEvent('customer.subscription.updated', subscription);
       expect(await revenueOfEvent(deps(), event)).toBeNull();
-      expect(await onBillingEvent(event, deps())).toBe(true);
     });
     expect(calls).toEqual([]);
+    // The event's own work reads the subscription as it is now, and nothing of revenue is read.
+    const work = await callsDuring(async () => {
+      expect(await onBillingEvent(event, deps())).toBe(true);
+    });
+    expect(work).toEqual([`GET /v1/subscriptions/${company.subscriptionId}`]);
   });
 
   it('what Stripe does not have is skipped and not reported', async () => {
@@ -451,9 +489,7 @@ describe('what gives no row', () => {
 describe('never in the way', () => {
   /** A company that is past due, and the event of the payment that ends it. */
   async function pastDue() {
-    const paying = await paidTenant(rig);
-    await rig.mock.renew(paying.subscriptionId, 'failed');
-    expect(await pastDueOf(paying.tenantId)).not.toBeNull();
+    const paying = await owingTenant();
     return { ...paying, renewal: await quietRenewal(paying.subscriptionId) };
   }
   const reporter = () => {
@@ -464,8 +500,35 @@ describe('never in the way', () => {
     return { messages, report };
   };
 
+  type Answer = (req: IncomingMessage, res: ServerResponse) => void;
+  const servers: Server[] = [];
+  afterAll(() => {
+    for (const server of servers) {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+  const passOn: Answer = async (req, res) => {
+    const answer = await fetch(`${rig.mock.url}${req.url}`, {
+      headers: { authorization: req.headers.authorization ?? '' },
+    });
+    res.writeHead(answer.status, { 'content-type': 'application/json' });
+    res.end(await answer.text());
+  };
+  /** A client whose reads for the figures `answer` serves; the lists of invoices and
+   * subscriptions, which the event's own work asks for, come from the stand-in. */
+  async function clientOf(answer: Answer) {
+    const server = createServer((req, res) =>
+      (/^\/v1\/(invoices|subscriptions)\?/.test(req.url ?? '') ? passOn : answer)(req, res),
+    );
+    servers.push(server);
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    const { port } = server.address() as AddressInfo;
+    return createStripeClient({ mockUrl: `http://127.0.0.1:${port}` });
+  }
+
   it('a failure in the figures still ends the past-due state', async () => {
-    const closed = createStripeClient({ mockUrl: 'http://127.0.0.1:1' });
+    const closed = await clientOf((req) => req.destroy());
     const real = platformApi();
     const refusing: PlatformApi = {
       ...real,
@@ -496,17 +559,10 @@ describe('never in the way', () => {
   });
 
   it('Stripe that answers after 6 seconds, or slowly each time, holds an event for 5', async () => {
-    const answers: Record<string, (req: IncomingMessage, res: ServerResponse) => void> = {
+    const answers: Record<string, Answer> = {
       late: (_, res) => void setTimeout(() => res.end('{}'), 6000),
       // Four calls of 2 seconds each: the time is one for all of them.
-      each: (req, res) =>
-        void setTimeout(async () => {
-          const answer = await fetch(`${rig.mock.url}${req.url}`, {
-            headers: { authorization: req.headers.authorization ?? '' },
-          });
-          res.writeHead(answer.status, { 'content-type': 'application/json' });
-          res.end(await answer.text());
-        }, 2000),
+      each: (req, res) => void setTimeout(() => passOn(req, res), 2000),
       // Never silent, never done: every byte would start the client's own timeout again.
       drip: (_, res) => {
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -514,47 +570,49 @@ describe('never in the way', () => {
         res.on('close', () => clearInterval(timer));
       },
     };
-    const servers: Server[] = [];
-    const clientOf = async (kind: string) => {
-      const server = createServer((req, res) => answers[kind]?.(req, res));
-      servers.push(server);
-      await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-      const { port } = server.address() as AddressInfo;
-      return createStripeClient({ mockUrl: `http://127.0.0.1:${port}` });
-    };
-    try {
-      const slow = await pastDue();
-      const dripping = await pastDue();
-      const renewal = await quietRenewal();
-      const refund = await refundOf(renewal.id);
-      const cases: [string, Stripe.Event][] = [
-        ['late', slow.renewal.event],
-        ['drip', dripping.renewal.event],
-        ['each', chargeEvent(refund)],
-      ];
-      await Promise.all(
-        cases.map(async ([kind, event]) => {
-          const stripe = await clientOf(kind);
-          const { messages, report } = reporter();
-          const started = performance.now();
-          expect(await onBillingEvent(event, { ...deps(), stripe, report })).toBe(true);
-          const took = performance.now() - started;
-          expect(took).toBeGreaterThan(4900);
-          expect(took).toBeLessThan(5900);
-          // The two of one type share one report.
-          if (kind !== 'drip') expect(messages.join()).toContain('(STRIPE_TIMEOUT)');
-        }),
-      );
-      expect(await pastDueOf(slow.tenantId)).toBeNull();
-      expect(await pastDueOf(dripping.tenantId)).toBeNull();
-      expect(await stored(slow.renewal.id, dripping.renewal.id, renewal.id, refund.id)).toEqual([]);
-    } finally {
-      for (const server of servers) {
-        server.closeAllConnections();
-        server.close();
-      }
-    }
+    const slow = await pastDue();
+    const dripping = await pastDue();
+    const renewal = await quietRenewal();
+    const refund = await refundOf(renewal.id);
+    const cases: [string, Stripe.Event][] = [
+      ['late', slow.renewal.event],
+      ['drip', dripping.renewal.event],
+      ['each', chargeEvent(refund)],
+    ];
+    await Promise.all(
+      cases.map(async ([kind, event]) => {
+        const stripe = await clientOf(answers[kind] as Answer);
+        const { messages, report } = reporter();
+        const started = performance.now();
+        expect(await onBillingEvent(event, { ...deps(), stripe, report })).toBe(true);
+        const took = performance.now() - started;
+        expect(took).toBeGreaterThan(4900);
+        expect(took).toBeLessThan(5900);
+        // The two of one type share one report.
+        if (kind !== 'drip') expect(messages.join()).toContain('(STRIPE_TIMEOUT)');
+      }),
+    );
+    expect(await pastDueOf(slow.tenantId)).toBeNull();
+    expect(await pastDueOf(dripping.tenantId)).toBeNull();
+    expect(await stored(slow.renewal.id, dripping.renewal.id, renewal.id, refund.id)).toEqual([]);
   }, 30_000);
+
+  it('Stripe that cannot be reached at all: the event is not done, and the next delivery does it', async () => {
+    const paying = await pastDue();
+    const { event, id } = paying.renewal;
+    const stripe = createStripeClient({ mockUrl: 'http://127.0.0.1:1' });
+    resetReportThrottle();
+    const { messages, report } = reporter();
+    await expect(onBillingEvent(event, { ...deps(), stripe, report })).rejects.toThrow(
+      'connection',
+    );
+    expect(messages).toHaveLength(1);
+    expect(await recorded(event.id)).toBe(false);
+    expect(await pastDueOf(paying.tenantId)).not.toBeNull();
+    expect(await onBillingEvent(event, deps())).toBe(true);
+    expect(await pastDueOf(paying.tenantId)).toBeNull();
+    expect(await stored(id)).toHaveLength(1);
+  });
 
   it('a charge that paid two invoices is reported, not guessed', async () => {
     const [one, two] = [await quietRenewal(), await quietRenewal()];

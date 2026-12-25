@@ -52,6 +52,11 @@ defineRules('portalUsers', {
     repeat: 'once',
     ids: { id: 'portalUser' },
   },
+  // It lifts the limit that slows whoever guesses at somebody's sign-in codes.
+  resetSignIn: {
+    class: 'never',
+    why: 'It concerns how people sign in, their sessions or the rules for them.',
+  },
   sessionsEnd: {
     class: 'always',
     about: 'Ends every session of one portal user, who has to sign in again.',

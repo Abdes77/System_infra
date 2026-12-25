@@ -5,6 +5,7 @@
 import { inspect, isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { LINKEDIN_NOTES, linkedinAds, WIRE_NOTES, wire } from '../src/index.ts';
+import { isUrl } from '../src/url.ts';
 import type { WireError, WireOperation, WireRequest } from '../src/wire.ts';
 import {
   answerFixture,
@@ -59,7 +60,7 @@ function requestProblems(request: WireRequest): string[] {
   const Authorization = 'Bearer {{secret:oauthAccessToken}}';
   if (host === 'api.linkedin.com') {
     // `pathname` too: it has the dots resolved.
-    const inRest = url.startsWith(`https://${host}/rest/`) && URL.canParse(url);
+    const inRest = url.startsWith(`https://${host}/rest/`) && isUrl(url);
     need(inRest && new URL(url).pathname.startsWith('/rest/'), 'address: path outside /rest/');
     const wanted = {
       Authorization,

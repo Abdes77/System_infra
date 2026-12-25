@@ -335,10 +335,27 @@ export const jobCursors = platformSchema.table('job_cursors', {
   updatedAt: at('updated_at').notNull().defaultNow(),
 });
 
-/** The payment events processed once each (`platform_api.billing_event_once`). */
+/**
+ * The payment events whose work is done: a row is written after the work
+ * (`platform_api.billing_event_finish`, migration 0647), or before it by a build that still
+ * calls `platform_api.billing_event_once`.
+ */
 export const billingEvents = platformSchema.table('billing_events', {
   eventId: text('event_id').primaryKey(),
   receivedAt: at('received_at').notNull().defaultNow(),
+});
+
+/**
+ * The payment events a run took and that are not done yet (migration 0647): `token` and
+ * `claimedAt` name the run that holds one and since when, both null when none does; `firstAt`
+ * and `tries` say since when and how often it was taken.
+ */
+export const billingEventClaims = platformSchema.table('billing_event_claims', {
+  eventId: text('event_id').primaryKey(),
+  token: uuid('token'),
+  claimedAt: at('claimed_at'),
+  firstAt: at('first_at').notNull().defaultNow(),
+  tries: integer('tries').notNull().default(1),
 });
 
 /**
@@ -1241,6 +1258,43 @@ export const adsAlarms = platformSchema.table(
     check('ads_alarms_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
     check('ads_alarms_code_check', sql`${t.code} in ('wrong_account')`),
     check('ads_alarms_count_check', sql`${t.count} >= 1`),
+  ],
+);
+
+/**
+ * When a vendor last refused the platform's own OAuth client at a refresh, one row per connector
+ * type (migration 3742): written by erp_client only through `oauth_client_refusal_note`.
+ */
+export const oauthClientRefusals = platformSchema.table(
+  'oauth_client_refusals',
+  {
+    connector: text('connector').primaryKey(),
+    code: text('code').notNull(),
+    refusedAt: at('refused_at').notNull().defaultNow(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('oauth_client_refusals_connector_check', sql`${t.connector} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+    check('oauth_client_refusals_code_check', sql`${t.code} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+  ],
+);
+
+/**
+ * When a refresh of a connector type last worked (`refreshed`) and when it was last refused with a
+ * code nobody listed (migration 3743): written by erp_client only through
+ * `oauth_refresh_outcome_note`.
+ */
+export const oauthRefreshOutcomes = platformSchema.table(
+  'oauth_refresh_outcomes',
+  {
+    connector: text('connector').notNull(),
+    outcome: text('outcome').notNull(),
+    seenAt: at('seen_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.connector, t.outcome] }),
+    check('oauth_refresh_outcomes_connector_check', sql`${t.connector} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+    check('oauth_refresh_outcomes_outcome_check', sql`${t.outcome} ~ '^[a-z][a-z0-9_]{0,59}$'`),
   ],
 );
 

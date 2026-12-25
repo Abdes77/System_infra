@@ -12,6 +12,9 @@
 // connection still has the pin its owner agreed to. The locks are taken in the order of `arm.ts`:
 // the event (`ctx.commit`), the schedule, the connection.
 //
+// The call asks the quota `datasources.calls_month` first and is counted in its metric once it left
+// the platform, as the calls of the request path are (`dataSources.rows`, `importSchedules.preview`).
+//
 // A firing never ends in silence. Whatever keeps it from importing is a code in `last_code`, and the
 // next firing is armed in the same commit. The schedule is paused only where going on would do in the
 // owner's name what the owner did not agree to, or for an owner who may no longer have it done.
@@ -26,16 +29,24 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { enqueueJob, type JobContext, reportableError, throttledReport } from '@erp/jobs';
+import { scrubError } from '../adapters/scrub.ts';
 import { connectionPin, readConnection } from '../connectors/index.ts';
 import { lockConnection } from '../connectors/store.ts';
-import { connectorRows } from '../datasources/index.ts';
+import {
+  type ConnectorRowsInput,
+  type ConnectorRowsResult,
+  callLeft,
+  connectorRows,
+  DATA_SOURCE_CALLS,
+} from '../datasources/index.ts';
 import { cancelImport, type PreparedImport, prepareImport, writeImport } from '../imports/start.ts';
-import { quotaRefusal } from '../limits/quota.ts';
+import { noteLocalUsage, quotaRefusal } from '../limits/quota.ts';
 import type { TenantState } from '../middleware/context.ts';
 import { reportError } from '../middleware/report.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { recipientAccess } from '../notifications/recipient.ts';
 import { RECORDS_IMPORT_JOB } from '../procedures/csv-import.ts';
+import { defaultUsageWriter } from '../usage.ts';
 import { clockNow } from '../workflows/clock.ts';
 import { armOrPause, pauseRow } from './arm.ts';
 import { definitionIssues, IMPORT_FEATURE, importTypeOf } from './definition.ts';
@@ -126,6 +137,36 @@ function workspaceRefusal(state: TenantState): string | null {
   return on ? null : 'feature_off';
 }
 
+/** One `datasource_calls` item for the UTC day; a failed write is logged and swallowed. */
+async function countCall(tenantId: string): Promise<void> {
+  const day = new Date().toISOString().slice(0, 10);
+  const items = [{ tenantId, day, metric: DATA_SOURCE_CALLS.metric, value: 1 }];
+  try {
+    await defaultUsageWriter(items);
+    noteLocalUsage(tenantId, items);
+  } catch (error) {
+    console.error(`import_schedules: usage.write_failed ${scrubError(error)}`);
+  }
+}
+
+/** `connectorRows` as the owner, counted when the call left the platform. */
+async function countedRows(
+  ctx: JobContext,
+  ownerUserId: string,
+  input: ConnectorRowsInput,
+): Promise<ConnectorRowsResult> {
+  const actor = { userId: ownerUserId, staffId: null, requestId: ctx.idempotencyKey };
+  // An exception tells not whether the call was made: it counts.
+  let left = true;
+  try {
+    const found = await connectorRows(ctx.db, actor, input);
+    left = found.ok || callLeft(found.code);
+    return found;
+  } finally {
+    if (left) await countCall(ctx.tenantId);
+  }
+}
+
 /** Judges the schedule with the rights its owner has now, fetches the rows and prepares the import. */
 async function fetchAsOwner(
   ctx: JobContext,
@@ -159,20 +200,20 @@ async function fetchAsOwner(
   if (!known) return { code: 'unknown_type' };
 
   const { header, columns, fields } = importColumns(known.type, row.mapping);
-  const found = await connectorRows(
-    ctx.db,
-    { userId: row.ownerUserId, staffId: null, requestId: ctx.idempotencyKey },
-    {
-      connectionId: row.connectionId,
-      operation: row.operation,
-      input: row.input,
-      rows: row.rows,
-      columns,
-      maxRows: fairUseOf(limits).importRows,
-      source: 'import',
-      features,
-    },
-  );
+  // Asked again at every attempt: each one is a call of its own.
+  if (await quotaRefusal({ tenantId: ctx.tenantId, limits }, DATA_SOURCE_CALLS.key)) {
+    return { code: 'quota_exceeded' };
+  }
+  const found = await countedRows(ctx, row.ownerUserId, {
+    connectionId: row.connectionId,
+    operation: row.operation,
+    input: row.input,
+    rows: row.rows,
+    columns,
+    maxRows: fairUseOf(limits).importRows,
+    source: 'import',
+    features,
+  });
   if (!found.ok) return { code: found.code, transient: found.transient };
   const rows = found.rows.length;
   // The first part alone, every night, would hide that the rest is missing.
@@ -201,7 +242,7 @@ async function fetchAsOwner(
   return over ? { code: 'quota_exceeded', rows } : { prepared };
 }
 
-/** The whole firing before its commit; it writes nothing but the record of the outside call. */
+/** The whole firing before its commit; it writes nothing but the record of the outside call and its count. */
 async function judge(
   ctx: JobContext,
   row: ImportScheduleRow,

@@ -4,7 +4,7 @@
 // request in its error), the keys are renamed, revoked, listed and counted, the job
 // `api_keys.audit` runs and the staff export the workspace. Every sink is then searched for the
 // whole key and for its secret, in every form of `../connectors/needles.ts`, and for the hash,
-// which only `tenant.api_keys` and the export may hold. Each sink is shown to be live by a value
+// which only `tenant.api_keys` may hold: the export leaves it out (`export-columns.ts`). Each sink is shown to be live by a value
 // that must be in it.
 import { format, inspect } from 'node:util';
 import { gunzipSync } from 'node:zlib';
@@ -778,7 +778,7 @@ describe('T09A case 9: the planted key is in the answer of `create` and nowhere 
       }
       expect(streamWrites.filter((text) => text.includes(CANARY))).toHaveLength(2);
 
-      // The hash is in the key's own row, once, and in the export of that row, once; the key and
+      // The hash is in the key's own row, once, and not in the export of that row; the key and
       // its secret are in neither.
       expect(leaksIn(tables(['api_keys']), keys), 'tenant.api_keys').toEqual([]);
       expect(leaksIn([{ where: 'export', text: archive }], keys), 'the archive').toEqual([]);
@@ -789,8 +789,9 @@ describe('T09A case 9: the planted key is in the answer of `create` and nowhere 
         const hash = sha256Hex(secretOf(key));
         const isOfA = key.includes(hex(a.tenantId));
         expect([rowsOfA, rowsOfB, archive].map((text) => count(text, hash))).toEqual(
-          isOfA ? [1, 0, 1] : [0, 1, 0],
+          isOfA ? [1, 0, 0] : [0, 1, 0],
         );
+        expect(archive.includes(id), 'the row itself is in the export of A').toBe(isOfA);
         expect(isOfA ? rowsOfA : rowsOfB).toContain(id);
       }
 

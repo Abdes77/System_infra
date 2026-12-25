@@ -10,7 +10,7 @@ import { getTenantDb } from '@erp/db';
 import { ttlCache } from './middleware/cache.ts';
 import { clientAddress, inRanges } from './network.ts';
 
-/** The feature the check needs: without it a stored list is kept but not applied. */
+/** The feature that opens the editor. A stored list applies with and without it (J-3). */
 export const FEATURE_SIGNIN_NETWORK = 'signin.network';
 
 /** How long a process may use a policy it read (a change elsewhere is seen within this time). */
@@ -75,8 +75,6 @@ export function forgetNetworkPolicy(tenantId: string): void {
 
 export interface NetworkCheck {
   tenantId: string;
-  /** The tenant's features as the request path reads them (the billing state applied). */
-  features: readonly string[];
   request: Pick<Request, 'headers'>;
   /** The staff member of a support session. */
   supportStaffId?: string | null;
@@ -85,13 +83,12 @@ export interface NetworkCheck {
 }
 
 /**
- * Whether the tenant's allow-list refuses the request. Portal users, support sessions and tenants
- * without the feature are never refused, and cost no statement. Without a row nothing is refused;
- * with one, an address that is outside every range or cannot be read is.
+ * Whether the tenant's allow-list refuses the request. Portal users and support sessions are never
+ * refused, and cost no statement. Without a row nothing is refused; with one, whatever the tenant's
+ * plan says, an address that is outside every range or cannot be read is.
  */
 export async function networkRefuses(input: NetworkCheck): Promise<boolean> {
   if (input.kind === 'portal' || input.supportStaffId) return false;
-  if (!input.features.includes(FEATURE_SIGNIN_NETWORK)) return false;
   const cidrs = await shared.get(input.tenantId);
   return cidrs !== null && !inRanges(clientAddress(input.request), cidrs);
 }

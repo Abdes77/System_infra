@@ -705,7 +705,12 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           return ctx.json(await receiveWebhook(ctx.request, deps.billing));
         } catch (error) {
           if (!(error instanceof WebhookError)) throw error;
-          const status = error.status === 400 ? 'BAD_REQUEST' : 'INTERNAL_SERVER_ERROR';
+          const status =
+            error.status === 400
+              ? 'BAD_REQUEST'
+              : error.status === 409
+                ? 'CONFLICT'
+                : 'INTERNAL_SERVER_ERROR';
           throw new APIError(status, { message: error.message });
         }
       }),

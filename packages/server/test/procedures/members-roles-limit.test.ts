@@ -59,7 +59,8 @@ describe('rolesPerUserLimit', () => {
     expect(rolesPerUserLimit(undefined)).toBe(200);
     expect(rolesPerUserLimit({ 'roles.perUser': 3 })).toBe(3);
     expect(rolesPerUserLimit({ 'roles.perUser': 1000 })).toBe(1000);
-    for (const bad of [0, -1, 2.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    expect(rolesPerUserLimit({ 'roles.perUser': 0 })).toBe(0);
+    for (const bad of [-1, 2.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(rolesPerUserLimit({ 'roles.perUser': bad })).toBe(200);
     }
   });
