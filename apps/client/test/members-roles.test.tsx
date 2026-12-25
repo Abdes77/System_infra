@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { I18nextProvider, initI18n } from '@erp/i18n';
+import { followOwner } from '@erp/runtime';
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
   createMemoryHistory,
@@ -26,6 +27,7 @@ const stub = vi.hoisted(() => {
   ];
   return {
     roles,
+    setRoles: vi.fn(),
     members: [
       {
         userId: 'u2',
@@ -61,6 +63,7 @@ vi.mock('../src/api', async () => {
     onAppEvent: () => () => {},
     api: {
       members: {
+        setRoles: () => stub.setRoles(),
         list: async () => ({
           members: stub.members,
           invitations: [],
@@ -121,4 +124,49 @@ it('offers only the roles of members, in the invitation and in the dialog', asyn
 
 it('still names a portal role a member holds', () => {
   expect(host.querySelector('[data-slot="member-roles"]')?.textContent).toBe('Viewer, Customer');
+});
+
+it('a change that fails after somebody else signed in puts no listing of the first back', async () => {
+  let fail = (_error: Error) => {};
+  stub.setRoles.mockImplementation(
+    () =>
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+  );
+  const press = async (text: string) => {
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent === text);
+    await act(async () => button?.click());
+  };
+  const user = (id: string) => ({
+    user: { id },
+    tenant: { id: 't1' },
+    features: [],
+    grants: { manageMembers: true },
+  });
+  // As the app's client does it.
+  followOwner(queryClient, {
+    owner: user('u1'),
+    forget: (client) =>
+      void client.resetQueries({ predicate: ({ queryKey }) => queryKey[0] !== 'me' }),
+  });
+  await press(en.shell.members.changeRoles);
+  await act(async () => document.querySelector<HTMLElement>('#edit-role-r-sales')?.click());
+  await press(en.shell.members.saveRoles);
+  expect(stub.setRoles).toHaveBeenCalledTimes(1);
+
+  // The second may see other members.
+  stub.members = [{ ...stub.members[0], userId: 'u3', name: 'Cem' } as never];
+  await act(async () => {
+    queryClient.setQueryData(['me'], user('u9'));
+  });
+  const states: string[] = [];
+  const stop = queryClient.getQueryCache().subscribe(() => {
+    states.push(JSON.stringify(queryClient.getQueryData(['members']) ?? null));
+  });
+  await act(async () => fail(new Error('no')));
+  await act(async () => new Promise((r) => setTimeout(r, 0)));
+  stop();
+  expect(states.filter((s) => s.includes('Bea'))).toEqual([]);
+  expect(JSON.stringify(queryClient.getQueryData(['members']))).toContain('Cem');
 });

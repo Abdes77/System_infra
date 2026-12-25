@@ -253,7 +253,9 @@ while offline. **Rejected:** trusting `navigator.onLine` alone (it says "online"
 portal or a dead Wi-Fi).
 
 **2.15 The start without a connection.** `startDevice()` (T13A) skips `device.open` when the
-browser says offline; otherwise it waits for it as T13A does (2 seconds). Then, when the answer
+browser says offline and the grant opens the copy (without a usable grant it is asked all the same:
+a browser may say offline although the server answers; keeper's repairs 4, K4R1); otherwise it
+waits for it as T13A does (2 seconds). Then, when the answer
 did not come and the profile holds an active grant whose window is open: `bootOffline` opens
 `wrap`, reads the stored `me`, configuration and branding, seeds the query client (with
 `updatedAt` now, so the router's loaders do not fetch), and renders with the offline banner.

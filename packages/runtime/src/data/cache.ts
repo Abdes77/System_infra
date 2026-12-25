@@ -1,6 +1,7 @@
 // The in-memory cache. One QueryClient per provider, no persistence plug-in, no `localStorage`,
 // no IndexedDB: the cache dies with the page. `clearRuntimeCache()` empties it when it could
-// show the wrong user's data (sign-out, tenant switch, a new `permissionsVersion`).
+// show the wrong user's data (sign-out, a new `permissionsVersion`); when `me` names another user
+// or tenant, `followOwner` empties it in that same tick.
 // A client with offline use (docs/design/part-21.md 2.13, 2.14; `serveOffline`) also knows which of
 // its queries hold what this device answered, so that nothing of it is shown once the offline
 // window has closed and the device copy never stores it as an answer of the server.
@@ -9,7 +10,9 @@ import {
   onlineManager,
   type Query,
   QueryClient,
+  type QueryFilters,
   type QueryKey,
+  type SetDataOptions,
 } from '@tanstack/react-query';
 import type { Connection } from '../offline/connection.ts';
 import type { OfflineRuntime } from '../offline-app/runtime.ts';
@@ -101,6 +104,8 @@ export function setFeedPolling(client: QueryClient, on: boolean): () => void {
 export interface RuntimeQueryClientOptions {
   /** The tenant is known to have the change feed: no polling from the start. */
   feed?: boolean;
+  /** Whose client it is, for a client that is read into before `me` is in it. */
+  owner?: Me;
 }
 
 /**
@@ -117,10 +122,14 @@ export function createRuntimeQueryClient(options: RuntimeQueryClientOptions = {}
         staleTime: 0,
         retry: false,
       },
-      mutations: { retry: false },
+      // Never held back for want of a connection: a held write would be sent when the connection
+      // returns, by then perhaps under the session of another user. It fails at once instead.
+      // (What offline use keeps on purpose is in its own queue, sealed and bound to its user.)
+      mutations: { retry: false, networkMode: 'always' },
     },
   });
   gateFeedPolling(client);
+  followOwner(client, options);
   if (options.feed) feedOn.add(client);
   return client;
 }
@@ -369,6 +378,160 @@ export function clearClient(client: QueryClient, keepMe: boolean): void {
   const predicate = (q: Query): boolean => !(keepMe && isMe(q));
   client.removeQueries({ type: 'inactive', predicate });
   void client.resetQueries({ type: 'active', predicate });
+}
+
+// ---------- whose cache it is ----------
+
+/** What `me.get` says of who is signed in. */
+export interface Me {
+  tenant: { id: string };
+  user: { id: string };
+}
+
+/** One user's time with a client; the next user's is a new object. */
+interface Tenure {
+  owner: Me | null;
+  /** 0 for the first user of the client, one more for each after. */
+  count: number;
+  /** How the client is emptied for the next (`followOwner`). */
+  forget: (client: QueryClient) => void;
+}
+
+const tenures = new WeakMap<QueryClient, Tenure>();
+const tenureListeners = new WeakMap<QueryClient, Set<() => void>>();
+
+/** True when both name the same user of the same tenant. */
+export const sameOwner = (a: Me, b: Me): boolean =>
+  a.user.id === b.user.id && a.tenant.id === b.tenant.id;
+
+const ownerIn = (data: unknown): Me | null => {
+  const me = data as { tenant?: { id?: unknown }; user?: { id?: unknown } } | undefined;
+  return typeof me?.tenant?.id === 'string' && typeof me.user?.id === 'string' ? (me as Me) : null;
+};
+
+/** How many users `client` had before the one it holds data for. */
+export const tenureOf = (client: QueryClient): number => tenures.get(client)?.count ?? 0;
+
+/** The user `client` holds data for; null until its `me` is known. */
+export const ownerOf = (client: QueryClient): Me | null => tenures.get(client)?.owner ?? null;
+
+/** Calls `listener` in the tick in which `client` gets an owner; answers the way to stop it. */
+export function onOwner(client: QueryClient, listener: () => void): () => void {
+  const listeners = tenureListeners.get(client);
+  listeners?.add(listener);
+  return () => void listeners?.delete(listener);
+}
+
+const otherUserListeners = new Set<(now: Me) => void>();
+
+/**
+ * Calls `listener` in the tick in which ANY client of the page learns from its `me` that somebody
+ * else is signed in than before, after that client was emptied; answers the way to stop it. `now`
+ * tells who, nothing more: a preview as other roles has other roles in its `me`. A page has more
+ * than one client, and each reads `me` itself: whoever owns the others (the shell) has them left to
+ * `now` (`leaveTo`), so that all change at one moment.
+ */
+export function onOtherUser(listener: (now: Me) => void): () => void {
+  otherUserListeners.add(listener);
+  return () => void otherUserListeners.delete(listener);
+}
+
+/** Removes everything but `me`: what is on screen is drawn anew and reads again. */
+function forgetAll(client: QueryClient): void {
+  const cache = client.getQueryCache();
+  for (const query of cache.getAll()) if (!isMe(query)) cache.remove(query);
+}
+
+/**
+ * Watches the `me` of `client` from now on. In the tick in which it names another user or tenant
+ * than before (somebody else signed in in another tab), everything but that `me` leaves the client:
+ * every answer, also of a read that is on screen or under way (it is dropped when it comes), and
+ * every write that waits. The keys carry no user, so nothing else would tell the two apart. The
+ * provider hears it in the same tick (`onOwner`) and draws everything anew for the new user.
+ * Call it before anything else listens to the cache; safe to call again. `owner` is who the client
+ * is for before its `me` is read. `forget` empties the client in the caller's own way.
+ */
+export function followOwner(
+  client: QueryClient,
+  { owner, forget = forgetAll }: { owner?: Me; forget?: (client: QueryClient) => void } = {},
+): void {
+  if (tenures.has(client)) return;
+  tenures.set(client, { owner: owner ?? ownerIn(client.getQueryData(ME_KEY)), count: 0, forget });
+  const listeners = new Set<() => void>();
+  tenureListeners.set(client, listeners);
+  client.getQueryCache().subscribe(({ type, query }) => {
+    if (type !== 'updated' || !isMe(query)) return;
+    const now = ownerIn(query.state.data);
+    const { owner: before, count } = tenures.get(client) as Tenure;
+    if (!now || (before && sameOwner(before, now))) return;
+    tenures.set(client, { owner: now, count: before ? count + 1 : count, forget });
+    if (before) empty(client, forget);
+    for (const listener of [...listeners]) listener();
+    if (before) for (const listener of [...otherUserListeners]) listener(now);
+  });
+}
+
+function empty(client: QueryClient, forget: (client: QueryClient) => void): void {
+  forget(client);
+  client.getMutationCache().clear();
+  freshUntil.delete(client);
+  emptied.delete(client);
+}
+
+/**
+ * Empties `client`, its `me` included, because another client of the page learned that `now` is
+ * signed in (`onOtherUser`): whoever draws from it draws anew, and it reads `me` itself. An answer to
+ * a `me` asked before is dropped when it comes. Nothing happens to a client that is `now`'s already.
+ */
+export function leaveTo(client: QueryClient, now: Me): void {
+  const tenure = tenures.get(client);
+  if (!tenure || (tenure.owner && sameOwner(tenure.owner, now))) return;
+  tenures.set(client, { ...tenure, owner: now, count: tenure.count + 1 });
+  empty(client, tenure.forget);
+  client.removeQueries({ queryKey: ME_KEY, type: 'inactive' });
+  void client.resetQueries({ queryKey: ME_KEY, type: 'active' });
+  for (const listener of [...(tenureListeners.get(client) ?? [])]) listener();
+}
+
+/** The part of a query client that a change of records reads and writes. */
+export type RecordCache = Pick<
+  QueryClient,
+  | 'cancelQueries'
+  | 'getQueriesData'
+  | 'getQueryData'
+  | 'invalidateQueries'
+  | 'setQueriesData'
+  | 'setQueryData'
+>;
+
+/** A `RecordCache` for the work of one user (`ownCache`). */
+export type OwnCache = RecordCache & {
+  /** False once `client` belongs to another user. */
+  mine(): boolean;
+};
+
+/**
+ * `client` for the user it has now. Once it is another user's, this finds nothing in it and puts
+ * nothing into it: an answer, a rollback or a server's row that comes late is the earlier user's.
+ */
+export function ownCache(client: QueryClient): OwnCache {
+  const tenure = tenureOf(client);
+  const mine = () => tenureOf(client) === tenure;
+  return {
+    mine,
+    cancelQueries: async (...args) => {
+      if (mine()) await client.cancelQueries(...args);
+    },
+    invalidateQueries: async (...args) => {
+      if (mine()) await client.invalidateQueries(...args);
+    },
+    getQueryData: (key: QueryKey) => (mine() ? client.getQueryData(key) : undefined),
+    getQueriesData: (filters: QueryFilters) => (mine() ? client.getQueriesData(filters) : []),
+    setQueryData: (key: QueryKey, updater: never, options?: SetDataOptions) =>
+      mine() ? client.setQueryData(key, updater, options) : undefined,
+    setQueriesData: (filters: QueryFilters, updater: never, options?: SetDataOptions) =>
+      mine() ? client.setQueriesData(filters, updater, options) : [],
+  } as OwnCache;
 }
 
 /** Empties every runtime cache: call it on sign-out. */
