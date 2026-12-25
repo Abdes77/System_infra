@@ -171,6 +171,45 @@ export function splitSecrets(
   };
 }
 
+/**
+ * The values of `ConnectorDef.platformSecrets` from the environment, by name. `complete` is false
+ * when one is missing or blank; it is then not among the values. White space around a value is no
+ * part of it: a header loses it on its way, and an echo would not be the value that is cleaned.
+ */
+export function platformValues(def: ConnectorDef): {
+  values: Record<string, string>;
+  complete: boolean;
+} {
+  const all = Object.entries(def.platformSecrets ?? {}).map(
+    ([name, variable]) => [name, (process.env[variable] ?? '').trim()] as const,
+  );
+  const given = all.filter(([, value]) => value !== '');
+  return { values: Object.fromEntries(given), complete: given.length === all.length };
+}
+
+/**
+ * Whether a text of a JSON value, or the name of a member, could make a request name a value of the
+ * gate: it holds `{{` or `{secret:`. Cut in two at any place, `{{secret:<name>}}` has one of them in
+ * one of its parts. `}}` alone names nothing and ends every nested JSON text, such as a cursor.
+ * Tabs and line ends are passed over, because the URL parser drops them (`{`, a tab, `{secret:`).
+ * Each text is looked at by itself, and by a list of its own, not by recursion: no depth ends it.
+ */
+export function namesGateValue(value: Json): boolean {
+  const left: Json[] = [value];
+  while (left.length > 0) {
+    const next = left.pop();
+    if (typeof next === 'string') {
+      const text = next.replace(/[\t\r\n]/g, '');
+      if (text.includes('{{') || text.includes('{secret:')) return true;
+    } else if (Array.isArray(next)) {
+      for (const item of next) left.push(item);
+    } else if (typeof next === 'object' && next !== null) {
+      for (const [name, item] of Object.entries(next)) left.push(name, item);
+    }
+  }
+  return false;
+}
+
 /** The feature key every OAuth connector needs besides its own. */
 export const OAUTH_FEATURE = 'connectors.oauth' satisfies FeatureKey;
 /** The feature key of connections as such (the settings page and its procedures). */
@@ -202,6 +241,21 @@ export interface ConnectorDef {
    * the password of a `basic` header it decodes. Pure; an empty value is ignored.
    */
   cleanSecrets?(values: Readonly<Record<string, string>>): string[];
+  /**
+   * Values of the platform (an app key the vendor gave us), name to environment variable
+   * (`OAUTH_...`), the same for every tenant. The gate fills them in as `{{secret:<name>}}`, and
+   * they are cleaned from every answer and record; `build`, `deriveSecrets` and `cleanSecrets`
+   * never get them, and no list, log or error names one. Only with fixed hosts or account hosts by
+   * `choices`: a host a tenant typed gets none. With one missing a call is `oauth_not_configured`.
+   *
+   * No tenant may name one, so a text of a setting or an input that holds `{{` or `{secret:` is
+   * refused (`namesGateValue`). For that to be enough, `build` of such a connector never joins two
+   * texts of settings or input without a fixed character between them, never puts one directly
+   * after a brace of its own, and never decodes one (base64, percent, JSON escapes) into a URL or
+   * a header. A vendor's text is held to the same rule, for it comes back as an input: a cursor
+   * that does hold `{{` or `{secret:` ends a read as `refused`.
+   */
+  platformSecrets?: Readonly<Record<string, string>>;
   /** OAuth 2 sign-in of the connection; usable only with `connectors.oauth` (`oauthUsable`). */
   oauth?: ConnectorOAuth | ConnectionOAuth;
 }
@@ -278,11 +332,43 @@ export function defineConnector(def: ConnectorDef): ConnectorDef {
     }
   }
   if (def.oauth !== undefined) checkOAuth(def);
+  const platformIssue = platformSecretsIssue(def);
+  if (platformIssue !== null) {
+    throw new TypeError(`defineConnector: ${def.key} platformSecrets ${platformIssue}`);
+  }
   registry.set(def.key, def);
   return def;
 }
 
 const OAUTH_ENV = /^OAUTH_[A-Z0-9_]{1,60}$/;
+/** The name of a platform value: one the gate's placeholder can hold. */
+const PLATFORM_NAME = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
+
+/** Why `ConnectorDef.platformSecrets` is refused, or null. */
+function platformSecretsIssue(def: ConnectorDef): string | null {
+  const given: unknown = def.platformSecrets;
+  if (given === undefined) return null;
+  if (typeof given !== 'object' || given === null || Array.isArray(given)) return 'is not a map';
+  const entries: [string, unknown][] = Object.entries(given);
+  if (entries.length === 0) return 'names no value';
+  // The value is every tenant's: it goes only to hosts written in the connector.
+  const hosts = hostsForm(def);
+  if (hosts.form === 'fromSetting') return 'goes to a host the tenant gives: baseUrl';
+  if (hosts.form === 'account' && hosts.account.choices === undefined) {
+    return 'goes to a host the tenant names: label';
+  }
+  for (const [name, variable] of entries) {
+    if (!PLATFORM_NAME.test(name)) return `has the invalid name ${name}`;
+    if (OAUTH_SECRET_NAMES.includes(name)) return `takes the platform secret ${name}`;
+    if (def.secrets.some((s) => s.name === name)) return `takes the declared secret ${name}`;
+    if (typeof variable !== 'string' || !OAUTH_ENV.test(variable)) return `${name} is not OAUTH_*`;
+    if (variable === def.oauth?.clientIdEnv || variable === def.oauth?.clientSecretEnv) {
+      return `${name} is a variable of the platform's client`;
+    }
+  }
+  return null;
+}
+
 /** A scope token of RFC 6749 3.3: printable ASCII without space, `"` and `\\`. */
 const SCOPE_TOKEN = /^[\x21\x23-\x5B\x5D-\x7E]+$/;
 /** The authorize URL's parameters the flow sets itself. */
@@ -571,8 +657,8 @@ function fieldIssue(field: ConnectorField, value: Json): boolean {
 }
 
 /**
- * The settings a connector refuses: unknown names, required fields, types, options, `max`, and a
- * value that names no account host.
+ * The settings a connector refuses: unknown names, required fields, types, options, `max`, a value
+ * that names no account host, and with `platformSecrets` a value that could name one of those.
  */
 export function settingIssues(
   def: ConnectorDef,
@@ -599,12 +685,18 @@ export function settingIssues(
       issues.push({ path: `settings.${field.name}`, code: 'invalid_setting' });
     }
   }
-  const hosts = hostsForm(def);
-  if (hosts.form === 'account' && accountHostsOf(hosts.account, settings) === null) {
-    const path = `settings.${hosts.account.setting}`;
+  const addOnce = (name: string) => {
+    const path = `settings.${name}`;
     if (!issues.some((issue) => issue.path === path)) {
       issues.push({ path, code: 'invalid_setting' });
     }
+  };
+  const hosts = hostsForm(def);
+  if (hosts.form === 'account' && accountHostsOf(hosts.account, settings) === null) {
+    addOnce(hosts.account.setting);
+  }
+  if (def.platformSecrets !== undefined) {
+    for (const [name, value] of Object.entries(settings)) if (namesGateValue(value)) addOnce(name);
   }
   return issues;
 }

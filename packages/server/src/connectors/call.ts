@@ -18,7 +18,8 @@
 // before the call when it runs out within 60 seconds (`oauth/refresh.ts`). Of the
 // platform's OAuth names only the access token is handed to the gate; the refresh token and a
 // client of the connection (`splitSecrets`) are cleaned from the answer and the record like the
-// values a connector names.
+// values a connector names. The platform's values (`platformSecrets`) are handed to the gate and to
+// no code of the connector, and are always cleaned, whether or not the request named one.
 // A caller that reads rows (part 9, 2.45) asks for the body (`ConnectorCallInput.body`); what its
 // `read` makes of it is cleaned once more, also of the secrets the request itself carried.
 import { randomInt, randomUUID } from 'node:crypto';
@@ -47,9 +48,11 @@ import {
   getConnector,
   hostOf,
   hostsForm,
+  namesGateValue,
   OAUTH_GATE_NAME,
   oauthFlowUsable,
   oauthUsable,
+  platformValues,
   policyFor,
   splitSecrets,
 } from './registry.ts';
@@ -437,6 +440,25 @@ interface Prepared {
   connection: ConnectionRow;
   def: ConnectorDef;
   op: ConnectorOperation;
+  /** The connector's `platformSecrets`, by name; empty for a connector without. */
+  platform: Record<string, string>;
+}
+
+/**
+ * The platform's values for this call, or the refusal: `invalid_input` when a text of the settings
+ * or the input could name one (`build` puts them into the request, where the gate fills any
+ * placeholder), `oauth_not_configured` when one is missing. Other connectors have none and are asked
+ * nothing: there a placeholder can only name the tenant's own secret.
+ */
+function platformOf(
+  def: ConnectorDef,
+  settings: JsonObject,
+  input: JsonObject,
+): { platform: Record<string, string> } | { refusal: string } {
+  if (def.platformSecrets === undefined) return { platform: {} };
+  if (namesGateValue(settings) || namesGateValue(input)) return { refusal: 'invalid_input' };
+  const { values, complete } = platformValues(def);
+  return complete ? { platform: values } : { refusal: 'oauth_not_configured' };
 }
 
 /**
@@ -467,7 +489,9 @@ async function prepare(
   if (!accountHostFits(connection, def)) return { refusal: 'secrets_unavailable' };
   const op = def.operations.find((o) => o.key === c.operation);
   if (op === undefined) return { refusal: 'invalid_input' };
-  return { connection, def, op };
+  // Asked again after a refresh, of the row as it is then.
+  const own = platformOf(def, connection.settings, c.input);
+  return 'refusal' in own ? own : { connection, def, op, platform: own.platform };
 }
 
 /**
@@ -489,8 +513,7 @@ function tokenGone(connection: ConnectionRow, def: ConnectorDef): boolean {
  * was sealed for another place, and its secrets go nowhere (`secrets_unavailable`).
  */
 function secretsOf(
-  connection: ConnectionRow,
-  def: ConnectorDef,
+  { connection, def, platform }: Prepared,
   fromCaller: readonly string[],
 ):
   | {
@@ -521,11 +544,14 @@ function secretsOf(
   // handed to the gate or to the connector's code, only cleaned from what comes back.
   const { seen: own, kept } = splitSecrets(def, values);
   try {
-    // Derived names are added, but none of the kept ones; an opened value is never replaced.
+    // Derived names are added, but none of the kept ones; an opened value is never replaced, and a
+    // value of the platform by neither.
     const derived = splitSecrets(def, def.deriveSecrets?.(own) ?? {}).seen;
-    const secrets: Record<string, string> = { ...derived, ...own };
+    const secrets: Record<string, string> = { ...derived, ...own, ...platform };
+    // In small letters too: so a redirect to a host made of the value stands in the record.
+    const ours = Object.values(platform).flatMap((value) => [value, value.toLowerCase()]);
     const cleanWith = (more: readonly string[]) =>
-      cleanOf(def, own, [...kept, ...fromCaller, ...more]);
+      cleanOf(def, own, [...kept, ...ours, ...fromCaller, ...more]);
     return { secrets, clean: cleanWith([]), cleanWith };
   } catch (error) {
     if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
@@ -574,7 +600,7 @@ export async function callConnector(
   const { connection, def, op } = prepared;
 
   // 2. The secrets, only for the gate; and the cleaning of the values the connector names.
-  const opened = secretsOf(connection, def, c.clean ?? []);
+  const opened = secretsOf(prepared, c.clean ?? []);
   if ('refusal' in opened) return refused(opened.refusal, started);
   const { secrets, clean, cleanWith } = opened;
   const record = (row: CallRow) =>

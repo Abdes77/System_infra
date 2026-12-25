@@ -27,6 +27,7 @@ import {
   type ConnectorDef,
   type ConnectorOAuth,
   hostsForm,
+  platformValues,
 } from '../registry.ts';
 import { type OAuthDialect, oauthDialect } from './dialects.ts';
 import { isVerifierShape } from './pkce.ts';
@@ -501,37 +502,83 @@ const SHORT_SECRET = 8;
 
 const oneSpace = (text: string): string => text.replace(/ +/g, ' ').trim();
 
-/** A text as it is, percent-decoded and form-decoded; hex digits in either case. */
-function readingsOf(text: string): string[] {
-  const decoded = (t: string) =>
-    t.replace(/(?:%[0-9a-f]{2})+/gi, (run) =>
-      Buffer.from(run.replaceAll('%', ''), 'hex').toString('utf8'),
-    );
-  return [text, decoded(text), decoded(text.replaceAll('+', ' '))].map(oneSpace);
-}
+const SPACE = 0x20;
+const PLUS = 0x2b;
+const PERCENT = 0x25;
 
-/** Whether a text holds the value, or with `whole` is the value: plain, percent- or form-encoded. */
-function repeats(text: string, value: string, whole: boolean): boolean {
-  // No reading is longer than the text and no form shorter than the value. Asked first, because a
-  // token of 16 KB encoded anew for each of 2,000 scopes would hold the one thread for seconds.
-  if (value.length > text.length) return false;
-  // The encoded forms too: a `%` right before one would spoil its decoding.
-  const form = formEncode(value);
-  const encoded = [form, form.replaceAll('+', '%20')];
-  const lower = encoded.map((e) => e.replace(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase()));
-  const forms = [value, ...encoded, ...lower];
-  return readingsOf(text).some((reading) =>
-    whole ? forms.includes(reading) : forms.some((one) => reading.includes(one)),
-  );
+/** The byte that two hex digits (either case) at `at` name; -1 when there are none. */
+function hexPair(text: Uint8Array, at: number): number {
+  const digit = (code = 0): number => {
+    if (code >= 0x30 && code <= 0x39) return code - 0x30;
+    const small = code | 0x20;
+    return small >= 0x61 && small <= 0x66 ? small - 0x57 : -1;
+  };
+  const [high, low] = [digit(text[at]), digit(text[at + 1])];
+  return high === -1 || low === -1 ? -1 : high * 16 + low;
 }
 
 /**
- * What `readTokenAnswer` read, without the scopes and the vendor's error that repeat a secret of the
- * exchange: the client secret, the value of the Basic header, the tokens of the answer and the
- * refresh token that was sent. Scopes and errors are stored, audited and shown, so every token
- * answer that is stored, marked or answered goes through here first. A scope that repeats one is
- * dropped. A value with a space comes apart at the split of the scopes: found in all of them
- * joined, it drops every one. An error that repeats a value or is the client id becomes
+ * Tells `end` each place where one byte of a value, read from `at`, can stop: the byte itself, its
+ * `%xx`, and that with its `%` encoded again (`%25xx`); a space is also a `+`.
+ */
+function readByte(text: Uint8Array, at: number, byte: number, end: (at: number) => void): void {
+  if (text[at] === byte || (byte === SPACE && text[at] === PLUS)) end(at + 1);
+  if (text[at] !== PERCENT) return;
+  for (let pair = at + 1; ; pair += 2) {
+    const code = hexPair(text, pair);
+    if (code === byte) end(pair + 2);
+    if (code !== PERCENT) return;
+  }
+}
+
+/**
+ * Whether a text holds the value, or with `whole` is the value but for spaces around it, both as
+ * UTF-8. Each byte of the value is looked for by itself, plain or encoded, so the text is never
+ * decoded and nothing before the value (`100%` and then a hex digit) can hide it. All starts go on
+ * together, each place once a byte: the time is at most the product of the two lengths.
+ */
+function holds(text: Uint8Array, value: Uint8Array, whole: boolean): boolean {
+  // Every byte of the value takes at least one of the text.
+  if (value.length > text.length) return false;
+  const seen = new Uint32Array(text.length + 1);
+  let round = 1;
+  let places: number[] = [];
+  const reach = (at: number): void => {
+    if (seen[at] === round) return;
+    seen[at] = round;
+    places.push(at);
+  };
+  // A run of spaces counts as one. The loop also visits the places it adds.
+  const passSpaces = (): void => {
+    for (const at of places) readByte(text, at, SPACE, reach);
+  };
+  if (whole) {
+    reach(0);
+    passSpaces();
+  } else {
+    for (let at = 0; at <= text.length - value.length; at += 1) reach(at);
+  }
+  for (const byte of value) {
+    const from = places;
+    places = [];
+    round += 1;
+    for (const at of from) readByte(text, at, byte, reach);
+    if (byte === SPACE) passSpaces();
+    if (places.length === 0) return false;
+  }
+  if (!whole) return true;
+  passSpaces();
+  return seen[text.length] === round;
+}
+
+/**
+ * What `readTokenAnswer` read, without the scopes and the error that repeat a secret of the
+ * exchange: the client secret, the value of the Basic header, the tokens of the answer, the refresh
+ * token that was sent and the connector's platform values (one that is missing or blank is not
+ * looked for: a sign-in works without it). Scopes and errors are stored, audited and shown, so
+ * every token answer that is stored, marked or answered goes through here first. A scope that
+ * repeats one is dropped. A value with a space comes apart at the split of the scopes: found in all
+ * of them joined, it drops every one. An error that repeats a value or is the client id becomes
  * `oauth_vendor_error`; a client id in a scope stays, for some vendors name scopes by it.
  */
 export function cleanTokenAnswer(
@@ -548,18 +595,27 @@ export function cleanTokenAnswer(
     ...(provesByBasic(o) ? [basicValue(client).replace(/=+$/, '')] : []),
     ...tokens,
     refreshToken,
+    ...Object.values(platformValues(def).values),
   ]
     .map((value) => oneSpace(value ?? ''))
-    .filter(nonEmpty);
-  const repeatsOne = (text: string) =>
-    values.some((value) => repeats(text, value, value.length < SHORT_SECRET));
+    .filter(nonEmpty)
+    // Made once for all scopes: a token may have 16 KB, an answer 2,000 scopes.
+    .map((value) => ({
+      bytes: Buffer.from(value, 'utf8'),
+      short: value.length < SHORT_SECRET,
+      spaced: value.includes(' '),
+    }));
+  const repeatsOne = (text: string): boolean => {
+    const bytes = Buffer.from(text, 'utf8');
+    return values.some((value) => holds(bytes, value.bytes, value.short));
+  };
   if (!answer.ok) {
     const error = answer.code.replace(/^oauth_/, '');
     const hidden = error === client.id || repeatsOne(error);
     return hidden ? { ok: false, code: 'oauth_vendor_error' } : answer;
   }
-  const joined = answer.tokens.scopes.join(' ');
-  const apart = values.some((value) => value.includes(' ') && repeats(joined, value, false));
+  const joined = Buffer.from(answer.tokens.scopes.join(' '), 'utf8');
+  const apart = values.some((value) => value.spaced && holds(joined, value.bytes, false));
   const scopes = apart ? [] : answer.tokens.scopes.filter((scope) => !repeatsOne(scope));
   return { ok: true, tokens: { ...answer.tokens, scopes } };
 }
