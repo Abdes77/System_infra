@@ -13,7 +13,7 @@ The finished track is measured, and each reading is written down as it was. You 
 ## Owns
 
 - written by the commands: docs/acceptance/suites.json, docs/KPI_LOG.md, autobuild/kpi.json
-- docs/DECISIONS.md: `- TIMPVHS08: ...`; autobuild/reports/TIMPVHS08.md
+- docs/DECISIONS.md: `- TIMPVHS08: ...` (at the end of the TIMPVH section, not of the file); autobuild/reports/TIMPVHS08.md
 
 ## Do not change
 

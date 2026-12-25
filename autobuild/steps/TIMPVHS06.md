@@ -7,7 +7,7 @@ app's lists do not show them. The import runner tells "limit reached" from "not 
 
 ## Read
 
-- docs/design/part-40-sources.md 6.5; autobuild/reports/TIMPVHS02.md, TIMPVHS04b.md; packages/server/test/connectors/account-cases.ts (P01 to P08)
+- docs/design/part-40-sources.md 6.5; autobuild/reports/TIMPVHS02.md, TIMPVHS04c.md (it changed `secretsOf` in call.ts last); packages/server/test/connectors/account-cases.ts (P01 to P08)
 - packages/server/src/connectors/registry.ts (`ConnectorOperation`), call.ts (`ConnectorCallSource`, `prepare`, `detail`), types/pipedrive.ts
 - packages/server/src/intake/sources/run.ts (`callVendor`, `isSourceCode`, `codeOfCall`); datasources/rows.ts (it also calls with `import`); procedures/connections.ts
 - packages/server/test/intake/sources/run.test.ts (how it calls)
@@ -16,7 +16,7 @@ app's lists do not show them. The import runner tells "limit reached" from "not 
 
 - packages/server/src/connectors/registry.ts, call.ts (the source check, the moved type), index.ts, types/pipedrive.ts (`sources` only)
 - packages/server/src/procedures/connections.ts (`types`: the operations); packages/server/src/intake/sources/run.ts (`callVendor`)
-- packages/server/test/connectors/operation-sources.test.ts, packages/server/test/intake/sources/read-error.test.ts (new); docs/DECISIONS.md: `- TIMPVHS06: ...`
+- packages/server/test/connectors/operation-sources.test.ts, packages/server/test/intake/sources/read-error.test.ts (new); docs/DECISIONS.md: `- TIMPVHS06: ...` (at the end of the TIMPVH section, not of the file)
 
 Other open work on `connectors/call.ts`: `claude/chain-f-repairs-7` adds one retry after a 401 when the stored token was refreshed during the call; TIMPVG a linear
 cleaning of answers (`cleanOf`, `cleanData`); TADQ (`autobuild/specs/TADQ/SPEC.md`, Q41.2301) an operation member `internal?: true`, also checked in `prepare` and left out of
@@ -24,7 +24,7 @@ cleaning of answers (`cleanOf`, `cleanData`); TADQ (`autobuild/specs/TADQ/SPEC.m
 
 ## Do not change
 
-Every existing test, the test files of S01 to S05, the staff list, both API contracts. In call.ts leave `cleanOf`, `cleanData` and the answer's status alone.
+Every existing test, the test files of S01 to S05 and S04c, the staff list, both API contracts. In call.ts leave `secretsOf`, `cleanOf`, `cleanData` and the answer's status alone.
 
 ## Interfaces
 

@@ -6,7 +6,7 @@ track teaches the connector gate those cases. **It changes isolation and sign-in
 independent review of its own.**
 
 The design is `docs/design/part-40-sources.md` (called "the design" here), part of `docs/design/part-40.md`. Step ids are
-`TIMPVHS01` to `TIMPVHS09` with `S04a`, `S04b` and `S07b` (eleven steps; the outline below is the plan's, changed after its review). No migration, no online step. Branch
+`TIMPVHS01` to `TIMPVHS09` with `S04a`, `S04b`, `S04c` and `S07b` (twelve steps; the outline below is the plan's, changed after its review). No migration, no online step. Branch
 `claude/final-build-timpvh`. **Needs in `main`:** TIMPV1 and TINB2. Not TINT, which is paused (design 6.7). The chain rules are
 `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 
@@ -32,6 +32,8 @@ Where these lines and design section 6 differ, these win. Each is a decision lin
   request was built from, and refuses with an error of its own (`OAuthHostChangedError`).
 - **A refresh takes client and hosts from the row read under its lease.** (6.2 relied on the lost lease alone.)
 - **For a connector with `platformSecrets`, any text of a setting or an input that contains `{{` or `{secret:` is refused**, nested values and names included. The same rule holds for a vendor's cursor, which comes back as an input; its `}}` alone passes.
+- **A connector with `platformSecrets` declares no secret a person types but its own client's id and secret** (added after the second review of S04b), so that nothing typed is in one map of the gate with a platform value: overlapping values are cleaned as one stretch, and
+  its width would tell a guess. The platform's values are cleaned first, in a pass of their own. A value has 8 to 200 printable ASCII characters, else `oauth_not_configured`.
 - **A stored row whose host no longer fits** answers with a named code: `secrets_unavailable` for a call, a refresh, a start and a revoke, `oauth_state_invalid` for a finish. A refresh
   whose connection was moved through an update has lost its lease: `oauth_refresh_busy`, as today.
 - **Kept from the connector's code and the gate** (6.2) are the OAuth names without `oauthAccessToken`, and the two values of a connection's own client.
@@ -98,13 +100,14 @@ The plan is `autobuild/plan.json`; this table follows it. "Independent" means an
 | TIMPVHS04a | A client per connection | build | opus, high | opus, high, independent | S03 | Q40.224, Q40.229 |
 | TIMPVHS04b | Platform values for the gate | build | opus, high | opus, high, independent | S04a | Q40.225, Q40.229 |
 | TIMPVHS05 | JSON token requests, lifetimes | build | sonnet, medium | opus, high | S04b | Q40.226 |
-| TIMPVHS06 | Operations for one caller, the runner's error | build | sonnet, medium | opus, high | S05 | Q40.227, Q40.228 |
+| TIMPVHS04c | Repairs: the platform's value beside what a tenant types | build | opus, high | opus, high, independent | S05 | Q40.225, Q40.229 |
+| TIMPVHS06 | Operations for one caller, the runner's error | build | sonnet, medium | opus, high | S04c | Q40.227, Q40.228 |
 | TIMPVHS07 | Hardening: mutants, generated settings, repairs | harden | opus, high | opus, high | S02 to S06 | Q40.220 to Q40.229 |
 | TIMPVHS07b | Repairs from the independent review | harden | opus, high | opus, high | S07 | Q40.220 to Q40.229 |
 | TIMPVHS08 | Acceptance | accept | sonnet, medium | opus, high | S07b | Q40.228, Q40.229 |
 | TIMPVHS09 | Documents | accept | sonnet, medium | opus, high | S08 | Q40.230 |
 
-Order: as numbered, one at a time: S02 to S06 share `registry.ts`, `call.ts` and the OAuth files.
+Order: as in the table (S04c after S05, because S05 was being built when its review came in), one at a time: S02 to S06 share `registry.ts`, `call.ts` and the OAuth files.
 
 - **The attack cases are not written failing first.** No red state is committed between steps, so each case lands, green, in the step that makes it pass; S01 lists them as data and every gate asks for
   a passing test per case id.

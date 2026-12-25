@@ -151,3 +151,30 @@ One reader tried odd vendor answers and races against the steps not yet built: 7
 ## After S04a (25 December 2026)
 
 Second review: sound, nothing blocking. F1 (cost of `cleanTokenAnswer`) and F2 (an encoded secret after `%`) are done first in S04b, which owns that function; living mutants go to S07; F3 (a short client id blanks numbers) stays as design 6.2 says and is written down in S09.
+
+## Second review of S04b (25 December 2026)
+
+One high, one medium and three low findings (autobuild/reviews/TIMPVHS04b-second-review.md). They get a step of their own, **TIMPVHS04c**, after S05 and before S06. No case id, requirement or KPI changed; S07 and S08's list of reviewed steps name the new step.
+Checked with pure scripts over the gate's own functions (cut out by line) and a model of call.ts; no suite was run.
+
+| No. | Finding | Result |
+| --- | --- | --- |
+| F1, high | A typed secret that overlaps the platform's value cuts it open, or tells a guess by the width of `[secret]` | **Applied at the root, without the gate.** Nothing typed may be in one map with a platform value (`defineConnector` refuses it), and the platform's values are cleaned first, alone |
+| F2, medium | `holds` takes up to 1 s | Applied: a step budget of 1,000,000 for one answer (the review said 2,000,000; honest answers stay under 200,000, and the slowest shape took 154 ms at two million) |
+| F3, low | `%2B` for a space | Applied as proposed |
+| F4, low | No least length | Applied, and made one rule with F5: 8 to 200 printable ASCII characters |
+| F5, low | Forms the answer cleaning misses | **Applied, no longer only a limit**, because F1 needs it (below). Left: base64, other named entities |
+
+**Where F1 can be repaired.** Ten typed texts, right and wrong guesses, compared: different answers mean a tenant can tell them apart.
+
+| Repair | Closed? |
+| --- | --- |
+| Our own pass after the gate | No: 4 different answers and 4 records. The gate has already cut or merged |
+| `packages/egress`: overlaps merged in the redirect too | No: the rest of the value is gone from the record, but the 4 different answers stay |
+| Refusing a typed secret that overlaps the value | No: the refusal is the oracle |
+| `packages/egress`: values the caller names in a pass of their own, first | Would be sound, but changes shared isolation code for a case nobody has. Needed only by a vendor with a typed token **and** a value of ours; none is planned, ServiceTitan has a client per customer |
+| No typed secret beside platform values, one pass of ours | No: 3 different answers through the client id and secret |
+| The same with the platform's values in a first pass over listed forms | No: `\u002B` for `+` (what .NET writes) is missed, the client id `P` then cuts it, and the rest of the value stands after the JSON is read. **New, not in the review** |
+| The same, the first pass finding the value character by character | **Yes: 1 answer, 1 record** |
+
+The platform's OAuth client secret is not reached, and a connection's client secret only through the shared pass and the joined scopes; S04c's background has the lines. S04b's V tests with a typed token beside a platform value change shape in S04c; each change is listed in its report.

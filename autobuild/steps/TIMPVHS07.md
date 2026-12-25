@@ -12,15 +12,15 @@ The isolation reading of the whole is **not** this step: an independent reviewer
 
 1. autobuild/SPEC.md (Q40.220 to Q40.229 and "Changes to the design"); docs/design/part-40-sources.md section 6
 2. the change: `git diff $(git merge-base origin/main HEAD) -- packages`; packages/server/test/connectors/account-cases.ts and the tests of the cases
-3. only after the mutants: the reports of S02 to S06
+3. only after the mutants: the reports of S02 to S06, S04c among them
 4. last, for the owner's list: autobuild/reviews/TIMPVH-vendor-terms.md; docs/HUMAN_TODO.md, item 12.TIMP-1 only
 
 ## Owns
 
-- the files S02 to S06 own, for repairs only; the new test files of those steps and `account-cases.ts`, for added cases
+- the files S02 to S06 own (S04c too), for repairs only; the new test files of those steps and `account-cases.ts`, for added cases
 - in `account-cases.ts` also the descriptions of H19, O06, O12, K07, K13, V03, V04, V05 and B05: the briefs of S02 to S05 changed their meaning after S01, and their text wins. Correct the words; no id goes
 - docs/HUMAN_TODO.md: the four lines below, nothing else
-- docs/DECISIONS.md: `- TIMPVHS07: ...`; autobuild/reports/TIMPVHS07.md
+- docs/DECISIONS.md: `- TIMPVHS07: ...` (at the end of the TIMPVH section, not of the file); autobuild/reports/TIMPVHS07.md
 
 ## Do not change
 
@@ -37,9 +37,9 @@ reviewer beside you reads committed code (`git show`), so your faults do not rea
 - M7 the OAuth policy read from the filled URL, with a wrong fill. M8 the connector not compared: at the finish, and under
   the lock of `storeTokens`.
 - M9 `updateConnection` keeps the OAuth row when the client changes. M10 the refresh with the client read before the lease.
-- M11 the client secret handed to `deriveSecrets` or the gate, or looked for only in single scopes. M12 a platform value not cleaned from the answer, or left in `scope`. M13 `{{` and `{secret:`
+- M11 the client secret handed to `deriveSecrets` or the gate, or looked for only in single scopes. M12 a platform value not cleaned from the answer, or left in `scope`; cleaned in one pass with the client's id and secret, or after them; `\u002B` for `+` not found by the first pass. M13 `{{` and `{secret:`
   looked for only in top-level texts, or only `{{secret:`.
-- M14 the platform's client allowed at a typed host, `platformSecrets` with `fromSetting`. M15 `sources` not checked, and `bad_answer` of a detail taken by the runner. M16 the check for the platform's own hosts on `api` only.
+- M14 the platform's client allowed at a typed host, `platformSecrets` with `fromSetting`, or beside a declared secret a person types. M15 `sources` not checked, and `bad_answer` of a detail taken by the runner. M16 the check for the platform's own hosts on `api` only.
 
 **Generated settings.** Run `settingsFrom(seed, 5_000).each(...)` with at least 20 other seeds through the checks of H19 and O10 (a loop of your own, not
 committed). A seed that finds something becomes a case. Report line `Settings tried:` with the numbers.
@@ -55,6 +55,7 @@ From the second review of S03 (autobuild/reviews/TIMPVHS03-second-review.md, sam
 host and connector that refused; L2, the second sealed box also holds the connection's id and the finish compares it; L4, a row whose host no longer fits is
 refused before a lease is claimed. L4 may not let the job skip or starve other rows. Its list of mutants that would live: a test for each that can be reached.
 From the second review of S04a (autobuild/reviews/TIMPVHS04a-second-review.md): only its mutants that live; F1 and F2 were S04b's.
+The second review of S04b (autobuild/reviews/TIMPVHS04b-second-review.md) was S04c's, its mutants too: repeat nothing of it. A mutant of S04c's own: the step budget of `holds` left out.
 
 For M10 use `stopBeforeClaim` (release within 10 s), for a redirect or a wrong content type at the token address a token address of your own, answered by the vendor's `other`.
 

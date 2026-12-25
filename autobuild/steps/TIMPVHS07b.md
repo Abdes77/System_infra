@@ -14,7 +14,7 @@ Each finding of the independent review of isolation and sign-in is proved and re
 ## Owns
 
 - the files S02 to S06 own, for these repairs only; the new test files of those steps and `account-cases.ts`, for added cases
-- docs/DECISIONS.md: `- TIMPVHS07b: ...`; autobuild/reports/TIMPVHS07b.md
+- docs/DECISIONS.md: `- TIMPVHS07b: ...` (at the end of the TIMPVH section, not of the file); autobuild/reports/TIMPVHS07b.md
 
 ## Do not change
 

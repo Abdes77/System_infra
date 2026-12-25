@@ -31,7 +31,8 @@ of the work. It changes no file of the repository; its report becomes `autobuild
 5. Is the token dropped as design 6.2 says, also under a running refresh, between its read and its claim, and within the 15 minutes after a refusal?
 6. Can two tenants with one vendor account share or swap a token, a state or a lease?
 7. Is each kept value (client id and secret, refresh token, platform value) out of answers, logs, call records, audit rows, events, scopes, error texts and the connector's code? Can a tenant
-   name a platform value in a setting or an input, whole or split?
+   name a platform value in a setting or an input, whole or split? Can anything a tenant types (client id, client secret, setting, input) or a caller's `clean` cut a platform value open while it is cleaned, or make a right guess of
+   a part differ from a wrong one: in an answer, a record, a size, a scope, an error or a time?
 8. Can a caller other than the import reach an `import_*` operation, and can a vendor's error detail do more than choose a code?
 9. Is every old connector unchanged: requests, hosts, lists, kept and dropped secrets, sign-ins open during a deploy? Does any caller end in an unnamed error, also when a box does not open? Does an OAuth call still get its access token?
 

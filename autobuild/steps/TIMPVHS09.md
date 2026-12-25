@@ -7,7 +7,7 @@ stands. You write documents only.
 
 ## Read
 
-- the track's section in docs/DECISIONS.md; autobuild/reports/TIMPVHS07.md (`Known limits:`, `Findings:`), TIMPVHS07b.md, TIMPVHS08.md;
+- the track's section in docs/DECISIONS.md; autobuild/reports/TIMPVHS04c.md and TIMPVHS07.md (`Known limits:`), TIMPVHS07.md also `Findings:`, TIMPVHS07b.md, TIMPVHS08.md;
   autobuild/reviews/TIMPVH-fable-review.md. Older reports only for a gap
 - packages/server/src/connectors/account.ts, registry.ts, oauth/store.ts, oauth/callback.ts (names and signatures as built)
 - docs/HOWTO.md "Add a connector", "Add a connector with OAuth"; docs/ARCHITECTURE.md "OAuth connections (track TOAU)"; docs/THREAT_MODEL.md row "OAuth client
@@ -26,7 +26,7 @@ whole truth, add one after it that names this track. No code, test, tool or othe
 ## Interfaces
 
 - **HOWTO**, new section `## Add a connector whose host belongs to the customer`: when `choices`, when `label` (with `seconds`); what `defineConnector` refuses; `{oauth}`;
-  `client: 'connection'`; `platformSecrets`; `tokenBody`; `defaultLifetimeSeconds`: name it when a vendor may leave the lifetime out, with the shortest time a customer can set there, and for whom it is wrong; `sources`; that `build` encodes every input, and the rule on `{{` and `{secret:`, cursors included; which cases to copy.
+  `client: 'connection'`; `platformSecrets`: 8 to 200 printable ASCII characters, and never beside a secret a person types other than the connection's own client; `tokenBody`; `defaultLifetimeSeconds`: name it when a vendor may leave the lifetime out, with the shortest time a customer can set there, and for whom it is wrong; `sources`; that `build` encodes every input, and the rule on `{{` and `{secret:`, cursors included; which cases to copy.
   One short example with a made-up vendor. After point 6 of "Add a connector with OAuth" one added sentence that points here.
 - **ARCHITECTURE**, new section `## Hosts and clients that belong to a customer (track TIMPVH)`: the path from setting to policy; where the host is checked at start,
   finish, storing, refresh and revoke; what drops a token; who sees which value; the table of answers for a row that no longer fits.
@@ -57,6 +57,9 @@ whole truth, add one after it that names this track. No code, test, tool or othe
   second box is still taken for fixed hosts (it was for the deploy); docs/HOWTO.md or the track's section says when that can be ended.
 - **From the second review of S04a:** known limit and a line in docs/HOWTO.md for whoever writes the first connector with `client: 'connection'`: the client id is cleaned from every answer, as
   design 6.2 asks, so a short numeric id also blanks numbers that contain it; that connector's track decides whether the id needs hiding.
+- **From the second review of S04b (S04c):** ARCHITECTURE says why nothing a tenant types is in one map of the gate with a platform value, and why the platform's values are cleaned in a pass of their own, first. THREAT_MODEL has
+  the threat "a tenant reads the platform's value from the way it is cleaned" (tests V01 to V06). Known limits: an answer that repeats the value in base64 or in a named entity other than the five of XML is not cleaned;
+  a vendor that needs a typed token and a value of ours in one request cannot be built until the gate cleans values the caller names in a pass of their own (`packages/egress`, a step with its own review): a note for later tracks in DECISIONS.
 
 ## Gate note
 
