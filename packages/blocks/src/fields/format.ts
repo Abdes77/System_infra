@@ -78,7 +78,14 @@ export function formatMoney(m: Money, lang: string): string {
   const digits = minorDigits(m.currency);
   const major = m.amount / 10 ** digits;
   return intl(
-    () => new Intl.NumberFormat(lang, { style: 'currency', currency: m.currency }).format(major),
+    () =>
+      // The digits are the platform's: a browser's own can differ and would drop some or add some.
+      new Intl.NumberFormat(lang, {
+        style: 'currency',
+        currency: m.currency,
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }).format(major),
     () => `${minorToMajor(m.amount, m.currency)} ${m.currency}`,
   );
 }

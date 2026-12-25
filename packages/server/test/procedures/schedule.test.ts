@@ -12,6 +12,7 @@
 //
 // The tenants are on the CRM template (roles admin with `customize`, sales, viewer, and the
 // tenant's `limited`, which has no right on the booking type).
+import { schemas } from '@erp/api-contract';
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createConnection } from '../../src/connectors/index.ts';
@@ -23,7 +24,14 @@ import {
   type CalendlyFake,
   startCalendlyFake,
 } from '../schedule/calendly-support.ts';
-import { asMigrator, BOOKING, bookingField, grantFeatures, holdsOf } from '../schedule/support.ts';
+import {
+  asMigrator,
+  BOOKING,
+  bookingField,
+  grantFeatures,
+  holdsOf,
+  storeDayLimit,
+} from '../schedule/support.ts';
 import { answer, crmWorkspace, type Member, type Workspace } from './support.ts';
 
 interface Issue {
@@ -248,6 +256,112 @@ describe('settings', () => {
     expect((await call<Settings>('schedule.settings.get')).data.rules).toEqual(RULES);
   });
 
+  it('the rules as they were read, saved first or again, are what the server has by itself', async () => {
+    const fresh = await crmWorkspace();
+    await grantFeatures(fresh.tenantId, ['schedule.core']);
+    const { admin } = fresh.members;
+    const read = (await call<Settings>('schedule.settings.get', undefined, admin, fresh)).data;
+    expect(read.version).toBe(0);
+    const set = (rules: unknown, expectedVersion: number) =>
+      call<Settings>('schedule.settings.set', { rules, expectedVersion }, admin, fresh);
+    const saved = await set(read.rules, 0);
+    expect(saved.status, JSON.stringify(saved.data)).toBe(200);
+    expect(saved.data.rules).toEqual(read.rules);
+    // What a save that names no rule gives.
+    expect((await set({}, 1)).data.rules).toEqual(read.rules);
+    const audits = await asMigrator<{ detail: unknown }>(
+      fresh.tenantId,
+      `select detail from tenant.audit_log
+        where tenant_id = $1::uuid and action = 'schedule.settings.set'`,
+      [fresh.tenantId],
+    );
+    expect(audits.map((a) => a.detail)).toEqual([{ changed: [] }, { changed: [] }]);
+  });
+
+  it('get shows the page the daily limit that counts, also for a stored one out of bounds', async () => {
+    const own = await crmWorkspace();
+    await grantFeatures(own.tenantId, ['schedule.core']);
+    const { admin } = own.members;
+    expect((await call('schedule.settings.bind', undefined, admin, own)).status).toBe(200);
+    for (const [stored, shown] of [
+      [100, 50],
+      [0, 1],
+      [null, null],
+    ]) {
+      await storeDayLimit(own.db, stored);
+      const got = await call<Settings>('schedule.settings.get', undefined, admin, own);
+      expect(got.status, JSON.stringify(got.data)).toBe(200);
+      expect(got.data.rules.maxPerDay).toBe(shown);
+    }
+  });
+
+  it('set takes no rule it does not know and no invalid one, also where such a value is stored', async () => {
+    const [own, beside] = [await crmWorkspace(), await crmWorkspace()];
+    const stored = { maxPerDay: 100, cancelHours: 48, timeZone: 'Nope/Zone' };
+    const rowOf = async (w: Workspace) => {
+      const [row] = await asMigrator<{ rules: Record<string, unknown>; version: number }>(
+        w.tenantId,
+        'select rules, version from tenant.schedule_settings where tenant_id = $1::uuid',
+        [w.tenantId],
+      );
+      return row;
+    };
+    for (const w of [own, beside]) {
+      await grantFeatures(w.tenantId, ['schedule.core']);
+      expect((await call('schedule.settings.bind', undefined, w.members.admin, w)).status).toBe(
+        200,
+      );
+      await asMigrator(
+        w.tenantId,
+        'update tenant.schedule_settings set rules = $2::jsonb where tenant_id = $1::uuid',
+        [w.tenantId, JSON.stringify(stored)],
+      );
+    }
+    const set = (rules: unknown, expectedVersion = 1) =>
+      call<Settings>('schedule.settings.set', { rules, expectedVersion }, own.members.admin, own);
+    const got = await call<Settings>('schedule.settings.get', undefined, own.members.admin, own);
+    const read = got.data.rules;
+    // Nothing of what the server cannot read is told.
+    expect(read).toEqual({ ...schemas.scheduleRulesSchema.parse({}), maxPerDay: 50 });
+    const monday = (span: object) => ({ ...read.weekly, monday: [span] });
+    for (const bad of [
+      { ...read, cancelHours: 48 },
+      { ...read, maxPerDay: 100 },
+      { ...read, timeZone: 'Nope/Zone' },
+      { ...read, weekly: { ...read.weekly, holidays: [] } },
+      { ...read, weekly: monday({ open: '09:00', close: '16:00', place: 'office' }) },
+    ]) {
+      const res = await set(bad);
+      expect(res.status, JSON.stringify(bad)).toBe(400);
+      expect(JSON.stringify(res.data)).not.toMatch(/Nope|48/);
+    }
+    // How the page is told (`problemOfIssue` of its model reads these paths).
+    const told = await set({ ...read, cancelHours: 48 });
+    expect(told.data).toMatchObject({
+      code: 'BAD_REQUEST',
+      data: { issues: [{ message: 'Unrecognized key: "cancelHours"', path: ['rules'] }] },
+    });
+    // A stale version is still refused.
+    expect((await set(read, 0)).status).toBe(409);
+    expect(await rowOf(own)).toEqual({ rules: stored, version: 1 });
+
+    // Setting the rules is how an administrator gets rid of such values.
+    const chosen = { ...read, maxPerDay: 7, timeZone: 'Europe/Oslo' };
+    const saved = await set(chosen);
+    expect(saved.status, JSON.stringify(saved.data)).toBe(200);
+    expect(saved.data.rules).toEqual(chosen);
+    expect(await rowOf(own)).toEqual({ rules: { ...chosen, cancelHours: 48 }, version: 2 });
+    const audits = await asMigrator<{ detail: unknown }>(
+      own.tenantId,
+      `select detail from tenant.audit_log
+        where tenant_id = $1::uuid and action = 'schedule.settings.set'`,
+      [own.tenantId],
+    );
+    // Names of rules only, and only of those that changed.
+    expect(audits.map((a) => a.detail)).toEqual([{ changed: ['timeZone', 'maxPerDay'] }]);
+    expect(await rowOf(beside)).toEqual({ rules: stored, version: 1 });
+  });
+
   it('set refuses a stale version with CONFLICT schedule_settings_version and writes nothing', async () => {
     const res = await call('schedule.settings.set', {
       rules: { ...RULES, meetingMinutes: 45 },
@@ -352,6 +466,50 @@ describe('slots, book, cancel, upcoming', () => {
     );
     expect(upcoming.status).toBe(200);
     expect(upcoming.data.rows.map((r) => r.id)).toContain(booked.id);
+  });
+
+  it('book with only what the form requires leaves the other fields of the booking empty', async () => {
+    const [slot] = (await slotsOf(ws.members.sales)).slots;
+    if (!slot) throw new Error('no slot');
+    const { slotId, title, commandId } = bookInput(slot.id);
+    const res = await call<Row>(
+      'schedule.book',
+      { slotId, title, customer: { name: 'Ada' }, commandId },
+      ws.members.sales,
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data.values).toEqual({
+      [F.title]: 'Intro call',
+      [F.startsAt]: slot.startsAt,
+      [F.endsAt]: slot.endsAt,
+      [F.status]: 'confirmed',
+      [F.source]: 'manual',
+      [F.customerName]: 'Ada',
+    });
+    await call('schedule.cancel', { bookingId: res.data.id });
+  });
+
+  it('book refuses a member past a stored daily limit the server cannot read', async () => {
+    const own = await crmWorkspace();
+    await grantFeatures(own.tenantId, ['schedule.core']);
+    const { admin, sales } = own.members;
+    expect((await call('schedule.settings.bind', undefined, admin, own)).status).toBe(200);
+    const set = { rules: RULES, expectedVersion: 1 };
+    expect((await call('schedule.settings.set', set, admin, own)).status).toBe(200);
+    // Below the lowest limit: one meeting a day.
+    await storeDayLimit(own.db, 0);
+    const { slots } = await slotsOf(sales, own);
+    // A whole day, not the one that ends while this runs.
+    const day = slots.at(-1)?.startsAt.slice(0, 10) ?? '';
+    const [one, two] = slots.filter((s) => s.startsAt.startsWith(day));
+    if (!one || !two) throw new Error('no two slots of a day');
+    const first = await call('schedule.book', bookInput(one.id), sales, own);
+    expect(first.status, JSON.stringify(first.data)).toBe(200);
+    const second = await call('schedule.book', bookInput(two.id), sales, own);
+    const live = (await holdsOf(own.tenantId)).filter((h) => h.state !== 'cancelled');
+    expect({ status: second.status, booked: live.length }).toEqual({ status: 422, booked: 1 });
+    const left = (await slotsOf(sales, own)).slots.filter((s) => s.startsAt.startsWith(day));
+    expect(left).toEqual([]);
   });
 
   it('book refuses a slot that is not offered and a time another hold took', async () => {

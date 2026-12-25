@@ -1,16 +1,19 @@
 // The Vitest configuration of K1 (tools/kpi/k1.mjs and k1-selftest.mjs): the isolation suite with
 // everything the project `node-isolated` of vitest.config.ts gives it (environment, global setup,
-// what is left out, the number of workers), but the files of one worker run in one process.
+// what is left out), but the files of one worker run in one process, and the number of workers is
+// that of `kpiWorkersFor` (workers.ts).
 //
 // Every file still gets modules, mocks, environment and database connections of its own: the setup
 // file `fresh.ts` of the suite drops what the file before it left. What stays is the process with the
 // packages it loaded (Node's own cache: zod, better-auth, the PostgreSQL client), which a process
 // per file loads and compiles again 55 times. `pnpm test` and `pnpm verify` still run the suite
 // with a process per file.
+import { availableParallelism } from 'node:os';
 import { basename } from 'node:path';
 import { defineConfig } from 'vitest/config';
 import type { TestSpecification } from 'vitest/node';
 import base, { ALONE_FILES, literalGlob, SlowFirstSequencer } from '../../vitest.config.ts';
+import { kpiWorkersFor } from './workers.ts';
 
 const SUITE = 'packages/server/test/isolation';
 
@@ -58,6 +61,7 @@ if (!isolated) throw new Error('k1.vitest.config: vitest.config.ts has no projec
 export default defineConfig({
   test: {
     ...base.test,
+    maxWorkers: kpiWorkersFor(availableParallelism()),
     sequence: { sequencer: LongFilesFirst },
     projects: [
       {

@@ -1,0 +1,94 @@
+{
+  "operation": "addNegativeKeywords",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addnegativekeywordstoentities?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Read by Index, not by place. The page does not say what the outer Code is when only words were refused; null and 0 both mean \"no error here\".",
+  "input": {
+    "campaignId": "9000000301",
+    "texts": ["free", "jobs", "cheap", "used"]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "NegativeKeywordIds": [
+        {
+          "Ids": [null, "9000000802", null, "9000000804"]
+        }
+      ],
+      "NestedPartialErrors": [
+        {
+          "Index": 0,
+          "Code": null,
+          "ErrorCode": null,
+          "Message": null,
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchErrorCollection",
+          "BatchErrors": [
+            {
+              "Index": 2,
+              "Code": 0,
+              "ErrorCode": "InternalError",
+              "Message": "An unidentified error has occurred.",
+              "Details": null,
+              "FieldPath": null,
+              "ForwardCompatibilityMap": null,
+              "Type": "BatchError"
+            },
+            {
+              "Index": 0,
+              "Code": 4335,
+              "ErrorCode": "CampaignServiceNegativeKeywordAlreadyExists",
+              "Message": "Duplicate negative keyword already exists in this list.",
+              "Details": null,
+              "FieldPath": null,
+              "ForwardCompatibilityMap": null,
+              "Type": "BatchError"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "text": "free",
+        "error": {
+          "class": "conflict",
+          "code": "4335",
+          "message": "Duplicate negative keyword already exists in this list.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "text": "jobs",
+        "error": null
+      },
+      {
+        "text": "cheap",
+        "error": {
+          "class": "transient",
+          "code": "0",
+          "message": "An unidentified error has occurred.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "unknown"
+        }
+      },
+      {
+        "text": "used",
+        "error": null
+      }
+    ]
+  }
+}

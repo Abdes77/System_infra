@@ -1,0 +1,29 @@
+{
+  "operation": "placesFile",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/geographical-location-codes?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Without it nobody knows which rows are in use. A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "url": "https://example0001.blob.core.windows.net/geo/en.csv.gz?sig=example",
+    "country": null,
+    "text": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-gzip"
+    },
+    "base64": "H4sIAAAAAAAAA/PJT04syczPU/BM0XHKzEtXcMksLshJrFTwS8xN1YHLhlQWpOoEpQJlklOLdRxTwvOLUooVkDRzWRqAgaFOcEER0Jy0zNSclBrfxOLixOSM0uLUkpLimtC8zJLUFIXgksQSoCHOmSWVOjpcAI99nM+BAAAA"
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "places_unreadable",
+      "retryAfterMs": null,
+      "field": "Status",
+      "outcome": "unknown"
+    }
+  }
+}

@@ -77,8 +77,11 @@ export function errorFields(error: unknown): { code?: string; message: string } 
   return typeof code === 'string' ? { code, message } : { message };
 }
 
-/** Whether `APP_REGION` is unfit: such a process serves no database, and one line says why. */
-function servesNone(env?: Env): boolean {
+/**
+ * Whether `APP_REGION` is unfit: such a process serves no database, and one line says why. For the
+ * lists of this package (queue.ts).
+ */
+export function servesNone(env?: Env): boolean {
   const problem = appRegionProblem(env);
   if (problem !== null) console.error(`regions.unfit ${problem}: no tenant database is served`);
   return problem !== null;

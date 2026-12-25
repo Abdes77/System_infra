@@ -1,0 +1,37 @@
+{
+  "operation": "getAccount",
+  "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/apifault?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page does not say what an unknown id answers; the error page offers 106, 1001 and 210. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+  "input": {},
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "TrackingId": "00000000-0000-4000-8000-000000000001",
+      "Type": "ApiFault",
+      "OperationErrors": [
+        {
+          "Code": 210,
+          "Details": null,
+          "Message": "The entity does not exist."
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "notFound",
+      "code": "210",
+      "message": "The entity does not exist.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

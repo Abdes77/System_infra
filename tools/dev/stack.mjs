@@ -23,11 +23,11 @@ import {
   dbEnv,
   envFile,
   LOCAL_ADMIN_AUTH_SECRET,
-  LOCAL_TENANT_SECRETS_KEYS,
   NO_CLIENT_KEYS,
   PORTS,
   parseStackArgs,
   root,
+  secretsEnv,
 } from './lib.mjs';
 import { processGroup } from './processes.mjs';
 
@@ -82,7 +82,7 @@ const env = {
       }
     : {}),
   ...envFile(target),
-  // The master key of the secrets of connections reaches the client API only (its `extra` below);
+  // The master key of the tenants' secrets reaches only those `secretsEnv` names (`step`, `start`);
   // a key in the calling shell is not handed to the other processes and steps.
   TENANT_SECRETS_KEYS: '',
   // Every process the stack starts (the APIs, and the job worker) renders through the stand-in.
@@ -98,7 +98,11 @@ if (target === 'dev' || target === 'e2e') {
 }
 
 function step(args) {
-  const r = spawnSync('pnpm', args, { cwd: root, env, stdio: 'inherit' });
+  const r = spawnSync('pnpm', args, {
+    cwd: root,
+    env: { ...env, ...secretsEnv(args[0]) },
+    stdio: 'inherit',
+  });
   if (r.status !== 0) {
     console.error(`dev:stack: "pnpm ${args.join(' ')}" failed`);
     process.exit(r.status ?? 1);
@@ -114,7 +118,7 @@ if (seed) {
 
 const group = processGroup({ ended: () => stop(1) });
 const start = (name, command, args, extra = {}) =>
-  group.start(name, command, args, { ...env, ...extra });
+  group.start(name, command, args, { ...env, ...extra, ...secretsEnv(name) });
 const { ready } = group;
 /** Stops everything and ends with the code of the first call. */
 const stop = (code = 0) => group.stop().then(() => process.exit(code));
@@ -153,10 +157,7 @@ try {
     'client API',
     tsx,
     ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/client/server/index.ts'],
-    {
-      PORT: String(PORTS.clientApi),
-      TENANT_SECRETS_KEYS: process.env.TENANT_SECRETS_KEYS || LOCAL_TENANT_SECRETS_KEYS,
-    },
+    { PORT: String(PORTS.clientApi) },
   );
   // The portal API starts beside the client API; both are waited for together.
   start(

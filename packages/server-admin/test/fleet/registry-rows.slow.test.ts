@@ -152,7 +152,7 @@ beforeEach(() => {
 });
 
 describe('the rules and the hourly parts beside rows that serve nobody', () => {
-  it('worker_down opens for main; no queue of a preparing or retired row is asked for, and an active one without a dispatch URL is left out with one log line', async () => {
+  it('worker_down opens for main and for an active row without a dispatch URL, which no worker serves; its queue and that of a preparing or retired row are never asked for', async () => {
     const queue = await openQueue({ databaseId: 'main' });
     queues.push(queue);
     await queue.beat(
@@ -160,15 +160,16 @@ describe('the rules and the hourly parts beside rows that serve nobody', () => {
       { at: new Date(NOW.getTime() - 600_000) },
     );
     await allRules();
-    expect(await openAlerts('worker_down')).toEqual(['worker_down:main:worker']);
+    expect(await openAlerts('worker_down')).toEqual([
+      'worker_down:main:worker',
+      'worker_down:nourl:worker',
+    ]);
     expect(failedRules()).toEqual([]);
     expect([...new Set(asked)]).toEqual(['main']);
     await allRules();
-    expect(logged.filter((l) => l.includes('worker_down.no_dispatch_url'))).toEqual([
-      'fleet: worker_down.no_dispatch_url {"database":"nourl"}',
-    ]);
-    expect(logged.filter((l) => l.includes('jobs_failing.no_dispatch_url'))).toEqual([
-      'fleet: jobs_failing.no_dispatch_url {"database":"nourl"}',
+    // Said once, however often the rules ask.
+    expect(logged.filter((l) => l.includes('"nourl","role":"dispatch"'))).toEqual([
+      'db.credential_unusable {"id":"nourl","role":"dispatch","code":"NO_CREDENTIAL"}',
     ]);
     expect(logged.join('\n')).not.toMatch(/postgres(ql)?:\/\//);
   });
@@ -285,6 +286,7 @@ describe('the rules beside a served database that cannot be asked', () => {
     );
     vi.stubEnv(dispatchVar, closed(loadDbEnv('dispatch').tenantUrls.main as string));
     resetRegistryCaches();
+    await openedBefore('worker_down', 'worker_down:down:staff');
     await openedBefore('worker_down', 'worker_down:down:worker');
     await openedBefore('partitions_short', 'partitions_short:down:outbox_v2');
   });
@@ -298,6 +300,9 @@ describe('the rules beside a served database that cannot be asked', () => {
 
   const notReached = (rule: string) =>
     logged.filter((l) => l.startsWith(`fleet: ${rule}.database_not_reached`));
+  /** The same of the two queue rules, which ask in a way of their own (track TS6C). */
+  const unavailable = (rule: string) =>
+    logged.filter((l) => l.startsWith(`alerts.database_unavailable {"rule":"${rule}"`));
 
   it(
     'worker_down and jobs_failing still open for main, and what is open for the other one stays open',
@@ -306,13 +311,15 @@ describe('the rules beside a served database that cannot be asked', () => {
       await allRules();
       expect(failedRules()).toEqual([]);
       expect(await openAlerts('worker_down')).toEqual([
+        'worker_down:down:staff',
         'worker_down:down:worker',
         'worker_down:main:worker',
+        'worker_down:nourl:worker',
       ]);
       expect(await openAlerts('jobs_failing')).toEqual(['jobs_failing']);
       for (const rule of ['worker_down', 'jobs_failing']) {
-        expect(notReached(rule)).toEqual([
-          expect.stringContaining(`${rule}.database_not_reached {"database":"down"`),
+        expect(unavailable(rule)).toEqual([
+          expect.stringContaining(`{"rule":"${rule}","databaseId":"down"`),
         ]);
       }
       // Too few failures in the databases that answer say nothing about all of them.

@@ -7,6 +7,7 @@
 import { DbEnvError } from '@erp/db/queue';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../db/src/registry.ts';
+import { credentialAad, loadSecretKeys, sealSecret } from '../../db/src/seal.ts';
 import { pollUntil } from '../../db/src/testing.ts';
 import { recorded } from '../../db/test/regions/recording.ts';
 import {
@@ -17,6 +18,7 @@ import {
 import {
   type DrainOptions,
   drainOnce,
+  parseServesNote,
   type StartWorkerOptions,
   startWorker,
 } from '../src/index.ts';
@@ -101,7 +103,10 @@ async function drained(options: Partial<DrainOptions> = {}) {
   return { ran, opened: [...opened].sort() };
 }
 const problems = () =>
-  lines.filter((l) => !/^(worker\.(started|stopping|stopped)|drain\.run) /.test(l));
+  lines.filter(
+    (l) =>
+      !/^(worker\.(started|stopping|stopped|database_opened|database_closed)|drain\.run) /.test(l),
+  );
 
 describe('the worker', () => {
   it('as the client role opens only the databases of its region', async () => {
@@ -138,9 +143,10 @@ describe('the worker', () => {
         queues: ['bulk'],
         dispatch: false,
         stopGraceMs: 1000,
-        relistMs: 20,
+        reopenMs: 20,
       });
-    const failures = () => lines.filter((l) => l.startsWith('regions.list_failed ')).length;
+    const failures = () =>
+      lines.filter((l) => l.startsWith('worker.error {"step":"databases"')).length;
     for (const [region, first, all] of [
       ['eu', ['main'], ['main']],
       ['na', [], ['ca1', 'na1']],
@@ -172,8 +178,52 @@ describe('the worker', () => {
 
   it('without a database yet starts and waits', async () => {
     deployWithoutQueue('na');
+    resetRegistryCaches();
     expect(await lanes()).toEqual([]);
-    expect(problems()).toEqual([]);
+    // The databases of its region are registered, and neither has a credential of the dispatcher.
+    expect(problems()).toEqual(
+      ['ca1', 'na1'].map(
+        (id) =>
+          `db.credential_unusable ${JSON.stringify({ id, role: 'dispatch', code: 'NO_CREDENTIAL' })}`,
+      ),
+    );
+  });
+
+  it('opens a database only the registry holds a dispatch credential of in its own region alone', async () => {
+    const vars = db.stubWithHelpers('na');
+    const url = Object.entries(vars).find(([k]) => /^DISPATCH_.*_NA1$/.test(k))?.[1] as string;
+    const ring = loadSecretKeys(db.env('na'));
+    await db.sql(
+      'platform',
+      `insert into platform.database_credentials (database_id, role, sealed, key_id)
+       values ('na1', 'dispatch', $1, $2)`,
+      [sealSecret(url, credentialAad('na1', 'dispatch'), ring), ring[0]?.kid],
+    );
+    try {
+      for (const [region, role, all] of [
+        ['na', 'client', ['na1']],
+        ['eu', 'client', ['main']],
+        ['eu', 'admin', ['main', 'na1']],
+      ] as const) {
+        deployWithoutQueue(region);
+        // The control plane's own; nothing of the environment names `na1`.
+        if (region === 'eu') {
+          const own = Object.entries(db.stubWithHelpers('eu')).filter(([k]) =>
+            /^DISPATCH_.*_URL$/.test(k),
+          );
+          for (const [name, value] of own) vi.stubEnv(name, value);
+        }
+        resetRegistryCaches();
+        const staff = { role, kind: 'staff', queues: ['staff'] } as const;
+        expect(await lanes(role === 'admin' ? staff : {}), `${region} ${role}`).toEqual(all);
+      }
+    } finally {
+      await db.sql(
+        'platform',
+        `delete from platform.database_credentials where database_id = 'na1' and role = 'dispatch'`,
+      );
+      resetRegistryCaches();
+    }
   });
 });
 
@@ -188,6 +238,47 @@ describe('the drain', () => {
       opened: ['ca1', 'main', 'na1'],
     });
     expect(problems()).toEqual([]);
+  });
+
+  it('leaves alone what a worker of its own region serves; the note of the other region changes nothing', async () => {
+    const [eu, na] = ['jobs.serves:worker', 'jobs.serves:worker.na'];
+    const setNote = (name: string, value: string) =>
+      db.sql('platform', 'select platform_api.job_cursor_set($1, $2)', [name, value]);
+    const noteOf = async (name: string) => {
+      const [row] = await db.sql<{ c: string | null }>(
+        'platform',
+        'select platform_api.job_cursor_get($1) as c',
+        [name],
+      );
+      return parseServesNote(row?.c ?? null);
+    };
+    for (const name of [eu, na]) await setNote(name, '');
+
+    deploy('eu');
+    await lanes();
+    const ofEu = await noteOf(eu);
+    expect(ofEu?.serves).toEqual(['main']);
+    expect(await noteOf(na)).toBeNull();
+
+    // A worker of the other region writes its own note and leaves the first one as it was.
+    deploy('na');
+    await lanes();
+    const ofNa = await noteOf(na);
+    expect([...(ofNa?.serves ?? [])].sort()).toEqual(['ca1', 'na1']);
+    expect(await noteOf(eu)).toEqual(ofEu);
+
+    // At the time of its region's note a pass opens nothing: each region's worker is believed.
+    const at = (note: typeof ofEu) => ({ now: new Date(note?.at ?? Number.NaN) });
+    expect(await drained(at(ofNa))).toEqual({ ran: false, opened: [] });
+    deploy('eu');
+    expect(await drained(at(ofEu))).toEqual({ ran: false, opened: [] });
+
+    // Without a note of its own it looks at its database, whatever the other region's worker says,
+    // even that it serves `main`.
+    await setNote(eu, '');
+    await setNote(na, JSON.stringify({ ...ofNa, serves: ['ca1', 'main', 'na1'] }));
+    expect((await drained(at(ofNa))).opened).toEqual(['main']);
+    for (const name of [eu, na]) await setNote(name, '');
   });
 
   it('without a database yet does not run; the EU without its dispatch URL is refused as before', async () => {

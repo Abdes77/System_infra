@@ -294,6 +294,64 @@ describe('bootDevice with the option offline', () => {
     expect(open).toHaveBeenCalledTimes(2);
   });
 
+  it('asks device.open when the browser says offline and no grant opens the copy', async () => {
+    // As of a virtual machine whose browser says offline although the server answers.
+    const raw = await seed();
+    browserSays(false);
+    const start = vi.fn(offline);
+    const open = vi.fn(async () => answer(raw));
+    const boot = await started(bootDevice({ open, offline: start }));
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ storeId: STORE_ID }));
+    expect(boot.offline).toBeUndefined();
+    expect(boot.config).toEqual(CONFIG);
+  });
+
+  it('keeps the copy, and tries no second offline start, when that device.open gets no answer', async () => {
+    await seed();
+    const before = await rawRows();
+    browserSays(false);
+    const start = vi.fn(offline);
+    const open = vi.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    expect(await bootDevice({ open, offline: start })).toBeNull();
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(await rawRows()).toEqual(before);
+  });
+
+  it.each(['FORBIDDEN', 'UNAUTHENTICATED'])(
+    'wipes the copy when that device.open is refused with %s',
+    async (code) => {
+      await seed();
+      browserSays(false);
+      const open = async () => {
+        throw new FakeApiError(code);
+      };
+      expect(await bootDevice({ open, offline })).toBeNull();
+      expect((await rawRows()).profiles).toHaveLength(0);
+      expect((await rawRows()).entries).toHaveLength(0);
+    },
+  );
+
+  it('shows and keeps nothing of the copy when that device.open names another user', async () => {
+    const raw = await seed();
+    browserSays(false);
+    const me: DeviceMe = { ...ME, user: { ...ME.user, id: 'u9' } };
+    const open = async () => answer(raw, { me, fresh: true, types: [], same: [] });
+    const boot = await started(bootDevice({ open, offline }));
+    expect(boot.me.user.id).toBe('u9');
+    expect(boot.config).toBeNull();
+    const client = createRuntimeQueryClient();
+    boot.hydrate(client);
+    expect(rowsOf(client)).toBeUndefined();
+    const { profiles, entries } = await rawRows();
+    const ofFirst = (r: unknown) => (r as { profile: string }).profile === PROFILE;
+    expect([...profiles, ...entries].filter(ofFirst)).toEqual([]);
+  });
+
   it('gives null at the deadline when the offline start hangs, and when it fails', async () => {
     await enrolled();
     browserSays(false);

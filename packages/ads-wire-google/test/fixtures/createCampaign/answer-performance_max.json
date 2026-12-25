@@ -1,0 +1,97 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The letter is P.",
+  "context": {},
+  "input": {
+    "name": "Spring everywhere [abcdefghijkl]",
+    "marker": "abcdefghijkl",
+    "kind": "performance_max",
+    "goal": "leads",
+    "status": "paused",
+    "dailyMinor": 7550,
+    "startDay": "2027-01-05",
+    "endDay": "2027-02-05",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "9040011",
+          "label": "Lyon,Auvergne-Rhone-Alpes,France"
+        }
+      ],
+      "excludedPlaces": [
+        {
+          "kind": "platform",
+          "id": "9040012",
+          "label": "Lyon Airport,Auvergne-Rhone-Alpes,France"
+        }
+      ],
+      "languages": ["en-US", "fr"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": ["free repair"],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00102"
+  },
+  "body": {
+    "mutateOperationResponses": [
+      {
+        "campaignBudgetResult": {
+          "resourceName": "customers/1234567890/campaignBudgets/778"
+        }
+      },
+      {
+        "campaignResult": {
+          "resourceName": "customers/1234567890/campaigns/112"
+        }
+      },
+      {
+        "campaignCriterionResult": {
+          "resourceName": "customers/1234567890/campaignCriteria/112~9040011"
+        }
+      },
+      {
+        "campaignCriterionResult": {
+          "resourceName": "customers/1234567890/campaignCriteria/112~9040012"
+        }
+      },
+      {
+        "campaignCriterionResult": {
+          "resourceName": "customers/1234567890/campaignCriteria/112~1000"
+        }
+      },
+      {
+        "campaignCriterionResult": {
+          "resourceName": "customers/1234567890/campaignCriteria/112~1002"
+        }
+      },
+      {
+        "campaignCriterionResult": {
+          "resourceName": "customers/1234567890/campaignCriteria/112~901"
+        }
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "id": "112~778~P"
+    }
+  }
+}
