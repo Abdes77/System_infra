@@ -62,6 +62,8 @@ real tables.
 - **The staff permission:** the command asks for an active staff user and no more. `advertising.read`, `advertising.manage` and
   `advertising.money` exist (`main`, 3901 and TADH); TADV adds none and needs none. A staff procedure for our two switches is TADO's
   (`setSwitch`, Q41.1924).
+- For TADVS06: which exported function gives the rows `advertising.results` answers, with `known`, a **null** `feeMinor` where nobody knows the
+  fee, and `customersKnown`. (On TADS's branch `adsReport` alone gave 0 there on 25 December 2026.) Name it in the brief of TADVS06.
 - **The checklist of the merge, checked by you**, each with its command and result under `Merge:`. No `fc.assert(` that is not
   awaited or returned (`git grep -n -E '^\s*fc\.assert\(' -- '*.test.ts'`: none of ours) and no `URL.canParse` in a file of this
   track; `pnpm check:json-types` passes and the one `$2::jsonb` of tools/kpi/ads-reach-worker.ts stores an object, not a text;

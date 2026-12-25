@@ -52,10 +52,14 @@ numbers of the app's own report and nothing else, and refuses everybody until TA
   a call of `adsReport`, the order for `ad` (currency, spending from high to low, key; `adsReport` orders by platform first), the
   cut with `truncated`. No arithmetic. The platform is `row.platform`, never cut out of a key. A key `other:<platform>` stays a row.
   A row is named by `key` **and** `currency` together.
-- **Unknown is never published as 0 (differs from the spec, whose table of members is older).** TADS plans `known` in every row (false:
-  no figure was read, so its amounts say nothing) and `customersKnown` in the answer (TADSS25a and 07d; planned, not built;
-  TADVS01B checks it). Both are published beside the members of Q41.2010 when `adsReport` gives them: without them a program would read
-  a spending of 0 for a year where nobody knows it. `total`, `figuresReadAt` and every other new member are **not** published.
+- **Unknown is never published as 0 (differs from the spec, whose table of members is older; agreed by the chain session on 25 December
+  2026).** Each row has `known` (false: no figure was read, so its amounts and counts say nothing), and `feeMinor` is **nullable**
+  (null: a managed account spent and nobody can say our fee; 0: only connected accounts spent). The answer has `customersKnown`. All three
+  are always published, as in TADS's `advertisingResultsAnswerSchema` (`packages/api-contract/src/schemas/advertising.ts`, its step 25a).
+  `total`, `figuresReadAt` and every other new member are **not** published.
+- **Where these come from:** on TADS's branch `adsReport` gives a fee nobody knows as 0 until its rows are `AdvertisingResultsRow`; only
+  `advertising.results` answers the whole form. So the report takes the rows from the same source as `results` (TADVS01B names the
+  function). If only a source with such a 0 can be called, the step reports BLOCKED; it never passes that 0 on and never guesses.
 - **Days that are not kept:** `adsReport` refuses days older than 25 months (`DaysNotKeptError`, built on TADS's branch). The public report
   answers it as the app's `results` does: `VALIDATION`, path `from`, with the first kept day. `OutcomesUnreadableError` is an error, never
   a report with a part of the leads.
@@ -75,10 +79,12 @@ numbers of the app's own report and nothing else, and refuses everybody until TA
   amount, the digits come from `currencyDigits` of `@erp/money`, never from `Intl` or a division by 100.
 - `docs/API.md`: what each member means; minor units with a currency; days are the account's days; two currencies are never added;
   impressions and clicks are never added over platforms (design A21), so a program must not either; how fresh the figures are
-  (`figuresThrough`); what `known: false` and `customersKnown: false` mean (the numbers beside them say nothing); an example.
+  (`figuresThrough`); what `known: false` and `customersKnown: false` mean (the numbers beside them say nothing); that `feeMinor: null` is not 0; an example.
 
 ## Done when
 
+- A test has a managed account whose fee nobody knows, for every `by`: `feeMinor` is null and not 0, equal to `advertising.results`; an account
+  never read gives `known: false`; unknown customers give `customersKnown: false`.
 - `report.test.ts`: over a seeded tenant with 3 accounts, 2 currencies and 60 days, `publicReport` equals the answer of
   `advertising.results` row by row (by `key` and `currency`) for every `by` within the limits; a row without a figure and a provider of
   customers that is not believed say so; 401 and 93 days, days that do not exist, `from > to` and a day older than those kept are

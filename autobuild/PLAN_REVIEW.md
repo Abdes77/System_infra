@@ -165,3 +165,4 @@ Sources: `Plan changes needed:` and `Merge notes:` of TADVS00 with its review; t
 events (27), the switch module (19b, built). For the chain session: ask for that row.
 - Chain session, 25 December 2026, 05:47 UTC: our switch migration is `platform/4193_ads_reach.sql` (4192 is TADR's); corrected in the spec, the contract, 01B, 02B, 10B and the K4 line.
   The report's `known` and `customersKnown` are agreed. The text of `docs/WORKFLOWS.md` on keys that go off is the keeper's; we change nothing there.
+- Chain session, 25 December 2026, 08:45 UTC: `feeMinor` of the public report is nullable and `known` stands in every row; TADVS06 has the source and a test, TADVS01B names the function.

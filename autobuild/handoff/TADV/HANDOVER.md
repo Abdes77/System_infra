@@ -30,5 +30,9 @@ TADVS05B is in `main`, nor while a build older than TADVS03 serves or can be rol
 
 **Settled by the chain session.** The switch migration of TADVS02B is `platform/4193` (4192 is TADR's).
 
+**The report (TADVS06), agreed with the chain session.** Unknown never reads as 0: `feeMinor` is nullable, every row has `known`, the
+answer has `customersKnown`, as in TADS's `advertisingResultsAnswerSchema`. `adsReport` alone may still give 0 for an unknown fee:
+the rows come from the source of `advertising.results`.
+
 **Open.** TADV-F1, F3, F4 in `autobuild/FINDINGS.md`. `docs/WORKFLOWS.md`, "Feature keys", says a run fails when its key is
 switched off; for webhook and schedule runs the code does not do that (recorded for the keeper; this track changes nothing there).
