@@ -51,6 +51,28 @@ async function pastDueOf(tenantId: string): Promise<Date | null> {
   return (await platformApi().tenant_runtime(tenantId))?.pastDueSince ?? null;
 }
 
+/**
+ * An `invoice.payment_failed` or `invoice.paid` event about an invoice of `sub` that the stand-in
+ * holds with `status` (and as attempted, unless `attempted` says otherwise): what Stripe answers
+ * when the invoice is read again.
+ */
+function invoiceEventOf(
+  type: 'invoice.payment_failed' | 'invoice.paid',
+  sub: string,
+  status: 'open' | 'paid' | 'void' | 'uncollectible',
+  attempted = true,
+) {
+  const event = fixture(type);
+  event.id = `evt_${crypto.randomUUID()}`;
+  const invoice = event.data.object;
+  invoice.id = `in_${crypto.randomUUID().replaceAll('-', '')}`;
+  invoice.parent.subscription_details.subscription = sub;
+  invoice.customer = rig.mock.state.subscriptions.get(sub)?.customer;
+  // The event shows the invoice as it was when the event was made; the stand-in holds it as it is now.
+  rig.mock.state.invoices.set(invoice.id, { ...structuredClone(invoice), status, attempted });
+  return event;
+}
+
 /** Sets what the stand-in holds as the subscription's status, as Stripe does before it sends an invoice event. */
 function stripeStatus(sub: string, status: 'active' | 'past_due' | 'unpaid'): void {
   const held = rig.mock.state.subscriptions.get(sub);
@@ -650,9 +672,7 @@ describe('an event whose work failed or is still running', () => {
     // The subscription as Stripe holds it now, not as the old event shows it.
     expect(await seatsOf(tenantId)).toBe(4);
     // An old failed payment repeated after the invoice was paid starts no clock.
-    const unpaid = fixture('invoice.payment_failed');
-    unpaid.id = `evt_${crypto.randomUUID()}`;
-    unpaid.data.object.parent.subscription_details.subscription = sub;
+    const unpaid = invoiceEventOf('invoice.payment_failed', sub, 'paid');
     await failedRun(unpaid.id);
     expect((await rig.post(unpaid)).status).toBe(200);
     expect(await pastDueOf(tenantId)).toBeNull();
@@ -708,9 +728,9 @@ describe('an event whose work failed or is still running', () => {
 
   it('a late first invoice.payment_failed starts no clock on a subscription that is active at Stripe', async () => {
     const { tenantId, sub } = await paidSignup(2);
-    const late = fixture('invoice.payment_failed');
-    late.id = `evt_${crypto.randomUUID()}`;
-    late.data.object.parent.subscription_details.subscription = sub;
+    // The invoice was paid in between: Stripe holds it as paid, the old event shows it open.
+    const late = invoiceEventOf('invoice.payment_failed', sub, 'paid');
+    expect(late.data.object.status).toBe('open');
     expect(rig.mock.state.subscriptions.get(sub)?.status).toBe('active');
     const res = await rig.post(late);
     expect([res.status, await res.json()]).toEqual([200, { received: true, processed: true }]);
@@ -724,6 +744,126 @@ describe('an event whose work failed or is still running', () => {
     paid.data.object.parent.subscription_details.subscription = sub;
     expect((await rig.post(paid)).status).toBe(200);
     expect(await pastDueOf(tenantId)).toEqual(since);
+  });
+
+  // The coordinator's decision on review R14, M1: the run does not rest on Stripe already showing
+  // the subscription as past due. It reads the invoice itself as well.
+  it('a failed payment starts the clock while the subscription still reads active: the invoice is open and attempted', async () => {
+    const { tenantId, sub } = await paidSignup(2);
+    const failed = invoiceEventOf('invoice.payment_failed', sub, 'open');
+    expect(rig.mock.state.subscriptions.get(sub)?.status).toBe('active');
+    const res = await rig.post(failed);
+    expect([res.status, await res.json()]).toEqual([200, { received: true, processed: true }]);
+    expect(await pastDueOf(tenantId)).toEqual(new Date(failed.created * 1000));
+  });
+
+  it('an invoice that is paid, void, uncollectible or not attempted starts no clock, nor one of a cancelled subscription', async () => {
+    const { tenantId, sub } = await paidSignup(2);
+    for (const [status, attempted] of [
+      ['paid', true],
+      ['void', true],
+      ['uncollectible', true],
+      ['open', false],
+    ] as const) {
+      const event = invoiceEventOf('invoice.payment_failed', sub, status, attempted);
+      expect((await rig.post(event)).status, status).toBe(200);
+      expect(await pastDueOf(tenantId), status).toBeNull();
+    }
+    // A cancelled subscription owes nothing more, whatever its last invoice says.
+    const held = rig.mock.state.subscriptions.get(sub);
+    if (held) held.status = 'canceled';
+    const after = invoiceEventOf('invoice.payment_failed', sub, 'open');
+    expect((await rig.post(after)).status).toBe(200);
+    expect(await pastDueOf(tenantId)).toBeNull();
+  });
+
+  it('of two failed invoices one is paid: the clock runs on until the other is paid too', async () => {
+    const { tenantId, sub } = await paidSignup(2);
+    const first = await rig.mock.renew(sub, 'failed');
+    const since = await pastDueOf(tenantId);
+    expect(since).not.toBeNull();
+    const second = await rig.mock.renew(sub, 'failed');
+    // The newer one is paid, and Stripe shows the subscription as active again (it follows the
+    // newest invoice); the older one is still open.
+    stripeStatus(sub, 'active');
+    await rig.mock.payInvoice(second.id);
+    expect(rig.mock.state.events.at(-1)).toMatchObject({ type: 'invoice.paid', status: 200 });
+    expect(await pastDueOf(tenantId)).toEqual(since);
+    await rig.mock.payInvoice(first.id);
+    expect(await pastDueOf(tenantId)).toBeNull();
+  });
+
+  it('a read of the invoice, or of the open invoices, that fails releases the event', async () => {
+    const { tenantId, sub } = await paidSignup(2);
+    const failingInvoices = (method: 'retrieve' | 'list') => {
+      let fail = true;
+      const invoices = new Proxy(rig.stripe.invoices, {
+        get: (t, k) =>
+          k === method && fail
+            ? async () => {
+                fail = false;
+                throw Object.assign(new Error('no answer'), { code: 'ECONNRESET' });
+              }
+            : Reflect.get(t, k),
+      });
+      const stripe = new Proxy(rig.stripe, {
+        get: (t, k) => (k === 'invoices' ? invoices : Reflect.get(t, k)),
+      });
+      return { ...provisioning(), stripe };
+    };
+    const failed = invoiceEventOf('invoice.payment_failed', sub, 'open');
+    const lost = failingInvoices('retrieve');
+    await expect(onBillingEvent(failed, lost)).rejects.toThrow('no answer');
+    expect(await pastDueOf(tenantId)).toBeNull();
+    expect(await recorded(failed.id)).toBe(false);
+    expect(await onBillingEvent(failed, lost)).toBe(true);
+    const since = await pastDueOf(tenantId);
+    expect(since).toEqual(new Date(failed.created * 1000));
+    // The payment: the list of what is still open cannot be read, so nothing is cleared yet.
+    const invoice = rig.mock.state.invoices.get(failed.data.object.id);
+    if (invoice) invoice.status = 'paid';
+    const paid = invoiceEventOf('invoice.paid', sub, 'paid');
+    const unread = failingInvoices('list');
+    await expect(onBillingEvent(paid, unread)).rejects.toThrow('no answer');
+    expect(await pastDueOf(tenantId)).toEqual(since);
+    expect(await onBillingEvent(paid, unread)).toBe(true);
+    expect(await pastDueOf(tenantId)).toBeNull();
+  });
+
+  it('a payment asks Stripe nothing while no clock runs, and clears nothing when more is open than was read', async () => {
+    const { tenantId, sub } = await paidSignup(2);
+    let lists = 0;
+    const answering = (more: boolean) => {
+      const invoices = new Proxy(rig.stripe.invoices, {
+        get: (t, k) =>
+          k === 'list'
+            ? async () => {
+                lists++;
+                return { object: 'list', data: [], has_more: more };
+              }
+            : Reflect.get(t, k),
+      });
+      const stripe = new Proxy(rig.stripe, {
+        get: (t, k) => (k === 'invoices' ? invoices : Reflect.get(t, k)),
+      });
+      return { ...provisioning(), stripe };
+    };
+    expect(
+      await onBillingEvent(invoiceEventOf('invoice.paid', sub, 'paid'), answering(false)),
+    ).toBe(true);
+    expect(lists).toBe(0);
+    await platformApi('migrator').billing_set_past_due(tenantId, new Date(Date.now() - 86_400_000));
+    const since = await pastDueOf(tenantId);
+    // More open invoices than one read shows: not known to be settled, so the clock runs on.
+    expect(await onBillingEvent(invoiceEventOf('invoice.paid', sub, 'paid'), answering(true))).toBe(
+      true,
+    );
+    expect(lists).toBe(1);
+    expect(await pastDueOf(tenantId)).toEqual(since);
+    expect(
+      await onBillingEvent(invoiceEventOf('invoice.paid', sub, 'paid'), answering(false)),
+    ).toBe(true);
+    expect(await pastDueOf(tenantId)).toBeNull();
   });
 
   it('an invoice that names no subscription changes no clock', async () => {

@@ -15,8 +15,10 @@
 //                                   that existing tenant
 //   checkout.session.async_payment_succeeded   the same, once that delayed payment arrived
 //   invoice.payment_failed          billing_set_past_due(tenant, when the event happened), when
-//                                   the subscription is `past_due` or `unpaid` at Stripe now
-//   invoice.paid                    billing_set_past_due(tenant, null), when it is neither
+//                                   the subscription is `past_due` or `unpaid` at Stripe now, or
+//                                   the invoice itself is still open there after an attempt
+//   invoice.paid                    billing_set_past_due(tenant, null), when a clock runs and no
+//                                   attempted invoice of the subscription is left open at Stripe
 //   customer.subscription.updated   the subscription's status and seat quantity (the seat limit)
 //                                   as Stripe holds them now, and the tenant's plan: the price's
 //                                   lookup key, when a plan with that key exists (tenant_set_plan;
@@ -304,12 +306,51 @@ const UNPAID = new Set<string>(['past_due', 'unpaid']);
 /** The statuses that are an end: Stripe never undoes them, so the event that says one is believed. */
 const ENDED = new Set<string>(['canceled', 'incomplete_expired']);
 
+/** How many open invoices of one subscription are read to see whether one is still owed. */
+const OPEN_INVOICES_READ = 100;
+
+/**
+ * Whether a failed payment is owed now. Stripe promises no order of its events and does not say
+ * that the subscription already reads `past_due` when `invoice.payment_failed` is sent, so the
+ * run does not rest on it: it is owed when the subscription is unpaid at Stripe, or when the
+ * invoice itself, read again, is `open` and was attempted (a paid, void or uncollectible one is
+ * not, nor one that was never attempted). A subscription that ended owes nothing more.
+ */
+async function failureOwed(
+  deps: BillingDeps,
+  subscriptionId: string,
+  invoiceId: string | undefined,
+): Promise<boolean> {
+  const sub = await subscriptionNow(deps, subscriptionId);
+  if (ENDED.has(sub.status)) return false;
+  if (UNPAID.has(sub.status)) return true;
+  if (!invoiceId) return false;
+  const invoice = await (deps.stripe ?? stripeClient()).invoices.retrieve(invoiceId);
+  return invoice.status === 'open' && invoice.attempted;
+}
+
+/**
+ * Whether nothing of the subscription is owed any more: no invoice of it is `open` and attempted.
+ * One bounded read (`OPEN_INVOICES_READ` open invoices); more open ones than that: not settled.
+ */
+async function settled(deps: BillingDeps, subscriptionId: string): Promise<boolean> {
+  const open = await (deps.stripe ?? stripeClient()).invoices.list({
+    subscription: subscriptionId,
+    status: 'open',
+    limit: OPEN_INVOICES_READ,
+  });
+  return !open.has_more && !open.data.some((invoice) => invoice.attempted);
+}
+
 /**
  * `invoice.payment_failed` (`since`: when it happened) and `invoice.paid` (`since` null) are only
- * the occasion to look: the non-payment clock is started when the subscription is unpaid at
- * Stripe now, and cleared when it is not. A failure that arrives after the invoice was paid
- * starts no clock; a payment that arrives after a newer failure clears none. An invoice that
- * names no subscription says nothing about one, and an invoice of no tenant changes nothing.
+ * the occasion to look. The non-payment clock is started when the failure is owed at Stripe now
+ * (`failureOwed`), so a failure that arrives after the invoice was paid starts none. It is
+ * cleared when no attempted invoice of the subscription is left open (`settled`), so the payment
+ * of one of two failed invoices clears none, nor a payment that arrives after a newer failure;
+ * while no clock runs a payment asks Stripe nothing. A read that fails throws: the event is
+ * released and repeated. An invoice that names no subscription says nothing about one, and an
+ * invoice of no tenant changes nothing.
  */
 async function invoiceEvent(
   api: PlatformApi,
@@ -327,8 +368,12 @@ async function invoiceEvent(
     refs.customerId,
   );
   if (!tenantId) return;
-  const now = await subscriptionNow(deps, refs.subscriptionId);
-  if ((since !== null) !== UNPAID.has(now.status)) return;
+  if (since === null) {
+    if (!(await api.tenant_runtime(tenantId))?.pastDueSince) return;
+    if (!(await settled(deps, refs.subscriptionId))) return;
+  } else if (!(await failureOwed(deps, refs.subscriptionId, invoice.id))) {
+    return;
+  }
   await unless(['TENANT_NOT_FOUND'], () => api.billing_set_past_due(tenantId, since));
   noteBillingChange();
 }

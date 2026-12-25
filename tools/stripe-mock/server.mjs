@@ -32,9 +32,14 @@
 //   subscription with `trial_start`/`trial_end` (the period ends at the trial end) and a zero
 //   first invoice; the session's total is then 0 and its `payment_status` `no_payment_required`.
 // Invoices and credit balance (the service credits of T11C):
-//   GET  /v1/invoices?customer=&status=&created[gte]=&created[lt]=&limit=&starting_after=
+//   GET  /v1/invoices?customer=&subscription=&status=&created[gte]=&created[lt]=&limit=&starting_after=
 //        newest first, `limit` 10 (at most 100), `has_more`; an unknown `customer` answers 404
 //        `resource_missing`. Every invoice is kept, those of "Pay" and renewals too.
+//   GET  /v1/invoices/:id   one invoice as it is now; an unknown id 404 `resource_missing`.
+//   A failed renewal leaves its invoice `open` and `attempted`. A paid renewal (or trial end) also
+//   pays every invoice of the subscription that was still open, without an event of its own: the
+//   customer has then paid what was owed. `payInvoice(id)` (no route) pays one invoice alone and
+//   sends its `invoice.paid`; the subscription's status is left as it is.
 //   POST /v1/customers/:id/balance_transactions (amount, currency, description, metadata[...])
 //   GET  /v1/customers/:id/balance_transactions?limit=&starting_after=   newest first
 //        moves `customer.balance` (negative = credit); the first sets `customer.currency`, another
@@ -752,6 +757,8 @@ export async function startStripeMock(options = {}) {
     const items = [...state.invoices.values()].filter(
       (inv) =>
         (params.customer === undefined || inv.customer === params.customer) &&
+        (params.subscription === undefined ||
+          inv.parent?.subscription_details?.subscription === params.subscription) &&
         (params.status === undefined || inv.status === params.status) &&
         (gte === null || inv.created >= gte) &&
         (gt === null || inv.created > gt) &&
@@ -981,10 +988,44 @@ export async function startStripeMock(options = {}) {
     return sub;
   }
 
+  /** The invoice of that id, or 404 `resource_missing` as Stripe answers. */
+  function invoiceOf(id) {
+    const invoice = state.invoices.get(id);
+    if (!invoice) throw missing(`No such invoice: '${id}'`, 'id');
+    return invoice;
+  }
+
+  /** Marks an invoice as paid, as Stripe shows one that was paid after it had failed. */
+  function markPaid(invoice) {
+    Object.assign(invoice, {
+      status: 'paid',
+      attempted: true,
+      amount_paid: invoice.amount_due,
+      amount_remaining: 0,
+    });
+  }
+
+  /** Every invoice of the subscription that is still open becomes paid; no event is sent. */
+  function settleOpen(sub) {
+    for (const invoice of state.invoices.values()) {
+      if (invoice.status !== 'open') continue;
+      if (invoice.parent?.subscription_details?.subscription === sub.id) markPaid(invoice);
+    }
+  }
+
+  /** Pays one invoice alone and sends its `invoice.paid`; the subscription stays as it is. */
+  async function payInvoice(invoiceId) {
+    const invoice = invoiceOf(invoiceId);
+    markPaid(invoice);
+    await send('invoice.paid', invoice);
+    return invoice;
+  }
+
   /** A renewal: a paid invoice clears a past-due subscription, a failed one makes it past due. */
   async function renew(subId, outcome) {
     const sub = subscriptionOf(subId);
     const failed = outcome === 'failed';
+    if (!failed) settleOpen(sub);
     const invoice = invoiceFor(sub, failed ? 'invoice.payment_failed' : 'invoice.paid');
     addPending(sub, invoice);
     useBalance(invoice);
@@ -1207,6 +1248,8 @@ export async function startStripeMock(options = {}) {
     if (req.method === 'GET' && path === '/v1/invoices') {
       return json(res, 200, listInvoices(params));
     }
+    m = path.match(/^\/v1\/invoices\/([^/]+)$/);
+    if (m && req.method === 'GET') return json(res, 200, invoiceOf(m[1]));
     m = path.match(/^\/v1\/customers\/([^/]+)\/balance_transactions$/);
     if (m && req.method === 'POST') {
       const answer = idempotent(req, params, path, () => createBalanceTransaction(m[1], params));
@@ -1394,6 +1437,7 @@ export async function startStripeMock(options = {}) {
     pay,
     setQuantity,
     renew,
+    payInvoice,
     cancel,
     endTrial,
     addPrice,
