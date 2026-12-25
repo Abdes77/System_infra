@@ -199,15 +199,16 @@ test('panels of modules on a record page', async ({ page }) => {
   await scanBoth(page, 'panels of modules on a record page');
 
   await page.setViewportSize({ width: 360, height: 800 });
+  // The phone's header is drawn after the size changed, and the page is not too wide before it stands.
+  const header = page.locator('header').filter({ has: page.locator('[data-slot="user-menu"]') });
+  await expect(header.locator('[data-slot="top-brand"]')).toBeVisible();
+  await expect(header.locator('[data-slot="ask-button"]')).toBeVisible();
   await expect(panel).toBeVisible();
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const { scrollWidth, clientWidth } = document.documentElement;
-        return scrollWidth - clientWidth;
-      }),
-    )
-    .toBe(0);
+  const wider = await page.evaluate(() => {
+    const { scrollWidth, clientWidth } = document.documentElement;
+    return scrollWidth - clientWidth;
+  });
+  expect(wider).toBe(0);
 });
 
 test('billing and members', async ({ page }) => {

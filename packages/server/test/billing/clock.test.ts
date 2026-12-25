@@ -610,8 +610,9 @@ describe('a run that was taken over', () => {
     const invoice = await rig.hold(() => rig.mock.renew(sub, 'failed'));
     const event = about('invoice.payment_failed', invoice.id);
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const finish = vi.fn(async (_event: string, _token: string) => false);
     const platform = new Proxy(platformApi(), {
-      get: (t, k) => (k === 'billing_event_finish' ? async () => false : Reflect.get(t, k)),
+      get: (t, k) => (k === 'billing_event_finish' ? finish : Reflect.get(t, k)),
     });
     await expect(onBillingEvent(event, { stripe: rig.stripe, platform })).rejects.toMatchObject({
       status: 409,
@@ -621,5 +622,10 @@ describe('a run that was taken over', () => {
     expect(await recorded(event.id)).toBe(false);
     // Its work was done, and is safe to do again.
     expect(await clockOf(tenantId)).not.toBeNull();
+    // The other run ends it. An event that stays open is an alert of the platform after an hour,
+    // which the tests of the alerts read in this same database.
+    const [id, token] = finish.mock.calls[0] ?? ['', ''];
+    expect(id).toBe(event.id);
+    expect(await platformApi().billing_event_finish(id, token)).toBe(true);
   });
 });

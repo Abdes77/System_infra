@@ -349,6 +349,32 @@ describe('KO1 code flow: callback on the app host, finish on the tenant host', (
     for (const value of [clientSecret, basic]) expect(trail).not.toContain(value);
   });
 
+  it('the reading itself knows every form of the client secret, also one the gate left in', async () => {
+    const id = await connectionOf();
+    const basic = Buffer.from(`${fake.clientId}:${fake.clientSecret}`).toString('base64');
+    const started = await start(id);
+    const location = await forwarded(started, codeFor(started.challenge));
+    const body = { access_token: `access-${tag()}`, scope: `me.read token:${basic}` };
+    setEgressForTests({
+      ...fake.gate,
+      request: async (req) => ({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: new TextEncoder().encode(JSON.stringify(body)),
+        address: '192.0.2.1',
+        ms: 1,
+        call: { method: req.method, host: VENDOR_HOST, path: '/token' },
+      }),
+    });
+    try {
+      expect((await finishAt(location)).location).toBe(OK);
+    } finally {
+      setEgressForTests(fake.gate);
+    }
+    expect((await statusOf(id)).scopes).toEqual(['me.read']);
+    expect(await trailText(ws.tenantId)).not.toContain(basic);
+  });
+
   it('connects: callback, finish with the owner, status connected, the token reaches /api/me', async () => {
     const id = await connectionOf();
     const started = await start(id);
