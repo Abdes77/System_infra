@@ -1,13 +1,24 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 20:51 UTC. Fourth copy. No planted fault is in the tree (`git status` shows the repairs alone).
-`autobuild/handoff/TUP5/S09-wip.patch` holds:
+Written 25 December 2026, 20:54 UTC. Fifth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
+is empty after the last plant). `autobuild/handoff/TUP5/S09-wip.patch` holds:
 (a) the repair of findings 3 and 4 (the check, two fixtures, its test), green: `pnpm exec vitest run
 tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/personal-tables.mjs` (7334 files);
 (b) the repair of finding 1 (packages/server-admin/src/lifecycle/export.ts `ROWS_KEPT_OUT`, `hiddenFromTenant` exported by
 packages/db/src/index.ts and named in packages/db/test/write-path/exports.test.ts) with the new case
-packages/server-admin/test/export-delete/personal-layer.test.ts: green with the repair, red without it (see finding 1).
-Green on the patch too: `pnpm test packages/db/test/write-path/exports.test.ts` (8), biome on the changed files. Typecheck was started at 20:51 (result not known when this was written). Not run: `pnpm check` whole, the full verify.
+packages/server-admin/test/export-delete/personal-layer.test.ts: green with the repair, red without it (see finding 1);
+(c) packages/server/test/personal/attacks.test.ts, **unfinished**: `attack 14` (1 case) and `attack 16` (2 cases) are written and
+green (`pnpm test packages/server/test/personal/attacks.test.ts`: 3 passed). **Missing: `attack two companies` (1) and
+`attack leaver` (2)**, so the "Done when" command `cases … 'attack two companies=1' 'attack leaver=2'` fails as the file stands;
+(d) two lines `- TUP5S09:` at the end of docs/DECISIONS.md. autobuild/FINDINGS.md has four new lines TUP5-F3 to TUP5-F6 (not in
+the patch, which leaves autobuild/ out).
+Green on the patch: `pnpm test packages/db/test/write-path/exports.test.ts` (8), biome on the changed files, and
+`node tools/verify.mjs --only typecheck` (exit 0; it ran before attacks.test.ts was written). Not run: `pnpm check` whole,
+lint whole, the full verify.
+
+Planted and seen red so far (each restored): the user condition dropped from `ownRows` (packages/db/src/personal.ts: the text
+`tenant_id = $1 and $2 is not null`): both cases `attack 16` red ("expected [ {…}, {…} ] to deeply equal [ {…} ]"), `attack 14` green,
+as it must be; the two plants of finding 1. No other fault of the brief is planted yet: no line `Existing case:` can be written yet.
 
 ## Done so far
 
