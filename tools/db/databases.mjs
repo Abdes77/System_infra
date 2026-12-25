@@ -8,6 +8,8 @@
 // the migrator on the environment's platform database (or `--target <t>`, as `pnpm db:storage`).
 // No command prints a URL, a password, a sealed value or a key: every error message here is fixed
 // text (it names ids, roles and key ids only), and any other error is scrubbed before it is shown.
+// `set` warns on standard error, and still succeeds, when it leaves an open region without a
+// database that takes new tenants (Q31.42).
 // The command line only: the writes and the gate are packages/db/src/registry-write.ts, whose
 // names are exported here again. Exits 0 on success, 1 with one line on any refusal or error.
 import { fileURLToPath } from 'node:url';
@@ -15,10 +17,12 @@ import { parseArgs } from 'node:util';
 import { commandEnv, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
 import { DATABASE_ID } from '../../packages/db/src/hosts/index.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
+import { CONTROL_PLANE_REGION } from '../../packages/db/src/regions.ts';
 import {
   addDatabase,
   DatabasesError,
   listDatabaseRows,
+  openRegionsWithoutDatabase,
   resealCredentials,
   setCredential,
   setDatabase,
@@ -273,6 +277,17 @@ export function formatReseal(result) {
   return lines;
 }
 
+/**
+ * The warning of `set` when its change left an open region without a database that takes new
+ * tenants. Not a refusal: a full or faulty database must be closable. `eu` cannot be closed.
+ */
+function noDatabaseWarning(region) {
+  const left = `db:databases: warning: region ${region} is open, but no shared database of it takes new tenants any more`;
+  return region === CONTROL_PLANE_REGION
+    ? `${left}: every sign-up there now ends in NO_DATABASE`
+    : `${left}; close it with pnpm regions:set --id ${region} --open false`;
+}
+
 const writeTo = (stream, text) => {
   stream.write(`${text}\n`);
 };
@@ -318,8 +333,12 @@ export async function main(argv, io = {}, env = process.env) {
         `database ${args.id} registered: state preparing, not accepting new tenants; migrate it, then open it with set`,
       );
     } else if (args.command === 'set') {
+      const before = await openRegionsWithoutDatabase(sql);
       await setDatabase(sql, args, { vars, keys, secrets });
       writeTo(stdout, `database ${args.id} updated`);
+      for (const region of await openRegionsWithoutDatabase(sql)) {
+        if (!before.includes(region)) writeTo(stderr, noDatabaseWarning(region));
+      }
     } else if (args.command === 'set-credential') {
       const kid = await setCredential(sql, args, url, keys);
       writeTo(stdout, `credential of ${args.id} for role ${args.role} sealed with key ${kid}`);

@@ -190,6 +190,37 @@ describe('localDispatchIds', () => {
     expect(lines).toEqual([]);
   });
 
+  it('a retired database of na that only a dispatch URL names is left out, also by a process started after it was retired', async () => {
+    const naming = (region: 'eu' | 'na') => ({
+      ...named(region, 'DISPATCH'),
+      DISPATCH_TENANT_DATABASE_URL_OLD: URL_OF_NONE,
+    });
+    // `own` has no row at all: it stays the control plane's.
+    const mine = ['main', 'own'];
+    await regions.sql(
+      'platform',
+      `insert into platform.databases (id, region, kind, host, state)
+       values ('old', 'na', 'shared', 'local', 'active')`,
+    );
+    try {
+      expect(await localDispatchIds(naming('eu'))).toEqual(mine);
+      await regions.sql(
+        'platform',
+        `update platform.databases set state = 'retired', accepts_new = false where id = 'old'`,
+      );
+      expect(await localDispatchIds(naming('eu'))).toEqual(mine);
+      // A process that starts now: no list names the database to it any more.
+      resetRegistryCaches();
+      expect(await localDispatchIds(naming('eu'))).toEqual(mine);
+      // Nor does the region it lies in open its queue.
+      resetRegistryCaches();
+      expect(await localDispatchIds(naming('na'))).toEqual(['na1']);
+      expect(lines).toEqual([]);
+    } finally {
+      await regions.sql('platform', `delete from platform.databases where id = 'old'`);
+    }
+  });
+
   it('an unreadable list is one line: [main] in the control plane, [] elsewhere; an unfit region none', async () => {
     const away = { CLIENT_PLATFORM_DATABASE_URL: URL_OF_NONE };
     const env = { ...named('eu', 'DISPATCH'), ...away };
@@ -214,6 +245,19 @@ describe('localDispatchIds', () => {
       expect(await both('na')).toEqual([['na1'], ['na1']]);
       expect(lines).toEqual(Array(4).fill(expect.stringMatching(/^regions\.list_failed .*42501/)));
     });
+  });
+
+  it('before `database_region` exists an id no list names stays in the control plane', async () => {
+    const rename = (from: string, to: string) =>
+      regions.sql('platform', `alter function platform_api.${from}(text) rename to ${to}`);
+    await rename('database_region', 'database_region_later');
+    try {
+      expect(await localDispatchIds(named('eu', 'DISPATCH'))).toEqual(['main', 'own']);
+      expect(await localDispatchIds(named('na', 'DISPATCH'))).toEqual(['na1']);
+      expect(lines).toEqual([]);
+    } finally {
+      await rename('database_region_later', 'database_region');
+    }
   });
 
   it('before the list exists the control plane keeps every id it names, as the guard does', async () => {

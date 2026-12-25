@@ -355,6 +355,38 @@ describe('the region of a database is fixed (3111)', () => {
     },
   );
 
+  it.each(['migrator', 'admin'] as const)(
+    '%s: an id that differs only in case from another one is refused (3115)',
+    async (role) => {
+      const id = await database();
+      const insert = (as: string) =>
+        withConn(role, 'platform', (c) =>
+          c.query(
+            `insert into platform.databases (id, region, state, accepts_new)
+             values ($1, 'eu', 'preparing', false)`,
+            [as],
+          ),
+        );
+      for (const other of [id.toUpperCase(), `D${id.slice(1)}`]) {
+        await expect(insert(other)).rejects.toMatchObject({
+          code: '23514',
+          constraint_name: 'databases_id_check',
+        });
+      }
+      // The verb is this role's: another id in the form of the commands is taken.
+      await expect(insert(`${id}x`)).resolves.toBeDefined();
+      expect(
+        await db.sql(
+          'select id, region from platform.databases where lower(id) like $1 order by id',
+          [`${id}%`],
+        ),
+      ).toEqual([
+        { id, region: 'na' },
+        { id: `${id}x`, region: 'eu' },
+      ]);
+    },
+  );
+
   it('admin: a row is not deleted, so an id cannot come back in another region (3113)', async () => {
     const id = await database();
     const remove = withConn('admin', 'platform', (c) =>

@@ -55,6 +55,8 @@ export const databases = platformSchema.table(
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
   (t) => [
+    // `not valid` in the catalog (3115): rows from before it were not read.
+    check('databases_id_check', sql`${t.id} ~ '^[a-z][a-z0-9_]{0,30}$'`),
     check('databases_kind_check', sql`${t.kind} in ('shared', 'dedicated', 'restore')`),
     check('databases_host_check', sql`${t.host} in ('neon', 'postgres', 'local')`),
     check(

@@ -60,13 +60,23 @@ export function migratorEnv(platform: string, more: Env = {}): Env {
   };
 }
 
-/** Registers `id` on host `local` in `state`; with `url`, its migrator credential is sealed. */
+/**
+ * Registers `id` on host `local` in `state` and in `region` (default `eu`); with `url`, its
+ * migrator credential is sealed.
+ */
 export async function register(
   sql: postgres.Sql,
   id: string,
-  options: { kind?: DatabaseKind; state?: DatabaseState; url?: string; keys?: RingKey[] } = {},
+  options: {
+    kind?: DatabaseKind;
+    region?: string;
+    state?: DatabaseState;
+    url?: string;
+    keys?: RingKey[];
+  } = {},
 ): Promise<void> {
-  await addDatabase(sql, { id, kind: options.kind ?? 'shared', region: 'eu', host: 'local' });
+  const { kind = 'shared', region = 'eu' } = options;
+  await addDatabase(sql, { id, kind, region, host: 'local' });
   await sql.unsafe('update platform.databases set state = $2 where id = $1', [
     id,
     options.state ?? 'active',

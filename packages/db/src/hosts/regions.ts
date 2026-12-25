@@ -1,8 +1,12 @@
-// Which Neon region serves a region of ours (docs/design/part-30.md 2.10). Part 31 (TS7B) adds
-// North America; Neon has none in Canada, whose databases are made by hand (host `postgres`).
+// Which Neon region serves a region of ours (docs/design/part-30.md 2.10, Q31.42): Frankfurt for
+// `eu`, and for `na` the one beside its hosting region `iad1`. The names are Neon's documented ids.
+// Neon has none in Canada: the databases of `ca` are made by hand at a Canadian host (`postgres`).
 import { HostError } from './index.ts';
 
-export const NEON_REGIONS: Readonly<Record<string, string>> = { eu: 'aws-eu-central-1' };
+export const NEON_REGIONS: Readonly<Record<string, string>> = {
+  eu: 'aws-eu-central-1',
+  na: 'aws-us-east-1',
+};
 
 /** Neon's id of the region; throws `region` for one Neon does not serve. */
 export function neonRegion(region: string): string {

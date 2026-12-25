@@ -4,7 +4,7 @@
 // own, a copy of the run's scratch template made in `beforeAll` and dropped in `afterAll` (these
 // cases change registry rows other files read). Keys, passwords and ids are made at run time.
 import { spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { Readable } from 'node:stream';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -77,6 +77,17 @@ const plan = async (): Promise<string> => {
   );
   return id('plan');
 };
+
+/** A closed region of this file's own database that serves itself: `first` and seven letters. */
+async function madeUpRegion(first: string): Promise<string> {
+  const letters = Array.from({ length: 7 }, () => String.fromCharCode(97 + randomInt(26)));
+  const region = `${first}${letters.join('')}`;
+  await sql().unsafe(
+    'insert into platform.regions (id, serving_region, open) values ($1, $1, false)',
+    [region],
+  );
+  return region;
+}
 
 const row = async (databaseId: string) =>
   (
@@ -335,7 +346,7 @@ describe('add, list and set', () => {
   });
 
   it('never places a tenant on a preparing database', async () => {
-    const region = `z${randomBytes(4).toString('hex')}`;
+    const region = await madeUpRegion('z');
     const own = id('r');
     expect(
       (await cmd(['add', '--id', own, '--kind', 'shared', '--region', region, '--host', 'local']))
@@ -396,7 +407,7 @@ describe('add, list and set', () => {
 
   it('reports DATABASE_IN_USE as a plain sentence', async () => {
     const used = id('u');
-    const region = `y${randomBytes(4).toString('hex')}`;
+    const region = await madeUpRegion('y');
     await cmd(['add', '--id', used, '--kind', 'shared', '--region', region, '--host', 'local']);
     // Opened by the owner (the gate of `set` needs a migrated database), so the placement trigger
     // puts the tenant there.

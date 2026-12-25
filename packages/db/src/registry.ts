@@ -212,9 +212,9 @@ export function isUndefinedFunction(error: unknown): boolean {
 /**
  * The region of the row of `databaseId`, which no list names: that of a retired database, then
  * remembered as any other; undefined without a row, or while the platform function does not exist
- * yet.
+ * yet. For the control plane's deployment only: a regional one takes no database from it.
  */
-async function unlistedRegion(
+export async function unlistedRegion(
   databaseId: string,
   role: DbRole,
   env?: Env,

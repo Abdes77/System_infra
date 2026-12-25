@@ -234,6 +234,15 @@ describe('a client process', () => {
       await wrongRegion(expireFeed('old'), 'old', 'na');
       // Remembered from here on, as the region of a listed one.
       expect(() => tenantPool('old', 'client')).toThrow(WrongRegionError);
+      // Its id does not come back in `eu` in another case, which the code takes for the same (3115).
+      const again = regions.sql(
+        'platform',
+        `insert into platform.databases (id, region, kind, host, state)
+         values ('Old', 'eu', 'shared', 'local', 'active')`,
+      );
+      await expect(again).rejects.toMatchObject({ code: '23514' });
+      resetRegistryCaches();
+      await wrongRegion(expireFeed('old'), 'old', 'na');
       resetRegistryCaches();
       expect(await localDatabaseIds()).toEqual(['main']);
       expect(driver.made).toEqual([]);

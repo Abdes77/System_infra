@@ -23,7 +23,7 @@ import {
   migrate,
   migrateExitCode,
 } from '../../src/migrate.ts';
-import { DatabasesError } from '../../src/registry-write.ts';
+import { DatabasesError, setCredential } from '../../src/registry-write.ts';
 import {
   createEmpty,
   dropAll,
@@ -67,8 +67,11 @@ const on = (name: string): postgres.Sql => {
 const env = (more: Env = {}): Env =>
   migratorEnv(first, { DATABASE_SECRET_KEYS: RING.text, ...more });
 
-/** An active tenant in `databaseId`, which takes new tenants for that one transaction only. */
-async function tenant(databaseId: string, platform = on(first)): Promise<string> {
+/**
+ * An active tenant in `databaseId`, which takes new tenants for that one transaction only. The
+ * trigger `tenants_place` puts it there only when `region` is that of the database.
+ */
+async function tenant(databaseId: string, platform = on(first), region = 'eu'): Promise<string> {
   const id = newId();
   await platform.begin(async (tx) => {
     await tx.unsafe(
@@ -82,9 +85,9 @@ async function tenant(databaseId: string, platform = on(first)): Promise<string>
     await accept(true);
     const [row] = await tx.unsafe(
       `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
-       values ($1::uuid, 'Registry moves', $2, 'active', 'eu', $3, 'testing')
+       values ($1::uuid, 'Registry moves', $2, 'active', $4, $3, 'testing')
        returning database_id`,
-      [id, `r${id.replaceAll('-', '').slice(-14)}`, databaseId],
+      [id, `r${id.replaceAll('-', '').slice(-14)}`, databaseId, region],
     );
     expect(row?.database_id).toBe(databaseId);
     await accept(was?.accepts_new === true);
@@ -103,8 +106,13 @@ interface Move {
 }
 
 /** A pending move of a new tenant of `databaseId`; its placement stands in the database `name`. */
-async function move(databaseId: string, name?: string, platform = on(first)): Promise<Move> {
-  const tenantId = await tenant(databaseId, platform);
+async function move(
+  databaseId: string,
+  name?: string,
+  platform = on(first),
+  region = 'eu',
+): Promise<Move> {
+  const tenantId = await tenant(databaseId, platform, region);
   const plan: TypeTablePlan = {
     v: 1,
     typeId: newId(),
@@ -193,7 +201,7 @@ async function phase(
 async function command(
   generated: GeneratedMode,
   options: MigrateOptions = {},
-): Promise<{ result: MigrateResult; code: 0 | 1 }> {
+): Promise<{ result: MigrateResult; code: 0 | 1; lines: string[] }> {
   const lines: string[] = [];
   const result = await migrate({
     env: env(),
@@ -203,7 +211,7 @@ async function command(
     ...options,
   });
   expectSilent(lines, result);
-  return { result, code: migrateExitCode(generated, result) };
+  return { result, code: migrateExitCode(generated, result), lines };
 }
 
 /** The refusal of a run, with the lines before it: a fixed sentence without a cause. */
@@ -232,7 +240,7 @@ async function status(argv: string[] = [], vars = env()): Promise<string[]> {
   return out;
 }
 
-const add = (id: string, options: { state?: DatabaseState; url?: string } = {}) =>
+const add = (id: string, options: { region?: string; state?: DatabaseState; url?: string } = {}) =>
   register(on(first), id, { ...options, keys: RING.keys });
 const setState = (id: string, state: DatabaseState) =>
   on(first).unsafe('update platform.databases set state = $2 where id = $1', [id, state]);
@@ -299,6 +307,61 @@ describe('the generated-migrations phase on a database only the registry knows',
       expect(await hasTable(first, here)).toBe(true);
       expect(await hasTable(far, here)).toBe(false);
       expect((await phase()).result).toEqual({ applied: [], failed: [] });
+    },
+    RUN_MS,
+  );
+
+  it(
+    'makes the move of a tenant of region na there, and fails it without the credential of its database (TS7B-F3)',
+    async () => {
+      // A database of its own: a row keeps its region (3111), and `far` holds its own id.
+      const west = createEmpty();
+      created.push(west);
+      owners.set(west, postgres(migratorUrlOf(west), { max: 1, onnotice: () => {} }));
+      await add('west', { region: 'na', url: migratorUrlOf(west) });
+      const { failed } = await migrate({
+        env: env(),
+        databaseId: 'west',
+        generated: 'skip',
+        log: () => {},
+      });
+      expect(failed).toEqual([]);
+
+      const there = await move('west', west, on(first), 'na');
+      const [placed] = await on(first).unsafe(
+        'select region, database_id from platform.tenants where id = $1',
+        [there.tenantId],
+      );
+      expect(placed).toEqual({ region: 'na', database_id: 'west' });
+
+      // The hourly command without the database's credential: red, and it says why.
+      await on(first).unsafe(
+        `delete from platform.database_credentials where database_id = 'west'`,
+      );
+      const without = await command('only');
+      expect(without.result.generated).toEqual({
+        applied: [],
+        failed: [{ name: there.item, error: NOT_REACHED }],
+      });
+      expect(without.code).toBe(1);
+      expect(without.lines).toContain(
+        `migrate: generated ${there.item} failed: ${NOT_REACHED}: database west: ${NO_CREDENTIAL}`,
+      );
+      expect(await platformRow(there)).toEqual(PENDING);
+      expect(await hasTable(west, there)).toBe(false);
+
+      const credential = { id: 'west', role: 'migrator' };
+      await setCredential(on(first), credential, migratorUrlOf(west), RING.keys);
+      const { result, code } = await command('only');
+      expect(result.generated).toEqual({ applied: [there.created], failed: [] });
+      expect(code).toBe(0);
+      expect(await hasTable(west, there)).toBe(true);
+      expect(await ledger(west, there)).toEqual([there.created]);
+      expect(await platformRow(there)).toEqual(MADE);
+      for (const other of [first, far]) {
+        expect(await hasTable(other, there)).toBe(false);
+        expect(await ledger(other, there)).toEqual([]);
+      }
     },
     RUN_MS,
   );

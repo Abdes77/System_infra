@@ -23,6 +23,7 @@ import {
   knownDatabaseRegion,
   listDatabases,
   tenantDatabaseIds,
+  unlistedRegion,
 } from './registry.ts';
 import { scrubUrlText } from './url-scrub.ts';
 
@@ -134,15 +135,21 @@ function servedByMemory(
   });
 }
 
-/** Whether this deployment serves `databaseId`, which its environment names. */
+/**
+ * Whether this deployment serves `databaseId`, which its environment names. An id no list names is
+ * the control plane's own (TS7BS12) unless its row says another region: a retired database whose
+ * queue only a dispatch URL still names (finding TS7B-F5). A regional deployment serves none of
+ * them, a retired one of its own region neither.
+ */
 async function isServed(databaseId: string, role: DbRole, env?: Env): Promise<boolean> {
   try {
     return servingRegion(await databaseRegion(databaseId, role, env)) === appRegion(env);
   } catch (error) {
-    // Without a row it belongs to the control plane's deployment (TS7BS12).
-    if (error instanceof UnknownDatabaseError) return !isRegionalDeployment(env);
-    throw error;
+    if (!(error instanceof UnknownDatabaseError)) throw error;
   }
+  if (isRegionalDeployment(env)) return false;
+  const region = await unlistedRegion(databaseId, role, env);
+  return region === undefined || servingRegion(region) === appRegion(env);
 }
 
 /** `ids` without those of a region that is not served here; rejects when the list is unreadable. */

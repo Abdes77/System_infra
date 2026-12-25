@@ -74,13 +74,57 @@ export async function listDatabaseRows(sql: Queryable) {
 }
 
 /**
+ * Whether the platform database has the table of the regions (migration 3110). Asked before the
+ * table is read: `sql` may be a transaction, which a statement on a missing table would end.
+ */
+async function hasRegions(sql: Queryable): Promise<boolean> {
+  const [table] = await sql.unsafe(
+    `select pg_catalog.to_regclass('platform.regions') is not null as present`,
+  );
+  return table?.present === true;
+}
+
+/**
+ * Refuses a region without a row in `platform.regions`: a tenant there would answer 404 everywhere
+ * and no loop would visit it. A region that is closed or served by another one (`ca`) passes.
+ */
+async function requireKnownRegion(sql: Queryable, region: string): Promise<void> {
+  if (!(await hasRegions(sql))) return;
+  const rows = await sql.unsafe(
+    `select id from platform.regions order by id <> 'eu', id collate "C"`,
+  );
+  const known = rows.map((r) => String(r.id));
+  if (known.includes(region)) return;
+  throw new DatabasesError(`no region has that id; the regions are ${known.join(', ')}`);
+}
+
+/**
+ * The regions that are open for new tenants and have no database one can be placed on (`shared`,
+ * `active`, accepting), sorted: every sign-up there ends in `NO_DATABASE`. None without the table.
+ */
+export async function openRegionsWithoutDatabase(sql: Queryable): Promise<string[]> {
+  if (!(await hasRegions(sql))) return [];
+  const rows = await sql.unsafe(
+    `select r.id from platform.regions r
+      where r.open
+        and not exists (select 1 from platform.databases d
+                         where d.region = r.id and d.kind = 'shared' and d.state = 'active'
+                           and d.accepts_new)
+      order by r.id`,
+  );
+  return rows.map((r) => String(r.id));
+}
+
+/**
  * Registers a database: state `preparing`, not accepting new tenants (a database takes tenants
- * only after it has been migrated and `set` has opened it). Returns the id.
+ * only after it has been migrated and `set` has opened it). Returns the id. A region that
+ * `platform.regions` does not name is refused, and nothing is written.
  */
 export async function addDatabase(
   sql: Queryable,
   args: { id: string; kind: DatabaseKind; region: string; host: DatabaseHost; note?: string },
 ): Promise<string> {
+  await requireKnownRegion(sql, args.region);
   try {
     await sql.unsafe(
       `insert into platform.databases (id, region, note, kind, host, state, accepts_new)

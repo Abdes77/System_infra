@@ -4,9 +4,10 @@ import { hostFor } from '../../src/hosts/index.ts';
 import { NEON_REGIONS, neonRegion } from '../../src/hosts/regions.ts';
 
 describe('neonRegion', () => {
-  it('answers Frankfurt for eu, the only region so far', () => {
+  it('answers Frankfurt for eu and Virginia for na, and knows no other', () => {
     expect(neonRegion('eu')).toBe('aws-eu-central-1');
-    expect(NEON_REGIONS).toEqual({ eu: 'aws-eu-central-1' });
+    expect(neonRegion('na')).toBe('aws-us-east-1');
+    expect(NEON_REGIONS).toEqual({ eu: 'aws-eu-central-1', na: 'aws-us-east-1' });
   });
 
   it('refuses every other region with what to do instead', () => {

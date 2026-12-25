@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016RdqYkCG2fnqMmAm5M3G65",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6BS13b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "5e6b4e11e83365815791564a748ecaff4969af24",
+    "issued": false,
+    "issued_at": "2026-12-25T04:09:42Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -163,7 +172,7 @@
     },
     "TS6BS13b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS6BS14a": {
       "status": "todo",
@@ -201,6 +210,5 @@
   ],
   "watchdog": "trig_019Ns34vZF1jbAgWZ46YsX8Z",
   "runner_started_at": "2026-12-22T21:49:45Z",
-  "taken_over_at": "2026-12-24T23:14:53Z",
-  "reason": "between TS6BS13a and 13b: the repairs of the merge review and the fourth plan round"
+  "taken_over_at": "2026-12-24T23:14:53Z"
 }
