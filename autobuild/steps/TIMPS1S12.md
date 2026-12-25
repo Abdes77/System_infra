@@ -28,7 +28,7 @@ or staff, finds in the documents what was built and what is theirs to do.
   `files/detect.ts`, `adapters/object-store.ts`, `adapters/scan.ts` of `packages/server/src`; `packages/records/src/store/history.ts`.
 - `docs/contracts/**`, `**/test/contract/**` (no frozen clause changes; if one seems needed, report BLOCKED);
   `apps/**` and every other screen (builder rule 16).
-- All code but the two tests of `settled.test.ts` named below. A failure is reported, not repaired: `STATUS: BLOCKED` with the command and the failing tests. Do not edit `autobuild/kpi.json` or `docs/acceptance/**` by hand.
+- All code but the two tests of `settled.test.ts` and the one of `collect.test.ts` named below. A failure is reported, not repaired: `STATUS: BLOCKED` with the command and the failing tests. Do not edit `autobuild/kpi.json` or `docs/acceptance/**` by hand.
 
 ## Interfaces
 
@@ -51,6 +51,8 @@ or staff, finds in the documents what was built and what is theirs to do.
   Under `Screens owed:`: the mapping screen shows such columns as waiting for the person, one plain sentence each on why, from the catalog in both locales (source: `issues`, code `column_not_used`). Under `For the chain session:`: TIMPS owes
   the test that the start of an import with such a column asks, or names it in what the person confirms. Both are for the open list of the pull request. Here, one test each in `packages/server/test/intake/settled.test.ts` (yours for this only):
   in both cases `plan.save` and `plan.get` name the column in `issues`. If they do not, that is a failure to report, as above.
+- **One more test, left by the review of S11** (TIMPS1S11.review.md, finding 1; yours for this only, in `packages/server/test/intake/collect.test.ts`): the condition `s.project_id` of `nextSource` (`packages/server/src/intake/store.ts`) keeps one
+  person's file out of a colleague's tables and is held by chance only. Two projects of two people, each with an uploaded file, the other one's announced first; collect one: the other's file is still `uploaded` and in no table. See it red without the condition, put it back.
 - ARCHITECTURE section 6k (the readers' own section): correct only the sentence on the server's numbers: what the server really passes, where the numbers stand, and why (docs/DECISIONS.md, "merge of main 6c663980e").
 - HUMAN_TODO and BUILD_REPORT say plainly: the import job's process (the worker, and the client API too, whose cron runs the job while no worker is alive: review of S10c) needs about 1 GB of memory free; on a smaller worker lower the two variables of S10c to 500,000 cells and 100,000 rows. Say what was measured: the peak of the
   whole test process, not of a worker.

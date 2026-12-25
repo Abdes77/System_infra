@@ -40,3 +40,4 @@ before the read; a read adds 160 to 260 MB), else 500,000 cells and 100,000 rows
 - Deploy: the two limits and the 1 GB of memory concern the client API's cron too, for it runs the collect job while no worker is alive (review of S10c).
 - S11: verify 3,164 s (97,621 passed). For the chain session: `kpi:k1 --gate` takes 319.7 s here, its suite may take 240 s (limit not touched); the CSV import has the gap of point 12 (`mayImport` in `procedures/csv-import.ts`: a type
   that may be updated but not read is offered; another part's file); an answer that breaks its own contract carries itself in the error's `cause`, for every procedure (read only; today's reporter does not send `cause`).
+- S11 passed on its second attempt; the first was refused for tidying two doubled lines (`T('intake')`, `T('site')`) in the protected `.dependency-cruiser.cjs`. The review of S11: 50 trials, no code changed; left one test for S12 (`nextSource`).
