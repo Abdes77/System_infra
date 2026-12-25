@@ -2,7 +2,7 @@
 // the entries the client's own conditions gave before the server decided them, over the four roles
 // of the CRM workspace, each feature on and off, and each grant alone; nothing while the workspace
 // is shut for non-payment. The expected keys are written out from `apps/client/src/views/shell.tsx`
-// as it was, not computed.
+// as it was, not computed; `scheduling` came later, with the page of TUI17, which had no entry.
 import type { FeatureKey } from '@erp/config';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -26,6 +26,7 @@ const KEYS = [
   'domains.custom',
   'email.domains',
   'connectors.core',
+  'schedule.core',
   'device.copy',
   'ai.chat',
 ] as const satisfies readonly FeatureKey[];
@@ -40,7 +41,7 @@ const ROWS: Row[] = [
     'all',
     KEYS,
     'builder',
-    'members organisation groups navigation design domain email connections device',
+    'members organisation groups navigation design domain email connections scheduling device',
     true,
   ],
   ['none', [], '', 'members', false],
@@ -51,69 +52,77 @@ const ROWS: Row[] = [
   ['only domains.custom', ['domains.custom'], '', 'members domain', false],
   ['only email.domains', ['email.domains'], '', 'members email', false],
   ['only connectors.core', ['connectors.core'], '', 'members connections', false],
+  ['only schedule.core', ['schedule.core'], '', 'members scheduling', false],
   ['only device.copy', ['device.copy'], '', 'members device', false],
   ['only ai.chat', ['ai.chat'], '', 'members', true],
   [
     'all but builder',
     without('builder'),
     '',
-    'members organisation groups navigation design domain email connections device',
+    'members organisation groups navigation design domain email connections scheduling device',
     true,
   ],
   [
     'all but org.units',
     without('org.units'),
     'builder',
-    'members navigation design domain email connections device',
+    'members navigation design domain email connections scheduling device',
     true,
   ],
   [
     'all but settings.module',
     without('settings.module'),
     'builder',
-    'members organisation groups design domain email connections device',
+    'members organisation groups design domain email connections scheduling device',
     true,
   ],
   [
     'all but design.packs',
     without('design.packs'),
     'builder',
-    'members organisation groups navigation domain email connections device',
+    'members organisation groups navigation domain email connections scheduling device',
     true,
   ],
   [
     'all but domains.custom',
     without('domains.custom'),
     'builder',
-    'members organisation groups navigation design email connections device',
+    'members organisation groups navigation design email connections scheduling device',
     true,
   ],
   [
     'all but email.domains',
     without('email.domains'),
     'builder',
-    'members organisation groups navigation design domain connections device',
+    'members organisation groups navigation design domain connections scheduling device',
     true,
   ],
   [
     'all but connectors.core',
     without('connectors.core'),
     'builder',
-    'members organisation groups navigation design domain email device',
+    'members organisation groups navigation design domain email scheduling device',
+    true,
+  ],
+  [
+    'all but schedule.core',
+    without('schedule.core'),
+    'builder',
+    'members organisation groups navigation design domain email connections device',
     true,
   ],
   [
     'all but device.copy',
     without('device.copy'),
     'builder',
-    'members organisation groups navigation design domain email connections',
+    'members organisation groups navigation design domain email connections scheduling',
     true,
   ],
   [
     'all but ai.chat',
     without('ai.chat'),
     'builder',
-    'members organisation groups navigation design domain email connections device',
+    'members organisation groups navigation design domain email connections scheduling device',
     false,
   ],
 ];
@@ -121,7 +130,7 @@ const ROWS: Row[] = [
 /** With every feature on, what a role with this one grant has (`customize` implies `config.*`). */
 const OF_GRANT: Record<GrantSet, [user: string, settings: string]> = {
   none: ['', ''],
-  customize: ['builder', 'navigation design domain email connections device'],
+  customize: ['builder', 'navigation design domain email connections scheduling device'],
   manageMembers: ['', 'members organisation groups'],
   'config.edit.pages': ['builder', ''],
   'config.edit.data': ['builder', ''],
@@ -209,6 +218,7 @@ describe('me.get shell', () => {
         to('domain', 'domain', 'shell:domain.menu', 'globe'),
         to('email', 'email', 'shell:email.menu', 'mail'),
         to('connections', 'connections', 'connectors:menu', 'plug'),
+        to('scheduling', 'scheduling', 'meetings:settings.title', 'calendar-clock'),
         to('device', 'device', 'device:menu', 'smartphone'),
       ],
       menu: [

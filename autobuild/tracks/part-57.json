@@ -8,7 +8,7 @@
    "needs": [],
    "steps_estimate": 12,
    "branch": "claude/final-build-tfig1",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TFIG2",
@@ -20,7 +20,7 @@
    ],
    "steps_estimate": 14,
    "branch": "claude/final-build-tfig2",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TFIG3",
@@ -34,7 +34,7 @@
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-tfig3",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TFIG4",
@@ -46,7 +46,7 @@
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-tfig4",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TFIG5",
@@ -57,7 +57,7 @@
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-tfig5",
-   "priority": 4
+   "priority": 6
   }
  ]
 }

@@ -7,10 +7,15 @@ const folders = [
   'apps/admin',
   'apps/portal',
   'apps/worker',
+  'packages/ads',
   'packages/ads-signals',
+  'packages/ads-text',
+  'packages/experiments',
   'packages/ads-wire-linkedin',
   'packages/ads-wire-meta',
   'packages/ads-wire-tiktok',
+  'packages/ads-wire-microsoft',
+  'packages/ads-wire-google',
   'packages/ai-evals',
   'packages/api-contract',
   'packages/api-contract-admin',
@@ -26,6 +31,7 @@ const folders = [
   'packages/experiment-rules',
   'packages/formula',
   'packages/i18n',
+  'packages/intake-docs',
   'packages/intake-files',
   'packages/inbox-widget-client',
   'packages/intake',
@@ -65,20 +71,27 @@ const p = (n) => `packages/${n}`;
 const exprModel = ['expr', 'model'];
 const idOnly = ['id'];
 // Browser code reaches the formula package only through entries without the parser (design 2.12).
-const browserFormula = { subs: ['index', 'eval', 'print'] };
+const browserFormula = { subs: ['index', 'eval', 'print', 'dates'] };
 // target folder -> { subs: only these subpaths, fromSub: only files under this subpath may import }
 const any = {};
 const T = (name, opts = any) => [p(name), opts];
 const allowed = {
+  // Pure advertising arithmetic (TADKS01, design part 41 14.4): money and canonical JSON only.
+  'packages/ads': [T('money'), T('workflow', { subs: ['canonical'] })],
   'packages/ads-signals': [],
   'packages/experiment-rules': [T('ads-signals')],
+  'packages/experiments': [],
   'packages/ads-wire-meta': [],
   // The website chat in a visitor's browser (TWEM): no dependency at all.
   'packages/inbox-widget-client': [],
+  // Pure Google wire (TADGS02): imports no workspace package.
+  'packages/ads-wire-google': [],
   // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
   'packages/ai-evals': [T('print', { subs: ['html'] })],
+  'packages/ads-text': [],
   'packages/automations': [],
   'packages/ads-wire-tiktok': [],
+  'packages/ads-wire-microsoft': [],
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
@@ -86,6 +99,8 @@ const allowed = {
   'packages/knowledge': [T('money')],
   'packages/formula': [],
   'packages/i18n': [],
+  // Server-only reading of documents (TIMPU1): imports no workspace package.
+  'packages/intake-docs': [],
   'packages/money': [],
   'packages/purchasing': [],
   'packages/script-sdk': [],
@@ -122,6 +137,8 @@ const allowed = {
     T('records', { subs: exprModel }),
     T('config'),
     T('formula', { subs: ['parse', 'check', 'eval'] }),
+    // The digits of a currency (`currencyDigits`): one table for every place that shows money.
+    T('money'),
   ],
   'packages/api-contract': [
     T('records', { subs: exprModel }),
@@ -197,7 +214,10 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('ads-text'),
+    T('experiments'),
     T('site'),
+    T('intake'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -213,6 +233,7 @@ const allowed = {
     T('script-sandbox'),
     T('settings-registry'),
     T('regions'),
+    T('experiments'),
     T('knowledge'),
   ],
   'packages/blocks-staff': [T('blocks')],
@@ -247,6 +268,7 @@ const serverOnly = [
   'packages/script-sandbox',
   'packages/ai-evals',
   'packages/regions',
+  'packages/intake-docs',
   'packages/site',
   'packages/intake-files',
 ];
@@ -279,6 +301,8 @@ for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
   // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
   if (f === 'packages/stock') continue;
+  // @erp/intake-docs reads documents and imports no workspace package (Q40.400).
+  if (f === 'packages/intake-docs') continue;
   // @erp/intake-files imports no workspace package either (part 40, 14.2).
   if (f === 'packages/intake-files') continue;
   // @erp/intake imports @erp/money and nothing else of the workspace (Q40.1).
@@ -481,6 +505,19 @@ forbidden.push({
   severity: 'error',
   from: { path: '^apps/portal/' },
   to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
+});
+
+// Which version a unit gets is asked through the guard (design part 43, 7.3): only `arm.ts` draws
+// and notes a unit, so nobody goes round its limits. Tests and the measurements may too.
+forbidden.push({
+  name: 'experiment-units-only-guard',
+  comment:
+    'packages/server/src/experiments/units.ts may be imported only by arm.ts beside it, by tests and by tools/kpi',
+  severity: 'error',
+  from: {
+    pathNot: '^(packages/server/src/experiments/arm\\.ts$|(packages|apps)/[^/]+/test/|tools/kpi/)',
+  },
+  to: { path: '^packages/server/src/experiments/units\\.ts$' },
 });
 
 const ruleSet = {

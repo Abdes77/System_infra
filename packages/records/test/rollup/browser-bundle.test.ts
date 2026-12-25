@@ -78,7 +78,7 @@ describe('@erp/records/rollup-plan exports', () => {
       TOTALS_ROLLUPS_PER_TYPE: 8,
       TOTALS_ROLLUPS_PER_TENANT: 24,
       TOTALS_MAX_AGE_SECONDS: 120,
-      TOTALS_SYNC_SECONDS: 20,
+      TOTALS_SYNC_SECONDS: 15,
       TOTALS_BATCH: 1000,
       TOTALS_MIN_SAVING: 4,
       TOTALS_UNUSED_DAYS: 7,

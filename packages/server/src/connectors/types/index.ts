@@ -8,6 +8,12 @@ import './whatsapp-cloud.ts';
 import './meta-messaging.ts';
 import './google-calendar.ts';
 import './microsoft-calendar.ts';
+import './pipedrive.ts';
+import './google-ads.ts';
+import './meta-ads.ts';
+import './microsoft-ads.ts';
+import './tiktok-ads.ts';
+import './linkedin-ads.ts';
 
 export {
   type ConnectionView,

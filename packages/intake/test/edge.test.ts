@@ -234,6 +234,19 @@ describe('2: size', () => {
   });
 
   it('edge: 20 of them make a plan that keeps its limits', () => {
+    const headers = signs(20).map((name) => name.slice(-10_000));
+    const source: SourceTable = { name: 't', columns: headers, rows: [headers.map(() => 'a b')] };
+    const { plan, open } = propose([source], [target('thing', [])], {
+      types: { t: 'thing' },
+      hints: { allowNewFields: true },
+    });
+    expect(planSchema.safeParse(plan).success).toBe(true);
+    // 17 names of 30,000 bytes fit in 524,288, 18 do not.
+    expect(plan.objects[0]?.fields).toHaveLength(17);
+    expect(open).toHaveLength(3);
+  });
+
+  it('edge: 20 of them as they are, over 100,000 signs each, are no names and make no field', () => {
     const headers = signs(20);
     const source: SourceTable = { name: 't', columns: headers, rows: [headers.map(() => 'a b')] };
     const { plan, open } = propose([source], [target('thing', [])], {
@@ -241,9 +254,11 @@ describe('2: size', () => {
       hints: { allowNewFields: true },
     });
     expect(planSchema.safeParse(plan).success).toBe(true);
-    // One name of 300,000 bytes fits in 524,288, two do not.
-    expect(plan.objects[0]?.fields).toHaveLength(1);
-    expect(open).toHaveLength(19);
+    expect(plan.objects[0]?.fields).toEqual([]);
+    expect(open).toEqual(
+      headers.map((column) => ({ kind: 'column_unmatched', table: 't', column })),
+    );
+    expect(open).toHaveLength(20);
   });
 
   it('edge: the fingerprint of 500 of them is a text', () => {

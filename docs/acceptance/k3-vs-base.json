@@ -1,70 +1,190 @@
 {
-  "step": "T14FS06",
-  "date": "2026-12-23",
+  "step": "manual",
+  "date": "2026-12-24",
   "base": {
-    "commit": "88abd6c86fdc2d9cae31162c3b83dae7a6f71af3",
+    "commit": "cc46312274927f44842287db244f3037f140ed7f",
     "readings": [
       {
-        "totalMs": 945.7,
-        "listP95Ms": 60.1
+        "totalMs": 440.3,
+        "listP95Ms": 28.2
       },
       {
-        "totalMs": 1000.2,
-        "listP95Ms": 60.7
+        "totalMs": 534.7,
+        "listP95Ms": 31.9
       },
       {
-        "totalMs": 1039.2,
-        "listP95Ms": 59.2
+        "totalMs": 557.6,
+        "listP95Ms": 34
       },
       {
-        "totalMs": 1013,
-        "listP95Ms": 60.1
+        "totalMs": 630.6,
+        "listP95Ms": 30.7
       },
       {
-        "totalMs": 959,
-        "listP95Ms": 59.9
+        "totalMs": 676.5,
+        "listP95Ms": 39.9
       },
       {
-        "totalMs": 1013.3,
-        "listP95Ms": 68.8
+        "totalMs": 539.2,
+        "listP95Ms": 27
+      },
+      {
+        "totalMs": 424.7,
+        "listP95Ms": 27.7
+      },
+      {
+        "totalMs": 529.1,
+        "listP95Ms": 30.6
+      },
+      {
+        "totalMs": 440.3,
+        "listP95Ms": 29.4
+      },
+      {
+        "totalMs": 434.4,
+        "listP95Ms": 26.7
+      },
+      {
+        "totalMs": 428.9,
+        "listP95Ms": 27.9
+      },
+      {
+        "totalMs": 458.1,
+        "listP95Ms": 30.7
+      },
+      {
+        "totalMs": 428.3,
+        "listP95Ms": 26.9
+      },
+      {
+        "totalMs": 432.8,
+        "listP95Ms": 28.7
+      },
+      {
+        "totalMs": 648.9,
+        "listP95Ms": 29.5
+      },
+      {
+        "totalMs": 427.8,
+        "listP95Ms": 25.8
+      },
+      {
+        "totalMs": 423.9,
+        "listP95Ms": 25.2
+      },
+      {
+        "totalMs": 516.1,
+        "listP95Ms": 29.2
+      },
+      {
+        "totalMs": 663.3,
+        "listP95Ms": 25.8
+      },
+      {
+        "totalMs": 484.2,
+        "listP95Ms": 27.8
+      },
+      {
+        "totalMs": 581.3,
+        "listP95Ms": 30.1
       }
     ],
-    "medianTotalMs": 1006.6,
-    "medianListP95Ms": 60.1
+    "medianTotalMs": 484.2,
+    "medianListP95Ms": 28.7
   },
   "branch": {
-    "commit": "9b3482a7af481c14514322eaf85aa4e252208fe6",
+    "commit": "0d87da7b15b0edac73326b6879ec69417e12c279",
     "dirty": true,
     "readings": [
       {
-        "totalMs": 988.8,
-        "listP95Ms": 59
+        "totalMs": 513,
+        "listP95Ms": 31.4
       },
       {
-        "totalMs": 1058.5,
-        "listP95Ms": 63.5
+        "totalMs": 434.1,
+        "listP95Ms": 30.9
       },
       {
-        "totalMs": 975.5,
-        "listP95Ms": 59.7
+        "totalMs": 567,
+        "listP95Ms": 30.6
       },
       {
-        "totalMs": 1008.8,
-        "listP95Ms": 61.7
+        "totalMs": 521.9,
+        "listP95Ms": 31.1
       },
       {
-        "totalMs": 1011.7,
-        "listP95Ms": 61.3
+        "totalMs": 524.5,
+        "listP95Ms": 34.7
       },
       {
-        "totalMs": 949.8,
-        "listP95Ms": 61.4
+        "totalMs": 432.2,
+        "listP95Ms": 28.9
+      },
+      {
+        "totalMs": 448.8,
+        "listP95Ms": 27.6
+      },
+      {
+        "totalMs": 442,
+        "listP95Ms": 28.9
+      },
+      {
+        "totalMs": 429.6,
+        "listP95Ms": 28.7
+      },
+      {
+        "totalMs": 424.1,
+        "listP95Ms": 28.4
+      },
+      {
+        "totalMs": 433.6,
+        "listP95Ms": 27.9
+      },
+      {
+        "totalMs": 451.5,
+        "listP95Ms": 28.6
+      },
+      {
+        "totalMs": 474.4,
+        "listP95Ms": 27.5
+      },
+      {
+        "totalMs": 426.9,
+        "listP95Ms": 27.8
+      },
+      {
+        "totalMs": 522.2,
+        "listP95Ms": 31.5
+      },
+      {
+        "totalMs": 435.3,
+        "listP95Ms": 28.2
+      },
+      {
+        "totalMs": 428.4,
+        "listP95Ms": 26.6
+      },
+      {
+        "totalMs": 440.7,
+        "listP95Ms": 25.4
+      },
+      {
+        "totalMs": 424.8,
+        "listP95Ms": 27.3
+      },
+      {
+        "totalMs": 516.8,
+        "listP95Ms": 27
+      },
+      {
+        "totalMs": 523.9,
+        "listP95Ms": 33.6
       }
     ],
-    "medianTotalMs": 998.8,
-    "medianListP95Ms": 61.4
+    "medianTotalMs": 442,
+    "medianListP95Ms": 28.6
   },
-  "ratio": 0.992,
+  "ratio": 0.913,
   "maxWorsePct": 5,
   "listMaxMs": null,
   "absoluteTotalMaxMs": 1000,

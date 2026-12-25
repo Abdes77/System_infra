@@ -238,8 +238,8 @@ function rowOut(row: Row, select?: string[]): Data {
 
 /**
  * The row's columns in snake case, without the undefined ones, for an insert or a patch. Sent as
- * the object itself: the driver serializes a `jsonb` parameter (a string would arrive as a JSON
- * string, not an object).
+ * the object itself, which the connection encodes once (`JSON_TYPES` of packages/db: a text would
+ * be taken as the JSON text it is).
  */
 function jsonOf(data: Data): Data {
   const out: Data = {};

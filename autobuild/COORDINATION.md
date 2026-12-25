@@ -356,14 +356,15 @@ figures. It needs no chain and changes nothing.
   before its weekly reset on Tuesday 16:00 GMT.
 - **No account runs out of Fable usage** (section 13).
 
-- **The order of starting** (the owner, 23 December 2026, order 75 of the board: "this is the new
-  priority order: Missing screens / getting customers / AI / dealership and industries / money /
-  the rest"; it replaces "no part comes first" of 22 December). Nothing that runs is stopped or
+- **The order of starting** (the owner, 24 December 2026, order 372 of the board: "this is the new
+  order I want after the screens: the rest, money, AI, getting customers then industry modules";
+  it replaces the order of groups of 23 December, order 75). Nothing that runs is stopped or
   moved; the order decides only which track takes a place that becomes free. It is the
-  `priority` of the catalog: 1 the missing screens (part 59); 2 getting customers (parts 41, 45,
-  39, 58); 3 AI (parts 46, 43, 44, 13); 4 industries (parts 48 to 57); 5 money (parts 14 to
-  18); 6 the rest. No place stays idle waiting for a higher group: when nothing of a higher
-  group is free, the next group's free track starts.
+  `priority` of the catalog: 1 the missing screens (part 59); 2 the rest (parts 0 to 12, 19 to
+  21, 30 to 38, 40, 42, 47); 3 money (parts 14 to 18); 4 AI (parts 46, 43, 44, 13); 5 getting
+  customers (parts 41, 45, 39, 58); 6 industry modules (parts 48 to 57). No place stays idle
+  waiting for a higher group: when nothing of a higher group is free, the next group's free
+  track starts.
 
 ## 13. Which model does what
 

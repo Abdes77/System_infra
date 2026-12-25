@@ -26,13 +26,14 @@ const roleBody = (read: unknown) => ({
 });
 
 describe('a role rule through the API schemas', () => {
-  it('names the five role variables of @erp/permissions', () => {
+  it('names the six role variables of @erp/permissions', () => {
     expect(ROLE_VARIABLES.map((v) => v.name)).toEqual([
       'user.orgUnits',
       'user.orgUnitsBelow',
       'user.groups',
       'user.colleagues',
       'user.primaryOrgUnit',
+      'user.portalRecord',
     ]);
   });
 

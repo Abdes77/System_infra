@@ -1,0 +1,30 @@
+{
+  "operation": "readTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaigncriterionsbyids?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "null for the ids: all rows of the campaign, up to 10,000 without pages, so a larger answer is allowed.",
+  "input": {
+    "campaignId": "9000000301",
+    "type": "Location"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/CampaignCriterions/QueryByIds",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "CampaignId": "9000000301",
+      "CampaignCriterionIds": null,
+      "CriterionType": "Location"
+    },
+    "secrets": ["oauthAccessToken", "developerToken"],
+    "maxResponseBytes": 8388608
+  },
+  "account": "9000000101"
+}

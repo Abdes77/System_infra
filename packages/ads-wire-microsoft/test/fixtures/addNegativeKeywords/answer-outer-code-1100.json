@@ -1,0 +1,65 @@
+{
+  "operation": "addNegativeKeywords",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addnegativekeywordstoentities?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The code of the campaign is the error of every word. What the list of ids holds then is on no page.",
+  "input": {
+    "campaignId": "9000000301",
+    "texts": ["free", "jobs"]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "NegativeKeywordIds": [
+        {
+          "Ids": [null, null]
+        }
+      ],
+      "NestedPartialErrors": [
+        {
+          "Index": 0,
+          "Code": 1100,
+          "ErrorCode": "CampaignServiceInvalidCampaignId",
+          "Message": "The campaign identifier is not valid.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchErrorCollection",
+          "BatchErrors": []
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "text": "free",
+        "error": {
+          "class": "notFound",
+          "code": "1100",
+          "message": "The campaign identifier is not valid.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "text": "jobs",
+        "error": {
+          "class": "notFound",
+          "code": "1100",
+          "message": "The campaign identifier is not valid.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      }
+    ]
+  }
+}

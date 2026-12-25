@@ -9,14 +9,16 @@ import {
   conceptsOf,
   isContested,
   isPlaceholder,
+  type Known,
+  MAX_NAME,
+  newKnown,
   normalizeHeader,
-  normalizeName,
   rankWith,
   resolveHeaders,
-  type TargetIndexes,
+  saysOnly,
 } from './headers.ts';
 import { jsonBytes, LIMITS, THOUSANDS } from './plan.ts';
-import { currenciesOf, readDecimal, splitMark } from './shapes.ts';
+import { currenciesOf, headerCurrency, readDecimal, splitMark } from './shapes.ts';
 import type { SourceTable } from './table.ts';
 import { findOption } from './transforms.ts';
 import type {
@@ -106,16 +108,26 @@ interface Proposed {
   columns: Column[];
   cells: (position: number) => Cells;
   sourceId: Column | undefined;
-  /** The placed fields, each with the column it reads. */
-  placed: { column: Column; field: PlanField }[];
+  placed: Placed[];
+}
+
+/** A field of the plan and the column it reads. */
+interface Placed {
+  column: Column;
+  field: PlanField;
+}
+
+/** The text of a cell, trimmed. */
+function textAt(row: SourceTable['rows'][number] | undefined, position: number): string {
+  const cell = row?.[position];
+  // What is no text is empty, as for `detectColumns`: a table nobody checked throws nowhere.
+  return typeof cell === 'string' ? cell.trim() : '';
 }
 
 /** The texts of a column in the order of the rows, trimmed, blank ones left out. */
 function* textsOf({ rows }: SourceTable, position: number): Iterable<string> {
   for (const row of rows) {
-    const cell = row?.[position];
-    // What is no text is empty, as for `detectColumns`: a table nobody checked throws nowhere.
-    const text = typeof cell === 'string' ? cell.trim() : '';
+    const text = textAt(row, position);
     if (text !== '') yield text;
   }
 }
@@ -155,7 +167,7 @@ function clearType(
   profiles: readonly ColumnProfile[],
   targets: readonly TargetType[],
   dictionary: Dictionary,
-  known: TargetIndexes,
+  known: Known,
 ): string | null {
   const [first, ...others] = rankWith(profiles, targets, dictionary, known);
   if (first === undefined || !isAtLeast(first.score, MIN_SCORE)) return null;
@@ -172,19 +184,19 @@ function clearType(
  */
 const BARE_NAMES: ReadonlySet<string> = new Set(['name', 'namn']);
 
-const isBareName = ({ name }: ColumnProfile, dictionary: Dictionary) =>
-  BARE_NAMES.has(normalizeName(name)) && conceptsOf(name, dictionary).has('record.name');
+const isBareName = ({ name }: ColumnProfile, dictionary: Dictionary, known: Known) =>
+  saysOnly(name, BARE_NAMES, 'record.name', dictionary, known);
 
 /** The type of a table; it must hold without the columns that only say `Name`. */
 function typeOf(
   profiles: readonly ColumnProfile[],
   targets: readonly TargetType[],
   dictionary: Dictionary,
-  known: TargetIndexes,
+  known: Known,
 ): string | null {
   const type = clearType(profiles, targets, dictionary, known);
   if (type === null) return null;
-  const others = profiles.filter((profile) => !isBareName(profile, dictionary));
+  const others = profiles.filter((profile) => !isBareName(profile, dictionary, known));
   if (others.length === profiles.length) return type;
   return clearType(others, targets, dictionary, known) === type ? type : null;
 }
@@ -278,10 +290,10 @@ function multiChoiceTransform(
 
 // ---- O2 and O3: the other transforms
 
+type Signs = Pick<OfKind<'number'>, 'decimal' | 'thousands'>;
+
 /** The signs of the numbers; none when the cells leave the decimal sign open. */
-function numberSigns(
-  format: ColumnProfile['format'],
-): Pick<OfKind<'number'>, 'decimal' | 'thousands'> | null {
+function numberSigns(format: ColumnProfile['format']): Signs | null {
   const { decimal, thousands } = format ?? {};
   if (decimal !== '.' && decimal !== ',') return null;
   if (thousands === undefined) return { decimal };
@@ -293,11 +305,7 @@ function numberSigns(
  * decimal point: a later `1.234` may then be 1234, unless more cells prove the point than the dot
  * between groups. It is what `detectColumns` asks of the cells it looks at.
  */
-function signsHold(
-  { decimal, thousands }: Pick<OfKind<'number'>, 'decimal' | 'thousands'>,
-  table: SourceTable,
-  position: number,
-): boolean {
+function signsHold({ decimal, thousands }: Signs, table: SourceTable, position: number): boolean {
   if (decimal !== '.' || thousands !== undefined) return true;
   let points = 0;
   let groups = 0;
@@ -335,21 +343,59 @@ interface Context {
 
 /** The column that holds the currency of a table's amounts, if any. */
 interface TableCurrency {
-  column: string | undefined;
+  column: Column | undefined;
   /** The table says currencies in a way nobody can use: the default would overrule them. */
   isUnclear: boolean;
+  /** Every ISO code of the columns that say a currency, also of those that cannot be used. */
+  codes: ReadonlySet<string>;
 }
 
+type MoneyCurrency = OfKind<'money'>['currency'];
+
+/** O3: the currency column, the mark of the cells, the header, the workspace's currency. */
 function currencyOf(
-  { kind, format }: ColumnProfile,
-  { currency, hints }: Context,
-): OfKind<'money'>['currency'] | null {
-  if (currency.column !== undefined) return { column: currency.column };
+  position: number,
+  profile: ColumnProfile,
+  signs: Signs,
+  context: Context,
+): MoneyCurrency | null {
+  const { currency, hints } = context;
+  const { kind, name, format } = profile;
+  const named = headerCurrency(name, hints.currency);
+  if (named === null) return null;
+  if (named !== undefined && isHeaderDenied(named, position, signs, context)) return null;
+  if (currency.column !== undefined) return { column: currency.column.name };
   const mark = format?.currency;
   if (mark !== undefined && isCurrency(mark)) return { fixed: mark };
-  if (currency.isUnclear || hints.currency === undefined) return null;
+  if (currency.isUnclear) return null;
+  if (named !== undefined) return { fixed: named };
+  if (hints.currency === undefined) return null;
   if (mark === undefined) return kind === 'money' ? null : { fixed: hints.currency }; // mixed marks
   return currenciesOf(mark).includes(hints.currency) ? { fixed: hints.currency } : null;
+}
+
+/**
+ * Whether the table says another currency than the header of its amounts: a code of a currency
+ * column, a mark of any cell, or an amount without a code, which `applyPlan` reads in the
+ * workspace's currency. Which of them is right is for a person to say.
+ */
+function isHeaderDenied(
+  named: string,
+  position: number,
+  signs: Signs,
+  { table, cells, hints, currency: { column, codes } }: Context,
+): boolean {
+  for (const code of codes) if (code !== named) return true;
+  for (const text of cells(position).values) {
+    const { mark } = splitMark(text);
+    if (mark !== null && !currenciesOf(mark).includes(named)) return true;
+  }
+  if (column === undefined || named === hints.currency) return false;
+  return table.rows.some(
+    (row) =>
+      textAt(row, column.position) === '' &&
+      readDecimal(splitMark(textAt(row, position)).amount, signs) !== null,
+  );
 }
 
 /** The transform that fills a field of this type from the column; null when something is missing. */
@@ -380,7 +426,7 @@ function transformFor(
     }
     case 'money': {
       const signs = numberSigns(format);
-      const currency = signs && currencyOf(profile, context);
+      const currency = signs && currencyOf(position, profile, signs, context);
       if (signs === null || currency === null) return null;
       return signsHold(signs, table, position) ? { kind: 'money', ...signs, currency } : null;
     }
@@ -407,17 +453,23 @@ function transformFor(
   }
 }
 
-/** The column whose cells are all ISO codes (O3), read as `applyPlan` does, in any case. */
+/**
+ * The column whose cells are all ISO codes (O3), read as `applyPlan` does, in any case. One with a
+ * header that is too long is never it, but still says that the workspace's currency may be wrong.
+ */
 function tableCurrency(columns: readonly Column[], cells: Context['cells']): TableCurrency {
   const named = columns.filter(({ concepts }) => concepts.has('money.currency'));
-  const coded = named.filter(({ position }) => {
+  const coded = named.filter(({ name, position }) => {
+    if (isTooLong(name)) return false;
     const codes = [...cells(position).values];
     return codes.length > 0 && codes.every((code) => isCurrency(code.toUpperCase()));
   });
+  const texts = named.flatMap(({ position }) => [...cells(position).values]);
+  const codes = new Set(texts.map((text) => text.toUpperCase()).filter(isCurrency));
   const [only] = coded;
   return only !== undefined && coded.length === 1
-    ? { column: only.name, isUnclear: false }
-    : { column: undefined, isUnclear: named.length > 0 };
+    ? { column: only, isUnclear: false, codes }
+    : { column: undefined, isUnclear: named.length > 0, codes };
 }
 
 // ---- one table: what each column could fill
@@ -473,24 +525,36 @@ function draftOf(
   return transform && { to: 'new', type, transform };
 }
 
-/** The columns with data that a plan can name; a repeated name means its first column. */
+/**
+ * A header of over `MAX_NAME` signs as it is written, blanks included, is no name: a plan repeats it
+ * as the table has it, and a few of them would fill the plan.
+ */
+const isTooLong = (name: string) => name.length > MAX_NAME;
+
+/**
+ * The columns with data and a header; a repeated one means its first column. Those with a header
+ * that is too long are matched as columns without one, so that they take no field from another.
+ */
 function readColumns(
   table: SourceTable,
   profiles: readonly ColumnProfile[],
   target: TargetType,
   dictionary: Dictionary,
-  known: TargetIndexes,
+  known: Known,
 ): Column[] {
   const positions = new Map<string, number>();
   table.columns.forEach((name, at) => {
     if (name !== '' && !positions.has(name)) positions.set(name, at);
   });
-  const resolutions = resolveHeaders(profiles, target, dictionary, known);
+  const named = profiles.map((profile) =>
+    isTooLong(profile.name) ? { ...profile, name: '' } : profile,
+  );
+  const resolutions = resolveHeaders(named, target, dictionary, known);
   return profiles.flatMap((profile, p) => {
     const { name, kind, index } = profile;
     const resolution = resolutions[p];
     if (kind === 'empty' || resolution === undefined || positions.get(name) !== index) return [];
-    const concepts = conceptsOf(name, dictionary);
+    const concepts = conceptsOf(name, dictionary, known);
     const column: Column = {
       position: index,
       name,
@@ -510,11 +574,12 @@ function proposeTable(
   target: TargetType,
   dictionary: Dictionary,
   hints: Hints,
-  known: TargetIndexes,
+  known: Known,
 ): Proposed {
   const cells = cellReader(table);
-  const columns = readColumns(table, profiles, target, dictionary, known);
-  const context: Context = { table, cells, hints, currency: tableCurrency(columns, cells) };
+  const withHeader = readColumns(table, profiles, target, dictionary, known);
+  const context: Context = { table, cells, hints, currency: tableCurrency(withHeader, cells) };
+  const columns = withHeader.filter(({ name }) => !isTooLong(name));
   const fields = new Map(target.fields.map((field) => [field.key, field]));
   const sourceId = findSourceId(columns, cells);
   // `ownerId` and a field of that key would be one value of a row.
@@ -699,37 +764,113 @@ const toPlan = (all: readonly Proposed[]): IntakePlan => ({
   objects: all.map(toObject),
 });
 
+/** What the objects of a plan take in its JSON, kept while fields and objects go. */
+interface Sizes {
+  /** The bytes of the whole plan. */
+  total: () => number;
+  /** The object that takes the most; of equal ones the last. */
+  largest: () => Proposed | undefined;
+  /** Takes a field out of its object. */
+  drop: (from: Proposed, entry: Placed) => void;
+}
+
 /**
- * Takes fields away until the plan fits its limit of bytes: those with the largest maps first,
- * then the last ones, and when names alone are too long the last objects.
+ * Each field and each name is measured once, never the plan. The names a reference repeats are
+ * those of the table it refers to and count there: a table with a long name pays for it wherever
+ * it stands.
+ */
+function measure(all: readonly Proposed[]): Sizes {
+  const lengths = new Map<string, number>();
+  const nameBytes = (name: string) => {
+    const bytes = lengths.get(name) ?? jsonBytes(name) - 2; // the quotes
+    lengths.set(name, bytes);
+    return bytes;
+  };
+  const bySource = new Map(all.map((one) => [one.table.name, one]));
+  /** The bytes of a field and its comma, and those of them that another object pays. */
+  const sharesOf = ({ column, field }: Placed) => {
+    const { transform } = field;
+    // The tables of a file often repeat their headers: each is measured once.
+    const own = nameBytes(column.name) + 1;
+    const rest = { ...field, from: { column: '' } };
+    if (transform.kind !== 'reference') return { own: own + jsonBytes(rest), names: 0 };
+    const { object, by } = transform;
+    const unnamed = { ...transform, object: '', by: by === 'sourceId' ? by : { column: '' } };
+    return {
+      own: own + jsonBytes({ ...rest, transform: unnamed }),
+      names: nameBytes(object) + (by === 'sourceId' ? 0 : nameBytes(by.column)),
+      there: bySource.get(object),
+    };
+  };
+
+  const shares = new Map(all.flatMap(({ placed }) => placed.map((one) => [one, sharesOf(one)])));
+  const sizes = new Map(all.map((one) => [one, jsonBytes(toObject({ ...one, placed: [] }))]));
+  const add = (to: Proposed, bytes: number) => sizes.set(to, (sizes.get(to) ?? 0) + bytes);
+  const count = (from: Proposed, entry: Placed, sign: 1 | -1) => {
+    const share = shares.get(entry);
+    if (share === undefined) return;
+    add(from, sign * share.own);
+    if (share.there !== undefined) add(share.there, sign * share.names);
+  };
+  for (const one of all) for (const entry of one.placed) count(one, entry, 1);
+
+  // The last field has no comma after it, nor has the last object.
+  const sizeOf = (one: Proposed) => (sizes.get(one) ?? 0) - (one.placed.length > 0 ? 1 : 0);
+  const empty = jsonBytes(toPlan([]));
+  return {
+    total: () => all.reduce((sum, one) => sum + sizeOf(one) + 1, empty) - (all.length > 0 ? 1 : 0),
+    largest: () => {
+      let largest: Proposed | undefined;
+      for (const one of all) {
+        if (largest === undefined || sizeOf(one) >= sizeOf(largest)) largest = one;
+      }
+      return largest;
+    },
+    drop: (from, entry) => {
+      from.placed.splice(from.placed.indexOf(entry), 1);
+      count(from, entry, -1);
+    },
+  };
+}
+
+/**
+ * Takes fields away until the plan fits its limit of bytes, each from the object that takes the
+ * most at that moment: the one with its largest map first, then its last one. An object without
+ * fields that is still the largest is too large by its names and goes whole, and with it every
+ * reference to it.
  */
 function fitBytes(all: Proposed[]): void {
-  let bytes = jsonBytes(toPlan(all));
-  if (bytes <= LIMITS.bytes) return;
-  const drop = (from: Proposed, at: number) => {
-    const [dropped] = from.placed.splice(at, 1);
-    if (dropped === undefined) return;
-    bytes -= jsonBytes(dropped.field) + (from.placed.length > 0 ? 1 : 0); // and its comma
-  };
-  const maps = all
-    .flatMap((from) =>
-      from.placed.flatMap((entry) => {
-        const { transform } = entry.field;
-        return 'map' in transform ? [{ from, entry, size: jsonBytes(transform.map) }] : [];
-      }),
-    )
-    .sort((a, b) => b.size - a.size);
-  for (const { from, entry } of maps) {
-    if (bytes <= LIMITS.bytes) return;
-    drop(from, from.placed.indexOf(entry));
+  const sizes = measure(all);
+  const maps = new Map(all.map((one) => [one, byMapSize(one.placed)]));
+  while (sizes.total() > LIMITS.bytes) {
+    const largest = sizes.largest();
+    if (largest === undefined) return;
+    const entry = maps.get(largest)?.shift() ?? largest.placed.at(-1);
+    if (entry !== undefined) {
+      sizes.drop(largest, entry);
+      continue;
+    }
+    all.splice(all.indexOf(largest), 1);
+    for (const from of all) {
+      for (const other of [...from.placed]) {
+        const { transform } = other.field;
+        if (transform.kind !== 'reference' || transform.object !== largest.table.name) continue;
+        other.column.question = 'reference_unresolved';
+        sizes.drop(from, other);
+      }
+    }
   }
-  for (const from of all.toReversed()) {
-    while (bytes > LIMITS.bytes && from.placed.length > 0) drop(from, from.placed.length - 1);
-  }
-  while (bytes > LIMITS.bytes && all.length > 0) {
-    all.pop();
-    bytes = jsonBytes(toPlan(all));
-  }
+}
+
+/** The fields with a map, the largest map first. */
+function byMapSize(placed: readonly Placed[]): Placed[] {
+  return placed
+    .flatMap((entry) => {
+      const { transform } = entry.field;
+      return 'map' in transform ? [{ entry, size: jsonBytes(transform.map) }] : [];
+    })
+    .sort((a, b) => b.size - a.size)
+    .map(({ entry }) => entry);
 }
 
 // ---- O9: what is open
@@ -785,7 +926,7 @@ export function proposePlan(input: {
   const byKey = new Map(targets.map((target) => [target.key, target]));
   const names = new Set(['']); // a plan names no table without a name, and each name once
   const all: Proposed[] = [];
-  const known: TargetIndexes = new Map();
+  const known = newKnown();
   const results = tables.map(({ table, profiles }) => {
     const isNew = !names.has(table.name);
     names.add(table.name);

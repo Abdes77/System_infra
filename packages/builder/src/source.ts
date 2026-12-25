@@ -18,7 +18,7 @@ type TenantApi = ContractRouterClient<TenantContract>;
 
 /** The part of the tenant API the builder calls. */
 export type BuilderApi = Pick<TenantApi, 'me' | 'builder'> &
-  Partial<Pick<TenantApi, 'members' | 'aiBuilder'>>;
+  Partial<Pick<TenantApi, 'members' | 'aiBuilder' | 'formulas'>>;
 
 type ProposeOutput = Awaited<ReturnType<TenantApi['aiBuilder']['propose']>>;
 

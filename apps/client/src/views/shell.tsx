@@ -9,6 +9,7 @@ import {
   onFeed,
   pageIdOf,
   RuntimeShell,
+  useOwnerOf,
   useShellTexts,
 } from '@erp/runtime';
 import { BrandMark, inAppHref, PageHeader, useDesign } from '@erp/ui';
@@ -110,6 +111,8 @@ export function TenantShell() {
   const { layout, sidebarVariant } = useDesign();
   // After the first render, what was seeded from the copy is read again once in the background.
   useEffect(() => refreshAfterStart(), []);
+  // Another user is drawn in the tick in which the client learns of them, not one frame later.
+  useOwnerOf(queryClient);
   const me = useMe();
   // The words of the entries in the user menu, also of a namespace the app did not load.
   const texts = useShellTexts(me.data?.shell);
@@ -211,6 +214,7 @@ export function TenantShell() {
   if (me.data.locked) {
     return (
       <LockedLayout
+        key={me.data.user.id}
         name={me.data.tenant.name}
         headerStart={<LanguageSwitch appEnv={showSwitch} />}
         signOutLabel={t('auth:signOut')}

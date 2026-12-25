@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { compile } from 'tailwindcss';
 import { describe, expect, it } from 'vitest';
 import { candidates, styleSources } from '../../../packages/ui/tailwind';
+import { tailwind } from '../tailwind';
 
 const repoRoot = join(import.meta.dirname, '..', '..', '..');
 const uiDir = join(repoRoot, 'packages', 'ui');
@@ -199,6 +200,22 @@ describe('the default pack in the compiled stylesheet', async () => {
         resolved = resolved.replaceAll(`var(--design-shadow-${size})`, value);
       }
       expect(resolved, utility).toBe(readFallback(theirs ?? '', '--tw-shadow-color'));
+    }
+  });
+});
+
+describe('the client build (apps/client/tailwind.ts)', () => {
+  it('draws the classes that only the builder uses', async () => {
+    const transform = tailwind().transform as (
+      code: string,
+      id: string,
+    ) => Promise<{ code: string } | null>;
+    const built = await transform(readFileSync(stylesPath, 'utf8'), stylesPath);
+    for (const name of ['lg:grid-cols-[14rem_1fr]', 'ms-6']) {
+      // A variant such as `lg:` puts its rule inside a media query, so only the selector is asked for.
+      expect(utilitiesLayer(built?.code ?? ''), name).toContain(
+        `.${name.replace(/[^\w-]/g, '\\$&')} {`,
+      );
     }
   });
 });

@@ -46,8 +46,14 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
    first step names, for each thing the track needs, the code of this repository or the package
    it uses (`autobuild/specs/part-41/platform-reuse.md`, design section 13), and a builder who
    finds a fitting piece later uses it and says so in its report.
-6. **No screen** (builder rule 16): a screen a track would need goes to
-   `autobuild/UI_DEFERRED.md`.
+6. **Screens** (changed 25 December 2026; the sentence that stood here, "no screen, it goes to
+   `autobuild/UI_DEFERRED.md`", was out of date since 23 December and was wrongly given to four tracks
+   that night). Builder rule 16 and `docs/REQUIREMENTS.md` section 23 are the rule: screens are built
+   now and no row goes into `autobuild/UI_DEFERRED.md`. In part 41 the screens have tracks of their
+   own, TADU1 to TADU5 (`autobuild/specs/TADU1` to `TADU5`), the one home of every advertising
+   screen; a server track builds no screen, keeps each procedure complete for one (one call returns
+   what the screen shows) and writes what a screen must show of its own under "For the screens" in
+   its report.
 7. **No call to an advertising platform, and nothing that spends money.** No test, tool or step
    calls a platform's API, creates an account or an app with a platform, or uses a real
    credential. A builder reads the vendor's documentation (WebFetch, WebSearch) before writing a
@@ -177,48 +183,65 @@ between tracks, is in `autobuild/specs/part-41/NOTES.md`, section 8.
   in its name; what the redesign leaves out of the owner's request of 16 December is put to him
   as question C24, with the default built.
 
-## Still open on 22 December 2026
+## Where chain E is on 24 December 2026, after the reset
 
-- **The lane.** Pull requests 117 (TADT), 124 (TADG) and 126 (the design of part 44) are in it.
-  Pull request 115 is at its head since 21:36 UTC and nobody lands it: chain B, the keeper, is
-  stopped (next line).
-- **Chain B** (same account). Its chain session and its tracks T12G and T13D wait for the
-  owner's own word; their permission check refuses a resume that reached them from another
-  session. Chain E did nothing for them and claimed none of their tracks: order 18 of the
-  board, "NEEDS THE OWNER", names the three sentences.
-- **Started early** (order 15): TADS (needs TADK and TADH), TADM, TADP, TADA, TADV and TADI (need
-  TADS; TADA also TADW). Each is told when a need is in `main`. TADM's spec takes in what TADI's
-  asks of its Page proof (`signedFrom`, `after`, `giveUpPage`; NOTES section 8).
-- **Part 39.** The redesign (design session on `claude/final-build-tlfr`) closed the four
-  blockers of its Fable review; the second look (`autobuild/specs/part-39/DESIGN_REVIEW.md`)
-  found two new ones, small in text: an automatic rule that could give lead finding the whole
-  budget by a loop (dropped: "all of it" is a share staff set), and the contract of the share
-  port (locks, `view` only reads, `settle` can be repeated, registered in every process), which
-  the TADY track had found from its own code. The reviewer looks at those two once more; then
-  the pull request is opened. `autobuild/specs/part-39/HANDOVER.md` asks changes of TADY, TADS,
-  TADA and TADP (the budget less lead finding's share; the ledger kind `shared`, by TADY's
-  additive migration 4107); TADY and TADS have it and build those steps when it stands. The board knows track TLFR only when pull request 121 is in `main`.
-  For the coordinating conversation: `docs/REQUIREMENTS.md` section 15 says of the request of
-  16 December that "his words were not kept"; they are in the history of pull request 50.
-- **Part 44.** Pull request 126, built on pull request 121; its branch merges `main` when 121
-  is in. Only TSI0 can start then. Not seen by the Fable reviewer, and named for the Fable
-  reviews of TSI0 and TSI3: the rule "3 tenants or 5 %" and the relaxed target of KSI 2. For
-  chain A: design section 8.1 asks nine things (P1 to P9) of part 43's tracks; a branch
-  `claude/final-build-tab1` already exists from an older, merged fix.
-- **Reviews owed on Fable** in chain E's tracks, before their merge: the spending guard (TADK),
-  the money (TADY), sign-in and credentials (TADH), the charging in T06D and T20C, the routes
-  of a lead in TADS, TADMS17 and TADMS22 (which also cover the last, unread corrections of
-  TADM's money rules), TADPS05 (the pace, Q41.1304 and Q41.1306 first).
-- **Tests that fail under load on GitHub's runner**, in files no track of chain E touches, each
-  on a limit of 5 seconds: `packages/server/test/ai-eval/builder.test.ts`,
-  `packages/server/test/inbox/ai/kpi.test.ts` (pull request 124's first head) and
-  `packages/server/test/request-path/request-path.test.ts` (pull request 117; order 19 of the
-  board names its cause), and `tools/autobuild/coord.test.ts`, "two chains on one repository"
-  (pull request 126's first head). For whoever keeps `main`.
-- **For other chains,** from part 41's specs: TINB4 (chain A): the inbox does not know leads
-  that came by a form, so a later message can create a second lead. T09A (chain B): if it
-  merges after TADV, it opens the report's branch for API keys.
-- **TADZ** (Amazon Ads) waits for the owner's answer to question C14.
+**Added 25 December 2026, 01:45 UTC (it replaces what the lines below say of the bundle, TADR, TADQ, TADS and TADM).** The bundle (pull request 128: TADB, TADG, TADW, TLFR and the records) IS IN `main` (2e056ed73, 00:54 UTC); TADK (chain C, 219) followed (fccd63fb6). Chain C's account runs out today and it PASSED TADS, TADM and TADI to chain E (order 584): TADS runs on `claude/final-build-tads-e` (session_01LiNewzsregN9UaHT8MzNgx, from 17 of 68) and TADM, early, on `claude/final-build-tadm-e` (session_01LiNex3z1pj1x9mF5AnACX7, from 19 of 64); TADI (`claude/final-build-tadi-c` a36c5e17c, 13 of 40) is claimed at the next free place; TADY stays chain C's unless it falls silent before its pull request. Started early after the bundle: TADR (session_01LiNex1XBibiRR4LcrD1CsJ, `claude/final-build-tadr`) and TADQ (session_01LiNex4G8vra4gAcnGafEcB, `claude/final-build-tadq`). The follow-ups of TADG (pushed on `claude/final-build-tadg`, full verify running) and TADB (being built) come as one pull request each; TADG2 and TADB2 start after them. In the lane: 138 (T20C) and 220 (TS6C), both waiting for the keeper's table of the acceptance budget. Chain F takes the portal's lock-out (C-3) after 138. The second account stood at 30 percent at 01:24 UTC, about 6 points an hour.
+
+**Added 25 December 2026, 00:30 UTC (the lines below it are of 23:15 UTC and older where they differ).** The bundle is pull request 128 on this branch: TADB (132), TADG (124), TADW (139), TLFR (135) and these records, joined by `--no-ff` merges; green on GitHub at 852f05343 on `main` b069e2035, then `main` 3ba862cac (pull request 216) merged in. Pull request 220 is TS6C (ready by its session; waits for the keeper's table of the acceptance budget, order 463, as 138 does). T06D's pull request 212 is out of the lane while it repairs three billing faults. Owed after the bundle is in `main`: the follow-ups of TADG and TADB (the currency repair first; TADB's two slow file tests as a commit of their own), then TADG2 and TADB2; TADR and TADQ are claimed and started; TADO and TLFK are told. A fourth account, chain F, builds since 24 December 23:12 UTC and takes the rest of chain A's and chain B's tracks (order 464); it waits for TAB2 (head 15774e4fd), TAB3, TINB4, TPO9 and TS6D. The night's decisions are in `docs/DECISIONS.md` (four lines of 25 December) and the working notes in `autobuild/specs/part-41/NOTES.md`.
+
+Written at 23:15 UTC. The second account's week ran out at about 04:25 UTC on 23 December; chain
+E was silent for 41 hours and came back at the reset (24 December, 21:00 UTC). `main` is
+b069e2035 (pull requests 184 with TADH, 210 and 213 landed this evening).
+
+- **Continued by other chains on copies, and not handed back** (COORDINATION.md section 2): chain C
+  holds TADK (28 of 28, merging `main`), TADY, TADS, TADM, TADI and TADC (branches
+  `claude/final-build-<track>-c`); chain D holds TADA (`claude/final-build-tada-d`). TADH (pull
+  request 184), TSI0 (165) and TLFC (197) are in `main`. Chain E's old sessions of these tracks
+  are archived and their check-ins disabled. What one of these tracks must be told goes on the
+  board (orders 434, 444, 456).
+- **One bundle for the lane** (order 462 of the board): TLFR (pull request 135, documents), TADW
+  (139), TADG (124), TADB (132) and these records (128, with TADR and TADQ for the catalog) land
+  as one pull request. Each track pushes its own prepared merge as `<branch>-merge-prep`; a
+  session of chain E joins them on a branch of its own, with an independent review of the joins.
+  T20C (138) keeps its single entry: its merge is prepared and reviewed
+  (`claude/final-build-t20c-merge-prep`), and it waits for the keeper's table of the acceptance
+  budget (orders 461 and 463). T06D (212) is out of the lane: three medium faults found by its
+  second reviews are being repaired.
+- **Chain E's own tracks at work:** T06D (repairs), TLFK (18 of 19, merging `main`; needs TLFR in
+  `main`), TADP (5 of 32), TADV, TADF2, TADL2 (S09, the door's entries), TADT2 (4 of its 26 planned steps; waits for
+  TADM and TADR), TADO (5 of 20; waits for TADG and TADB, then TADS and TADM).
+- **Taken over from chain A** (away until 29 December), on copies with the ending `-e`: TINB4,
+  TAB2, TAB3, TSI1 (`claude/final-build-tsi1-a-e`), TWS5, TWS9, TWS18, TAS3, TPO9, TUI16, TUI02,
+  TS6C (17 of 17, closing), TS6D, TS10B. Since order 464 (a fourth account, chain F) chain E
+  takes over nothing more of chain A's or chain B's; the rest is chain F's.
+- **Waiting:** TADR and TADQ (claimed when the catalog on `main` has them, that is when the bundle
+  is in; TADR needs TADS and TADM and starts early on its free steps; NOTES section 8 holds what
+  to tell each; all five bindings wait for TADR from their step 05 on); TADG2 and TADB2 (TADM,
+  and TADG or TADB in `main`); TADX (TAB2, TAB3, TADA, TADP, TADC); TLFG to TLFZ (TLFK, TLFC);
+  TSI2 (TSI1, TAB3); TADZ (the owner's answer to question C14).
+- **The owner's order of the groups** (order 372 of the board): screens, the rest, money, AI,
+  getting customers, industry modules. It decides only what takes a free place; nothing that
+  runs is stopped.
+
+## Still open
+
+- **Reviews owed on the stronger model** in chain E's tracks, before their merge: the charging
+  in T06D and T20C (T20C names four), TADWS10b, TADPS05 and TADPS11c, TADOS11 and TADOS14,
+  TADXS09, the money and door reviews each binding's spec names, TADB's six. Those of TADK,
+  TADY, TADH, TADS, TADM, TADI and TADC went with the tracks to chain C.
+- **For the coordinating conversation or the keeper:** `tenants.close` refusing with
+  `campaigns_left` is a visible change in core, made by TADM; T11F and TADY both add lines to
+  `packages/server-admin/src/fleet/tick.ts`; TSI0's finding that the rule "3 tenants or 5 %" is
+  too low below about 80 tenants (order 90) is a change of part 44's design.
+- **For other chains,** from part 41's specs: the inbox does not know leads that came by a
+  form, so a later message can create a second lead (TINB4, now on chain E's copy). T09A
+  (chain B): if it merges after TADV, it opens the report's branch for API keys.
+- **Part 44 asks of part 43:** the design of part 44, section 8.1, asks nine things (P1 to P9)
+  of part 43's tracks; TAB2 and TAB3 are on chain E's copies now and were told.
+- **For the coordinating conversation:** `docs/REQUIREMENTS.md` section 15 says of the request
+  of 16 December that "his words were not kept"; they are in the history of pull request 50.
+- **Chain B** (same account) has not been heard from since 22 December; its work waits for it
+  six hours after the reset, then the board gives it to the chains that work.
 - **Live checks.** No platform was ever called. Each wire's `WIRE_NOTES` and
   `docs/HUMAN_TODO.md` hold the live check of everything that could not be confirmed from the
   vendors' documentation.

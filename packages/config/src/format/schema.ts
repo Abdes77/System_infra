@@ -300,6 +300,7 @@ export const roleBodySchema = z.strictObject({
   homePageId: idSchema.optional(),
   order: z.number().refine(Number.isFinite).optional(),
   tagRules: tagRuleMap.optional(),
+  audience: z.enum(['members', 'portal']).optional(),
 });
 
 /** A text of `min` to `max` characters (code points, as §2.1 counts). */

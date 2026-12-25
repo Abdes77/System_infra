@@ -37,3 +37,31 @@ export function errorKey(code: string | undefined): string {
       return 'error.failed';
   }
 }
+
+/** The catalog key (under `records:chat.`) of what a failed confirm or dismiss shows. */
+export function proposalErrorKey(code: string | undefined): string {
+  switch (code) {
+    case 'CONFLICT':
+      return 'proposal.error.conflict';
+    case 'FORBIDDEN':
+    case 'NOT_FOUND':
+      return 'proposal.error.forbidden';
+    case 'VALIDATION':
+      return 'proposal.error.invalid';
+    case 'QUOTA_EXCEEDED':
+    case 'PROPOSAL_LIMIT':
+      return 'proposal.error.limit';
+    case 'PROPOSAL_EXPIRED':
+      return 'proposal.error.expired';
+    case 'PROPOSAL_NOT_OPEN':
+      return 'proposal.error.notOpen';
+    case 'PROPOSAL_WITHHELD':
+      return 'proposal.error.withheld';
+    case 'TENANT_READ_ONLY':
+      return 'error.readOnly';
+    case 'CONVERSATION_CLOSED':
+      return 'history.closed';
+    default:
+      return 'proposal.error.failed';
+  }
+}

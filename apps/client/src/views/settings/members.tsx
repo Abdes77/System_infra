@@ -2,7 +2,9 @@
 // used and the limit. Only for a user who holds `manageMembers`; everyone else gets the
 // not-found page. Data comes only from `api.members.*`; every change is shown at once and put
 // back when the API refuses it.
+import { isMemberRole } from '@erp/config';
 import { type LocalizedText, text, useTranslation } from '@erp/i18n';
+import { ownCache } from '@erp/runtime';
 import {
   Alert,
   AlertDescription,
@@ -34,7 +36,7 @@ import { orgDeps } from './org-deps';
 
 type Listing = Awaited<ReturnType<typeof api.members.list>>;
 type Member = Listing['members'][number];
-type Role = { id: string; name: LocalizedText };
+type Role = { id: string; name: LocalizedText; audience?: 'portal' | undefined };
 
 // The dialog "Units and groups" is its own chunk and only loaded for a workspace with `org.units`.
 const MemberOrg = lazy(() => import('./member-org'));
@@ -82,22 +84,23 @@ function useChange<V, R>(
   patch: (current: Listing, variables: V) => Listing,
   onResult: (notice: Notice, variables: V) => void,
 ) {
-  // The listing lives in the app's client, where the route's loader put it.
-  const client = queryClient;
   return useMutation({
     mutationFn: run,
     onMutate: async (variables: V) => {
+      // The listing lives in the app's client, where the route's loader put it. A call that ends
+      // after somebody else signed in puts nothing back into it.
+      const client = ownCache(queryClient);
       await client.cancelQueries({ queryKey: KEY });
       const previous = client.getQueryData<Listing>(KEY);
       if (previous) client.setQueryData<Listing>(KEY, patch(previous, variables));
-      return { previous };
+      return { client, previous };
     },
     onError: (error, variables, context) => {
-      if (context?.previous) client.setQueryData<Listing>(KEY, context.previous);
+      if (context?.previous) context.client.setQueryData<Listing>(KEY, context.previous);
       onResult({ kind: 'error', error }, variables);
     },
     onSuccess: (_result, variables) => onResult(null, variables),
-    onSettled: () => client.invalidateQueries({ queryKey: KEY }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
   });
 }
 
@@ -116,7 +119,7 @@ function RoleChoices({
 }) {
   return (
     <div className="flex flex-wrap gap-4">
-      {roles.map((role) => {
+      {roles.filter(isMemberRole).map((role) => {
         const id = `${idPrefix}-${role.id}`;
         return (
           <div key={role.id} className="flex items-center gap-2">

@@ -31,7 +31,7 @@
 // as `members.remove` refuses it.
 import { ValidationError, type ValidationIssue } from '@erp/db';
 import { assertFreshSignIn, SIGNIN_FRESH_SECONDS } from '../auth/index.ts';
-import { coverageOf } from '../delegation.ts';
+import { coverageOf, type Delegation } from '../delegation.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
   heldRoles,
@@ -124,7 +124,12 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
  * one where the roles of a directory group may not be given to a member, by the check of
  * `members.setRoles`.
  */
-function checkRoleTargets(t: TenantContext, entries: readonly MapEntry[], errors: unknown): void {
+function checkRoleTargets(
+  t: TenantContext,
+  delegation: Delegation,
+  entries: readonly MapEntry[],
+  errors: unknown,
+): void {
   const byGroup = new Map<string, string[]>();
   const unknown: ValidationIssue[] = [];
   entries.forEach(({ groupId, targetKind, targetId }, i) => {
@@ -135,16 +140,29 @@ function checkRoleTargets(t: TenantContext, entries: readonly MapEntry[], errors
     }
   });
   if (unknown.length > 0) throw new ValidationError(unknown);
-  for (const roleIds of byGroup.values()) checkRoles(t, roleIds, errors);
+  for (const roleIds of byGroup.values()) checkRoles(t, delegation, roleIds, errors);
 }
 
-/** Whether the configuration still defines the role; a map may name one that is gone, which gives nothing. */
-const isRole = (t: TenantContext, id: string): boolean => knownRoles(t, [id]).issues.length === 0;
+/**
+ * Whether the configuration still defines the role for members; a map may name one that is gone, or
+ * whose id is a portal role by now, which gives nothing (`recomputeMembers`).
+ */
+const givesRole = (t: TenantContext, delegation: Delegation, id: string): boolean =>
+  knownRoles(t, [id]).issues.length === 0 && !delegation.portalRoles.has(id);
 
-/** Throws `exceeds_own_rights` for each role given or taken that the member `t` is of does not cover. */
+/**
+ * The delegation rule as published, with `assertCovers`, which throws `exceeds_own_rights` for each
+ * role given or taken that the member `t` is of does not cover.
+ */
 async function coverage(t: TenantContext) {
-  const uncovered = await coverageOf(t.db, t.user.id);
-  return ({ given = [], taken = [] }: { given?: readonly string[]; taken?: readonly string[] }) => {
+  const { delegation, uncovered } = await coverageOf(t.db, t.user.id);
+  const assertCovers = ({
+    given = [],
+    taken = [],
+  }: {
+    given?: readonly string[];
+    taken?: readonly string[];
+  }) => {
     // Asked one by one: a role moved from one group to another is given and taken.
     const issues = [
       ...uncovered({ before: [], after: given }),
@@ -153,6 +171,7 @@ async function coverage(t: TenantContext) {
     const byPath = new Map(issues.map((issue) => [issue.path, issue]));
     if (byPath.size > 0) throw new ValidationError([...byPath.values()]);
   };
+  return { delegation, assertCovers };
 }
 
 export const signinCompany = {
@@ -214,9 +233,9 @@ export const signinCompany = {
       // A support session ends after an hour; an identity provider its staff member names does not.
       if (tenantContext(context).actor.staffId) throw errors.FORBIDDEN();
       const t = freshContext(context);
-      const assertCovers = await coverage(t);
+      const { delegation, assertCovers } = await coverage(t);
       const saved = await saveSsoConnection(t.db, t.actor, input, (ids) => {
-        const given = checkRoles(t, ids, errors);
+        const given = checkRoles(t, delegation, ids, errors);
         assertCovers({ given });
         return given;
       });
@@ -253,8 +272,9 @@ export const signinCompany = {
       const map = await readDirectoryMap(t.db);
       const given = map.filter((e) => e.targetKind === 'role').map((e) => e.targetId);
       // What the token's holder can give (the map) and take (whatever anybody holds).
-      (await coverage(t))({
-        given: [...new Set(given)].filter((id) => isRole(t, id)),
+      const { delegation, assertCovers } = await coverage(t);
+      assertCovers({
+        given: [...new Set(given)].filter((id) => givesRole(t, delegation, id)),
         taken: await heldRoles(t.db),
       });
       return createScimToken(t.db, t.actor, input.name);
@@ -280,12 +300,13 @@ export const signinCompany = {
   directoryMapSet: impl.signin.directoryMapSet.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = freshContext(context);
+      const { delegation, assertCovers } = await coverage(t);
       const entries = await saveDirectoryMap(
         t.db,
         t.actor,
         input.entries,
-        (wanted) => checkRoleTargets(t, wanted, errors),
-        await coverage(t),
+        (wanted) => checkRoleTargets(t, delegation, wanted, errors),
+        assertCovers,
       );
       await recomputeMembers(t.db, t.actor, 'all', { auth: t.auth });
       return { entries };

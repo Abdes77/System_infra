@@ -48,7 +48,7 @@ const ownerOf = (me: { tenant: { id: string }; user: { id: string } }) =>
  */
 export function runtimeClient(me: { tenant: { id: string }; user: { id: string } }): QueryClient {
   if (runtime?.owner !== ownerOf(me)) {
-    runtime = { client: createRuntimeQueryClient(), owner: ownerOf(me) };
+    runtime = { client: createRuntimeQueryClient({ owner: me }), owner: ownerOf(me) };
   }
   return runtime.client;
 }

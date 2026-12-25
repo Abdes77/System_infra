@@ -1,6 +1,6 @@
 // `portalSettings`: the tenant's customer portal, switched on and off by a member with
 // `manageMembers`; `portalUsers`: the people outside the workspace invited to it (T20AS12)
-// (docs/design/part-20.md 2.6, 4.4). Portal roles (`roleIds` in the inputs) come with T20B.
+// (docs/design/part-20.md 2.6, 2.10, 2.17, 4.4), with the portal roles they hold (T20BS06a).
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { localizedTextSchema } from '../schemas/config.ts';
@@ -36,10 +36,13 @@ export const PORTAL_USERS_LIMIT_MAX = 100;
 /** A record of the workspace a portal user is linked to (design 2.17). */
 const recordRefSchema = z.object({ typeId: z.string().max(100), id: z.string().max(100) });
 const idInput = z.object({ id: z.string().max(100) });
+/** Portal roles of the published configuration; the tenant's own limit is `portal.rolesPerUser`. */
+const roleIdsInput = z.array(z.string().max(100)).max(1000);
 
 /**
  * One portal user. `record.label` is read through the caller's own record store: null when they
- * cannot read the record (or it is gone). `roleIds` is always `[]` until portal roles (T20B).
+ * cannot read the record (or it is gone). `roleIds` is what is stored, sorted: an id that is no live
+ * portal role gives nothing.
  */
 export const portalUserRowSchema = z.object({
   id: z.string(),
@@ -77,7 +80,12 @@ export const portalUsers = {
   /**
    * Creates an `invited` portal user and sends the invitation. The address is trimmed and lower
    * cased. `VALIDATION`: `email` `invalid_email` or `taken`, `name` `required` or `too_long`,
-   * `record` `unknown_record` (the caller cannot read it).
+   * `record` `unknown_record` (the caller cannot read it), `roleIds` `not_portal_role` (for each id
+   * that is no live portal role of the published configuration) or `out_of_range` (more than the
+   * tenant's `portal.rolesPerUser`), `roleIds.<id>` `exceeds_own_rights` (the caller does not cover
+   * the role). `QUOTA_EXCEEDED` (402) `{ key: 'portal.users', used, limit }`, after those checks,
+   * when limits are enforced and the tenant holds as many portal users, whatever their status, as
+   * its ceiling: nothing is made or sent.
    */
   invite: procedure({ ...manage, effect: 'change' })
     .input(
@@ -85,12 +93,17 @@ export const portalUsers = {
         email: z.string().max(1000),
         name: z.string().max(1000),
         record: recordRefSchema.optional(),
+        roleIds: roleIdsInput.optional(),
       }),
     )
     .output(portalUserRowSchema),
   /**
    * Changes what is given; `record: null` unlinks. A new address ends the user's sessions and
-   * codes. `NOT_FOUND`, `CONFLICT` (stale `version`), and the checks of `invite`.
+   * codes. `roleIds` replaces the roles held; `exceeds_own_rights` is answered for each role added
+   * or removed that the caller does not cover, and, when the address or the linked record changes
+   * (`null` included), for each role kept too: somebody else gets it, or for other records. Such a
+   * change also drops every stored id that is no live portal role. `NOT_FOUND`, `CONFLICT` (stale
+   * `version`), and the checks of `invite`.
    */
   update: procedure({ ...manage, effect: 'change' })
     .input(
@@ -100,6 +113,7 @@ export const portalUsers = {
         name: z.string().max(1000).optional(),
         email: z.string().max(1000).optional(),
         record: recordRefSchema.nullable().optional(),
+        roleIds: roleIdsInput.optional(),
       }),
     )
     .output(portalUserRowSchema),

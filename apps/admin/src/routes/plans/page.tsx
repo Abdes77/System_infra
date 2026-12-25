@@ -19,6 +19,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, errorCode, meQuery } from '../../api';
+import { sameSession } from '../../staff-session';
 import { planQuery, plansListQuery, storePlan } from './queries';
 
 /** Features a plan can never hold: the staff API, and the owner's entitlement (override only). */
@@ -103,9 +104,10 @@ export function PlanPage({ planKey }: { planKey: string }) {
   const setFeature = useMutation({
     mutationFn: (v: { feature: string; on: boolean }) =>
       api.plans.setFeature({ key: planKey, ...v }),
-    onSuccess: (answer) => {
+    onMutate: sameSession,
+    onSuccess: (answer, _change, isMine) => {
       setFailed(false);
-      storePlan(queryClient, answer);
+      if (isMine()) storePlan(queryClient, answer);
     },
     onError: () => setFailed(true),
   });

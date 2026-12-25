@@ -1,13 +1,7 @@
 // The Swedish country pack `se` (autobuild/SPEC.md Q14.71, Q14.75, Q14.76): its tax codes, rates,
 // purchase kinds and exemptions, its chart se-bas, its VAT return se-vat-return; later steps of track T14S add their own `describe` blocks.
 // Runs under happy-dom, the package default.
-import {
-  type DetermineInput,
-  determineTax,
-  EU_COUNTRIES,
-  EXEMPTION_CODES,
-  starterCodes,
-} from '@erp/tax';
+import { type DetermineInput, determineTax, EU_COUNTRIES, EXEMPTION_CODES } from '@erp/tax';
 import { describe, expect, it } from 'vitest';
 import schema from '../../schema/country-pack.schema.json' with { type: 'json' };
 import {
@@ -37,7 +31,7 @@ import {
 import { BASE_FACTS, SE_BUYER_FIELD_CASES, SE_MENTION_CASES } from './se-mention-cases.ts';
 import { SE_RETURN_CASES } from './se-return-cases.ts';
 
-/** The day `starter.ts` of `@erp/tax` was read. */
+/** The day the rates of this file are asked for: each expected rate below is the one in force on it. */
 const DAY = '2026-12-08';
 
 const ABBR: Record<string, string> = {
@@ -72,6 +66,73 @@ for (const [prefix, kind, rates] of [
 ] as const) {
   for (const r of rates) PURCHASE[`${prefix}${r}`] = { kind, rateClass: RATE_CLASS[r] as string };
 }
+
+/** The nine sales codes as they must stand on `DAY`, written out here and not read from the pack. */
+const SALES_FACTS: {
+  code: string;
+  category: string;
+  rateClass: string;
+  rate: string;
+  exemptionCode?: string;
+  exemptionText?: { sv: string; en: string };
+}[] = [
+  { code: 'S25', category: 'S', rateClass: 'standard', rate: '25' },
+  { code: 'S12', category: 'S', rateClass: 'reduced', rate: '12' },
+  { code: 'S6', category: 'S', rateClass: 'reduced2', rate: '6' },
+  { code: 'Z', category: 'Z', rateClass: 'zero', rate: '0' },
+  {
+    code: 'E',
+    category: 'E',
+    rateClass: 'none',
+    rate: '0',
+    exemptionCode: 'VATEX-EU-132',
+    exemptionText: {
+      sv: 'Undantagen från skatteplikt enligt mervärdesskattelagen (2023:200)',
+      en: 'Exempt from VAT under the Swedish VAT Act (2023:200)',
+    },
+  },
+  {
+    code: 'AE',
+    category: 'AE',
+    rateClass: 'none',
+    rate: '0',
+    exemptionCode: 'VATEX-EU-AE',
+    exemptionText: { sv: 'Omvänd betalningsskyldighet', en: 'Reverse charge' },
+  },
+  {
+    code: 'K',
+    category: 'K',
+    rateClass: 'none',
+    rate: '0',
+    exemptionCode: 'VATEX-EU-IC',
+    exemptionText: {
+      sv: 'Gemenskapsintern varuleverans, artikel 138 i mervärdesskattedirektivet',
+      en: 'Intra-Community supply of goods, Article 138 of the VAT Directive',
+    },
+  },
+  {
+    code: 'G',
+    category: 'G',
+    rateClass: 'none',
+    rate: '0',
+    exemptionCode: 'VATEX-EU-G',
+    exemptionText: {
+      sv: 'Export av varor utanför EU, undantagen från skatteplikt',
+      en: 'Export of goods outside the EU, exempt from VAT',
+    },
+  },
+  {
+    code: 'O',
+    category: 'O',
+    rateClass: 'none',
+    rate: '0',
+    exemptionCode: 'VATEX-EU-O',
+    exemptionText: {
+      sv: 'Omsättning utanför Sverige, ingen svensk moms',
+      en: 'Supply outside Sweden, not subject to Swedish VAT',
+    },
+  },
+];
 
 function shippedSe(): CountryPack {
   const found = PACKS.find((p) => (p as { id?: unknown }).id === 'se');
@@ -186,23 +247,22 @@ describe('Swedish tax codes', () => {
     }
   });
 
-  it.each(starterCodes('SE').map((s) => s.code))(
-    'starterCodes(SE) %s: same category, rate class, exemption code and rate on 2026-12-08',
-    (code) => {
-      const starter = starterCodes('SE').find((s) => s.code === code);
-      const own = codeOf(code);
-      expect(own.category).toBe(starter?.category);
-      expect(own.rateClass).toBe(starter?.rateClass);
-      expect(own.exemptionCode).toBe(starter?.exemptionCode);
-      expect(rateOn(own, DAY)).toBe(rateOn({ rates: starter?.rates } as never, DAY));
-      if (starter?.exemptionText !== undefined) {
-        expect(own.exemptionText).toEqual(starter.exemptionText);
-      }
+  it.each(SALES_FACTS)(
+    'sales code $code: its category, rate class, exemption code, text and rate on 2026-12-08',
+    (want) => {
+      const own = codeOf(want.code);
+      expect(own.category).toBe(want.category);
+      expect(own.rateClass).toBe(want.rateClass);
+      expect(own.exemptionCode).toBe(want.exemptionCode);
+      expect(own.exemptionText).toEqual(want.exemptionText);
+      expect(rateOn(own, DAY)).toBe(want.rate);
     },
   );
 
-  it('covers every code of starterCodes(SE) and nothing else of the sales set', () => {
-    expect(starterCodes('SE').map((s) => s.code)).toEqual(SALES);
+  it('states the facts of every sales code of the pack and of no other', () => {
+    expect(SALES_FACTS.map((f) => f.code)).toEqual(SALES);
+    const sales = CODES.filter((c) => c.purchaseKind === undefined).map((c) => c.code);
+    expect(sales.sort()).toEqual([...SALES].sort());
   });
 
   it.each(SALES)('sales code %s applies to %s as the design says', (code) => {

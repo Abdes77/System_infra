@@ -173,6 +173,30 @@ describe('billing.plans', () => {
     expect(byKey.has(plans.hidden)).toBe(false);
     expect(byKey.has(plans.retired)).toBe(false);
   });
+
+  it('answers while a plan holds its description as servers before the one JSON encoding stored it', async () => {
+    // packages/db/src/json-types.ts: the document as a JSON string, until the rows are repaired.
+    const old = await testPlan(rig, 'ssold', { unitAmount: 1000 });
+    const words = { en: 'Saved before', nl: 'Eerder bewaard' };
+    await platformSql('update platform.plans set description = to_jsonb($2::text) where key = $1', [
+      old,
+      JSON.stringify(words),
+    ]);
+    try {
+      const res = await call(owner, 'billing.plans');
+      expect(res.status).toBe(200);
+      const { plans: list } = res.data as { plans: { key: string; description: unknown }[] };
+      expect(list.find((p) => p.key === old)?.description).toEqual(words);
+    } finally {
+      // The plan is public and the test database is shared: code before the repair would answer
+      // 500 to every workspace while the text stands.
+      await platformSql(
+        `update platform.plans set description = (description #>> '{}')::jsonb
+          where key = $1 and jsonb_typeof(description) = 'string'`,
+        [old],
+      );
+    }
+  });
 });
 
 describe('the refusals of preview and change, in order', () => {
