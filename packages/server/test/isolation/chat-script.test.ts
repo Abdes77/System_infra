@@ -5,8 +5,9 @@
 // visitor can do is done: a text typed, a button pressed, a page loaded again. Its import graph
 // and its bytes are proven in tools/build/test/chat-bytes.test.ts.
 //
-//   credentials  every request, the `PUT` to the signed address too, and no other way out
-//   storage      one entry of `localStorage`; no cookie, no other store, nothing the page holds
+//   credentials  every request of every page, the `PUT` to the signed address too
+//   storage      one entry of `localStorage`; no cookie, no other store, nothing the page holds, and
+//                no other way out: no element or style that loads from an address, no member set
 //   tenants      the attacks 8 to 12, 14 and 17 of TINB2 (inbox.test.ts) again, through the script,
 //                and a file that was started in the other workspace
 //
@@ -18,7 +19,7 @@ import { performance } from 'node:perf_hooks';
 import { runInContext } from 'node:vm';
 import { newId } from '@erp/db/id';
 import { browserFetch } from '@erp/inbox-widget-client/testing';
-import { type Document, type HTMLElement, type ShadowRoot, Window } from 'happy-dom';
+import { type Document, type Element, type HTMLElement, type ShadowRoot, Window } from 'happy-dom';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bundleChat } from '../../../../tools/build/widget.mjs';
 import texts from '../../../inbox-widget-chat/locales/en.json' with { type: 'json' };
@@ -137,8 +138,17 @@ interface PageAnswer {
 const NOT_OURS = [
   ...['sessionStorage', 'indexedDB', 'caches', 'cookieStore', 'navigator', 'location', 'history'],
   ...['name', 'opener', 'parent', 'top', 'frames', 'open', 'postMessage', 'BroadcastChannel'],
-  ...['XMLHttpRequest', 'WebSocket', 'EventSource', 'Worker', 'SharedWorker', 'Image'],
+  ...['XMLHttpRequest', 'WebSocket', 'EventSource', 'Worker', 'SharedWorker', 'Image', 'Audio'],
+  ...['WebTransport', 'RTCPeerConnection'],
 ];
+/**
+ * What loads from an address by itself, as an element or as one of its attributes, and what sends
+ * something when it is used. The chat draws none of them.
+ */
+const LOADS =
+  /^(img|image|picture|source|video|audio|track|i?frame|embed|object|script|link|base|meta|use|feimage)$|\[(src|srcset|poster|data|ping|background|srcdoc|action|formaction|manifest|xlink:href)\]$/i;
+/** A style that names an address: the browser would ask for it, and the address could say anything. */
+const STYLE_ADDRESS = /url\s*\(|image-set\s*\(|@import|@font-face|@namespace|\/\//i;
 
 const HTML =
   '<!doctype html><html lang="en"><head><title>Shop</title></head><body><main>Welcome</main></body></html>';
@@ -219,6 +229,22 @@ async function openPage(
 
   // --- what the script may use of the page, each use noted
   const used: string[] = [];
+  /** Every text the script made a style sheet or a rule of. */
+  const styled: string[] = [];
+  class Sheet extends window.CSSStyleSheet {
+    override replaceSync(text: string): void {
+      styled.push(String(text));
+      super.replaceSync(text);
+    }
+    override replace(text: string) {
+      styled.push(String(text));
+      return super.replace(text);
+    }
+    override insertRule(rule: string, index?: number): number {
+      styled.push(String(rule));
+      return super.insertRule(rule, index);
+    }
+  }
   /** The page is being closed: happy-dom takes its window apart. */
   let left = false;
   /** Every use of `localStorage`: the member and what it was given. */
@@ -280,11 +306,25 @@ async function openPage(
       return Reflect.set(target, member, value, target);
     },
   });
+  /** Every element the script made, drawn or not: on the document itself, as every element leads to it. */
+  const made: Element[] = [];
+  for (const member of ['createElement', 'createElementNS'] as const) {
+    const make = document[member] as unknown as (...args: unknown[]) => Element;
+    Object.defineProperty(document, member, {
+      configurable: true,
+      value: (...args: unknown[]) => {
+        const element = make.apply(document, args);
+        if (!left) made.push(element);
+        return element;
+      },
+    });
+  }
   let nextTimer = 1;
   const timers = new Map<number, { ms: number; run: () => void }>();
   const own: Record<string, unknown> = {
     document: watched,
     localStorage,
+    CSSStyleSheet: Sheet,
     // Node's own: the app's `Request` takes no other signal.
     AbortController,
     crypto: {
@@ -329,6 +369,10 @@ async function openPage(
       get: () => {
         if (!left) used.push(name);
         return value;
+      },
+      // `name = ...` and `location = ...` leave the page as well.
+      set: () => {
+        if (!left) used.push(`${name} =`);
       },
     });
   }
@@ -384,19 +428,34 @@ async function openPage(
     lines,
     /** Requests that went another way than `fetch`. */
     stray,
+    /** Every element the script made or shows, and what is in one, as `tag` and `tag[attribute]`. */
+    parts: () => {
+      const within = made.flatMap((element) => [element, ...element.querySelectorAll('*')]);
+      return [...new Set<Element>([...within, ...all('*')])].flatMap((element) => [
+        element.localName,
+        ...element.getAttributeNames().map((name) => `${element.localName}[${name}]`),
+      ]);
+    },
+    /** Every style of the chat: its sheets, and what stands in its elements. */
+    styles: () => [
+      ...styled,
+      ...all('style').map((element) => element.textContent ?? ''),
+      ...all('[style]').map((element) => element.getAttribute('style') ?? ''),
+    ],
     calls: () => requests.map(({ call }) => call),
     shows: (selector: string) => all(selector).some(seen),
     /** What the chat says of the connection; '' for nothing. */
     notice: () => (page.shows('.notice') ? (get('.words').textContent ?? '') : ''),
     /** What stands below the messages that were not sent. */
     faults: () => all('.message .state.failed').map((line) => line.firstChild?.textContent),
-    /** The answers of the server and all that the panel says, to look for what must not be there. */
-    everything: () =>
+    /** All that the chat says, in its texts and in its attributes. */
+    drawn: () =>
       JSON.stringify([
-        answers.map(({ text }) => text),
         root.textContent,
         all('*').flatMap((e) => e.getAttributeNames().map((name) => e.getAttribute(name))),
       ]),
+    /** The answers of the server and all that the chat says, to look for what must not be there. */
+    everything: () => JSON.stringify([answers.map(({ text }) => text), page.drawn()]),
     async press(selector: string) {
       get(selector).click();
       await settle();
@@ -441,6 +500,17 @@ async function openPage(
       left = true;
       Object.defineProperty(window, 'document', { configurable: true, value: document });
       await window.happyDOM.close();
+      // Of every page of every case, whatever it did: a refusal, a retry and a new session too.
+      const wrong = requests.filter(
+        (sent) => sent.credentials !== 'omit' || sent.redirect !== 'error',
+      );
+      expect(
+        [
+          ...wrong.map(({ call, credentials, redirect }) => [call, credentials, redirect]),
+          ...stray,
+        ],
+        'requests that could take credentials along, follow a redirect or went another way than fetch',
+      ).toEqual([]);
     },
   };
   open.push(page);
@@ -566,7 +636,10 @@ beforeAll(async () => {
 
 afterEach(async () => {
   ahead = 0;
-  for (const page of [...open]) await page.close();
+  // Every page is closed, also after one that was wrong.
+  const wrong: unknown[] = [];
+  for (const page of [...open]) await page.close().catch((error: unknown) => wrong.push(error));
+  if (wrong.length > 0) throw wrong[0];
 });
 
 afterAll(async () => {
@@ -726,17 +799,29 @@ describe('the chat’s script and what the page keeps', () => {
       ];
       expect([...it.named].filter((member) => !allowed.includes(member))).toEqual([]);
       expect(it.searched).toEqual(['vanyre-chat']);
+      // Nothing it made asks any server for anything: no picture, frame or sheet, no address in a style.
+      expect(it.parts()).toEqual(expect.arrayContaining(['vanyre-chat', 'button', 'svg', 'path']));
+      expect(it.parts().filter((part) => LOADS.test(part))).toEqual([]);
+      expect(it.styles().join().length).toBeGreaterThan(1000);
+      expect(it.styles().filter((style) => STYLE_ADDRESS.test(style))).toEqual([]);
     }
     // The record sees what it is there for, also by the way over an element.
     const { window, used } = back;
     runInContext(
       `sessionStorage; caches; indexedDB;
        document.querySelector('vanyre-chat').ownerDocument.cookie;
-       document.querySelector('main').ownerDocument.defaultView.sessionStorage;`,
+       document.querySelector('main').ownerDocument.defaultView.sessionStorage;
+       name = 'for the next page';
+       document.querySelector('main').ownerDocument.createElement('p').innerHTML = '<video poster="/p">';
+       new CSSStyleSheet().replaceSync('main{background:url(/p)}');`,
       window,
     );
     expect(used).toEqual([
-      ...['sessionStorage', 'caches', 'indexedDB', 'document.cookie', 'sessionStorage'],
+      ...['sessionStorage', 'caches', 'indexedDB', 'document.cookie', 'sessionStorage', 'name ='],
+    ]);
+    expect(back.parts().filter((part) => LOADS.test(part))).toEqual(['video', 'video[poster]']);
+    expect(back.styles().filter((style) => STYLE_ADDRESS.test(style))).toEqual([
+      'main{background:url(/p)}',
     ]);
   });
 
@@ -826,10 +911,20 @@ describe('the chat’s script across tenants', () => {
     const { seen } = JSON.parse(who.entries.get(first.name) ?? '');
     const session = await sessionOf(a, first.token);
 
-    for (const host of [a.t.ids.host, b.t.ids.host]) {
+    // With the cursor A's entry had, and without one: then the look of the closed chat is answered
+    // with all of A's conversation, the visitor's own, and none of it may be drawn.
+    const ways = [a.t.ids.host, b.t.ids.host].flatMap((host) =>
+      [seen as string, undefined].map((cursor) => ({ host, cursor })),
+    );
+    for (const { host, cursor } of ways) {
       const name = entryName(host, b.channel.key);
-      const poisoned = visitor(SHARED, [[name, entry(first.token, seen)]]);
+      const poisoned = visitor(SHARED, [[name, entry(first.token, cursor)]]);
       const page = await openPage(poisoned, { host, key: b.channel.key });
+      const looked = page.answers.map(({ text }) => text).join();
+      expect(looked.includes(words[1]), 'the server answered the look with the words').toBe(
+        !cursor,
+      );
+      for (const text of words) expect(page.drawn()).not.toContain(text);
       await page.press('.bubble');
       // B takes the token for none: a session without a name, thrown away, and the form.
       const asked = page.answers.filter(({ call }) => call === SESSION);
@@ -841,7 +936,7 @@ describe('the chat’s script across tenants', () => {
       await keep(b, id);
       await page.pass(PAUSE);
       expect(page.lines()).toEqual(['hello B']);
-      for (const text of words) expect(page.root.textContent).not.toContain(text);
+      for (const text of words) expect(page.drawn()).not.toContain(text);
       expect(gotOf(b, page)).toEqual([]);
       const token = tokenOf(poisoned.entries.get(name));
       expect(peekWidgetToken(token)).toMatchObject({ tid: b.t.ids.tenantId, cid: b.channel.id });
