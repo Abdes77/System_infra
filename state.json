@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T02:41:23.128Z",
+   "beat": "2026-12-25T02:42:21.933Z",
    "slots": 26,
    "read": 669
   },
@@ -746,6 +746,14 @@
    "chain": "f",
    "deploy": "no migration; the script dispatch Worker is deployed again when script steps go online",
    "at": "2026-12-25T02:32:50.420Z"
+  },
+  {
+   "pr": 228,
+   "what": "TADG follow-up: the Google binding's repairs after the isolation and money reviews (packages/ads-wire-google and documents only; imported by no app)",
+   "branch": "claude/final-build-tadg",
+   "chain": "e",
+   "deploy": "nothing",
+   "at": "2026-12-25T02:42:21.933Z"
   }
  ],
  "laneHeadSince": "2026-12-24T21:34:33.892Z",

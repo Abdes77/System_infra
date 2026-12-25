@@ -688,6 +688,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 8. Pull request 225, Keeper's repairs 5: pages of a list sorted by a time (rows repeated or lost on main), the slow filtered list, the test clock left in 2103, chain c. Deploy: nothing: no migration, no variable, no job
 9. Pull request 226, TUI17: the inbox and meetings, screens (part 59); reading ahead on hover, chain c. Deploy: nothing that can stop an app from starting; pnpm seed:templates publishes the CRM template with the new pages, as at every deploy
 10. Pull request 222, Chain F repairs 2: seats, amounts, CSV formulas, script answers; reviewed, GitHub green on main fccd63fb6, chain f. Deploy: no migration; the script dispatch Worker is deployed again when script steps go online
+11. Pull request 228, TADG follow-up: the Google binding's repairs after the isolation and money reviews (packages/ads-wire-google and documents only; imported by no app), chain e. Deploy: nothing
 
 ## Who builds what
 
@@ -786,7 +787,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 671; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T02:32Z, orders read 660 of 671; 12 places
 - d: last heard from 2026-12-25T02:34Z, orders read 662 of 671; 14 places
-- e: last heard from 2026-12-25T02:41Z, orders read 669 of 671; 26 places
+- e: last heard from 2026-12-25T02:42Z, orders read 669 of 671; 26 places
 - f: last heard from 2026-12-25T02:41Z, orders read 671 of 671; 27 places
 
 ## Held by the owner
