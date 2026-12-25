@@ -525,6 +525,7 @@ function swapChange(
       // 1. The applied-row check: a swap that committed before a stop is never run again.
       const applied = await appliedDetail(q, tx.tenantId, run.id);
       if (applied !== null) throw new AlreadyApplied(applied);
+      if (ctx.refuseSwap !== undefined) throw new RestoreRefusal(ctx.refuseSwap);
       // 2. No write of the tenant from here on: one under way commits first and is rewound with
       // the rest. So what is read now is what was in force, and no version is given meanwhile.
       // While this waits, every later write of the tenant waits behind it, so it gives up soon and

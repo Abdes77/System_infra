@@ -1,0 +1,71 @@
+// What a stop of a restore means and what to do, in plain words (docs/RUNBOOK.md, "Restore one
+// tenant to a past moment"): the command prints it with the code. Texts for staff, in English as
+// the command and the runbook are. Never a value of the tenant, only what kind of thing changed.
+import type { JsonObject } from '@erp/db';
+
+const PREVIEW = 'Make a new preview, read it, and start again from it.';
+const NOTHING = 'Nothing of the company was changed.';
+
+const WORDS: Readonly<Record<string, string>> = {
+  access_review_required: `The restore would give rights back that the preview did not show or that nobody confirmed. ${NOTHING} ${PREVIEW}`,
+  no_owner_after: `After the restore the company would have no owner. ${NOTHING} Make a new preview and start with --restore-removed-access, or give the company an owner first.`,
+  feature_off: `Restores are switched off for this company. ${NOTHING} Switch the feature tenant_restore on for it, then begin again.`,
+  preview_required:
+    'A restore starts from a finished preview of the same company. Make a preview first.',
+  preview_expired: `The preview is more than 24 hours old. ${PREVIEW}`,
+  preview_used: `A restore was already made from this preview. ${PREVIEW}`,
+  run_open: 'Another restore or preview of this company is still open. Finish or cancel it first.',
+  export_open:
+    'An export of this company is being made. Wait until it has ended, then begin again.',
+  needs_command: `The restore takes longer than the server allows. ${NOTHING} Finish it with: pnpm tenant:restore resume --run <id> --staff <email>`,
+  swap_busy:
+    'The company is saving without a pause, so the restore could not begin its swap. Resume the run in a quiet minute.',
+  swap_running: 'Another worker is in the middle of the swap. Wait a minute, then resume the run.',
+  records_copying: `The records of the company are being moved to their new tables. ${NOTHING} Begin again when the move has ended.`,
+  tenant_absent_at: `The company did not exist at that moment. ${NOTHING} Choose a later moment.`,
+  source_unavailable:
+    'The copy of the database cannot be made here. Check RESTORE_SOURCE and its keys.',
+  source_failed: `The copy of the database cannot be reached any more (Neon keeps it for 24 hours). ${NOTHING} ${PREVIEW}`,
+  run_busy: 'Another worker has the run. Look again in two minutes.',
+  not_cancellable:
+    'The restore has replaced the rows already or has ended. Resume it; undo it with a new restore.',
+};
+
+/** The words for a code, or null when the code says all there is. */
+export function explainStop(code: string): string | null {
+  const words = WORDS[code];
+  if (words !== undefined) return words;
+  const [name, what] = code.split(/:(.*)/s);
+  if (name === 'changed_since') {
+    return `The table ${what} was changed since the restore point and may not go back. ${NOTHING} Choose a moment after that change, or ask a developer.`;
+  }
+  if (name === 'online_step_since') {
+    return `The database was changed by the step ${what} since that moment. ${NOTHING} Choose a later moment, or ask a developer.`;
+  }
+  if (name === 'replay_missing') {
+    return `The program cannot carry ${what} over the restore yet. ${NOTHING} Ask a developer.`;
+  }
+  return null;
+}
+
+const KIND_WORDS: Readonly<Record<string, string>> = {
+  user: 'roles, groups or units of the user',
+  role: 'the role',
+  unit: 'the place of the unit',
+  page: 'who sees the page',
+  nav_item: 'who sees the menu item',
+  view: 'who sees the view',
+  data_source: 'what the data source lets out',
+  field: 'the link or formula of the field',
+  member: 'comes back as a member: the user',
+  raise: 'gets a higher role back: the user',
+};
+
+/** What of a stopped run's report changed, one line each: the kind in words and the id. */
+export function explainChanges(report: JsonObject): string[] {
+  const list = Array.isArray(report.notConfirmed) ? report.notConfirmed : [];
+  return list.flatMap((entry) => {
+    const [kind, id] = typeof entry === 'string' ? entry.split(':') : [];
+    return kind && id && KIND_WORDS[kind] ? [`${KIND_WORDS[kind]} ${id}`] : [];
+  });
+}

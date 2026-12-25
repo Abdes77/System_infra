@@ -530,6 +530,8 @@ export interface PhaseContext {
   readonly replayRequired: Readonly<Record<string, string>> | undefined;
   /** The bookkeeping schema (`meta` unless given). */
   readonly metaSchema: string | undefined;
+  /** The code an unapplied swap is refused with (`AdvanceOptions.refuseSwap`). */
+  refuseSwap?: string;
   /** Keys per page of the counting phase (`COUNT_PAGE_KEYS` unless given). */
   readonly countPageKeys: number;
   /** The object store the counting phase checks files in; null when none is configured. */
@@ -610,7 +612,20 @@ const finishingPhase: RestorePhase = async (ctx) => {
     await ctx.saveCursor({ ...run.phaseCursor, pointers: true });
     if (ctx.outOfTime()) return { again: true };
   }
-  await ctx.closeSnapshot();
+  if (run.dryRun) {
+    await ctx.closeSnapshot();
+  } else {
+    // The rows are swapped and the access is applied: a copy that cannot be removed (or is gone)
+    // must not keep the run open, which would hold off the tenant's deletion and every later
+    // restore. `sweep` and the copy's own end remove it.
+    try {
+      await ctx.closeSnapshot();
+    } catch {
+      run.report = { ...run.report, snapshotLeft: true };
+    }
+    const { accessPoint: _used, ...ref } = run.sourceRef;
+    run.sourceRef = ref;
+  }
   // The swap deleted the run's pages; a stage left by a stop is cleared all the same.
   if (!run.dryRun) await restoreStageClear(run.tenantId, run.id);
   if (run.dryRun) {
@@ -665,6 +680,11 @@ export interface AdvanceOptions extends EngineOptions {
   leaseOwner: string;
   /** How long this call works at most; at least one step is done. */
   budgetMs?: number;
+  /**
+   * The code the swap is refused with unless it was applied already (the tenant's feature is off).
+   * The swap asks it in its own transaction, so of a swap under way and this refusal only one holds.
+   */
+  refuseSwap?: string;
   /** Stops the call after its current step, as the budget does (the staff job's `ctx.signal`). */
   signal?: AbortSignal;
 }
@@ -680,6 +700,7 @@ class Worker {
   readonly opts: EngineOptions;
   readonly deadline: number;
   readonly signal: AbortSignal | undefined;
+  readonly refuseSwap: string | undefined;
   private overrides: Record<string, SnapshotOverride> | null = null;
   /** A ref this call opened: closed again when the run ends under it before the ref was kept. */
   private opened: RestoreSourceRef | null = null;
@@ -692,6 +713,7 @@ class Worker {
     this.opts = opts;
     this.deadline = Date.now() + Math.max(0, opts.budgetMs ?? DEFAULT_BUDGET_MS);
     this.signal = opts.signal;
+    this.refuseSwap = opts.refuseSwap;
   }
 
   /** The budget is spent or the caller asked to stop. */
@@ -796,6 +818,7 @@ class Worker {
       manifest: this.opts.manifest ?? TENANT_TABLES,
       replayRequired: this.opts.replayRequired,
       metaSchema: this.opts.metaSchema,
+      refuseSwap: this.refuseSwap,
       countPageKeys:
         Number.isSafeInteger(this.opts.countPageKeys) && (this.opts.countPageKeys as number) > 0
           ? (this.opts.countPageKeys as number)

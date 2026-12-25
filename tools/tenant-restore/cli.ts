@@ -37,7 +37,8 @@ import {
   reportTotals,
   requestRun,
 } from '../../packages/server-admin/src/restore/engine.ts';
-import { failureCode } from '../../packages/server-admin/src/restore/errors.ts';
+import { failureCode, RestoreError } from '../../packages/server-admin/src/restore/errors.ts';
+import { explainChanges, explainStop } from '../../packages/server-admin/src/restore/explain.ts';
 import {
   assertRestoreFeature,
   RESTORE_FEATURE,
@@ -239,6 +240,12 @@ const countsOf = (run: RestoreRun): string =>
 const summaryOf = (run: RestoreRun): string =>
   `${run.state}${run.errorCode ? ` code=${run.errorCode}` : ''} dryRun=${run.dryRun} ${countsOf(run)}`;
 
+/** What a stop means and what to do, in words, before the line with its code. */
+function explain(code: string, io: Output): void {
+  const words = explainStop(code);
+  if (words !== null) io.out(words);
+}
+
 const TERMINAL: ReadonlySet<RestoreRunState> = new Set(['done', 'failed', 'cancelled']);
 
 /**
@@ -246,12 +253,17 @@ const TERMINAL: ReadonlySet<RestoreRunState> = new Set(['done', 'failed', 'cance
  * that every phase is seen; prints a line when the phase changes and the last line. Answers the
  * exit code: 0 for `done`, else 1 with the run's code on standard error.
  */
-async function drive(runId: string, source: RestoreSource, io: Output): Promise<number> {
+async function drive(
+  runId: string,
+  source: RestoreSource,
+  io: Output,
+  refuseSwap?: string,
+): Promise<number> {
   const owner = newId();
   let shown = '';
   let run: RestoreRun | null = null;
   for (let i = 0; i < MAX_STEPS; i++) {
-    await advanceRun(runId, { leaseOwner: owner, source, budgetMs: 0 });
+    await advanceRun(runId, { leaseOwner: owner, source, budgetMs: 0, refuseSwap });
     run = await loadRestoreRun(runId);
     if (!run) throw new CliError('run_not_found');
     if (run.state !== shown) {
@@ -267,6 +279,10 @@ async function drive(runId: string, source: RestoreSource, io: Output): Promise<
   }
   if (!run || !(TERMINAL.has(run.state) || run.state === 'needs_command')) {
     throw new CliError('run_not_finished');
+  }
+  if (run.state !== 'done') {
+    explain(run.errorCode ?? run.state, io);
+    for (const line of explainChanges(run.report)) io.out(`  ${line}`);
   }
   io.out(`tenant:restore ${runId}: ${summaryOf(run)}`);
   if (run.state === 'done') return 0;
@@ -322,7 +338,16 @@ async function start(p: ParsedCommand, source: RestoreSource, io: Output): Promi
 async function resume(p: ParsedCommand, source: RestoreSource, io: Output): Promise<number> {
   const staff = await permittedStaff(text(p, 'staff'));
   const run = await runOf(text(p, 'run'));
-  await assertRestoreFeature(run.tenantId);
+  // From the swap on the run is brought to its end whatever the feature says; a swap that was not
+  // applied is refused by the swap itself (docs/DECISIONS.md F12-4).
+  let refuseSwap: string | undefined;
+  try {
+    await assertRestoreFeature(run.tenantId);
+  } catch (error) {
+    const off = error instanceof RestoreError && error.code === 'feature_off';
+    if (!off || !FROM_SWAP.has(run.state)) throw error;
+    refuseSwap = 'feature_off';
+  }
   await audit(
     'tenantRestore.resume',
     actorOf(staff.staffId),
@@ -332,8 +357,11 @@ async function resume(p: ParsedCommand, source: RestoreSource, io: Output): Prom
       runId: run.id,
     },
   );
-  return drive(run.id, source, io);
+  return drive(run.id, source, io, refuseSwap);
 }
+
+/** The states `resume` goes on in with the feature off: rows may be replaced, or it only ends. */
+const FROM_SWAP: ReadonlySet<string> = new Set(['swapping', 'needs_command', 'auth', 'finishing']);
 
 async function cancel(p: ParsedCommand, source: RestoreSource, io: Output): Promise<number> {
   const staff = await permittedStaff(text(p, 'staff'));
@@ -445,6 +473,7 @@ export async function main(argv: readonly string[], deps: CommandDeps = {}): Pro
     }
   } catch (error) {
     const code = error instanceof CliError ? error.code : failureCode(error);
+    explain(code, io);
     io.err(`tenant:restore: ${code}`);
     if (code === 'usage') io.out(USAGE);
     return 1;

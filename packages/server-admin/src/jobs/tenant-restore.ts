@@ -4,13 +4,21 @@
 // tenant the event was written in. The run is read only with `id = runId and tenant_id = <the
 // job's tenant>`: a payload naming a run of another tenant reads nothing, changes nothing and
 // fails the job with `wrong_tenant`. With the tenant's feature `tenant_restore` off the run ends
-// `failed` `feature_off` (the worker checks no feature of a staff job, so the job does). Otherwise
+// `failed` `feature_off` (the worker checks no feature of a staff job, so the job does), but only
+// while nothing live was changed: from the swap on the run is always brought to its end, whatever
+// the feature says and however often a call fails (docs/DECISIONS.md F12-4). Otherwise
 // one call advances the run for up to 20 seconds (`advanceRun`, stopped early by `ctx.signal`) and
 // answers `again` after one second until the run is `done`, `failed`, `cancelled` or waits in
 // `needs_command` for `pnpm tenant:restore resume`.
 import { authDb } from '@erp/db';
 import { defineJob, type JobContext, type JobDef, type JobResult, jobByName } from '@erp/jobs';
-import { advanceRun, failRun, RestoreError, RestoreRefusal } from '../restore/engine.ts';
+import {
+  advanceRun,
+  failRun,
+  loadRestoreRun,
+  RestoreError,
+  RestoreRefusal,
+} from '../restore/engine.ts';
 import { assertRestoreFeature } from '../restore/feature.ts';
 import { type RestoreSource, restoreSource } from '../restore/source.ts';
 
@@ -19,10 +27,15 @@ export const TENANT_RESTORE_JOB = 'staff.tenant_restore.run';
 export const RESTORE_JOB_BUDGET_MS = 20_000;
 /** The delay of the next call while the run goes on, in seconds. */
 export const RESTORE_JOB_AGAIN_SECONDS = 1;
+/** The wait before new attempts of a run that stopped after its swap, in seconds. */
+export const RESTORE_JOB_RETRY_SECONDS = 120;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The states the job stops in: ended, or waiting for the command. */
 const STOP_STATES: ReadonlySet<string> = new Set(['done', 'failed', 'cancelled', 'needs_command']);
+
+/** The states from the swap on: the run is brought to its end whatever the feature says. */
+const FROM_SWAP: ReadonlySet<string> = new Set(['swapping', 'auth', 'finishing']);
 
 /** What the staff paths of a restore use besides the database: the source of snapshots. */
 export interface RestoreRuntime {
@@ -68,21 +81,37 @@ export async function runTenantRestoreJob(ctx: JobContext): Promise<JobResult> {
   const leaseOwner = UUID.test(eventId) ? eventId : null;
   if (leaseOwner === null) throw failure('invalid_payload');
   const source = restoreRuntimeSource();
+  let refuseSwap: string | undefined;
   try {
     await assertRestoreFeature(ctx.tenantId);
   } catch (error) {
-    if (error instanceof RestoreError && error.code === 'feature_off') {
+    if (!(error instanceof RestoreError && error.code === 'feature_off')) throw error;
+    if (!FROM_SWAP.has(row.state)) {
       await failRun(runId, 'feature_off', { leaseOwner, source });
       return;
     }
-    throw error;
+    // Rows already replaced are not left half restored: the run goes on to its end. A swap that
+    // was not applied is refused by the swap itself.
+    refuseSwap = 'feature_off';
   }
-  const result = await advanceRun(runId, {
-    leaseOwner,
-    source,
-    budgetMs: RESTORE_JOB_BUDGET_MS,
-    signal: ctx.signal,
-  });
+  let result: Awaited<ReturnType<typeof advanceRun>>;
+  try {
+    result = await advanceRun(runId, {
+      leaseOwner,
+      source,
+      budgetMs: RESTORE_JOB_BUDGET_MS,
+      signal: ctx.signal,
+      refuseSwap,
+    });
+  } catch (error) {
+    const run = await loadRestoreRun(runId);
+    if (!ctx.lastAttempt || run === null || run.dryRun || !FROM_SWAP.has(run.state)) throw error;
+    // The tenant's rows are the restored ones and its sign-in rows may not be yet: the job never
+    // gives up here. A new round of attempts starts after the wait.
+    const code = error instanceof RestoreRefusal ? error.code : 'internal';
+    console.error(`tenant_restore.waiting ${JSON.stringify({ runId, state: run.state, code })}`);
+    return { again: { afterSeconds: RESTORE_JOB_RETRY_SECONDS } };
+  }
   if (result.done || STOP_STATES.has(result.state)) return;
   return { again: { afterSeconds: RESTORE_JOB_AGAIN_SECONDS } };
 }
