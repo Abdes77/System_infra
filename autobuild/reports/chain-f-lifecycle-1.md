@@ -321,3 +321,9 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
     `switched_off`; its Stripe subscriptions are already cancelled.
 13. No bucket or no mail provider: the log says `lifecycle: auto_deletion.skipped no_store` / `no_mail`, with an error report.
 Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated since" from "closed again since".
+- **S1 is proven: full local `pnpm verify` of `92a6080f4`, exit 0** (isolated; 02:51 to 03:4x UTC): 2,458 files and
+  106,156 tests passed, 34 files and 63 tests skipped, none failed; typecheck, lint and check ok.
+- 03:48 UTC: S2's full verify of `70c29a7c1` started the same way (`s1-verify.exit`, `s1-verify.txt` in the scratchpad;
+  about 50 minutes); S2's independent review and S3's documents run beside it.
+- *If the session stops here:* read that exit code; read the review; repair; tell the chain session S2's reviewed
+  commit; then S3, the fable review, K1, frozen `--reviewed`, merge of main (f4948a84c or later), S4 after T15D.
