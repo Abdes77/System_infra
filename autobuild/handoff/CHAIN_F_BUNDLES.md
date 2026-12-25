@@ -66,3 +66,12 @@ Deploy lines so far:
 - Repairs 23 in /home/user/repair23 (own review and pull request after bundle 2).
 - Chain F is keeper of main since 15:05 (orders 916, 920: list of findings and flaky cases).
 - New sessions: T15I session_016RdqYhXR8TouPNe3pRWQwa, TIMPU2 session_016RdqYk7t7NTR2h1juE6eRR, TUP5 session_016RdqYiYTuMBQvD7vyTe5LA. T15D lands after bundle 2 with S4; S5a and S5b follow as their own pull request.
+
+## 25 December, 17:13 UTC
+
+- In main: 256 (d6a2ca7469), 252 (a6d7bb39bf), 253 (8976146039), 235 (55ff2d86db, landed by chain F on chain E's word, order 943). Chain E is away until 31 December.
+- Bundle 3 is pull request 263, branch claude/chain-f-bundle-3, head 7560727f04 (249, 255, 257, 258, 261, 235's commit, and the tests that wait for Puck's timer). Next to land. Then close 249, 255, 257, 258 and 261 as contained. K6 and test:a11y are measured in /home/user/bundle3.
+- Bundle 2: claude/chain-f-bundle-2 at 0322dd3d4e had its last full verify (session Repairs 3, sign-in): K1 0 leaks in 4,159 cases; two red cases of revenue-webhook.test.ts are repaired on top. The join in /home/user/bundle2 goes on (e3ae3698cb with main 8976146039, then bundle 3's head, then 262's documents, 920c09901). An independent reader looks at the joins (R26). After the final head: GitHub's full run, K1 --gate and e2e nonpayment and signin again.
+- Repairs 25: claude/chain-f-repairs-25 at f7460ee5d2, approved. Repairs 23: under correction after review R23 (a11y scan). Both land after bundle 2.
+- T15N runs (claude/final-build-t15n-f); after T15NS05a it parks and T15U takes its place. The place of TPO12 goes to TUI01 part B, the next one to TAB3.
+- TWS9-F1 (spec autobuild/specs/TWS9F1/SPEC.md): chain F after bundle 2.
