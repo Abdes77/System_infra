@@ -99,9 +99,13 @@ kernel.
   sources refuses a further declaration in the server.
 - Start-up also throws for `countrySpend.days` outside 1 to 90. Main's eighth key `advertising.text` is no platform's: run
   `packages/server/test/connectors` too (it reads `FEATURE_KEYS`).
+- **`leads.subscription`, optional** (TADF2, 25 December 2026; Meta alone has it today): a pure function of the binding. TADI reads the Page's subscribed fields with the Page's token and hands the answer over, with the instant of that reading; the binding answers one of `{ kind: 'nothing' }`,
+  `{ kind: 'subscribe'; input: { identityId: string; seen: readonly string[] }; readAt: string }` (the caller sends `subscribeLeads` with it within 60 seconds of `readAt`, else it reads again) or `{ kind: 'need'; code: 'lead_subscription' }`. An unclear reading is never `subscribe`: a bare
+  `subscribeLeads({ identityId })` would write `leadgen` alone over the Page's other fields. Take the exact type of `seen` from the wire in `main` when the step is built; it differs until TADF2S04h is there: say so in the report. A platform without such a subscription leaves the member out.
 
 ## Done when
 
+- `leads.subscription`: a binding without it registers; the type has no answer that subscribes without `seen` (a type test)
 - a binding with `capAvailable` and without `capCounter` throws at start-up; and: a planted bare registration throws `bare_binding`, and so does a second one of a platform; `wrapped-only.test.ts` finds a planted call outside `platforms/`; `seams.test.ts`: the seam works with `APP_ENV=test`, throws in a child process with `APP_ENV=production`, and no file
   below `src/` calls it; `text-lengths.test.ts`; and: type tests: a bare text in `objectIds` does not compile; facts without `account` do not; the operation of TADT2S02b (its types copied
   into the test) fits `countrySpend`; the six declarations of the platform are one set, and a planted seventh in the server fails
