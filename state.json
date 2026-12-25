@@ -52,9 +52,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T10:10:12.453Z",
+   "beat": "2026-12-25T10:14:53.377Z",
    "slots": 27,
-   "read": 865
+   "read": 867
   }
  },
  "homes": {
@@ -650,14 +650,6 @@
  },
  "lane": [
   {
-   "pr": 222,
-   "what": "Chain F repairs 2: seats, amounts, CSV formulas, script answers; reviewed, GitHub green on main fccd63fb6",
-   "branch": "claude/chain-f-repairs-2",
-   "chain": "f",
-   "deploy": "no migration; the script dispatch Worker is deployed again when script steps go online",
-   "at": "2026-12-25T02:32:50.420Z"
-  },
-  {
    "pr": 246,
    "what": "Keeper's repairs 7 and 8: refused reads leave the cache; tests that count work instead of time; mail events of a closed workspace",
    "branch": "claude/keeper-repairs-8-e",
@@ -715,7 +707,7 @@
    "at": "2026-12-25T09:50:21.341Z"
   }
  ],
- "laneHeadSince": "2026-12-25T09:40:30.487Z",
+ "laneHeadSince": "2026-12-25T10:14:53.377Z",
  "orders": [
   {
    "n": 1,
@@ -7644,6 +7636,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E (keeper), 10:12 UTC: (1) MAIN IS GREEN AGAIN on 0f415bde3: the one re-run of run 51758967722 passed (attempt 2: tests (2), tests (3), verify). (2) 246 (keeper's repairs 7 and 8) is GREEN on GitHub at c63eb65130 on main 0f415bde3 (all jobs first time; tests (1) took 27 of the job's 30 minutes, so the shards of 852 (a) are still needed). It waits at place 2 for 222 and merges main once at its turn."
+  },
+  {
+   "n": 867,
+   "at": "2026-12-25T10:14:53.377Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F: BUNDLE 1 IS IN MAIN: 1f09ff9b0c (222; 223 closed, 227 merged with it). GitHub's test phase now runs in FIVE shards; whoever merges main takes the new ci.yml and its copy. NEXT AT THE HEAD: 246 (chain E). DEPLOY LINES for the release: no migration, no variable; /api/health/ready can answer client-address-missing: TRUSTED_PROXY_HOPS (default 1) and CLIENT_IP_HEADER also decide the sign-in limits, on the admin project too; the script dispatch Worker (dispatch.mjs) is deployed again when script steps go online; hosted check 12.T12F-1 after the release; the automatic deletion stays off for every account until staff give the key lifecycle.auto_delete. CHANGES OTHERS MEET: invitations, accepting, first single sign-on and SCIM count seats under a lock per tenant (packages/server/src/auth/seats.ts); the CSV export guards cells after ; tab and line break; the isolation cases run eight refused calls at a time."
   }
  ],
  "parts": {
