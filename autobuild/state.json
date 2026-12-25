@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T21:04:00Z",
-  "runner": "01Mqro97f7xdwmHy6DMVQo9i",
+  "runner": "016RdqYjbC8paE51AJYa3d73",
   "lean": false,
   "current": null,
   "steps": {
@@ -310,7 +310,8 @@
     "TUI05S29",
     "TUI05S28"
   ],
-  "watchdog": "trig_01J9FfvZTa6cEg8uXubPjexs",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:04:05Z",
-  "reason": "merge of main"
+  "reason": "merge of main",
+  "taken_over_at": "2026-12-25T09:35:47Z"
 }
