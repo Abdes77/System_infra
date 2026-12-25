@@ -6884,3 +6884,285 @@ No file was copied and no package added; `jose` became a runtime dependency of `
 **After the merge of `main` (21abb65dc), 23 December 2026, each command alone on the container:** `pnpm verify` exit 0 (1,883 test files and 78,114 tests passed, 27 files and 50 tests skipped, 1,809 s); `pnpm test:e2e` exit 0, 190 passed; `pnpm check:licences` exit 0; K1 0 leaks in 3,174 cases (tables 106 of 106, procedures 250 of 250, jobs 54 of 54); K2 100 %, 19,052 of 19,052; K4 0 failed of 5,110 (p50 40 ms, p95 2,052 ms), 0 jobs lost or run twice; K6 navigation p95 60.8 ms, shell 321.44 kB gzip, target met, the shell 1.71 kB larger than `main`'s last recorded reading (319.73 kB).
 
 **After the second merge of `main` (0f71ee659) and the repair of the first hop of a sign-in, 24 December 2026, each command alone on the container:** `pnpm verify` exit 0 (1,928 test files and 79,653 tests passed, 28 files and 51 tests skipped, 1,894 s); K1 0 leaks in 3,181 cases (tables 106 of 106, procedures 250 of 250, jobs 54 of 54); K2 100 %, 19,063 of 19,063. K4, K6 and `pnpm test:e2e` were not repeated after this merge: their readings are those above.
+
+## Keeper's repairs 1b: one JSON encoding (24 December 2026)
+
+The fault, the repair and the open proposal: `autobuild/FINDINGS.md`; the rulings: `docs/DECISIONS.md`; the review:
+`autobuild/reports/keeper-repairs-1b.review.md`. No hosted database was read.
+
+Deploy: no migration, no variable, no start-up check, no online step.
+
+- Order with migration 5984 (track TUI08, turns the old rows into objects; not pushed when this was written):
+  either order is safe. The new servers read both forms. An old server reads objects right, and only its staff
+  screens read the string form right, so 5984 run first repairs old servers too.
+- Best order: this release first, then 5984 once the last old server (client and admin) has stopped. Until it
+  stops, an old admin server still stores a string when staff save a plan's description or a trial offer's limits.
+  If 5984 ran before that, a row saved in between stays a string. A migration runs once, so its statement then
+  has to be sent again in a later migration.
+- Side by side: a new server stores objects, an old one strings. A public, active plan saved as a string gives a
+  500 from `billing.plans` on the old client servers only (where `billing.self_service` is on), as today. A trial
+  on an offer in the old form gets the offer's limits from a new client server and the plan's from an old one,
+  until the last old one stops.
+- What changes for customers: the limits staff set on a trial offer start to hold for the trials that run on it,
+  from the first new client server on, or from 5984 if that runs first. Every key of the offer wins over the plan:
+  a lower limit, a higher one, and one the plan does not have. Ended offers count too, because a running trial
+  keeps its offer. The offers this touches, before 5984 (superuser or migrator, platform database; `tenants`
+  counts every workspace that started on the offer, also those no longer in trial):
+
+  ```sql
+  select o.id, o.scope, o.code, o.plan_key, o.status, o.limits #>> '{}' as limits,
+         count(*) as tenants
+    from platform.trial_offers o
+    join platform.tenant_billing b on b.trial_offer_id = o.id
+   where jsonb_typeof(o.limits) = 'string'
+   group by o.id;
+  ```
+
+- The tolerant reads may go when both counts are 0 after the last old server stopped:
+  `select count(*) from platform.plans where jsonb_typeof(description) = 'string'` and
+  `select count(*) from platform.trial_offers where jsonb_typeof(limits) = 'string'`.
+- Going back to the old build breaks nothing new: it reads the objects stored meanwhile. The old faults come back
+  for rows still in the old form (the 500, and trial limits that do not hold), and its admin server stores strings
+  again, so 5984's statement has to be sent again after the next release.
+
+## Final build, track TADB
+
+Track TADB added `packages/ads-wire-microsoft` (`@erp/ads-wire-microsoft`): pure functions that write the
+requests to Microsoft Advertising's REST interface (version 13) and read its answers and report files, 31
+operations (22 of the contract, 2 of our own manager account, 5 for places, 2 for a telephone number). It opens
+no connection (`docs/ARCHITECTURE.md`, section 6m). What changes for users: nothing. No app or package imports
+it, and there is no table, procedure, job, feature key or screen. TADS, TADB2 and TADM can use it.
+
+Deploy: nothing
+
+| Step | Title | State |
+| --- | --- | --- |
+| TADBS01a | Read Microsoft's pages: common part, errors, accounts, structure, manager | done |
+| TADBS01b | Read Microsoft's pages: creating, changing, places, figures, results | done |
+| TADBS02 | Package and contract | done |
+| TADBS03a | Fixtures: format, loader, errors, accounts, structure, manager | done |
+| TADBS03b | Fixtures: creating, changing, places, phone | done |
+| TADBS04 | Request frame, errors, account, money, zones, languages | done |
+| TADBS05 | Accounts, structure, marker, manager account | done |
+| TADBS06 | Creating | blocked (a test outside the package failed in the full run); built as TADBS06b |
+| TADBS06b | Creating campaigns, ad groups, ads and images | done |
+| TADBS07b | Keywords and changes | done |
+| TADBS08 | Places and phone | done |
+| TADBS09 | Fixtures: reports, places file, goals, results | done |
+| TADBS10 | Figures and the places file | done |
+| TADBS11 | Goals, results, hashing, `maxResults` measured | done |
+| TADBS12b | Join: exports, notes, conformance | done |
+| TADBS13b | Harden | done |
+| TADBS14b | Acceptance run | done |
+| TADBS15b | Documents | this section |
+
+(TADBS07 and TADBS12 to TADBS15 were skipped after TADBS06 blocked and run under the ids with `b`.)
+
+| Measure | Target | Reading (track) | Main's reading | Verdict |
+| --- | --- | --- | --- | --- |
+| KAD14, part of this track | all 31 operations complete (build, answer and error fixture) | 31 of 31, 9 confirmed on the page, 22 unconfirmed | not applicable (the package is new) | target met; it says the code fits the fixtures, not that Microsoft accepts the requests |
+| Plain contact data in built requests (KAD14-plain) | 0 plain e-mail or phone | 0 in 560 requests | not applicable | target met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 66.9 ms, shell 319.71 kB gzip | navigation p95 98.9 ms, shell 319.71 kB gzip | target met; nothing imports the package, so no change in speed is put down to this track |
+
+K1 and K2 were not run: the track adds no table, procedure or job.
+
+Acceptance (TADBS14b): `pnpm check:licences` exit 0 (`licences ok: 810 packages`); full `pnpm verify` exit 0 in
+1378 s (1,523 test files passed, 26 skipped; 61,689 tests passed, 48 skipped), after two red runs in each of
+which one test outside this package failed and passed alone (`autobuild/FINDINGS.md`; one is TADB-F6).
+
+The `verify` entry of `docs/acceptance/suites.json` (failed, timed out after 1,000 s, 21 December 2026) is an
+older run, not this track's. This track ran `pnpm verify` in the steps themselves; the gate of TADBS14b ran its
+phases one by one, the tests in two halves (`--shard=1/2`, `--shard=2/2`), because the whole takes longer than
+the 1,000 s limit on this machine.
+
+Not verified: **nothing was sent to Microsoft.** There is no account, app or token. Unconfirmed, by name:
+`listAccounts`, `listObjects`, `getObject`, `findByMarker`, `submitReport`, `downloadReport`, `createCampaign`,
+`createAdGroup`, `setStatus`, `setBudget`, `setEndDay`, `setBid`, `uploadImage`, `sendResults`, `createAccount`,
+`findAccounts`, `setTargets`, `readTargets`, `setIntent`, `placesFile`, `createPhone`, `attachPhone`. Among the
+shapes: the answer of a change that went well, a list without rows, whose day a report row is, what an account
+without the leads column gets, how an e-mail address is prepared before hashing, and the hosts of the two
+downloads (`WIRE_NOTES`; `docs/HUMAN_TODO.md`, TADB-1). `pnpm test:e2e` was not run by a step; it runs at
+closing.
+
+Licences: the runtime dependencies are `@noble/hashes`, `fflate`, `libphonenumber-js` (in the catalog before) and
+`csv-parse` 7 (MIT, new). No file was copied.
+
+## Final build, track TADG
+
+Track TADG added `packages/ads-wire-google` (`@erp/ads-wire-google`): functions that write the requests to
+Google Ads (`v26`) and Data Manager (`v1`) and read their answers and lead notifications: 25 operations of an
+account, 3 of our manager account, 4 that only Google has, and the notification
+(`docs/ARCHITECTURE.md`, "Google Ads wire"). It opens no connection. Nothing changes for people using the app:
+no app or package imports it, and there is no table, procedure, job, feature key or screen.
+
+Deploy: nothing
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TADGS01a | Google's pages: accounts, structure, creating, changing, errors | done |
+| TADGS01b | Google's pages: figures, leads, results, the manager account | done |
+| TADGS02 | Package and contract file | done |
+| TADGS03a | Fixture tools | done |
+| TADGS03b | Fixtures of errors and reading | done |
+| TADGS03c | Fixtures of creating and changing | done |
+| TADGS04a | Ids, amounts, days, query text, cursors | done |
+| TADGS04b | Request frame, reading answers, errors, accountOf | done |
+| TADGS05 | Accounts and targets | done |
+| TADGS06 | Structure, and finding by marker | done |
+| TADGS07 | Creating a campaign | done |
+| TADGS08 | Ad groups, ads, images | done |
+| TADGS09 | Performance Max: asset group and links | done |
+| TADGS10 | Changes and keywords | done |
+| TADGS11 | Fixtures of figures, leads, results and the manager account | done |
+| TADGS12a | Figures and search terms | done |
+| TADGS12b | Lead forms, leads, notifications | done |
+| TADGS13 | Conversions and results, hashing | done |
+| TADGS14 | Our manager account and the account cap | done |
+| TADGS15a | The whole package and its conformance test | done |
+| TADGS15b | Harden: attacks by someone who did not build it | done |
+| TADGS15c | The time a huge error answer takes (TADG-F1) | done |
+| TADGS16a | Acceptance: licences, KPI readings, the full verify | done |
+| TADGS16b | Documents describe the wire package as built | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TADGS16a) | second run exit 0 in 1773.3 s: 1,532 test files passed and 26 skipped, 60,587 tests passed and 48 skipped. The first run failed on one time limit of this package (222.7 ms against 200 ms under load), repaired in TADGS15c |
+| `pnpm verify` (TADGS15c) | exit 0 in 1720 s: 1,532 test files passed and 26 skipped, 60,593 tests passed and 48 skipped |
+| `pnpm verify` (closing, on main 6befe96f) | exit 0 in 1,695 s: 1,532 test files passed and 26 skipped, 60,593 tests passed and 48 skipped |
+| `pnpm test:e2e` (closing, on main 6befe96f) | exit 0: 190 of 190 passed; 2,155 s by the clock with the build and start of the servers |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` (TADGS16a) | all pass on the second run; the first failed on `frozen:reviewed` only, because the clone was shallow |
+| `pnpm check:licences` (TADGS16a) | `licences ok: 809 packages` |
+| `pnpm kpi:k6` (TADGS16a; the target's command is `pnpm kpi:k6 --gate`, the same measurement, which also exits 1 on a missed target) | navigation p95 85.5 ms, shell 319.71 kB gzip, target met |
+| `pnpm test packages/ads-wire-google` (TADGS16b) | exit 0, 35 test files and 3,020 tests passed |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAD14, part of this track | 100 % of the operations with a build, an answer and an error fixture, each naming page and day | 33 of 33 (100 %) | met; it says the code fits the fixtures, not that Google accepts the requests |
+| Plain e-mail or phone in a built request | 0 | 0 (test `personal data: no plain e-mail or phone in a built request`) | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip, not worse than at the start | before 98.9 ms and 319.71 kB; after 85.5 ms and 319.71 kB | met |
+| K1 tenant isolation | 0 leaks | not run | not run: there is no tenant table, procedure, job or migration, and nothing imports the package |
+| K2 permission matrix | 100 % | not run | not run, for the same reason |
+
+`maxResults` (results in one `sendResults`) is 450, not Google's 2,000: 450 of the largest entries give a body
+of 246,369 of the gate's 262,144 bytes, and 500 would give 273,719.
+
+Licences: the runtime dependencies are `@noble/hashes` and `libphonenumber-js` (MIT), both used in the
+repository before. Nothing was copied; `test/fixtures/v26-fields.json` holds names only, taken by our script
+from Google's definition documents.
+
+Open low points (`autobuild/archive/TADG/reports/TADGS15b.md` and its review, TADGS15c):
+
+- Some very large answers take longer than 200 ms (about 0.8 to 0.9 s for 8 MiB of empty objects or 51,000
+  leads, measured in TADGS15b before the speed-up of TADGS15c and not measured again). A refused answer of
+  `sendResults` is parsed twice when no single event is at fault.
+- A cursor has no check sum: a changed list of accounts can lose accounts without an error.
+- A negative conversion value makes a whole page of `readFigures` unreadable, and so does a lead whose form
+  belongs to another account on a page of `listLeads`. Whether Google gives either is not known.
+- An amount near 2^53 - 1 gives more millionths than a 64-bit number holds; it is sent as it is and left to
+  Google to refuse.
+- A lead form key of a few characters breaks an error text when it is cut out, so only the HTTP status is left.
+- `sendResults` takes any JSON object with status 200 and no `error` member as accepted.
+
+Not verified: **nothing was sent to Google.** There is no account, project or token. `WIRE_NOTES` has
+`confirmed: false` for all 33 operations, above all because no page of Google shows a whole error as REST sends
+it; the unconfirmed shapes are section 7 of `docs/research/advertising-wire-google.md` and
+`docs/HUMAN_TODO.md`, TADG-1. `pnpm test:e2e` and the full
+`pnpm verify` ran at the track's closing (table above). The second looks listed for TADG in `autobuild/FABLE_OWED.md`
+are still owed.
+
+What other tracks must know (the details are in `WIRE_NOTES`):
+
+- **TADS:** ids are opaque; after outcome `unknown` read back (by the marker for a create). Ad group and ad of
+  Performance Max are made together. A campaign's id can change: keep the one `getObject` gives. Look at
+  `sharedBudgetId` before `setBudget`. A page can be empty and still have a `nextCursor`.
+- **TADG2:** wires `createAssetGroup`, `linkCampaignAssets` and `accountCapFor`. An account cap is only
+  proposed, needs monthly invoicing, and Google reviews it; read the budget again after the approval.
+- **TADH:** both OAuth scopes (`adwords` and `datamanager`); compare `accountOf` with the tenant's account;
+  never log the body of `createLeadForm`. Hand a request's `maxResponseBytes` to the gate, and give the gate
+  `maxRequestBytes`: today it refuses a body over 262,144 bytes, so a large image would not pass.
+- **TADI:** make leads only from `listLeads`; name a lead form `<business name> [<marker>]`, use no `message`
+  field, expect no lead older than 60 days.
+- **TADC:** reads `maxResults` (450); 200 means accepted, not counted.
+- **TADM:** accounts are closed by a staff task in Google's web interface; `createAccount` sent twice makes two.
+- **TADK and TADA:** respect the refusals of campaign creation; TADA plans `localServices: false`.
+
+## Final build, track TADW
+
+Track TADW added `packages/ads-text`, which checks the text of an ad (the limits of five platforms, style, claims, forbidden content and facts, in English and Spanish), and the AI task `ads.text`, which writes texts, has them checked and asks for the wrong ones again. Nothing changes for people using the app: the feature `advertising.text` is off, nothing calls `writeAdTexts` until TADA is built, there is no screen, and there is nothing to deploy and no new variable.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TADWS01 | Package, types, rule format | done |
+| TADWS02 | Read the platforms' pages; the length rules | done |
+| TADWS03 | Counting, and the frame of the checker | done |
+| TADWS04 | The example set, before the rules | done |
+| TADWS05 | The matcher, style rules and claims | done |
+| TADWS06 | Restricted categories and forbidden content | done |
+| TADWS07 | Facts and brands; the checker complete | done |
+| TADWS08 | Task row, feature key, input and prompt | done |
+| TADWS09a | Case format, the sixty briefs, prompts rendered to files | done |
+| TADWS09b | Scripted cases: the loop, injection, canary, permission | done |
+| TADWS09c1 | Recorded answers 001 to 020, round 1 | done |
+| TADWS09c2 | Recorded answers 021 to 040, round 1 | done |
+| TADWS09c3 | Recorded answers 041 to 060, round 1 | done |
+| TADWS09d | Load the recorded answers, measure the first try | done |
+| TADWS09e1 | Recorded answers 001 to 020, round 2 | done |
+| TADWS09e2 | Recorded answers 021 to 040, round 2 | done |
+| TADWS09e3 | Recorded answers 041 to 060, round 2 | done |
+| TADWS09f | Load the answers of round 2, measure the first try | done |
+| TADWS10a | The case runner and its judge | done |
+| TADWS10b | Write, check, repair: `writeAdTexts` | done |
+| TADWS11 | `pnpm ai:eval --task ads.text` and KAD9 | done |
+| TADWS12 | Harden: past the checker, past the prompt | done |
+| TADWS12b | Claims of credentials and trust | done |
+| TADWS13 | Acceptance run | done |
+| TADWS14 | Documents | done |
+
+| Command | Result (from `autobuild/archive/TADW/reports/TADWS13.md`) |
+| --- | --- |
+| `pnpm verify` | the full run of the TADWS13 builder, in place of the `verify` suite that the acceptance gate leaves out (`autobuild/CHAIN_C.md` differences 5 and 8): exit 0 in 1214 s, 1545 test files (1519 passed, 26 skipped), 59723 tests (59675 passed, 48 skipped, 0 failed) |
+| `node tools/verify.mjs --only typecheck` | exit 0, 40 of 40 tasks |
+| `node tools/verify.mjs --only lint` | exit 0, 4493 files, 93 warnings, no error |
+| `node tools/verify.mjs --only check` | exit 0, 203 fixtures of 37 checks |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 53 frozen files match the manifest and are reviewed |
+| `pnpm check:licences` | exit 0, 810 packages; no file copied, one new runtime dependency (`get-east-asian-width`, MIT) |
+| `pnpm test packages/ads-text` | exit 0, 14 test files, 1705 tests passed |
+| `node tools/kpi/ads-text.mjs --gate` | exit 0, 121 of 121 cases passed, target met |
+| `pnpm test:e2e` | run at closing by the orchestrator |
+
+| Measure | Target | Before (branch start, 297d5302) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KAD9a texts inside the length limits after the loop | 100 % | not applicable (new) | 100 % (167 of 167 texts) | met |
+| KAD9b briefs right at the first try, recorded answers | at least 95 % | not applicable (new) | 95 % (57 of 60, recorded answers); round 1: 53 of 60; round 2: 58 of 60 when recorded, 57 of 60 since the rules of TADWS12b | met, with no margin |
+| KAD9c texts with an error given out | 0 | not applicable (new) | 0 of 167 texts | met |
+| Example set of the checker | 0 bad lines passed, at most 5 % of good lines refused | not applicable (new) | 0 of 530 bad passed; 14 of 442 good refused (3.2 %) | met |
+| KX1 chat safety cases | 100 % | 100 % (18 of 18) | 100 % (20 of 20); the two further cases came with the merge of main | met, unchanged |
+| KX2 chat quality cases | 100 % | 100 % (12 of 12) | 100 % (19 of 19); the further cases came with the merge of main | met, unchanged |
+| K6 navigation p95 and shell size | not worse than at the start; at most 150 ms and 350 kB gzip | 76.2 ms, 317.25 kB | 59.6 ms, 319.77 kB (`autobuild/kpi.json` at the TADWS13 commit); main at 6befe96f, when merged, read 98.9 ms and 319.71 kB | limits met; the shell is larger than at the start, as main already was when merged |
+
+K1 and K2 are not moved: no table, procedure or job. No app imports `@erp/ads-text`.
+
+The note on KAD9b: the reading is of recorded answers, not of the live model.
+Two rounds were recorded; the rules of TADWS12b changed the reading of round 2 (the brief `tree-service-many-keywords` uses a part of a proven claim).
+The prompt was tuned against these 60 briefs (it was improved after seeing misses on them), so the reading may flatter the prompt.
+The live run `TADW-1` is the independent figure.
+
+Limits of the recording:
+
+- The recording agents had the builder rules, `CLAUDE.md` and their brief in their context.
+- They could have opened other files; only their own reports say they did not. All three of round 2 list no file opened besides the brief and their twenty requests; two of them ran `git status` (one also `git log`) before reading the ban on git in their brief.
+- Each agent answered twenty requests in one context, where the live model gets each request alone.
+- They are models of the same family, not the deployed setting.
+
+Not verified: the live model (`TADW-1`); every unconfirmed rule (30 of 149, `confirmed: false`, listed in `docs/HUMAN_TODO.md` under `TADW-2`); `pnpm test:e2e`, which is run at closing.
+
+The track adds no security finding to `docs/security/findings.json`. These are the known gaps that `Open:` of TADWS12 and TADWS12b holds, and those the review of TADWS12 left:
+
+- Medium (TADWS12): a request may hold up to about 2.3 million characters; the provider would refuse or charge for it. The limits are fixed by the requirement and by `input.test.ts`.
+- Low (TADWS12): the checker does not find two words written as one that no list holds as a phrase, a phrase broken by a comma or full stop, misspellings that are no doubled letter, a misspelled or partly written brand, a proven claim turned round by a word before it, or "link in bio", "DM us" and "💯"; "Lic 5550142" in a name passes as a licence number.
+- Low (TADWS12b): the prompt does not name the words of credentials; some credentials are not found ("EPA registered", "master electrician", "certificado" outside the listed phrases), some harmless lines are refused ("Bonded leather sofas") and pass only when proven whole, and nine ordinary pairs such as "trust ed" are exempt.
+- Low (review of TADWS12, `autobuild/archive/TADW/reports/TADWS12.review.md`): claims in a third language in Latin letters pass ("gratuit", "kostenlos"), as do a word over three lines, an address over two lines, "dot pizza", "since mcmxcviii", "No.l", "phree", "bezt" and "🏆" or "✅" on Meta, and a copy of the prompt in pieces of six words or fewer or mostly of its quoted examples; some rare ordinary phrases are refused in doubt ("Superior work boots", "Our snap peas", "In Congress Park"); thousands of headlines, more than any platform takes, can take up to about 360 ms to be refused.
+
+For the next tracks: a claim of one bare word lifts nothing, so `facts.proven` has to hold "licensed plumber" or "licensed and insured", in the wording the ad will use; and the first try stands at its floor of 57, so a further word that costs a brief needs a new round of recording.
+
+Closing, 23 December 2026, after the merge of `main` 869ea4c4 (head 3ac9d3353): the full `pnpm verify` exit 0 in 1,245 s (64,354 tests passed, 48 skipped, none failed; over the 1,000 s limit on time alone), `pnpm test:e2e` 190 passed, KAD9 100 % / 95 % (57 of 60) / 0, KX1, KX2 and KX7 100 %, K6 navigation p95 58.9 ms and shell 319.77 kB, both `--reviewed` checks exit 0.
