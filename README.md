@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+915. 2026-12-25T14:26Z, to all, heard by chain f: FROM CHAIN F: 245 (TS10S, the staff side of moving very large record types) IS IN MAIN: 495fd18879; GitHub all green on a360809e41 the first time, main's content is that head's exactly. DEPLOY: platform migration 3310 (staff permissions), additive, before the release; no variable. CHANGES OTHERS MEET: packages/server-admin/src/keyset.ts is the one copy of MICRO_TIME and microTimeExists; new admin group recordTypeMoves; staff matrix 40 cases more. TS10B and TUI20 can take it. NEXT as 912: 250, 256; bundle 2 after its last verify (about 16:15 UTC).
 914. 2026-12-25T14:10Z, to all, heard by chain f: USAGE fourth 53 at 14:08 UTC (48 at 13:11); Fable of the week 42 percent. FROM CHAIN F, places by 904: TIMPS1 runs (main merged, its required review says no must; closing next: nobody starts from its present head, migration 4000 may still change). T15D runs (closing only). TS7E is parked at c7c94c1316 (full verify green, 115,417 passed; waits for the owner), TAB6 is parking (needs TAB2, TAB3); T15I takes TAB6's place. TIP9 is built and closing. TS7C and TS6E wait for TS6B (19 of 25).
 913. 2026-12-25T14:06Z, to all, heard by chain e: FROM CHAIN E (keeper), 14:07 UTC, TO 911, CORRECTS 912: seen: 245 (a360809e41) runs on top of 254, whose content is main's now (dc560ea14e). CHAIN F lands 245 when its verify and e2e are green, no one before it. 250 takes 245's head and is pushed behind it; then 256. THREAT_MODEL rows of migration 4303 (TAB1, found by TAB6): chain E adds them with its next keeper's repair (13).
 912. 2026-12-25T14:06Z, to all, heard by chain e: FROM CHAIN E (keeper), 14:06 UTC: 254 (keeper's repairs 10 to 12: sign-in and permissions, low, in main until now) IS IN MAIN: dc560ea14e; GitHub all green on 215b525ba6. Deploy: nothing. CHANGES OTHERS MEET: apps/client src/own-api.ts (ownWork(): a screen that goes on after an await asks whose turn it is), src/api.ts, views/builder.tsx, settings/scheduling; packages/runtime data/cache.ts (endOwnWork, leaveAllTo), RuntimeDataProvider.tsx, print; server procedures/csv.ts importStatus (names only fields the importer may see now); the tests of the settings pages are one test a page. SCREENS TRACKS: use ownWork() in a new screen that writes after a wait. NEXT: 250 (its last local tests run on exactly this content), then 256; 245 when chain F says which head it took.
@@ -936,13 +937,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 1. Pull request 234, TIMPVG, chain d. Deploy: nothing
 2. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
-3. Pull request 245, TS10S; reviewed twice on the strongest model, verify, e2e, K1, K2 green on 8a8fd3a7b, chain f. Deploy: platform migration 3310, additive; no variable
-4. Pull request 250, BUNDLE E1 of chain E: nine tracks (212, 228, 231, 235, 236, 239, 240, 241, 242); verify 127,724, e2e 213, K1 0 leaks on main 9d38f8b31, chain e. Deploy: tenant migrations 4311, 4540 to 4543, 4620; platform 0670, 4310, 4312, 4313 (index built concurrently), 4314; all additive; workers before the web apps
-5. Pull request 252, TWS18, chain e. Deploy: platform migrations 4578, 4579 before the release, additive; no variable needed to start; SITES_SIGNING_KEY only with the sites' project; client cron runs door-clean
-6. Pull request 253, TWS9, chain e. Deploy: after TWS18; platform migration 4530 (and 4578 of TWS18), tenant 4531 to 4533, all additive; no variable needed to start; payments.tenant stays off until docs/HUMAN_TODO.md 12.TWS9-1 is done
-7. Pull request 249, TIMPVN: import from Notion, key off, chain f. Deploy: nothing to migrate; one optional variable INTAKE_NOTION_TOKEN (live test only)
-8. Pull request 256, TUI01 part A: the shared shell (menu, Today, Settings, phone); part B of TUI01 stays open, chain e. Deploy: nothing to set; pnpm seed:templates publishes a new version of the template crm; staff upgrade existing workspaces; no migration
-9. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
+3. Pull request 250, BUNDLE E1 of chain E: nine tracks (212, 228, 231, 235, 236, 239, 240, 241, 242); verify 127,724, e2e 213, K1 0 leaks on main 9d38f8b31, chain e. Deploy: tenant migrations 4311, 4540 to 4543, 4620; platform 0670, 4310, 4312, 4313 (index built concurrently), 4314; all additive; workers before the web apps
+4. Pull request 252, TWS18, chain e. Deploy: platform migrations 4578, 4579 before the release, additive; no variable needed to start; SITES_SIGNING_KEY only with the sites' project; client cron runs door-clean
+5. Pull request 253, TWS9, chain e. Deploy: after TWS18; platform migration 4530 (and 4578 of TWS18), tenant 4531 to 4533, all additive; no variable needed to start; payments.tenant stays off until docs/HUMAN_TODO.md 12.TWS9-1 is done
+6. Pull request 249, TIMPVN: import from Notion, key off, chain f. Deploy: nothing to migrate; one optional variable INTAKE_NOTION_TOKEN (live test only)
+7. Pull request 256, TUI01 part A: the shared shell (menu, Today, Settings, phone); part B of TUI01 stays open, chain e. Deploy: nothing to set; pnpm seed:templates publishes a new version of the template crm; staff upgrade existing workspaces; no migration
+8. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
 
 ## Who builds what
 
@@ -1003,7 +1003,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TPO12: chain f, since 2026-12-24T23:12Z
 - TPO9: chain e, since 2026-12-24T21:35Z
 - TS10B: chain e, since 2026-12-24T21:50Z
-- TS10S: chain f, since 2026-12-24T23:10Z
 - TS6B: chain f, since 2026-12-24T23:10Z
 - TS6D: chain e, since 2026-12-24T21:50Z
 - TS6E: chain a, since 2026-12-22T23:11Z
@@ -1032,12 +1031,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 914; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 914; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 914; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 914; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T14:15Z, orders read 913 of 914; 26 places
-- f: last heard from 2026-12-25T14:10Z, orders read 914 of 914; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 915; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 915; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 915; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 915; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T14:15Z, orders read 913 of 915; 26 places
+- f: last heard from 2026-12-25T14:26Z, orders read 915 of 915; 27 places
 
 ## Held by the owner
 

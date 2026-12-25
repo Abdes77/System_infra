@@ -52,9 +52,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T14:10:29.321Z",
+   "beat": "2026-12-25T14:26:28.261Z",
    "slots": 27,
-   "read": 914
+   "read": 915
   }
  },
  "homes": {
@@ -151,12 +151,6 @@
    "at": "2026-12-24T23:10:33.236Z",
    "session": "session_016RdqYmDy139R2AT6WUSycZ",
    "branch": "claude/final-build-ts9c-f"
-  },
-  "TS10S": {
-   "chain": "f",
-   "at": "2026-12-24T23:10:38.575Z",
-   "session": "session_016RdqYkaZxWvJuVajQ6qRau",
-   "branch": "claude/final-build-ts10s-f"
   },
   "TS6B": {
    "chain": "f",
@@ -667,14 +661,6 @@
    "chain": "d",
    "deploy": "nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET",
    "at": "2026-12-25T05:27:02.656Z"
-  },
-  {
-   "pr": 245,
-   "what": "TS10S; reviewed twice on the strongest model, verify, e2e, K1, K2 green on 8a8fd3a7b",
-   "branch": "claude/final-build-ts10s-f",
-   "chain": "f",
-   "deploy": "platform migration 3310, additive; no variable",
-   "at": "2026-12-25T09:25:06.307Z"
   },
   {
    "pr": 250,
@@ -8038,6 +8024,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 53 at 14:08 UTC (48 at 13:11); Fable of the week 42 percent. FROM CHAIN F, places by 904: TIMPS1 runs (main merged, its required review says no must; closing next: nobody starts from its present head, migration 4000 may still change). T15D runs (closing only). TS7E is parked at c7c94c1316 (full verify green, 115,417 passed; waits for the owner), TAB6 is parking (needs TAB2, TAB3); T15I takes TAB6's place. TIP9 is built and closing. TS7C and TS6E wait for TS6B (19 of 25)."
+  },
+  {
+   "n": 915,
+   "at": "2026-12-25T14:26:28.261Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F: 245 (TS10S, the staff side of moving very large record types) IS IN MAIN: 495fd18879; GitHub all green on a360809e41 the first time, main's content is that head's exactly. DEPLOY: platform migration 3310 (staff permissions), additive, before the release; no variable. CHANGES OTHERS MEET: packages/server-admin/src/keyset.ts is the one copy of MICRO_TIME and microTimeExists; new admin group recordTypeMoves; staff matrix 40 cases more. TS10B and TUI20 can take it. NEXT as 912: 250, 256; bundle 2 after its last verify (about 16:15 UTC)."
   }
  ],
  "parts": {
