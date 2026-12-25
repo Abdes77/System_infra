@@ -58,7 +58,7 @@ Center stays shut out.
   for it, and when it can be, close it so that nothing is sent.
   For a **managed** row: `/bc/`, `/oauth2/`, `/user/` and the whole path **`/identity/get/`**, whatever `objects` and `owned`
   say and whatever kind is asked (contract section 4, isolation 1). At `60cd040ec` `TT_USER` and `CUSTOMIZED_USER` pass (attack-24, 25, 159, 160).
-  TADMS07b closes it. **This step never writes that line of `reach.ts`.** It tests that the path is refused at the tenant's door for every
+  TADMS07b closes it. **This step never writes that line of `reach.ts`** (built on TADM's branch: 960b0c03f). It tests that the path is refused at the tenant's door for every
   `identity_type`; when it still passes: `STATUS: BLOCKED` with the need for TADM. Connected rows and `sendDiscovery` list their own identities as before.
 - **The other half:** TADM's row of `sendManager` for `/identity/get/` (one named account, our Business Center, `BC_AUTH_TT` only) must be in
   `MANAGER_CALLS`, else no door answers the yes or no about a

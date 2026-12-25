@@ -83,6 +83,8 @@ corrected where a name differs, and whatever is missing is known before a line i
   5. Whether a merged table has a place for the first reading of an unlisted difference (contract 5.14); else 4198 adds the column. 6. What
      `askManager` answers when `targetOf` is missing (Q41.1582, 2). 7. How a change that waits with a need of `onError` learns that TADM's task
      `smart_plus` ended (TADSS16b: "or when the need ends"). 8. Whether TADI and TADC are in `main`.
+- `accountOf` of the wire answers null for `GET /bc/industry/get/` (TADM-F34, TADMS07c): by `wire.ts` that is right, the request names no account. TADM
+  changes `account-of.ts` with its operation `listTrades`; look that nothing else of ours throws there where null is meant.
 - **The two dependency lines**: `T('ads-wire-tiktok')` in the line `packages/server` of `.dependency-cruiser.cjs`, `"@erp/ads-wire-tiktok":
   "workspace:*"` in `packages/server/package.json`, then `pnpm install`. They were planned for the first free step and stand here, because TADS edits
   the same files. Our tests then import the package by name.
