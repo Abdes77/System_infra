@@ -135,11 +135,21 @@ export interface Member {
 }
 
 /**
- * A member's own store on the booking type: read and update allowed, create only with `create`
- * (default true), delete never. Not the system store.
+ * A member's own store on the booking type: update allowed, read only with `read` and create only
+ * with `create` (both default true), delete never. Not the system store. `userId` names the
+ * same person in another tenant; `hidden` and `readonly` are field ids.
  */
-export function memberOf(t: ScheduleTenant, { create = true } = {}): Member {
-  const member = { userId: newId(), staffId: null, requestId: 'schedule-member' };
+export function memberOf(
+  t: ScheduleTenant,
+  {
+    create = true,
+    read = true,
+    userId = newId(),
+    hidden = [] as string[],
+    readonly = [] as string[],
+  } = {},
+): Member {
+  const member = { userId, staffId: null, requestId: 'schedule-member' };
   const rule = (allow: boolean) => ({ allow });
   const store = createRecordStore({
     db: t.db,
@@ -147,12 +157,12 @@ export function memberOf(t: ScheduleTenant, { create = true } = {}): Member {
     policy: {
       types: {
         [BOOKING]: {
-          read: rule(true),
+          read: rule(read),
           create: rule(create),
           update: rule(true),
           delete: rule(false),
-          hidden: [],
-          readonly: [],
+          hidden,
+          readonly,
         },
       },
     },
@@ -169,14 +179,36 @@ export interface HoldRowOfTest {
   source: string;
   command_id: string | null;
   created_by: string | null;
+  caller_kind: string | null;
+  caller_key: string | null;
 }
 
 /** The tenant's holds, by start, as the migrator reads them. */
 export function holdsOf(tenantId: string): Promise<HoldRowOfTest[]> {
   return asMigrator<HoldRowOfTest>(
     tenantId,
-    `select booking_id, starts_at, ends_at, state, source, command_id, created_by
+    `select booking_id, starts_at, ends_at, state, source, command_id, created_by,
+            caller_kind, caller_key
        from tenant.schedule_holds where tenant_id = $1::uuid order by starts_at, booking_id`,
+    [tenantId],
+  );
+}
+
+// ---------- booking callers (step TSCH2S05a2) ----------
+
+export interface OfferRowOfTest {
+  caller_kind: string;
+  caller_key: string;
+  slot_id: string;
+  expires_at: Date;
+}
+
+/** The tenant's kept offers, by key, as the migrator reads them. */
+export function offersOf(tenantId: string): Promise<OfferRowOfTest[]> {
+  return asMigrator<OfferRowOfTest>(
+    tenantId,
+    `select caller_kind, caller_key, slot_id, expires_at from tenant.schedule_offers
+      where tenant_id = $1::uuid order by caller_kind, caller_key, slot_id`,
     [tenantId],
   );
 }

@@ -121,7 +121,13 @@ export async function runKpis(
 
 // No top-level await: the files of the folder import `measureSuite` from here.
 if (isMain(import.meta.url)) {
-  runKpis().then((code) => {
-    process.exitCode = code;
-  });
+  runKpis().then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (error) => {
+      console.error(error);
+      process.exitCode = 1;
+    },
+  );
 }

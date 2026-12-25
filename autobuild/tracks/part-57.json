@@ -1,0 +1,63 @@
+{
+ "about": "The tracks of part 57, figures and advice (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-57.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TFIG1",
+   "part": 57,
+   "name": "Reports sent by e-mail on a schedule with a short AI summary, and targets, budgets and scenarios per person, branch and company (B: 18.04, 18.05)",
+   "needs": [],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tfig1",
+   "priority": 6
+  },
+  {
+   "id": "TFIG2",
+   "part": 57,
+   "name": "Results per sale and seller with margin and extras, plan against outcome per unit down to the entry, stock age and tied-up money with thresholds, and a calculator for faster turnover (B: 18.06, 18.07, 18.08, 18.11)",
+   "needs": [
+    "TBUY1",
+    "TSAL2"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tfig2",
+   "priority": 6
+  },
+  {
+   "id": "TFIG3",
+   "part": 57,
+   "name": "Figures of jobs, hours and parts, and totals over several legal entities of one tenant with the sales between them taken out (B: 18.10)",
+   "needs": [
+    "TWRK3",
+    "TWRK4",
+    "T14F",
+    "T18R"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tfig3",
+   "priority": 6
+  },
+  {
+   "id": "TFIG4",
+   "part": 57,
+   "name": "Exceptions and advice with evidence (old stock, low margin, unbilled work), and own sales against a public statistic of the trade chosen by the industry pack, behind an adapter (B: 17.08, 18.09)",
+   "needs": [
+    "TFIG2",
+    "TFIG3"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tfig4",
+   "priority": 6
+  },
+  {
+   "id": "TFIG5",
+   "part": 57,
+   "name": "Help articles and a first-steps list per role, in the words of the company's industry (B: 02.10, 24.08)",
+   "needs": [
+    "TIP4"
+   ],
+   "steps_estimate": 7,
+   "branch": "claude/final-build-tfig5",
+   "priority": 6
+  }
+ ]
+}

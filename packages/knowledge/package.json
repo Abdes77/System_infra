@@ -6,13 +6,15 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
-    "./categories": "./src/categories.ts"
+    "./categories": "./src/categories.ts",
+    "./playbooks": "./src/playbooks/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@csstools/css-tokenizer": "catalog:",
+    "@erp/money": "workspace:*",
     "htmlparser2": "catalog:",
     "jsvat": "catalog:",
     "libphonenumber-js": "catalog:",

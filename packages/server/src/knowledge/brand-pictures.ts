@@ -374,6 +374,24 @@ async function hasRow(db: TenantDb, id: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+/**
+ * The ids of the tenant's stored pictures after `after`, hidden ones too, in id order: for the staff
+ * export, which copies each one's file. Ids alone, never a picture's facts or its key.
+ */
+export async function storedPictureIds(
+  tx: TenantReadTx,
+  after: string | null,
+  limit: number,
+): Promise<string[]> {
+  const rows = await tx.query<{ id: string }>(
+    `select id::text as id from tenant.knowledge_images
+      where tenant_id = $1::uuid and ($2::uuid is null or id > $2::uuid)
+      order by id limit $3`,
+    [tx.tenantId, after, limit],
+  );
+  return rows.map((row) => row.id);
+}
+
 /** Writes the file and then its row. The object goes again when no row names it. */
 async function storePicture(
   ctx: JobContext,

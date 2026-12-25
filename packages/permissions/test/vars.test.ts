@@ -1,4 +1,5 @@
-// Role variables (design part 12, 2.7; T12CS01): `expandRoleVars` replaces the five variables by
+// Role variables (design part 12, 2.7; T12CS01; `user.portalRecord` of design part 20, 2.11 by
+// T20BS02): `expandRoleVars` replaces the six variables by
 // a user's values in the raw JSON. One row per rule; for every row whose result parses, `evaluate`
 // on the sample record gives the answer stated in the row and `compileExpr` compiles it.
 import { readFileSync } from 'node:fs';
@@ -14,8 +15,8 @@ import {
   parseRoleCondition,
   ROLE_VARIABLES,
   ROLE_VARS_MAX_IDS,
+  type RoleAttributes,
   RoleVarsError,
-  type UserAttributes,
   usesRoleVars,
 } from '../src/index.ts';
 
@@ -54,12 +55,13 @@ const v = (name: string) => ({ var: name });
 const f = (field: string) => ({ field });
 const val = (value: string) => ({ value });
 const PRIMARY = v('user.primaryOrgUnit');
+const PORTAL = v('user.portalRecord');
 const notOf = (arg: unknown) => ({ op: 'not', arg });
 
 interface Row {
   name: string;
   when: unknown;
-  attrs?: Partial<UserAttributes>;
+  attrs?: Partial<RoleAttributes>;
   /** The answer on RECORD, computed by hand; or the reason the expansion is refused. */
   expect:
     | { result: boolean }
@@ -312,6 +314,96 @@ const primaryRowsUnderNot: Row[] = primaryRows
     return under;
   });
 
+/**
+ * The rows of `primaryRows` with `user.portalRecord` in place of `user.primaryOrgUnit`: it stands
+ * exactly where that variable stands and gives the same answers. The primary unit is set to
+ * another unit in every row, so the two are never taken for each other.
+ */
+const portalRecordRows: Row[] = [...primaryRows, ...primaryRowsUnderNot].map((row): Row => {
+  const given = row.attrs?.primaryOrgUnit;
+  return {
+    ...row,
+    name: row.name.replace(/^primary/, 'portalRecord'),
+    when: JSON.parse(JSON.stringify(row.when).replaceAll(PRIMARY.var, PORTAL.var)),
+    attrs: {
+      primaryOrgUnit: UNIT_B,
+      ...(given === undefined ? {} : { portalRecord: given }),
+    },
+  };
+});
+
+/** The rule the variable is made for (`id eq user.portalRecord`), and what the mirror leaves out. */
+const portalRecordOwnRows: Row[] = [
+  {
+    name: 'portalRecord eq the id of the record, its own record',
+    when: doc({ op: 'eq', left: f('id'), right: PORTAL }),
+    attrs: { portalRecord: RECORD_ID },
+    expect: { result: true },
+    root: { op: 'eq', left: f('id'), right: val(RECORD_ID) },
+  },
+  {
+    name: 'portalRecord eq the id of the record, another record',
+    when: doc({ op: 'eq', left: f('id'), right: PORTAL }),
+    attrs: { portalRecord: OTHER },
+    expect: { result: false },
+  },
+  {
+    name: 'portalRecord eq the id of the record, null',
+    when: doc({ op: 'eq', left: f('id'), right: PORTAL }),
+    attrs: { portalRecord: null, primaryOrgUnit: RECORD_ID },
+    expect: { result: false },
+    root: { op: 'or', args: [] },
+  },
+  {
+    name: 'portalRecord on the left of eq, id',
+    when: doc({ op: 'eq', left: PORTAL, right: f('id') }),
+    attrs: { portalRecord: RECORD_ID },
+    expect: { result: true },
+    root: { op: 'eq', left: val(RECORD_ID), right: f('id') },
+  },
+  {
+    name: 'portalRecord on both sides, null (a missing value equals nothing)',
+    when: doc({ op: 'eq', left: PORTAL, right: PORTAL }),
+    attrs: { portalRecord: null },
+    expect: { result: false },
+    root: { op: 'or', args: [] },
+  },
+  {
+    name: 'portalRecord beside the primary unit, one of them null',
+    when: doc({ op: 'in', left: f(REF), right: [PORTAL, PRIMARY] }),
+    attrs: { portalRecord: null, primaryOrgUnit: UNIT_A },
+    expect: { result: true },
+    root: { op: 'in', left: f(REF), right: [val(UNIT_A)] },
+  },
+  {
+    name: 'portalRecord as an entry beside a list variable that holds it',
+    when: doc({ op: 'in', left: f(REF), right: [v('user.orgUnits'), PORTAL] }),
+    attrs: { orgUnits: [UNIT_B, UNIT_A], portalRecord: UNIT_A },
+    expect: { result: true },
+    root: { op: 'in', left: f(REF), right: [val(UNIT_B), val(UNIT_A)] },
+  },
+  {
+    name: 'portalRecord as the 10,001st id: refused',
+    when: doc({ op: 'in', left: f(REF), right: [v('user.orgUnits'), PORTAL] }),
+    attrs: { orgUnits: idsEndingWithA(10_000), portalRecord: UNIT_B },
+    expect: { refused: 'too_many_ids' },
+  },
+  {
+    name: 'portalRecord in eq with a list variable: the list stays misplaced, also when it is null',
+    when: doc(notOf({ op: 'eq', left: PORTAL, right: v('user.orgUnits') })),
+    attrs: { portalRecord: null },
+    expect: { refused: 'misplaced_variable' },
+    conditionRefused: true,
+  },
+  {
+    name: 'portalRecord as an entry of hasAny beside a list variable: the list stays misplaced',
+    when: doc({ op: 'hasAny', left: f(MC), right: [PORTAL, v('user.groups')] }),
+    attrs: { portalRecord: UNIT_A, groups: [UNIT_A] },
+    expect: { refused: 'misplaced_variable' },
+    conditionRefused: true,
+  },
+];
+
 const ROWS: Row[] = [
   // Each of the four list variables.
   {
@@ -345,6 +437,9 @@ const ROWS: Row[] = [
   // The fifth variable, under every operator, is `primaryRows`.
   ...primaryRows,
   ...primaryRowsUnderNot,
+  // The sixth stands where the fifth stands.
+  ...portalRecordRows,
+  ...portalRecordOwnRows,
   // A list variable inside not.
   {
     name: 'list variable inside not, holding the owner',
@@ -633,6 +728,12 @@ describe('parseRoleCondition', () => {
   });
 
   it('returns the expression expanded with one placeholder per variable', () => {
+    const both = parseRoleCondition(doc({ op: 'eq', left: PRIMARY, right: PORTAL })).root as {
+      left: { value: string };
+      right: { value: string };
+    };
+    expect(both.left.value).not.toBe(both.right.value);
+
     const expr = parseRoleCondition(
       doc({ op: 'in', left: f(REF), right: [v('user.orgUnits'), PRIMARY] }),
     );
@@ -650,7 +751,7 @@ describe('parseRoleCondition', () => {
 });
 
 describe('no expansion turns a refused condition into a valid one', () => {
-  const refusedRaw: [string, unknown, Partial<UserAttributes>][] = [
+  const refusedRaw: [string, unknown, Partial<RoleAttributes>][] = [
     [
       'a list node with an extra member under not',
       doc(notOf({ op: 'in', left: f(REF), right: [PRIMARY], extra: 1 })),
@@ -698,6 +799,7 @@ describe('no expansion turns a refused condition into a valid one', () => {
 // record the generator gives, the expanded condition and its twin must give the same answer.
 describe('expansion gives the answer of the null rule of records.md §4.5', () => {
   const LISTS = ROLE_VARIABLES.filter((r) => r.kind === 'list');
+  const VALUES = ROLE_VARIABLES.filter((r) => r.kind === 'value');
   const POOL = [UNIT_A, UNIT_B, UNIT_C, OWNER];
 
   /** mulberry32: the same cases on every run. */
@@ -716,33 +818,34 @@ describe('expansion gives the answer of the null rule of records.md §4.5', () =
     const pick = <T>(xs: readonly T[]): T => xs[rnd(xs.length)] as T;
     const idField = () => pick([f(REF), f('ownerId'), f('id')]);
     const list = () => v((pick(LISTS) as { name: string }).name);
+    const one = () => v((pick(VALUES) as { name: string }).name);
     const leaf = (): unknown => {
       const lit = val(pick(POOL));
       switch (rnd(9)) {
         case 0:
-          return { op: pick(['eq', 'ne']), left: idField(), right: PRIMARY };
+          return { op: pick(['eq', 'ne']), left: idField(), right: one() };
         case 1:
-          return { op: pick(['eq', 'ne']), left: PRIMARY, right: pick([idField(), lit, PRIMARY]) };
+          return { op: pick(['eq', 'ne']), left: one(), right: pick([idField(), lit, one()]) };
         case 2:
           return {
             op: pick(['contains', 'startsWith', 'eq', 'ne']),
             left: f(TEXT),
-            right: PRIMARY,
+            right: one(),
           };
         case 3:
-          return { op: 'in', left: idField(), right: [pick([PRIMARY, lit]), list(), list()] };
+          return { op: 'in', left: idField(), right: [pick([one(), lit]), list(), list()] };
         case 4:
-          return { op: 'in', left: PRIMARY, right: [lit, list()] };
+          return { op: 'in', left: one(), right: [lit, list()] };
         case 5:
-          return { op: 'in', left: pick([idField(), v('user.id')]), right: [list(), PRIMARY] };
+          return { op: 'in', left: pick([idField(), v('user.id')]), right: [list(), one()] };
         case 6: {
-          const more = rnd(2) === 0 ? [val('red')] : [PRIMARY];
-          return { op: pick(['hasAny', 'hasAll']), left: f(MC), right: [PRIMARY, ...more] };
+          const more = rnd(2) === 0 ? [val('red')] : [one()];
+          return { op: pick(['hasAny', 'hasAll']), left: f(MC), right: [one(), ...more] };
         }
         case 7:
-          return { op: 'empty', arg: pick([PRIMARY, idField()]) };
+          return { op: 'empty', arg: pick([one(), idField()]) };
         default:
-          return { op: 'in', left: idField(), right: [pick([PRIMARY, list()])] };
+          return { op: 'in', left: idField(), right: [pick([one(), list()])] };
       }
     };
     const tree = (depth: number): unknown => {
@@ -768,9 +871,11 @@ describe('expansion gives the answer of the null rule of records.md §4.5', () =
         });
       }
       if (typeof node !== 'object' || node === null) return node;
-      if ((node as { var?: unknown }).var === PRIMARY.var) {
-        if (typeof attrs.primaryOrgUnit === 'string') vars.primary = attrs.primaryOrgUnit;
-        return v('vars.primary');
+      const value = VALUES.find((r) => r.name === (node as { var?: unknown }).var);
+      if (value) {
+        const given = attrs[value.attribute];
+        if (typeof given === 'string') vars[value.attribute] = given;
+        return v(`vars.${value.attribute}`);
       }
       return Object.fromEntries(
         Object.entries(node).map(([key, value]) => [key, twin(value, attrs, vars)]),
@@ -788,10 +893,11 @@ describe('expansion gives the answer of the null rule of records.md §4.5', () =
         groups: some(),
         colleagues: some(),
         primaryOrgUnit: rnd(2) === 0 ? null : pick(POOL),
+        portalRecord: rnd(2) === 0 ? null : pick(POOL),
       });
       const vars: Record<string, string> = {};
       const native = parseExpr(twin(when, attrs, vars));
-      const expanded = parseExpr(expandRoleVars(when, attrs as Partial<UserAttributes>));
+      const expanded = parseExpr(expandRoleVars(when, attrs as Partial<RoleAttributes>));
       expect(JSON.stringify(expanded)).not.toContain('"var":"vars.');
       expect(typeof compileExpr(expanded, resolve, SCOPE).sql).toBe('string');
       const user = { id: rnd(4) === 0 ? null : pick(POOL) };
@@ -858,13 +964,14 @@ describe('expandRoleVars, rule 6 and its argument', () => {
 });
 
 describe('the variables and their limits', () => {
-  it('lists the five variables of design 2.7', () => {
+  it('lists the five variables of design part 12, 2.7 and the one of part 20, 2.11', () => {
     expect(ROLE_VARIABLES.map((r) => [r.name, r.kind, r.attribute])).toEqual([
       ['user.orgUnits', 'list', 'orgUnits'],
       ['user.orgUnitsBelow', 'list', 'orgUnitsBelow'],
       ['user.groups', 'list', 'groups'],
       ['user.colleagues', 'list', 'colleagues'],
       ['user.primaryOrgUnit', 'value', 'primaryOrgUnit'],
+      ['user.portalRecord', 'value', 'portalRecord'],
     ]);
     expect(Object.isFrozen(ROLE_VARIABLES)).toBe(true);
   });
@@ -879,6 +986,7 @@ describe('usesRoleVars', () => {
   it('is true for a condition with a role variable, known or not', () => {
     expect(usesRoleVars(doc({ op: 'in', left: f(REF), right: [v('user.orgUnits')] }))).toBe(true);
     expect(usesRoleVars(doc(notOf({ op: 'eq', left: f(REF), right: PRIMARY })))).toBe(true);
+    expect(usesRoleVars(doc({ op: 'eq', left: PORTAL, right: f('id') }))).toBe(true);
     expect(usesRoleVars(doc({ op: 'eq', left: f(REF), right: v('user.manager') }))).toBe(true);
   });
 

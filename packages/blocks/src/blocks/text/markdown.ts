@@ -161,13 +161,16 @@ export function parseMarkdown(source: string, follow?: (href: string) => boolean
 export function parseMarkdown(source: string, options: MarkdownOptions): AnswerBlock[];
 export function parseMarkdown(
   source: string,
-  how: ((href: string) => boolean) | MarkdownOptions = isSafeHref,
+  how?: MarkdownOptions | ((href: string) => boolean),
 ): MarkdownBlock<unknown>[] {
-  const follow = typeof how === 'function' ? how : null;
-  const inline: (line: string) => unknown[] = follow
-    ? (line) => parseInline(line, follow)
-    : parseAnswerInline;
-  const lines = !follow ? source.split(ANY_BREAK) : source.replaceAll('\r\n', '\n').split('\n');
+  const follow = typeof how === 'function' ? how : isSafeHref;
+  const options = typeof how === 'function' ? undefined : how;
+  const inline: (line: string) => unknown[] = options?.answer
+    ? parseAnswerInline
+    : (line) => parseInline(line, follow);
+  const lines = options?.answer
+    ? source.split(ANY_BREAK)
+    : source.replaceAll('\r\n', '\n').split('\n');
   const blocks: MarkdownBlock<unknown>[] = [];
   let paragraph: string[] = [];
   const flush = () => {

@@ -174,6 +174,24 @@ describe('check', () => {
     expect(totalSeconds(list, false)).toBeLessThanOrEqual(12600);
   });
 
+  // T13B, merge of main: `ai:actions` is new on main's list and `rehearse:split` was lowered to
+  // make room for it. A limit that is new or lowered leaves room for a slow run: at least 1.5
+  // times the wall time recorded for its suite (a run that did not pass has no such time).
+  it('gives the limits of ai:actions and rehearse:split 1.5 times their recorded time', () => {
+    const list = loadList(repoRoot);
+    const recorded: { id: string; result: string; seconds: number }[] = JSON.parse(
+      readFileSync(join(repoRoot, 'docs/acceptance/suites.json'), 'utf8'),
+    );
+    for (const id of ['ai:actions', 'rehearse:split']) {
+      const suite = list.suites.find((s: Suite) => s.id === id);
+      const last = recorded.find((r) => r.id === id);
+      expect(suite, id).toBeDefined();
+      expect(last, id).toBeDefined();
+      if (last?.result !== 'pass') continue;
+      expect(suite.timeout, id).toBeGreaterThanOrEqual(1.5 * last.seconds);
+    }
+  });
+
   it('has extras entries for S093 to S099 and fails --extras without a core or extras entry', async () => {
     const list = loadList(repoRoot);
     const extra = list.suites.filter((s: Suite) => s.extras);

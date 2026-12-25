@@ -12,9 +12,12 @@ const FUNCTIONS = [
   'loadDictionary',
   'loadOrder',
   'matchHeaders',
+  'matchProfile',
   'normalizeHeader',
+  'planFromProfile',
   'planIssues',
   'planSchema',
+  'profileSchema',
   'proposePlan',
   'rankTypes',
   'signatureHash',
@@ -35,6 +38,9 @@ const TYPES = [
   'PlanIssue',
   'PlanIssueCode',
   'PlanObject',
+  'Profile',
+  'ProfileMatch',
+  'ProfileTable',
   'ProposeHints',
   'RowIssue',
   'SourceBundle',
@@ -88,7 +94,9 @@ it('surface: the values are exactly those of the design', async () => {
   expect(Object.keys(surface).sort()).toEqual(FUNCTIONS);
   for (const name of FUNCTIONS) {
     const value = surface[name as keyof typeof surface];
-    expect(typeof value).toBe(name === 'planSchema' ? 'object' : 'function');
+    expect(typeof value).toBe(
+      name === 'planSchema' || name === 'profileSchema' ? 'object' : 'function',
+    );
   }
 });
 

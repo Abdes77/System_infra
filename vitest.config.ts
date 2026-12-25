@@ -84,7 +84,7 @@ export const ISOLATION_PATTERNS: Record<string, RegExp> = {
   'spies on shared objects': /\bvi\s*\.\s*spyOn\b/,
   // The seams of module state: registries, caches, runtimes and test hooks set from a test.
   'changes module state':
-    /\b(?:(?:register|unregister|configure|install)[A-Z]\w*|define(?!Config\b|Project\b|Workspace\b)[A-Z]\w*|(?:reset|clear)(?!Timeout\b|Interval\b|Immediate\b)[A-Z]\w*|set(?:Mock)?\w*?(?:ForTests?|Runtime|Seam|DbRole|Clock|Uptime|LimitMs|Runner|Domains)|\w+ForTests?)\s*\(/,
+    /\b(?:(?:register|unregister|configure|install)[A-Z]\w*|define(?!Config\b|Project\b|Workspace\b)[A-Z]\w*|(?:reset|clear)(?!Timeout\b|Interval\b|Immediate\b)[A-Z]\w*|set(?:Mock)?\w*?(?:ForTests?|Runtime|Seam|DbRole|Clock|Uptime|LimitMs|Runner|Domains|FakeWire)|\w+ForTests?)\s*\(/,
 };
 
 /**
@@ -579,11 +579,11 @@ export function globMatches(file: string, glob: string): boolean {
  * load.
  */
 export const ALONE_FILES: Record<string, string> = {
-  // A fresh connection per table, role and tenant database in every test: 3.7 to 4.1 s a test
-  // alone under `pnpm test:split` (two tenant databases), 4.1 to 4.4 s a test beside the suite
-  // in `pnpm verify`; 5 s timeouts in whole `pnpm test:split` runs while other files ran beside
-  // it (TVSPS04 review, TVSPS05).
-  'packages/db/test/contract/sql-isolation.test.ts': 'near its 5 s limit when not alone',
+  // A fresh connection per table, role and tenant database. Since 23 December 2026 in cases of
+  // 20 tables, about 0.4 to 0.6 s each alone; before, one case held every table and passed 5 s
+  // beside other files (TVSPS04 review, TVSPS05). Not measured beside the suite since the cut,
+  // so it stays here.
+  'packages/db/test/contract/sql-isolation.test.ts': 'opens a fresh connection per table and role',
   // Pure CPU, no database ("over 4,000 generated rules"): 2.2 to 3.2 s alone, 3.6 to 6.5 s
   // (median 4.57 s, 3 of 20 over 5 s) beside the whole suite (`under-load.mjs --runs 20`);
   // over 5 s in GitHub's verify on 21 December 2026 (runs 50761698730, 50805003179 and
@@ -639,7 +639,13 @@ const isolatedGlobs = [...ISOLATED_SUITES, ...isolatedFiles.map(literalGlob)];
 export class SlowFirstSequencer implements TestSequencer {
   constructor(private readonly ctx: Vitest) {}
 
-  /** Vitest's own sharding (`--shard`), loaded only when asked for. */
+  /**
+   * Vitest's own sharding (`--shard`), loaded only when asked for. GitHub runs every shard on a
+   * machine of its own, and each works out the split by itself: it must depend only on the list of
+   * files and their paths, as Vitest's does (a hash of the path). Never on anything that can differ
+   * between machines, such as the durations of earlier runs (`sort` may use those: it orders one
+   * machine's files): a file could then fall between the shards and run nowhere.
+   */
   async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
     const { BaseSequencer } = await import('vitest/node');
     return new BaseSequencer(this.ctx).shard(files);

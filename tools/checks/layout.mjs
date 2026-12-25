@@ -8,7 +8,9 @@ const expected = {
   apps: ['client', 'admin', 'portal', 'worker'],
   packages: [
     'ads-signals',
+    'automations',
     'experiment-rules',
+    'experiments',
     'ui',
     'i18n',
     'db',
@@ -32,6 +34,7 @@ const expected = {
     'formula',
     'money',
     'stock',
+    'intake-files',
     'tax',
     'country-packs',
     'einvoice',

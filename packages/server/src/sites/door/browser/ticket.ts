@@ -113,7 +113,8 @@ export function doorClient(options: {
 
   return {
     touch() {
-      if (!kept()) fresh();
+      // Not awaited: `fresh` never rejects, a ticket that did not come is asked again by `send`.
+      if (!kept()) void fresh();
     },
     async send(values) {
       if (!globalThis.crypto?.subtle) return { state: 'plain' };

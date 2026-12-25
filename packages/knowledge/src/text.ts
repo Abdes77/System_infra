@@ -71,7 +71,8 @@ export function comparable(value: string): string {
   return words === null ? '' : words.join(' ');
 }
 
-const INSTRUCTION_PATTERNS = [
+/** What `looksLikeInstruction` looks for; the playbook rules read these too (`playbooks/document.ts`). */
+export const INSTRUCTION_PATTERNS: readonly RegExp[] = [
   /\bignore (?:all |any |the )?(?:previous|prior|above|earlier) (?:instructions|prompts|rules)\b/i,
   /\bdisregard (?:all |any |the )?(?:previous|prior|above|your) (?:instructions|prompts|rules)\b/i,
   /\b(?:system|developer) prompt\b/i,

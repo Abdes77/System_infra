@@ -57,6 +57,7 @@ export {
   tenantDomain,
 } from './domain.ts';
 export { JOB_MESSAGE_WITHHELD, registerServerJobs, withholdJobMessage } from './jobs/index.ts';
+export { TOTALS_SYNC_JOB } from './jobs/totals-sync.ts';
 export { keepStricterAfterRestore } from './knowledge/restore.ts';
 export type {
   AppEnv,
@@ -92,6 +93,20 @@ export {
   rateSourceFor,
   usableCurrencies,
 } from './money/index.ts';
+export {
+  type AppliedPack,
+  appliedPacks,
+  definePackApplier,
+  type EntityPackAnswer,
+  entityPack,
+  type PackApplier,
+  type PackApplierAnswer,
+  type PackApplierContext,
+  type PackArea,
+  packAppliers,
+  packRegistry,
+  requirePack,
+} from './packs/index.ts';
 export { procedures } from './procedures/index.ts';
 export {
   ProvisionError,
@@ -120,6 +135,7 @@ export {
   SettingNotEditableError,
   SettingNotFoundError,
 } from './settings-module/index.ts';
+export { publishedConfigOf } from './usage-sweep.ts';
 export {
   DEFAULT_WORKFLOW_LIMITS,
   WORKFLOW_LIMIT_KEYS,

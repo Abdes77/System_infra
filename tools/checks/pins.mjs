@@ -155,6 +155,24 @@ const allowedMajor = {
   'csv-parse': '7',
   // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
   'simple-statistics': '8',
+  // Readers of customer files, packages/intake-files only (part 40, TIMPRS01; each MIT).
+  // Guesses the encoding of a text file.
+  chardet: '2',
+  // Decodes old encodings to Unicode.
+  'iconv-lite': '0.7',
+  // Finds the separator of a CSV file.
+  papaparse: '5',
+  // Reads the cells of an Excel workbook.
+  'read-excel-file': '9',
+  // Tells a number format of Excel that shows a date or elapsed time (TIMPRS04; MIT, no dependencies).
+  numfmt: '4',
+  // Scans the XML of a workbook against the limits before it is read.
+  saxen: '11',
+  // Unpacks zip archives.
+  yauzl: '3',
+  // Types of papaparse and yauzl, which ship none (MIT, development only).
+  '@types/papaparse': '5',
+  '@types/yauzl': '3',
   // Property tests of @erp/experiment-rules (TAB7S01; MIT, development only).
   'fast-check': '5',
   // VAT numbers with their check digits, packages/knowledge (TWS11S01c; MIT, no dependencies).
@@ -170,6 +188,21 @@ const allowedMajor = {
   '@jsquash/png': '3',
   '@jsquash/resize': '2',
   '@jsquash/webp': '1',
+  // The OIDC relying party of company sign-on (T12ES01, design part 12 2.16; MIT).
+  'openid-client': '6',
+  // The SAML service provider of company sign-on (T12ES01, design part 12 2.16; MIT).
+  '@node-saml/node-saml': '5',
+  // Signs the SAML responses of the stand-in tools/idp-mock/saml.mjs (T12ES01; MIT, development only).
+  'xml-crypto': '6',
+  // Reads the open data of places for the monthly import of the finder's catalogue, in tools/ only
+  // (TLFCS01, design part 39 section 1.4; MIT).
+  '@duckdb/node-api': '2',
+};
+
+// A package whose every version carries a suffix, with the one exact form it must match. Every
+// other package keeps x.y.z (docs/DECISIONS.md, "Final build, track TLFC").
+const exactForms = {
+  '@duckdb/node-api': /^\d+\.\d+\.\d+-r\.\d+$/,
 };
 
 const errors = [];
@@ -193,7 +226,8 @@ for (let i = start + 1; i < lines.length; i++) {
   catalog[m[1] ?? m[2]] = m[3];
 }
 for (const [name, ver] of Object.entries(catalog)) {
-  if (!exact.test(ver)) errors.push(`catalog ${name}: "${ver}" is not an exact version`);
+  const form = Object.hasOwn(exactForms, name) ? exactForms[name] : exact;
+  if (!form.test(ver)) errors.push(`catalog ${name}: "${ver}" is not an exact version`);
   const major = allowedMajor[name];
   if (major === undefined) {
     errors.push(`catalog ${name}: not in the SPEC section 4 list`);

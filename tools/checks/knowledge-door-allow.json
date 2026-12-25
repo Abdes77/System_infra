@@ -4,6 +4,11 @@
       "file": "packages/server/src/procedures/knowledge.ts",
       "names": ["listItems", "listSources", "readSource", "readProfile", "searchReader"],
       "reason": "An administrator edits the facts, the source and the profile here (grant customize), so the handlers read them whole; knowledge.search answers a person's screen with searchReader."
+    },
+    {
+      "file": "packages/server/src/inbox/ai/reply/generate.ts",
+      "names": ["coreFacts"],
+      "reason": "The reply to a lead (TKNW2): coreFacts is a thin caller of readKnowledge as replyReader, so it gives public facts only and follows ai.sends."
     }
   ],
   "inside": [

@@ -1,10 +1,11 @@
 // `knowledge`: the knowledge base's procedures (docs/design/part-37.md section 4; autobuild/SPEC.md
 // Q37.8). The request path has checked the procedure's feature key (`knowledge.crawl` for the
-// source, `knowledge.core` for the facts, the profile and the search) and, for every procedure but
-// `knowledge.search`, the grant `customize` before a handler runs. The handlers are thin: the
-// source store (`../knowledge/sources.ts`), the fact store (`../knowledge/items.ts`), the profile
-// store (`../knowledge/profile.ts`) and the one way to read (`../knowledge/read.ts`) do the work in
-// the caller's tenant only, so an id of another tenant is `NOT_FOUND` and changes nothing.
+// source, `knowledge.playbooks` for the playbook, `knowledge.core` for the facts, the profile and
+// the search) and, for every procedure but `knowledge.search`, the grant `customize` before a
+// handler runs. The handlers are thin: the source store (`../knowledge/sources.ts`), the fact store
+// (`../knowledge/items.ts`), the profile store (`../knowledge/profile.ts`) and the one way to read
+// (`../knowledge/read.ts`) do the work in the caller's tenant only, so an id of another tenant is
+// `NOT_FOUND` and changes nothing.
 //
 // The daily crawl cap: at most `CRAWLS_PER_DAY` crawls of one site per UTC day, the first crawl
 // of `add` included, counted with the shared request counter (`countRequest` of
@@ -18,11 +19,17 @@
 // it is the business's own (`own: true`, Q45.1107); the source store refuses and keeps it, the
 // handlers only look first so that a refused call costs no reading of the day.
 //
+// The playbook (TKNW2S07, Q37.24): the segment is the trade of the tenant's AI settings
+// (`readAiSettings`), read here on every call and named by no input; the override store
+// (`../knowledge/playbooks.ts`) checks the section and its content.
+//
 // Answers carry no person id (`edited` is a boolean), no job payload and no page text.
 import { authDb, ValidationError } from '@erp/db';
 import { siteHosts } from '@erp/knowledge';
+import { applyOverrides, placeholderPlaybook, tradeSegment } from '@erp/knowledge/playbooks';
 import { egress } from '../adapters/egress.ts';
 import { countRequest } from '../auth/rate-limit.ts';
+import { readAiSettings } from '../inbox/ai/settings.ts';
 import { KnowledgeConflictError, KnowledgeNotFoundError } from '../knowledge/errors.ts';
 import {
   archiveItem,
@@ -32,6 +39,12 @@ import {
   pinItem,
   updateItem,
 } from '../knowledge/items.ts';
+import {
+  publishedPlaybook,
+  readOverrides,
+  resetOverride,
+  setOverride,
+} from '../knowledge/playbooks.ts';
 import { type ProfileInput, readProfile, saveProfile } from '../knowledge/profile.ts';
 import { readKnowledge } from '../knowledge/read.ts';
 import { searchReader } from '../knowledge/readers.ts';
@@ -283,6 +296,52 @@ export const knowledge = {
     pin: impl.knowledge.items.pin.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
       return guarded(errors, async () => itemOut(await pinItem(t.db, t.actor, input)));
+    }),
+  },
+
+  playbook: {
+    get: impl.knowledge.playbook.get.handler(async ({ context }) => {
+      const t = tenantContext(context);
+      const { trade } = (await readAiSettings(t.db)).settings.playbook;
+      const segment = tradeSegment(trade);
+      const published = await publishedPlaybook(segment);
+      const overrides = await readOverrides(t.db);
+      const base = published?.document ?? placeholderPlaybook(trade).document;
+      const applied = applyOverrides(base, overrides);
+      const valid = new Set<string>(applied.overridden);
+      return {
+        segment,
+        version: published?.version ?? null,
+        placeholder: published === null,
+        // The inbox uses the placeholder as it is, so the answer shows it without the overrides.
+        document: published === null ? base : applied.document,
+        overriddenSections: published === null ? [] : [...applied.overridden],
+        overrides: overrides.map((o) => ({
+          section: o.section,
+          version: o.version,
+          baseVersion: o.baseVersion,
+          valid: valid.has(o.section),
+          updatedAt: o.updatedAt.toISOString(),
+        })),
+      };
+    }),
+
+    override: impl.knowledge.playbook.override.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        const { trade } = (await readAiSettings(t.db)).settings.playbook;
+        const published = await publishedPlaybook(tradeSegment(trade));
+        return setOverride(t.db, t.actor, {
+          section: input.section,
+          content: input.content,
+          baseVersion: published?.version ?? null,
+        });
+      });
+    }),
+
+    reset: impl.knowledge.playbook.reset.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, () => resetOverride(t.db, t.actor, { section: input.section }));
     }),
   },
 

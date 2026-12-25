@@ -470,6 +470,7 @@ describe('stats', () => {
           'automation',
           'bulk',
           'pdf',
+          'webhooks',
           'staff',
           'dead',
         ]);
@@ -492,7 +493,7 @@ describe('stats', () => {
         dueTenants.push(tenant);
         await withConn('dispatch', 'tenant', (c) =>
           c.query(
-            "insert into jobs.due (tenant_id, outbox_id, topic, created_at) values ($1, $2, $3, now() - interval '2 minutes')",
+            "insert into jobs.due (tenant_id, outbox_id, topic, run_at, created_at) values ($1, $2, $3, now() - interval '2 minutes', now() - interval '2 minutes')",
             [tenant, randomUUID(), `t05.${RUN}`],
           ),
         );

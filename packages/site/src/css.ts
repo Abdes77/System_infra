@@ -50,6 +50,11 @@ const SPACES = new Map<unknown, string>([
   ['airy', '1.375rem'],
 ]);
 
+// Marks of a letter are drawn outside its line. So that no text of the document can cover what the
+// server adds to the footer, the footer lies above the page, and the texts of the document in it and
+// in the header end at their own edge. A section too shows nothing above and below itself, so that
+// none is drawn over the legal details; `clip-path` keeps the rings of the focus and the sides.
+//
 // The headings of a page from right to left have higher lines: Arabic letters with their marks reach
 // further up and down than Latin ones, and two lines would touch.
 const BASE = `
@@ -83,6 +88,7 @@ gap:.25rem calc(var(--space)*1.5);max-inline-size:calc(var(--wide) + 2*var(--gut
 margin-inline:auto;padding:.5rem var(--gutter)}
 .site-name{display:inline-flex;align-items:center;min-block-size:44px;min-inline-size:44px;
 color:var(--text);font-size:1.25rem;font-weight:700;line-height:1.25;text-decoration:none}
+.site-name,.links a,.site-company{overflow:hidden}
 .links{display:flex;flex-wrap:wrap;gap:0 var(--space);padding:0;list-style:none}
 .links a{display:inline-flex;align-items:center;min-block-size:44px;min-inline-size:44px;
 color:var(--text);text-decoration:none}
@@ -95,8 +101,9 @@ border-radius:var(--radius);font-weight:600;cursor:pointer}
 padding:.5rem var(--gutter);background:var(--surface);border-block-end:1px solid var(--line)}
 .part{padding-block:calc(var(--space)*3);
 padding-inline:max(var(--gutter),calc((100% - var(--wide))/2))}
+.part{clip-path:inset(0 -100vmax)}
 .part>*+*{margin-block-start:var(--space)}
-.page-title{padding-block-end:0}
+.page-title{padding-block-end:0;clip-path:inset(0 -100vmax -1rem)}
 .prose>*+*{margin-block-start:var(--space)}
 .prose>*{max-inline-size:44rem}
 .prose ul,.prose ol{padding-inline-start:1.5rem}
@@ -110,7 +117,8 @@ line-height:1.25;text-align:center;text-decoration:none}
 .action-quiet{background:var(--page);border-color:var(--line);color:var(--link)}
 .action-band{background:var(--onMain);border-color:var(--onMain);color:var(--main)}
 .on-accent .action-band{background:var(--onAccent);border-color:var(--onAccent);color:var(--accent)}
-.site-footer{display:grid;gap:var(--space);padding-block:calc(var(--space)*2);
+.site-footer{position:relative;z-index:1;display:grid;gap:var(--space);
+padding-block:calc(var(--space)*2);background:var(--page);
 padding-inline:max(var(--gutter),calc((100% - var(--wide))/2));border-block-start:1px solid var(--line)}
 @media (min-width:48rem){
 .menu-wide{display:flex}
@@ -134,20 +142,19 @@ const HEADERS = new Map<unknown, string>([
 const DEFAULT_COLORS = designFrom({ main: null, accent: null, dark: false });
 
 /**
- * The colours of a design. A bad one becomes the default of its role; when it can then not be read
- * against the others, all of them become the defaults, which can.
+ * The colours of a design. One that is none becomes the default of its role; when a pair can then not
+ * be read, all of them become the defaults, which can: in white on white a page would hide who the
+ * company is and what the server adds to the footer.
  */
 function colorsOf(value: unknown): SiteColors {
-  let bad = false;
   const colors = Object.fromEntries(
     SITE_COLOR_ROLES.map((role) => {
       const color = member(value, role);
       if (typeof color === 'string' && COLOR_PATTERN.test(color)) return [role, color];
-      bad = true;
       return [role, DEFAULT_COLORS[role]];
     }),
   ) as Record<SiteColorRole, string>;
-  return bad && weakPairs(colors).length > 0 ? DEFAULT_COLORS : colors;
+  return weakPairs(colors).length > 0 ? DEFAULT_COLORS : colors;
 }
 
 /** `siteCss` with other parts than ours, for the tests; not exported by the package. */

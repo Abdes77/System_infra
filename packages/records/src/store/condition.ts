@@ -42,6 +42,15 @@ const TABLE = /^[a-z][a-z0-9_]{0,62}$/;
 const LINK_TYPES: ReadonlySet<string> = new Set(['reference', 'multiReference']);
 
 /**
+ * The scope of a permission condition (§1.5): what the SQL of a rule and its reduction for stored
+ * totals (`rollup/store-totals.ts`) both read.
+ */
+export const ruleScope = (ctx: Pick<StoreContext, 'actor' | 'now'>): Scope => ({
+  user: { id: ctx.actor.userId },
+  now: ctx.now().toISOString(),
+});
+
+/**
  * `when` compiled for rows of `type` through `compileExpr` and `fieldSql` over all fields of the
  * type, hidden ones included, with the scope of §1.5 only: the variables of a query never reach
  * it (§3.3). Null when it does not compile (an `ExprError`, for example a field the type no
@@ -53,7 +62,7 @@ export function compileCondition(
   when: unknown,
 ): RowCondition | null {
   const compile = (firstParam: number) => {
-    const scope: Scope = { user: { id: ctx.actor.userId }, now: ctx.now().toISOString() };
+    const scope = ruleScope(ctx);
     return compileExpr(parseExpr(when), (ref) => fieldSql(type, ref), scope, { firstParam });
   };
   try {
