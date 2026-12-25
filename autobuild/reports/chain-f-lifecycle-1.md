@@ -350,3 +350,7 @@ Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated
 - 04:38 UTC. **S2 is proven: full local `pnpm verify` of `70c29a7c1`, exit 0** (3,089 s, isolated): 2,459 files and 106,239
   tests passed, 34 files and 63 tests skipped, none failed. It does not cover the review repairs (15b6067e6) nor the merge
   of main (95fb29761): those get the full verify of the final head, after the account's reset (it would end after 04:55).
+- 04:40 UTC, chain session: `70c29a7c1` (S1, S2) is in chain F's bundle 1 (claude/chain-f-bundle-1, 98622e46c), verified there
+  with K1. The rest (15b6067e6, c23d57154, 95fb29761, the last review's repairs) goes into bundle 2: **no full verify and no
+  K1 of our own for it; name the reviewed head.** A MUST of the last review in S1 or S2 themselves: tell the chain session
+  at once, it then holds bundle 1. After that S4, once T15D is in main.
