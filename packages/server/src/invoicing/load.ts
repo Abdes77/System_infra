@@ -97,7 +97,11 @@ export const hiddenOf = (policy: AccessPolicy, type: RecordTypeDef): ReadonlySet
 
 /** The fields read of a customer and a product: the template's keys, with the types it gives them. */
 const BESIDE = { country: 'text', vat_number: 'text', tax_code: 'text', kind: 'choice' } as const;
-type BesideKey = keyof typeof BESIDE;
+export type BesideKey = keyof typeof BESIDE;
+
+/** The field of a type beside the document that `key` names; none when it has another field type. */
+export const besideField = (type: RecordTypeDef, key: BesideKey) =>
+  type.fields.find((f) => f.key === key && f.type === BESIDE[key]);
 
 /** A value of a record beside the document: known (null: empty), or not for this reader. */
 interface Seen {
@@ -130,7 +134,7 @@ async function readBeside(
   const rows = new Map(found.flat().map((row) => [row.id, row]));
   const hidden = hiddenOf(policy, type);
   return (id, key) => {
-    const field = type.fields.find((f) => f.key === key && f.type === BESIDE[key]);
+    const field = besideField(type, key);
     if (field === undefined) return EMPTY;
     const row = rows.get(id);
     if (row === undefined || hidden.has(field.id)) return HIDDEN;

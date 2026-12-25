@@ -2,14 +2,15 @@
 // and totals follow its lines within a moment. It takes every `record.*` event, so the type is
 // judged first, before any read of the event's record. It reads and writes as the system, in one
 // change under the document's lock, never asks VIES, and writes only what changed: its own writes
-// change system columns alone, which start no computation, so its events end the loop. A posted
+// change no field of a person, which starts no computation, so its events end the loop. A posted
 // document is never touched, and a posting never reads what stands here.
 //
 // The customer and the products are read as the system too. Nothing of them is stored or answered,
 // only the category and the rate they lead to.
 //
 // A `ValidationError` of `loadInvoiceContext` (no pack, no entity, no engine for the pack) is an
-// answer about the draft: its amounts are emptied and the job is done. Any other error is retried.
+// answer about the draft: its amounts are emptied and the job is done. So is a value the amounts rest
+// on that no row holds (`unstored.ts`). Any other error is retried.
 import { isDeepStrictEqual } from 'node:util';
 import { type OutboxEvent, type TenantDb, type TenantWriteTx, ValidationError } from '@erp/db';
 import { type JobContext, jobEvent } from '@erp/jobs';
@@ -47,6 +48,7 @@ import {
   taxRow,
   valuesByField,
 } from './rows.ts';
+import { unstoredIssues } from './unstored.ts';
 
 export const INVOICING_RECALC_JOB = 'invoicing.recalc';
 
@@ -84,8 +86,11 @@ function writtenOf(event: JobContext['event']): Written | null {
 /**
  * The invoices whose figures the write may have changed, from the history of the record: the
  * version the event tells of, and the last one up to it that set the line's invoice, which a removed
- * line has too. A line moved to another invoice counts for both. None when that version changed
- * system fields alone: those are written by the system, this job included, from the others.
+ * line has too. A line moved to another invoice counts for both. None when that version is a write
+ * of the system, this job's included: it changed a system field and beside it only formulas over the
+ * row, which follow in the same write. A formula a figure rests on may read the figure (a discount
+ * from `net_amount`): counted as a change, the job would start itself without end. No person
+ * writes a system field, so no save of theirs is taken for one of the system.
  */
 async function invoicesOf(
   db: TenantDb,
@@ -108,7 +113,13 @@ async function invoicesOf(
   );
   const own = rows.find((row) => Number(row.version) === version);
   const system = new Set(type.fields.filter((f) => isSystemField(type, f)).map((f) => f.id));
-  if (own && own.fields.length > 0 && own.fields.every((field) => system.has(field))) return [];
+  const computed = new Set(type.fields.filter((f) => f.computed !== undefined).map((f) => f.id));
+  if (
+    own?.fields.some((field) => system.has(field)) &&
+    own.fields.every((field) => system.has(field) || computed.has(field))
+  ) {
+    return [];
+  }
   if (parentField === null) return [id];
   const set = rows.find((row) => row.moved !== null);
   if (!set?.moved) return [];
@@ -121,7 +132,7 @@ async function invoicesOf(
 /** What was read before the change, for the rows as they stood then. */
 interface Read {
   types: InvoicingTypes;
-  /** Null: more lines than a document may have. */
+  /** Null: more lines than a document may have. `refusedAt`: no figures, for that version. */
   basis: { loaded: LoadedInvoice } | { refusedAt: number } | null;
 }
 
@@ -136,6 +147,8 @@ async function readBasis(
   const call = { db: ctx.db, actor: as.actor, tenant: { id: ctx.tenantId, name: '' }, limits: {} };
   const reader = { store: createRecordStore({ ...as, db: ctx.db }), policy: as.policy };
   try {
+    const unstored = await unstoredIssues(as.schema, types, document, reader.store);
+    if (unstored.length > 0) return { refusedAt: document.header.version };
     const given = { ...document, schema: as.schema, types, reader, vat: 'draft' as const };
     return { loaded: await loadInvoiceContext(call, given, deps) };
   } catch (error) {

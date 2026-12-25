@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "01Mqro98Md2TF28HbUgSMA4t",
   "lean": true,
-  "current": {
-    "id": "T15IS08",
-    "phase": "review",
-    "attempt": 1,
-    "base": "6b7a1854bafdf15d31ea051f1ff9513a94f52339",
-    "issued": false,
-    "issued_at": "2026-12-25T01:34:17Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15IS05a": {
       "status": "done",
@@ -131,8 +122,12 @@
       "attempts": 0
     },
     "T15IS08": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T07:42:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T15IS09": {
       "status": "todo",
@@ -218,5 +213,6 @@
     "T15IS20"
   ],
   "watchdog": "trig_015sKHNgfFDnvTqz1tY7p7sq",
-  "runner_started_at": "2026-12-23T02:54:16Z"
+  "runner_started_at": "2026-12-23T02:54:16Z",
+  "reason": "T15I: merge 4 (T15D e62ebe79c, with main) before T15IS06"
 }

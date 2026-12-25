@@ -2,6 +2,7 @@
 // rows and totals follow its lines. Run through the real queue on records of a CRM workspace with
 // the shipped Swedish pack. Its adapter for VIES counts its calls and must never get one. A posted
 // invoice is planted with SQL, as the tests of the document guards do.
+import type { ConfigObject } from '@erp/config';
 import { commitChange, type JsonObject, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type JobContext, jobByName, registeredJobs, subscribersOf } from '@erp/jobs';
@@ -23,6 +24,7 @@ import {
 import { applyPack, usePackRegistryForTests } from '../../src/packs/index.ts';
 import { useXa } from '../packs/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
+import { objectOf } from '../procedures/support.ts';
 import {
   checked,
   type DocumentMaker,
@@ -38,8 +40,10 @@ import {
   storedInvoice,
   storedRows,
   TYPES,
+  type TypeName,
   templateRole,
   untilWaiting,
+  valuesOf,
   vies,
   whileHeld,
 } from './support.ts';
@@ -805,4 +809,143 @@ describe('writes at the same time', () => {
     expect(await figures(id)).toEqual([480_000, 120_000, 600_000, 'S 25 480000 120000']);
     await expectEventPerVersion(tenantId, id);
   }, 60_000);
+});
+
+describe('a formula of the tenant on a value of the money', () => {
+  const onTemplate = (key: string, type: TypeName, computed: JsonObject) => {
+    const field = objectOf('field', key, TYPES[type]);
+    const { defaultValue: _none, required: _any, ...body } = field.body as JsonObject;
+    const base = { layer: w.ws.pin.templateId, rev: field.rev };
+    return { ...field, base, body: { ...body, computed } } as unknown as ConfigObject;
+  };
+  const ofProduct = (key: string, body: JsonObject) =>
+    ({
+      id: newId(),
+      kind: 'field',
+      key,
+      rev: 1,
+      body: { typeId: TYPES.product, name: { en: key }, order: 900, ...body },
+    }) as unknown as ConfigObject;
+  const like = ofProduct('x_like', {
+    type: 'reference',
+    targetTypeId: TYPES.product,
+    indexed: true,
+  });
+  const half = ofProduct('x_half', { type: 'number' });
+
+  /** A workspace with these fields; `figuresNow` runs its jobs and reads the draft `id`. */
+  async function owned(extra: ConfigObject[]) {
+    const own = await invoicingWorkspace([like, half, ...extra]);
+    const member = await memberOf(own, templateRole('admin'));
+    const maker = documentMaker(own, member);
+    const tenant = own.ws.tenantId;
+    const run = () => runJobsUntilIdle({ tenantIds: [tenant], maxPasses: 60 });
+    const figuresNow = async (id: string) => {
+      expect((await run()).filter((r) => r.outcome !== 'done')).toEqual([]);
+      const { net_total, tax_total, total } = await storedInvoice(tenant, id);
+      const said = await calculateInvoice(member, id, { adapter });
+      // The preview and the job never tell two stories.
+      expect([net_total, tax_total, total]).toEqual([said.netTotal, said.taxTotal, said.total]);
+      const [line] = await storedRows(tenant, 'rt_invoice_line', id);
+      expect([line?.net_amount, line?.tax_category]).toEqual([
+        said.lines[0]?.net,
+        said.lines[0]?.category,
+      ]);
+      expect(await storedRows(tenant, 'rt_invoice_tax', id)).toHaveLength(said.breakdown.length);
+      return { total, issues: said.issues };
+    };
+    const { db } = own.ws;
+    return { member, maker, db, tenant, run, figuresNow, seller: await maker.sweden() };
+  }
+
+  it('that reads the figure it leads to: the job writes once and does not start itself again', async () => {
+    const discount = { formula: 'IF(AMOUNT(net_amount) > 75, 50, 0)' };
+    const own = await owned([onTemplate('discount_percent', 'line', discount)]);
+    const { id } = await own.maker.draft({ legal_entity: own.seller });
+    await own.run();
+    const stood = async () => {
+      const [line] = await storedRows(own.tenant, 'rt_invoice_line', id);
+      const versions = [(await storedInvoice(own.tenant, id)).version, line?.version];
+      return { versions: versions.map(Number), net: line?.net_amount };
+    };
+    // The formula follows the figure in the same write, so each save turns the figure over, once.
+    for (const _save of [1, 2]) {
+      const { versions, net } = await stood();
+      const [header = 0, line = 0] = versions;
+      await own.maker.change('invoice', id, { note: `save ${header}` });
+      await own.run();
+      const other = net === 10_000 ? 5_000 : 10_000;
+      expect(await stood()).toEqual({ versions: [header + 2, line + 1], net: other });
+    }
+    await expectEventPerVersion(own.tenant, id);
+    // A version of formulas alone is not one of the system, which always writes a figure too.
+    const [line] = await storedRows(own.tenant, 'rt_invoice_line', id);
+    const at = [own.tenant, line?.id, Number(line?.version) + 1];
+    await sql(
+      own.tenant,
+      `update tenant.rt_invoice_line set quantity = 3, version = $3::int
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      at,
+      true,
+    );
+    await sql(
+      own.tenant,
+      `insert into tenant.record_versions (tenant_id, type_id, record_id, version, action, changes)
+       values ($1::uuid, $4::uuid, $2::uuid, $3::int, 'update', jsonb_build_object($5::text, '[0, 50]'::jsonb))`,
+      [...at, TYPES.line, fieldId('line', 'discount_percent')],
+      true,
+    );
+    const event = { typeId: TYPES.line, id: String(line?.id), version: at[2] as number };
+    const ctx = delivery('record.updated', event, own.db);
+    const commit: JobContext['commit'] = (change) => commitChange(own.db, change);
+    await recalcInvoices({ ...ctx, tenantId: own.tenant, commit }, { adapter });
+    expect([30_000, 15_000]).toContain((await stood()).net);
+    await own.run();
+  }, 60_000);
+
+  it('worked out only when shown, or not stored yet: no figures, and the reason, never a wrong sum', async () => {
+    const issue = (path: string, code: string) => ({ total: null, issues: [{ path, code }] });
+    const discounted = await owned([
+      onTemplate('discount_percent', 'line', { formula: 'product.x_half' }),
+    ]);
+    const product = await discounted.member.store.create(TYPES.product, {
+      values: { ...valuesOf('product', { name: 'Thing' }), [half.id]: 50 },
+    });
+    const at = { legal_entity: discounted.seller };
+    const { id } = await discounted.maker.draft(at, [{ product: product.id }]);
+    expect(await discounted.figuresNow(id)).toEqual(issue('lines', 'value_not_stored'));
+
+    for (const [computed, code] of [
+      [{ formula: 'x_like.name' }, 'value_not_stored'],
+      [{ formula: 'x_like.name', stored: true }, 'value_not_ready'],
+    ] as const) {
+      const own = await owned([onTemplate('tax_code', 'product', computed)]);
+      const { store } = own.member;
+      const named = valuesOf('product', { name: 'S12' });
+      const other = await store.create(TYPES.product, { values: named });
+      const values = { ...valuesOf('product', { name: 'Thing' }), [like.id]: other.id };
+      const line = { product: (await store.create(TYPES.product, { values })).id };
+      const asks = await own.maker.draft({ legal_entity: own.seller }, [line]);
+      expect(await own.figuresNow(asks.id)).toEqual(issue(`lines.${asks.lines[0]}`, code));
+      // A line that says its code does not ask the product.
+      await own.maker.change('line', asks.lines[0] as string, { tax_code: 'S25' });
+      expect(await own.figuresNow(asks.id)).toEqual({ total: 12_500, issues: [] });
+      // One that does again loses its figures.
+      await own.maker.change('line', asks.lines[0] as string, { tax_code: null });
+      expect(await own.figuresNow(asks.id)).toEqual(issue(`lines.${asks.lines[0]}`, code));
+    }
+
+    // The customer's country, asked while the invoice names none; and the invoice's own.
+    const shown = { formula: 'IF(YEAR(TODAY()) > 2000, "SE", "NO")' };
+    const buyers = await owned([onTemplate('country', 'company', shown)]);
+    const header = { legal_entity: buyers.seller, customer: await buyers.maker.company() };
+    const bought = await buyers.maker.draft(header);
+    const buyer = issue('buyer_country', 'value_not_stored');
+    expect(await buyers.figuresNow(bought.id)).toEqual(buyer);
+    await buyers.maker.change('invoice', bought.id, { buyer_country: 'SE' });
+    expect(await buyers.figuresNow(bought.id)).toEqual({ total: 12_500, issues: [] });
+    const own = await owned([onTemplate('buyer_country', 'invoice', shown)]);
+    const sold = await own.maker.draft({ legal_entity: own.seller });
+    expect(await own.figuresNow(sold.id)).toEqual(buyer);
+  }, 120_000);
 });

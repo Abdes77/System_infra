@@ -23,6 +23,7 @@ import { InvoicingNotFound } from './errors.ts';
 import { cellsOf, hiddenOf, loadInvoiceContext } from './load.ts';
 import { rateText, rowsOf } from './rows.ts';
 import type { TaxRow } from './tax-engine.ts';
+import { unstoredIssues } from './unstored.ts';
 
 export interface CalculatedInvoice extends Omit<ComputedInvoice, 'breakdown' | 'complete'> {
   breakdown: (Omit<TaxRow, 'exemptionText'> & {
@@ -164,6 +165,20 @@ export async function calculateInvoice(
     deps,
   );
   const { complete: _complete, breakdown, ...figures } = await computeInvoice(input);
+  const unstored = await unstoredIssues(ctx.schema, types, { header, lines }, ctx.store);
+  if (unstored.length > 0) {
+    // Figures made without a value would look right and be wrong, and so would their issues.
+    const none = { net: null, category: null, rate: null, taxCode: null, reason: null };
+    return {
+      ...figures,
+      lines: figures.lines.map(({ id }) => ({ id, ...none })),
+      breakdown: [],
+      netTotal: null,
+      taxTotal: null,
+      total: null,
+      issues: unstored,
+    };
+  }
   return {
     ...figures,
     // The base amounts a credit note's row may carry are no part of the answer.
