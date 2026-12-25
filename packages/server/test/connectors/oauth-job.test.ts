@@ -466,6 +466,21 @@ describe('a refused refresh', () => {
     await expectNoLeak();
   });
 
+  it('paused connections take no place in a run from one that is due', async () => {
+    for (let i = 0; i <= OAUTH_REFRESH_SLICE; i += 1) {
+      await connect(await connectionOf(), 10 * MINUTE);
+    }
+    await asMigrator(
+      `update tenant.integration_oauth
+          set refresh_retry_at = now() + interval '20 minutes', refresh_tries = 5`,
+    );
+    const due = await connectionOf();
+    await connect(due, 40 * MINUTE);
+    await run();
+    expect(tokenRequests()).toHaveLength(1);
+    expect((await oauthRow(due))?.refreshed_at).not.toBeNull();
+  });
+
   it('tells the administrators once when a day of refusals nobody listed ends a connection', async () => {
     const id = await connectionOf();
     await connect(id, 40 * MINUTE);
