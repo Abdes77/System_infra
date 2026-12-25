@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T08:18:28Z",
   "runner": "016RdqYjSegVZKqwGKqACn5K",
   "lean": true,
-  "current": {
-    "id": "TAS5S22",
-    "phase": "review",
-    "attempt": 1,
-    "base": "38f3f758506c6bc95cfc2d923c1291f9b7e45118",
-    "issued": false,
-    "issued_at": "2026-12-25T13:42:32Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS5S01": {
       "status": "done",
@@ -209,8 +200,12 @@
       "review": "applied"
     },
     "TAS5S22": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T15:57:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS5S23": {
       "status": "todo",

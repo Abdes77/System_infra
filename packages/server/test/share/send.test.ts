@@ -853,6 +853,29 @@ describe('asked again before each mail', () => {
     },
   );
 
+  it.each(TAKEN)('cuts the screen by the features %s leaves', async (_name, without) => {
+    await setFeatures(ws.tenantId, { 'reports.export': true });
+    const seen: (readonly string[])[] = [];
+    cut = async (access, features, screen) => {
+      seen.push(features);
+      return wholeScreen(access, features, screen);
+    };
+    try {
+      const id = await shareCopy(ws, newMark(), [outsider()]);
+      // One of the two features of an export is enough, so the copy still goes out.
+      await without(ws, ['records.csv'], async () => {
+        expect(await rawFeatures()).toContain('records.csv');
+        expect(await runQueue(ws)).toEqual(['done']);
+      });
+      expect(await statesOf(ws, id)).toEqual(['sent']);
+    } finally {
+      await setFeatures(ws.tenantId, { 'reports.export': false });
+    }
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain('reports.export');
+    expect(seen[0]).not.toContain('records.csv');
+  });
+
   it('does not ask the payment stage: a read-only workspace that keeps its features still sends', async () => {
     const guest = outsider();
     const id = await shareCopy(ws, newMark(), [guest]);

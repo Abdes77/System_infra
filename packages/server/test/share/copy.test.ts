@@ -515,6 +515,18 @@ describe('the copy', () => {
     expect(html).toContain(EXPORT_LINE);
   });
 
+  it('counts a rule for all types for each type of the screen', async () => {
+    const own = access.sales.access;
+    const rules = own.policy.types[DEAL];
+    if (!rules) throw new Error('no rules');
+    const list = block('list', { typeId: DEAL, columns: [{ field: NAME }], filter: mine });
+    const under = (all: typeof rules) =>
+      copy('sales', screenTree([list]), { access: { ...own, policy: { types: {}, all } } });
+    const { actions: _narrower, ...plain } = rules;
+    expect((await under(rules)).html).toContain(EXPORT_LINE);
+    expect((await under(plain)).html).not.toContain(EXPORT_LINE);
+  });
+
   it('has the line when a formula over such a type is on the screen', async () => {
     const company = await companyOfAlpha();
     const { html } = await copyAs(NO_COMPANY, [NAME, COMPANY_NAME]);
