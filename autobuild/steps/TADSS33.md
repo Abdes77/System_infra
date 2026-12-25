@@ -64,6 +64,8 @@ Who works on the next tracks, runs the system or must decide something finds it 
 - **NOT MET, said so in BUILD_REPORT** when TADY's quote does not hold the tax in `main` yet: "what it costs with fee **and tax**" is then answered with "plus tax, not known yet" and the card is not charged, the customer pays on the page that shows the tax (contract section 14).
 - While this step is written, `proof KAD1 TADSS32`, `proof KAD2 TADSS32` and `proof KAD3 TADSS32` run one after another in the background, never beside `phases.mjs`; TADSS32 takes the records while the hash is the same.
 
+**The money port's kit** (chain session, 25 December 2026): the report has a line `Money port:` that says for each of the six cases of `funds-view-kit.ts` by whom it was proven: our stand-in, or TADY's real ledger; and that managed charging is closed in code (`no_money_port`) until a filler is registered.
+
 ## Done when
 
 - every item of Q41.1199 has its place (a list in the report)

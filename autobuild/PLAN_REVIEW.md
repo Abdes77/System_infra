@@ -443,6 +443,8 @@ a425222; the single image ad has no name field); Performance Max one headline â‰
 6. "A renewal whose total is higher than what was agreed is not charged: pause the collection and raise the need `confirm_total`; `setBudgetUpTo` with the same amount and the new total is the consent." (orders 648, 649)
 `FundsPort` stays word for word.
 
+**Rulings of the chain session after round three (25 December 2026):** managed charging stays closed in code (`no_money_port`: contract section 14; 12b, 19d), and TADY runs `funds-view-kit.ts` (12b) against its real ledger. A cap that stands high while its campaigns are paused: accepted, because no start leaves before the caps fit (contract section 12, 4; the case is in 15c).
+
 ### Procedures and screens (B.11)
 
 Checked: `autobuild/RULES.md` rule 16 and `docs/REQUIREMENTS.md` section 23 say what the chain session says: no new row in `autobuild/UI_DEFERRED.md`; design section 12, section 16 of the requirements

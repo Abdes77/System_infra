@@ -94,6 +94,7 @@ A change is judged on what is true at that moment and marked as being sent, in o
 
 ## Done when
 
+- **a cap that stands too high never meets a running campaign** (contract section 12, 4): all campaigns of a managed account are paused, a refund leaves its cap above the money; `set_status active` by a person, by going on and by the runner: each waits (`waiting`, `funds`), the lowering cap is claimed first, then the start leaves. Planted fault: the check taken out turns it red
 - `effect` and `raising` of every action kind compared with what `guardChanges` refuses at 0.01 received (contract section 13); a cap above, at and below what the one in force leaves, and beside an unknown one: a raised one is held by a check and by the watchdog, a lowered one by neither (**both faults planted**); a cap under a stop: `cancelled`, and after going on the same cap is written again; a cap of a second
   account that fits only after the first is lowered waits for it; a copy that is old because reads failed: a raise waits, `stale`; and: a raise the guard allows and the watchdog does not: nothing leaves, the watch is due; a budget "cut" that starts a Google month anew
   is stored as raising; an older, higher cap after the money went back: cancelled; the exposure of one tenant at 5 % and at 10.7 %; a

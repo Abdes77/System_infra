@@ -71,6 +71,7 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
 
 ## Done when
 
+- `start` with an amount while no money port is there and a managed part is above 0: `no_money_port`, nothing charged, no state change; with connected accounts alone it starts
 - **`start` and `stop` crossed**: stop between the gate and the port, and between the port and step 3: the port was told to stop last, no renewal is planned (`summary().nextChargeOn` null), nothing runs; the process dies before the port hears of a stop: the next watch tells it. One platform's key gone and back while the tenant is `on`: `start` brings its campaigns back,
   charges nothing, and does nothing while the key is still away; `start` in `starting` with newer terms and an amount: accepted, charged, started
 - **killed after each of the four steps** of contract section 14 (a fault seam), with a fake money: accepted and not charged stays so and the same call goes on; charged and not started becomes `on` by the event, and without an event by the next watch; stopped in between: nothing

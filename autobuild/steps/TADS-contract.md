@@ -392,6 +392,9 @@ in `off` and `stopping` stores the amount as a wish and charges nothing (`not_st
   amount.
 - **`start` and `stop` can cross.** Step 3 that does not find `starting` notes `port_owed` `stop` and calls the port's `stop` again; so does the watch of a tenant in `off` whose `summary().nextChargeOn` is not null. Only then the money lies in the tenant's funds and goes back by TADY's rule after a stop; nothing starts.
 - A stop by staff, a stage or new terms do not stop a **later try** of a charge that was declined: only TADY can (it asks `chargeRefusal` before each). Until it does, a customer can be charged while nothing may start, and the closing report says so.
+- **Closed in code until then** (ruling of the chain session, 25 December 2026): while `fundsView()` is null and the managed part is above 0, `chargeRefusal` answers `no_money_port`: `start`, `budget.set` and every attempt without a person take no money and store
+  only the wish; the older `setBudget` of `FundsPort` is never the way round. A tenant with connected accounts alone starts as before. A filled port does not prove itself: TADSS12b ships `packages/server/test/advertising/funds-view-kit.ts`, the contract cases **any** filler must pass.
+
 - `total_changed` in 2: `starting` stays, the need `pay` stays, nothing was charged; `stop` ends it.
 - **A double click or a retry charges once**: the same amount finds TADY's open charge (`isAskedFor`, one lease per try) or its paid budget. A `start` in `starting` with an amount always goes on from 1, with newer terms too; without one it takes newer terms alone. **`start` in `on` also ends the account stops with the reason `feature_off` whose keys are back**, after the checks of a first start, and `resume` runs for these accounts; it charges nothing.
 - **The answers come from the state, never from the order of calls**: `chargedBy: 'budget.set' | 'start' | null`, `now`, and what was charged as the money says it.
