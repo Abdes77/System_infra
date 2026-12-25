@@ -8,7 +8,7 @@ For a session that was not here. Written by chain C's track session; kept curren
 
 ## How far
 
-26 of 29 steps are closed; the last is TADYS14c (ledger against Stripe, attack cases), reviewed. Next: **TADYS15** (hardening, Opus, high; its brief holds every open money question), then TADYS16 (acceptance, Sonnet), TADYS17 (documents, Sonnet), then the closing. If a step was issued and nothing of it is pushed, `ab.mjs start` issues it again.
+26 of 29 steps are closed; the last is TADYS14c. **TADYS15** (hardening) is built and pushed at 91b667e85 with its full verify (exit 0, 1954 s, 80,784 tests); its gate and its review (Opus, high) are still to come. Its report `autobuild/reports/TADYS15.md` settles points of the list below: the second collection of a month after a stop and a new start, a stopped tenant with hundreds of invoices, `tax_above_rest`, the rate of a dispute, invoices older than 150 days. Then TADYS16 (acceptance, Sonnet), TADYS17 (documents, Sonnet), then the closing. If a step was issued and nothing of it is pushed, `ab.mjs start` issues it again.
 
 Readings: KAD15 0 of 10,000 tenant months, KAD16 0 minor units over 1,000 tenants, K1 0 leaks, K2 all cases (last gate of TADYS14c), full verify exit 0 with 80,733 tests.
 
@@ -32,6 +32,9 @@ Each closed step had an independent review on Opus (money steps at high). Owed: 
 11. **A dispute in a currency with 0 digits** may be read 100 times wrong (`movedBy` in `dispute.ts`); TADYS15 is to run and guard it.
 12. **The price before paying** (orders 609, 618, 648: `quote`, `setBudgetUpTo`, `openCharge`): not built here, chain E builds it after this track is in main; the places in the code are in chain C's answer on the board and in docs/DECISIONS.md.
 13. **Asking TADS before each charge** (orders 677, 688; not built, TADS is not in main): every try starts in `attemptCharge` (`packages/server/src/advertising/funds/attempt.ts`). The one seam for `chargeRefusal(db, { person: false, budgetMinor })` is `mayTry` there, asked under the lock by `claimTry`, and once more in `pay` between `ensureInvoice` and `payInvoice`. Callers: `setBudget` (a person, `asked: true`) and the job's phase of tries (`job.ts`: retries and renewals). Until it is asked, a retry of a declined card can charge a tenant that staff stopped in TADS but whose funds were not stopped. Chain E keeps managed charging closed in code until then. Of the six points of order 688 this track has: 4 (`stop` can be repeated and ends collection) and the first half of 5 (never above the agreed budget); 1, 2, 3 and 6 are not built.
+14. **For the owner's list**: lowering the budget and raising it again in one month charges the difference a second time and gives it back only through the next renewal (contract section 9; not changed).
+15. **For TADS**: `setBudget` takes no expected fee; when staff change the fee between the page and the click the customer agrees to the new one unseen. TADS should compare the fee it showed.
+16. **Gaps that stay** (sizes under `Probed:` in the report of TADYS15): a refund that comes back after a tenant was deleted; a refund made in our own Stripe dashboard on an invoice older than 150 days whose event is lost.
 
 ## Next
 
