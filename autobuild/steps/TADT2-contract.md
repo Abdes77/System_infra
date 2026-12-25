@@ -289,7 +289,8 @@ No other pair: every later step uses the database, or needs the one before. At m
     - Two more members of our binding: **`placeFound`**, pure, reads TikTok's own country out of the one answer that found a place (the last word of
       the label); **`countrySpend`** `{ days: 30, wire: { read: tiktokAds.readSpendByCountry } }`. TADT2S08 sets both. TADS splits and prices.
     - `registerAdsBinding` refuses a binding that TADR's list did not wrap. `fineWhen: ['transient']` never stands on a step that sets a status, a
-      budget or an end day. `core/refuse.ts` has `refuse`; `core/owned.ts` and `core/lead-task-port.ts` answer for objects and lead tasks.
+      budget or an end day. `objectIds` are `{ kind, id }`; TADS's list of kinds had none for a call-to-action
+      portfolio on 25 December 2026 (asked for: `call_to_action`, the kind of 4198). `core/refuse.ts` has `refuse`; `core/owned.ts` and `core/lead-task-port.ts` answer for objects and lead tasks.
 
 ## 6. Names and shapes
 
