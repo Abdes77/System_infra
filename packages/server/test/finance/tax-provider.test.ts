@@ -135,6 +135,29 @@ describe('the account of an entity', () => {
     expect(await holdings(f)).toEqual(before);
   });
 
+  it('the empty form a tenant restore leaves reads as no account and keeps the version', async () => {
+    const f = await fresh();
+    const id = await applied(f, 'US');
+    await sql(
+      f.t,
+      `insert into tenant.tax_provider_accounts
+         (tenant_id, legal_entity_id, provider, account_ref, version)
+       values ($1::uuid, $2::uuid, 'stripe_tax', null, 2)`,
+      [f.t.tenantId, id],
+      true,
+    );
+    expect(await providerAccount(f.db, id)).toBeNull();
+    const none = { legalEntityId: id, provider: 'stripe_tax', accountRef: null, version: 2 };
+    expect(await getProviderAccount(f.ctx, { legalEntityId: id })).toEqual(none);
+    const input = { legalEntityId: id, accountRef: FIRST };
+    for (const expectedVersion of [0, 1]) {
+      const old = { ...input, expectedVersion };
+      expect(await refusalOf(() => setProviderAccount(f.ctx, old))).toEqual(stale);
+    }
+    const set = await setProviderAccount(f.ctx, { ...input, expectedVersion: 2 });
+    expect(set).toEqual({ ...none, accountRef: FIRST, version: 3 });
+  });
+
   it('two first sets at once give one row and one CONFLICT, and so do two later ones', async () => {
     const f = await fresh();
     const id = await applied(f, 'US');

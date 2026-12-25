@@ -100,8 +100,8 @@
     },
     {
       "step": "T15US07",
-      "waits_for": "T15I steps T15IS06 and T15IS13 (13 comes after 08, 09 and 10); through them T15D T15DS03, 08, 09 and T12D (store.allows)",
-      "check": "git grep -qE 'function postInvoice' HEAD -- packages/server/src/invoicing/post.ts && git grep -qE 'usePostingFaultForTests' HEAD -- packages/server/src/invoicing/post.ts && git grep -qE 'invoicing/post\\.ts' HEAD -- packages/permissions/test/contract/system-importers.allow.json && git grep -qE '\\ballows\\(' HEAD -- packages/records/src && git grep -qE 'useInvoicing' HEAD -- packages/blocks/src/hooks.ts && git cat-file -e HEAD:packages/runtime/src/data/invoicing.ts && git grep -qE 'function preparePosting' HEAD -- packages/server/src/invoicing && git grep -qE 'function writePosting' HEAD -- packages/server/src/invoicing && git grep -qE 'taxRowKey' HEAD -- packages/server/src/invoicing/rows.ts && git grep -qE 'basesOf' HEAD -- packages/server/src/invoicing/rows.ts",
+      "waits_for": "T15I step T15IS06 (post.ts, rows.ts); through it T15D T15DS03, 08, 09 and T12D (store.allows). Not T15IS13: the hook, runtime and block parts moved to T15US11",
+      "check": "git grep -qE 'function postInvoice' HEAD -- packages/server/src/invoicing/post.ts && git grep -qE 'usePostingFaultForTests' HEAD -- packages/server/src/invoicing/post.ts && git grep -qE 'invoicing/post\\.ts' HEAD -- packages/permissions/test/contract/system-importers.allow.json && git grep -qE '\\ballows\\(' HEAD -- packages/records/src && git grep -qE 'function preparePosting' HEAD -- packages/server/src/invoicing && git grep -qE 'function writePosting' HEAD -- packages/server/src/invoicing && git grep -qE 'taxRowKey' HEAD -- packages/server/src/invoicing/rows.ts && git grep -qE 'basesOf' HEAD -- packages/server/src/invoicing/rows.ts",
       "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
     },
     {
@@ -118,7 +118,7 @@
     },
     {
       "step": "T15US11",
-      "waits_for": "T15I steps T15IS04, T15IS08 and T15IS13",
+      "waits_for": "T15I steps T15IS04, T15IS08 and T15IS13 (with 13 come the hook and runtime parts left from T15US07)",
       "check": "git grep -qE 'function calculateInvoice' HEAD -- packages/server/src/invoicing/calculate.ts && git cat-file -e HEAD:packages/server/src/invoicing/recalc.ts && git grep -qE 'useCalculation' HEAD -- packages/blocks/src/hooks.ts && git grep -qE 'useCalculation' HEAD -- packages/runtime/src/data/invoicing.ts",
       "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
     },
@@ -877,7 +877,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "for f in packages/db/migrations/tenant/1540_invoicing_us_tax.sql; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
+          "cmd": "for f in packages/db/migrations/tenant/1540_invoicing_us_tax.sql packages/db/migrations/tenant/1544_invoicing_tax_waits_expected.sql; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
           "timeout_s": 60
         },
         {
@@ -885,7 +885,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/db packages/records packages/server/test/crm-template.test.ts packages/config/test/templates",
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/db packages/records packages/server/test/crm-template.test.ts packages/server/test/export/export-secrets.test.ts packages/config/test/templates",
           "timeout_s": 3000
         },
         {
@@ -901,7 +901,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "K4_STEP=T15US05 pnpm kpi:k4 --gate && node autobuild/steps/t15u-checks.mjs k4 1540_invoicing_us_tax",
+          "cmd": "K4_STEP=T15US05 pnpm kpi:k4 --gate && node autobuild/steps/t15u-checks.mjs k4 1540_invoicing_us_tax 1543_tax_provider_accounts_empty 1544_invoicing_tax_waits_expected",
           "timeout_s": 1200
         }
       ],
@@ -1128,7 +1128,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing packages/api-contract/ packages/blocks/test packages/runtime",
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing packages/api-contract/",
           "timeout_s": 3000
         }
       ],
@@ -1226,7 +1226,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing/us-tax/retry.test.ts packages/jobs/test/schedules.test.ts",
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing/us-tax/retry.test.ts packages/jobs/test/schedules.test.ts packages/server/test/jobs/accounts.test.ts packages/server/test/background/schedules-may-wait.test.ts",
           "timeout_s": 2400
         },
         {

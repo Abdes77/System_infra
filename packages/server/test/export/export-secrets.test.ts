@@ -584,6 +584,7 @@ describe('a table or a column nobody has named', () => {
     'inbox_widget_sessions.ip_hash',
     'knowledge_crawl_pages.content_hash',
     'knowledge_crawl_pages.url_hash',
+    'invoicing_tax_waits.content_hash', // of a draft that is in the archive itself
     'record_unique_keys.value_hash',
     'totals_rollups.def_hash',
     'workflow_definitions.hash',

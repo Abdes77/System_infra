@@ -26,7 +26,7 @@ step **and** its `<id>: review`.
 | T15US04 | T15K: T15KS03, T15KS06 (in the branch) |
 | T15US05 | T15D: T15DS01, 02, 04 (registry, 1514), 06, 08, 09; T15I: T15IS01a (built), T15IS01b |
 | T15US06 | T15I: T15IS04a, 05a (built), 05b, 06a (built) and T15IS04, the last of them |
-| T15US07 | T15I: T15IS06, T15IS13 (which comes after 08, 09, 10); through them T15DS03, 08, 09 and T12D's `store.allows` |
+| T15US07 | T15I: T15IS06 (in the branch since 25 December; the hook, runtime and block parts wait for T15IS13 and go into T15US11); through it T15DS03, 08, 09 and T12D's `store.allows` |
 | T15US08 | T15I: T15IS08; T15D: T15DS04 (`documentStatus`) |
 | T15US09 | T15I: T15IS09 |
 | T15US11 | T15I: T15IS04, T15IS08, T15IS13 |
@@ -35,7 +35,7 @@ step **and** its `<id>: review`.
 | T15US16 | T15I's documents (T15IS20) |
 
 **Which branch to merge.** T15I merges T15K, T12D and T15D (through T15DS09) into its own branch before T15IS01b. So merge T15I alone, never T15D beside it: at `T15IS01b: review` or later T15US05 can start, at
-`T15IS04: review` T15US06, at `T15IS13: review` T15US07 to T15US12 (T15IS12 comes before 13 in its plan). Fewer merges cost less: post.ts changes in T15IS06 and again in T15IS09, so do not merge between those two.
+`T15IS04: review` T15US06, T15US07, 08 and 10 on the merged T15IS06 and 08, at `T15IS13: review` T15US09, 11 and 12 (T15IS12 comes before 13 in its plan). Fewer merges cost less: post.ts changes in T15IS06 and again in T15IS09, so do not merge between those two.
 
 The proofs in `waits_for` look for the names the needs' briefs promise. When a need is merged and its proof still fails, compare the name first: the need may have chosen another one, and then the proof is corrected.
 

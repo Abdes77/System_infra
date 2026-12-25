@@ -3942,7 +3942,8 @@ export const taxProviderAccounts = tenantSchema.table(
     tenantId: uuid('tenant_id').notNull(),
     legalEntityId: uuid('legal_entity_id').notNull(),
     provider: text('provider').notNull(),
-    accountRef: text('account_ref').notNull(),
+    // Null: no account, the empty form a tenant restore leaves (migration 1543).
+    accountRef: text('account_ref'),
     version: integer('version').notNull().default(1),
     updatedAt: at('updated_at').notNull().defaultNow(),
     updatedBy: uuid('updated_by'),

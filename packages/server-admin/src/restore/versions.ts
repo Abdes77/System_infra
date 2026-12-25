@@ -59,6 +59,8 @@ export const EMPTY_FORMS: Readonly<
   tax_entity_settings: { key: ['legal_entity_id'], empty: { pack_id: "'zz'" } },
   // The columns' defaults are what an entity without a row reads (`defaults` of the settings).
   invoicing_settings: { key: ['legal_entity_id'], empty: {} },
+  // No account: the entity reads as one that never had any, and a save counts its version on.
+  tax_provider_accounts: { key: ['legal_entity_id'], empty: { provider: "'stripe_tax'" } },
 };
 
 /**

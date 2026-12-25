@@ -35,6 +35,9 @@ export interface ProviderAccountInput {
   expectedVersion: number;
 }
 
+/** The row as stored. No account: the empty form a tenant restore leaves, which keeps the version. */
+type StoredAccount = Omit<ProviderAccount, 'accountRef'> & { accountRef: string | null };
+
 const ROW_JSON = `json_build_object(
     'provider', provider, 'accountRef', account_ref, 'version', version)`;
 
@@ -42,8 +45,8 @@ const ROW_JSON = `json_build_object(
 async function accountIn(
   tx: Pick<TenantReadTx, 'query' | 'tenantId'>,
   entityId: string,
-): Promise<ProviderAccount | null> {
-  const rows = await tx.query<{ account: ProviderAccount }>(
+): Promise<StoredAccount | null> {
+  const rows = await tx.query<{ account: StoredAccount }>(
     `select ${ROW_JSON} as account from tenant.tax_provider_accounts
       where tenant_id = $1::uuid and legal_entity_id = $2::uuid`,
     [tx.tenantId, entityId],
@@ -51,7 +54,7 @@ async function accountIn(
   return rows[0]?.account ?? null;
 }
 
-const settingOf = (id: string, account: ProviderAccount | null): ProviderAccountSetting => ({
+const settingOf = (id: string, account: StoredAccount | null): ProviderAccountSetting => ({
   legalEntityId: id,
   provider: PROVIDER,
   accountRef: account?.accountRef ?? null,
@@ -76,10 +79,11 @@ export async function providerAccount(
   legalEntityId: string,
 ): Promise<ProviderAccount | null> {
   const id = entityIdOf(legalEntityId);
-  return id === null ? null : db.read((tx) => accountIn(tx, id));
+  const row = id === null ? null : await db.read((tx) => accountIn(tx, id));
+  return row === null || row.accountRef === null ? null : { ...row, accountRef: row.accountRef };
 }
 
-/** `finance.taxProvider.get`: the account of an entity, `version` 0 before it has one. */
+/** `finance.taxProvider.get`: the account of an entity, `version` 0 before it had one. */
 export async function getProviderAccount(
   ctx: Pick<MoneyCallContext, 'db'>,
   input: { legalEntityId: string },
@@ -90,7 +94,7 @@ export async function getProviderAccount(
 
 /** Ends the change when the row already holds what was sent: nothing is written. */
 class NothingToSet extends Error {
-  constructor(readonly account: ProviderAccount) {
+  constructor(readonly account: StoredAccount) {
     super('the tax provider account is unchanged');
   }
 }
@@ -106,9 +110,9 @@ export async function setProviderAccount(
   input: ProviderAccountInput,
 ): Promise<ProviderAccountSetting> {
   const id = await providerEntity(ctx.db, input.legalEntityId);
-  let before: ProviderAccount | null = null;
+  let before: StoredAccount | null = null;
   try {
-    const account = await commitChange<ProviderAccount>(ctx.db, {
+    const account = await commitChange<StoredAccount>(ctx.db, {
       actor: ctx.actor,
       action: 'finance.taxProvider.set',
       object: { kind: 'legal_entity', id },
@@ -126,7 +130,7 @@ export async function setProviderAccount(
         if (before?.accountRef === input.accountRef) throw new NothingToSet(before);
       },
       apply: async (tx) => {
-        const rows = await tx.query<{ account: ProviderAccount }>(
+        const rows = await tx.query<{ account: StoredAccount }>(
           `insert into tenant.tax_provider_accounts as a
              (tenant_id, legal_entity_id, provider, account_ref, updated_by)
            values ($1::uuid, $2::uuid, $3, $4, $5::uuid)
