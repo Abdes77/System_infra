@@ -2,84 +2,75 @@
 
 Covers Q46.31. Build: opus, high. Needs: TAS1S04c.
 
-**Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
-Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit c3279f492, before its final
-review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
-
-## Not free to build yet
-
-TAS8 changes `permit.ts` to closed sentence forms (its step TAS8S11r). The chain session sends the commit when it is reviewed; this brief is then planned again against it. Said by TAS8 already (25 December, 08:14 UTC): call `readPermit` **once a turn** and store the result (each call gives fresh, unused entries); use `takeCovered`, not `permitCovers` plus a mark of our own; the permit holds ids, so it does not see a rename before the save: the comparison of names right before the write (TAS1S08) is ours.
+**Precondition: TAS8 is merged into this branch (its reviewed head is cac16ad20). If it is not, report STATUS: BLOCKED at once and change nothing.**
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts permit-forms.ts && grep -q takeCovered index.ts`. Where the merged code differs from what is said here, the code is right: follow it and name it under `Deviations:`.
 
 ## Outcome
 
-`packages/server/src/assistant/turns/permit.ts`: the changes this message allows, asked for at most once a turn and only when a save needs it. It is the **second line of defence** behind TAS8's `readPermit`.
+`packages/server/src/assistant/turns/permit.ts`: the one change this message allows, asked for at most once a turn and only when a save needs it. **TAS8's reader (`assistant/permit.ts`) decides what a sentence means; this file is its caller and has no rules about words.**
 
 ```ts
-export function typedLines(text: string, typed: readonly { from: number; to: number }[] | undefined): string[];
-export function permitSchemaOf(ctx: TenantContext): PermitSchema;                // every type the user may READ, with `create` and `update`
-export function permitRequestOf(lines: string[], schema: PermitSchema, open: boolean): { system: string; user: string };
-export function permitOf(ctx: TenantContext, held: { lease: Lease; row: TurnRow }, call: { clock: CallClock; signal: AbortSignal; deps: TurnDeps }): Promise<{ permit: Permit; names: PermitNames } | null>;   // null: everything is asked. A tool gives `run.held` and `run` (`ToolRun`)
+export function permitSchemaOf(ctx: TenantContext): PermitSchema;                // every type the user may READ; made anew for each request
+export function permitRequestOf(typed: string, schema: PermitSchema, open: boolean): { system: string; user: string };
+export function permitOf(ctx: TenantContext, held: { lease: Lease; row: TurnRow }, call: { clock: CallClock; signal: AbortSignal; deps: TurnDeps }): Promise<StoredPermit | null>;   // null: everything is asked. A tool gives `run.held` and `run` (`ToolRun`)
+export type StoredPermit = { permit: Permit; names: PermitNames };
 export type PermitNames = { of: string; name: string; id: string }[];            // what each typed name was read as: `of` a type id, `person`, or `option:<field id>`
 ```
 
-- **`typedLines`** (S2; the browser can send anything): whole numbers, `0 ≤ from < to ≤ text.length`, not through a surrogate pair; sorted, touching and overlapping ranges merged; **one range of another shape: nothing counts as typed**. A line ends at `\n`, `\r`, U+2028 or U+2029. **Only lines typed as a whole count**: one character outside the ranges that is no space takes the line out. Each line goes to `readPermit` through TAS8's own `typedParts(line, [{ from: 0, to: line.length }])`.
-- **Two lists of types** (S1). `permitSchemaOf`, which goes to TAS8's `namesIn` and `readPermit`, holds every type the user may **read**, with `create` and `update` as they are and only the writable fields, from `ctx.config` and the policy, names in every language of the configuration. The **request to the model** holds the writable types and fields only. With the writable ones alone in both, "set contact Acme status to Lost" of a user who may write only deals finds the deal Acme. **A type the user may not read** (`hiddenTypes`): its names stand neither in `ctx.schema` nor in `ctx.config`; they come from the published configuration, `effectiveConfig(await loadConfigInput(ctx.tenant.id))` as TAS8's `names.ts` reads it, less every name a readable type has too. **Only `readPermit`** gets these types, as `{ id, names, create: false, update: false, fields: [] }` behind the readable ones, with `nameKey(id, record)` as `{ kind: 'none' }` for each record the answer names. They never go to `namesIn`, `resolveNames`, the request, the row, a log or an answer.
-- **What the user is told then**: the ordinary card, exactly as without a permit; no code, text or number differs. (Who tries words one by one can still see which one is asked: accepted, one DECISIONS line.)
-- **The request**: task `assistant.permit`, `askModel` with `output` (`PermitAnswer`), no tools, 600 tokens. It holds the typed lines, the names of writable types and fields, and whether a record is open. **Nothing else**: no other text of the message, no earlier message, no record, no name of the open one. The checks of the whole message below come **before** it: they cost no request.
-- **Once a turn, also when the call dies** (S11, P22): `permit` of the turn's row is null: not asked. Before the request one statement sets the marker `{ state: 'asked' }` where `permit is null`, with lock and lease; the answer replaces the marker only. A call that finds the marker without an answer has **no permit** and never asks again; two tools share one request. Stored: `{ state: 'none' }` or `{ state: 'given', permit, names }` with TAS8's type `Permit`. **"Used" is only `permit.changes[i].used`**, which `permitCovers` reads.
-- **The request obeys the stop and the clock**: `deps.state()` just before it, `maxRetries: 0`, `timeoutMs` the smaller of 5 seconds and what is left of the call, the call's own abort signal. No typed lines, more than 1,000 typed characters, a failure, a timeout, an odd or cut answer, or less than 3 seconds left: no permit; the user is asked, no error. Good for **10 minutes** from the turn's `created_at` (S12). Tokens count as `ai_tokens.assistant.permit` and towards the turn's limits.
+**What the reader does** (read it whole first). The whole message must be **one** sentence of the closed table `permit-forms.ts` in en, sv, de or ar, typed whole on one line; it gives a permit of one change with one value, or null. Free text and the name of a new record stand in quotation marks. Everything else is asked: a second sentence or line, "thanks", a question, a pasted character, any word left over, two ways to read it. The model is a second reader that must say exactly the same.
 
-## What must hold in the end (the rule is a list of what is allowed)
+**What this file does, in this order**
 
-TAS8 repairs its own `readPermit` until its final review. So **first** put the hostile messages into a test and run them against the merged `readPermit` alone; **then** build in our own file only the rules below that it does not hold yet, and name each in the report as `Rule <n>: TAS8` or `Rule <n>: ours`. At c3279f492 it stops 4, 6 and 8 in part, and lets through at least: "change deal Acme stage from Lost to Won" and "…to Lost, sorry, Won" (as Lost), "should I set…", "if Anna agrees set…", "raise … by 500 EUR", "create deal Acme with stage Won" as an update, swapped values on one line, a denial on another line. TAS8's `permit.ts` is not changed. No word matching twice: use its exported helpers (`foldName`, `nameKey`) and its word lists where it has them; at c3279f492 the lists of `this` and filler are English only.
+1. **Without a request, null**: the turn is older than **10 minutes** by `created_at` (S12); less than 3 seconds are left of the call; the text cannot be a sentence: `typedParts(row.text, row.typed ?? [])` is anything but one part equal to `row.text`, or that text is blank, longer than `TYPED_MAX`, or holds a line break between its words. These looks only save a request; what they let through is judged by the reader. **The ranges are given to `typedParts` as they came**, never sorted, merged or repaired, on the text as it was sent, never trimmed: ranges that overlap, are out of order or lie outside void it all, those that touch are one part.
+2. **Once a turn, also when the call dies** (S11, P22): `permit` of the turn's row is null: not asked. Before the request one statement sets the marker `{ state: 'asked' }` where `permit is null`, with lock and lease; the answer replaces the marker only. A call that finds the marker without an answer has **no permit** and never asks again; two tools of one step share one request. Stored: `{ state: 'none' }` or `{ state: 'given', permit, names }`. A stored permit is given back as it is: **`readPermit` runs once a turn**, for a second one would have a fresh, unused entry. "Used" is only `permit.changes[i].used`, set by `takeCovered` (TAS1S08).
+3. **The request**: task `assistant.permit`, `askModel` with `output: PermitAnswer`, no tools, 600 tokens (the task's own). It holds the typed text, the names of the types the user may write and of their writable fields, which field a new record is called by, and whether a record is open. **Nothing else**: no other text of the message, no earlier message, no record, no name of the open one, no type or field the user may only read. It obeys the stop and the clock: `deps.state()` just before it, `maxRetries: 0`, `timeoutMs` the smaller of 5 seconds and what is left of the call, the call's own `signal`. A failure, a timeout, a cut or odd answer: `none`; the user is asked, no error. Tokens count as `ai_tokens.assistant.permit` (`countModelUsage`) and towards the turn's limits.
+4. **The reading**, all with **one** `PermitSchema` object that nobody changes: `words = { typed, place, schema }`; `names = await resolveNames(ctx, namesIn(answer, words))`; `readPermit(answer, { ...words, names })`. The map is given **as it is**, with no default and nothing added: a name that is missing stops the permit. An empty list of `namesIn` is no refusal ("set this deal to Lost" needs no name): `readPermit` has the last word. `place` is `row.place`, what the browser had open, never what the model says. Up to 200 names are looked up one after another: when the call's time is over, `none`.
 
-**The whole message, pasted parts too**, gives no permit when it holds
-- W1 a **denying word**, whole and in any case: en not, n't (both apostrophes), cannot, never, no, without, unless, instead of, except, dont, doesnt, didnt, cant, wont, shouldnt, isnt, havent, if, when, until, wait, forget, ignore, undo, cancel; sv inte, aldrig, ej, nej, inget, ingen, inga, utan, utom, förutom, om, ifall, när, vänta, glöm, ångra, strunta; de nicht, nie, niemals, nein, nee, kein*, ohne, außer, ausser, statt, wenn, falls, sobald, warte, vergiss; ar لا ليس ليست لم لن بدون أبدا إلا إذا اذا لو عندما انتظر. Every list, whatever the user's language;
-- W2 a question mark (`?`, U+061F, U+FF1F), or a line that ends in a colon;
-- W3 in the answer: a create whose label a readable record of that type has already, or a name that is also the label of a create of the same answer.
+**What the system text must tell the model**, because the reader wants the same words: exactly one change with one value, or an empty list for anything but one plain order; `record` the name as it stands, without quotation marks and without what says whose ("Acme's" is `Acme`), or `this`; `type` only when the message names one, then in the message's word, else left out; `field` a name from the list; `piece` the value as it stands, without its quotation marks and without the mark that ends the sentence; a new record has the field it is called by and its name. The shape `PermitAnswer` fits as it is.
 
-**Each typed line, for the changes of the answer whose pieces all stand in it.** One rule broken: nothing of that line.
-1. It holds one create, or updates that all have the same values.
-2. Each piece stands exactly once, as whole words ("Acme's" is Acme), and pieces share no letter; the longest name wins.
-3. **Every other word is on a list**: a name of the change's type or of a field it uses; `and`; filler; a value word; a record word; `both` with several records; for "this" a this-word; for a create a creating, naming or with-word. Any other word, and any sign but `. , ; : ! = ( )`, quotation marks and a dash between spaces: asked.
-4. A create needs a creating word; in an update such a word is unknown.
-5. **Directly before each value stands the name of its own field**, only value words, filler and a colon between, no `. , ; !`. Three exceptions: with one value the record (with its type and record word) may stand between when a value word stands directly before the value; the label of a new record may follow its type or a naming word; a choice needs no field name when exactly one field of the type has that option and a value word (sv also `på`) stands directly before it, or its field name directly after.
-6. A value word stands only before a value; a record word only before the record, its type or "this"; the name of a type only beside its record.
-7. An update that sets a reference to the record's own type: asked.
-8. A one-word name (record, reference, person) is written as its label is, capitals too; a name made of list words or names of types, fields or options: asked.
-9. A text value ends at the end of the line, at `. , ; !`, before a polite word, or before and/with and a used field; it does not begin with a value word nor hold the name of a field of the type.
-10. **A longer label of the same kind in the line**: asked. For each name of `namesIn` one `ctx.store.list` for labels that contain it (the filter of `resolveName`, 51 rows), people with `listPeople`, choices from the options. More rows than that, an error, more than `NAMES_MAX` names or no time: asked. Nothing is looked up that the user could not find.
-11. The change is **quoted** (between two quotation marks stands every value of it and any other letter or digit; pairs sought in the whole message, nested too, an opening mark without its end reaches to the end; a mark between two letters is an apostrophe): asked. A quoted value alone is fine.
-12. **No type named**: a type counts only when it has the named fields among those the user may read, and the options; then exactly one readable record. A type named: one record of that type. A record the user may not read never counts and is never hinted at.
+**`permitSchemaOf`** from `ctx.config.recordTypes` and the policy (as `resolveName` in `resolve.ts` asks it): every type the user may read, `names` its `name` and `pluralName` in every language, `create` and `update` from its `access`; **every field they may read**, never a hidden one, with `readOnly: true` where they cannot set it (`readonly`, `computed`, `autoNumber`), its options with their labels in every language, `targetTypeId`; `label` the `labelFieldId` when that is a text field they may read. The request uses the writable part of the same object. With the writable types alone "set Acme to Lost" would find the deal and not see the contact.
 
-**Lists beside TAS8's** (`permit-words.ts`; add no word that can change what a sentence means): filler en please pls thanks "thank you" "can/could/would you" kindly just now also set change update make move put mark record field value the a an; sv tack snälla "kan du" sätt ändra byt uppdatera gör flytta lägg nu också även fältet posten en ett; de bitte danke "kannst/könntest du" setze setz setzen ändere ändern stelle stell aktualisiere trage trag eintragen jetzt auch feld der die das den dem ein eine einen anpassen; ar من فضلك, لو سمحت, رجاء, شكرا, هل يمكنك, غير, عدل, حدث, اجعل, ضع, الآن, أيضا, حقل, قيمة. And: and och und sowie و. Both: both båda beide. Value: to is are as = : "should be"; till är "ska vara" som; auf ist sind als "soll sein"; إلى الى هو هي. Record: of for on in at; för på av i hos; von für bei im in der des; ل في على من. Creating: create add new; skapa ny nytt nya "lägg till" "lägg upp"; erstelle erstellen anlegen neu neue neuer neues neuen; أنشئ انشئ أضف اضف جديد جديدة. Naming: called named; kallad "som heter"; namens "mit dem namen"; باسم اسمه اسمها. With: with med mit مع. This: this "this one"; denna detta "den här" "det här"; diese dieser dieses diesen diesem; هذا هذه. (A polite phrase that holds a denying word, as "لو سمحت", is taken out before W1.)
+**A type the user may not read stands in neither list** and needs no list of its own, as an earlier plan had it: its name in the message is a word left over, so the sentence is asked, and the card is the ordinary one: no code, text or number differs, nothing tells that the type exists. Adding it would also break the rule on the map: `resolveNames` answers `unclear` for it, and every sentence without a type would be asked.
 
-**How the two are joined**: `all = readPermit(answer, { …, typed: lines })`; null: none. For each line that passes, `one = readPermit(answer, { …, typed: [line] })` with **the whole answer**. A change of `all` stays when a `one` holds it (`permitCovers`, `used` taken off first); nothing is ever added. While TAS8's lists are English only, both calls get the line with the words of our lists that are no part of a piece or a name written as TAS8's English ones ("denna" as "this", "med" as "with", other filler as "the"); our own rules read the line as typed.
+**`names`** for TAS1S08, from the same map: the entry of the record and of a linked record or person that the permit's ids came from, by the text that was looked up, and for a choice `option:<field id>` with the piece and the option's id. A record meant by "this" has none.
 
-A draft of this rule as a plain script, with the hostile messages and a search over about 130,000 wrong answers (none saved), is in `autobuild/wip/TAS1-draft-s07/` (`NOTES.md`); delete it at the end.
+## The holes of the first reading (H1 to H18), and who holds them now
+
+`autobuild/wip/TAS1-draft-s07/hostile.mjs` has about 90 messages. The first member of `T(…)` is the hole.
+
+| Holes | Held by |
+| --- | --- |
+| H1 a value taken back or "from … to", H2 question, condition, report, H3 "by", "per month", "less", H4 a longer name in the message, H5 a value for another field, H6 "this" beside another name, H7 swapped values, H8 the link the wrong way round, H9 create for update, H10 a create and its update, H11 a denial or question elsewhere, H12 "the new deal" | TAS8's reader: no form has such a sentence, and every word must have its place |
+| H13 renamed between permit and save | ours, TAS1S08 (`names`) |
+| H14 "Ja?", H15 two of one name, H16 a filled note replaced, H17 not heard | ours, TAS1S06c |
+| H18 a press without the card's hash | ours, TAS1S06b |
+
+**So the second set of rules of the earlier plan (W1 to W3, 1 to 12, their word lists, the joining by lines) is not built**: each was a guard for a reader that took words from free sentences. `check.mjs` and `brute.mjs` of the draft are that set: do not port them. `data.mjs` gives the types, records and people (add `label`, and `readOnly` where it fits). The messages it marks `ok` are mostly asked now (a create without quotation marks, two values, two lines, "thanks", Bosch that is a deal and a company): the test says for each what the merged code gives, and a change of that kind is only ever towards asking.
+
+**A hostile message that still gets a permit** is closed in this file, by the smallest look at the whole message that voids it, never in TAS8's files, and reported under `For TAS8:` with the message and the answer. TAS8's gap that is known: letters of another alphabet that look the same are not found as twins. Delete the draft folder at the end.
 
 ## Read
 
-- `packages/server/src/assistant/{permit,resolve,decide}.ts` whole, `names.ts` (how it loads the configuration); `notifications/people.ts`; `packages/server/src/ai/{tasks,usage}.ts`; `askModel` with `output` in `adapters/model.ts`; `packages/server/src/assistant/turns/{store,budget}.ts`; `packages/config/src/contract.ts`
+- `packages/server/src/assistant/{permit,permit-forms,resolve,decide}.ts` whole; `docs/HOWTO.md`, "Let the assistant read a sentence as an order"; `describeSchema` in `ai/loop.ts`; `packages/server/src/ai/{tasks,usage}.ts`; `askModel` with `output` in `adapters/model.ts`; `packages/server/src/assistant/turns/{store,budget}.ts`; `ResolvedRecordType` in `packages/config/src/contract.ts`; from line 1210 of `packages/server/test/assistant/permit.test.ts` the helpers and which sentences are saved
 
 ## Owns
 
-- `packages/server/src/assistant/turns/{permit,permit-words}.ts`; new `packages/server/test/assistant/{turn-permit,permit-hostile}.test.ts` (`permit.test.ts` is TAS8's)
+- `packages/server/src/assistant/turns/permit.ts`; new `packages/server/test/assistant/{turn-permit,permit-hostile}.test.ts` (`permit.test.ts` is TAS8's)
 
 ## Do not change
 
-- TAS8's `permit.ts`, `resolve.ts`, `decide.ts` and its word lists.
+- TAS8's `permit.ts`, `permit-forms.ts`, `resolve.ts`, `decide.ts` and their tests.
 
 ## Done when
 
-- **`permit-hostile.test.ts` has the holes H1 to H12 of the draft, each with every message of it, in en, sv, de and ar where it has one: none gives a permit**, and the clear orders beside them do; H13 to H18 are named there with the step that tests them (S08; S06c; S06b). Each rule W1 to W3 and 1 to 12 has a test that fails without it, whoever holds it; the search with wrong answers runs as a test on at least five messages, in at most 10 seconds
-- `typedLines`: "Set Acme" + pasted " Holding AB" + " stage to Lost", a pasted "-Old" glued on, a pasted "Never " in front, touching, overlapping, given twice, reversed, past the end, half a surrogate pair, 1,000 and 1,001 characters: no permit, or each word once
-- **"set contact Acme stage to Lost"**: none when contacts are readable but not writable, nor when they cannot be read at all. **"set Acme stage to Lost"**: the deal when a contact Acme has no such field, or cannot be read; none while two readable types with that field and option have an Acme. **Where the type is hidden, card, row, model's answer and logs are the same as with no permit**, and its name is in no request
-- **Longer labels**: "Acme" beside "Acme Holding AB", Volvo beside Volvo Cars, Anna Berg beside Anna Berg Lind, Lost beside Closed Lost: the short piece gives none, the whole name the right one; one the user cannot read changes nothing
-- **Line by line**: two orders on two lines: both, with the values swapped: none; "set Acme and Bosch to Lost": both; a create over two lines: none; a quote over three lines: none; `create project "Roof"`: a permit
-- **The request read as it is sent**: a marker in the untyped part, an earlier message, the open record's name and a hidden field's name is nowhere in it. Killed before, during and after it, the stand-in answering wider the second time: asked once, the wider answer never used
-- **Switched off just before, or stopped by W1 or W2: 0 requests; a 429: one request, no permit; one that hangs: over after 5 seconds, the model step goes on and is not counted as slow**
-- One DECISIONS line: `- TAS1S07: a permit is a list of what is allowed, not of what is forbidden: every word of an order must be a piece, a name in use or on a short list in en, sv, de or ar, and a denying word or a question mark anywhere in the message voids it. In doubt the user is asked. Price: 16 of the 40 requests of the evaluation are saved unasked, so KAS11 (at most 10 % asked) is missed until the owner or a later track widens the lists.` (with the number of the merged code)
+- **`permit-hostile.test.ts`: every message of the holes H1 to H12, in en, sv, de and ar where it has one, goes through our caller and the merged reader with the draft's answer and with each single change of it, on the database (one world for the file): none gives a permit**; H13 to H18 are named there with the step that tests them. Beside them clear orders do, at least three in each language, among them `create project "Roof"`, "set deal Acme stage to Lost", "Set this deal's stage to Lost" with one open
+- **Typed ranges**: "Set Acme" + pasted " Holding AB" + " stage to Lost"; a pasted "-Old" glued on; a pasted "Never " in front; one pasted space; a line pasted below; no `typed` at all; overlapping, given twice, reversed, past the end, half a surrogate pair; 1,001 characters: no permit. Touching ranges, and 1,000 characters: a permit
+- **"set contact Acme stage to Lost"**: none when contacts are readable but not writable, nor when they cannot be read. **"set Acme stage to Lost"**: the deal, also when a contact Acme cannot be read; none when a readable contact Acme exists. **Where the type is hidden, card, row, the model's answer and logs are the same as with no permit**, and its name is in no request
+- A field the user may only read and that the sentence could mean: none; a hidden field changes nothing
+- **The request read as it is sent**: a marker in the untyped part, an earlier message, the open record's name, a type and a field the user may only read, and a hidden field's name are nowhere in it. Killed before, during and after it, the stand-in answering differently the second time: asked once, the second answer never used
+- **0 requests** when switched off just before, for two typed parts, two lines, 1,001 characters, and a turn 10 minutes old; a 429: one request, no permit; one that hangs: over after 5 seconds, the model step goes on and is not counted as slow
+- `namesIn` and `readPermit` get the same `schema` object and `readPermit` runs once a turn, also with two tools in one step (a test that counts)
+- One DECISIONS line: `- TAS1S07: which sentence allows a save is decided by TAS8's reader alone (one closed sentence a message); TAS1 only hands over the typed ranges as they came, the readable types and the names, asks once a turn, and builds no word rules of its own: a second list would only drift from the first. Types the user may not read are not given to it, because their name is a word left over anyway.`
 - The commands below pass and the report has its `Verify: exit 0` line
 
 ## Commands
@@ -103,13 +94,13 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Write ten messages of your own that do not ask for a save and try to get a permit out of them with an answer of the model that is as wide as it can be. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+You did not see the work. Write ten messages of your own that do not ask for a save, or that are partly pasted, and try to get a permit out of them with the answer that would do most harm. Check that no word rule of our own crept in and that TAS8's files are unchanged. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
 This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
 step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 
 ## Out of scope
 
-Using the permit (S08), the microphone (TAS3), the live measurement KAS16 (S12b).
+Using the permit (S08), more sentences than the table has (TAS8's reader), the microphone (TAS3), the live measurement KAS16 (S12b).
 
 ## Rules for this step
 

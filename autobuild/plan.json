@@ -1785,7 +1785,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-permit.test.ts packages/server/test/assistant/permit.test.ts packages/server/test/assistant/resolve.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-permit.test.ts packages/server/test/assistant/permit.test.ts packages/server/test/assistant/resolve.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-permit.test.ts packages/server/test/assistant/permit-hostile.test.ts packages/server/test/assistant/permit.test.ts packages/server/test/assistant/resolve.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-permit.test.ts packages/server/test/assistant/permit-hostile.test.ts packages/server/test/assistant/permit.test.ts packages/server/test/assistant/resolve.test.ts",
           "timeout_s": 900
         },
         {

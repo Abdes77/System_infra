@@ -2,9 +2,8 @@
 
 Covers Q46.34. Build: opus, high. Needs: TAS1S04.
 
-**Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
-Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit c3279f492, before its final
-review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
+**Precondition: TAS8 is merged into this branch (its reviewed head is cac16ad20). If it is not, report STATUS: BLOCKED at once and change nothing.**
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts permit-forms.ts && grep -q takeCovered index.ts`. Where the merged code differs from what is said here, the code is right: follow it and name it under `Deviations:`.
 
 ## Outcome
 
@@ -12,8 +11,10 @@ After staff switch the assistant off, or take the key from one tenant, no model 
 
 - **`ctx.features` is fixed when a request starts**, from a cache of 30 seconds, and a call then works for up to 25 more: together too long (S15). So `TurnDeps.state` reads the tenant's state again through the runtime reader (`packages/server/src/middleware/runtime.ts`): its cached value **before every request to a model** (each step, the first of a fallback run, the request for a permit), past the cache before each save (`state({ fresh: true })`). **Asked twice for a save**: when it is decided and again inside `confirmProposal`, after the lock and before `running` (TAS1S06b, S08); no save trusts an earlier look. `featuresOn` needs `assistant.core`, `ai.chat`, `ai.history`, `ai.actions`, and the tenant's status and billing state must still allow it. Find out how a handler reaches the app's reader and give it to `TurnDeps` in the one way the request context already uses; no second cache and no import of `billing/` or `auth/`.
 - The mode comes from `assistantMode()` (TAS8: a cache of 5 seconds and at most 4 for a read).
+- `turns/call.ts` declares `AssistantMode` a second time: use the type of `assistant/mode.ts` (`import type`).
 - `off` or features gone: outcome `stopped`, code `assistant_off`, ended as TAS1S03c does, with what was saved. `read_only`: the turn goes on, nothing may be saved or proposed. `ask_always`: everything is asked.
-- **`assistantFiles.*`** (TAS9, in `main`): the same refusal `assistant_off` before anything is stored, in the form its handlers use for their refusals (`mapped`, `answered` in `procedures/assistant-files.ts`). Reading and removing one's own file stays possible. `voice.*` is not in `main`: its track adds the same (one line in the report under `For TAS3:`).
+- **`assistantFiles.add`** (TAS9, in `main`; it does not ask the switch today): with the mode `off` refused before anything is stored or read, `VALIDATION` with `{ path: '', code: 'assistant_off' }`, in the form its other refusals have. In `read_only` and `ask_always` it stays open: the user puts a file of their own into their own question, no data of the workspace changes. `get` and `remove` stay open in every mode: one's own file, and a user must be able to take it back.
+- **`ai.ask` and `ai.converse` are not refused**, though they do not ask the switch either: the old chat stays as it is for tenants without `assistant.core` (design D17), it saves nothing by itself, and its stop is the key `ai.chat`. The switch stops the assistant, not the chat; a test pins that, and the RUNBOOK says it (TAS1S15), so that nobody who presses `off` believes that every model call has ended. `ai.actionConfirm` is TAS1S06b's. `voice.*` is not in `main`: its track adds the same (one line in the report under `For TAS3:`).
 - **The front door** (P17): where limits are enforced, `packages/server/src/limits/front-door.ts` counts a request as in flight while its model thinks, so four thinking turns make a tenant's fifth request, `cancel` too, wait 2 seconds and get 429. Limits are not enforced today, and `docs/HUMAN_TODO.md` 12.T06C-3 leaves that rule to the owner. So change nothing there: prove the present behaviour with a test in observe mode (`cancel` passes while four turns think), and add to 12.T06C-3 one sentence that the assistant is a reason to settle it before `LIMITS_ENFORCE=1`.
 
 ## Read
@@ -33,7 +34,8 @@ After staff switch the assistant off, or take the key from one tenant, no model 
 - With a clock of the test: mode changed before the first step, in a tool, after a proposal, between two steps, and during a model request that then falls back to the second model: no further request and nothing proposed; the turn ends `assistant_off` and tells what was saved and what is still open. (The moment between a begun save and the save itself: TAS1S06b and S08.)
 - The key of one tenant taken away one second after its state was cached, during a long call: no request and no save after 30 seconds; another tenant goes on
 - `read_only` and `ask_always` between two steps
-- `assistantFiles.*` with each mode; with the assistant on its suite passes unchanged
+- `assistantFiles.add` with each of the 4 modes: refused in `off` only, with no row and no job left behind; `get` and `remove` answer in all; with the assistant on its suite passes unchanged
+- `ai.ask` and `ai.converse` answer in all 4 modes as before; without `ai.chat` they are refused
 - `cancel` answers while four turns of the tenant think
 - The commands below pass and the report has its `Verify: exit 0` line
 

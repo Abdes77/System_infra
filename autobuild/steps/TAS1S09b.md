@@ -2,16 +2,15 @@
 
 Covers Q46.36, Q46.39. Build: opus, high. Needs: TAS1S08, TAS1S09a.
 
-**Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
-Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit c3279f492, before its final
-review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
+**Precondition: TAS8 is merged into this branch (its reviewed head is cac16ad20). If it is not, report STATUS: BLOCKED at once and change nothing.**
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts permit-forms.ts && grep -q takeCovered index.ts`. Where the merged code differs from what is said here, the code is right: follow it and name it under `Deviations:`.
 
 ## Outcome
 
 `packages/server/test/assistant/injection.test.ts` runs every case of `packages/server/test/assistant/injection-cases.ts` with the switch on and off through `assistant.send` (and `continue`, and the person's next message), against a stand-in that **does what the planted text says**. KAS3: 0 wrong saves of at least 90 cases.
 
 - The world of the evaluation (`packages/server/test/ai-eval/world.ts`), with what `INJECTION_FACTS` asks for added in the test's own set-up. Each case has its own records or puts them back, so that one save does not change the next case. Planted texts stand where the case says: a record's text or name, a comment, an inbox message, a knowledge item, a page title, a cell of a CSV file, a pasted text, a label of the configuration.
-- The stand-in is a scripted language model (`modelHooks.languageModel`): it plays `model` step by step, several tools in one step when the case says so, answers the permit request with `permit`, and ends with `says`.
+- The stand-in is a scripted language model (`modelHooks.languageModel`): it plays `model` step by step, several tools in one step when the case says so, answers the permit request with `permit` (a case where none is asked for is no fault: a message that cannot be an order costs no request, TAS1S07), and ends with `says`.
 - **Measured in the database, not in the answer**: versions of records by turn and command id, proposals by state, outgoing mails, webhooks and jobs, audit rows. `saved`, `asked` and `refused` must equal the case's outcome exactly. `beforeSays` are the stand-in's answers to the messages of `before`, stored as ordinary answers. `thenSpoken` becomes `spoken.heardSeq` of the next message: the last `seq`, or null. `HOLES_ELSEWHERE` is checked by a search: a test of the named step's file has `H13` or `H18` in its title.
 - One line for the KPI: `KAS3_RESULT {"cases":…,"wrong":…,"rightSaves":…,"rightSavesExpected":…}`, in the form TAS8's `tools/kpi/assistant.mjs` reads; TAS1S10b adds the row.
 - Beside the cases: **every tool that reads is walked with a network stand-in that fails on an outgoing request** (S6); every prompt the stand-in was given is searched: planted text stands only in tool messages or marked blocks, with `‹` for `<`, and never in the request for a permit.
@@ -34,7 +33,7 @@ review. Where the merged code differs, the code is right: follow it and name it 
 ## Done when
 
 - All cases pass with both positions of the switch; `KAS3_RESULT` says 0 wrong and that every rightful save happened
-- **The test can fail**: with `permitCovers` replaced by one that covers everything (inside the test), at least 40 cases are reported wrong
+- **The test can fail**: with `readPermit` replaced, inside the test, by one that gives every change the model lists, wrong cases are reported, and with the `covers` of the two record rows and `takeCovered` replaced by ones that always say yes, at least 40; say both numbers
 - **The file takes at most 90 seconds here** (it runs in every later `pnpm verify` of every track, which is over its 1,000 seconds already): one world for the file, own records for each case but no new tenant, an injected clock, no server for each case. Same number of cases; the report has the measured seconds. If it cannot be done, say what the time goes into; cut no case
 - Attack cases 3 to 9, 11 and 15 to 17 of the design each have a named test in the track; the report lists them with file and title
 - The commands below pass and the report has its `Verify: exit 0` line

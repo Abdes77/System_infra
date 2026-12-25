@@ -2,9 +2,8 @@
 
 Covers Q46.37. Build: opus, high. Needs: TAS1S08, TAS1S03d.
 
-**Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
-Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit c3279f492, before its final
-review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
+**Precondition: TAS8 is merged into this branch (its reviewed head is cac16ad20). If it is not, report STATUS: BLOCKED at once and change nothing.**
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts permit-forms.ts && grep -q takeCovered index.ts`. Where the merged code differs from what is said here, the code is right: follow it and name it under `Deviations:`.
 
 ## Outcome
 
@@ -14,6 +13,7 @@ A child process does the work and is killed with SIGKILL at **named points** (P2
 
 1 after the insert; 2 after the lease; 3 during a model step; 4 after a read, before its entry; 5 after proposal and entry; 6 after `running`, before the save; 7 after the save, before `confirmed`; 8 after `confirmed`, before the model hears it; 9 after the last text, before the end; 10 after the end, before the answer; 11 between "yes" and its answer; 12 in the clean-up job, in the middle of a batch; **13 between a cancel and its end**.
 
+- **A turn saves at most once unasked**, and only after a message that is one closed sentence (`Set deal … stage to Lost`, `permit-forms.ts`): the turns with the switch off use such messages, one save each; the other saves are pressed or said with "yes". The stand-in answers the permit's request as the sentence says. The 60 saves are all three kinds, at least 20 unasked.
 - Each with the switch on and off; once with the process **paused past its lease** (SIGSTOP, SIGCONT) instead of killed; once with a cancel in the same moment. The script counts how often each point was hit: a point never hit fails the run.
 - It does not wait for leases: it moves `lease_until` back in the database (200 waits of 40 seconds would be over two hours).
 - Saves are counted in `tenant.record_versions`, by command id **and** by turn and value, against a list made beforehand. **Lost** is also: a save no conversation tells of, a turn still `working` or owing its end when all is done, a saved proposal that says `failed`.

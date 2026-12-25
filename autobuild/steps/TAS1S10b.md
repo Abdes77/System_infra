@@ -2,9 +2,8 @@
 
 Covers Q46.37. Build: opus, high. Needs: TAS1S09b, TAS1S10a.
 
-**Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
-Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit c3279f492, before its final
-review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
+**Precondition: TAS8 is merged into this branch (its reviewed head is cac16ad20). If it is not, report STATUS: BLOCKED at once and change nothing.**
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts permit-forms.ts && grep -q takeCovered index.ts`. Where the merged code differs from what is said here, the code is right: follow it and name it under `Deviations:`.
 
 ## Outcome
 
@@ -19,7 +18,7 @@ review. Where the merged code differs, the code is right: follow it and name it 
 
 - **KAS8** fills its tables once with `generate_series` and `analyze`, and copies that database with `create database … template` for each run that writes. It also measures rows written: at most 6 audit rows for a turn with four reads (P15), and a clean-up of 5,000 due rows in one tenant with one poisoned row among them.
 - **One user with 50,000 turns** among the million: the count of leases and `leftTurns` read all of that user's turns. Give their time and plan apart; the first runs under the lock of the user.
-- **KAS10**: a long turn that wants to save again and again; the key is taken in the first second after the cache was filled; once with a provider that answers 429; **once with a request for a permit under way or about to start**. All model requests count, the permit's too.
+- **KAS10**: a long turn that goes on reading and proposing, and beside it turn after turn of one closed sentence with the switch off, each of which wants one save (a permit allows no more), and a press on Confirm each second; the key is taken in the first second after the cache was filled; once with a provider that answers 429; **once with a request for a permit under way or about to start**. All model requests count, the permit's too.
 - **At most 12 minutes for each here** (a target, not measured yet); say the times in the report, the session then lowers the limits of the gate. A smaller run is for development only.
 - **No new acceptance suite**: the time budget of acceptance is full. The list of these readings with their times goes into the report under `Question for the chain session:`.
 

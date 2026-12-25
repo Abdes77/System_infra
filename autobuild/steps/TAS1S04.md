@@ -2,9 +2,8 @@
 
 Covers Q46.21, Q46.35, Q46.39. Build: opus, high. Needs: TAS1S02a, TAS1S02b, TAS1S03c.
 
-**Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
-Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit c3279f492, before its final
-review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
+**Precondition: TAS8 is merged into this branch (its reviewed head is cac16ad20). If it is not, report STATUS: BLOCKED at once and change nothing.**
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts permit-forms.ts && grep -q takeCovered index.ts`. Where the merged code differs from what is said here, the code is right: follow it and name it under `Deviations:`.
 
 ## Outcome
 
@@ -31,7 +30,7 @@ review. Where the merged code differs, the code is right: follow it and name it 
 
 ## Owns
 
-- The contract, handlers, rules rows, catalog keys, `quota.ts`, isolation inputs; new `packages/server/test/assistant/turn-procedures.test.ts`
+- The contract, handlers, rules rows, catalog keys, `quota.ts`, isolation inputs; in `packages/server/test/ai/model-callers.test.ts` the entry of `turns/call.ts` changes from `nobody` to `request` with `assistant.send` and `assistant.continue`; new `packages/server/test/assistant/turn-procedures.test.ts`
 
 ## Do not change
 

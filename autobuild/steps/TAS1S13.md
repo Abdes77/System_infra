@@ -2,9 +2,8 @@
 
 Covers Q46.36, Q46.39, Q46.30. Build: opus, high. Needs: TAS1S09b, TAS1S10b, TAS1S11b, TAS1S12b.
 
-**Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
-Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit c3279f492, before its final
-review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
+**Precondition: TAS8 is merged into this branch (its reviewed head is cac16ad20). If it is not, report STATUS: BLOCKED at once and change nothing.**
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts permit-forms.ts && grep -q takeCovered index.ts`. Where the merged code differs from what is said here, the code is right: follow it and name it under `Deviations:`.
 
 ## Outcome
 
@@ -13,7 +12,7 @@ Twelve questions about the finished track have an answer with its proof, and wha
 Read the whole difference to `main` (`git diff $(git merge-base origin/main HEAD) -- packages tools ':!packages/server/test/ai-eval/cases' ':!packages/server/test/ai-eval/scripts' ':!packages/i18n/locales'`; the data left out had its own reviews), leaving out what TAS8's merge brought. In brackets: where each question starts. For each question one line in the report, from the first character: `Q<n>: holds, <file:line or test>` or `Q<n>: repaired (F-TAS1-<nn>), <what>`.
 
 1. Does any path save except `confirmProposal`? Every tool, registered tools, the job, "yes", going on. (`ai/actions.ts`, `turns/{autosave,yes,resume}.ts`)
-2. Does the request for a permit hold anything but typed words, names of writable types and fields, and whether a record is open? Does the reading use every type the user may read? Do rules W1 to W3 and 1 to 12 of TAS1S07 hold, whoever built them, for ten hostile messages of your own in each of en, sv, de and ar? (`turns/permit.ts`)
+2. Does the request for a permit hold anything but typed words, names of writable types and fields, and whether a record is open? Does the reading use every type the user may read? Does a permit come only from TAS8's reader, read once a turn, with one schema and the map of names as it came, and is its entry marked with `takeCovered` on the locked row? Ten hostile messages of your own in each of en, sv, de and ar: none saves. (`turns/{permit,autosave}.ts`, `assistant/permit.ts`)
 3. Can text the user did not type become a typed word: ranges, lines, glued text, a hostile browser? (`turns/permit.ts`, `runtime/src/assistant/typedParts.ts`)
 4. Lease, cancel and state: is there one write of the turn, a proposal or a save that another call, a cancel or the job can overtake? Is the lock order the same everywhere? Is a turn that owes its end always found? (`turns/{store,end,work}.ts`, the job)
 5. Command ids: can one be reused, chosen by the model, or lost between proposal, save and mark? Can `once` run twice, can a save end as `failed`? (`ai/proposals.ts`, `turns/proposals.ts`)
