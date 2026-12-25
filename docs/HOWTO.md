@@ -2,6 +2,28 @@
 
 Short recipes for the common changes. Every change ends with `pnpm verify`.
 
+## Blocks first: before you code a screen or add a block
+
+The rule is `docs/REQUIREMENTS.md` section 4.2 and builder rule 17 of `autobuild/RULES.md`. Take the
+first of these that does the job, and write in the step's report which one it was:
+
+1. An existing block with its settings, placed on a configured page (`docs/BLOCKS.md` lists the
+   blocks and every setting; the pages of `templates/crm/objects/` are the example: 27 pages, no
+   code).
+2. The existing block with one more setting. Add it to the block's `settings.ts` with a default
+   that keeps every page of today as it is, raise the block's version with its `migrate` step,
+   then do "After adding or changing a block type" below.
+3. A new block ("Add a block"). It is general: its type says what it does, never which module it
+   was first needed for; everything that differs between two uses is a setting; it is offered in
+   the builder. A block whose settings schema is empty is not finished.
+4. A hand-coded page, only for what cannot be a block. The report carries the line
+   `NOT FROM BLOCKS: <screen>: <reason>`.
+
+A module's settings are never a page of their own: "Declare a module setting". What part 60 adds
+to this ladder (a module's own data and operations as sources and actions of the blocks, the block
+that draws a settings form, the blocks for rows and totals, the check that counts hand-coded
+screens) is `docs/design/part-60.md`; each of its tracks adds its recipe here.
+
 ## Add a block
 
 Follow `docs/BLOCKS.md`: a folder under `packages/blocks/src/blocks/<type>/`, one line in
@@ -669,6 +691,8 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test:live schedule-microsoft` | **the owner's** (needs a Microsoft account): the same with `MICROSOFT_CALENDAR_LIVE_TOKEN`; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-2) |
 | `pnpm test:live speech` | asks Azure Speech with `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION`: 40 recordings in four languages (at most 12 % of the words wrong in each), WebM and MP4, one MP3 per voice; skipped without the keys |
 | `pnpm test:live intake-pipedrive` | reads the account, one page of each list, the users, pipelines and files of a Pipedrive account with `INTAKE_PIPEDRIVE_TOKEN` and prints counts only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`) |
+| `pnpm test:live intake-monday` | reads the account, the boards, the fields and two pages of the first boards, a cursor, a group, subitems and users of a monday.com account with `INTAKE_MONDAY_TOKEN`, needs the local database, prints counts, our codes and lengths only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`, 12.TIMPVD-1) |
+| `pnpm test:live intake-notion` | reads the account, the tables, one page of each and the people of a Notion test workspace and asks what no page states; prints counts only. Three locks: `INTAKE_NOTION_TOKEN` set; the item TIMPVN-1 of `docs/HUMAN_TODO.md` ticked and answered `yes`; `ERP_LIVE=1`, which `pnpm test:live` sets (so `pnpm verify` never calls Notion). Not before the terms are answered |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first; it also fails (as `--schema` does) when a test file a finding names, or a case its `test` names (`TINB attack 11`, `K1 case 7`, `case "<title>"`), is gone |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
@@ -3733,3 +3757,90 @@ for (const event of await rig.during(() => rig.connect.paySession(sessionId))) {
 }
 expect((await storedPayment(p)).state).toBe('paid');
 ```
+
+## Add a panel to a record's page
+
+A panel is a tab of the block `module_panels` on the page of a record (docs/ARCHITECTURE.md, "Panels
+of modules on a record's page"). Adding one changes no page.
+
+1. **The folder** `packages/blocks/src/panels/<module>/`: the panel's component as the default export
+   of its own file, and beside it the exported panel with every member:
+
+   ```ts
+   import type { RecordPanel } from '../../panels.ts';
+
+   export const overviewPanel: RecordPanel = {
+     on: 'unit',
+     key: 'overview',
+     feature: '<a key of FEATURES>',
+     labelKey: '<namespace>:<key>',
+     order: 10,
+     needs: { fields: ['cost_total'], types: ['unit'], actions: ['read'] }, // leave out what is not asked
+     Component: () => import('./Overview.tsx'),
+   };
+   ```
+
+   `Component` is a loader, not a component. The component gets `typeId` and `recordId`. It reads and
+   writes only through the hooks of `@erp/blocks`, takes its texts from the catalog, and has its
+   loading, empty, error and no-permission states. A panel somebody may see but that has nothing to
+   show keeps its tab and says so in its own empty state: the tab follows the right, never the
+   content. An error message of a panel holds no record value (React prints it in the person's
+   console).
+2. **Register it** with one line in `registerStandardBlocks`, `packages/blocks/src/standard.ts`:
+   `registerRecordPanel(overviewPanel);`. Never at the top level of the panel's own file: `@erp/blocks` says
+   `"sideEffects": false`, so the bundler drops such a line (`tools/bundle/test/blocks-side-effects.test.ts`).
+3. **The procedure checks for itself.** Its feature key, grant and hidden fields are checked on the
+   server as for any procedure; that the tab is not drawn protects nothing.
+4. **The label.** `labelKey` is `<namespace>:<key>`, and the namespace must be in `NAMESPACES`
+   (`packages/i18n/src/init.ts`).
+5. **On a page.** Whoever puts the block `module_panels` on a page sets `on`, `typeId` (the record's
+   own type) and `recordId`. A new place is one line in `PANEL_PLACES`
+   (`packages/blocks/src/panels.ts`), with its text `forms.option.<place>` of the namespace `builder`, which the
+   builder's list of places shows. The check `no-crm-code` refuses the words deal, contact and company in
+   `packages/*/src`, so a place needs a neutral word.
+6. **Needs.** A need on an action other than `create`, `read`, `update`, `delete`, `export` is refused
+   when registering: the browser is never told of others. Ask for a field or a type instead (a tag
+   such as `cost` is asked for by the keys of its fields). `needs.class` is for the place `unit` only.
+7. **The orders in use**, as the designs (docs/design) and the tracks' specs (`autobuild/specs`) give them; a
+   tie is ordered by key:
+
+   | Place | Order and key |
+   | --- | --- |
+   | `unit` | 10 overview, 15 `sale`, 20 costs and price, 22 `buying.purchase`, 24 `buying.value`, 25 `figures_outcome` and availability, 30 `checklists`, 32 `process`, 34 `transports`, 40 `work_orders`, 45 showroom, 47 `unit_channels`, 48 `market_listing`, 50 `work_advice`, 60 equipment, 64 `storage.set`, 66 `storage.fit`, 70 checks, 90 files, 95 timeline |
+   | `customer`, `person` | 30 `checklists`, 32 `process`, 40 `work_orders`, 42 `recurring.billing` |
+   | `sale` | 40 `handover`, 60 `market_deal` |
+   | `offer` | 40 part payment, 66 `storage.fit` |
+   | `purchase` | 30 `checklists`, 60 `market_deal` |
+   | `work_order` | 15 `booking`, 16 `job_request`, 20 `work_estimates`, 30 `checklists` and `work_parts`, 40 `storage.exchange`, 50 `work_unit_cost`, 60 `work_loans`, 70 `work_report` |
+   | `invoice` | 40 `work_billed` |
+   | `supplier_bill` | 30 `buying.bill_split`, 40 `recurring.recharge` |
+
+   A panel a design names without an order (those of part 53 and some of part 52) is not in the table:
+   whoever builds one chooses a free number and adds it here.
+
+8. **A test**: the panel is shown and absent as its needs say (`panelsFor`), and its component works,
+   in `packages/blocks/test/`. The block's own behaviour is already covered by
+   `packages/blocks/test/module-panels.test.tsx`.
+
+## Use the rules of a unit, and test without the unit record
+
+(Track TIP9; `docs/ARCHITECTURE.md`, "The pure rules of a unit".)
+
+1. **Import from `@erp/units`** (rules and types). `server` can do so already. `apps/client` and `apps/admin` add
+   `"@erp/units": "workspace:*"` to their `package.json` and run `pnpm install`; any other package does the same and
+   adds `T('units')` to its line in `.dependency-cruiser.cjs`.
+2. **Type your port** as `UnitsApi<…>` with your handles (`UnitsHandles`: `ctx`, `change`, `tx`, `db`, `schema`,
+   `type`), or a `Pick` of the members you call. A wrong handle is a compile error. Catch `UnitRefusal` by its `code`.
+3. **In a test, use `createPretendedUnits`** of `@erp/units/testing`. Options, all optional: `type` (`null`: no
+   units), `classes` (default `general`, `unmeasured`, `checked`), `currencyOf` (default `EUR`), `convert` (default: no
+   rate), `now` (default a fixed instant), `dayOf` (default the UTC day), `newId` (default a counter). Beyond
+   `UnitsApi` it has `ctx({ hidden })`, `fields`, `setAskedPrice`, `decideHold`, `events`, `onEvent`, `snapshot` and
+   `restore`.
+4. **To prove other functions behave the same**, run the shared suite with a `UnitsHarness` of yours (see
+   `packages/units/src/testing/harness.ts` for what each member must do; `pretendedHarness` is the model):
+   `for (const c of unitsSuite(harness)) it(c.name, c.run)`. Choose by `c.needs`: `unit`, `money` or `checks`.
+5. **Add a kind of cost**: one line in `UNIT_COST_KINDS` (`packages/units/src/types.ts`) and the word people read for
+   it in the catalog of the part that shows it; the list of words in `packages/units/test/surface.test.ts` follows.
+6. **Never** copy a rule into your own code; never pick the last holding by yourself (`lastOwnHolding`, `holdingFor`,
+   `holdingsOn`); never add up an absent member as zero (it is hidden, so the sum is unknown); never use the stand-in
+   outside tests.

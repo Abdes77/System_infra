@@ -611,11 +611,12 @@ describe('a table or a column nobody has named', () => {
       .map(({ table, column }) => `${table}.${column}`);
     expect(suspects.sort()).toEqual([...HARMLESS].sort());
     // The other way round: what the customer wrote is not left out by mistake.
+    // `session_url` opens the payment page for whoever knows it, though its name does not say so.
     expect(
       COLUMNS_LEFT_OUT.filter(({ column }) => !SUSPECT.test(column)).map(
         ({ table, column }) => `${table}.${column}`,
       ),
-    ).toEqual(['files.bytes']);
+    ).toEqual(['files.bytes', 'payments.session_url']);
   });
 
   it('is asked of the sign-in tables too', async () => {

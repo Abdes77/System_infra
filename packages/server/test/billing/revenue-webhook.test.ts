@@ -516,10 +516,10 @@ describe('never in the way', () => {
     res.end(await answer.text());
   };
   /** A client whose reads for the figures `answer` serves; the lists of invoices and
-   * subscriptions, which the event's own work asks for, come from the stand-in. */
+   * the subscriptions, which the event's own work asks for, come from the stand-in. */
   async function clientOf(answer: Answer) {
     const server = createServer((req, res) =>
-      (/^\/v1\/(invoices|subscriptions)\?/.test(req.url ?? '') ? passOn : answer)(req, res),
+      (/^\/v1\/(invoices\?|subscriptions[/?])/.test(req.url ?? '') ? passOn : answer)(req, res),
     );
     servers.push(server);
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));

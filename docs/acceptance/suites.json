@@ -93,13 +93,12 @@
   {
     "id": "kpi:k2",
     "command": "pnpm kpi:k2",
-    "result": "fail",
-    "exitCode": null,
-    "seconds": 100.1,
-    "at": "2026-12-25T12:30:45.439Z",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 71.9,
+    "at": "2026-12-25T14:57:20.415Z",
     "kpi": "K2",
-    "timedOut": true,
-    "tail": "> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 2.0 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKC3 cases=154 hidden=0\n ELIFECYCLE  Command failed.\n\ntimed out after 100 s"
+    "tail": "> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 8.0 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKC3 cases=154 hidden=0\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-uLOvsM/report.json\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-25 07:35 UTC checkpoints 30 timed, 1536 asked for, writing 2468.1 s, flushing 41.5 s; log of changes 80728 MB, writing 5.6 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s\nK2: 100% (23864 of 23864 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 15563))"
   },
   {
     "id": "kpi:k3",
@@ -136,10 +135,10 @@
     "command": "pnpm kpi:k6",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 177.3,
-    "at": "2026-12-25T13:28:00.086Z",
+    "seconds": 112.2,
+    "at": "2026-12-25T14:59:46.964Z",
     "kpi": "K6",
-    "tail": "       0.41 kB  assets/textarea-E031D_pY.js\n       0.33 kB  assets/chunk-GINYEIHX-BVHnjOkL.js\n       0.33 kB  assets/Component-Dz-QxsmO.js\n       0.32 kB  assets/keyed-type-C5UI9B-Y.js\n       0.27 kB  assets/push-CPTdGMXh.js\n       0.19 kB  assets/chunk-H635BA2V-r86KB8rx.js\n       0.16 kB  assets/check-bOdZ6rFd.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\nK6: navigation p95 89.3 ms (visited 89.3 ms over 60, hovered 64.3 ms over 20, 9 pages); shell 323.47 kB gzip (production build); target met"
+    "tail": "       0.33 kB  assets/Component-CgLiZaIg.js\n       0.32 kB  assets/keyed-type-C5UI9B-Y.js\n       0.31 kB  assets/rates-D99ruV0V.js\n       0.27 kB  assets/push-CPTdGMXh.js\n       0.19 kB  assets/chunk-H635BA2V-C09fOVqD.js\n       0.16 kB  assets/check-wfox4el2.js\n       0.12 kB  assets/tableHead-Bdmk0D7S.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\nK6: navigation p95 57.7 ms (visited 57.7 ms over 60, hovered 37.1 ms over 20, 9 pages); shell 328.18 kB gzip (production build); target met"
   },
   {
     "id": "kpi:k7",
@@ -449,8 +448,8 @@
     "command": "node tools/checks/frozen.mjs --reviewed",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 2.9,
-    "at": "2026-12-25T12:41:20.975Z",
+    "seconds": 1.9,
+    "at": "2026-12-25T12:49:02.214Z",
     "tail": "frozen ok: 54 frozen files match the manifest and are reviewed"
   },
   {
@@ -459,7 +458,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-25T12:41:21.020Z",
+    "at": "2026-12-25T12:49:02.255Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {

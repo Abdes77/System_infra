@@ -13,8 +13,8 @@
 // refunds may still change (one is under way, the last was made less than 30 days ago, or one of
 // ours changed in the last three days), 25 of them a run, and a run follows while there are more.
 //
-// They go on for an account that does not pay (`account: 'records'`): each only records what has
-// happened at Stripe, gives money back that was asked for, or tells the tenant's own admins of it.
+// All four go on for a workspace that does not pay us (`account: 'records'`): they record what the
+// provider says, give money back that was asked for and tell the admins; none takes a payment.
 import { defineJob, defineSchedule, jobByName } from '@erp/jobs';
 import { lookAgain, lookDaily, sendRefund } from './look.ts';
 import { PAYMENTS_TELL_JOB, tellJob } from './notices.ts';
