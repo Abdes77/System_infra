@@ -495,10 +495,10 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
     expect([inner.size, kept.length]).toEqual([0, 0]);
 
     // The live way uses the memory as before: computed once, given twice, the advice on each copy.
-    const pairs = { ...query, groupBy: { field: f('choice') }, thenBy: { field: f('text') } };
-    const once = await store.totals(pairs);
+    const byEmail = { ...query, groupBy: { field: f('email') } };
+    const once = await store.totals(byEmail);
     expect(once.advice).toEqual({ reason: 'group' });
-    expect(await store.totals(pairs)).toEqual(once);
+    expect(await store.totals(byEmail)).toEqual(once);
     expect([inner.size, kept.length]).toEqual([1, 1]);
     expect(kept[0]).not.toHaveProperty('advice');
     // A live total in the memory does not stand before stored totals that can answer again.
@@ -872,7 +872,7 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
     expect(await adviceOf({ ...COUNT, filter: not })).toEqual({ reason: 'filter' });
     const byEmail = { ...COUNT, groupBy: { field: f('email') } };
     expect(await adviceOf(byEmail)).toEqual({ reason: 'group' });
-    const pairs = { ...BY_CHOICE, thenBy: { field: f('text') } };
+    const pairs = { ...BY_CHOICE, thenBy: { field: f('email') } };
     expect(await adviceOf(pairs)).toEqual({ reason: 'group' });
     const second = definition(type, { dims: [f('choice')] });
     const only = await tenantDb();

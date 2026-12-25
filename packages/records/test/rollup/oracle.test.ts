@@ -22,5 +22,6 @@ it('oracle: after writes, deletes and undeletes the stored answer is the live an
   expect(tally.refused).toBeGreaterThan(20);
   expect(tally.notEmpty).toBeGreaterThan(tally.comparisons / 2);
   expect(tally.grouped).toBeGreaterThan(100);
+  expect(tally.twoKeys).toBeGreaterThan(50);
   expect(tally.currencies).toBeGreaterThan(50);
 }, 60_000);

@@ -8,6 +8,8 @@
 // stored answer never goes into the totals memory.
 import {
   type Expr,
+  type GroupBy,
+  type Measure,
   QueryLimitError,
   type RecordStoreTotals,
   type Scope,
@@ -28,6 +30,38 @@ import { answerFromRollup } from './answer.ts';
 import { type KnownRollup, rollupsOf } from './directory.ts';
 
 type Reduced = MatchInput['read'];
+
+/** The members of `T`, of each of its forms when it is a union, all of them or a type error. */
+type Members<T> = Record<T extends unknown ? keyof T : never, true>;
+
+/**
+ * The members of a query that the live answer and the stored one both follow. A member added to one
+ * of these types is a type error here, until the matcher and the stored answer take it.
+ */
+const KNOWN: { query: Members<TotalsQuery>; group: Members<GroupBy>; measure: Members<Measure> } = {
+  query: {
+    typeId: true,
+    filter: true,
+    groupBy: true,
+    thenBy: true,
+    measures: true,
+    scope: true,
+    exactCount: true,
+    moneyCounts: true,
+  },
+  group: { field: true, period: true },
+  measure: { fn: true, field: true },
+};
+
+/** Whether `value` says anything beside `known`; a member that is undefined says nothing. */
+const saysMore = (value: object, known: object): boolean =>
+  Object.entries(value).some(([name, v]) => v !== undefined && !Object.hasOwn(known, name));
+
+/** Whether a checked query has a member not known here: a stored answer would leave it out. */
+const hasUnknownMembers = (q: TotalsQuery): boolean =>
+  saysMore(q, KNOWN.query) ||
+  [q.groupBy, q.thenBy].some((g) => g !== undefined && saysMore(g, KNOWN.group)) ||
+  q.measures.some((m) => saysMore(m, KNOWN.measure));
 
 /** A condition as sets and ranges per field; `'unmappable'` when it does not reduce exactly. */
 const reduce = (condition: Expr, scope: Scope, fields: TypeOfField): Reduced =>
@@ -83,7 +117,7 @@ export async function totalsWithRollups(
       groupKeys: [q.groupBy, q.thenBy].filter((g) => g !== undefined),
       measures: q.measures,
       rollups: known.rollups.map((r) => r.def),
-      unknownMembers: q.thenBy !== undefined,
+      unknownMembers: hasUnknownMembers(q),
       behind: known.rollups
         .filter((r) => isBehind(r, known.now, options?.fresh === true))
         .map((r) => r.def.id),

@@ -19,7 +19,7 @@ it('oracle-5000: at least 5,000 answers from stored totals over generated record
   process.stdout.write(
     `TS9B-KT2: ${tally.comparisons} comparisons, ${tally.differences.length} differences, ${tally.live} live\n` +
       `TS9B-KT2 coverage: ${tally.refused} refused alike, ${tally.notEmpty} not empty, ` +
-      `${tally.grouped} of several groups, ${tally.currencies} of several currencies; ` +
+      `${tally.grouped} of several groups, ${tally.twoKeys} of two keys, ${tally.currencies} of several currencies; ` +
       `stored ${JSON.stringify(tally.stored)}; live ${JSON.stringify(tally.computed)}\n`,
   );
   expect(tally.differences.length, told(tally)).toBe(0);
@@ -29,5 +29,6 @@ it('oracle-5000: at least 5,000 answers from stored totals over generated record
   expect(tally.refused).toBeGreaterThan(200);
   expect(tally.notEmpty).toBeGreaterThan(tally.comparisons / 2);
   expect(tally.grouped).toBeGreaterThan(1000);
+  expect(tally.twoKeys).toBeGreaterThan(1000);
   expect(tally.currencies).toBeGreaterThan(500);
 }, 300_000);
