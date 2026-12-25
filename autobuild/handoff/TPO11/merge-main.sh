@@ -7,6 +7,7 @@ git rev-parse -q --verify MERGE_HEAD >/dev/null
 left=$(git diff --name-only --diff-filter=U | grep -vxE 'docs/DECISIONS.md|pnpm-workspace.yaml|pnpm-lock.yaml' || true)
 [ -z "$left" ] || { echo "more conflicts than known: $left"; exit 1; }
 # four test files held from the keeper's repairs: main's side wins now
+# chain F's repairs 15 are held too: when main holds 9655fb810, compare those files with main by hand
 git checkout "$M" -- packages/server/test/inbox/ai/kpi.test.ts packages/server-admin/test/export-delete/export-delete.test.ts packages/records/test/rollup/store-answer.test.ts packages/records/test/owner/stored-totals.test.ts
 M=$M python3 - <<'P'
 import re,subprocess,os,collections
