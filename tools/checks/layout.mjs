@@ -59,6 +59,7 @@ const expected = {
     'site',
     'ads-wire-microsoft',
     'ads-wire-google',
+    'posts-wire-google',
   ],
 };
 

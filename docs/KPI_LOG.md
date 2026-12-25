@@ -3043,3 +3043,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TIMPVNS09 | KIMP21 | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another (1,113 requests; badRequests 0, badBuilds 0) | target met; fake only: Notion was not called; the same run |
 | 2026-12-25 | TIMPVNS09 | KIMP22 | 0 planted secrets found (1 planted) | target met; fake only: Notion was not called; the same run |
 | 2026-12-25 | TIMPVN | K6 | navigation p95 56.8 ms; shell 323.51 kB gzip | target met; visited p95 56.8 ms, hovered p95 42.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TPO12S08 | TPO12-K1 | 11 of 11 (100 %) | target met; packages/posts-wire-google/test/recorded.test.ts; Google was not called, 11 of 11 forms confirmed by a page |

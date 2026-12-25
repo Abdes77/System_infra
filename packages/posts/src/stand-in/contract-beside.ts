@@ -25,6 +25,7 @@ import {
   KINDS,
   LATE,
   must,
+  NEARLY_EMPTY,
   SECOND,
   Sending,
   STRANGE,
@@ -171,6 +172,11 @@ function accountsFound(one: Sending, there: readonly string[] | null): void {
 function readersOf(one: Sending): [string, Read<unknown>][] {
   const { wire } = one.stage;
   const { account } = one.plan;
+  const { removedIsEmpty, someId = 'p' } = one.stage;
+  must(
+    !removedIsEmpty || wire.remove !== undefined,
+    'the stage says how a removal is answered, and the wire has no remove',
+  );
   const readers: [string, Read<unknown>][] = [['accounts', (r) => wire.readAccounts(r, null)]];
   const add = (name: string, read: Read<unknown> | undefined) => {
     if (read !== undefined) readers.push([name, read]);
@@ -179,12 +185,12 @@ function readersOf(one: Sending): [string, Read<unknown>][] {
   const { comments, figures, readGranted, readFacts } = wire;
   add('granted', readGranted && ((r) => readGranted(r)));
   add('facts', readFacts && ((r) => readFacts(r, account)));
-  if (wire.edit) sent('edit', wire.edit(account, 'p', CHANGED));
-  if (wire.remove) sent('remove', wire.remove(account, 'p'));
+  if (wire.edit) sent('edit', wire.edit(account, someId, CHANGED));
+  if (wire.remove) sent('remove', wire.remove(account, someId));
   if (comments?.hide) sent('hide', comments.hide(account, 'c', true));
   if (comments) {
     const { list, one: single, answer, notices, names, fields } = comments;
-    add('list', list && ((r) => list.read(r, account, 'p', null, null)));
+    add('list', list && ((r) => list.read(r, account, someId, null, null)));
     add('one', single && ((r) => single.read(r, account, 'c')));
     add('answer', (r) => answer.read(r));
     add('notices', notices && ((r) => notices.read(r, account, one.plan.now, null)));
@@ -192,17 +198,28 @@ function readersOf(one: Sending): [string, Read<unknown>][] {
     add('fields', fields && ((r) => fields.read(r, 'a', account)));
     if (fields) sent('new fields', fields.write(account, ['a']));
   }
-  add('figures', figures && ((r) => figures.read(r, ['p'])));
+  add('figures', figures && ((r) => figures.read(r, [someId])));
   return readers;
 }
 
-/** Nothing that says nothing is believed, at any of these calls. */
-function sayNothing(one: Sending, answers: readonly WireResponse[]): void {
+/**
+ * Nothing that says nothing is believed, at any of these calls. `nearlyEmpty` is asked of a removal
+ * that the stage says is answered by an empty object.
+ */
+function sayNothing(
+  one: Sending,
+  answers: readonly WireResponse[],
+  nearlyEmpty: readonly WireResponse[] = [],
+): void {
+  const { removedIsEmpty } = one.stage;
   for (const [name, read] of readersOf(one)) {
-    for (const r of answers) {
+    const isDocumented = name === 'remove' && removedIsEmpty === true;
+    for (const r of [...answers, ...(isDocumented ? nearlyEmpty : [])]) {
       const said = read(r);
-      const what = `${name}, status ${r.status} with ${r.body.length} bytes`;
-      must(!said.ok && said.error.class === 'unclear', `${what}: ${JSON.stringify(said)}`);
+      const what = `${name}, status ${r.status} with ${r.body.length} bytes: ${JSON.stringify(said)}`;
+      if (isDocumented && r.status === 200 && new TextDecoder().decode(r.body) === '{}')
+        must(said.ok, what);
+      else must(!said.ok && said.error.class === 'unclear', what);
     }
   }
 }
@@ -239,7 +256,7 @@ export function besideCases(stage: () => Stage, form: PostForm): readonly WireCa
     meets(one, kind, 'accounts', wire.accounts(null), (r) => wire.readAccounts(r, null), true);
   });
   add('answers beside the sending that say nothing', () =>
-    sayNothing(fresh(), [...STRANGE, ...EMPTY]),
+    sayNothing(fresh(), [...STRANGE, ...EMPTY], NEARLY_EMPTY),
   );
   add('a 401, 404 or 429 beside the sending that cannot be read', () =>
     sayNothing(fresh(), UNREADABLE),
