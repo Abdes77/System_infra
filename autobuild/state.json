@@ -4,7 +4,14 @@
   "started_at": "2026-12-24T23:34:53Z",
   "runner": "016RdqYhqdExtVU6yiz49CRD",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIP14S05b",
+    "phase": "build",
+    "attempt": 1,
+    "base": "bf2c0c1372cb6b52b19b626024d911bba6ffcd7f",
+    "issued": false,
+    "issued_at": "2026-12-25T11:47:08Z"
+  },
   "steps": {
     "TIP14S01": {
       "status": "done",
@@ -54,7 +61,7 @@
     },
     "TIP14S05b": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true
     }
   },
@@ -66,9 +73,9 @@
     "TIP14S05a",
     "TIP14S05b"
   ],
-  "watchdog": "trig_01SqNs3QtvNKyvCMRJpXkKKG",
+  "watchdog": null,
   "runner_started_at": "2026-12-24T23:34:56Z",
-  "taken_over_at": "2026-12-25T09:12:42Z",
+  "taken_over_at": "2026-12-25T11:47:14Z",
   "last_failure": {
     "id": "TIP14S05",
     "phase": "build",
