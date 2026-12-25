@@ -13,7 +13,7 @@ No row with a life span can exist that the sweep of TPO1S12b does not know of, w
 
 ## Owns
 
-- packages/server/src/posts/expiry.ts (`withExpiry`, `EXPIRY_TABLES`, `registerExpiry`); packages/server/test/posts/{expiry,expiry-writers}.test.ts
+- packages/server/src/posts/expiry.ts (`withExpiry`, `EXPIRY_TABLES`, `registerExpiry`, `registerExpiryKinds`); one export in packages/server/package.json, `./posts/expiry`, for the staff side; packages/server/test/posts/{expiry,expiry-writers}.test.ts
 
 ## Do not change
 
@@ -28,13 +28,15 @@ No row with a life span can exist that the sweep of TPO1S12b does not know of, w
 - **Both clocks, `performance.now()` and `Date.now()`, are read before the put is sent**, not when its answer arrives: a process can stand still between the commit of the put and its answer (a hosted function is frozen for minutes), and would then count from the moment it woke.
 - `apply` compares them **as its first step and again as its last**: when either says more than 60 s, or the wall clock went back, the change is given up (rolled back) and begins anew with a new put. The monotonic clock may stand still while a process is frozen, the wall clock can be set. After three times it fails like a put that rejects, with a fixed code. `change.apply` can therefore run more than once: say so where it is declared.
 - **After the last step** the audit row, the events and the commit follow. A transaction lives 5 s in the API and 30 s in a worker (`setTransactionLimitMs`), by a timer of the process; when the process stands still, Postgres ends it, idle for the limit plus 2 s (`idle_in_transaction_session_timeout`). So with 30 s the row is committed or lost about two minutes after the put.
-- `TENANT_TX_LIMIT_MS` can change that limit; tools set 0, which is none. **With 0 or more than 60,000 `withExpiry` refuses before the put.** A test holds that no `setTransactionLimitMs` in the tree sets more than 60,000.
+- `TENANT_TX_LIMIT_MS` can change that limit; tools set 0, which is none. **With 0 or more than 60,000 `withExpiry` refuses before the put.** A test holds that no `setTransactionLimitMs` in what we run (`src`, `apps`, `tools`; not the test files, which also try wrong values) sets more than 60,000.
 - DECISIONS line: the rule, the five minutes and this reason.
 
-**`EXPIRY_TABLES`** in the same file names the tables of each `what` (none yet), and a scan in the form of `importers.test.ts` finds every write to one of them outside `withExpiry`, with planted cases (SQL text, Drizzle, a helper).
+**`EXPIRY_TABLES`** in the same file names the tables of each `what` (none yet). **Each must be `keep` or `transient` in `TENANT_TABLES`** (packages/db/src/tenant-tables.ts), a test holds it with a planted `restore`: a restore of one company would else bring back rows whose entry the sweep has raised or deleted, since it leaves `post_expiries` as it is. A scan in the form of `importers.test.ts` finds every write to one of them outside `withExpiry`, with planted cases (SQL text, Drizzle, a helper).
 
-**`registerExpiry(what, { feature, tables, empty(db, { all, left }) })`**, once a name; `tables` must be those of `EXPIRY_TABLES`. `empty` answers `{ more, earliest }` and empties by the **row's own hour in the company's database**, never "everything of this kind because the entry is due", in slices, each its own
-`commitChange` with counts only; with `all: true` everything. TPO1S12b calls it. No kind is registered in this track; the tests register one over a table of their own.
+**`registerExpiry(what, { feature, tables, empty(db, { all }) })`**, once a name; `tables` must be those of `EXPIRY_TABLES`. `empty` works by the **row's own hour in the company's database**, never "everything of this kind because the entry is due"; with `all: true` it takes everything.
+- **One call of `empty` is at most one slice**: one `commitChange`, at most 500 rows, counts only in its audit row, and it answers `{ emptied, more, earliest }`: how many it took, whether something it should take is left, and the earliest hour of the rows that stay (null: none). With nothing to take it writes nothing, no audit row either. The loop, its time and its limits are the caller's (TPO1S12b): only so can it give up on a database that hangs without counting a company with much to empty as silent. Write this contract as the comment of the type; TPO2, TPO6 and TPO7 build against it.
+- **`registerExpiryKinds()`** is the one place where kinds are registered, once however often it is called; empty in this track, its comment says so. **Never in `registerPosts()`** (TPO1S08): that runs in the client's processes, and the sweep runs in the staff worker and the admin app, which would then know no kind, and only production would show it. The staff side calls it itself (TPO1S12b). `Plan changes needed:` tells TPO2, TPO6 and TPO7 to register there, and TPO2 that the bytes of a rendition stand in `files`, which is `restore`: a restore of one company can bring such a file back without its row in `post_renditions`, so its function has to find those too.
+- The tests register a kind over a table of their own, through a seam that throws unless `APP_ENV` is `test`.
 
 ## Verify on this machine
 
@@ -64,7 +66,7 @@ No row with a life span can exist that the sweep of TPO1S12b does not know of, w
 - **the process stands still for 10 minutes between the commit of the put and its answer**, and the entry is deleted meanwhile: a second put, and entry and row are there; the same between the answer and `apply`, and inside `apply`; the wall clock set back: a second put; three times: the fixed code, no row
 - `TENANT_TX_LIMIT_MS` 0 and 60,001: refused, no entry; 60,000 and unset: written; a call `setTransactionLimitMs(90_000)` planted in the tree is found
 - a kill after the put: an entry without a row; after the commit: both; a second `withExpiry` with a later hour: the entry keeps the earlier one
-- the scan finds every planted write outside `withExpiry` and none in the tree; a kind registered twice, or with other tables than `EXPIRY_TABLES`: an error at the start
+- the scan finds every planted write outside `withExpiry` and none in the tree; a kind registered twice, or with other tables than `EXPIRY_TABLES`: an error at the start; the kind of the tests with 1,201 rows due and one that is not: calls of 500, 500 and 201, `more` true, true, false, three audit rows, `earliest` the hour of the one left; a fourth call: 0, no audit row; a kill after the second: the next call goes on
 
 ## Out of scope
 

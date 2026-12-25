@@ -35,6 +35,7 @@ Whoever can repair a dead sign-in hears of it once for each loss, in the change 
   For a connection of a **posting** connector `connections.oauth.failed` is left out **only when the hook answers that it has sent `posts.channel.lost` in this change** (`{ told: true }`: at least one channel turned **and** `posts.core` is on for the company and there was somebody to tell; else false: `notify` creates nothing for a kind whose feature is off). The features are read in `before` and given to `notify`. With only paused or lost channels, or none, it goes out as today: a refusal is marked once
   and never noticed again. A reused advertising connection sends both, since both stop (DECISIONS line).
 - **`posts.channel.ends_soon`**, 30 and 7 days before `sign_in_ends_at`: `tellEndsSoon(tx, …)`, called by the check (TPO1S09d). One a person and connection, for channels that are `active` or `paused`, not for lost or removed ones. First seen with 5 days left: only the 7.
+  **A sign-in can be short from the start**: at Google a person can give access for a few days. The 30 is due only when `connected_at` lies more than 30 days before the end, the 7 always, so a grant of 20 days gets one notice, 7 days before, and one of 3 days gets it at the first look. An end that is over gives none: the refused renewal tells of that.
   **A mark is passed once for a sign-in**: due when `warned_at` is null, earlier than `connected_at`, or more than a day earlier than the mark; LinkedIn names the seconds left at each renewal, so the end moves by a second or two and, near midnight, by a date. Read and written under the lock of the channels, for all
   channels of the connection. Key `posts.channel.ends_soon:<connection>:<30|7>:<warned_at as it was, or first>`.
 - Texts hold no text of a network but the channel's name, read when the notice is shown. Seam for TPO1S09c in `postSeams`: `tellLost`.
@@ -69,7 +70,7 @@ Whoever can repair a dead sign-in hears of it once for each loss, in the change 
 - 3,000 members, a company's pool of one connection, a renewal refused inside a call: marked, turned, told; no member is read while the change is open, and the roles are read in one transaction; the people are those `tenantAdmins` names for `connections.oauth.failed`
 - a role with `customize` alone is told, first; nobody is told twice
 - lost, signed in, lost again: two notices; Facebook and Instagram on one sign-in: one
-- `tellEndsSoon` at 31, 30, 29, 7 and 6 days: two, also when the end moves by two seconds each time and over midnight; after a new sign-in again two; two at once: one; a paused channel: told, a removed one: not
+- `tellEndsSoon` at 31, 30, 29, 7 and 6 days: two, also when the end moves by two seconds each time and over midnight; after a new sign-in again two; two at once: one; a paused channel: told, a removed one: not; a sign-in given for 40 days: two, for 20 days: one, with 7 left, for 3 days: one, at the first look; an end that is over: none
 
 ## Out of scope
 

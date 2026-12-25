@@ -10,7 +10,7 @@ database.
 - autobuild/SPEC.md, "KPIs of this track"; docs/design/part-58.md section 11 (KPO15)
 - tools/kpi/posts.mjs (TPO9's runner), tools/kpi/posts/kpo3.mjs (form of `run`, `plantNames`, `writeRecord`), tools/kpi/test/posts.test.ts lines 70 to 120
 - tools/kpi/experiments.mjs and experiments-child.ts (own database, child processes, SIGKILL, planted faults); tools/kpi/lib.mjs
-- packages/server/src/posts/{costs,transport,seams}.ts, the text of `post_cost_begin` in 5804
+- packages/server/src/posts/{costs,transport,seams}.ts, the text of `post_cost_begin` in 5804 and `overMidnight` in packages/db/test/post-costs.test.ts (the month that changes in a wait)
 
 ## Owns
 
@@ -29,11 +29,11 @@ database.
 - **Without `--only`** all are then measured, and the database is needed. In `posts.test.ts` the case "measures all without a gate by default" expects `['KPO3', 'KPO15']`: the table grew, the rule "all by default" stays (DECISIONS line).
   TPO1S09c adds its own line and nothing else to the runner.
 - **KPO15**: 1,000 histories from a seed, in a database of its own: two or more processes at once, posts, posts with a link and reads (`found`, `add`, the check, looks), a 401 before a repeat and before a refused
-  renewal, SIGKILL after `begin`, after the request arrived and after the answer, a ceiling staff change, a change of month **also while a caller waits for the purpose's lock** (in this database `platform.post_month` is replaced by one that answers December until a flag is set: the caller's ledger row says January, both months' `used` are right), a deleted company. The priced network comes from `setPostNetworkForTests` (`x`, `vendor: 'meta'`), with
+  renewal, SIGKILL after `begin`, after the request arrived and after the answer, a ceiling staff change, a change of month **also while a caller waits for the purpose's lock** (in this database `platform.post_month` is replaced by a `volatile` one that answers December until a flag is set, and `post_cost_begin` starts again with the new month: the caller's ledger row says January, both months' `used` are right), a deleted company. The priced network comes from `setPostNetworkForTests` (`x`, `vendor: 'meta'`), with
   `setPaceScopeForTests` of its own for each history: one company gets 4 calls a second at `meta`. The reading is
-  the pretended network's own bill over the ceiling: 0.
-- **`plantNames()`**: `no-lock` and `null-ceiling-passes` replace `post_cost_begin` in the measure's own database by a text without its two locks (the purpose's and the month's row), or with the plain comparison; `killed-call-books-zero` and
-  `read-without-reservation` set the points `costEnd` and `costBegin` of `postSeams`. The product reads no variable for this. When a point is missing, `STATUS: BLOCKED` names it.
+  the pretended network's own bill over the ceiling: 0. **It bills as X does**: a post for each request, a read for each row it gave back, from 0 up to what the request allowed (1 or 100, set by `costRows`).
+- **`plantNames()`**: `no-lock` and `null-ceiling-passes` replace `post_cost_begin` in the measure's own database by its text without the locks behind the company's (the purpose's, the id's and `for update` on the month's row and the ledger's: one that stays hides the fault), or with the plain comparison; `killed-call-books-zero` and
+  `read-without-reservation` set the points `costEnd` and `costBegin` of `postSeams`, `read-as-one-row` sets `costRows` to 1 while 100 come back. The product reads no variable for this. When a point is missing, `STATUS: BLOCKED` names it.
 - It should end in about a minute where the result stays reliable; the histories are not made fewer for it: use several processes, and write into the report what was measured on 4 CPUs.
 
 ## Verify on this machine
@@ -60,7 +60,7 @@ database.
 
 ## Done when
 
-- `node tools/kpi/posts.mjs --only KPO15 --gate` exits 0 with 1,000 histories and a reading of 0; with `--plant all` it finds the four faults
+- `node tools/kpi/posts.mjs --only KPO15 --gate` exits 0 with 1,000 histories and a reading of 0; with `--plant all` it finds the five faults
 - `--only KPO3 --gate` still passes, with the reading it had
 - the same seed gives the same histories; an unknown argument exits 2; a `run` that rejects exits 1 with `--gate`
 - the reading is recorded with `--record --step TPO1S09b`, and the report has its seconds

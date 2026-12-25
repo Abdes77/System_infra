@@ -37,7 +37,7 @@ everything else (state, session, grant, tenant, door) is the real code. In produ
   the three conditions hold, and never else; TikTok, X and YouTube stay `not_built`. The fake also gives the reader of the account in its addresses (`?account=`) that TPO1S07d asks for. They are answered by the pretended networks behind the gate, after every check of TPO1S07.
 - **`facts` for every pretended network with a connector**: `pretendedWire` has it only for Instagram, TikTok and X, but its network answers `GET /facts` for each. The fake adds the request and its reader for Facebook, LinkedIn and
   Google Business (packages/posts stays as it is): TPO1S09 asks it before it believes that an account is gone.
-- The pretended vendor can sign in to LinkedIn **with and without a refresh token** (access token 60 days). `granted` answers for Meta with the names of `needs`, and can leave one out or refuse the question; at the others nobody asks it.
+- The pretended vendor can sign in to LinkedIn **with and without a refresh token** (access token 60 days), and to Google with and without `refresh_token_expires_in` (access given for a time). `granted` answers for Meta with the names of `needs`, and can leave one out or refuse the question; at the others nobody asks it.
 - The state survives between the processes of the local stack: one JSON file per network below `.tmp/`, read and written under a lock, thrown away by the reset of
   the browser suite.
 - What browser tests steer (accounts of a person, a page without rights, a dead token, a lost answer) is `e2e/posts-networks.ts` over these JSON files, **no route**:
