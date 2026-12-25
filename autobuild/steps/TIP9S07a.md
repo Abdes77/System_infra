@@ -14,7 +14,7 @@
 
 - packages/units/src/testing/index.ts, src/testing/pretended.ts and helpers beside it (new); packages/units/test/testing/stand-in*.test.ts
 - packages/units/package.json (the entry `"./testing": "./src/testing/index.ts"`), packages/units/test/surface.test.ts (that entry and its names), packages/units/test/types/parts.ts, packages/units/src/pending.ts (delete it)
-- The rule files of S02 to S06: **repairs only, with a test**, each named in the report under "Deviations".
+- The rule files of S02 to S06 and their tests and references: **repairs only, with a test**, each named in the report under "Deviations"; the known ones are under "Repairs" below
 - docs/DECISIONS.md: your lines at the end of the track's section
 
 ## Do not change
@@ -59,6 +59,11 @@ It takes the handles as type parameters because readers and `unitsJobCtx` have `
 - A second owner, a scheme registered twice or one outside `SALE_NET_ORDER` throws at once. `holding_needed` and `period_locked` belong to a person's procedures: nothing here refuses by them.
 
 **Decided by default (a line each in docs/DECISIONS.md):** each behaviour above that the design leaves open or that two sentences of it contradict: the key first and per function, what `sold_waiting` is, what a move to `received` is, when `received_on` is written, archiving a consigned unit like an own one, what is worked out again after a change of holdings, a sale that was closed and did not happen, `undoSale` before `arrivalOf`, both orders of a sale and the period of one day, the period that follows the holding, a known unit's profile, the same holder again, `no_measure`, which price the margin takes and when it is converted.
+
+## Repairs of S02 to S06 (second reading of S06; do these first)
+
+1. `expectedCosts` leaves out a taking back that is listed without its entry, though `total` holds it: `fee` real -100 with `reverses: 'gone'` and `work` expected 50, net 1000, give an outlook of 50 and an expected margin of 950; right are -50 and 1050 (`test/reference-costs.ts` says so already). Start from `totals.total` and add, per kind something is expected of, only what the expected sum exceeds the real one by. `byKind` stays as it is. That input is a fixed case, and the generated lists make such entries too.
+2. Fixed cases for rules no test holds; the code is right in each: `undoSale` with two later holders of the same party id under different `typeId`s (`sale_not_last`); `mixed_holdings` and `other_currency` also when the entry concerned is taken back; `netOf` answers with the reader's own `scheme`; day 32 is `reading_invalid`; the 1,000 of `normaliseIdentifier` counts UTF-16 units; which code `reverseOf` gives for an entry that is both a taking back and taken back.
 
 ## Rules
 
