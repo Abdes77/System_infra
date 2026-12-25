@@ -136,6 +136,34 @@ test they can run. Their branches were not touched.
   record, so KR3-20 holds as it is. The finder and the advertising staff procedures write platform
   tables only.
 
+## The merge of main 3ba862cac (bundle 1 and the keeper's repairs 4)
+
+No line of either side was lost. Looked for again, as for 163:
+
+- New tenant tables: none. New migrations: none.
+- New writers of tenant rows: none. The changed staff procedures (e-mail pause, overrides, presets,
+  trials, retention, deletion) write platform rows, which a restore leaves alone.
+- `rollback` of a configuration takes an `expectedVersion` now. That is a version a caller holds
+  across a restore, so it was checked: the swap publishes the restored configuration above the
+  greatest version the tenant ever had live (`config.republish`), so an old number is refused
+  (`stale_base`). Covered, nothing to change.
+- The new lock order of staff changes (`tenant-lock.ts`): the restore's change of the sign-in rows
+  touches no platform row and takes members, then the organization, as the deletion does. No ring;
+  a tenant with an open restore is not deleted anyway. Read, not run.
+
+## Not repaired
+
+- **A staff member's save held up by a swap still ends as an error (500), not as "busy"** (KR3-23).
+  It happens when the save waits for the swap longer than a change may take (5 s in the API; the
+  swap of 20,000 records takes about 1.5 s). The staff member sees the page's ordinary failure
+  text, for example "The rollback could not be made. Try again."; an upgrade shows that tenant as
+  failed in its list. Nothing says a restore is running. **Nothing of that change is written in the
+  tenant**; doing it again after the swap works. The staff access log may name the attempt.
+- The same for SCIM, SSO, the OAuth callback and the plain routes: the caller gets a 500 and that
+  change is not written. A request that makes several changes may have saved an earlier one.
+- A record or import schedule made again under an id its caller chose begins at version 1 (KR3-24).
+  It is on the keeper's list as a repair of its own.
+
 ## Checks on the final code (main 72a6fb265 merged)
 
 The databases were dropped and built again first (order 413). The whole run was at 1de58de87;
