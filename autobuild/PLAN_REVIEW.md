@@ -73,12 +73,12 @@ Before: 36 steps, 15 free. After: 38 steps, 17 free. TADRS01a is untouched. What
 | Point | | What was done |
 | --- | --- | --- |
 | `spendEffect`, `effectOfChange`, `facts.effect` | Applied | 01d, 02a, 05a, 05b, 09, 16: one of four words in place of true, false, null; null strict; `neither` settled for each rule in the notes |
-| a cap that lowers is never asked | Applied | 01d, 02a, 09: it passes with open facts, against the letter of Q41.2208, 1 |
+| a cap that lowers is never asked | Open | 02g, from the confirmed text (below) |
 | `bare_binding`, `markWrapped`, `bareOf` | Applied | 05b (N4 held twice); our `isHeld` is gone |
 | read-back asks the bare binding, no `build` | Applied | 05b (N5), 04 point 6; the refusal as a step of its own stays |
 | `setAdsBindingForTests`, `setSendObserverForTests` | Applied | 05b (N6), 06b; our `setPlacesRuleForTests` is gone |
 | `facts.foundPlaces`, `facts.places` | Applied | 05b: label by the id, a foreign country refuses, every standing ad group is judged; 01c, 07a, 07c: case and fault `group_abroad_ignored` |
-| `capCounter`, `facts.cap`, `limitMinor` | Applied | 01c, 06b, 07a, 07c (fault `cap_from_live_counter`), 04 |
+| `capCounter`, `facts.cap`, `limitMinor` | Applied | 02g (cases, fault `cap_from_live_counter`), 06b, 06d, 07c, 04 |
 | `objectIds` with 19 kinds | Applied | 01f, 01b, 02c, 03, 04, 06b |
 | `changes/checks.ts` | Applied | 09, 14, 16, 17 own or read it in place of `claim.ts` |
 
@@ -116,3 +116,16 @@ Before: 36 steps, 15 free. After: 38 steps, 17 free. TADRS01a is untouched. What
 | The repository is public | Applied | common file; 14, 15, 16 write how a fault is used outside the repository, 17 reads it there and stops when a named file is missing; 18 |
 | Known reds of `main` | Applied | common file; `packages/server/test/knowledge/profile.test.ts` is not on this branch yet; kept under that name |
 | New form of `defineJob` | Checked | no brief adds a job |
+
+## The chain session's answers
+
+| Point | | What was done |
+| --- | --- | --- |
+| Not taken: `limit`, `capCounter` in the kit, Meta's point 10 in part | Agreed | nothing changes |
+| `neither` as settled for each rule; `isUsPlace` beside `foundPlaces[id].country` | Agreed | nothing changes |
+| How a change of an account's cap is judged | Open again: TADS changes its text | all of it moved into 02g, which waits; taken out of 01c, 01d, 02a, 05a, 07a; marked in 04, 05b, 06b, 06d, 07c, 09, 14, 16. Stands: `registerCapUnits`, filled by 05b |
+| The live check of the units at Meta is a person's task | Applied | 18, a line for `docs/HUMAN_TODO.md` |
+| The K1 gate can go red by chance in `lifecycle.test.ts` | Applied | common file |
+| Steps that only add tests may lean on the next full run | Not used | every step keeps its own |
+| Four more known reds; the two files of `9bd16328a` are in the branch (TADRS01f) | Applied | common file |
+| No suite of a track in the core list of `tools/accept/suites.json` | Applied | common file, 19 (`Not in the acceptance run yet:`) |

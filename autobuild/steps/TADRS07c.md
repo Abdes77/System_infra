@@ -20,7 +20,7 @@ TADS's proof KAD2 runs over a kit's wire: no history spends past a limit or the 
 
 - KAD2's histories and invariants are used through what `tools/kpi/ads-server.mjs` exports. If it exports nothing of use, the smallest export is added there in this step and named in the report; its behaviour does not change, and TADS's own test of the tool stays green.
 - 200 histories; 0 violations; raising changes allowed in at least 80 % and refused in at least 50 % of the histories, else the run says too little and fails. **The fee:** in a tenth of the histories the platform bills a fee and a tax on top; what is booked against the customer is the figures' amount and nothing more.
-- Planted, each found: `raise_not_last`, `raise_in_create`, `unknown_budget_as_zero`, `answer_of_another`, `cap_from_live_counter` (at a kit with `capCounter`: more leaves than was received) and `group_abroad_ignored` (a managed campaign with a group abroad is started). `facts_ignored` and `facts_hold_pause` come with TADRS09; the tool names them as not there yet, and `--plant all` runs those that are.
+- Planted, each found: `raise_not_last`, `raise_in_create`, `unknown_budget_as_zero`, `answer_of_another` and `group_abroad_ignored` (a managed campaign with a group abroad is started). **Not confirmed, see TADRS02g:** `cap_from_live_counter` (at a kit with `capCounter`: more leaves than was received). `facts_ignored`, `facts_hold_pause` and, not confirmed either, `cap_leaves_unconfirmed` come with TADRS09; the tool names them as not there yet, and `--plant all` runs those that are.
 - Time: as TADRS07b says.
 
 ## Done when
@@ -32,4 +32,4 @@ TADS's proof KAD2 runs over a kit's wire: no history spends past a limit or the 
 
 ## Out of scope
 
-- The two faults of the money facts (TADRS09).
+- The faults of the money facts (TADRS09).

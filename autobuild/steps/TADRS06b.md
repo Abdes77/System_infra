@@ -17,6 +17,8 @@ Brief to be corrected from TADRS04.
 
 ## Interfaces and what is settled
 
+- Hand `say` and `refusalOf` the very object `hear` returned, never a copy: TikTok's speaker refuses a copy (review of TADRS01f).
+
 ```ts
 /** What a binding's kit.ts exports once TADS is there. */
 export interface BindingKit extends SpeakerKit { entry: BindingEntry; faults: readonly PlantedFault<BindingKit>[]; subject?: SayingSubject }
@@ -29,7 +31,7 @@ export function runWith(kit: BindingKit, world: SimWorld, traits?: SpeakerTraits
 - **The row and the `objectIds` come from what is being sent, never from the ids in the request**: TADS's observer (`setSendObserverForTests`, planned) says tenant, account, change, step and `objectIds` right before each request; for a procedure without a change its account, as TADRS04 names it. Where the speaker gives `objectKinds`, each is compared with the kind of the step's id: our own id under another kind is a finding. A request with no such source is a finding. Looked up through the request, tenant B's object would be compared with B's row and pass.
 - **What is not there is unknown**: a member absent from `Heard.input` is never handed on as null or as a default; the simulated platform gets what is there, and `connect.ts` throws when it cannot act without the rest, naming the member.
 - **Lists without a marker**: `findByMarker` and `manager.findAccounts` heard without one are answered with all objects of that kind (all accounts), archived ones too, deleted ones never.
-- **A cap** is set to the sum as heard, and nothing is added. The limit heard is at most the step's `limitMinor` and equals the counter of `facts.cap` plus what may still leave; the simulated platform's counter may have gone on since, and the frame says so when a limit follows it. A kit whose binding has `capAvailable` without `capCounter` is refused by name.
+- **A cap** is set to the sum as heard, and nothing is added: so the platforms do it. **Not confirmed, see TADRS02g:** the limit heard is at most the step's `limitMinor` and equals the counter of `facts.cap` plus what may still leave; the simulated platform's counter may have gone on since, and the frame says so when a limit follows it (the comparison is built in TADRS06d with the cases). A kit whose binding has `capAvailable` without `capCounter` is refused by name.
 - **An account's real spending** is `look.account(id).spentMinor`, the simulated platform's own counter, also without a cap; nothing is added to a value.
 - **One world, two tenants, one speaker, one look.** `owner` answers for the objects of both; so an id of tenant B in a request of tenant A is heard, acted on by nobody, and found by the two looks. This is what the speaker's check cannot see.
 - `look.ts` answers from the world: currency, digits (of `@erp/money`), zone, the account's counter, owner, Page, whether it is ours, whether an ad shows a video, and the business's Pages with its open requests, all of them (the speaker cuts). An object that is archived or deleted keeps its owner.

@@ -52,7 +52,8 @@ export function accountLimit(setting: CapacityNumbers): number;
 **Settled**
 
 - `mayRegister` takes `local` as a value, not the environment: `auth/instance.ts`, which holds `LOCAL_ENVS`, loads the whole sign-in; the caller (TADRS05b) looks there. `readLive` does not take the wire's version (the spec's second argument): the version is asked only by `factsHold` and `liveCheckOf`.
-- `heldByFacts`: true for `set_status` `active` and for a kind or status nobody knows, whatever `effect` says; true for `set_budget`, `set_end_day` and `set_account_cap` unless `effect` is exactly `lowers`; a word that is none of the four counts as null; false, whatever `effect` says, for creates, `set_bid`, keywords, lead forms, pauses, removals.
+- `heldByFacts`: true for `set_status` `active` and for a kind or status nobody knows, whatever `effect` says; true for `set_budget` and `set_end_day` unless `effect` is exactly `lowers`; a word that is none of the four counts as null; false, whatever `effect` says, for creates, `set_bid`, keywords, lead forms, pauses, removals.
+- **`set_account_cap` is named nowhere here**: its rule is not confirmed and is TADRS02g's. Until then it falls under "a kind nobody knows" and is held. The test lists the kind as left to TADRS02g and asserts nothing about it.
 - `liveCheckOf`: `checkedOn` null is `never`; a point `differs` wins over an old version; another `apiVersion` is `live_check_old`.
 - The reasons beside each default: whose estimate it is and that a fifth for `safety` is taken off, as the table of Q41.2209 says.
 
@@ -60,7 +61,7 @@ export function accountLimit(setting: CapacityNumbers): number;
 
 - `PS/live-file.test.ts`: every case of `live-file.json`; no error text holds a value of the file; `LiveFile` is frozen
 - `CT/limit.test.ts`: every case of `limit.json`; 1,000 generated values (fast-check, seeded): never a throw, always a whole number from 0
-- `PS/facts-rule.test.ts`: every row of `claim.json` that is a change; every kind of `ChangeAction` (by type, from `packages/ads/src/index.ts`) has a row
+- `PS/facts-rule.test.ts`: every row of `claim.json` that is a change; every kind of `ChangeAction` (by type, from `packages/ads/src/index.ts`) has a row, `set_account_cap` alone is named as left to TADRS02g; planted, found by the cases: null read as `lowers`, `neither` read as `lowers`, a pause held
 - the frozen cases are untouched
 - `C quick PS/ CT/`, `C types`, `C free`, `C scope TADRS02a` pass; the full verify ended with exit 0
 - the report has `Verify: exit 0`, `Rule 14:`, `Provides:`

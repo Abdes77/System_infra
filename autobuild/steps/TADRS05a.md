@@ -1,4 +1,4 @@
-# TADRS05a · [free, last] Managed campaigns name places in the United States only
+# TADRS05a · [free] Managed campaigns name places in the United States only
 
 The chain session agreed to the proposal in `autobuild/PLAN_NOTES.md`, with nine conditions; they stand below as N1 to N9.
 
@@ -58,9 +58,11 @@ export function placesProblems(rule: PlacesRule): string[];
   | Change | Asked |
   | --- | --- |
   | `set_status` `paused`, `removed` | never, whatever `effect` says, also null |
-  | `set_account_cap`, `create_lead_form` | never: they belong to the account. Asked, no managed account could get its first cap, and the cap is what holds the money |
+  | `create_lead_form` | never: it belongs to the account and spends nothing |
   | `set_budget`, `set_end_day` | unless `effect` is exactly `lowers`; so `raises`, `neither` and null ask. A cut that starts a month anew `raises`, and is asked |
   | everything else (`create_campaign`, `create_ad_group`, `create_ad`, `create_keywords`, `add_negative_keywords`, `set_bid`, `set_status` `active`, a kind or a status nobody knows) | always, whatever `effect` says, also `neither` |
+
+  `set_account_cap` has no row yet: TADRS02g gives it one. Until then it falls under "everything else"; the cases, the generated changes and the test leave it out and name it as left to TADRS02g.
 
   **`neither` is no permission.** The core says it of every create and bid, and means only that spending does not rise by this change alone. The kernel has no renaming today; one that comes gets a row of its own here, never the way through `neither`.
 
@@ -72,7 +74,7 @@ export function placesProblems(rule: PlacesRule): string[];
 ## Done when
 
 - `places.json`, written first: at least 60 cases, each row of the table with all four words, both city lists, the borders of each box and just outside, the corner of Alaska, each platform's radius at its limit and 0.1 km above, Microsoft's step with excluded places alone, `isUsPlace` missing, throwing, answering `'true'` and 1
-- `placesProblems` finds nothing for the real file and **something for each planted one**: "allow all"; "refuse a pause"; "refuse a removal without a plan"; "ask only the first place"; "a throw counts as yes"; "null counts as lowering"; "`neither` counts as lowering"; "a cap is asked"
+- `placesProblems` finds nothing for the real file and **something for each planted one**: "allow all"; "refuse a pause"; "refuse a removal without a plan"; "ask only the first place"; "a throw counts as yes"; "null counts as lowering"; "`neither` counts as lowering"
 - 2,000 generated lists and changes (fast-check, seeded): one refused place always refuses the list; no pause or removal is ever asked; the capitals of the six countries with a fee are refused; with `any` nothing is; `PlanPlace` and `ChangeAction` fit by type
 - the kernel is asked: what `guardChanges` lets pass under `stopped: true` is `lowers`, anything else `raises`; every generated budget, end day and start it refuses is asked, and every one it passes is not; two ad groups, one ending before the new day, are among them (N1)
 - the report says for Meta, TikTok, LinkedIn and Microsoft what their `isUsPlace` reads and what an import replaces (`Replaces:`)

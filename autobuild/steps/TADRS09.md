@@ -21,8 +21,8 @@ While a fact about money at a platform is unconfirmed, nothing there raises spen
 
 ## Settled
 
-- **The check** is one `ClaimCheck` with `asks: 'all_but_lowering'` (planned names of TADS; so it is asked after `guardChanges`, the funds and the stops, never for a pause, a removal or what lowers) and can only hold: `{ state: 'waiting', reason: 'account', nextAt }`, one hour later. What waits says `heldByFacts` (TADRS02a, frozen cases): `set_status` `active`, and `set_budget`, `set_end_day` and `set_account_cap` that do not lower. The word is the `effect` the check is given; never worked out here a second time. A cap that lowers passes, as TADRS01d says and why. A joined change counts as its own kind; without a word of its own it has null.
-- Pauses, lower budgets, nearer end days, lower caps and creates pass; the watchdog's pause, the stop switch and `endPlan` pass with the facts gone.
+- **The check** is one `ClaimCheck` with `asks: 'all_but_lowering'` (planned names of TADS; so it is asked after `guardChanges`, the funds and the stops, never for a pause, a removal or what lowers) and can only hold: `{ state: 'waiting', reason: 'account', nextAt }`, one hour later. What waits says `heldByFacts` (TADRS02a, frozen cases): `set_status` `active`, and `set_budget` and `set_end_day` that do not lower. The word is the `effect` the check is given; never worked out here a second time. **Not confirmed, see TADRS02g** (this sentence and the next): every `set_account_cap` waits, a lower one too, and the core itself must say unknown while the facts are open (`effectOfChange`, by `registerCapUnits`, which TADRS05b filled), because this check is never asked for what the core calls `lowers`; if the merged one says `lowers` then, this step is `STATUS: BLOCKED` with that need, and nothing is built around it. A joined change counts as its own kind; without a word of its own it has null.
+- Pauses, lower budgets, nearer end days and creates pass; the watchdog's pause, the stop switch and `endPlan` pass with the facts gone.
 - **The deposit**: `moneyFactsHold('tiktok')` before money in is claimed; false: asked again an hour later. Money back is never held. A deposit in doubt is still looked up and never sent twice.
 - **The alert** `ads_money_unconfirmed` (critical), `subjectKind` `platform`, key by platform, every 300 s: open while a *registered* platform's facts do not hold. Its text names the way out: a live check and a commit (HOWTO). It reads code, no table; the staff process asks `registeredAdsPlatforms()` and `moneyFactsHold()`, which `@erp/server` exports since TADRS05b.
 - There is no switch for the rule.
@@ -30,9 +30,9 @@ While a fact about money at a platform is unconfirmed, nothing there raises spen
 
 ## Done when
 
-- every case of `claim.json` through the real claim; 5,000 waiting changes (rows planted) give one alert; the order of the locks is unchanged (TADS's test of it passes)
+- every case of `claim.json` through the real claim, and of `PS/cases-facts/caps.json` (not confirmed, see TADRS02g: Meta's first, read back `2350`, to write `100.00`, facts open: it waits and no request is heard, also with a truly lower cap, with `confirmed` throwing and with it not filled); 5,000 waiting changes (rows planted) give one alert; the order of the locks is unchanged (TADS's test of it passes)
 - **the watchdog's pause, the stop switch and `endPlan`, each through its real entry point** with `setMoneyFactsForTests(platform, false)`: every campaign reads back paused; a planted check that holds a pause turns this red
-- KAD28 has two more faults, `facts_ignored` and `facts_hold_pause`, and 100 histories in which the facts go away in the middle: 0 raising requests afterwards, 0 pauses held: `C start TADRS09 sample-KAD28 sample-KAD28-plant`
+- KAD28 has two more faults, `facts_ignored` and `facts_hold_pause` (not confirmed, see TADRS02g: `cap_leaves_unconfirmed` too), and 100 histories in which the facts go away in the middle: 0 raising requests afterwards (not confirmed: 0 caps), 0 pauses held: `C start TADRS09 sample-KAD28 sample-KAD28-plant`
 - KAD2 and KAD3 in full: `C start TADRS09 KAD2 KAD3` (long: TADS allows KAD2 45 minutes), recorded with this step's id; the gate asks for the runs and the readings (`C kpis TADRS09 KAD2 KAD3`)
 - `C apart packages/server/test/advertising packages/server-admin/test/fleet tools/kpi/test/ads-bindings-histories.test.ts`, `C needs`, `C scope TADRS09` pass; the full verify ended with exit 0
 - the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `For the screens:`, `Diff:` (the diff of `checks.ts` and `deposit-job.ts`), `Seconds:`
@@ -43,4 +43,4 @@ While a fact about money at a platform is unconfirmed, nothing there raises spen
 
 ## Review
 
-By an agent that did not see the work: find a raise that passes with the facts gone (joined, read back, undone, approved by hand, a cap written another way), and anything lowering that is held.
+By an agent that did not see the work: find a raise that passes with the facts gone (joined, read back, undone, approved by hand; for caps what TADRS02g confirmed), and anything lowering that is held.

@@ -5,12 +5,13 @@ Written by the planning agent on 25 December 2026, for the track session and the
 
 ## Shape
 
-38 steps, 17 of them free. The spec's outline has 19.
+39 steps, 18 of them free, the last of these waiting for a text. The spec's outline has 19.
 
 | Spec | Here | Why |
 | --- | --- | --- |
 | S01 | 01a, 01f, 01b, 01c, 01d, 01e | the shared types first, because five tracks import them (01f adds what the first look at three tracks showed to be missing); then the cases in four parts of a step's size |
 | S02 | 02a, 02b, 02c, 02d, 02f, 02e | pure pieces; one reader for five forms of fixtures; the check in two halves (heard, said), and a mistake at every member, which tests the check itself; what every wire must hold about money |
+| part of S01, S02 | 02g | everything about how a change of an account's cap is judged, taken out of 01c, 01d, 02a, 05a and 07a: TADS's text of it is not final |
 | S03, S13 | 03, 13 | as in the spec |
 | S05 | 05a [free], 05b | the rule of the United States as a pure file; the list, the start and the wrapper |
 | S06 | 06a [free], 06b, 06c, 06d | the door's edit; the frame with the sample; the runner in two halves |
@@ -38,7 +39,10 @@ Free means: it needs only what is in `main` on 25 December 2026 (TADH, TADK and 
 (`start`, `wait`), and the gate asks for its record (`verified`), which holds a mark of the whole code before and after the run, so that it counts only for exactly the code that stands at the gate. A reviewer who changed code runs it again. `quick` runs the three `--only` phases and one vitest process side by side (measured here: 89 s against 190 s); `apart` runs them one after
 the other where tests fail on a busy machine.
 
-**Decided by the track session, 25 December 2026: every step keeps a full `pnpm verify` of its own, run alone, as often as planned.** No run is shared between steps, although order 159 of the board would allow it.
+**Decided by the track session, 25 December 2026: every step keeps a full `pnpm verify` of its own, run alone, as often as planned.** No run is shared between steps, although order 159 of the board would allow it. The chain session would also let the steps that only add tests lean on the full run of the next step (25 December 2026); that is not used either.
+
+**TADRS02g waits for TADS's confirmed cap rule.** It is the last free step, after TADRS05a. The pause before it lasts until the chain session passes on "confirmed"; then the track session puts commit, file and section into the brief's line `Confirmed text:`, corrects what is marked there, replans and resumes. If TADS and TADM are in `main` first, the step is moved behind TADRS04 in
+`plan.json` (nothing before TADRS06d depends on it) and the run goes on. Truly needed by: 06d (plays the cases), 07c and 09. What no longer holds afterwards in 04, 05b, 06b, 06d, 07c, 09, 14, 16 is marked "not confirmed, see TADRS02g" and corrected from its report. Nothing else says what a cap may do; the live frame (03) refuses every cap without a flag, which is no judgement of one.
 
 ## The rule of the United States, held once
 
@@ -58,7 +62,7 @@ The proposal (one pure file, one constant, one wrapper of `nextStep` for every b
 | pause, removal | never asked | pass |
 | start | asked | waits |
 | budget, end day | asked unless `lowers` | wait unless `lowers` |
-| cap | never asked: it belongs to the account, and asked, no managed account could get its first one | waits unless `lowers` |
+| cap | open, TADRS02g; until then asked, as an unknown kind | open, TADRS02g; until then waits, as an unknown kind |
 | creates, keywords, bid | asked, also with `neither` | pass: what is made is paused (Q41.2208, 1) |
 | lead form | never asked | passes |
 
@@ -76,7 +80,7 @@ F: Meta (TADF2), L: LinkedIn (TADL2), T: TikTok (TADT2). All 30 are taken: 25 in
 | F4 an answer to `sendResults` with a count for the whole request | 01a free | `SayResult`: `{ ok: true, value, received? }` |
 | F5 `findByMarker` and `findAccounts` without the marker | 06b, not free (TADS's simulated platform) | the frame answers with all objects of the kind, archived too, deleted never |
 | F6 an absent member is unknown | 01a free (the contract of `Heard.input`); held in 06b | the frame never hands on null for it, and throws, naming it, when it cannot act without it |
-| F7 a cap is heard as one sum | 01c free (cases); 06b, not free | the cap is set to the sum as heard; nothing is added. The sum is `facts.cap.counterMinor` plus what may leave (the reading's counter, never the live one), at most the step's `limitMinor`; the binding gives `capCounter`, reached through `kit.entry.binding` |
+| F7 a cap is heard as one sum | 02g (cases, waits for the confirmed text); 06b, 06d, not free | the cap is set to the sum as heard; nothing is added. Not confirmed: the sum is `facts.cap.counterMinor` plus what may leave (the reading's counter, never the live one), at most the step's `limitMinor`; the binding gives `capCounter`, reached through `kit.entry.binding` |
 | F8 real spending without a cap | 01f free; filled in 06b | optional `AccountFacts.spentMinor`, by `look.account(id)`; no extra member in a value any more |
 | F9 "heard as", with a reason, needed by a fixture; exceptions for one fixture | 02c free | list `changed` (path, rule, reason); the path `''` is the whole input, several entries with one path run in order; every list takes `<operation>/<file>.json` as a key |
 | F10 runs the wire's operations; compares exact ids | 02c free | each fixture is heard twice, as recorded and as the wire builds it now; `namedIds` by operation, compared in order |
@@ -142,7 +146,8 @@ What stays in the bindings: their rules and lists, their look at TikTok's `short
 - None of the five wires in `main` has the whole repair of its currencies; 02e lists them and does not fail for it.
 - Counting `ads_routes` "by the primary key" (Q41.2214) depends on TADS's index: 10 may add a partial one in 4196.
 
-- **The spec lets every cap wait** while a fact about money is open (Q41.2208, 1). The plan lets one that lowers pass: the core asks no check for what lowers, and held back, the higher cap would stay.
+- **Dropped on 25 December 2026** (ruled by the chain session): that a cap called lower may leave while a fact about money is open. Q41.2208, 1 holds to the letter, every cap waits. *Since then TADS's rule of caps is open again: TADRS02g writes whatever is confirmed.*
+  The reason: Meta gives `spend_cap` in the smallest unit (`2350`) and takes it in whole units (`100.00`), so a raise read as lower; Google reads and writes different fields; no other wire has a cap. The core asks one fact for each platform, `registerCapUnits` (TADS), which 05b fills with `moneyFactsHold`.
 - **The kernel exports no `isLowering`.** Q41.1519, 4 and Q41.2208, 1 speak of "the kernel's `isLowering`"; in `main` it is a local value inside `judge` (`packages/ads/src/guard.ts`, line 1119) that needs the guard's whole input. So TADS has to say whether a change lowers; no step here works it out a second time.
 
 ## Interfaces the waiting steps need
@@ -163,6 +168,7 @@ To be asked of the chain session, each as a file and a commit. The order is that
 | TADS | `setAdsBindingForTests`; `registerAdsBinding` that throws `bare_binding`, `markWrapped`, `bareOf` | 06b, 05b (N4, N6) |
 | TADS | `setSendObserverForTests`: what is in flight, with the step's `objectIds`; for a procedure without a change too | 06b |
 | TADS | `capCounter`, `facts.cap`, `limitMinor` | 06b, 07c |
+| TADS | `registerCapUnits(platform, { confirmed(): Promise<boolean> })` of `limits/cap-units.ts`, asked at each judgement; and the confirmed text of the cap rule, with what `effectOfChange` answers for a cap | 05b; 02g, 09 |
 | TADS | `changes/claim.ts`: the list of checks that may only refuse: the type of a check, what it is given, what it answers (`waiting`, reason, `next_at`), and whether pauses, `endPlan` and the watchdog pass through it | 09 |
 | TADS | `test/advertising/sim/`: `startSim`, `startWorld` (input, result, the set clock, fates, a second tenant, a person's change, lists without a marker, the spending of an account), and the simulated wires of Google and Meta | 06b, 06c, 07b |
 | TADS | `core/clock.ts` (`adsNow` and its setter for tests); the names of the jobs (`advertising.apply`, `.pause`, `.read-structure`, `.figures`, `.sweep`) and how a test runs one | 06c, 08a |
@@ -203,4 +209,4 @@ Beside the spec's table: **TADS**: what 04 looks for, above all the found places
 - `tadr-checks.mjs` was tried in this checkout and in a scratch clone with a stand-in for `pnpm`: a run beside another refused; `phases` and `tests` refused beside a full verify; a red run; code changed after a run, and during it; the same code committed (still counts); a run that was killed; a reading without its run, and without its row; a review without and with changed code; a frozen case changed by a reviewer (allowed) and by a
   builder (refused); an import that stands only in a text, and a real one. `needs` fails today, as it must. The commands of tools that do not exist yet could not be tried.
 - **No fable tier for builds**: `ab.mjs` cannot do that and print Fable reviews at once; the first note of `plan.json` says what the session does.
-- **A full `pnpm verify` took 2,726 s here** (exit 0; 2,489 test files, 106,177 tests), about twice the 1,150 to 1,400 s of other containers. TADK landed in the checkout while it ran and light commands ran beside it, so it is no clean reading. Two more, for TADRS01a, took 3,075 s and 2,834 s. At that speed the full runs of the 17 free steps take about 13 hours.
+- **A full `pnpm verify` took 2,726 s here** (exit 0; 2,489 test files, 106,177 tests), about twice the 1,150 to 1,400 s of other containers. TADK landed in the checkout while it ran and light commands ran beside it, so it is no clean reading. Two more, for TADRS01a, took 3,075 s and 2,834 s. At that speed the full runs of the 18 free steps take about 14 hours.

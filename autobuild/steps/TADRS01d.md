@@ -22,20 +22,20 @@ The expected answers of the two rules this track adds to the running product, as
   `on: false` (still counted); a limit below what runs. Times and numbers are written out.
 - **`live-file.json`**: a file, the wire's version, local or not → may register, the facts hold, or the refusal with the member's name: everything of Q41.2202; `everPassed` true with an open money point; a point added; a new version; `differs`; **a point id may hold a dot** (`wire_manager.createAccount`) and is at most 80 characters of `[A-Za-z0-9_.]`, beginning with a letter; six digits in a row and 41 characters are refused in every text
   but `apiVersion`; `money` empty: refused (a platform without any money point has not been thought about).
-- **`claim.json`**: facts gone × each change × `effect` (`lowers`, `raises`, `neither`, null: the core's word, handed in; no row works it out) → passes or waits (`account`, one hour): `set_status` `active` waits whatever `effect` says; `set_budget`, `set_end_day` and `set_account_cap` wait unless it is exactly `lowers`, so `neither` and null wait; pauses, removals, creates, `set_bid`, keywords and lead forms pass whatever it says. Beside it: money into TikTok waits, money back and the look-up after a lost answer pass; 5,000 waiting changes are one alert.
-- **A cap that lowers passes**, against the letter of Q41.2208, 1 ("every cap waits"): the core asks no check at all for what lowers, and a held-back lower cap would leave the higher one standing. An end day later than that of *one* of the campaign's ad groups comes with null and waits. Both get a row and one line in `docs/DECISIONS.md`.
+- **`claim.json`**: facts gone × each change × `effect` (`lowers`, `raises`, `neither`, null: the core's word, handed in; no row works it out) → passes or waits (`account`, one hour): `set_status` `active` waits whatever `effect` says; `set_budget` and `set_end_day` wait unless it is exactly `lowers`, so `neither` and null wait; pauses, removals, creates, `set_bid`, keywords and lead forms pass whatever it says. Beside it: money into TikTok waits, money back and the look-up after a lost answer pass; 5,000 waiting changes are one alert.
+- An end day later than that of *one* of the campaign's ad groups comes with null and waits; it gets a row.
 - `CT/cases.ts` and `PS/facts-cases.ts` read and check the form, as `PS/cases.ts` does; nothing imports code of the rules, which do not exist yet.
-- **The kernel is asked too**: the kernel exports no word for it yet, but under `stopped: true` `guardChanges` lets exactly what lowers pass. The test runs each change through it with a target of one or several ad groups: what passes there is `lowers`, and its row must be "passes"; what does not is one of the other two, and both rows exist. A cap is not asked there: its word is the server's, not the kernel's. TADS will export `spendEffect`; TADRS04 then compares. A change the kernel cannot be given (it lacks an object) is named.
+- **The kernel is asked too**: the kernel exports no word for it yet, but under `stopped: true` `guardChanges` lets exactly what lowers pass. The test runs each change through it with a target of one or several ad groups: what passes there is `lowers`, and its row must be "passes"; what does not is one of the other two, and both rows exist. TADS will export `spendEffect`; TADRS04 then compares. A change the kernel cannot be given (it lacks an object) is named.
 
 ## Done when
 
-- both tests read every file and refuse an unknown member; every sentence of Q41.2202, Q41.2208 (1, 2, 4, 7), Q41.2209, Q41.2210 (1 to 3) and Q41.2212 has a case, and the tests name them
+- both tests read every file and refuse an unknown member; every sentence of Q41.2202, Q41.2208 (1 without its cap, 2, 4, 7), Q41.2209, Q41.2210 (1 to 3) and Q41.2212 has a case, and the tests name them
 - `C quick PS/ CT/`, `C types`, `C free`, `C scope TADRS01d` pass; the full verify ended with exit 0
 - the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `Not clear in the spec:`
 
 ## Out of scope
 
-- The code: TADRS02a (pure), TADRS09, TADRS10, TADRS11a, TADRS11b.
+- Any row of `set_account_cap`: it is TADRS02g's, and the test names the kind as left to it. The code: TADRS02a (pure), TADRS09, TADRS10, TADRS11a, TADRS11b.
 
 ## Review
 

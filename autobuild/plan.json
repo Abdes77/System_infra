@@ -18,7 +18,8 @@
     "Should the free half be merged into main before the rest, TADRS15 runs first over the door's three files, because TADRS06a changes tenant isolation; it runs again after TADRS14.",
     "HOW TO STOP BETWEEN TWO STEPS: the gate that closes a step issues the next one in the same call. So run \"node autobuild/ab.mjs pause <reason>\" while the LAST REVIEW of the step before runs; its gate then closes the step and answers \"paused\". Work, replan, then \"resume\".",
     "After TADRS03 (pause while its review runs): the chain session's last word on the rule of the United States goes into the brief TADRS05a; replan; resume. Without a change just resume.",
-    "After TADRS05a (pause while its review runs): wait until origin/main holds TADS and TADM; correct the NEEDS table of tadr-checks.mjs where a file has another name there (git ls-tree -r origin/main); merge main; pnpm install; \"tadr-checks.mjs needs\" must pass; commit; replan; resume. Only then is TADRS04 issued, so that the merge is not part of its diff.",
+    "After TADRS05a (pause while its review runs): TADRS02g waits until the chain session passes on \"confirmed\" for TADS's rule of an account's cap. Then: commit, file and section into the line \"Confirmed text:\" of its brief, correct what is marked there, replan, resume. If TADS and TADM are in origin/main before that, move TADRS02g directly behind TADRS04 in plan.json, take the next note first, replan, resume; it must be done before TADRS06d. From its report the sentences marked \"not confirmed, see TADRS02g\" are corrected in the later briefs.",
+    "After the last free step that can be built (TADRS02g, or TADRS05a when TADRS02g was moved; pause while its review runs): wait until origin/main holds TADS and TADM; correct the NEEDS table of tadr-checks.mjs where a file has another name there (git ls-tree -r origin/main); merge main; pnpm install; \"tadr-checks.mjs needs\" must pass; commit; replan; resume. Only then is TADRS04 issued, so that the merge is not part of its diff.",
     "After TADRS04 (pause while its review runs): \"Missing behaviour:\" goes to the chain session, and the run stays paused until it is answered. The briefs from TADRS05b on and the plan are corrected from \"Plan changes needed:\". When \"Cases to correct:\" is not \"none\", a step TADRS04b is inserted before TADRS05b; it owns shared/cases, shared/cases-facts and capacity/cases, corrects exactly the named cases with the clause of the spec for each, on opus at high with an opus review and a full verify. Then replan, resume.",
     "After TADRS18 (pause while its review runs): merge main, pnpm install, commit, resume: the readings of TADRS19 are then those of the merged tree. The closing runs of autobuild/CHAIN.md, step 6, stay as well.",
     "Every step sets skip_verify: a full pnpm verify takes longer here than the gate's 1,000 s, and that limit is never raised. The builder of EVERY step runs it to its end, alone (start, wait); a reviewer who changed code runs it again; the gate (verified) asks for a record of exit 0 over exactly the code that stands there. No run is shared between steps (decided by the track session, 25 December 2026).",
@@ -72,7 +73,7 @@
     {
       "id": "KAD28-facts",
       "name": "Money facts taken away in the middle of 100 histories",
-      "target": "0 raising requests afterwards, 0 pauses held; facts_ignored and facts_hold_pause found",
+      "target": "0 raising requests afterwards, 0 pauses held; facts_ignored and facts_hold_pause found; for an account's cap what TADRS02g confirms",
       "how": "node tools/kpi/ads-bindings.mjs --platform sample --only KAD28 --plant all --gate",
       "step": "TADRS09"
     },
@@ -828,7 +829,7 @@
     },
     {
       "id": "TADRS05a",
-      "title": "[free, last] Managed campaigns name places in the United States only",
+      "title": "[free] Managed campaigns name places in the United States only",
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
@@ -862,6 +863,62 @@
       "protect": [
         "autobuild/steps/tadr-checks.mjs",
         "autobuild/specs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADRS02g",
+      "title": "[free, last; waits for TADS's confirmed cap rule] A change of an account's cap",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "What a cap may do while money facts are open is a money rule written as cases, in three files other steps closed: opus at high, and an unseen opus derives the answers from the confirmed text first. It waits until the chain session passes on \"confirmed\".",
+      "depends_on": [
+        "TADRS01e",
+        "TADRS02a",
+        "TADRS05a",
+        "TADRS07a"
+      ],
+      "covers": [
+        "Q41.2208",
+        "Q41.1508"
+      ],
+      "checks": [
+        "node autobuild/steps/tadr-checks.mjs free",
+        "node autobuild/steps/tadr-checks.mjs scope TADRS02g",
+        "node autobuild/steps/tadr-checks.mjs report TADRS02g 'Rule 14:' 'Provides:' 'Cap rule:' 'Plan changes needed:'",
+        "node autobuild/steps/tadr-checks.mjs verified TADRS02g",
+        {
+          "cmd": "node autobuild/steps/tadr-checks.mjs types",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/ tools/kpi/test/ads-bindings.test.ts",
+          "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadr-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/platforms/shared/cases/connected.json",
+        "packages/server/test/advertising/platforms/shared/cases/managed.json",
+        "packages/server/test/advertising/platforms/shared/cases/attacks.json",
+        "packages/server/test/advertising/platforms/shared/cases/switching-off.json",
+        "packages/server/test/advertising/platforms/shared/cases/changes.json",
+        "packages/server/test/advertising/platforms/shared/cases/spending.json",
+        "packages/server/test/advertising/platforms/shared/cases/figures.json",
+        "packages/server/test/advertising/platforms/shared/cases/errors.json",
+        "packages/server/test/advertising/platforms/shared/cases/live.json",
+        "packages/server/test/advertising/platforms/shared/cases/leads",
+        "packages/server/test/advertising/platforms/shared/cases/results",
+        "packages/server/test/advertising/platforms/shared/cases-facts/claim.json",
+        "packages/server/test/advertising/platforms/shared/cases-facts/live-file.json",
+        "packages/server/src/advertising/platforms/live-file.ts"
       ],
       "skip_verify": true
     },
@@ -1049,7 +1106,8 @@
       "effort": "high",
       "why": "It compares money to the last minor unit with a fate at every request, and closes the seams of the list, the frame and the runner: opus at high.",
       "depends_on": [
-        "TADRS06c"
+        "TADRS06c",
+        "TADRS02g"
       ],
       "covers": [
         "Q41.1507",
@@ -1145,7 +1203,8 @@
       "effort": "high",
       "why": "The money proof of five bindings: opus at high, and the reviewer plants a fault of their own.",
       "depends_on": [
-        "TADRS07b"
+        "TADRS07b",
+        "TADRS02g"
       ],
       "covers": [
         "Q41.1508",
@@ -1287,7 +1346,8 @@
       "effort": "high",
       "why": "One line in the claim decides whether money leaves or a pause is held: opus at high, an unseen opus, and Fable review 2 (TADRS16).",
       "depends_on": [
-        "TADRS07c"
+        "TADRS07c",
+        "TADRS02g"
       ],
       "covers": [
         "Q41.1502",
@@ -1743,7 +1803,7 @@
       "checks": [
         "node autobuild/steps/tadr-checks.mjs needs",
         "node autobuild/steps/tadr-checks.mjs scope TADRS19",
-        "node autobuild/steps/tadr-checks.mjs report TADRS19 'KPIs:' 'Not verified:' 'Leads and results:' 'Shared types changed:' 'Deploy:' 'Deleted files:' 'For the chain session:'",
+        "node autobuild/steps/tadr-checks.mjs report TADRS19 'KPIs:' 'Not in the acceptance run yet:' 'Not verified:' 'Leads and results:' 'Shared types changed:' 'Deploy:' 'Deleted files:' 'For the chain session:'",
         "node autobuild/steps/tadr-checks.mjs verified TADRS19",
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs types",
