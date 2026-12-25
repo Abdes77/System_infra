@@ -977,7 +977,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - c: last heard from 2026-12-25T08:26Z, orders read 839 of 856; marked away until 2026-12-29T21:00Z; 12 places
 - d: last heard from 2026-12-25T08:21Z, orders read 837 of 856; marked away until 2026-12-29T21:00Z; 12 places
 - e: last heard from 2026-12-25T09:46Z, orders read 856 of 856; 26 places
-- f: last heard from 2026-12-25T09:25Z, orders read 851 of 856; 27 places
+- f: last heard from 2026-12-25T09:48Z, orders read 851 of 856; 27 places
 
 ## Held by the owner
 
@@ -988,10 +988,8 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - part:42: order 14
 - part:49: order 61
 - part:51: order 61
-- part:52: order 61
 - part:53: order 61
 - part:55: order 61
-- part:56: order 61
 - part:57: order 61
 
 ## Part numbers given out
