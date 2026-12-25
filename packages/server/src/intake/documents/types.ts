@@ -1,10 +1,10 @@
 // What the parts of the reading of tables out of documents share (TIMPU2): the pieces a document is
 // asked in, the answers, the state kept between turns and the limits. Types of `@erp/intake-docs`
 // only: that package loads pdf.js and a canvas, and the server must not.
-import type { SourceTable } from '@erp/intake';
+import type { SourceBundle, SourceTable } from '@erp/intake';
 import type { DocLine, FoundTable, Place, Turn } from '@erp/intake-docs';
 
-export type { DocLine, FoundTable, Place, SourceTable, Turn };
+export type { DocLine, FoundTable, Place, SourceBundle, SourceTable, Turn };
 
 /** How the rows of a document stand on its pages. */
 export type Layout = 'table' | 'list' | 'cards' | 'none';
@@ -92,11 +92,6 @@ export interface PieceAnswer {
 }
 /** What of a document may be sent to the model. */
 export type SendSetting = 'all' | 'text' | 'none';
-/** Equal to SourceBundle of @erp/intake but for its kind; TIMPU2S08B removes it. */
-export interface DocumentBundle {
-  kind: 'document';
-  tables: SourceTable[];
-}
 export interface Estimate {
   pages: number[];
   picturePages: number[];

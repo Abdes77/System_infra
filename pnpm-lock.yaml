@@ -1278,6 +1278,9 @@ importers:
         specifier: 'catalog:'
         version: 4.2.1
     devDependencies:
+      '@erp/intake':
+        specifier: workspace:*
+        version: link:../intake
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.7

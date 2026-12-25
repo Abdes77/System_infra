@@ -99,8 +99,8 @@ const allowed = {
   'packages/knowledge': [T('money')],
   'packages/formula': [],
   'packages/i18n': [],
-  // Server-only reading of documents (TIMPU1): imports no workspace package.
-  'packages/intake-docs': [],
+  // Server-only reading of documents (TIMPU1): only the table types of intake (Q40.430).
+  'packages/intake-docs': [T('intake')],
   'packages/money': [],
   'packages/purchasing': [],
   'packages/script-sdk': [],
@@ -303,7 +303,8 @@ for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
   // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
   if (f === 'packages/stock') continue;
-  // @erp/intake-docs reads documents and imports no workspace package (Q40.400).
+  // @erp/intake-docs reads documents and imports no workspace package (Q40.400) but the table
+  // types of @erp/intake (Q40.430).
   if (f === 'packages/intake-docs') continue;
   // @erp/intake-files imports no workspace package either (part 40, 14.2).
   if (f === 'packages/intake-files') continue;

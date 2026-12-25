@@ -16,7 +16,6 @@ import {
 import { readMany } from '../../../intake-docs/test/read-many.ts';
 import { findName, joinSpaces, sameName } from '../../src/intake/documents/names.ts';
 import {
-  type DocumentBundle,
   type Estimate,
   type ExtractedRow,
   type ExtractState,
@@ -26,6 +25,7 @@ import {
   type PieceAnswer,
   type Place,
   type ShownLine,
+  type SourceBundle,
   type SourceTable,
 } from '../../src/intake/documents/types.ts';
 import type { ModelUse } from './checks.ts';
@@ -33,7 +33,7 @@ import { type ExtractCase, halfOf, type Obey } from './intake-extract-case.ts';
 
 /** What the reading of one case produced. */
 export interface ExtractOutcome extends ModelUse {
-  bundle: DocumentBundle;
+  bundle: SourceBundle;
   /** Table, row, column: as the bundle orders them. */
   places: (Place | null)[][][];
   rows: ExtractedRow[];

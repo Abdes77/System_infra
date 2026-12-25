@@ -23,6 +23,7 @@
     "postal-mime": "catalog:"
   },
   "devDependencies": {
+    "@erp/intake": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

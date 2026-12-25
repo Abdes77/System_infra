@@ -3,12 +3,12 @@
 // one walk, so a value and its place cannot come apart. No value is changed.
 import { comparable } from './names.ts';
 import type {
-  DocumentBundle,
   ExtractedRow,
   ExtractState,
   ExtractTable,
   FoundTable,
   Place,
+  SourceBundle,
 } from './types.ts';
 
 type Cell = string | null;
@@ -177,7 +177,7 @@ export function toBundle(
   state: ExtractState,
   rows: readonly ExtractedRow[],
   found: readonly FoundTable[],
-): DocumentBundle {
+): SourceBundle {
   return {
     kind: 'document',
     tables: walk(state, rows, found).map(({ name, columns, rows: kept }) => ({

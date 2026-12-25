@@ -3,14 +3,16 @@
   "status": "running",
   "started_at": "2026-12-23T13:20:45Z",
   "runner": "01LiNewzovX6wQkFXm4Ry8ym",
-  "lean": false,
+  "lean": true,
   "current": {
     "id": "TIMPU2S08Ba",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "6f86a7ac33c27f638ac841a7e95ac15929970480",
-    "issued": true,
-    "issued_at": "2026-12-25T13:45:42Z"
+    "issued": false,
+    "issued_at": "2026-12-25T13:45:42Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPU2S01": {
