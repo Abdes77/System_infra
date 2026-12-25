@@ -1,20 +1,28 @@
 // onBillingEvent(event): what a verified Stripe event changes (docs/ARCHITECTURE.md section 12).
-// Each event id is processed once (`platform_api.billing_event_once`); a repeated delivery
-// returns at once. The events and the platform functions they call:
+// An event counts as processed only when its work is done: the run takes the event under a token
+// (`billing_event_begin`), records it after the work (`billing_event_finish`) and releases it when
+// the work throws, so Stripe's repeat does what is left; an event whose work was finished returns
+// at once, and one another run is working on is refused (`BillingEventBusy`, 409). What an event
+// shows of a subscription or a payment is never saved: the event is the occasion to read Stripe.
+// The events and what they do:
 //   checkout.session.completed      signup_mark_paid, then the `onPaid(signupId)` hook (which
-//                                   provisions), then the subscription is kept for the tenant;
-//                                   nothing while its payment_status is `unpaid` (a delayed
-//                                   payment method such as a bank debit). A session of
-//                                   `billing.checkout` (metadata `tenantId`, no signup) marks and
-//                                   provisions nothing: `attachTenantCheckout` keeps its
-//                                   subscription for that existing tenant
+//                                   provisions), then the subscription, read from Stripe, is kept
+//                                   for the tenant; nothing while its payment_status is `unpaid`
+//                                   (a delayed payment method such as a bank debit), nor for a
+//                                   reference that is no signup. A session of `billing.checkout`
+//                                   (metadata `tenantId`, no signup) marks and provisions
+//                                   nothing: `attachTenantCheckout` keeps its subscription for
+//                                   that existing tenant
 //   checkout.session.async_payment_succeeded   the same, once that delayed payment arrived
-//   invoice.payment_failed          billing_set_past_due(tenant, when the event happened)
-//   invoice.paid                    billing_set_past_due(tenant, null)
-//   customer.subscription.updated   the subscription's status and seat quantity (the seat limit),
-//                                   and the tenant's plan: the price's lookup key, when a plan
-//                                   with that key exists (tenant_set_plan; design 2.16)
-//   customer.subscription.deleted   the same: a cancelled subscription holds no seats
+//   invoice.payment_failed          billing_set_past_due(tenant, when the event happened), when
+//                                   the subscription is `past_due` or `unpaid` at Stripe now
+//   invoice.paid                    billing_set_past_due(tenant, null), when it is neither
+//   customer.subscription.updated   the subscription's status and seat quantity (the seat limit)
+//                                   as Stripe holds them now, and the tenant's plan: the price's
+//                                   lookup key, when a plan with that key exists (tenant_set_plan;
+//                                   design 2.16)
+//   customer.subscription.deleted   the end, as the event says it: a cancelled subscription holds
+//                                   no seats
 // The plan lives only in `platform.tenants.plan_key`: the `plan` of `auth.subscription` is written
 // once, when the row is made, and never followed.
 import { type PlatformApi, PlatformApiError, platformApi } from '@erp/db';

@@ -1,54 +1,78 @@
 # Hand-over: chain F repairs 14 (branch `claude/chain-f-repairs-14`)
 
 Finding TS7E-F5 (`autobuild/handoff/TS7E/readings/webhook-finding.md` on
-`claude/final-build-ts7e`) is repaired here, from chain F's bundle 2 (`a1b21086c5`). Nothing is
-pushed. The decisions are the section "Chain F repairs 14" of `docs/DECISIONS.md`; S064 and S068
-are changed there with their reason.
+`claude/final-build-ts7e`) is repaired here, from chain F's bundle 2 (`a1b21086c5`), and repaired
+again after the independent review `autobuild/reviews/chain-f/R14-repairs-14.md` (CHANGES NEEDED:
+2 MUST, 4 SHOULD, 5 LOW). The decisions are the section "Chain F repairs 14" of
+`docs/DECISIONS.md`; S064 and S068 are changed there with their reason.
 
 ## What is on the branch
 
 1. **An event counts as processed only when its work is done.** Migration
-   `packages/db/migrations/platform/0647_billing_event_lease.sql` (additive: `claimed_at` and
-   `done_at` on `platform.billing_events`, `billing_event_begin`, `billing_event_done`,
-   `billing_event_release`; `billing_event_once` keeps working for the old build). `onBillingEvent`
-   (`packages/server/src/billing/events.ts`) takes the event with a lease of 300 seconds, marks it
-   done after the work and releases it when the work throws. A repeat beside a running first run
-   is answered 409 (`BillingEventBusy`, `WebhookError` 409, `CONFLICT` at the route), so Stripe
-   comes again.
-2. **A repeated old event does not undo a newer one.** A run that is a repeat reads the
-   subscription from Stripe; an old failed payment repeated after the invoice was paid starts no
-   clock.
-3. **The lists.** `packages/db/test/client-role.extras.json`, the isolation inputs and the
-   classification CF-7 name the three functions. No frozen file is changed:
-   `node tools/checks/frozen.mjs . --reviewed` passes as before.
-4. **How staff find customers of the old fault.** `docs/RUNBOOK.md`, "Paid, but no subscription
-   row or no workspace": three read-only lists and one way to repair a row.
+   `packages/db/migrations/platform/0647_billing_event_lease.sql` (additive: the table
+   `platform.billing_event_claims` and `billing_event_begin`, `billing_event_finish`,
+   `billing_event_release`; `platform.billing_events` and `billing_event_once` are not touched).
+   `onBillingEvent` (`packages/server/src/billing/events.ts`) takes the event under a token,
+   records it after the work and releases it when the work throws. A repeat beside a running
+   first run is answered 409. A run that died is taken over after 300 seconds; only the run that
+   holds a claim can finish or free it (review S1).
+2. **Every run judges by what Stripe holds now (review M1).** A subscription event saves the
+   subscription read from Stripe; an invoice event starts the non-payment clock only when the
+   subscription is unpaid there and clears it only when it is not. A read that fails releases
+   the event.
+3. **An event that is never done is seen (review S2).** It stays in the claims table; the fleet
+   rule `billing_event_open` (`packages/server-admin/src/fleet/billing-events.ts`) alerts after an
+   hour. A Checkout reference that is no id is an unknown signup, done.
+4. **The lists.** `packages/db/test/client-role.extras.json`, the isolation inputs and the
+   classification CF-7 name the three functions. No frozen file is changed.
+5. **The RUNBOOK (review M2).** "Paid, but no subscription row or no workspace": four read-only
+   lists and one way to repair a row; "A payment event that is never done": the list of open
+   events and what to do.
+
+## After the review, point by point
+
+- M1: built, as decided: every run, the first too. Red before: `expected 6 to be 4`; a clock on
+  an active subscription; a failing read not noticed.
+- M2 a, b: as the review says. M2 c: the write is limited to a `checkout.session` event after
+  `processed: false`, but it is still a `delete`, not an update. With the done rows untouched
+  (the next point) there is no column to set back, and after M1 the resend of a freed id is an
+  ordinary run that reads Stripe.
+- S1: built, and with it the shape changed: the lease is a table of its own in front of
+  `billing_events`, because the branch of pull request 232 reads every row of `billing_events`
+  as done.
+- S2: the list is in the RUNBOOK, the alert is a rule of the fleet tick, the non-uuid reference
+  is done.
+- S3: written truthfully in DECISIONS: the old build does not see claims and takes a released
+  or held event as new, in its old way.
+- S4: each surviving fault, planted again, fails a test now (the list is in the commit).
+- L1: the head of `events.ts` is rewritten. L2: gone with M1, every run answers alike. L3:
+  `begin` looks again when the claim vanished. L4: the admin role is granted nothing by name; it
+  holds the schema's default. L5: the lease is the function's; finishing and freeing need the
+  token; taking any id stays (CF-7).
+
+## Joining with pull request 232 (`claude/final-build-tui08`)
+
+It repairs the same finding in another way (applied first, recorded after; events ordered by
+Stripe's time and id; Stripe asked for the present state). The join keeps: a row in
+`billing_events` means done; this branch's claim around its `onBillingEvent` (`begin` before its
+`billing_event_state`, `finish` after its own record, `release` beside its
+`billing_event_failed`, the 409); its handlers whole, this branch's handlers dropped and this
+branch's test cases run on them. The names do not meet. Full text: DECISIONS, "Joining with pull
+request 232".
 
 ## Tests
 
-`packages/server/test/billing/webhooks.test.ts`, block "an event whose work failed or is still
-running", eight tests. Red before the repair (seven of the first seven, the eighth by itself:
-`expected 6 to be 4`), green with it:
-
-- the finding's own run: provisioning fails once, the workspace is made by `signup.status`,
-  Stripe's repeat writes the subscription row and the seat limit;
-- `signup_mark_paid` fails once: the repeat makes the workspace;
-- a repeat beside a running first run: 409 from the function and from the route, and after the
-  first run failed the next repeat does all of the work;
-- a run killed half-way: refused inside the lease, taken over after it;
-- two deliveries of one id at once and both event kinds of one session: one workspace, one
-  organization, one subscription row;
-- a paid Checkout of an unknown signup: done at once, the repeat answers `processed: false`;
-- a repeat of an old event that failed, after a newer one was applied;
-- `billing_event_once` beside the new functions (what the old build sees and leaves).
+`packages/server/test/billing/webhooks.test.ts`, 35 tests (15 of them of this branch), and
+`packages/server-admin/test/fleet/billing-events.test.ts`, 3. Three older webhook tests and the
+exact list of fleet rules were changed; DECISIONS says which and why.
 
 ## Open
 
-- **The review.** The repair changes no tenant isolation, sign-in or permission, and no frozen
-  contract. It adds three functions the client role may call (the same reach as
-  `billing_event_once`: any event id), so the lists of point 3 are for the reviewer to confirm.
-- **A release with both builds.** While the old build still answers webhooks, an event it takes
-  has the old fault. It ends with the old build; the RUNBOOK lists find such a customer.
-- **Not built.** A staff page or job that shows the RUNBOOK lists by itself, and a mark on the
-  signup of which Stripe session paid it (the third list starts at Stripe's dashboard without it).
-- **Not run here.** `pnpm verify` as a whole and the browser suites; they run on GitHub.
+- **The second review.** The repair changes no tenant isolation, sign-in or permission and no
+  frozen contract. It adds three functions the client role may call and one platform table the
+  client role cannot reach.
+- **A release with both builds, and a roll-back**: DECISIONS, "Both builds at once".
+- **Not built.** A staff page for the RUNBOOK lists; a mark of which Stripe session paid a signup
+  or workspace; the first invoice that fails on a subscription that never ran.
+- **Not run here.** `pnpm verify` as a whole and the browser suites; they run on GitHub. No call
+  to Stripe was made; what is said of Stripe's repeats is from memory of its documentation.
