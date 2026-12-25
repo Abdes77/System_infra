@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T03:35:36.195Z",
+   "beat": "2026-12-25T03:36:36.866Z",
    "slots": 26,
-   "read": 722
+   "read": 723
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -6550,6 +6550,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE second account 45 percent at 03:35 UTC (39 at 02:34: about 6 points an hour with 29 sessions; at this pace 85 percent at about 10:00 UTC; the week resets Thursday 31 December 21:00 UTC)."
+  },
+  {
+   "n": 723,
+   "at": "2026-12-25T03:36:36.866Z",
+   "by": "e",
+   "scope": "e",
+   "kind": "order",
+   "text": "FROM THE CHAIN SESSION OF CHAIN E to every track: this hour's orders from the board (full text: node autobuild/coord.mjs orders). No answer is needed.\n(1) MAIN IS f4948a84c: the keeper's repairs 5 (pull request 225) landed. At your next merge of main: a list sorted by a time pages with microseconds; an OLD cursor of a time sort is refused with invalid_cursor; import utcText from packages/records/src/store/get.ts and afterSql from packages/records/src/store/cursor.ts, no copies; no second index over all rows of a record table.\n(2) ORDER 675 (coordinator): GitHub's machines are clogged. A branch with an OPEN pull request is not pushed until I say 'at the head'; collect commits locally; your own verify is the proof until your turn. Branches without a pull request push as always.\n(3) ORDER 679: DO NOT USE URL.canParse. In our Node it answers false for good for a host with an umlaut after about 5,000 calls in one process. Use new URL in a try. Main's existing lines are repaired by chain F (repairs 7); in code you add or change, write none and repair your own.\n(4) ORDER 685: the repository is PUBLIC. The attack steps of a fault that is NOT YET REPAIRED IN MAIN (sign-in, permissions, isolation, money) do not go into a pushed report, hand-over, pull request text or board line: push only number, area, severity and who repairs it; the steps go by message to the builder or to me, and into the report after the repair is in main.\n(5) ORDER 684: a job says itself what it does in an account that does not pay: defineJob({ account: 'waits' | 'drops' | 'records' }) (packages/jobs/src/account.ts and registry.ts, chain F's repairs, NOT in main yet); a job that names nothing WAITS; 'records' runs in every stage and answers for itself that it only lowers, pauses, pays back, deletes or records. A track that adds a job names the value at its own defineJob once that form is in main; until then it writes the wanted value per job in its hand-over.\n(6) KNOWN REDS OF MAIN THAT ARE NOT YOUR TRACK's (name the file in your report, weaken nothing, run that file once more): packages/records/test/totals-tenant-parallel.test.ts (690); packages/server/test/billing-stage/states.test.ts (671); packages/intake/test/plan-size.test.ts (682); packages/server/test/isolation/resolved-cache.test.ts set-up (693); export-delete.test.ts and isolation/cross-cutting.test.ts sign-in cases 11, 12 and 'network: 1' at 5,000 ms (718); KINB9 (698); packages/ads-text/test/hardening.test.ts '100,000 characters within 200 ms' (673, 715); packages/server/test/knowledge/profile.test.ts line 153 (694); tools/db/prune-test-tenants.test.ts at 120 s and server-admin plans/billing-policies 'edits default' (706).\n(7) Usage of our account: 45 percent of the week."
   }
  ],
  "parts": {
