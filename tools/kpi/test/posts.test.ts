@@ -280,6 +280,20 @@ describe('a run', () => {
     ]);
   });
 
+  it('has posts at Google that the check refuses for the link or the button alone', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 3_000; i += 1) {
+      const kase = documentAt(7, i);
+      if (!kase.how?.includes('answer')) continue;
+      for (const { network, codes } of judgeCase(kase).pairs) {
+        if (network === 'google_business' && codes.length === 1) seen.add(codes[0]);
+      }
+    }
+    expect([...seen]).toEqual(
+      expect.arrayContaining(['link_missing', 'link_not_allowed', 'not_supported']),
+    );
+  });
+
   it('counts a post that the network refuses, with its code', () => {
     const plant = plantsOf().find(({ name }: Plant) => name === 'x:choices');
     const kase = Array.from({ length: 50 }, (_, i) => documentAt(7, i)).find(

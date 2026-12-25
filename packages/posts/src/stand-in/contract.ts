@@ -135,9 +135,11 @@ function believesNone(
     const name = `errorOf, status ${r.status} with ${r.body.length} bytes`;
     must(kind === 'unclear', `${name}: ${kind}`);
   }
+  const known = { ...one.plan, externalId: 'p' };
   for (const r of [...strange, ...empty]) {
     isUnclear('the sending', r, one.readSent(r));
     isUnclear('a look', r, wire.readLook(r, one.plan, one.done, null));
+    isUnclear('a look by the id', r, wire.readLook(r, known, one.done, null));
   }
 }
 
@@ -160,12 +162,17 @@ function keepsQuiet(stage: WireStage, form: PostForm): void {
   all(sent, (r) => {
     wire.errorOf(r);
     one.readSent(r);
-    wire.readLook(r, one.plan, one.done, null);
   });
   one.pass(HOUR);
-  const [seen] = one.ask(wire.look(one.plan, one.done, null));
-  must(seen !== undefined, 'no answer to a look');
-  all([seen.response], (r) => wire.readLook(r, one.plan, one.done, null));
+  // By the list or the draft, and by the id of the post once it is known.
+  const [post] = network.standing(instantOf(one.now), stage.account);
+  must(post !== undefined, 'no post stands there');
+  for (const externalId of [null, post.id]) {
+    const plan = { ...one.plan, externalId };
+    const [seen] = one.ask(wire.look(plan, one.done, null));
+    must(seen !== undefined, 'no answer to a look');
+    all([...sent, seen.response], (r) => wire.readLook(r, plan, one.done, null));
+  }
 }
 
 /** The forms a network takes. */

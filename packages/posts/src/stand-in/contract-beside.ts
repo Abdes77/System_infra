@@ -182,12 +182,14 @@ function readersOf(one: Sending): [string, Read<unknown>][] {
   if (wire.remove) sent('remove', wire.remove(account, 'p'));
   if (comments?.hide) sent('hide', comments.hide(account, 'c', true));
   if (comments) {
-    const { list, one: single, answer, notices, names } = comments;
+    const { list, one: single, answer, notices, names, fields } = comments;
     add('list', list && ((r) => list.read(r, account, 'p', null, null)));
     add('one', single && ((r) => single.read(r, account, 'c')));
     add('answer', (r) => answer.read(r));
     add('notices', notices && ((r) => notices.read(r, account, one.plan.now, null)));
     add('names', names && ((r) => names.read(r, ['a'], null)));
+    add('fields', fields && ((r) => fields.read(r, 'a')));
+    if (fields) sent('new fields', fields.write(account, ['a']));
   }
   add('figures', figures && ((r) => figures.read(r, ['p'])));
   return readers;

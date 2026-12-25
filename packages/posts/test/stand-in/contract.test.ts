@@ -11,11 +11,13 @@ import {
   pretendedWire,
 } from '../../src/stand-in/index.ts';
 import type {
+  CommentWire,
   PostWire,
   SendPlan,
   WireAnswer,
   WireError,
   WirePage,
+  WireRequest,
   WireResponse,
 } from '../../src/wire.ts';
 import { ACCOUNT, planOf } from './sample.ts';
@@ -260,6 +262,25 @@ describe('a wire that never names a second page', () => {
   });
 });
 
+/** Comments with the fields our app is notified of, which no pretended network has. */
+function withFields(comments: CommentWire, errorOf: PostWire['errorOf']) {
+  const request = (): WireRequest => ({
+    method: 'GET',
+    url: 'https://facebook.example/fields',
+    headers: {},
+    secrets: [],
+  });
+  const fields: NonNullable<CommentWire['fields']> = {
+    request,
+    write: request,
+    read: (r) => {
+      const error = errorOf(r) ?? { class: 'unclear', code: 'unreadable', retryAfterMs: null };
+      return { ok: false, error };
+    },
+  };
+  return { ...comments, fields };
+}
+
 describe('a wire that puts into a code what is none of ours', () => {
   const sending = 'text: no code holds a token or a word of the answer';
   const beside = 'text: no code beside the sending holds a token or a word of the answer';
@@ -326,6 +347,29 @@ describe('a wire that puts into a code what is none of ours', () => {
       return { ok: true, value: { state: 'refused', code: inBody(r) } };
     };
     finds('x', sending, { readLook: told }, /^a code/);
+  });
+
+  it('only at the look that asks for a post by its id', () => {
+    const wire = pretendedWire('x');
+    const { readLook } = coded((r) => isCode(inBody(r)));
+    const byId: PostWire['readLook'] = (r, t, ...asked) =>
+      (t.externalId === null ? wire.readLook : (readLook as PostWire['readLook']))(r, t, ...asked);
+    finds('x', sending, { readLook: byId }, /^a code/);
+  });
+
+  it('only at the fields the network notifies of', () => {
+    const { comments, errorOf } = pretendedWire('facebook');
+    if (!comments) throw new Error('none');
+    const right = withFields(comments, errorOf);
+    const { fields } = right;
+    const read: typeof fields.read = (r, appId) => {
+      const said = fields.read(r, appId);
+      const code = isCode(inBody(r));
+      return said.ok || code === null ? said : { ok: false, error: { ...said.error, code } };
+    };
+    expect(verdict(stageOf('facebook', { comments: right }), beside)).toBeNull();
+    const change = { comments: { ...right, fields: { ...fields, read } } };
+    expect(verdict(stageOf('facebook', change), beside)).toMatch(/^a code/);
   });
 
   it('the token of the stage, when the answer names it', () => {
@@ -397,9 +441,26 @@ describe('a wire that believes a 4xx it cannot read', () => {
     const why = new RegExp(`status ${status} .*${kind}`);
     finds('x', name, { readPublish: byStatus(wire.readPublish) }, why);
     finds('x', name, { readLook: byStatus(wire.readLook) }, why);
+    const byId: PostWire['readLook'] = (r, t, ...asked) =>
+      t.externalId !== null && isIt(r) ? { ok: false, error } : wire.readLook(r, t, ...asked);
+    finds('x', name, { readLook: byId }, why);
     finds('x', name, { errorOf: (r, sent) => (isIt(r) ? error : wire.errorOf(r, sent)) }, why);
     finds('x', beside, { readAccounts: byStatus(wire.readAccounts) }, why);
     const picture = name.replace('text', 'picture');
     finds('x', picture, { readPrepare: byStatus(wire.readPrepare) }, why);
+  });
+
+  it('at the fields the network notifies of', () => {
+    const { comments, errorOf } = pretendedWire('facebook');
+    if (!comments) throw new Error('none');
+    const right = withFields(comments, errorOf);
+    const { fields } = right;
+    const read: typeof fields.read = (r, appId) =>
+      r.status === 404
+        ? { ok: false, error: { class: 'not_found', code: 'by_status', retryAfterMs: null } }
+        : fields.read(r, appId);
+    expect(verdict(stageOf('facebook', { comments: right }), beside)).toBeNull();
+    const change = { comments: { ...right, fields: { ...fields, read } } };
+    expect(verdict(stageOf('facebook', change), beside)).toMatch(/^fields, status 404/);
   });
 });

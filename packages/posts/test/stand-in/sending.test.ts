@@ -365,6 +365,18 @@ describe('drafts, lists and time', () => {
     expect(look(NOW, 'post-2')).toMatchObject({ error: { class: 'not_found' } });
   });
 
+  it('names the address of an offer in its list, by which the offer is known again', () => {
+    const link = 'https://ours.example.com/a?utm_campaign=abc123';
+    const offer = { topic: 'offer', heading: 'Sale', from: '2027-01-04', to: '2027-01-05' };
+    const t = planOf('google_business', 'text', { options: { ...offer, redeem_at: link } });
+    const { net } = sendTo(fresh('google_business'), 'google_business', t);
+    const wire = pretendedWire('google_business');
+    const [seen] = net.handle(wire.look(t, NOTHING_PREPARED, null), { now: later(HOUR), token });
+    expect(seen && wire.readLook(seen.response, t, NOTHING_PREPARED, null)).toMatchObject({
+      value: { state: 'candidates', posts: [{ link }] },
+    });
+  });
+
   it('tells what stands there as it came', () => {
     const net = fresh('linkedin');
     const link = { url: 'https://ours.example.com/a', title: 'A boat' };

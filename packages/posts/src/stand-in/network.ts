@@ -833,13 +833,15 @@ class Pretended implements PretendedNetwork {
 
   #told(post: KeptPost, now: number) {
     const id = `post-${post.n}`;
-    const { text, link } = post.post;
+    const { text, link, options } = post.post;
+    // An offer at Google has its address in an answer.
+    const answer = Object.hasOwn(options, 'redeem_at') ? options.redeem_at : undefined;
     return {
       id,
       state: now >= post.shown ? 'public' : 'working',
       url: `https://${hostOf(this.#rules.network)}/posts/${id}`,
       text,
-      link: link?.url ?? null,
+      link: link?.url ?? answer ?? null,
       links: placesIn(text).addresses.map(({ from, to }) => text.slice(from, to)),
       at: instantOf(post.at),
       app: 'app-1',
