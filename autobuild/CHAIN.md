@@ -247,6 +247,22 @@ screens, in the design of `autobuild/designs/vanyre/`; the rule and the defaults
 `docs/REQUIREMENTS.md` section 23 and builder rule 16 of `autobuild/RULES.md`. The screens put off
 before are part 59 (`autobuild/tracks/part-59.json`). The shared shell is changed by TUI01 only.
 
+## Blocks first (owner, 25 December 2026)
+
+Order 935 of the board; the requirement is `docs/REQUIREMENTS.md` section 4.2, the builder's and
+the reviewer's rule is rule 17 of `autobuild/RULES.md`. Nothing running is stopped and nothing built
+is built again for it; it holds for every design, plan and screen step not yet written or built.
+
+- **The planner of a track** writes for every screen step what the screen is made of: the
+  configured page, its blocks and their settings, the views and operations its module registers; or
+  the reason it is coded. Where the track's spec asks for a one-off block, list, form or settings
+  page, the plan follows the row of that track in `docs/design/part-60.md`, section 11, and writes
+  one line in `docs/DECISIONS.md`. A plan reviewer sends a one-off screen back.
+- **The chain session** collects the `NOT FROM BLOCKS` lines of its tracks' reports in its log; the
+  conversion tracks of part 60 read them.
+- **Part 60** (`autobuild/tracks/part-60.json`) brings what the rule still lacks. Its first tracks
+  have priority 1 beside the screens of part 59, because the screens are built with them.
+
 ## Fable reviews wait for the owner (replaced on 22 December 2026)
 
 `autobuild/COORDINATION.md` section 13 holds in place of the rule of 9 December 2026: which model

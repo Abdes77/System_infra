@@ -2,6 +2,28 @@
 
 Short recipes for the common changes. Every change ends with `pnpm verify`.
 
+## Blocks first: before you code a screen or add a block
+
+The rule is `docs/REQUIREMENTS.md` section 4.2 and builder rule 17 of `autobuild/RULES.md`. Take the
+first of these that does the job, and write in the step's report which one it was:
+
+1. An existing block with its settings, placed on a configured page (`docs/BLOCKS.md` lists the
+   blocks and every setting; the pages of `templates/crm/objects/` are the example: 27 pages, no
+   code).
+2. The existing block with one more setting. Add it to the block's `settings.ts` with a default
+   that keeps every page of today as it is, raise the block's version with its `migrate` step,
+   then do "After adding or changing a block type" below.
+3. A new block ("Add a block"). It is general: its type says what it does, never which module it
+   was first needed for; everything that differs between two uses is a setting; it is offered in
+   the builder. A block whose settings schema is empty is not finished.
+4. A hand-coded page, only for what cannot be a block. The report carries the line
+   `NOT FROM BLOCKS: <screen>: <reason>`.
+
+A module's settings are never a page of their own: "Declare a module setting". What part 60 adds
+to this ladder (a module's own data and operations as sources and actions of the blocks, the block
+that draws a settings form, the blocks for rows and totals, the check that counts hand-coded
+screens) is `docs/design/part-60.md`; each of its tracks adds its recipe here.
+
 ## Add a block
 
 Follow `docs/BLOCKS.md`: a folder under `packages/blocks/src/blocks/<type>/`, one line in
