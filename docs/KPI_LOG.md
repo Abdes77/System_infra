@@ -2787,3 +2787,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | T15DS13 | K5 | signup 7.02 s; provisioning 1.37 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-25 | T15DS13 | K6 | navigation p95 81.1 ms; shell 320.85 kB gzip | target met; visited p95 81.1 ms, hovered p95 55.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | T15DS13 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 107 ms, p95 4398 ms; queue empty after 10 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | T15Dclose | KS2 | split of 2000000 records in 2.4 min; longest lock 6 ms | target met; 1001 tenants moved |
+| 2026-12-25 | T15Dclose | K3 | list p95 35.7 ms; total 674.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | T15Dclose | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 40 ms, p95 3664 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | T15Dclose | K5 | signup 6.26 s; provisioning 1.13 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | T15Dclose | K6 | navigation p95 74.6 ms; shell 327.46 kB gzip | target met; visited p95 74.6 ms, hovered p95 53.3 ms; browser test e2e/perf/navigation.spec.ts |
