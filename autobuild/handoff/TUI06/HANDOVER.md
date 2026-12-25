@@ -1,0 +1,37 @@
+# TUI06: hand-over (delete this folder when "ready" is said)
+
+Written 25 December 2026, 07:45 UTC. Branch `claude/final-build-tui06`, merge head `4221a9a81` (parents: the track, main `8a8fd3a7b`; merge base `f4948a84c`). Later commits: `git log`.
+
+**All 22 steps are closed and reviewed; the run is archived** in `autobuild/archive/TUI06/`. `ab.mjs finish` has run; `FINDINGS.md`, `UI_DEFERRED.md` (14 rows), `FABLE_OWED.md` and `docs/OPEN_QUESTIONS.md` (CTUI06-1) hold the track's lines.
+
+## Figures before this merge (main f4948a84c merged)
+
+- `pnpm verify` exit 0 in 2,943.3 s: 111,457 passed, 63 skipped, 0 failed.
+- K1: 0 leaks in 3,831 cases, 329 s of 240, NOT MET ON TIME. K2: 23,830 of 23,830, 107 s of 100, NOT MET ON TIME. (Order 327: K1 and K2 only.)
+- K6 97.3 ms, 321.21 kB. `test:a11y` 369.3 s, passed. `test:e2e` whole: 213 of 213, 0 flaky, 2,149.5 s of 2,400.
+
+## The merge of main 8a8fd3a7b
+
+- 20 files in conflict, joined by script; a comparison of both sides' lines found none lost. `autobuild/kpi.json` and `docs/acceptance/suites.json` are main's, `minPassed` of `test:e2e` in `tools/accept/suites.json` is our 213 (main: 199).
+- After it: typecheck, lint, check, `frozen --reviewed`, `e2e-gate --reviewed`, `owner-docs`, `findings --schema` exit 0. `node tools/checks/report.mjs --extras` is RED until the first `kpi:k1` and `kpi:k2` rows of `docs/BUILD_REPORT.md` agree with the new `suites.json`.
+- `pnpm test apps/client/test packages/i18n packages/blocks/test tools/ai tools/bundle packages/builder/test`: 2 failed of 2,583; the i18n order is repaired, the other is the next point.
+- [ ] RED: `tools/bundle/test/blocks-side-effects.test.ts` ("no module does anything"). Cause: main's inbox blocks bring three `memo(...)` constants and three module-level `let` in `packages/blocks/src/inbox/{opened.ts,times.tsx}` and `src/blocks/inboxConversation/{reply-context.ts,DaySeparator.tsx,MessageItem.tsx}`. If they do nothing on import, name exactly them in the test's lists (never `let` in general); a planted effect must still turn it red.
+- [ ] Independent reading of the merge: an agent is at it with the repair above; its report will be `autobuild/archive/TUI06/reports/TUI06MERGE.review.md`. No such file or no verdict in it: do the reading again whole.
+
+## Still to run on the merged tree, in this order; tick and push each
+
+Before: `pg_ctlcluster 16 main start`; drop `erp_test`, `pnpm db:setup`, `pnpm db:migrate`. One heavy command at a time.
+
+- [ ] `pnpm verify` (about 50 minutes)
+- [ ] `pnpm accept:run --only test:e2e --strict` (2,400 s; expect main's 199 plus our own new tests, so more than 213)
+- [ ] `pnpm accept:run --only test:a11y --strict`
+- [ ] `pnpm kpi:k1 --gate` and [ ] `pnpm kpi:k2 --gate`: exit 0, 0 leaks, every case; over 240 s or 100 s is written as "not met on time"
+- [ ] `pnpm accept:run --only kpi:k6 --strict` (shell at most main's reading, 323.35 kB, plus 1 kB)
+- [ ] `node tools/accept/run.mjs --floor --raise && node tools/accept/run.mjs --floor`
+- [ ] `node tools/checks/report.mjs --extras` after the rows of `docs/BUILD_REPORT.md` are corrected; `docs/BUILD_REPORT.md`, "Final build, track TUI06", gets the new figures
+
+## Then
+
+Ready on the branch, no pull request: say READY on the board, chain c, and a keeper brings it through the lane. `Deploy: nothing` (no migration, no variable, no new feature key). `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive' ':!autobuild/specs/TUI06'` prints nothing.
+
+Say with it: the three settings pages open by address only until `registerShellEntries` is in main (the entries: `autobuild/archive/TUI06/reports/TUI06S15b.md`); connecting an outside account was tried against a stand-in only; the findings TUI06-close-1 to 11 in `autobuild/FINDINGS.md`.
