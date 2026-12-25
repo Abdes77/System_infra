@@ -31,12 +31,7 @@ beforeAll(async () => {
 // process is a caller that trusts its scripts and shares its globals with them, so it puts its
 // own back after every case.
 const ownFetch = globalThis.fetch;
-const ownConsole = {
-  log: console.log,
-  info: console.info,
-  warn: console.warn,
-  error: console.error,
-};
+const ownConsole = { ...console };
 afterEach(() => {
   globalThis.fetch = ownFetch;
   Object.assign(console, ownConsole);

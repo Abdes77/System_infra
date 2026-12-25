@@ -64,6 +64,27 @@ async function isolate(script: string) {
   };
 }
 
+/** Writes a line through every console method there is, by name. */
+const CONSOLES = `export default async () => {
+  for (const name of ['log', 'info', 'warn', 'error', 'debug', 'trace', 'dir', 'dirxml', 'table', 'group', 'groupCollapsed']) {
+    console[name]('LEAK ' + name);
+  }
+  console.assert(false, 'LEAK assert');
+  console.assert(true, 'LEAK never');
+  for (const name of ['groupEnd', 'clear', 'count', 'countReset', 'time', 'timeLog', 'timeEnd', 'timeStamp', 'profile', 'profileEnd']) {
+    console[name]('LEAK ' + name);
+  }
+  // A method of the platform's console that is not ours would be found here.
+  for (let at = console; at !== Object.prototype && at !== null; at = Object.getPrototypeOf(at)) {
+    for (const k of Object.getOwnPropertyNames(at)) if (String(at[k]).includes('[native code]')) at[k]('LEAK native ' + k);
+  }
+};
+`;
+const CONSOLE_LINES = [
+  ...['log', 'info', 'warn', 'error', 'debug', 'trace', 'dir', 'dirxml', 'table', 'group'],
+  ...['groupCollapsed', 'assert'],
+].map((name) => `LEAK ${name}`);
+
 describe('the runtime in workerd', () => {
   it('loads, runs an example and calls the API with the token', TIMEOUT, async () => {
     api.route('/records/list', { json: { rows: [{ id: 'a' }, { id: 'b' }], total: 2 } });
@@ -151,4 +172,19 @@ export default async () => ({
       expect(output.names).toContain(name);
     }
   });
+
+  it(
+    'keeps every console method out of the platform log, the later runs included',
+    TIMEOUT,
+    async () => {
+      const script = await isolate(CONSOLES);
+      for (const n of [1, 2]) {
+        const answer = await script.run(n);
+        expect(answer.status).toBe('ok');
+        expect(answer.logs).toEqual(CONSOLE_LINES);
+      }
+      // What the runtime itself writes at start is no output of a script.
+      expect(script.log()).not.toContain('LEAK');
+    },
+  );
 });

@@ -117,12 +117,17 @@ export const SCRIPT_GLOBALS = [
  * would only cover them). The entries call it once at load, after they took what they need and
  * before any script is loaded; it throws, so no script ever runs, when a name cannot be taken
  * away. `keep` names what a stand-in leaves its scripts beside the list.
+ *
+ * The platform's console goes with them: in its place stands an object of ours with silent
+ * methods, and a run puts its capture on those that write lines. So no method, listed here or not,
+ * is ever the platform's.
  */
 export function closeGlobals(keep = []) {
   const listed = { __proto__: null };
   for (const name of SCRIPT_GLOBALS) listed[name] = true;
-  // The platform's own `fetch` goes too, wherever it is; a run puts its guard in the place.
+  // The platform's own `fetch` and console go too, wherever they are.
   listed.fetch = false;
+  listed.console = false;
   for (const name of keep) listed[name] = true;
   const end = [Object.prototype, EventTarget.prototype];
   for (let at = globalThis; at !== null && !end.includes(at); at = Object.getPrototypeOf(at)) {
@@ -132,6 +137,9 @@ export function closeGlobals(keep = []) {
       }
     }
   }
+  const silent = {};
+  for (const name of [...CONSOLE_LINES, 'assert', ...CONSOLE_SILENT]) silent[name] = () => {};
+  globalThis.console = silent;
 }
 
 // ---------- limits that every version has (design 2.9) ----------
@@ -143,7 +151,16 @@ const LOG_BYTES = 16_384;
 const LOG_TRUNCATED = '[log truncated]';
 const OUTPUT_BYTES = 1_048_576;
 const MESSAGE_CHARS = 500;
-const CONSOLE_METHODS = ['log', 'info', 'warn', 'error'];
+/** The console methods whose arguments are lines of the run's log. */
+const CONSOLE_LINES = [
+  ...['log', 'info', 'warn', 'error', 'debug', 'trace', 'dir', 'dirxml', 'table'],
+  ...['group', 'groupCollapsed'],
+];
+/** The other methods of a console: they are there, and do and write nothing. */
+const CONSOLE_SILENT = [
+  ...['groupEnd', 'clear', 'count', 'countReset', 'time', 'timeLog', 'timeEnd', 'timeStamp'],
+  ...['profile', 'profileEnd'],
+];
 
 // ---------- errors a script can meet ----------
 
@@ -608,7 +625,10 @@ export async function runText(request, deliver, opts) {
   let answer;
   try {
     globalThis.fetch = guard;
-    for (let i = 0; i < CONSOLE_METHODS.length; i++) console[CONSOLE_METHODS[i]] = capture;
+    for (let i = 0; i < CONSOLE_LINES.length; i++) console[CONSOLE_LINES[i]] = capture;
+    console.assert = (holds, ...values) => {
+      if (!holds) capture(...values);
+    };
     const ctx = createCtx(req, guard, log);
     try {
       const mod = opts?.load ? await opts.load() : await import('./script.mjs');

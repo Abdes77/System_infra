@@ -183,12 +183,7 @@ beforeAll(async () => {
 // `runOnce` in this process leaves its closed guard and capture in place (finding R2-2); the
 // process trusts the examples and puts its own fetch and console back after every case.
 const ownFetch = globalThis.fetch;
-const ownConsole = {
-  log: console.log,
-  info: console.info,
-  warn: console.warn,
-  error: console.error,
-};
+const ownConsole = { ...console };
 afterEach(() => {
   globalThis.fetch = ownFetch;
   Object.assign(console, ownConsole);
@@ -231,6 +226,23 @@ describe('node.mjs', () => {
       }
     });
   }
+
+  it(
+    'writes no console line of a script beside the answer, by whatever method',
+    TIMEOUT,
+    async () => {
+      const dir = await folder(`export default async () => {
+  for (const name of ['debug', 'dir', 'table', 'trace', 'group', 'count', 'timeLog']) console[name]('LEAK ' + name);
+};
+`);
+      const res = await runNode(dir, JSON.stringify(requestFor(null)));
+      expect(res.stderr).toBe('');
+      expect(res.stdout.split('\n').filter((l) => l !== '')).toHaveLength(1);
+      expect((JSON.parse(res.stdout) as { logs: string[] }).logs).toEqual(
+        ['debug', 'dir', 'table', 'trace', 'group'].map((name) => `LEAK ${name}`),
+      );
+    },
+  );
 
   it('returns an answer of about 900 kB whole through the pipe', TIMEOUT, async () => {
     const dir = await folder(
