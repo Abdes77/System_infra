@@ -834,6 +834,34 @@ export interface PlatformApi {
   schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
   /** The tenant and connection holding a route key; null for an unknown one. */
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+  /**
+   * Counts one more under `key` in the door's own table (`platform.door_marks`) and answers the
+   * count with the end of its window; a window that is over starts again with 1. Null, and nothing
+   * counted, for a key shorter than 16 or longer than 200 characters or in the form of a ticket's
+   * id, and for a window outside 1 to 86,400 seconds: the caller treats null as over its limit.
+   * With `limitMs`, a call that takes longer, the wait for a connection included, is cancelled and
+   * throws `PlatformTimeout`; whether it was counted is then unknown.
+   */
+  door_count(key: string, seconds: number, limitMs?: number): Promise<DoorCount | null>;
+  /**
+   * Counts one more under each of 1 to 8 keys, one after the other as `door_count` does, and stops
+   * after the first count over its `max`: the answer has one count for each key counted, in their
+   * order. All or nothing: a call that fails has counted none of them. Name what many callers share
+   * last. Empty, and nothing counted, when `door_count` would answer null for one of them.
+   * `limitMs` as for `door_count`.
+   */
+  door_count_all(counters: readonly DoorCounter[], limitMs?: number): Promise<DoorCount[]>;
+  /**
+   * Uses a ticket of the door up: true the first time, false ever after. The id is kept until
+   * `until`, at most 26 hours. `limitMs` as for `door_count`; whether the ticket was used up is
+   * then unknown.
+   */
+  door_use(ticketId: string, until: Date, limitMs?: number): Promise<boolean>;
+  /**
+   * Deletes at most `limit` (1 to 10,000) rows of the door whose end is past, the oldest first,
+   * and answers how many; it waits for no row a sending holds. `INVALID_LIMIT`.
+   */
+  door_clean(limit: number): Promise<number>;
   /** Every open test of the platform (`running`, `waits` or `watching`), by id (design part 43). */
   experiments_open(): Promise<ExperimentRow[]>;
   /**
@@ -975,6 +1003,19 @@ export interface PlatformApi {
    * nothing and says nothing: a caller with more tables than that asks more than once.
    */
   intake_profiles_by_signature(signatures: string[]): Promise<IntakeProfile[]>;
+}
+
+/** A counter `door_count_all` counts: `max` is a whole number from 0. */
+export interface DoorCounter {
+  key: string;
+  seconds: number;
+  max: number;
+}
+
+/** What `door_count` answers: the count with this call, and the end of its window. */
+export interface DoorCount {
+  count: number;
+  expiresAt: Date;
 }
 
 /** The advertising platforms the checks of migrations 4100 and 4101 know. */
@@ -1636,6 +1677,24 @@ export class PlatformApiError extends Error {
   constructor(readonly code: PlatformErrorCode) {
     super(code);
     this.name = 'PlatformApiError';
+  }
+}
+/**
+ * The platform database did not answer within the limit the caller gave: the query was cancelled
+ * and its connection goes back to the pool. Whether the query took effect is unknown.
+ */
+export class PlatformTimeout extends Error {
+  readonly code = 'PLATFORM_TIMEOUT';
+  /**
+   * `released`: fulfilled (never rejected) once the cancelled call holds no connection any more,
+   * for a caller that bounds how many connections it takes.
+   */
+  constructor(
+    readonly limitMs: number,
+    readonly released: Promise<void> = Promise.resolve(),
+  ) {
+    super(`the database did not answer within ${limitMs} ms`);
+    this.name = 'PlatformTimeout';
   }
 }
 export type UnsafeDbRoleReason =

@@ -3561,6 +3561,31 @@ and files that the new operation removed; the counts of the first one are in its
 Every publish, reject, rename and retire leaves a row in the staff audit. The audit does not keep the
 confirmed headers.
 
+## The public door's table grows, or a process stays closed (track TWS18)
+
+The door of the public sites (`docs/ARCHITECTURE.md`, "The public door and safe pictures") keeps its counters and
+used tickets in `platform.door_marks`. The job `door-clean` of the scheduled call deletes what is past its end.
+
+**Alarm: the table is over 1 GB.** `select pg_total_relation_size('platform.door_marks')`, as `erp_migrator`. That is
+some 6 million used tickets, 66 a second for 25 hours. Nothing in the door limits it, and nothing sends this alarm yet:
+look when the database grows.
+
+1. As `erp_migrator`, the table's owner (no other role may read it):
+   `select length(key) = 36 as used_ticket, expires_at <= now() as expired, count(*) from platform.door_marks group by 1, 2`.
+2. Many expired rows: the scheduled call does not run `door-clean`. See "When the scheduled job stops"; a failed run
+   writes the line `door.clean_failed`.
+3. Many rows that are not expired: a flood. Block its networks at the host's firewall, or lower `perAddress.max` of the
+   endpoint in `DOOR_RULES` (`packages/server/src/sites/door/rules.ts`) and release. Taking `SITES_SIGNING_KEY` away
+   closes every door (`door_closed`).
+4. Never empty the table while the key stays: used tickets would open again. After a new `SITES_SIGNING_KEY` is live in
+   every process the old tickets hold no more and the table may be emptied. Every count then starts again, those of the
+   client app too, and a sending repeated after a lost answer can be noted twice.
+5. The size does not fall after a clean; the room is used again.
+
+**A process still answers `DoorUnavailable` after the database is back: start it again.** When a network swallowed
+packets without closing the connections, both turns of the door stay taken until the kernel gives the connections up
+(by Linux's defaults about a quarter of an hour, not measured), and that process lets no sending through until then.
+
 ## Large record types: prepare, confirm, cancel, retry (track TS10S)
 
 A very large record type can be moved to a table of its own. Staff handle this through the admin

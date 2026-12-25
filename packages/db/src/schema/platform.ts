@@ -823,6 +823,21 @@ export const scheduleHookRoutes = platformSchema.table(
   ],
 );
 
+/**
+ * The counters of strangers and the used tickets of the public sites' door (track TWS18, migrations
+ * 4578 and 4579): a key is a counter's hash or a ticket's id, so a row names no person and no tenant. No
+ * role holds a privilege on it: erp_client reaches it only through `platform_api.door_*`.
+ */
+export const doorMarks = platformSchema.table(
+  'door_marks',
+  {
+    key: text('key').primaryKey(),
+    count: integer('count').notNull(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [index('door_marks_expires_idx').on(t.expiresAt)],
+);
+
 // Tests with real visitors, companies or cases (track TAB1, migration 4300, docs/design/part-43.md):
 // the tests about things of the platform; schema `tenant` has the same three tables. The database
 // refuses a change of what is tested after the start.
