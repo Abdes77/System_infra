@@ -1,5 +1,6 @@
 // The generic seed against the CRM template (T10DS03): quotes, quote lines and interactions get
-// their required values and references, and every type is seeded after the types it requires.
+// their required values and references, and every type is seeded after the types it requires. The
+// types acme's inbox demo makes (TUI17S17a) get no generic record, every other type its ten.
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -8,7 +9,8 @@ import {
   parseConfigDoc,
   toSchemaView,
 } from '../../packages/config/src/index.ts';
-import { seedOrder, valueFor } from './index.mjs';
+import { INBOX_DEMO_TYPES } from './inbox-demo.mjs';
+import { fillRecords, seedOrder, valueFor } from './index.mjs';
 import { readTemplate, templatesDir } from './templates.mjs';
 
 const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
@@ -69,5 +71,59 @@ describe('seed values of the CRM quote, quote line and interaction', () => {
       expect.arrayContaining(['quote', 'product', 'quantity', 'unit_price']),
     );
     expect(req('interaction')).toEqual(expect.arrayContaining(['subject', 'happened_at']));
+  });
+});
+
+describe('generic records beside the inbox demo', () => {
+  type Row = { id: string; values: Record<string, unknown> };
+  /** A record store of the two calls `fillRecords` makes, with one record of each demo type. */
+  function memoryStore() {
+    const rows = new Map<string, Row[]>(
+      INBOX_DEMO_TYPES.map((key) => [typeOf(key).id, [{ id: `demo-${key}`, values: {} }]]),
+    );
+    const of = (typeId: string) => rows.get(typeId) ?? [];
+    return {
+      of,
+      list: async ({ typeId }: { typeId: string }) => ({ rows: [...of(typeId)] }),
+      create: async (typeId: string, { values }: { values: Record<string, unknown> }) => {
+        const row = { id: `${typeId}-${of(typeId).length}`, values };
+        rows.set(typeId, [...of(typeId), row]);
+        return row;
+      },
+    };
+  }
+  const visit = {
+    id: 'type-visit',
+    key: 'x_visit',
+    labelFieldId: 'f-name',
+    fields: [
+      {
+        id: 'f-lead',
+        key: 'x_lead',
+        type: 'reference',
+        required: true,
+        targetTypeId: typeOf('lead').id,
+      },
+    ],
+  };
+  const options = { ownerId: 'user-1', perType: 10, only: undefined, leaveOut: INBOX_DEMO_TYPES };
+
+  it('leaves the four demo types as they are and gives every other type its ten', async () => {
+    const store = memoryStore();
+    const types = [visit, ...schema.types];
+    const made = await fillRecords(store, types, options);
+    for (const type of types) {
+      expect(store.of(type.id), type.key).toHaveLength(
+        INBOX_DEMO_TYPES.includes(type.key) ? 1 : 10,
+      );
+    }
+    expect(made).toBe((types.length - INBOX_DEMO_TYPES.length) * 10);
+    expect(await fillRecords(store, types, options)).toBe(0);
+  });
+
+  it('finds a record of a left out type for a required reference to it', async () => {
+    const store = memoryStore();
+    await fillRecords(store, [visit, ...schema.types], options);
+    for (const row of store.of(visit.id)) expect(row.values['f-lead']).toBe('demo-lead');
   });
 });

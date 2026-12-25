@@ -1,0 +1,64 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Auto insurance quotes",
+        "We compare 14 carriers",
+        "Home insurance quotes",
+        "Call for a car quote",
+        "Auto and home insurance",
+        "Talk through your policy",
+        "Haverstock Insurance"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "We compare 14 carriers for your car and your home. Call for a quote.",
+        "Bring us your current policy and we go through it with you in plain English.",
+        "An agent picks up, asks about your car and explains the options."
+      ],
+      "primaryTexts": [],
+      "paths": ["auto", "home"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Independent since 1987",
+        "Insurance in Harrisburg",
+        "Independent agents",
+        "Ask a local agent",
+        "Home insurance Harrisburg",
+        "Umbrella policy questions",
+        "Plain answers by phone"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Independent since 1987. Call our Harrisburg office with your questions.",
+        "Deductibles, limits and fine print, explained without the stuffy talk.",
+        "An umbrella policy adds to your home and auto cover. Ask us how it works."
+      ],
+      "primaryTexts": [],
+      "paths": ["harrisburg", "umbrella"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Business insurance quote",
+        "Small business insurance",
+        "Insurance for your shop",
+        "Cover for tools and vans",
+        "Call about business cover",
+        "Review a business policy",
+        "Haverstock for business"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Tell us what your business does and we look for cover that fits the work.",
+        "Shops, offices and trades in Harrisburg, call us for a quote.",
+        "New lease, new van or new hire? Call and we review the policy with you."
+      ],
+      "primaryTexts": [],
+      "paths": ["business", "quotes"],
+      "businessName": ""
+    }
+  ]
+}

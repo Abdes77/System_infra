@@ -130,12 +130,17 @@ export function brokenFiles(report) {
   ).length;
 }
 
-// All suites in one Vitest run, the preview matrix and the key matrix in full.
+/** The Vitest configuration of the run: one process per worker, fresh modules per file. */
+export const K2_CONFIG = 'tools/kpi/k2.vitest.config.ts';
+
+// All suites in one Vitest run, contract tests included, the preview matrix and the key matrix in
+// full.
 function fullRun(paths, outFile) {
-  spawnSync('pnpm', ['test:contract', ...paths, '--reporter=json', `--outputFile=${outFile}`], {
+  const args = ['exec', 'vitest', 'run', `--config=${K2_CONFIG}`, ...paths];
+  spawnSync('pnpm', [...args, '--reporter=json', `--outputFile=${outFile}`], {
     cwd: repoRoot,
     stdio: ['ignore', 'inherit', 'inherit'],
-    env: { ...process.env, KF9_FULL: '1', KC3_FULL: '1' },
+    env: { ...process.env, ERP_CONTRACT: '1', KF9_FULL: '1', KC3_FULL: '1' },
   });
 }
 
