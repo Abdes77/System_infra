@@ -29,10 +29,59 @@ export async function findings(page: Page): Promise<string[]> {
   return describe(violations);
 }
 
-/** Scans the page as it is; a finding fails the test at its end, after its other screens. */
+/** How long the document stays unchanged before the page counts as at rest, and the most it is given. */
+const QUIET_MS = 100;
+const QUIET_AT_MOST_MS = 500;
+/** What a part of a page shows while its data is on the way. */
+const LOADING = '[aria-busy="true"], [data-slot="skeleton"], [data-slot$="-loading"]';
+
+/**
+ * Waits until the page has come to rest, asked frame by frame: no animation or transition runs
+ * (a drawer sliding in or a fade changes colours while it does; one that repeats for ever, as a
+ * waiting sign does, has no end and is not waited for), and for `QUIET_MS` nothing was added, removed
+ * or changed and no sign of loading was there. A page that never stops changing, as one with a clock,
+ * or that goes on loading, is scanned after `QUIET_AT_MOST_MS`, but never within an animation.
+ */
+export async function atRest(page: Page): Promise<void> {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(
+    ([quietMs, mostMs, loading]) =>
+      new Promise<void>((resolve) => {
+        const started = performance.now();
+        let changed = started;
+        const watch = new MutationObserver(() => {
+          changed = performance.now();
+        });
+        watch.observe(document, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          characterData: true,
+        });
+        const moves = () =>
+          document
+            .getAnimations()
+            .some(
+              (a) =>
+                a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity,
+            );
+        const look = () => {
+          const now = performance.now();
+          if (moves() || document.querySelector(loading) !== null) changed = now;
+          const quiet = now - changed >= quietMs || (now - started >= mostMs && !moves());
+          if (!quiet) return void requestAnimationFrame(look);
+          watch.disconnect();
+          resolve();
+        };
+        requestAnimationFrame(look);
+      }),
+    [QUIET_MS, QUIET_AT_MOST_MS, LOADING] as const,
+  );
+}
+
+/** Scans the page once it is at rest; a finding fails the test at its end, after its other screens. */
 export async function scan(page: Page, label: string): Promise<void> {
-  // Animations (a drawer sliding in, a fade) change colours while they run.
-  await page.waitForTimeout(500);
+  await atRest(page);
   const found = await findings(page);
   expect.soft(found, `${label}: accessibility findings\n${found.join('\n')}`).toEqual([]);
 }
