@@ -10,7 +10,13 @@ import {
   RULE_ACTIONS,
   VIA_BRANCHES_MAX,
 } from '@erp/permissions';
-import { FIELD_TAGS_MAX, FIELD_TYPE_KEYS, SYSTEM_FIELDS, TAG_PATTERN } from '@erp/records/model';
+import {
+  BRANCH_ACTIONS,
+  FIELD_TAGS_MAX,
+  FIELD_TYPE_KEYS,
+  SYSTEM_FIELDS,
+  TAG_PATTERN,
+} from '@erp/records/model';
 import { workflowBodySchema } from '@erp/workflow';
 import { z } from 'zod';
 import {
@@ -254,14 +260,16 @@ export const pageHeadSchema = z.strictObject({
 
 /**
  * A role's rule for one action (§2.8). `when` is judged by `parseRoleCondition` in `document.ts`;
- * `via` (design part 12, 2.9) lists 1 to 20 link fields, each exactly `{ field }`, which the stack
- * checks against the rule's record type (`stack.ts`).
+ * `via` (design part 12, 2.9) lists 1 to 20 link fields, each `{ field }` or `{ field, action }`,
+ * which the stack checks against the rule's record type (`stack.ts`). `action` says what the
+ * holder must be allowed to do with the linked record for the link to count: `read` (the same as
+ * leaving it out) or `update`.
  */
 const accessRule = z.strictObject({
   allow: z.boolean(),
   when: z.custom<Record<string, unknown>>(isPlain).optional(),
   via: z
-    .array(z.strictObject({ field: idSchema }))
+    .array(z.strictObject({ field: idSchema, action: z.enum(BRANCH_ACTIONS).optional() }))
     .min(1)
     .max(VIA_BRANCHES_MAX)
     .optional(),

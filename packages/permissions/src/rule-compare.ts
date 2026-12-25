@@ -3,7 +3,7 @@
 // Internal: not exported from the package index. Pure: no I/O, no clock, the arguments are not
 // changed. Safe for the browser.
 import { type Expr, parseExpr } from '@erp/records/expr';
-import type { AccessRule } from '@erp/records/model';
+import { type AccessRule, BRANCH_ACTIONS } from '@erp/records/model';
 
 /**
  * The user id a policy is built for when only "somebody is signed in" matters: the conditions that
@@ -30,8 +30,11 @@ export const canonical = (x: unknown): string | null => {
 
 /**
  * The canonical JSON of a list of branches (design part 12, 2.10), in its order: each entry
- * `{ field }` or `{ field, when }` with `when` after `parseExpr`. `null` for anything else (not a
- * list, an entry with another member, a field that is no string, a refused `when`).
+ * `{ field }` or `{ field, when }` with `when` after `parseExpr`, and its `action` when it asks
+ * more of the target than reading it (an absent action and `read` are one and the same, so a rule
+ * written before the member existed compares as it always did). `null` for anything else (not a
+ * list, an entry with another member, a field that is no string, an action nobody knows, a
+ * refused `when`).
  */
 export const canonicalVia = (via: unknown): string | null => {
   if (!Array.isArray(via)) return null;
@@ -40,11 +43,18 @@ export const canonicalVia = (via: unknown): string | null => {
     for (let i = 0; i < via.length; i++) {
       const b: unknown = via[i];
       if (!isObject(b) || Array.isArray(b)) return null;
-      if (Reflect.ownKeys(b).some((k) => k !== 'field' && k !== 'when')) return null;
+      if (Reflect.ownKeys(b).some((k) => k !== 'field' && k !== 'when' && k !== 'action')) {
+        return null;
+      }
       if (typeof b.field !== 'string') return null;
-      out.push(
-        b.when === undefined ? { field: b.field } : { field: b.field, when: parseExpr(b.when) },
-      );
+      const action: unknown = Object.hasOwn(b, 'action') ? b.action : undefined;
+      if (action !== undefined && !(BRANCH_ACTIONS as readonly unknown[]).includes(action)) {
+        return null;
+      }
+      const entry: Record<string, unknown> = { field: b.field };
+      if (b.when !== undefined) entry.when = parseExpr(b.when);
+      if (action !== undefined && action !== 'read') entry.action = action;
+      out.push(entry);
     }
   } catch {
     return null;

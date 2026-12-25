@@ -374,7 +374,8 @@ async function judge(
 
   /**
    * Whether the asker sees everything that decides this branch: its field, what its own condition
-   * reads, what the member's read rule of the linked type reads, and the linked records.
+   * reads, what the member's read rule of the linked type reads (and its update rule, for a branch
+   * that asks whether the member may update the linked record), and the linked records.
    */
   const branchSeen = async (branch: AccessBranch): Promise<boolean> => {
     if (!sight.field(type.id, branch.field)) return false;
@@ -384,6 +385,10 @@ async function judge(
     const read = policyRule(policy, target, 'read');
     if (read.allow !== true) return true;
     if (!sight.leaves(target, policyLeaves(read.when))) return false;
+    if (branch.action === 'update') {
+      const update = policyRule(policy, target, 'update');
+      if (update.allow === true && !sight.leaves(target, policyLeaves(update.when))) return false;
+    }
     const value = row?.values[branch.field];
     const ids = typeof value === 'string' ? [value] : Array.isArray(value) ? value : [];
     await sight.load(target, ids);

@@ -246,12 +246,20 @@ export interface SchemaView {
  * One link-rule branch (design part 12, 2.9, 2.10): the records whose target through `field` (a
  * `reference` or `multiReference` field of the type) the same policy lets the caller read, by the
  * target type's `read` condition without its own branches, and on which `when` (absent: always)
- * holds.
+ * holds. With `action: 'update'` the target must be one the caller may update too: its `read`
+ * and its `update` condition both hold on it, as the store asks for an update (a line is allowed
+ * through a parent the caller may change). An absent `action` and `'read'` mean the same; any
+ * other value never allows.
  */
 export interface AccessBranch {
   field: string;
   when?: Expr;
+  action?: BranchAction;
 }
+/** The actions a link-rule branch may name. */
+export const BRANCH_ACTIONS = ['read', 'update'] as const;
+/** What a link-rule branch asks of its target: that the caller may read it, or update it. */
+export type BranchAction = (typeof BRANCH_ACTIONS)[number];
 export interface AccessRule {
   allow: boolean;
   /** With `allow: true`: only for the records on which it is true (or a branch of `via` holds). */

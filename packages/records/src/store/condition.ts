@@ -5,6 +5,8 @@
 import {
   type AccessBranch,
   type AccessRule,
+  BRANCH_ACTIONS,
+  type BranchAction,
   ExprError,
   type RecordTypeDef,
   type Scope,
@@ -80,15 +82,24 @@ export function compileCondition(
 
 /**
  * The branches of a `via` handed to the store, or null when it is malformed: not an array, more
- * than `ACCESS_BRANCHES_MAX` entries, an entry that is no object with a string `field`, or a
- * `when` that `parseExpr` refuses. A malformed `via` never allows (§1.6).
+ * than `ACCESS_BRANCHES_MAX` entries, an entry that is no object with a string `field`, an
+ * `action` that is none of `BRANCH_ACTIONS`, or a `when` that `parseExpr` refuses. A malformed
+ * `via` never allows (§1.6).
  */
 function branchesOf(via: unknown): AccessBranch[] | null {
   if (!Array.isArray(via) || via.length > ACCESS_BRANCHES_MAX) return null;
   for (const entry of via as unknown[]) {
     if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return null;
-    const branch = entry as { field?: unknown; when?: unknown };
+    const branch = entry as { field?: unknown; when?: unknown; action?: unknown };
     if (typeof branch.field !== 'string') return null;
+    // An action the store does not know is never read as the weaker `read` (fail closed).
+    if (
+      Object.hasOwn(branch, 'action') &&
+      branch.action !== undefined &&
+      !(BRANCH_ACTIONS as readonly unknown[]).includes(branch.action)
+    ) {
+      return null;
+    }
     if (branch.when === undefined) continue;
     try {
       parseExpr(branch.when);
@@ -108,13 +119,40 @@ function branchesOf(via: unknown): AccessBranch[] | null {
  * store would refuse (malformed `via`) admits nothing either.
  */
 function targetRead(ctx: RuleContext, target: RecordTypeDef): CompiledRule {
-  const read = (ctx.policy.types[target.id] ?? ctx.policy.all)?.read;
-  if (read?.allow !== true) return null;
-  const via = (read as { via?: unknown }).via;
+  return targetRule(ctx, target, 'read');
+}
+
+/** `targetRead` for one action's rule of the target (`read` or `update`), by the same reading. */
+function targetRule(ctx: RuleContext, target: RecordTypeDef, action: BranchAction): CompiledRule {
+  const rule = (ctx.policy.types[target.id] ?? ctx.policy.all)?.[action];
+  if (rule?.allow !== true) return null;
+  const via = (rule as { via?: unknown }).via;
   if (via !== undefined && branchesOf(via) === null) return null;
-  if (read.when === undefined) return via === undefined ? { condition: null } : null;
-  const condition = compileCondition(ctx, target, read.when);
+  if (rule.when === undefined) return via === undefined ? { condition: null } : null;
+  const condition = compileCondition(ctx, target, rule.when);
   return condition === null ? null : { condition };
+}
+
+/**
+ * What a branch asks of its target (design part 12, 2.9): the target's read condition, and for a
+ * branch with `action: 'update'` its update condition as well, both without their own branches
+ * (one step). The store lets a caller update only what they may read, so "may update the target"
+ * is both. Null when no row of the target passes; else the conditions, none for "every row".
+ */
+function targetConditions(
+  ctx: RuleContext,
+  target: RecordTypeDef,
+  action: BranchAction,
+): RowCondition[] | null {
+  const read = targetRead(ctx, target);
+  if (read === null) return null;
+  const conditions = read.condition ? [read.condition] : [];
+  if (action === 'update') {
+    const update = targetRule(ctx, target, 'update');
+    if (update === null) return null;
+    if (update.condition) conditions.push(update.condition);
+  }
+  return conditions;
 }
 
 /** The table name a branch built outside a tenant transaction gets: no statement can run with it. */
@@ -136,11 +174,12 @@ function branchTable(target: RecordTypeDef): string {
 }
 
 /**
- * One branch `{ field, when? }` over the rows of `type` (design part 12, 2.9), or null when it
- * holds on no row: `field` is no `reference` or `multiReference` field of the type, its target is
- * no type of the schema, the target is not readable under the same policy, or a condition does
- * not compile. The subquery is bound to the store's tenant, the target type and live rows; its
- * alias `r` shadows the outer row only inside it. Every id and value is a parameter.
+ * One branch `{ field, when?, action? }` over the rows of `type` (design part 12, 2.9), or null
+ * when it holds on no row: `field` is no `reference` or `multiReference` field of the type, its
+ * target is no type of the schema, the target is not readable (for `action: 'update'`: not
+ * updatable) under the same policy, or a condition does not compile. The subquery is bound to the
+ * store's tenant, the target type and live rows; its alias `r` shadows the outer row only inside
+ * it. Every id and value is a parameter.
  */
 function compileBranch(
   ctx: RuleContext,
@@ -155,8 +194,8 @@ function compileBranch(
   // it (`tableOf` reads that transaction's storage layout, get.ts); here only a typed target's
   // table name is checked, as `tableOf` checks it.
   if (target.storage !== 'json' && (!target.table || !TABLE.test(target.table))) return null;
-  const read = targetRead(ctx, target);
-  if (read === null) return null;
+  const asked = targetConditions(ctx, target, branch.action ?? 'read');
+  if (asked === null) return null;
   let own: RowCondition | null = null;
   if (branch.when !== undefined) {
     own = compileCondition(ctx, type, branch.when);
@@ -181,7 +220,7 @@ function compileBranch(
         `r.type_id = ${param(target.id)}`,
         'r.deleted_at is null',
       ];
-      if (read.condition) parts.push(read.condition(params));
+      for (const condition of asked) parts.push(condition(params));
       const table = branchTable(target);
       return `select r.id from ${table} r where ${parts.join(' and ')}`;
     };

@@ -81,6 +81,11 @@ Also, when the type holds money or other data a role must not see:
 - Copy the role rules of the closest existing type for every role, and prove the answers in
   `packages/server/test/crm-template.test.ts`.
 - A computed rollup needs its reference `indexed`, or the formula is refused (`needs_index`).
+- Lines of a parent that keeps a total of them follow the parent: a role that may change only some
+  parents (its own) gets, on the line type's `create`, `update` and `delete`, the link rule
+  `"via": [{ "field": "<the line's reference to the parent>", "action": "update" }]`, as `sales` has
+  for `quote_line` (docs/design/part-12.md 2.9). Without it anyone who may create a line changes the
+  total of another person's parent. Prove it like `packages/server/test/crm-quote-lines.test.ts`.
 - A print template for a CRM type is a page with root `print.document`, `feature: 'print.templates'`
   and the three CRM roles, in `templates/crm/objects/print_templates.json`. It is validated by
   `packages/config/test/templates/templates.test.ts`.
