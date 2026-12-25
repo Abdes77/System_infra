@@ -8,10 +8,10 @@ import {
 } from '@erp/blocks';
 import type { BlockNode, JsonObject } from '@erp/config';
 import { act } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { Builder, type BuilderApi, emptySettings } from '../../src/index.tsx';
 import { click, type Mounted, mount } from '../forms/helpers.tsx';
-import { memorySource } from './session.tsx';
+import { memorySource, puckTimersOver } from './session.tsx';
 
 const id = (n: number) => `0190f200-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const PANELS = id(2);
@@ -48,6 +48,7 @@ function registryWith(over: Partial<AnyBlockDefinition> = {}) {
 }
 
 let view: Mounted | undefined;
+afterAll(puckTimersOver);
 afterEach(() => {
   view?.unmount();
   view = undefined;
