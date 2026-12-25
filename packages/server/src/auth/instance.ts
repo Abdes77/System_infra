@@ -48,12 +48,17 @@ import { cancelInvitation, type RequestActor, recordChange } from './changes.ts'
 import { sameCodeRefusal } from './code-refusal.ts';
 import { clearLeftRoles, NoMember } from './left-roles.ts';
 import {
+  CLIENT_ADDRESS_HEADER,
   clearPasswordTries,
+  clearSessionTries,
   limitCodeRequests,
   limitPasswordTries,
+  limitSessionTries,
   PASSWORD_CODE_PATH,
   rateLimitStorage,
   SEND_CODE_PATH,
+  unmailedCodeRequest,
+  withClientAddress,
 } from './rate-limit.ts';
 import { inSeatScope, limitMembers } from './seats.ts';
 import {
@@ -76,6 +81,7 @@ import {
   secondFactorAfter,
   sendSecurityNotice,
   sessionCreateHooks,
+  sessionUserId,
   socialStartAfter,
   tenantOfHost,
 } from './signin-hooks.ts';
@@ -613,8 +619,9 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       // Host-only cookies: never a Domain attribute, never shared across subdomains.
       crossSubDomainCookies: { enabled: false },
       database: { generateId: () => newId() },
-      // The client address the host forwards; the key of the rate limits.
-      ipAddress: { ipAddressHeaders: ['x-forwarded-for'] },
+      // The client address, the key of the rate limits: ours (`withClientAddress`), never the
+      // library's own reading of `x-forwarded-for`.
+      ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
     },
     databaseHooks: {
       // §6.1 and design 4.2 (./signin-hooks.ts): the tenant and host of the session, then how
@@ -674,9 +681,14 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           tenantOf,
           alias?.host ?? null,
         );
+        if (unmailedCodeRequest(ctx)) return ctx.json({ success: true });
+        // Before the count: a failed clean-up refuses the request, which then mails nothing.
+        if (CODE_ROUTES.includes(ctx.path)) await sweepExpiredVerifications(limitsDb);
         await limitCodeRequests(ctx, limitsDb, 'auth');
         await limitPasswordTries(ctx, limitsDb, 'auth');
-        if (CODE_ROUTES.includes(ctx.path)) await sweepExpiredVerifications(limitsDb);
+        await limitSessionTries(ctx, limitsDb, 'auth', () =>
+          sessionUserId(ctx as unknown as SessionLookupContext),
+        );
         if (ctx.path === ACCEPT_INVITATION_PATH) {
           await noting(() =>
             refuseForeignInvitation(
@@ -709,6 +721,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           return;
         }
         await clearPasswordTries(ctx, limitsDb, 'auth');
+        await clearSessionTries(ctx, limitsDb, 'auth');
         socialStartAfter(ctx);
         await sendSecurityNotice(ctx, sendNotice, tenantOf);
         await passkeyAfter(ctx as unknown as PasskeyHookContext, sendNotice, tenantOf);
@@ -743,19 +756,22 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           if (type !== 'sign-in' && !passwordCode) return;
           const host = hostOf(ctx as HookContext | undefined);
           const kind = passwordCode ? 'password' : 'sign-in';
-          const tenant = async () => (host ? await tenantOf(host) : null);
+          // The tenant only names whom the mail is counted for: a failed look-up holds no code back.
+          const tenant = async () => {
+            try {
+              return host ? await tenantOf(host) : null;
+            } catch (error) {
+              console.error(`[auth] ${kind} code: tenant not looked up: ${scrubError(error)}`);
+              return null;
+            }
+          };
           // The password code goes to a known address only: all of its work, the look-up of the
           // tenant included, begins after the answer has been sent, so the answer's time does not
-          // tell a known address from an unknown one (T05S14a F3). The person was told that the
-          // code is on its way, so a failed look-up (it only names whom the mail is counted for)
-          // does not hold it back. The sign-in code goes to every address and is awaited as before.
+          // tell a known address from an unknown one (T05S14a F3). The sign-in code goes to every
+          // address and is awaited as before.
           if (passwordCode) {
             afterAnswer('password code not sent', async () => {
-              const tenantId = await tenant().catch((error: unknown) => {
-                console.error(`[auth] password code: tenant not looked up: ${scrubError(error)}`);
-                return null;
-              });
-              await sendCode({ email, code: otp, tenantId, kind });
+              await sendCode({ email, code: otp, tenantId: await tenant(), kind });
             });
             // The read an unknown address costs (`databaseHooks.verification` above).
             const { internalAdapter } = (ctx as unknown as VerificationReader).context;
@@ -1015,7 +1031,11 @@ export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
       requestScope.run({ headers: request.headers }, () =>
         answering(request, async () =>
           // A password code goes to a known address only: one refusal, known or not.
-          sameCodeRefusal(request, PASSWORD_RESET_ROUTE, await instance.handler(request)),
+          sameCodeRefusal(
+            request,
+            PASSWORD_RESET_ROUTE,
+            await instance.handler(withClientAddress(request)),
+          ),
         ),
       ),
     api,

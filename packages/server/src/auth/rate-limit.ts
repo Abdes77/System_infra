@@ -6,15 +6,23 @@
 // the statement is the keyed function `platform_api.auth_counter_hit` (F-01).
 //
 // - `rateLimitStorage(schema, db)` is the library's `rateLimit.customStorage`: the library keys a
-//   request as `<client address>|<path>`.
+//   request as `<client address>|<path>`. The address is ours, not the library's: it takes
+//   `x-forwarded-for` only with exactly one entry, so behind a proxy that appends it found none and
+//   nothing was counted. `withClientAddress(request)` hands it `countedAddress` (../network.ts)
+//   under a header of our own.
 // - `limitCodeRequests(...)` caps the sign-in codes sent to one address, whatever the client
 //   address, so an address cannot be mail-bombed nor its codes guessed by repetition. The codes
 //   that set a password (`/email-otp/request-password-reset`) share that count (design 2.12).
 // - `limitPasswordTries(...)` and `clearPasswordTries(...)` cap the wrong passwords tried for one
 //   address (design 2.12): after `PASSWORD_TRIES_PER_ADDRESS.max` in the window, `/sign-in/email`
 //   gives the library's own wrong-password answer without checking the password.
+// - `limitSessionTries(...)` and `clearSessionTries(...)` cap the wrong passwords and second-step
+//   codes tried inside a session, per person.
+import { randomUUID } from 'node:crypto';
 import type { SqlRunner } from '@erp/db';
-import { APIError } from 'better-auth/api';
+import { APIError, formCsrfMiddleware } from 'better-auth/api';
+import { appDomain, refusalApplies } from '../domain.ts';
+import { countedAddress } from '../network.ts';
 import { keyUuid } from './adapter.ts';
 import { recordAuthCall } from './keys.ts';
 
@@ -46,12 +54,41 @@ export const CODES_PER_ADDRESS: RateLimitRule = { window: 3600, max: 5 };
 /** The password tries one address may have between two right passwords (design 2.12). */
 export const PASSWORD_TRIES_PER_ADDRESS: RateLimitRule = { window: 3600, max: 10 };
 
+/** What a request without a usable client address is counted by: one count for all of them. */
+const NO_CLIENT_ADDRESS = 'no-trusted-ip';
+/** The library's keys of a request it was given no address for: development and test, else. */
+const UNADDRESSED: ReadonlySet<string> = new Set(['127.0.0.1', NO_CLIENT_ADDRESS]);
+
 /**
- * The client addresses that are never counted: the library's fallback for a local run and its
- * key for a request without a usable `x-forwarded-for` (only local runs and the test suites send
- * none; the host always sets it).
+ * Whether this process is a local run or a software test, where no proxy names the client and a
+ * request without an address is not counted. Never in production, and never on a host that only
+ * says or forgot what it is: the app must serve `localhost`, in a test also a reserved `.test` name.
  */
-const UNCOUNTED = new Set(['127.0.0.1', 'no-trusted-ip']);
+function localRun(): boolean {
+  const mode = (process.env.NODE_ENV ?? '').trim().toLowerCase();
+  if (mode === 'production' || refusalApplies()) return false;
+  const domain = `.${appDomain()}`;
+  return domain.endsWith('.localhost') || (mode === 'test' && domain.endsWith('.test'));
+}
+
+/**
+ * The header both sign-in instances read the client address from (`ipAddressHeaders`). Its name is
+ * drawn anew in every process, so a request cannot bring one of its own.
+ */
+export const CLIENT_ADDRESS_HEADER = `x-erp-client-address-${randomUUID()}`;
+
+/**
+ * `request` as the library gets it: with the client address the limits count by, if it has one, and
+ * never with a header of that name it brought itself.
+ */
+export function withClientAddress(request: Request): Request {
+  const address = countedAddress(request);
+  if (address === null && !request.headers.has(CLIENT_ADDRESS_HEADER)) return request;
+  const headers = new Headers(request.headers);
+  if (address === null) headers.delete(CLIENT_ADDRESS_HEADER);
+  else headers.set(CLIENT_ADDRESS_HEADER, address);
+  return new Request(request, { headers });
+}
 
 /**
  * The count statement of each schema; the schema is a fixed literal, never request text. Schema
@@ -118,6 +155,47 @@ export async function forgetCount(
   await db.query(statement, [keyUuid(`rate-limit:${key}`)]);
 }
 
+/** When this process last said that a hosted request named no client address, per schema. */
+const saidAt = new Map<RateLimitSchema, number>();
+const SAY_EVERY_MS = 60_000;
+
+/** Says in the log, at most once a minute, that a hosted request was counted without an address. */
+function sayNoAddress(schema: RateLimitSchema, path: string): void {
+  const now = Date.now();
+  const last = saidAt.get(schema);
+  if (last !== undefined && now - last < SAY_EVERY_MS && now >= last) return;
+  saidAt.set(schema, now);
+  console.error(
+    `[auth] client_address_missing: ${schema} ${path}: requests without a client address share ` +
+      'one count; check TRUSTED_PROXY_HOPS and CLIENT_IP_HEADER',
+  );
+}
+
+/** The routes a person signs in by, whose shared count would refuse everybody. */
+const SIGN_IN_PATHS: readonly string[] = [
+  ...CODE_SEND_PATHS,
+  '/sign-in/email-otp',
+  '/sign-in/email',
+];
+
+/**
+ * Whether a sign-in request without a usable client address is being counted right now: such
+ * requests share one count, so a few of them refuse everybody else who comes without one. Null in
+ * a local run, where they are not counted. For the readiness of the client deployment.
+ */
+export async function signInWithoutAddress(db: SqlRunner): Promise<boolean | null> {
+  if (localRun()) return null;
+  recordAuthCall('verification', 'signInWithoutAddress', 'id');
+  for (const path of SIGN_IN_PATHS) {
+    const [row] = await db.query<{ expires_at: string }>(
+      `select r->>'expires_at' as expires_at from platform_api.auth_verification_get($1::uuid) r`,
+      [keyUuid(`rate-limit:${NO_CLIENT_ADDRESS}|${path}`)],
+    );
+    if (row && new Date(row.expires_at).getTime() > Date.now()) return true;
+  }
+  return false;
+}
+
 /** The library's `rateLimit.customStorage`, counting in `<schema>.verification`. */
 export function rateLimitStorage(
   schema: RateLimitSchema,
@@ -126,8 +204,12 @@ export function rateLimitStorage(
   return {
     async consume(key, rule) {
       const address = key.split('|', 1)[0] ?? '';
-      if (UNCOUNTED.has(address)) return { allowed: true, retryAfter: null };
-      return countRequest(db, schema, key, rule);
+      if (!UNADDRESSED.has(address)) return countRequest(db, schema, key, rule);
+      if (localRun()) return { allowed: true, retryAfter: null };
+      const path = key.slice(address.length + 1);
+      sayNoAddress(schema, path);
+      const shared = `${NO_CLIENT_ADDRESS}|${path}`;
+      return countRequest(db, schema, shared, rule);
     },
   };
 }
@@ -157,22 +239,49 @@ export function countCodeRequest(
 }
 
 /**
- * The before hook's check of a code request (a sign-in code, or a code that sets a password): a
- * request that came through the host (it carries `x-forwarded-for`) counts against the address it
- * asks a code for, and is refused with 429 above `CODES_PER_ADDRESS`, before the library creates
- * or sends a code. Both kinds count against the one key of the address. An unknown address is
- * counted and answered exactly as a known one.
+ * True for a request of the code route whose kind of code neither instance mails. The before hooks
+ * answer it as the library would (200) without the library: it would mail nothing but store a code,
+ * over the one that sets a password when that is the kind asked for.
+ */
+export function unmailedCodeRequest(ctx: CodeRequestContext): boolean {
+  const type = (ctx.body as { type?: unknown } | undefined)?.type;
+  return (
+    ctx.path === SEND_CODE_PATH && (type === 'email-verification' || type === 'forget-password')
+  );
+}
+
+/**
+ * The address a code request may mail a code to, or null for a request that certainly mails none:
+ * the code route mails sign-in codes only, and the library refuses an address with blanks around
+ * it, which `codeKey` would count as the address inside.
+ */
+function codeRequestEmail(ctx: CodeRequestContext): string | null {
+  if (ctx.path === undefined || !CODE_SEND_PATHS.includes(ctx.path)) return null;
+  const { email, type } = (ctx.body ?? {}) as { email?: unknown; type?: unknown };
+  if (ctx.path === SEND_CODE_PATH && type !== 'sign-in') return null;
+  return typeof email === 'string' && email === email.trim() ? email : null;
+}
+
+/**
+ * The before hook's check of a code request (a sign-in code, or a code that sets a password): it
+ * counts against the address it asks a code for, and is refused with 429 above
+ * `CODES_PER_ADDRESS`, before the library creates or sends a code. Both kinds count against the one
+ * key of the address. An unknown address is counted and answered exactly as a known one. A request
+ * that mails nothing whatever the address (`codeRequestEmail`) is not counted: it would use up the
+ * codes of the person it names. Nor is one the library refuses for the page it comes from: the code
+ * route checks that after this hook, so the same check runs here first. Nor is one of a local run
+ * that carries no `x-forwarded-for`.
  */
 export async function limitCodeRequests(
   ctx: CodeRequestContext,
   db: SqlRunner,
   schema: RateLimitSchema,
 ): Promise<void> {
-  if (ctx.path === undefined || !CODE_SEND_PATHS.includes(ctx.path)) return;
+  const email = codeRequestEmail(ctx);
+  if (email === null) return;
+  if (ctx.path === SEND_CODE_PATH) await formCsrfMiddleware(ctx as never);
   const headers = ctx.request?.headers ?? ctx.headers;
-  if (!headers?.get('x-forwarded-for')) return;
-  const email = (ctx.body as { email?: unknown } | undefined)?.email;
-  if (typeof email !== 'string') return;
+  if (!headers?.get('x-forwarded-for') && localRun()) return;
   const decision = await countCodeRequest(db, schema, email);
   if (!decision.allowed) {
     throw new APIError('TOO_MANY_REQUESTS', {
@@ -208,7 +317,8 @@ export const wrongPasswordError = (): APIError =>
  * library's own wrong-password answer is given without the password being checked. A right
  * password forgets the count (`clearPasswordTries`), so what is counted is the wrong tries since
  * the last right one, within the window that began with the first of them. The emailed code is
- * not affected: a stranger can block a person's password for an hour, never their sign-in.
+ * not affected: tries of a password never use up a person's codes. (Codes a stranger asks for do:
+ * five an hour, each of them mailed; docs/THREAT_MODEL.md.)
  */
 export async function limitPasswordTries(
   ctx: CodeRequestContext,
@@ -235,4 +345,67 @@ export async function clearPasswordTries(
   const returned = ctx.context?.returned;
   if (returned === undefined || returned instanceof Error) return;
   await forgetCount(db, schema, passwordKey(email));
+}
+
+/** The wrong passwords, and the wrong codes, one person's sessions may try between two right ones. */
+export const SESSION_TRIES_PER_PERSON: RateLimitRule = { window: 3600, max: 10 };
+
+/** The routes that ask for the current password inside a session, of a person who has one. */
+const SESSION_PASSWORD_PATHS: readonly string[] = [
+  '/two-factor/enable',
+  '/two-factor/disable',
+  '/two-factor/generate-backup-codes',
+];
+/** The routes that check a second-step code; at a sign-in the library counts, in a session it does not. */
+const SESSION_CODE_PATHS: readonly string[] = [
+  '/two-factor/verify-totp',
+  '/two-factor/verify-backup-code',
+];
+
+/** What a request inside a session tries to guess, or null when it carries no such value. */
+function sessionTryKind(ctx: CodeRequestContext): 'password' | 'code' | null {
+  if (ctx.path === undefined) return null;
+  const { password, code } = (ctx.body ?? {}) as { password?: unknown; code?: unknown };
+  if (SESSION_PASSWORD_PATHS.includes(ctx.path)) return password ? 'password' : null;
+  return SESSION_CODE_PATHS.includes(ctx.path) && code ? 'code' : null;
+}
+
+/**
+ * The before hook's count of the passwords and second-step codes tried inside a session, per
+ * person, whatever the client address: above `SESSION_TRIES_PER_PERSON` 429, before anything is
+ * checked. `sessionUser` finds the person of the request's session; without one nothing is counted
+ * here (the library refuses, or counts the tries of its own sign-in step). The counts are not the one
+ * of the password sign-in, which a stranger can use up: only who holds a session of the person can
+ * reach these, so nobody else can keep the person from their authenticator.
+ */
+export async function limitSessionTries(
+  ctx: CodeRequestContext,
+  db: SqlRunner,
+  schema: RateLimitSchema,
+  sessionUser: () => Promise<string | null>,
+): Promise<void> {
+  const kind = sessionTryKind(ctx);
+  if (kind === null) return;
+  const userId = await sessionUser();
+  if (userId === null) return;
+  const key = `session-${kind}:${userId}`;
+  const decision = await countRequest(db, schema, key, SESSION_TRIES_PER_PERSON);
+  if (!decision.allowed) {
+    throw new APIError('TOO_MANY_REQUESTS', { message: 'too many wrong tries; try again later' });
+  }
+}
+
+/** The after hook: a try the library did not refuse was right; the person's count is forgotten. */
+export async function clearSessionTries(
+  ctx: CodeRequestContext & {
+    context?: { returned?: unknown; session?: { user?: { id?: string } } | null };
+  },
+  db: SqlRunner,
+  schema: RateLimitSchema,
+): Promise<void> {
+  const kind = sessionTryKind(ctx);
+  const userId = ctx.context?.session?.user?.id;
+  const returned = ctx.context?.returned;
+  if (kind === null || !userId || returned === undefined || returned instanceof Error) return;
+  await forgetCount(db, schema, `session-${kind}:${userId}`);
 }

@@ -77,6 +77,21 @@ describe('credits: validation', () => {
     }
   });
 
+  it('a note another staff member typed in the same browser is refused, nothing written', async () => {
+    const res = await app.call('credits.setUptime', {
+      month: EMPTY,
+      availabilityPct: 99,
+      note: 'typed by another',
+      staffId: newId(),
+    });
+    expect([res.status, JSON.stringify(res.data)]).toEqual([
+      409,
+      expect.stringContaining('other_staff'),
+    ]);
+    const months = await app.call('credits.months', { limit: 200 });
+    expect(JSON.stringify(months.data)).not.toContain('typed by another');
+  });
+
   it('cursors and `after` are checked', async () => {
     for (const cursor of ['x', '0000-12']) {
       expect(await issuesOf('credits.months', { cursor })).toEqual(one('cursor', 'invalid_month'));

@@ -296,11 +296,6 @@ async function sendLinkCode(
   { subject, email, assertion }: Proven,
   userId: string,
 ): Promise<string> {
-  // The one count of the codes mailed to an address, whichever way in sends them: without it every
-  // new sign-in would give five more tries, and fill the person's mailbox.
-  if (!(await countCodeRequest(authDb(), 'auth', email)).allowed) {
-    throw new SsoRefused('sso_code_limit');
-  }
   const linkId = newId();
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   await linkChange(
@@ -331,6 +326,13 @@ async function sendLinkCode(
           LINK_CODE_SECONDS,
         ],
       );
+      // The one count of the codes mailed to an address, whichever way in sends them: without it
+      // every new sign-in would give five more tries, and fill the person's mailbox. Last, so that
+      // an answer refused above (a replayed one, a changed connection) uses up none of the
+      // person's codes; its own refusal takes back what this transaction wrote.
+      if (!(await countCodeRequest(authDb(), 'auth', email)).allowed) {
+        throw new SsoRefused('sso_code_limit');
+      }
     },
     () => ({ connectionId: connection.id, userId }),
   );

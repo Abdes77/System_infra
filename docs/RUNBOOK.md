@@ -419,10 +419,14 @@ no code is shown.
 | `queue-lag` | The oldest ready job or due pointer has waited more than 600 s, counted from the time it was due; work planned for later is no lag. | Check that the job workers run and the cron route is called; see "When the scheduled job stops" and "Run the job workers". |
 | `jobs-dead` | More than 50 jobs failed after their last attempt in the last hour. | Open the failed jobs and fix the cause; see "Failed jobs". |
 | `configuration-missing` | A setting production needs (`AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `CRON_SECRET`, the job queue) is empty. | Set it in the host's environment and redeploy. The names are in the logs (`health: configuration_missing`), never in the answer. |
+| `client-address-missing` | A sign-in request reached the client app without a usable client address and its count still runs (ten minutes for an emailed code, one minute for a password). Such requests share one count, so a few of them (the sixth code request in ten minutes) refuse sign-in to everybody who comes the same way. | Find the way in that names no client address: a proxy that does not write `x-forwarded-for`, or a `CLIENT_IP_HEADER` that this proxy does not send. Correct `CLIENT_IP_HEADER` or `TRUSTED_PROXY_HOPS`, or close that way in. The log names the route once a minute (`[auth] client_address_missing`, with `staff` for the staff sign-in, which has no readiness route). Let no automation act on this code: whoever can reach the app past the proxy can raise it. |
 
 The limits: queue lag above 600 s (the work queues of the clients and their due pointers; the
 `staff` queue is not counted); more than 50 open job failures of the last hour, `staff` not
 counted (one page of 100 failures is read). A fact that cannot be read gives no code.
+Not seen by any code: a second proxy in front while `TRUSTED_PROXY_HOPS` is still 1. Then everybody
+behind it has that proxy's address and one count. Whenever a proxy is put in front, repeat the
+check of `docs/HUMAN_TODO.md` 12.T12F-1 with a second network.
 
 The client API leaves the migrations fact out: `schema_migrations` can be read only by the admin
 database role, and this track adds no grant. `migrations-pending` therefore appears only where a
@@ -458,6 +462,13 @@ prefix. The address is the entry of `x-forwarded-for` that is `TRUSTED_PROXY_HOP
 `x-forwarded-for` or `forwarded`; any other value is ignored). The provider prefixes share one
 count per address across tenants (accepted, `docs/DECISIONS.md`, track TOBX). A request without
 any address header is not counted.
+
+The sign-in limits of the client and the staff project take the client address by the same two
+settings (`countedAddress`, `packages/server/src/network.ts`), with one difference: no `x-real-ip`,
+and requests without a usable address share one count. If nobody can ask for a sign-in code and
+every refusal is a `429`, the settings do not fit the proxies in front of the project: with too few
+hops everybody is one client. Set both settings on the admin project too when a proxy stands in
+front of it.
 
 The database counters (the sign-in limit and the webhook endpoint's 120 calls a minute) stay the
 deployment-wide limits. To change a limit, edit `middleware/route-limiter.ts` and release; there is

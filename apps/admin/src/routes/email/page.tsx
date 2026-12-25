@@ -23,7 +23,8 @@ import {
 } from '@erp/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api, meQuery } from '../../api';
+import { api, errorCode, meQuery } from '../../api';
+import { knownStaffId } from '../../staff-session';
 import { type EmailDomainStatus, emailDomainsQuery, pausedTenantsQuery } from './queries';
 
 const SELECT =
@@ -200,15 +201,23 @@ function ResumeTenant({ tenantId, name }: { tenantId: string; name: string }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
+  /** Who opened the form: the reason is theirs, whoever is signed in when it is sent. */
+  const [typedBy, setTypedBy] = useState<string | undefined>(undefined);
   const [failed, setFailed] = useState(false);
   const resume = useMutation({
-    mutationFn: () => api.emailOps.resume({ tenantId, reason: reason.trim() }),
+    mutationFn: () => api.emailOps.resume({ tenantId, reason: reason.trim(), staffId: typedBy }),
     onSuccess: async () => {
       setOpen(false);
       setReason('');
       await queryClient.invalidateQueries({ queryKey: ['email'] });
     },
-    onError: () => setFailed(true),
+    onError: (error) => {
+      setFailed(true);
+      // Somebody else is signed in by now: the page learns who.
+      if (errorCode(error) === 'CONFLICT') {
+        void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
+      }
+    },
   });
   const id = `resume-reason-${tenantId}`;
   return (
@@ -219,6 +228,8 @@ function ResumeTenant({ tenantId, name }: { tenantId: string; name: string }) {
         aria-label={t('email.resumeFor', { name })}
         onClick={() => {
           setFailed(false);
+          setReason('');
+          setTypedBy(knownStaffId());
           setOpen(true);
         }}
       >

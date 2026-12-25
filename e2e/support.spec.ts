@@ -130,7 +130,7 @@ test('staff start a support session; the browser lands with the banner, edits an
     const staff = await staffSignIn();
     const started = await post(
       '/api/rpc/support/start',
-      { json: { tenantId, userId, reason: 'E2E: the item quantity' } },
+      { json: { staffId: staff.staffId, tenantId, userId, reason: 'E2E: the item quantity' } },
       staff.cookie,
     );
     expect(started.status, await started.clone().text()).toBe(200);

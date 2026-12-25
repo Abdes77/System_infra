@@ -672,9 +672,21 @@ const overrides = {
 };
 
 const support = {
-  /** Opens a tenant's workspace as one of its users; the reason goes to the audit log. */
+  /**
+   * Opens a tenant's workspace as one of its users; the reason goes to the audit log. `staffId` is
+   * the staff member who typed it: when the session is another's by now (two people, one browser),
+   * the answer is `CONFLICT` `other_staff` and nothing is written. Optional in the shape only, so
+   * that the contract stays additive: without it the answer is `VALIDATION` (`staffId`, `required`).
+   */
   start: adminProcedure('support.signin')
-    .input(z.object({ tenantId: z.string(), userId: z.string(), reason: z.string() }))
+    .input(
+      z.object({
+        tenantId: z.string(),
+        userId: z.string(),
+        reason: z.string(),
+        staffId: z.string().optional(),
+      }),
+    )
     .output(z.object({ url: z.string() })),
 };
 
@@ -809,8 +821,9 @@ const emailOps = {
   pause: adminProcedure('tenants.write')
     .input(z.object({ tenantId: z.string(), reason: z.string() }))
     .output(z.object({ ok: z.literal(true) })),
+  /** `staffId`: who typed the reason; another one's session answers `CONFLICT` `other_staff`. */
   resume: adminProcedure('tenants.write')
-    .input(z.object({ tenantId: z.string(), reason: z.string() }))
+    .input(z.object({ tenantId: z.string(), reason: z.string(), staffId: z.string().optional() }))
     .output(z.object({ ok: z.literal(true) })),
 };
 
@@ -1045,13 +1058,17 @@ const credits = {
   setSchedule: adminProcedure('credits.manage')
     .input(z.object({ bands: z.array(creditBandSchema) }))
     .output(z.object({ bands: z.array(creditBandSchema) })),
-  /** Types the availability of a month that is over (0 to 100; note at most 500 characters). */
+  /**
+   * Types the availability of a month that is over (0 to 100; note at most 500 characters).
+   * `staffId`: who typed it; another one's session answers `CONFLICT` `other_staff`.
+   */
   setUptime: adminProcedure('credits.manage')
     .input(
       z.object({
         month: z.string(),
         availabilityPct: z.number(),
         note: z.string().nullable().optional(),
+        staffId: z.string().optional(),
       }),
     )
     .output(creditMonthSchema),
