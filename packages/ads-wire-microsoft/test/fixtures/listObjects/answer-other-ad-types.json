@@ -1,0 +1,196 @@
+{
+  "operation": "listObjects",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adtype?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Types this package never makes; \"Hologram\" is invented. All are listed, because all can spend.",
+  "input": {
+    "cursor": null,
+    "kind": "ad",
+    "parentId": "9000000401"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Ads": [
+        {
+          "Id": "9000000510",
+          "Type": "AppInstall",
+          "Status": "Active",
+          "EditorialStatus": "Active",
+          "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"]
+        },
+        {
+          "Id": "9000000511",
+          "Type": "DynamicSearch",
+          "Status": "Active",
+          "EditorialStatus": "Active"
+        },
+        {
+          "Id": "9000000512",
+          "Type": "ExpandedText",
+          "Status": "Active",
+          "EditorialStatus": "Active",
+          "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"]
+        },
+        {
+          "Id": "9000000513",
+          "Type": "Hotel",
+          "Status": "Active",
+          "EditorialStatus": "Active"
+        },
+        {
+          "Id": "9000000514",
+          "Type": "Product",
+          "Status": "Active",
+          "EditorialStatus": "Active"
+        },
+        {
+          "Id": "9000000515",
+          "Type": "ResponsiveAd",
+          "Status": "Active",
+          "EditorialStatus": "Active",
+          "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"]
+        },
+        {
+          "Id": "9000000516",
+          "Type": "Text",
+          "Status": "Active",
+          "EditorialStatus": "Active",
+          "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"]
+        },
+        {
+          "Id": "9000000517",
+          "Type": "Hologram",
+          "Status": "Active",
+          "EditorialStatus": "Active",
+          "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"]
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad",
+          "id": "9000000510",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56"
+        },
+        {
+          "kind": "ad",
+          "id": "9000000511",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "ad",
+          "id": "9000000512",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56"
+        },
+        {
+          "kind": "ad",
+          "id": "9000000513",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "ad",
+          "id": "9000000514",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "ad",
+          "id": "9000000515",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56"
+        },
+        {
+          "kind": "ad",
+          "id": "9000000516",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56"
+        },
+        {
+          "kind": "ad",
+          "id": "9000000517",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56"
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

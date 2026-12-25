@@ -1,0 +1,54 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The signed-in person may not change budgets of this billing setup. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "ids": {
+      "billingSetupId": "555",
+      "accountBudgetId": "999"
+    },
+    "value": {
+      "moreMinor": 5000,
+      "spentMinor": 9000
+    }
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00286"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "accountBudgetProposalError": "NOT_AUTHORIZED"
+              },
+              "message": "The user is not authorized to mutate budgets for the given billing setup."
+            }
+          ],
+          "requestId": "exampleRequestId00286"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "billing",
+      "code": "accountBudgetProposalError.NOT_AUTHORIZED",
+      "message": "The user is not authorized to mutate budgets for the given billing setup.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

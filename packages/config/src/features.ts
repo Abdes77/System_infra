@@ -455,6 +455,11 @@ export const FEATURES = [
       "Advertising through the platform's own manager accounts, for a workspace without an account of its own; needs advertising.core; off unless granted",
   },
   {
+    key: 'advertising.text',
+    description:
+      "Ad texts written by the AI and checked against the advertising platforms' rules before they are used; off unless granted",
+  },
+  {
     key: 'intake.google_sheets',
     description:
       'Reading the sheets a person links from Google Sheets for an import, after a sign-in and never writing; off unless granted',
