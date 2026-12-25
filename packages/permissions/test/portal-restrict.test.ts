@@ -186,15 +186,16 @@ describe('restrictRecord: the linked type', () => {
     ],
     ['a refused condition', refused, DENY],
     ['a refused condition beside a branch', { ...refused, via: via(11) }, DENY],
+    // The store refuses a rule whole for one branch it cannot read (permissions.md §3.2).
     [
-      'a refused condition in a branch: that branch goes',
+      'a refused condition in a branch',
       { ...when(todo), via: [{ ...refused, field: id(11) } as never, ...via(12)] },
-      { ...when(and(todo, X)), via: [{ field: id(12), when: expr(X) }] },
+      DENY,
     ],
     [
       'the only branch refused',
       { allow: true, via: [{ field: id(11), when: refused.when as Expr }] },
-      { allow: true, when: FALSE },
+      DENY,
     ],
     ['branches that are no list', { allow: true, via: { field: id(11) } } as never, DENY],
     ['a branch without a field', { allow: true, via: [{}] } as never, DENY],
@@ -222,6 +223,29 @@ describe('restrictRecord: the linked type', () => {
     expect(
       visible(restrictRecord({ types: { [QUOTE]: typePolicy({ read: rule }) } }, QUOTE, R)),
     ).toEqual([]);
+  });
+
+  it('a branch the store refuses is not dropped to open the record', () => {
+    // The store never allows a rule with such a branch (permissions.md §3.2: a malformed `via`),
+    // so the given policy shows no quote. Dropping the branch would leave `todo and id eq R`,
+    // which shows the linked quote: more than the policy that was narrowed.
+    const broken = [{ field: PARENT, when: refused.when as Expr }];
+    const nothing = [{ field: PARENT, when: null as never }];
+    for (const via of [broken, nothing, [{ field: STATUS }, ...broken]]) {
+      expect(linked({ ...when(todo), via })).toEqual(DENY);
+      expect(linked({ allow: true, when: FALSE, via })).toEqual(DENY);
+      expect(linked({ allow: true, via })).toEqual(DENY);
+      const p = typePolicy({ read: ALLOW, actions: { [EXPORT_ACTION]: { ...when(todo), via } } });
+      expect(restrictRecord({ types: { [QUOTE]: p } }, QUOTE, R).types[QUOTE]?.actions).toEqual({
+        [EXPORT_ACTION]: DENY,
+      });
+    }
+    // A branch that is refused only once the record is joined to it goes alone: that narrows.
+    const atLimit = [{ field: PARENT, when: expr(deep(10, todo)) }, { field: STATUS }];
+    expect(linked({ ...when(todo), via: atLimit })).toEqual({
+      ...when(and(todo, X)),
+      via: [{ field: STATUS, when: expr(X) }],
+    });
   });
 
   it('every action is restricted like read', () => {
@@ -436,6 +460,13 @@ describe('restrictRecord: every other type', () => {
 
   it('a broken rule gives nothing', () => {
     expect(other(refused)).toEqual(DENY);
+    // One refused half refuses the whole condition, beside a tied half too.
+    const half = { op: 'or', args: [ofR, { op: 'eq' }] } as unknown as ExprNode;
+    expect(other(when(half))).toEqual(DENY);
+    expect(other(when({ op: 'and', args: [ofR, { op: 'eq' }] } as unknown as ExprNode))).toEqual(
+      DENY,
+    );
+    expect(linked(when(half))).toEqual(DENY);
     expect(other({ allow: true, via: { field: OF } } as never)).toEqual(DENY);
     expect(other({ allow: true, via: [{ field: 5 }] } as never)).toEqual(DENY);
     // The store refuses the whole rule for one branch it cannot read; so it stays.

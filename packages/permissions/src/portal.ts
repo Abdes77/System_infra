@@ -46,7 +46,9 @@ function andRecord(when: Expr | undefined, recordId: string): Expr | null {
  * A rule of the linked type, narrowed to the record: its `when` and the `when` of each branch, for
  * the rule admits the rows of either. A rule with branches and no `when` admits through the
  * branches only, so it gets the false condition and not the record. A condition refused alone or
- * once joined allows nothing; in a branch, that branch goes.
+ * once joined allows nothing. A branch whose own condition is refused refuses the rule too: the
+ * store never allows such a rule (permissions.md §3.2), and without that branch the result would
+ * show the record where the given policy showed nothing. A branch refused only once joined goes.
  */
 function linkedRule(rule: AccessRule, recordId: string): AccessRule {
   if (!isObject(rule) || rule.allow !== true) return deny();
@@ -55,10 +57,12 @@ function linkedRule(rule: AccessRule, recordId: string): AccessRule {
   const throughBranchesOnly = rule.via !== undefined && rule.when === undefined;
   const when = throughBranchesOnly ? falseWhen() : andRecord(rule.when, recordId);
   if (when === null) return deny();
-  const via = branches.flatMap((branch): AccessBranch[] => {
+  const via: AccessBranch[] = [];
+  for (const branch of branches) {
+    if (branch.when !== undefined && parsed(branch.when) === null) return deny();
     const narrowed = andRecord(branch.when, recordId);
-    return narrowed === null ? [] : [{ field: branch.field, when: narrowed }];
-  });
+    if (narrowed !== null) via.push({ field: branch.field, when: narrowed });
+  }
   return allowing(when, via);
 }
 

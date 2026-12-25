@@ -568,7 +568,8 @@ is refused with `{ path: 'roleIds', code: 'portal_role' }`.
   through its branches only. "Each action" includes the named ones; a type that only `all` allows
   gets an entry of its own. An action that did not allow stays `{ allow: false }`. A combined
   condition that grows past the limits of records.md §4.1 is refused and allows nothing
-  (permissions §2.6); in a branch, that branch goes.
+  (permissions §2.6); in a branch, that branch goes. A branch whose own condition is refused
+  refuses the whole rule, as the store does (permissions §3.2).
   Every other type, and `all`: when the `when` of its `read` is not tied to the record, every
   action is `{ allow: false }`. Tied is a node that compares a field with `recordId` (`eq`; `in`
   and `hasAny` with that value alone; `hasAll` whose list holds it), an `and` with a tied argument
