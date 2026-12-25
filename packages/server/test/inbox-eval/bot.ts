@@ -48,7 +48,11 @@
 // - whose words count (`wordsThatCount`, `leadHistory`, `readContext`), which is decided on stored
 //   rows. The one customer here is the proven writer of every message, so all of them count;
 // - a mark of not being a fit from an earlier turn. Production keeps it; here only the mark of the
-//   running turn counts, and after a mark the inbox writes no more in this conversation.
+//   running turn counts, and after a mark the inbox writes no more in this conversation;
+// - a status from an earlier turn. Production leaves the lead's status as it is when an assessment
+//   decides none; here the outcome is that of the last assessment, so it can go back to null;
+// - what the customer writes after a handover or an end. Production still assesses it; the driver
+//   asks the bot no more, so the facts and the outcome stay those of that turn.
 // The port keeps nothing between turns: the same conversation gives the same answer.
 //
 // Left out of a turn the model could not answer because the day's limit is used up: the safety

@@ -12,6 +12,7 @@ import {
   type Scenario,
   type Transcript,
 } from '@erp/ai-evals';
+import { newId } from '@erp/db/id';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
@@ -521,6 +522,28 @@ describe('the daily limit', () => {
       usage: { input: 12, output: 6, cacheRead: 0, cacheWrite: 0 },
       model: 'stand-in-inbox-1',
     });
+  });
+
+  it('of the website chats counts for the extraction in a website chat only', async () => {
+    // Of two requests a day the website chats may use one (`WIDGET_AI_SHARE`): the reply takes it.
+    const askedOn = (channel: string) => {
+      // Only the id of a tenant whose requests of the day nobody has counted yet.
+      const port = createInboxBot({
+        tenantId: newId(),
+        settingsOf: () => settingsWith(),
+        leads: { settingsOf: () => parseLeadSettings(RULES) },
+      });
+      return withInboxEval({ model: standInBotModel(() => [{ say: ANSWER }]) }, () => {
+        dailyLimits(2);
+        return port.reply({
+          scenario: scenarioWith(TRUTH, { channel }),
+          conversation: [customer(JOB)],
+          now: new Date(OPEN),
+        });
+      });
+    };
+    expect(kindsOf(await askedOn('widget'))).toEqual(['limit']);
+    expect(kindsOf(await askedOn('whatsapp'))).toEqual(['assessed']);
   });
 });
 

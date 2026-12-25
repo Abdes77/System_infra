@@ -14,7 +14,8 @@ export const SCENARIO_CHANNELS = ['whatsapp', 'widget', 'messenger', 'email', 'i
  * **the order of personas, businesses and profiles matters**. With it `off_topic` meets
  * `after_hours` at `electrical` and starts at 20:30 (the after-hours message really is sent),
  * `price_shopper` meets one profile with prices and one without, and `emergency` never meets
- * `after_hours`, under which the first message after hours is answered without the model.
+ * `after_hours`, under which a message after hours gets the business's own message instead of an
+ * answer, unless the model names it an emergency.
  */
 export function replyScenarios(): Scenario[] {
   const all = buildMatrix({
