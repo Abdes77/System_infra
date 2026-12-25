@@ -102,3 +102,4 @@ Deploy lines so far:
 - Repairs 26: be3e38494b in /home/user/repair26, review R27 runs. TWS9-F1 step 1 is being built in /home/user/tws9f1.
 - Bundle 4: 266 (TIMPVJ), 264 (TIMPVA when ready).
 - Decided: lifecycle.auto_delete to no account before T15D and TWS9-F1 are in main.
+- TIP1: S11 reviewed at aa7ebc9525 (14 of 16). FOR TIP8 and TIP13 when they go on: `checkPack` now refuses an address inside a word in every text; take it from there. Known and accepted until companies write packs or a model reads `ai.about`: see docs/DECISIONS.md, TIP1S11, on that branch (hosts without a path, other schemes, invisible Unicode characters in `ai.about`).
