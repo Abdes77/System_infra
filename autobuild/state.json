@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TWS11S07b",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 3,
     "base": "aecf52e6bb908a76b167f8d0cc5e9332e51618de",
-    "issued": true,
-    "issued_at": "2026-12-25T01:58:40Z"
+    "issued": false,
+    "issued_at": "2026-12-25T04:05:29Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TWS11S01a": {
@@ -110,7 +112,7 @@
     },
     "TWS11S07b": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 3
     },
     "TWS11S10a": {
       "status": "todo",
@@ -209,5 +211,13 @@
   ],
   "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
   "runner_started_at": "2026-12-23T16:59:53Z",
-  "taken_over_at": "2026-12-25T01:58:38Z"
+  "taken_over_at": "2026-12-25T01:58:38Z",
+  "last_failure": {
+    "id": "TWS11S07b",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder changed files but wrote no report at autobuild/reports/TWS11S07b.md.",
+    "log": null,
+    "at": "2026-12-25T04:05:29Z"
+  }
 }
