@@ -3,7 +3,7 @@
 Tracks TFIG1 to TFIG9. Requirement ids `Q57.<n>`. Migrations 5700 to 5799. Home: chain C.
 Source: `docs/REQUIREMENTS.md` section 24, `docs/research/dealership/inventory.md`, and the build
 report there (ids 02.10, 17.08, 18.04 to 18.11, 24.08). Its functions are built; none of its texts,
-screens or names are copied.
+screens or names are copied. Fitted to parts 52 and 56 on 25 December 2026.
 
 Words used here. A **figure** is a number worked out from records: a count, a sum, a share. A
 **sale** is whatever record type a company uses for something it won or lost: a deal, an order, an
@@ -81,7 +81,7 @@ record type and which field plays which role:
 
 | Role | Field type | Needed |
 | --- | --- | --- |
-| `state` with `won` and `lost` option ids | choice | yes |
+| `state` with `won` and `lost` option ids; optional `undone`, a sale that was won and called off later | choice | yes |
 | `decidedOn` (when it was won or lost) | date | yes |
 | `amount` | money | yes |
 | `seller` | user | for seller figures |
@@ -497,10 +497,10 @@ give 720,000, so the year ends at 1,060,000: gap -140,000. Eleven sales with 10 
 | Ali | 3 | 9 | 25.00 % | 330,000 | 23,100 | 7.00 % | 6,000 | 3 |
 | All | 13 | 21 | 38.24 % | 1,450,000 | 134,300 | 9.26 % | 18,000 | |
 
-Conversion is won / (won + lost), both decided in the period; open sales are counted apart. The total's share is margin over amount, not the average of shares.
+Conversion is won / (won + lost), both decided in the period; open sales are counted apart. **A sale undone later** (state `undone`, part 52) counts neither as won nor as lost: it leaves the month it was won in, also when that month was shown before, and the figures say beside it how many sales of the period were undone (counted by `decidedOn`, never with an amount). The total's share is margin over amount, not the average of shares.
 **Two currencies.** The same Kim and Sam, but Ali sold for 210,000 SEK with a margin of 14,700 and for 20,000 EUR with a margin of 4,000, all in one month at 11.20. In SEK: 434,000 and 59,500, share 13.71 %, rank 1; Sam 2, Kim 3.
 All: 1,554,000 and 170,700, share 10.98 %. Added without converting, Ali's margin would be 18,700 and the last. Without a rate for EUR nobody gets a rank or a share.
-**How it is read.** `store.totals` groups by two fields at most, has no filter per measure and gives at most 1,000 groups; money comes per currency. So: won by group, lost by group, open now by group: three statements, five with the period before. Only when another currency than the asked one appears,
+**How it is read.** `store.totals` groups by two fields at most, has no filter per measure and gives at most 1,000 groups; money comes per currency. So: won by group, lost by group, open now by group: three statements, five with the period before; where the setting names `undone`, one more for each of the two periods. Only when another currency than the asked one appears,
 one more statement per month of the period (won in that month, by group), so that each month gets its own rate: a year by seller in two currencies is 3 + 12.
 
 **Outcome of a unit.** Expected: purchase 150,000, transport 2,000, preparation 6,000, selling 1,000 = 159,000; price 175,000; margin 16,000. Real:
@@ -720,7 +720,7 @@ Who belongs to an audience of first steps follows from rights (Q57.114), not fro
 | TBUY6 | `moduleStopped(key)` and `defineModuleStop` with `reading: 'goes_on'` or `'stops'` per key | design 49, 4.6 | TFIG1 waits for it |
 | TBUY1 | expected purchase price, costs and margin written as TIP3's expected entries | design 49, section 10: `latestCalculation(ctx, { holdingId })`: `expected_price` including tax, `tax` beside it, `null` when there is none or it may not be read | port `ports/purchase-case.ts` asks by holding, so a unit bought twice has the plan of the right purchase. Expected price = `expected_price` less `tax`; the expected costs only when the unit has no expected entries. Without an answer: no expected price and margin, the costs stay |
 | TBUY2 | `marketValueOf(ctx, unitIds)`, at most 50 a call: the last saved valuation with day and source, or `price_hidden` (then judged by date only, without a trace), for the price review; `demandOf(ctx, filter, period)`: units on sale at the end of the period, sold and days of supply, for the purchasing gap, so that TFIG4 shows the number the buyer sees; TFIG7's list of slow kinds asks the same port | design 49, section 10 | the price review uses only the time since the last price change; the purchasing gap uses TFIG7's own days of supply. That is another measure: units in stock, also in preparation, against units on sale, also not here yet (Q57.55, Q57.86) |
-| TSAL2 | on the sale record, stored fields: `cost`, `margin`, `margin_share`, `extras_amount`, `extras_count`, `extras_margin`; state with won and lost; `decided_on`; the reason for a loss. `cost`, `margin`, `margin_share` and `extras_margin` carry one field tag. The margin is without financing income | margin, extras and reason yes; stored fields no | margin and extras are absent for that sale type |
+| TSAL2 (the type is TSAL8's) | on the record type `sale` (`docs/design/part-52.md` 4.2), stored fields, written by its follower `totals`: `amount`, `amount_with_tax`, `extras_amount`, `extras_count`; with the tag `unit_cost`: `cost`, `margin`, `margin_share`, `extras_margin`, `margin_state`; `state` with `open`, `won`, `lost`, `undone`; `decided_on`; `loss_reason`. How often a seller sells an extra is `attachRates` of TSAL16 (its Q52.1613). The margin is without financing income | design 52, 4.2 and A57-52-1: yes, stored | margin and extras are absent for that sale type |
 | TFIN2 | `saleIncome(ctx, saleIds)`, expected and realised income from financing, nothing for a caller who may not read `sale_income` | design 53, 10.3 | that line is absent. It always stands apart: it is never on the sale and never added into the stored margin |
 | TFIN12 | `unitLedgerOf(ctx, unitIds)`: what the ledger holds for the unit. The outcome of a unit shows a named difference as a note | design 53, 10 | no note |
 | TWRK3 | `attendanceTotals`, `capacityTotals`, `workTimeTotals` (`{ from, to, by: 'user' \| 'orgUnit' \| 'day', orgUnitId? }` to minutes) and `attendanceEntries`, `workTimeEntries` (ids, minutes); minutes split at midnight of the legal entity's day; the caller's rights applied inside | no | TFIG3 cannot be built |
@@ -781,12 +781,13 @@ Who belongs to an audience of first steps follows from rights (Q57.114), not fro
 
 - TFIG1: TBUY6, the stop for all companies. The other tracks reach it through TFIG1; TFIG5 connects to no stop.
 - TFIG6: TFIG1, for the notes on incomplete sources and the scheduled file the block is proven in; TUI10, for the parameter bar and the screen halves of the report blocks (all its steps can start now). TIP1 (section and words), TIP8 (the module's layer), TIP11 (words in built-in texts).
-- TFIG2: added TFIG6 (setting and package), TIP2 and TIP3 (unit, holdings, cost entries, margin), TIP14 (panel), TS9B (registration of shapes). TSAL2 kept; it brings TBUY1. TS9B stays a need, because a step changes its file `totals/plan-tenant.ts`; it is far ahead of TSAL2.
+- TFIG2: added TFIG6 (setting and package), TIP2 and TIP3 (unit, holdings, cost entries, margin), TIP14 (panel), TS9B (registration of shapes). TSAL2 kept (it brings TSAL8, whose record type `sale` is read). TBUY1 itself (`latestCalculation`): TSAL2 no longer brings it (part 52, A57-52-1). TS9B stays a need, because a step changes its file `totals/plan-tenant.ts`; it is far ahead of TSAL2.
 - TFIG7: TFIG6, TIP2, TIP3. Not TBUY1 and TSAL2: stock age needs neither.
 - TFIG3: added TFIG6, and TWRK2 for billed minutes; T14F and T18R move to TFIG8. TWRK4 is wanted, not needed: only the parts figures wait for it.
 - TFIG8: T14F, T18R, TFIG6. T17L is named as wanted, not needed.
 - TFIG4: TFIG2, TFIG3 kept, TFIG7 added, with TIP2 and TIP3, whose fields its rules read. The statistic left.
 - TFIG9: TFIG6, TIP1 (its member of the section). TFIG5: TIP4 kept; TIP1 (the section `help`) and TIP11 (`wordsOf`) named beside it.
+- When two customers are merged (part 52, A00-52-2): once `TSAL6` is in `main`, a table of ours with a pair of type and record id gets `registerRecordMerger` or a line why not (check `merge-tables`); `TSAL6` writes the lines for what is in `main` that day, a later track its own.
 
 **The hold, and what needs nothing of part 48.** No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code. Of themselves these need nothing of part 48: all of TFIG1; TFIG3 and TFIG8 but for their page in the module (through TFIG6);
 in TFIG6 the package, tables, measures, plans, `defineFigure` and print (S01, S02, S04 to S11; S03 only for the section); TFIG7S01 and S02; TFIG9 but for S03 and S07; TFIG5S01, S02, S03 and S06. They stay held until the chain lifts it for them.

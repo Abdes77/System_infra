@@ -9,7 +9,7 @@ Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 
 - `packages/server/src/sale-suppliers/` (TFIN2): route, event store, reading job, the stop for all.
 - `fitOf` and the fixed facts (`packages/server/src/financing/facts.ts`, TFIN1).
 - `rt_sale_income` with source kind `cover` allowed (TFIN2); `storeSystemAttachment` in `packages/server/src/files/system-file.ts`.
-- The delivery of a unit is TSAL5 (part 50); it calls `registerCoversForSale`.
+- The delivery of a unit is TSAL5 (part 52); it calls `registerCoversForSale` through its follower `others.covers`, and asks what stands in the way through `registerDeliveryNeed`.
 
 ## Reuse
 
@@ -21,7 +21,7 @@ The supplier code, fit rules, states pattern and hidden income of TFIN1 and TFIN
 - **Q53.41 Compare.** `cover.compare` answers every product that fits, with price, terms, what is left out, start, length and expiry; a product that does not fit is left out, with the reason for staff.
 - **Q53.42 Expired.** A quote past `valid_until` answers `quote_expired` to every acceptance and purchase, online too; a new `compare` is needed (22.04).
 - **Q53.43 Outage.** While the insurer does not answer, the cover is `pending` and says so; it is never `active`, never on a certificate, never counted as sold, and the sale can go on without it (11.05).
-- **Q53.44 Registered once.** `registerCoversForSale(ctx, { saleTypeId, saleId, deliveredOn })` and `cover.register` register each accepted cover exactly once, also when called again, at the same time, or after a kill (11.06). `registering` is committed first; `find(ref)` is asked before a second try.
+- **Q53.44 Registered once.** `registerCoversForSale(ctx, { saleTypeId, saleId, deliveredOn })` and `cover.register` register each accepted cover exactly once, also when called again, at the same time, or after a kill (11.06). `registering` is committed first; `find(ref)` is asked before a second try. This track also registers the need `cover` with part 52's `registerDeliveryNeed({ key: 'cover', on: 'cover.core', check })`, when TSAL5 is in `main` (else TSAL5 leaves the line and the later one adds it): `open` with its reason while an accepted cover of the sale lacks what its registration needs, `ok` otherwise; it reads and writes nothing more.
 - **Q53.45 Active means a number.** The database refuses `active` without `policy_number`, `starts_on` and `registered_at`.
 - **Q53.46 Evidence.** The certificate and the terms of that version can be fetched later from the cover, by staff and by the customer it belongs to (11.06). If the insurer sends the certificate later, the state is `active` with `certificate_waiting`.
 - **Q53.47 Online facts.** `publicCovers(db, { unitId, yearlyUsage })` returns name, terms, eligibility, price and expiry for TSHO5; identification of the person is TSHO5's and TSAL5's.

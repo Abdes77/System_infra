@@ -114,7 +114,7 @@ This is the fork that matters most in this part. The owner's rules: off until th
 
 **D39. Outside text is data.** A listing, an offer's message or an enquiry is another company's text. It is shown as text, goes to a model only marked as somebody else's words, and never into a search of records, a total, a figure or a valuation of the reader's company. `market-door` also refuses an import of the market in `packages/server/src/{buying,figures,search,assistant}` except the assistant's list of actions.
 
-**D40. The market is no industry's module.** It has a layer (`templates/modules/market`, rank 85) with four record types, so that lists, rights, history and the assistant work as everywhere. Only the consent installs it (`installLayers` with the person's own name). A pack, a template, a signup link and the staff's *Add a module* are refused it (`module_needs_consent`).
+**D40. The market is no industry's module.** It has a layer (`templates/modules/market`, rank 87; 85 is part 52's `campaigns`) with four record types, so that lists, rights, history and the assistant work as everywhere. Only the consent installs it (`installLayers` with the person's own name). A pack, a template, a signup link and the staff's *Add a module* are refused it (`module_needs_consent`).
 
 **D41. Nobody uses the market before the staff side and the settlement exist.** TSHO17 (reports, stops, appeals, the yearly figures) and TSHO15 (which also brings the buying limit's gate) are merged and the texts of 12.TSHO-2 are checked by a lawyer before staff put `market.trade` into any plan. The code holds it too: turning on answers `not_ready` until gates, settlement and measures have registered themselves. The public market needs its address as well.
 
@@ -449,10 +449,10 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-52-7 | TSAL10 | held money (`security`) whose source is the sale is used on the final bill when it is posted | agreed (part 52, 6.5) |
 | A56-52-5 | TSAL13 | `askCheckInChange`, event `customer.check.decided` (for jobs of the platform only) | agreed; the company may still tick "checked by hand" |
 | A56-52-6 | TSAL20 | enquiries from marketplaces and from the public marketplace get the channel `marketplace` in the inbox | agreed; until then an enquiry is a lead without that word |
-| A56-49-1 | TBUY1 | `openCase` with `unitsJobChange`-like context, sources `website` and `partner` | TSHO3's first step adds it |
-| A56-49-2 | TBUY1 | `openAgreedCase`, `completeAgreedCase` (the identifier once, later; and the class once, when the seller's industry has one the buyer does not know), `endAgreedCase`, for the origin `market_deal` only; its approval gate treats this origin as covered (D34) | TSHO15 adds them, reviewed as money |
-| A56-53-2 | TFIN5 | `marginAllowed` for a sale made from a deal whose price is taxed on the margin | such a deal stops at "settle by hand" |
-| A56-49-3 | TBUY6 | setting a stop that already stands never changes `set_at` | a trigger of TSHO7 keeps it |
+| A56-49-1 | TBUY1 | `openCaseInJob(c, input)`: `openCase` from a job, sources `website` and `partner` | agreed (part 49, 10; TBUY1S20, its Q49.39); TSHO3S07 compares the names and adds only what is missing |
+| A56-49-2 | TBUY1 | `openAgreedCase`, `completeAgreedCase` (the identifier once, later; and the class once, when the seller's industry has one the buyer does not know), `endAgreedCase`, for the origin `market_deal` only; its approval gate treats this origin as covered (D34) | agreed (part 49, D9 and 10; TBUY1S20, its Q49.40, reviewed as money there); TSHO15S02 compares the names, adds only what is missing and builds both gates |
+| A56-53-2 | TFIN5 | `marginAllowed(db, { unitId, day })` for a sale made from a deal whose price is taxed on the margin | agreed (part 53, 10.1; its Q53.98); while TFIN5 is not in `main` such a deal stops at "settle by hand" |
+| A56-49-3 | TBUY6 | setting a stop that already stands never changes `set_at` | agreed (part 49, 4.6; Q49.96); TSHO7 tests it |
 | A56-51-1 | TLST6 | registers each outside marketplace with `registerUnitChannel` | channels: website, market |
 | A56-51-2 | TLST5 | `registerShowroomContent` for its channel `website` | the unit's own text |
 | A56-45-1 | TWS1 | the query of a request reaches a loader; a page with a source (the strict page schema, `changes.ts` and `check/rules.ts` of `@erp/site`); a framed route for `/_s/embed/` only | TSHO1's and TSHO9's steps add them, with TWS1's tests unchanged |
@@ -460,14 +460,15 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-45-2 | TWS9 | `refundWhole`, `refundInChange` (D19), `refund-rows.ts` without the provider | TSHO5 adds them, reviewed as money |
 | A56-45-3 | TWS10 | its withdrawal page takes other kinds of order (`registerWithdrawal`) | TSHO5 adds it |
 | A56-52-10 | TSAL10 | its follower `invoice` also wakes on `advances.changed` whose source is a sale: an `advance` can be used only after its own bill is posted, minutes after the yes, and the draft may be made before; when the final bill was posted first, the responsible person is told | agreed (part 52, 6.5, Q52.1006); TSHO5 tests it |
-| A56-53-1 | TFIN6 | `requestAdvanceInChange` beside `requestAdvance`, and the choice of the kind as a function | TSHO5 takes the inside out, tests of TFIN6 unchanged |
-| A56-48-1 | TIP1, TIP8 | `market` in the list of modules, marked "by consent only"; refused in packs, signup links and staff installs | TSHO7 adds the mark |
+| A56-53-1 | TFIN6 | `requestAdvanceInChange` beside `requestAdvance`, and the choice of the kind as a function (`advanceKind`) | agreed (part 53, 10.2; its Q53.116, Q53.119); TSHO5S06 compares the names and adds only what is missing |
+| A56-48-1 | TIP1, TIP8 | `market` (rank 87) in the list of modules, marked "by consent only"; refused in packs, signup links and staff installs | TSHO7 adds the mark |
 | A56-54-1 | part 54 | additive types in the layer `work`; `work/outside.ts` inside its folder; four functions in `work/system.ts`; the event `work.slot.changed`; the plan and `work.planning.suggest` leave out holds that have lapsed and show the others as "Not confirmed, until …" | TSHO11 adds them |
 | A56-52-11 | TSAL12 | `askVisitInChange(c, { unitId, kind: 'viewing' \| 'trial', wishes, buyer \| customer })`: a visit that is asked for and holds nothing | agreed by message on 25 December 2026, in part 52's branch with its next push (TSHO1S13 compares the names); part 52 sends the answer; the form is TSHO1's (Q56.125); without it a wish is a line in the enquiry |
 | A56-52-12 | TSAL15 | `refusedAll(tx, channel, address)`, asked before the mail of an alert | offered by part 52 in the same message; TSHO2 asks it (Q56.219) |
 | A56-52-9 | TSAL17 | its message of a customer on a sale is a function that the portal may call | TSHO4 adds it |
-| A56-54-2 | part 54 | its lines 732, 792 and 798 still say that TSHO4 does online booking: it is TSHO11, and requests of partners TSHO12 | words only |
+| A56-54-2 | part 54 | online booking is TSHO11, requests of partners TSHO12 | done on 25 December 2026 |
 | A56-59-1 | TUI23 | the customer portal's pages have a place for *Offers* and *Requests* | those two steps wait |
+| A00-52-2 | all tracks with a table that holds a type and a record id | once `TSAL6` is in `main`: `registerRecordMerger` or a line why not (check `merge-tables`); `TSAL6` writes the lines for what is in `main` that day, a later track its own | agreed |
 
 
 ## 13. Screens

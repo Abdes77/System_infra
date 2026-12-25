@@ -1,6 +1,6 @@
 # Part 53: financing and money around a sale
 
-Designed on 23 December 2026 by chain C from `docs/research/dealership/inventory.md` (the rows B 11, 12.02, 12.05, 12.06, 12.08, 12.09, 14.08, 21.05, 21.09, 22.03, 22.04), the owner's plan of the same day and the code. Reviewed independently and repaired the same day (`docs/design/part-53-review.md`); fitted to the design of part 48 on 24 December 2026. Each track has its own spec in `autobuild/specs/<track>/SPEC.md`.
+Designed on 23 December 2026 by chain C from `docs/research/dealership/inventory.md` (the rows B 11, 12.02, 12.05, 12.06, 12.08, 12.09, 14.08, 21.05, 21.09, 22.03, 22.04), the owner's plan of the same day and the code. Reviewed independently and repaired the same day (`docs/design/part-53-review.md`); fitted to the design of part 48 on 24 December 2026 and to parts 52 and 56 on 25 December 2026 (section 11, "Fitted to parts 52 and 56"). Each track has its own spec in `autobuild/specs/<track>/SPEC.md`.
 
 Words used here. A **unit** is a thing a company sells, rents or works on, one by one (part 48). A **maker** is the manufacturer. **Posting** a document makes it final: it gets its number and never changes. The **margin** is the selling price less the purchase price of one unit. A **stand-in** is code that answers like an outside supplier, for tests. A **port** is one small file through which this part reaches a neighbour, so that a changed neighbour changes one file. **Hidden** means that the record store removes the value before it leaves the server. A **module**, a **holding** and a **panel** are those of `docs/design/part-48.md`: a layer with types and pages, one period in which somebody owned a unit, and a block that a module puts on a page of another.
 
@@ -197,7 +197,7 @@ export interface PostingDocument {
   taxRows: { taxCode: string; category: string; rate: string; taxable: number; tax: number; taxBase: number }[];
   total: number; totalBase: number;
 }
-export const EXTENSION_ORDER = ['recurring', 'sources', 'advances', 'consignment', 'margin'] as const;
+export const EXTENSION_ORDER = ['recurring', 'sources', 'advances', 'consignment', 'margin', 'sales'] as const;
 export interface PostingExtension {
   key: (typeof EXTENSION_ORDER)[number];
   check(c: SystemCtx, doc: PostingDocument): Promise<{ path: string; code: string }[]>;   // before the number is taken
@@ -224,13 +224,13 @@ creditedLines(db, creditInvoiceId): Promise<Map<string, string>>;   // credit li
 
 // draft-sources.ts
 defineDraftSource({ key: string;
-  owns(c, invoiceIds: string[]): Promise<string[]>;                 // which of these drafts are tied to me
+  owns(c, invoiceIds: string[]): Promise<string[]>;                 // which of these drafts are tied to me NOW (joined through the line, never by a stored invoice id)
   moved?(c, i: { from: string[]; to: string; lines: Map<string, string> }): Promise<OutboxEvent[]>;
   removed?(c, invoiceIds: string[]): Promise<OutboxEvent[]> }): void;
 removeDraftInChange(c, { id: string; by?: string }): Promise<{ events }>;
 ```
 
-**Posting.** All checks run first, in the fixed order, for invoices and credit notes alike; any issue refuses the posting, so an extension may refuse a credit note. Then the document is written and all `apply` run in the same order: `consignment` writes the purchase before `margin` writes the tax. They run also when a feature is off, and also in the delayed completion of `T15U`, because both go through the one function that completes a posting; `T15U` is no need of `TFIN13`: whichever of the two is merged later runs the other's tests. A document without such lines costs one indexed read per extension.
+**Posting.** All checks run first, in the fixed order, for invoices and credit notes alike; any issue refuses the posting, so an extension may refuse a credit note. Then the document is written and all `apply` run in the same order: `consignment` writes the purchase before `margin` writes the tax. `sales` (part 52, TSAL10) is last: its `check` compares the lines of an invoice with their offer (`below_offer`) and takes no lock. They run also when a feature is off, and also in the delayed completion of `T15U`, because both go through the one function that completes a posting; `T15U` is no need of `TFIN13`: whichever of the two is merged later runs the other's tests. A document without such lines costs one indexed read per extension.
 
 **Payments with an origin.** `invoicing.payments.void`, and `voidPaymentInChange` without the same origin, answer `linked_payment`. If the origin's kind says `onCredit: 'refuse'`, a credit note that would bring the invoice under its payments of that kind answers the same. Kinds of this part: `advance_use` (refuse), `advance_move`, `payment_attempt`, `payment_refund`, `bank_match` (allow); part 49: `settlement_line` (refuse). On the invoice side these kinds are known to `TFIN13`; `T17I` knows none, and `TFIN11` gives it the reader (`setSupplierPaymentOrigins`), so that a bill paid from the bank's file (`bank_match`) can still take its credit note; before that every kind refuses there. The supplier side, `recordSupplierPaymentInChange` and `voidSupplierPaymentInChange` with `origin` and the same refusals, is `T17I`'s own (its Q17.96, step `T17IS25`).
 
@@ -460,10 +460,10 @@ The purchase share has no tax code because the return's instructions name no box
 **The margin on the unit's page.** Part 48 shows a unit's margin and asks one reader per tax scheme what is left of a price without tax. This track registers its own, asked before the one for ordinary tax: `registerSaleNet('margin', saleNet)`, with `saleNet(ctx, { unitId, gross, onDate })` → `{ net, scheme: 'margin' } | null`.
 
 1. It takes the newest purchase of the unit that is not after `onDate`: the live rows of `invoice_margin_lines` know the older ones, `purchase-facts.ts` the newest.
-2. A posted line sells this purchase: with a margin code the net is **what is left of the line** less the tax booked for it, credit notes included in both, whatever `gross` says, because a part credit does not change the unit's sale price; with another code the answer is `null`, and the reader for ordinary tax answers.
+2. A posted line sells this purchase: with a margin code the net is **`gross`, the unit's sale price as it stands**, less the tax booked for the line, credit notes included in the tax. A part credit **does** change the unit's sale price: part 52 alone lowers it (`setSalePrice`, its follower `price`; part 48, 10.2), so this track takes no credit off `gross` and writes no price; for the seconds until that follower has run the page shows the old price with the new tax; with another code the answer is `null`, and the reader for ordinary tax answers.
 3. Not sold yet: for a consigned unit the facts are those of `consignmentPurchase(ctx, unitId, gross)`; if there are none, because it is sold in the owner's name, the answer is `null` and part 49's own reader (its D22) answers. If the key is on and `marginEligibility` says yes, the net is `gross` less `marginTax`; else `null`. So the page shows the margin as it will be if a person chooses the code (D15).
 
-Example: bought for 80,000.00, asked 100,000.00: net 96,000.00. Sold and 5,000.00 credited: 95,000.00 less 3,000.00 = 92,000.00, so the page shows 12,000.00. The consignment above after its credit: 140,000.00 less 2,740.00 = 137,260.00, less 126,300.00 and own costs of 2,000.00 = 8,960.00, as part 49's 13.5 says. A price in another currency is converted with the rate of `onDate`, as part 48 converts it. The net gives the purchase price away: a caller who may not see unit costs gets `null`, as `unitMargin` gives. With the key off only point 2 holds, so that the figures of past sales stay right. `marginPreview` (10.1) uses the same inner function.
+Example: bought for 80,000.00, asked 100,000.00: net 96,000.00. Sold and 5,000.00 credited, the sale price lowered by part 52 to 95,000.00: 95,000.00 less 3,000.00 = 92,000.00, so the page shows 12,000.00. The consignment above after its credit, sale price 140,000.00: 140,000.00 less 2,740.00 = 137,260.00, less 126,300.00 and own costs of 2,000.00 = 8,960.00, as part 49's 13.5 says. A price in another currency is converted with the rate of `onDate`, as part 48 converts it. The net gives the purchase price away: a caller who may not see unit costs gets `null`, as `unitMargin` gives. With the key off only point 2 holds, so that the figures of past sales stay right. `marginPreview` (10.1) uses the same inner function.
 
 **What the customer gets.** The line, the full price, the text, no tax amount. PDF and e-invoice read the invoice records only.
 
@@ -562,7 +562,7 @@ A job or an order offers itself this way; billed periods and rentals have their 
 4. for every draft source: `owns` over all drafts, then `moved({ from, to, lines })`; `lines` maps each id to itself;
 5. `removeDraftInChange` for the empty drafts.
 
-A source that owns one of the drafts and has no `moved`: `draft_not_movable`, with the source's name. Registered: `sources` (this track), `advances` (`TFIN6`), `units` (`TFIN5`), `recurring` (`TRNT2`), `work` (`TWRK2`), `rental` (part 55) and part 49's settlement (both without `moved`: their drafts stay alone). `tools/checks/draft-sources.mjs` (`TFIN13`) fails when a tenant migration has a column that names an invoice and its table is neither registered nor on the check's list with a reason.
+A source that owns one of the drafts and has no `moved`: `draft_not_movable`, with the source's name. Registered: `sources` (this track), `advances` (`TFIN6`), `units` (`TFIN5`), `recurring` (`TRNT2`), `work` (`TWRK2`), `sales` (`TSAL10`: `owns` answers the drafts on which one of its lines stands now; `moved` and `removed` write its rows and want its follower `invoice`), `rental` (part 55) and part 49's settlement (both without `moved`: their drafts stay alone). `tools/checks/draft-sources.mjs` (`TFIN13`) fails when a tenant migration has a column that names an invoice and its table is neither registered nor on the check's list with a reason.
 
 `invoicing.sources.credit` `{ invoiceId, sources, commandId }` drafts a credit note with the lines of these jobs, by `creditInvoiceInChange`. When a credit note is posted, the extension `sources` adds up what is credited per line through its links; a job is `released`, and its owner's `release` called, only when **all its lines are credited in full**. A person who lowers the draft to a part credits a part and frees nothing. All are class write; a draft is not money.
 
@@ -723,7 +723,7 @@ A cost **counts** when it is real, its source is a posted supplier bill whose en
 | `other_entity` | another company of ours bore the cost, or a unit went into one of another company |
 | `exchange_rate` | part 48 converted a cost with the rate of its day, the bill with its own |
 | `purchase_price_differs` | the unit's purchase cost, which the ledger follows, is not the price in the purchase facts, which the tax follows |
-| `sale_price_differs` | the unit's sale price is not what the invoice bills, for example after a price reduction of a sale with ordinary tax |
+| `sale_price_differs` | the unit's sale price is not what the invoice bills, for example after a price reduction on an invoice that no sale of part 52 follows, or while its follower `price` still waits |
 | `sold_for_owner` | the unit was sold in its owner's name: our part is a commission, billed on lines of its own; the line is not compared and enters no sum |
 
 No difference without a name is allowed. The margin of the present or last holding is part 48's `unitMargin`; that of an earlier one is the posted net price less `totalsOf` its entries (`@erp/units`). `unitMargin` answers `null`, and a price is absent, when the reader may not see it: then the line says "not known", gives no difference and enters no sum, never as zero.
@@ -938,6 +938,8 @@ Rules for whoever writes them:
 
 Also offered: `marginPreview(ctx, { unitId, salePrice }): { qualifies, reasons, margin, tax }` for the buying calculation and the offer; it needs `canSeeUnitCosts`.
 
+**For a seller who may not see costs:** `marginAllowed(db, { unitId, day }): Promise<boolean>`, for the server only: may a sale of this unit on that day be taxed on the margin. The same rules as `marginEligibility`, without a price, a margin or a reason in the answer. No procedure gives it out as such: the offer (`TSAL2`) says only "tax on the margin: yes or no", and a deal of the marketplace (`TSHO15`) whose price is taxed on the margin asks it before it makes a sale.
+
 ### 10.2 Advances and money held (for TRNT3, TBUY3, TSAL2, TSHO5, TWRK2)
 
 ```ts
@@ -960,7 +962,11 @@ payBackAdvance(ctx | job, i: { advanceId: string; amount: number | 'rest'; undoe
 cancelAdvance(ctx, i: { advanceId: string; commandId: string }): Promise<void>;   // only while nothing was received
 advancesOf(ctx, q: { source: Source } | { payer: Source }): Promise<AdvanceView[]>;
 
-// Inside a change that is already open (TFIN10, TFIN11). The functions above open one and call these.
+// Inside a change that is already open (TFIN10, TFIN11, TSHO5). The functions above open one and call these.
+requestAdvanceInChange(c, i: /* as requestAdvance, without commandId */): Promise<{ id: string; events }>;
+advanceKind(db, i: { legalEntityId: string; currency: string; taxParts: { taxCode: string; amount: number }[] }):
+  Promise<{ kind: 'advance' } | { kind: 'security'; because: 'advance_tax_case' | 'advance_rule_missing' | 'advance_currency' }>;
+                                                                                     // the checks of requestAdvance, asked before anything is written
 receiveAdvanceInChange(c, i: { advanceId: string; amount: number; receivedOn: string; method; reference?: string;
   origin?: { kind: string; id: string }; groupId?: string; bookOnFirstOpenDay?: boolean }):
   Promise<{ moveId: string; unplacedId: string | null; events }>;                    // what is above the request becomes unplaced
@@ -977,6 +983,7 @@ interface AdvanceView { id: string; kind: 'advance' | 'security' | 'unplaced'; s
 ```
 
 - **`advance`**: applied to a **draft** invoice of the same legal entity, payer and currency; it adds negative lines. It never sets a payment. `taken` can be a few minor units less than asked (D17a); `'all'` takes what is left, as far as the bill goes.
+- **Who calls it for a sale:** part 52's follower `invoice` (`TSAL10`), after the draft exists: one call for each advance whose `source` is the sale, with a command id made of the advance, the invoice and the sum of that advance that was receivable at the time, so that a second receipt of one deposit is not taken for a repetition; again when `advances.changed` names a sale, and when the invoice is posted, for money that is held (`security`).
 - **`security`** and `unplaced`: applied to a **posted** invoice; it records a payment and never touches the lines. `applyAdvances` chooses by kind and refuses a mix (`advance_kind`).
 - A rental deposit for `TRNT3`: `requestAdvance({ kind: 'security', payer, source: the rental })`, `receiveAdvance`; at return, make and post the final bill, `applyAdvances` for what is owed, `payBackAdvance` for `left`. Damage is always an invoice line first.
 - **The payer is a contact:** the invoice carries no link to the person, so `applyAdvances` compares the advance's `source` with the one of the call (4.7). **From a job** `source` is required.
@@ -996,7 +1003,8 @@ interface AdvanceView { id: string; kind: 'advance' | 'security' | 'unplaced'; s
 | `@erp/financing`: `calculate`, `planToInput`, `sameResult`, `Snapshot = { engine, planVersionId, input, result }` | TSAL2 (saves it in the offer version), TSHO1 |
 | `financingOffers`, `publicFinancing` | TSAL2, TSHO1, TSHO5 |
 | `saleIncome(ctx, saleIds)`, at most 200 ids a call | TSAL2 (inner margin), TFIG2 |
-| `registerCoversForSale` | TSAL5, TSHO5 |
+| `registerCoversForSale`; the need `cover` at a handover, registered with part 52's `registerDeliveryNeed({ key: 'cover', on: 'cover.core', check })`: open while an accepted cover of the sale lacks what its registration needs | TSAL5, TSHO5 |
+| `marginAllowed(db, { unitId, day })` (10.1), `requestAdvanceInChange`, `advanceKind` (10.2) | TSAL2, TSHO15; TSHO5 |
 | `configurationIssues`, `configurator.save` | TSAL2 |
 | `defineBillingSource` with `read`, `claim`, `release` (4.8), `sourcesOf(ctx, sources)` (is this job billed, on which invoice; at most 200) | TWRK2 (`billableWork`, `claimBilling`) |
 | `setLineUnit(c, { invoiceLineId, unitId, role: 'sale' \| 'other', holdingId? })`; without `holdingId` the rule of 4.6 | TSAL2 (`sale`); TBUY3, TWRK2 (`other`) |
@@ -1011,13 +1019,13 @@ interface AdvanceView { id: string; kind: 'advance' | 'security' | 'unplaced'; s
 
 ## 11. Corrections
 
-- **TFIN4 is cut in two.** Lists and configurator are useful to a company without any order to a maker. `TFIN8` holds the orders and needs `TFIN4`, `TSAL4`, `T17O`, `T20B`; of these `TFIN4` needs none, only `TSAL2`.
+- **TFIN4 is cut in two.** Lists and configurator are useful to a company without any order to a maker. `TFIN8` holds the orders and needs `TFIN4`, `TSAL4`, `T17O`, `T20B`; of these `TFIN4` needs none, only `TSAL2`, and `TFIN1` for the module `sale_money` and the word `maker`.
 - **TFIN6 is cut in three.** `TFIN6` advances and money held; `TFIN9` combined invoices and runs; `TFIN10` paying by link or code. Together they were about 30 steps. `TRNT3` needs only `TFIN6`. **`TSHO5` needs `TFIN10` as well**, because it takes and refunds a payment: an order for part 56.
 - **TFIN7 is cut in two.** `TFIN7` outside systems, `TFIN11` bank statements: they share no code.
 - **TFIN12 is new.** No track booked the cost of a sold unit (part 49, section 11). It needs `T17L` (how a bill line was booked), `T18A`, `TFIN5` (which unit and holding stand on an invoice line) and part 48 as below.
 - **TFIN13 is new** (after the review): parts 49, 53, 54 and 55 share what they do to invoices inside their own change. It needs `T15I` and `T15Q` and nothing of the ledger: the mirror of a counter-payment in `T18A` is `TFIN6`'s (4.0).
 - **TFIN14 is new** (after the review): paying out is the sender of part 49's settlement and needs `TBUY3`; paying by link must not wait for it.
-- **Needs.** `TFIN3` needs `TFIN2` (the shared supplier code and `sale_income`), and through it `TSAL2`. `TFIN5` needs `TBUY1` (the file `margin.ts`, the purchase facts; through it `TIP3` and `TBUY6`), `TFIN13`, `T15K`, `T15S` (PDF and e-invoice, where the margin must not leak), `T18A`, `T18V`. `TFIN6` needs `TFIN13`, `T18A`, `T18V` (the report of an advance), `TBUY6`. `TFIN9` needs `TFIN13`, `T15S`, `TBUY6`. `TFIN10` needs `TFIN6`, `TWS9`, and no longer `T17I`. `TFIN11` needs `TFIN6`, `T17I`, `T18A` and `TBUY3`, whose settlement lines it offers for an owned bill. `TFIN2`, `TFIN4` and `TFIN7` need `TBUY6` for their stop.
+- **Needs.** `TFIN2` needs `TFIN1` itself (the file `ports/pack.ts` it connects, `fitOf`, the module): `TSAL2` in its new cut reaches the calculator through a port and no longer brings it. `TFIN3` needs `TFIN2` (the shared supplier code and `sale_income`), and through it `TSAL2` and `TFIN1`. `TFIN5` needs `TBUY1` (the file `margin.ts`, the purchase facts; through it `TIP3` and `TBUY6`), `TFIN13`, `T15K`, `T15S` (PDF and e-invoice, where the margin must not leak), `T18A`, `T18V`. `TFIN6` needs `TFIN13`, `T18A`, `T18V` (the report of an advance), `TBUY6`. `TFIN9` needs `TFIN13`, `T15S`, `TBUY6`. `TFIN10` needs `TFIN6`, `TWS9`, and no longer `T17I`. `TFIN11` needs `TFIN6`, `T17I`, `T18A` and `TBUY3`, whose settlement lines it offers for an owned bill. `TFIN2`, `TFIN4` and `TFIN7` need `TBUY6` for their stop.
 - **Needs of part 48.** `needs` names the tracks a track itself uses, also when another one brings them:
 
 | Track | Of part 48 | For |
@@ -1035,6 +1043,7 @@ interface AdvanceView { id: string; kind: 'advance' | 'security' | 'unplaced'; s
 | `TFIN12` | `TIP2`, `TIP3`, `TIP8`, `TIP9` | holdings, cost entries and margin, the page, `inStock` and `totalsOf` |
 | `TFIN7`, `TFIN13` | none | |
 
+- **Fitted to parts 52 and 56** (25 December 2026; `docs/design/part-52.md` 5.4, `docs/design/part-56.md` 12). The unit's sale price falls with a part credit, and only part 52 lowers it (A53-52-1: 4.6, Q53.97). The draft source `sales` (A53-52-2) and the extension `sales`, last in the order (A53-52-5: 4.0, 4.8, `TFIN13`). When `applyAdvances` is called for a sale (A53-52-3: 10.2). `marginAllowed` (A53-52-4, A56-53-2: 10.1, `TFIN5`). `requestAdvanceInChange` and `advanceKind` (A56-53-1: 10.2, `TFIN6`). When part 52's record merger is there (`TSAL6`), each table of ours with a type and a record id (`payer` and `source` of an advance, the party of the purchase facts, `invoice_sources`, the rows of the suppliers of a sale) gets `registerRecordMerger` or a line why not (A00-52-2).
 - **Held.** No track of parts 49 to 57 starts before `TIP2` and `TIP8` are in `main` or in the lane as code; that holds for `TFIN7` and `TFIN13` too, until the chain lifts it for them.
 - **`TFIN6` and `T17L` change the same function** (`vatRoleOf`). Our rule goes by the role `customer_advances` and is tested before the one of `T17L`; both tracks carry the same test, so the order of merging does not matter.
 - **The plan's "advance invoice"** is made at receipt (D17), not beforehand, and only where the pack says so.
@@ -1084,8 +1093,9 @@ The pack names the modules a company starts with; the plan and staff decide the 
 | T17I | `recordSupplierPaymentInChange`, `voidSupplierPaymentInChange` with `origin` and the refusals `linked_payment` and `owned_bill` (its Q17.96, step T17IS25, columns in its own `1711`), `defineBillOwner`, `setSupplierPaymentOrigins`, and the counter-payment of 4.0 for its side. TBUY3 and TFIN11 only use them | T17I is not done; nobody else writes them |
 | T17L | one posted entry per supplier bill, whose lines name the bill line | the move takes the account from the entry's line with the same net and tax code; two that fit: a named difference |
 | TWS9 | `definePaymentPurpose`, `preparePayment`, `refundPayment` | port |
-| TSAL2 | an offer has versions, a customer, a currency, a planned delivery day; it keeps our snapshot | port `sale.ts` |
-| TSAL4, TSAL5 | "are the terms signed" and "delivered on" as functions | a person presses the button |
+| TSAL2, TSAL8 | an offer has versions, a customer, a currency, a planned delivery day; it keeps our snapshot; `saleFacts(ctx, saleIds)`, at most 200: state, `decidedOn`, `plannedDelivery`, `deliveredOn`, `signedOn`, customer, currency, unit ids, without what the caller may not read | port `sale.ts` |
+| TSAL4, TSAL5 | "are the terms signed" is `signedOn`, "delivered on" is `deliveredOn` of `saleFacts`; `registerDeliveryNeed` | a person presses the button |
+| TSAL10 | the follower `price` (`setSalePrice` after every posting), the follower `invoice` (10.2), the draft source and the extension `sales` | an invoice without a sale: the unit's sale price stays until a person changes it, and `TFIN12` names the difference |
 | T20B | portal roles with `via` and create with a condition | customer messages wait |
 
 ## Inventory row -> requirement -> track
