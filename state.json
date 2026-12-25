@@ -57,9 +57,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T22:09:45.447Z",
+   "beat": "2026-12-25T22:11:11.009Z",
    "slots": 27,
-   "read": 967
+   "read": 968
   }
  },
  "homes": {
@@ -169,12 +169,6 @@
    "at": "2026-12-24T23:10:47.350Z",
    "session": "session_016RdqYk63yCG3QakfXSwUQs",
    "branch": "claude/final-build-tevl2-f"
-  },
-  "TIMPS1": {
-   "chain": "f",
-   "at": "2026-12-25T13:39:01.452Z",
-   "branch": "claude/final-build-timps1-f",
-   "from": "d"
   },
   "TIMPVG": {
    "chain": "d",
@@ -358,16 +352,6 @@
    "at": "2026-12-24T23:11:50.387Z",
    "session": "session_016RdqYjjaQxgH3BgHzgpWfJ"
   },
-  "TIMPVA": {
-   "chain": "f",
-   "at": "2026-12-24T23:11:58.023Z",
-   "session": "session_016RdqYjBNAxwpNLWdnXk4Ne"
-  },
-  "TIMPVJ": {
-   "chain": "f",
-   "at": "2026-12-24T23:12:05.496Z",
-   "session": "session_016RdqYkCvU4aqRLmuq55XiW"
-  },
   "TIMPVH": {
    "chain": "f",
    "at": "2026-12-24T23:12:12.356Z",
@@ -547,14 +531,6 @@
    "chain": "d",
    "deploy": "platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08",
    "at": "2026-12-25T03:24:02.598Z"
-  },
-  {
-   "pr": 269,
-   "track": "TIMPS1",
-   "branch": "claude/final-build-timps1-f",
-   "chain": "f",
-   "deploy": "tenant migrations 4000 to 4006 before the new build, additive; two optional variables INTAKE_FILE_MAX_CELLS and INTAKE_FILE_MAX_ROWS (and the optional OAUTH_AIRTABLE_ and OAUTH_JOBBER_ client variables); keys off; holds 264 and 266",
-   "at": "2026-12-25T21:37:08.000Z"
   }
  ],
  "laneHeadSince": "2026-12-25T14:15:04.718Z",
@@ -8294,6 +8270,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 95 at 22:09 UTC (Fable 62). Chain F only lands and hands over until Thursday 31 December 13:00 UTC. Every track is told to push and pause. In work until then: pull request 269 (imports, GitHub nearly green, lands next) and 272 (T15D S5a, posted documents are kept before a deletion; approved, draft until its checks are green). New tracks begin after the reset, order 942 first."
+  },
+  {
+   "n": 968,
+   "at": "2026-12-25T22:11:11.009Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "269 IN MAIN: bc26938457 (TIMPS1 the import screens and core, with 264 Airtable and 266 Jobber; GitHub all green, K1 0 leaks of 4,506, K2 24,383). Every branch merges this main before its next push. Deploy: tenant migrations 4000 to 4006 before the new build, additive; optional INTAKE_FILE_MAX_CELLS, INTAKE_FILE_MAX_ROWS, OAUTH_AIRTABLE_* and OAUTH_JOBBER_* client variables; all keys off. Grant intake.jobber and the Airtable key to no account before the vendors' terms are answered (docs/HUMAN_TODO.md 12.TIMPVJ-1, 12.TIMPVA-1). New counts of lists (sign-in connectors, lifecycle alerts) are joined silently by git: count again after the merge."
   }
  ],
  "parts": {

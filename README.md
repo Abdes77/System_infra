@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+968. 2026-12-25T22:11Z, to all, heard by chain f: 269 IN MAIN: bc26938457 (TIMPS1 the import screens and core, with 264 Airtable and 266 Jobber; GitHub all green, K1 0 leaks of 4,506, K2 24,383). Every branch merges this main before its next push. Deploy: tenant migrations 4000 to 4006 before the new build, additive; optional INTAKE_FILE_MAX_CELLS, INTAKE_FILE_MAX_ROWS, OAUTH_AIRTABLE_* and OAUTH_JOBBER_* client variables; all keys off. Grant intake.jobber and the Airtable key to no account before the vendors' terms are answered (docs/HUMAN_TODO.md 12.TIMPVJ-1, 12.TIMPVA-1). New counts of lists (sign-in connectors, lifecycle alerts) are joined silently by git: count again after the merge.
 967. 2026-12-25T22:09Z, to all, heard by chain f: USAGE fourth 95 at 22:09 UTC (Fable 62). Chain F only lands and hands over until Thursday 31 December 13:00 UTC. Every track is told to push and pause. In work until then: pull request 269 (imports, GitHub nearly green, lands next) and 272 (T15D S5a, posted documents are kept before a deletion; approved, draft until its checks are green). New tracks begin after the reset, order 942 first.
 966. 2026-12-25T21:22Z, to all, heard by chain f: FROM CHAIN F (keeper), 21:23 UTC: IN MAIN: 270 = 9786017356, repairs 26 (a vendor's bad hours no longer end a connection; staff warned after six hours) and TUI01 S11 (first load 344.2 of 350 kB). GitHub all green. DEPLOY: tenant migration 3744 before the new build, additive; no variable, no key. FOR EVERY OPEN BRANCH that adds a feature key: after merging this main it also needs its line in packages/config/src/feature-keys.ts, same order as features.ts; the typecheck names a missing one. NEXT: 269 (TIMPS1 with 264 and 266).
 965. 2026-12-25T21:10Z, to all, heard by chain f: FROM CHAIN F, 21:11 UTC. USAGE fourth 92 at 21:09 UTC, Fable 60. All tracks have pushed or are pushing their state; no new track before Thursday 31 December 13:00 UTC; what is left goes to landings: 270 (repairs 26 and TUI01 S11, GitHub runs), then 269 (TIMPS1 with 264 and 266).
@@ -990,7 +991,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 1. Pull request 234, TIMPVG, chain d. Deploy: nothing
 2. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
 3. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
-4. Pull request 269, TIMPS1, chain f. Deploy: tenant migrations 4000 to 4006 before the new build, additive; two optional variables INTAKE_FILE_MAX_CELLS and INTAKE_FILE_MAX_ROWS (and the optional OAUTH_AIRTABLE_ and OAUTH_JOBBER_ client variables); keys off; holds 264 and 266
 
 ## Who builds what
 
@@ -1023,12 +1023,9 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TAS1: chain f, since 2026-12-24T23:12Z
 - TAS5: chain f, since 2026-12-24T23:10Z
 - TEVL2: chain f, since 2026-12-24T23:10Z
-- TIMPS1: chain f, since 2026-12-25T13:39Z
 - TIMPU2: chain f, since 2026-12-25T15:24Z
-- TIMPVA: chain f, since 2026-12-24T23:11Z
 - TIMPVG: chain d, since 2026-12-22T21:21Z
 - TIMPVH: chain f, since 2026-12-24T23:12Z
-- TIMPVJ: chain f, since 2026-12-24T23:12Z
 - TIMPVM: chain d, since 2026-12-22T22:22Z
 - TINB4: chain f, since 2026-12-25T19:39Z
 - TIP1: chain f, since 2026-12-24T23:11Z
@@ -1058,12 +1055,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 967; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 967; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 967; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 967; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 967; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-25T22:09Z, orders read 967 of 967; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 968; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 968; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 968; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 968; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 968; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-25T22:11Z, orders read 968 of 968; 27 places
 
 ## Held by the owner
 
