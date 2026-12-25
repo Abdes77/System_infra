@@ -70,3 +70,7 @@ The review on Fable (S09's line); `pnpm test:e2e`, K1 and K2 with `--gate` on th
 
 ## Go on
 `git checkout claude/final-build-tup5-e && git pull` (or your copy), `git fetch --unshallow`, `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `node autobuild/ab.mjs takeover`, then `node autobuild/ab.mjs resume` (the run is paused on purpose), then `autobuild/ORCHESTRATOR.md`, "The loop".
+
+## S09, full verify (written by a script at 25 Dec 23:04 UTC)
+
+`exit 0 in 5935 s, tree 6ef08f76a8a0d5c6`
