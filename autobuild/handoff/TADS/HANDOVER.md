@@ -2,6 +2,20 @@
 
 For the session that goes on from this branch (`claude/final-build-tads-e`). Kept current at every closed step.
 
+## Parked on 25 December 2026, about 15:10 UTC (the account's week was at 95 percent)
+
+The chain session wakes the old session after the weekly reset, Thursday 31 December 2026, 21:10 UTC. If the board gives the track to another chain before that, that chain goes on from this branch on a copy, and nothing more is pushed here.
+
+**To go on, in this order:**
+1. `node autobuild/ab.mjs status`; the run is paused. A new session: `takeover --lean`, then `watchdog <id of its own check-in>`. The old check-in is `trig_01CSGNTCkrEJ95HuphqidXRf` (switched off, not deleted): the old session switches it on again.
+2. PARKED_STEP
+3. Then 10d, 04b, 05d, 15b, 02b, 13, 12b, as plan.json has them, and after them 07c, 08a, 08c, 08b, 09a, 09c when no second session took those six. None of them needs the cap rule. Blocked by it: 13b, 15c, 20b, and whatever depends on them. The tool does not know this: it hands out the first open step, so before it reaches 13b the rule must be proven.
+4. The cap rule's first task (below), by a fresh reader.
+5. Reviews owed on Fable, when the week is under 70 percent: `autobuild/FABLE_OWED.md`, lines `| TADS |`; from today 02d, and 07d when its review ran on opus.
+`main` was last merged here at fccd63fb6 (25 December, 01:34 UTC) and has moved on; it is merged at closing. The files of the early landing (pull request 244) are the same in `main` and here.
+
+## What holds
+
 - **State:** `node autobuild/ab.mjs status`. Take over with `node autobuild/ab.mjs takeover`, then `lean on`, then
   `autobuild/ORCHESTRATOR.md`, "Start". The session's check-in belongs to the old session: make a new one.
 - **Plan:** 77 steps, 22 closed (07b, the binding, the last); next in this lane is 07d. What was decided and why: `autobuild/PLAN_REVIEW.md`, "Replan of 25 December 2026" and the rounds after it.
