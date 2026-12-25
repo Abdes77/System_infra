@@ -2636,6 +2636,50 @@
         }
       }
     },
+    "notion": {
+      "name": "Notion",
+      "secrets": {
+        "token": "Internal integration token"
+      },
+      "operations": {
+        "import_search": {
+          "label": "Search for tables or pages"
+        },
+        "import_database": {
+          "label": "Read a database"
+        },
+        "import_data_source": {
+          "label": "Read a table and its columns"
+        },
+        "import_page": {
+          "label": "Read a page of rows"
+        },
+        "import_values": {
+          "label": "Read all values of one cell"
+        },
+        "import_users": {
+          "label": "Read the users"
+        },
+        "import_account": {
+          "label": "Read the workspace for an import"
+        },
+        "current_user": {
+          "label": "Read the connected workspace"
+        },
+        "fields": {
+          "what": "What to look for",
+          "size": "Rows per page",
+          "cursor": "Next page mark",
+          "database": "Database id",
+          "data_source": "Table id",
+          "properties": "Column ids",
+          "created_from": "Created since",
+          "edited_from": "Changed since",
+          "page": "Row id",
+          "property": "Column id"
+        }
+      }
+    },
     "google_ads": {
       "name": "Google Ads"
     },

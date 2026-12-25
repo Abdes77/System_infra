@@ -2636,6 +2636,50 @@
         }
       }
     },
+    "notion": {
+      "name": "⟦Ñöţíöñ⟧",
+      "secrets": {
+        "token": "⟦Íñţéŕñáļ íñţéĝŕáţíöñ ţöķéñ⟧"
+      },
+      "operations": {
+        "import_search": {
+          "label": "⟦Šéáŕçĥ ƒöŕ ţáƀļéš öŕ þáĝéš⟧"
+        },
+        "import_database": {
+          "label": "⟦Ŕéáð á ðáţáƀášé⟧"
+        },
+        "import_data_source": {
+          "label": "⟦Ŕéáð á ţáƀļé áñð íţš çöļüɱñš⟧"
+        },
+        "import_page": {
+          "label": "⟦Ŕéáð á þáĝé öƒ ŕöŵš⟧"
+        },
+        "import_values": {
+          "label": "⟦Ŕéáð áļļ ṽáļüéš öƒ öñé çéļļ⟧"
+        },
+        "import_users": {
+          "label": "⟦Ŕéáð ţĥé üšéŕš⟧"
+        },
+        "import_account": {
+          "label": "⟦Ŕéáð ţĥé ŵöŕķšþáçé ƒöŕ áñ íɱþöŕţ⟧"
+        },
+        "current_user": {
+          "label": "⟦Ŕéáð ţĥé çöññéçţéð ŵöŕķšþáçé⟧"
+        },
+        "fields": {
+          "what": "⟦Ŵĥáţ ţö ļööķ ƒöŕ⟧",
+          "size": "⟦Ŕöŵš þéŕ þáĝé⟧",
+          "cursor": "⟦Ñéẋţ þáĝé ɱáŕķ⟧",
+          "database": "⟦Ðáţáƀášé íð⟧",
+          "data_source": "⟦Ţáƀļé íð⟧",
+          "properties": "⟦Çöļüɱñ íðš⟧",
+          "created_from": "⟦Çŕéáţéð šíñçé⟧",
+          "edited_from": "⟦Çĥáñĝéð šíñçé⟧",
+          "page": "⟦Ŕöŵ íð⟧",
+          "property": "⟦Çöļüɱñ íð⟧"
+        }
+      }
+    },
     "google_ads": {
       "name": "⟦Ĝööĝļé Åðš⟧"
     },

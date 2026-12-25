@@ -9,6 +9,7 @@ import './meta-messaging.ts';
 import './google-calendar.ts';
 import './microsoft-calendar.ts';
 import './pipedrive.ts';
+import './notion.ts';
 import './google-ads.ts';
 import './meta-ads.ts';
 import './microsoft-ads.ts';
