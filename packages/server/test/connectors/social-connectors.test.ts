@@ -100,7 +100,7 @@ const EXPECTED: Readonly<Record<SocialKey, Expected>> = {
     },
     env: ['OAUTH_LINKEDIN_SOCIAL_ID', 'OAUTH_LINKEDIN_SOCIAL_SECRET'],
   },
-  google_business: {
+  google_social: {
     name: 'Google Business Profile',
     hosts: [
       'mybusiness.googleapis.com',
@@ -245,7 +245,7 @@ describe('readTokenAnswer', () => {
     ),
   ])('refresh_token_expires_in %j', (value, expected) => {
     const members = { refresh_token: 'r', refresh_token_expires_in: value };
-    for (const key of ['linkedin_social', 'google_business'] as const) {
+    for (const key of ['linkedin_social', 'google_social'] as const) {
       const tokens = read(key, members);
       expect(tokens.refreshEndsAt, key).toStrictEqual(expected);
       expect(tokens.refreshToken, key).toBe('r');
@@ -295,7 +295,7 @@ describe('readTokenAnswer', () => {
 
   it('Meta is asked for no scope, so none is kept; the other connectors keep every word', () => {
     expect(read('meta_social', { scope: 'pages_show_list,email openid' }).scopes).toEqual([]);
-    expect(read('google_business', { scope: `openid ${GOOGLE_SCOPE}` }).scopes).toEqual([
+    expect(read('google_social', { scope: `openid ${GOOGLE_SCOPE}` }).scopes).toEqual([
       GOOGLE_SCOPE,
     ]);
     for (const key of ['meta_ads', 'google_ads', 'linkedin_ads'] as const) {
@@ -474,7 +474,7 @@ describe('the connectors in a workspace', () => {
 
   describe.each(SOCIAL_KEYS)('%s', (key) => {
     const def = DEFS[key];
-    const pkce = key === 'google_business';
+    const pkce = key === 'google_social';
 
     it('signs in: the address, the exchange, and what is stored', async () => {
       const vendor = use(key);
@@ -583,7 +583,7 @@ describe('the connectors in a workspace', () => {
       expect(await signIn(key, id)).toBe(OK);
       const [refreshToken] = vendor.live.refresh;
       vendor.requests.length = 0;
-      if (key !== 'google_business') {
+      if (key !== 'google_social') {
         expect(def.oauth).not.toHaveProperty('revokeUrl');
         expect(await revokeTokens(ws.db, id)).toBe('none');
         expect(vendor.requests).toEqual([]);
@@ -610,7 +610,7 @@ describe('the connectors in a workspace', () => {
     expect((await readOAuthStatus(ws.db, id))?.connected).toBe(true);
   });
 
-  describe.each(['linkedin_social', 'google_business'] as const)('%s: refresh_ends_at', (key) => {
+  describe.each(['linkedin_social', 'google_social'] as const)('%s: refresh_ends_at', (key) => {
     it('follows the answers that name an end, and only a new sign-in takes it away', async () => {
       use(key);
       const id = await connectionOf(key);
@@ -701,7 +701,7 @@ describe('the connectors in a workspace', () => {
     },
   );
 
-  it.each(['linkedin_social', 'google_business'] as const)(
+  it.each(['linkedin_social', 'google_social'] as const)(
     '%s: 20 calls at once on a token that ends in two minutes make one request',
     async (key) => {
       const vendor = use(key, 300);

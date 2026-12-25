@@ -263,7 +263,7 @@ describe('the rules', () => {
             'linkedin_ads',
             'meta_social',
             'linkedin_social',
-            'google_business',
+            'google_social',
           ],
           code: [
             'oauth_invalid_client',
@@ -291,7 +291,7 @@ describe('the rules', () => {
             'linkedin_ads',
             'meta_social',
             'linkedin_social',
-            'google_business',
+            'google_social',
           ],
           code: 'code',
         },

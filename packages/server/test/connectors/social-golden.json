@@ -93,7 +93,7 @@
       "throws": "TypeError"
     }
   },
-  "google_business": {
+  "google_social": {
     "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=golden+client%3A1&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fconnections%2Foauth%2Fcallback&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fbusiness.manage&state=golden-state-of-TPO1S05-0123456789-abcdefgh&code_challenge=Ni-iQiXONCiIN4QymOVxhv0pPLSg92yROFtT16GgEFk&code_challenge_method=S256&access_type=offline&prompt=consent",
     "authorizationCode": {
       "request": {

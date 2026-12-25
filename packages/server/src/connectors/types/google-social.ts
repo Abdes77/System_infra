@@ -1,5 +1,11 @@
-// The `google_business` connector (design part 58, 3.1 and 7.3): the sign-in for posts on a Google
+// The `google_social` connector (design part 58, 3.1 and 7.3): the sign-in for posts on a Google
 // Business Profile. The facts: docs/research/posts-sign-in.md.
+//
+// Three things have a name here, and only this one is `google_social`. The network of a post and the
+// vendor of pacing are `google_business`: a connector of that key is advertising's (track TADQ),
+// which reads the profile with a sign-in of its own. So never take a network or a vendor for the key
+// of its connector. Both connectors use one project at Google, so the variables are the same two,
+// and Google's revocation (`revokeUrl`) also ends TADQ's `google_business` for the same person.
 //
 // The hosts: posts (v4), accounts, places, then the two of the sign-in. The first one is part of the
 // owner of the connection's secret box, so the order never changes.
@@ -17,10 +23,10 @@
 
 import { defineConnector } from '../registry.ts';
 
-export const googleBusiness = defineConnector({
-  key: 'google_business',
+export const googleSocial = defineConnector({
+  key: 'google_social',
   feature: 'posts.core',
-  nameKey: 'connectors:google_business.name',
+  nameKey: 'connectors:google_social.name',
   hosts: {
     fixed: [
       'mybusiness.googleapis.com',
@@ -37,8 +43,8 @@ export const googleBusiness = defineConnector({
     flow: 'code',
     authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: 'https://oauth2.googleapis.com/token',
-    // It ends every permission the person gave our project at Google, advertising's and the
-    // calendar's too.
+    // It ends every permission the person gave our project at Google: advertising's, that of the
+    // connector `google_business` and the calendar's too.
     revokeUrl: 'https://oauth2.googleapis.com/revoke',
     scopes: ['https://www.googleapis.com/auth/business.manage'],
     // Without both, Google gives no refresh token on a repeated sign-in.

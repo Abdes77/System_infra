@@ -8501,4 +8501,4 @@ Open:
 - **Google was never called.** The answers are written from Google's pages. The live check waits for Google's approval
   (`docs/HUMAN_TODO.md`, 12.TPO-5 and 12.TPO-8).
 - **The wire is not entered in `posts/wires.ts`** (track TPO1 had not made it): TPO1 enters `google`, and builds the
-  sign-in `google_business` and the gate that sends.
+  sign-in (connector `google_social`) and the gate that sends.
