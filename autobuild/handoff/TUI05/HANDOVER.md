@@ -1,38 +1,39 @@
-# TUI05 hand-over (24 December 2026, 08:30 UTC)
+# TUI05 hand-over
 
-Track TUI05, part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/final-build-tui05` only. Read CLAUDE.md, autobuild/CHAIN.md ("A track session, step by step"), CHAIN_D.md, then this file. Plan: autobuild/plan.json (35 steps, order as listed), briefs autobuild/steps/, spec autobuild/SPEC.md. Chain session D: `session_01Mqro95Ett8VU4D2ZEMwCTN`.
+Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/final-build-tui05` only. Read CLAUDE.md, autobuild/CHAIN.md ("A track session, step by step"), CHAIN_D.md, then this file; notes and all findings: `NOTES.md` beside it. Plan: autobuild/plan.json (37 steps, order as there), SPEC: autobuild/SPEC.md, briefs: autobuild/steps/TUI05S*.md.
 
-## Where it stands (01:25 UTC, 25 December)
-- Closed (gated, reviewed, pushed; 21 of 37): S00, S01, S04, S06, S03, S01b, S20, S05, S08, S10, S07, S09, S23, S07b, S12, S14, S12b, S11, S11b, S15, S21. The run is PAUSED. Main 3ba862cac and TUI09S01-S07 (a133c6562) are merged in.
-- Built and reviewed: S11c, S22 (wt-W9, full verify V9 running), S22b (wt-V9, last two commits). In the build: S24 (wt-S24), S30 (wt-S30).
-- Not begun: S25, S31, S13, S16-S19, S26-S29.
-- Then: V10 (S22b), V11 (S24, S30); `kpi:k1 --gate` once S11c is in; S22, S22b, S24 share Builder.tsx, so each needs a verify of its own.
+## Where it stands (02:05 UTC, 25 December)
+- Closed (gated, reviewed, pushed; 21 of 37): S00 S01 S04 S06 S03 S01b S20 S05 S08 S10 S07 S09 S23 S07b S12 S14 S12b S11 S11b S15 S21. `ab.mjs` is PAUSED between two steps ("merge of main"): `ab.mjs resume` first.
+- In the branch as merges: main 3ba862cac; TUI09S01 to S07 (a133c6562).
+- Built and reviewed, not gated: S11c, S22 (full verify V9 running since 01:22), S22b (needs a verify of its own).
+- Half built: S24 (proposed page, apply or discard; code there, tests under way), S30 (form and detail; just begun).
+- Not begun: S25, S31, S13, S16, S17, S18, S19, S26, S27, S29, S28 (in this order).
+- Next three things: (1) gate S11c, S22; (2) verify and gate S22b; (3) finish, review and verify S24 with S30 (no common file), then S25.
+- After S11c: `pnpm kpi:k1 --gate` once for S11b and S11c together (owed to the chain; alone on the machine, exit 0).
 
 ## Where the unfinished work lies: autobuild/ahead/
-`<step>.patch` = its local commits (built, each review) for `git am -3`; made on main 6eb2b25d1 and later; `<step>.open.patch` = uncommitted work of a running agent. Reports lie in the patches. `tools.tar.gz` = scripts and all notes (`todo-between-steps.md`: read it), newest briefs (`plan-draft`). Order to apply: S01b, S20, S05, S08, S10, S07, S09, S23, S07b, S12.
+`<step>.patch` = its commits (built, then review) for `git am -3` in the order of the plan, on the branch as it is; `<step>.open.patch` = uncommitted work of a running agent (`git apply -3` after the .patch). Reports and DECISIONS lines lie in the patches. `tools.tar.gz` = the scripts of the session.
 
 ## How to go on
-1. `node autobuild/ab.mjs status`, `node autobuild/ab.mjs takeover`, `git fetch --unshallow origin` if shallow, `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`.
-2. Per step: `ab.mjs next` issues it; apply its patch to the working tree without committing (only its own `TUI05Sxx` lines in docs/DECISIONS.md), `pnpm install`, report with `Verify: exit 0 in <n> s`, proof files as `.tmp/<step>-{tree.json,verify.log,vitest.json}`, `node autobuild/ab.mjs gate --wait 540`; then its review report `autobuild/reports/<step>.review.md` after comparing the commit with the reviewed files; gate again.
-3. Shared full verify (order 159): clean worktree, one commit per step, no two steps with a common file under packages/apps/tools/e2e: `node autobuild/steps/tui05-checks.mjs verify TUI05Sxx=<commit> ...`. Common files: S07/S05 (fields/index.ts, ComputedValue.tsx), S07b/S07 (fields/computed.ts), S09/S08 (schema-editor), S12/S07 (list), and en.json as said above.
+1. `node autobuild/ab.mjs status`, `takeover`, `git fetch --unshallow origin` if shallow, `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`, `ab.mjs resume`.
+2. Per step: `ab.mjs next` issues it; apply its patch to the working tree without committing (of docs/DECISIONS.md only its own `TUI05Sxx` lines), report with `Verify: exit 0 in <n> s`, proof files as `.tmp/<step>-{tree.json,verify.log,vitest.json}`, `ab.mjs gate --wait 540`; then the review report `autobuild/reports/<step>.review.md` after comparing the commit with the reviewed files; gate again. Run no other git command in the main checkout while a gate runs.
+3. Shared full verify (about 55 min): clean worktree, one commit per step, no two steps with a common file under packages/apps/tools/e2e: `node autobuild/steps/tui05-checks.mjs verify TUI05Sxx=<commit> ...`. Builder.tsx is shared by S22, S22b, S24.
 4. In a worktree every heavy command goes through `node autobuild/steps/tui05-checks.mjs heavy bash autobuild/steps/tui05-iso.sh <name> <command>`; nothing runs beside a full verify.
-5. No Fable; an owed look is a line in autobuild/FABLE_OWED.md (S23 has one).
+5. Every review is by an agent that did not see the work and that runs and plants faults. No Fable: an owed look is a row in autobuild/FABLE_OWED.md.
 
-## Rulings not yet built
-- The early part (S00, S01, S04, S06) is in main (pull request 206, archive TUI05A) and merged back.
-- S12, chain D's conditions (packages/server/src/assistant belongs to chain A): table of versions read unchanged in a new file; in screens.ts and screen-refs.ts only the lines that call it and `viewId` refused; no existing refusal changed, nothing renamed or moved; tests red first: a version 1 list reads exactly as before with the same rights; version 2 with `viewId` refused; unknown, future, negative, non-number, huge versions refused; a view never gives a column, filter or sort that the rights do not give (cases of autobuild/archive/TAS10/reports/TAS10S08.review.md); one line in docs/HOWTO.md; independent review that runs and plants faults. When closed: send the reviewed commit and the list of files.
-- S30 builds on TUI09's a133c6562, merged for real (e07185711; TUI09S01 to S07). Its files are changed only at the calling lines (SPEC section 3); faults in them go to the chain session with file and line. If TUI09 changes something S30 calls, merge its next reviewed commit, never copy files.
-- S13, S16-S19, S26 wait for TUI02's ConditionEditor (order 119): do not issue them before its commit is merged.
-- Browser suite: 60 s of new time for the whole track (order 112); it runs on three GitHub machines, "not run whole locally" is allowed (orders 132, 139).
-- No server code beyond what a screen proves missing, told to the chain session first.
-
-## Owed to others
-- Chain session: S12's reviewed commit and list of files; findings under "FINDINGS" in todo-between-steps.md (draft_rev after rollback, refused offline create cannot be corrected, flush after refusal, and more), to be written into autobuild/FINDINGS.md at closing.
+## Merges of other tracks' work, and their conditions
+- TUI09 a133c6562 (allowed 25 Dec): none of its files is changed but at the calling lines of SPEC section 3 and the formula default in form/copy.ts; faults in them go to chain D with file and line; its later fixes come by merging its next reviewed commit, never by copying. S30's reviewer reads the merge. The pull request says "brings TUI09S01 to S07, commit a133c6562, chain D's own track, unchanged".
+- What it brings, safe in main before TUI09: no procedure, migration, feature key or plan change. Block `timeline` behind `records.comments` (off), whole. `useRecordHistory` only with `records.history` (off), no block calls it. Detail `showDelete`, list `createLabel`, form `copyFrom`, tabs `feature`: optional, absent = as before. Whole without a key: look of detail, form, tabs; calendar at phone width; the form's currency guard.
+- TUI02's condition editor, needed by S13, S16 to S19, S26: NOT merged. Two repairs were asked of chain E (order 543): `legalEntity` and `user.portalRecord` in the editor's cases and `roleVariables`; labels in condition/ConditionLines.tsx for the three selects, the value and the cross. Merge the commit it names. If chain D says there is none (about 03:30 UTC, 25 Dec), merge 82f69065be8479413f7573a308425b0f1f5354dd and write exactly these two repairs here, independently reviewed; chain E takes them from us. The solved conflicts: `autobuild/ahead/tui02-join.patch` (ExprEditor = TUI02's + our prop `omit`; seed; e2e/README), locales key by key, autobuild files = ours. The pull request names it ("brings TUI02S01 to S03").
+- Chain F (branch claude/chain-f-repairs-1) brings our `draftPolicy` to main itself: at the merge of main it must come out as ONE function, in packages/server/src/workflows/draft-policy.ts, read by a reviewer. Its name, arguments and meaning do not change without asking chain D.
+- Order 483: whichever of TUI05 and TUI06 reaches main second joins screen-refs.ts, screens.test.ts and every-block.json by hand, regenerates block-catalogue.json (`pnpm ai:catalogue`) and has the join reviewed.
 
 ## Traps
-- Merge main only between two steps, with a merge commit, never rebase. After it, before any run: `git diff origin/main HEAD -- <conflicted files>` for lines removed from main (order 250); `fingerprint` in packages/server/test/isolation/world.ts is main's, whole (255); tools/contract-frozen.json and CONTRACT lines keep both sides.
-- The shared dialog right to left is repaired in main; never repair it here.
-- `pnpm kpi:k1` only with `--gate`; `node tools/checks/report.mjs` red on `kpi:k1:selftest` was main's own. Rebuild erp_test in the main checkout before a full verify.
-- Closing: CHAIN.md step 6: archive, remove autobuild/ahead and autobuild/handoff/TUI05, merge main, full verify, KPIs, pictures, pull request "Final build, TUI05: ...", message "ready"; then nothing until "at the head, merge main". Never merge your own pull request.
-- TUI02's condition editor (for S13, S16 to S19, S26): merge the commit the chain session names (chain E adds the two repairs asked on 25 Dec 00:25), not 82f69065b. The resolution of the second try: `autobuild/ahead/tui02-join.patch` (against 82f69065b: ExprEditor = TUI02's + our prop `omit`; seed, e2e/README), en.json and ar-XB.json key by key three-way, PLAN_REVIEW/SPEC/plan/state = ours.
-- What a133c6562 brings, and why it is safe in main before TUI09: no procedure, no migration, no feature key, no plan change. Block `timeline`: feature `records.comments`, off unless granted, whole in itself. `useRecordHistory` (hook): only with `records.history` (off unless granted), no block calls it. Detail `showDelete`, list `createLabel`, form `copyFrom`, tabs `feature`: optional settings, absent = as before; delete asks the update/delete right of the record type and the server decides. Whole, without a key of their own: the look of detail, form and tabs, the calendar at phone width (block behind `calendar.view`), the form's guard on currency.
+- Merge main only between two steps, with a merge commit, never rebase; afterwards look for lines removed from main (order 250); `fingerprint` in packages/server/test/isolation/world.ts is main's, whole (255); tools/contract-frozen.json and CONTRACT lines keep both sides.
+- Browser: 60 s of new time for the whole track (order 112): S11 27, S25 8, S31 7, S19 12, S26 6. "Not run whole locally" is allowed (132, 139).
+- `pnpm kpi:k1` only with `--gate`. Red under load, green alone: apps/client/test/page-data-builder.test.tsx, packages/records/test/rollup/store-answer.test.ts ('memory-separate').
+- No server code beyond what a screen proves missing, told to chain D first. No money field is saved before `money.context` has answered (order 286; TUI09's guard is in).
+
+## For the closing (CHAIN.md step 6)
+- Deploy line: nothing to deploy beyond the build; no migration, no new variable; block versions of list, board, chart and figure are 2, so `MIN_CLIENT_BUILD` goes to the new build's id at release (RUNBOOK; HUMAN_TODO item `5.TUI05-1`, written by S29). The features `records.formulas`, `views.core`, `ai.builder` stay off.
+- FINDINGS of NOTES.md go into autobuild/FINDINGS.md (F1 to F3 are there). Archive, remove autobuild/ahead and autobuild/handoff/TUI05 and TUI09's, merge main, full verify, KPIs, pictures, pull request "Final build, TUI05: ...", message "ready"; then nothing until "at the head, merge main". Never merge your own pull request.

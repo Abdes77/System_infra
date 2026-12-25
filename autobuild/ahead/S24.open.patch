@@ -374,10 +374,10 @@ index 000000000..5de5e2133
 +}
 diff --git a/packages/builder/src/assist/apply.tsx b/packages/builder/src/assist/apply.tsx
 new file mode 100644
-index 000000000..dc1fd767e
+index 000000000..15661bfae
 --- /dev/null
 +++ b/packages/builder/src/assist/apply.tsx
-@@ -0,0 +1,197 @@
+@@ -0,0 +1,196 @@
 +// "Apply to the draft": the one place where something of a proposal is written, and only from the
 +// person's own press. Before anything is sent it is asked who is signed in; the store then writes
 +// only on the draft the proposal was made on, in one call, all of it or nothing.
@@ -528,9 +528,8 @@ index 000000000..dc1fd767e
 +  const { t } = useTranslation(['builder', 'common']);
 +  const { store } = useBuilder();
 +  const sentence = useSentence();
-+  const { busy, stale, unsure, stops } = applying;
++  const { stale, unsure, stops } = applying;
 +  const reason = phase === 'unasked' ? t('common:serviceUnavailable') : (store.error ?? '');
-+  if (busy) return null;
 +  if (stale) {
 +    return (
 +      <Alert variant="destructive" data-slot="assist-stale">
