@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T22:24:15Z",
   "runner": "01LiNewzsregN9UaHT8MzNgx",
   "lean": true,
-  "current": {
-    "id": "TADSS01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "d9897720bc66ade6abfdefede430b82c8ca1a30f",
-    "issued": false,
-    "issued_at": "2026-12-25T02:57:23Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADSS07a": {
       "status": "done",
@@ -152,8 +143,15 @@
       "review": "applied"
     },
     "TADSS01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "node autobuild/steps/phases.mjs pnpm test packages/db packages/api-contract packages/api-contract-admin packages/server-admin"
+      ],
+      "done_at": "2026-12-25T05:45:38Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
     },
     "TADSS02b": {
       "status": "todo",

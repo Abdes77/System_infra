@@ -11588,8 +11588,8 @@ transaction of its `commitChange`, and then takes only what comes later in this 
   not first. Each batch is one statement on one table in a transaction of its own: it never holds rows of two tables, so no
   order between tables is broken. Then `deleteTenant` (phase `platform`) calls `tenant_fn.purge_tenant` for what was
   written meanwhile: all tables by name in one transaction, almost always empty by then. Only a closed tenant is deleted,
-  and it begins no job. One still under way can meet either in a deadlock: PostgreSQL ends one of the two, and the
-  deletion can be run again from where it stopped.
+  and it begins no job. One still under way can meet either in a deadlock: PostgreSQL ends one of the two, and a deletion
+  that was ended goes on at the next tick after its lease, from its last checkpoint (at most five attempts in a row).
 - `noteAsset` reads the account without a lock, because its caller may hold a change already.
 - `openLimit` writes the limit of an account that was just inserted, so 5 after 6: harmless under 1, which it needs.
 - A new account that should get a share: `openLimit` in the commit that writes it, then `budgetShareChanged` after that
