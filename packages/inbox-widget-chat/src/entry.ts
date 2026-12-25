@@ -32,8 +32,11 @@ function start(): void {
   const client = createClient({ baseUrl, key, nameRequired: true });
   const draw = () =>
     guarded(() => {
-      // A second copy of the script finds the first one's element.
-      if (document.querySelector(HOST)) throw new TypeError();
+      // A second copy of the script finds the first one's element. One without anything in it is
+      // what a page's own copy of itself left behind: no chat.
+      const there = document.querySelector(HOST);
+      if (there?.shadowRoot) throw new TypeError();
+      there?.remove();
       mount({
         document,
         window,

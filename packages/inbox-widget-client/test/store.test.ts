@@ -114,11 +114,54 @@ describe('token store', () => {
       key,
     });
     store.write('a.b');
-    createTokenStore({ storage, origin, key }).write('other.tab');
+    store.see('c0');
+    // The other tab has renewed the same session: what was seen goes on with its token.
+    const other = createTokenStore({ storage, origin, key });
+    other.write('other.tab', other.seen());
     store.see('c1');
     store.see('c1');
     expect(data.get(entry)).toBe('{"v":1,"token":"other.tab","seen":"c1"}');
-    expect(writes).toHaveLength(2);
+    expect(writes).toHaveLength(3);
+  });
+
+  it('store-seen: goes to no conversation another tab has begun, until this page takes its token', () => {
+    const { data, storage } = memoryStorage();
+    const store = createTokenStore({ storage, origin, key });
+    store.write('a.b');
+    store.see('c1');
+    const other = createTokenStore({ storage, origin, key });
+    other.write('other.tab');
+    store.see('c2');
+    expect(data.get(entry)).toBe('{"v":1,"token":"other.tab"}');
+    other.see('d1');
+    store.see('c3');
+    expect(data.get(entry)).toBe('{"v":1,"token":"other.tab","seen":"d1"}');
+    store.write('other.tab', store.seen());
+    store.see('d2');
+    expect(data.get(entry)).toBe('{"v":1,"token":"other.tab","seen":"d2"}');
+  });
+
+  it('store-seen: a new conversation knows nothing of the one before it, whose entry another tab kept', () => {
+    const { data, storage } = memoryStorage();
+    const store = createTokenStore({ storage, origin, key });
+    store.write('a.b');
+    store.see('c1');
+    store.write('new.one');
+    // Another tab goes on with the conversation of before.
+    createTokenStore({ storage, origin, key }).write('a.b', 'c1');
+    store.see('n1');
+    expect(data.get(entry)).toBe('{"v":1,"token":"a.b","seen":"c1"}');
+  });
+  it('store-seen: a place this page only listed is none it showed, and one it knows again', () => {
+    const { data, storage } = memoryStorage();
+    const store = createTokenStore({ storage, origin, key });
+    store.write('a.b');
+    store.see('c1', false);
+    expect(data.get(entry)).toBe('{"v":1,"token":"a.b"}');
+    // Renewed and shown further by another tab between two looks of this one.
+    createTokenStore({ storage, origin, key }).write('other.tab', 'c1');
+    store.see('c2');
+    expect(data.get(entry)).toBe('{"v":1,"token":"other.tab","seen":"c2"}');
   });
 
   it('store-seen: 200 characters are kept, and what is no cursor changes nothing', () => {

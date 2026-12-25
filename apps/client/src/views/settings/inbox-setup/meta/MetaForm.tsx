@@ -7,6 +7,7 @@ import { Alert, AlertDescription, Input } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, queryClient } from '../../../../api';
+import { ownWork } from '../../../../own-api';
 import { SECRET_MUTATION } from '../../connections';
 import { channelsQuery } from '../channel-actions';
 import type { Channel, ChannelFormProps } from '../kinds';
@@ -53,19 +54,22 @@ function AddMeta({
   const [values, setValues] = useState<MetaValues>(NO_VALUES);
   const set = (key: keyof MetaValues) => (value: string) =>
     setValues((all) => ({ ...all, [key]: value }));
-  const [flow] = useState(() =>
-    metaFlow(
+  // One press makes several calls, the clean-up too: none goes out once somebody else is signed in,
+  // and the first person's token never does. A connection made before that may then stay.
+  const [flow] = useState(() => {
+    const { connections, inbox } = ownWork().api;
+    return metaFlow(
       {
-        create: (input) => api.connections.create(input),
-        update: (input) => api.connections.update(input),
-        remove: (input) => api.connections.remove(input),
-        connections: () => api.connections.list(),
-        channels: () => api.inbox.channels.list(),
-        addChannel: (input) => api.inbox.channels.create(input),
+        create: (input) => connections.create(input),
+        update: (input) => connections.update(input),
+        remove: (input) => connections.remove(input),
+        connections: () => connections.list(),
+        channels: () => inbox.channels.list(),
+        addChannel: (input) => inbox.channels.create(input),
       },
       newId,
-    ),
-  );
+    );
+  });
 
   // A WhatsApp number has a connection of its own; a Page's may serve Messenger and Instagram.
   const reuses = kind !== 'whatsapp';

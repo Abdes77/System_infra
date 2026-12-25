@@ -223,7 +223,8 @@ export function createTransport(options: TransportOptions): Transport {
         cache: 'no-store',
         signal: stop,
       };
-      return answer(await options.fetch(origin + path, init), read);
+      // Waited for here: a page's own `then` that throws would leave an error nobody catches.
+      return await answer(await options.fetch(origin + path, init), read);
     });
 
   return {

@@ -101,7 +101,15 @@ export interface WidgetPeek {
   unread: boolean;
 }
 
-export type WidgetListener = (messages: readonly WidgetMessage[], status: WidgetStatus) => void;
+/**
+ * `whole`: the list has been read to its end, so what comes later is new and no history. A list
+ * that is empty or ends with a full page shows it in no other way.
+ */
+export type WidgetListener = (
+  messages: readonly WidgetMessage[],
+  status: WidgetStatus,
+  whole: boolean,
+) => void;
 
 export interface WidgetClient {
   /** This visitor was here before, as far as the storage knows. Makes no call. */
@@ -263,7 +271,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
   let profile: WidgetProfile = {};
   let token: string | null = null;
   let cursor = '';
-  /** The walk through the list has reached its end at `cursor`, unless that is empty again. */
+  /** The walk through the list has reached its end at `cursor`; a new conversation is all read. */
   let caughtUp = false;
   /** The stored entry of that moment: when it differs, another tab may have been further since. */
   let storedThen = '';
@@ -271,6 +279,9 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
   let beyond = false;
   /** When the last session call was good. */
   let sessionAt = 0;
+  /** The token of this browser, and since when it is known here: it lives no longer than a day. */
+  let met: string | null = null;
+  let metAt = 0;
   /** By how much the visitor's clock was ahead of the server's then. */
   let ahead = 0;
   /** A new session no messages call has worked with yet: until one does, no check may make another. */
@@ -289,7 +300,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
   // --- The listeners ---------------------------------------------------------------------------
 
   const listeners = new Set<{ listener: WidgetListener }>();
-  let told: { messages: WidgetMessage[]; status: WidgetStatus } = { messages: [], status };
+  let told = { messages: [] as WidgetMessage[], status: status as WidgetStatus, whole: false };
   let telling = false;
   let changed = false;
 
@@ -298,6 +309,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
       listener(
         told.messages.map((m) => ({ ...m })),
         told.status,
+        told.whole,
       );
     } catch {
       // The page's own fault; the others and the conversation go on.
@@ -313,8 +325,9 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
       while (changed) {
         changed = false;
         const messages = list.view();
-        if (status === told.status && sameMessages(messages, told.messages)) continue;
-        told = { messages, status };
+        const as = { messages, status, whole: caughtUp };
+        if (same(as, told, ['status', 'whole']) && sameMessages(messages, told.messages)) continue;
+        told = as;
         for (const entry of [...listeners]) {
           // What a listener changed is told next, to all, instead of the older state.
           if (changed) break;
@@ -324,6 +337,12 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     } finally {
       telling = false;
     }
+  };
+
+  const meet = (): void => {
+    const now = store.read() ?? token;
+    if (now !== met) metAt = now === token ? sessionAt : clock.now();
+    met = now;
   };
 
   // --- Pauses ----------------------------------------------------------------------------------
@@ -417,6 +436,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     info = null;
     list.forget();
     cursor = '';
+    caughtUp = false;
     // The other two pauses ended with the check.
     pollHold.clear();
     Object.assign(r, FRESH, { held: true });
@@ -435,10 +455,12 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     if (!resumed) {
       list.forget();
       cursor = '';
+      caughtUp = true;
       unproven = true;
     } else if (offered !== token) {
       list.doubt();
       cursor = '';
+      caughtUp = false;
     }
     token = value.token;
     store.write(token, resumed ? store.seen() : null);
@@ -546,6 +568,14 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
   };
 
   const renew = (r: Run): void => {
+    meet();
+    const over = clock.now() - metAt >= TOKEN_TTL_MS;
+    if (over && !visible && nameRequired && !profile.name) {
+      // Its session has ended, and the next one needs a name nobody here can be asked for now. Every
+      // tab that slept for a day would else spend one of the new sessions an address has.
+      pollAfter(r, HIDDEN_PAUSE);
+      return;
+    }
     r.renewing = true;
     void check(r);
   };
@@ -597,6 +627,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     checkPause.clear();
     unproven = false;
     status = 'live';
+    meet();
     // With a longer one every later list would be refused.
     cursor = lengthOf(given) > AFTER_MAX ? asked : given;
     const moved = cursor !== asked;
@@ -606,8 +637,10 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     // At the stored place with nothing beyond it: this page or another has shown all of it.
     if (visible || (!beyond && cursor === store.seen())) list.show();
     // A page closed on the way must not leave an older place than the one stored.
-    if (visible && caughtUp) store.see(cursor);
-    if (caughtUp) storedThen = storedNow();
+    if (caughtUp) {
+      store.see(cursor, visible);
+      storedThen = storedNow();
+    }
     // Repeats behind a message that is stuck are no reason to ask without a pause.
     r.pages = moved && (items.length === 0 || news) ? r.pages + 1 : 0;
     if (r.askAgain || (r.pages > 0 && r.pages <= PAGES_AT_ONCE)) poll(r);
