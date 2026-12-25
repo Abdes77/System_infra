@@ -1,0 +1,96 @@
+// The planner's model of contract section 12, fourth round. Truth S; the platform's counter K (live, may begin anew or be corrected); figures R up to L minutes behind.
+// node mine4.mjs <days> <first seed> [plant]
+const [,,DAYS='20000',FROM='1',PLANT='']=process.argv; const P=k=>PLANT===k;
+const M6=1000000,FLOOR=300,L=60,W=15,UNIT=100,RATES=[0,50000,107000];
+const most=(l,r)=>l<=0?0:Math.floor(l*M6/(M6+r)), wf=(x,r)=>x<=0?0:x===Infinity?Infinity:x+Math.ceil(x*r/M6);
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const bad={},ex={}; const viol=(k,v,tr)=>{const b=bad[k]??={n:0,max:0};b.n++;b.max=Math.max(b.max,v===Infinity?1e9:v);if(!ex[k]||tr.length<ex[k].length)ex[k]=[...tr]};
+let worst=0;
+function day(seed){
+  const r=rng(seed),ri=(a,b)=>a+Math.floor(r()*(b-a+1)),tr=[]; let rest=false,calm=false,t=0,received=0,stopped=false,refunded=false,anew=false,foreign=-999,lastAnew=-999; const log=m=>tr.push(`${t}m ${m}`);
+  const A=Array.from({length:ri(1,3)},(_,i)=>({i,r:RATES[ri(0,2)],w:ri(1,4),S:0,hist:[[0,0]],K0:r()<.3?-ri(1,4000):0,ever:false,id:0,endless:r()<.5,plat:true,fac:1,stand:null,old:null,oldTill:-1,active:r()<.5&&false,rd:null,rows:[],recAt:null,full:false,want:true}));
+  const K=a=>a.S-a.K0, Sat=(a,x)=>{let v=0;for(const [m,s] of a.hist)if(m<=x)v=s;return v};
+  const spend=(a,x)=>{ // the platform lets out what its limit allows, the replaced one for W minutes more
+    if(!a.active||a.full||stopped||rest)return; const lim=Math.max(a.stand===null?(a.endless?Infinity:-1):a.stand,t<a.oldTill?a.old:-1); const y=Math.min(x,Math.max(0,lim-K(a))); if(y>0){a.S+=y;a.hist.push([t,a.S]);log(`A${a.i} spends ${y}, truth ${a.S}`)}};
+  const ok=a=>a.plat||P('factignored');
+  const reading=a=>{ if(!ok(a)&&!P('factread')){ if(a.rd){a.rd.R=Math.max(a.rd.R,Sat(a,t-ri(0,L)));a.rd.X=Math.max(a.rd.X,a.rd.R);{const d=a.rd,C=Math.floor(K(a)/a.fac);if(d.lastId!==a.id||C<d.lastC)d.Cz=true;d.lastId=a.id;d.lastC=C;d.Cu=d.Cz&&!P('anewunseen')?0:Math.max(d.C,d.X-d.B)}log(`A${a.i} read, not confirmed: figures alone ${a.rd.R}`)}return}
+    const f=a.fac,b=a.rd,C=Math.floor(K(a)/f),R=Math.max(b?b.R:0,Sat(a,t-(P('nolag')?0:ri(0,L)))),n={id:a.id,C,at:t,limit:a.stand===null?null:Math.floor(a.stand/f),R,newAt:b?.newAt??null,newC:b?.newC??0,B:b?b.B:a.ever||P('nobase')?0:R-C,still:t};
+    if(b&&(b.id!==a.id||C<b.C||R>b.B+C))a.unseen=false;
+    if(b){ if(b.id!==a.id||C<b.C||(R>b.B+C&&b.newAt===null&&!P('figuresahead'))){ if(P('anewmoney')){n.B=0}else{n.B=Math.max(b.X,R)-C}; n.newAt=t;n.newC=C;a.unseen=false } else if(C===b.C)n.still=b.still;
+      if(n.newAt!==null&&t-n.newAt>=L){n.B=R-n.newC;n.newAt=null} if(n.newAt===null&&b.id===a.id&&(t-n.still>=L&&!P('nobase')||P('baselag')))n.B=R-C }
+    n.X=P('figures')?R:P('anewmoney')?R:Math.max(R,n.B+C); n.lastId=a.id;n.lastC=C;a.rd=n; log(`A${a.i} read: counter ${C} limit ${a.stand} figures ${R} -> spent ${n.X}`)};
+  const left=()=>Math.max(0,received-A.reduce((s,a)=>s+(a.rd?.X??0),0));
+  const fly=a=>a.rows.find(x=>x.state==='sending'||x.state==='unknown');
+  const none=(a,asActive)=>a.endless&&!P('nullzero')?((a.active&&!a.full)||asActive?Infinity:0):0;
+  const leaves=a=>{if(!a.rd)return 0;const l=stands(a);return l===null?0:Math.max(0,l-(a.rd.Cu??a.rd.C))};
+  const may=(a,asActive=false)=>{ if(!a.rd)return none(a,asActive); const c=a.rd.Cu??a.rd.C, rl=P('readlimit')?stands(a):a.rd.limit, xs=[rl===null?none(a,asActive):rl-c];
+    if(P('higher')){const f=a.rows.find(x=>x.limit!==undefined&&(x.state==='sending'||x.state==='unknown'));if(f)return Math.max(0,f.limit-c)}
+    for(const x of a.rows)if(x.limit!==undefined&&(x.state==='sending'||x.state==='unknown'||(x.state==='applied'&&(x.at>=a.rd.at||t<x.at+W))))xs.push(x.limit-c);
+    for(const x of a.rows)if(!P('replaced')&&x.limit!==undefined&&(x.state==='applied'&&t<(x.endAt??x.at)+W||!P('wasindoubt')&&(x.state==='sending'||x.state==='unknown')))xs.push(x.was===null?none(a,asActive):x.was-c);
+    return Math.max(0,...xs)};
+  // the check before every start, going on too, reads limit and counter anew: not more than was judged
+  const live=a=>P('nolivestart')||(a.stand===null?(a.endless?Infinity:0):a.stand-K(a))<=may(a,true);
+  const share=a=>most(Math.floor(left()*a.w/A.reduce((s,x)=>s+x.w,0)),a.r);
+  const others=a=>A.reduce((s,x)=>x===a?s:s+(P('nofee')?may(x):wf(may(x),x.r)),0), room=a=>most(left()-others(a),a.r), want=a=>P('room')?share(a):Math.min(share(a),room(a));
+  const fits=a=>A.reduce((s,x)=>s+wf(may(x,x===a),x.r),0)<=left();
+  const sentRows=a=>a.rows.filter(x=>x.sent), low4=a=>sentRows(a).filter(x=>x.low).length>=4, all8=a=>sentRows(a).length>=8, step=(a,low)=>sentRows(a).some(x=>x.step&&x.low===low);
+  const stands=a=>{const x=a.rows.filter(x=>x.limit!==undefined&&x.state==='applied'&&x.at>=a.rd.at).at(-1);return x?x.limit:a.rd.limit};
+  const inUnit=x=>Math.floor(x/UNIT)*UNIT;
+  const judge=a=>{ if(!a.rd)return ok(a)?{read:1}:null; const m=may(a),l=leaves(a),s=share(a);
+    if(s<m){const must=!fits(),other=!P('other')&&A.some(b=>b!==a&&b.rd&&leaves(b)<FLOOR&&want(b)<FLOOR&&share(b)>=FLOOR); if(P('lower5')&&(m-s)*20<m)return null; if(!(must||other||!step(a,true)))return null;
+      if(stands(a)!==null&&s>=l)return null; if(all8(a)||low4(a))return must?{pause:'no place'}:null; const lim=inUnit(a.rd.C+s); if(lim<UNIT)return must?{pause:'below one unit'}:null;
+      if(lim>=(stands(a)??Infinity))return must&&may(a)>s&&!a.rows.some(x=>x.state==='applied'&&t<x.at+W)?{pause:'nothing to change'}:null;
+      if(!ok(a)&&!P('unsure')&&must&&!a.full)return{pause:'not confirmed',more:s,low:true}; if(!ok(a)&&a.full)return null; return{more:s,low:true,step:!must&&!other}}
+    if(!ok(a)&&!P('factraise'))return null; const w=want(a),need=(l<FLOOR&&!P('shut'))||received!==a.recAt; if(w>l&&w>=FLOOR&&(need||(!step(a,false)&&w*100>=l*105))){ if(all8(a))return null; if((P('ownnew')?a.rd.newAt!==null:A.some(x=>x.rd&&x.rd.newAt!==null))&&!P('raiseanew'))return{wait:1}; if(t-a.rd.at>60)return{read:1}; if(inUnit(a.rd.C+w)<=(stands(a)??-1))return null; return{more:w,low:false,step:!need}} return null};
+  const run=()=>{let n=0;if(stopped)return 0; if(fits())for(const a of A)if(a.full&&fits(a)&&(!P('full')||a.rows.some(x=>x.state==='applied'&&x.at>=a.fullAt))&&ok(a)){ if(t-a.rd.at>60)reading(a); if(!fits(a)||!live(a)||A.some(x=>x.rd&&x.rd.newAt!==null))continue;a.full=false;n++;log(`A${a.i} goes on`)}
+    for(const a of [...A].sort((x,y)=>(share(y)<may(y))-(share(x)<may(x)))){const f=fly(a); if(f){if(f.state==='unknown'&&!P('doubt')&&!a.full&&!fits()&&may(a)>share(a)){a.full=true;a.fullAt=t;n++;log(`A${a.i} paused, in doubt`)}continue}
+      const j=judge(a),o=a.rows.find(x=>x.state==='ready'); if(o){if(j&&j.more===o.more&&!(j.pause&&!a.full))continue; if(j&&j.pause&&j.more===o.more){a.full=true;a.fullAt=t;n++;log(`A${a.i} paused: ${j.pause}`);continue}o.state='cancelled';n++}
+      if(!j||j.wait)continue; if(j.pause){if(!a.full&&may(a)>share(a)&&!P('nopause')){a.full=true;a.fullAt=t;n++;log(`A${a.i} paused: ${j.pause}`)}continue} if(j.read){reading(a);n++;continue}
+      const cause=P('oldcause')?`${received}:${a.rd.id}:${a.rd.C+j.more}`:`${P('samecause')?a.rd.id:a.rows.filter(x=>x.state==='applied').length}:${stands(a)}:${a.rd.C+j.more}`,top=a.rows.at(-1); if(top&&top.cause===cause&&(top.state!=='cancelled'||P('cancelled')))continue;
+      a.rows.push({cause,more:j.more,low:j.low,step:j.step,rec:received,state:'ready'});n++;log(`A${a.i} ${j.low?'lower':'raise'} ${j.more} (left ${left()}, may ${may(a)}, leaves ${leaves(a)})`)}
+    return n};
+  const truth=()=>A.reduce((s,a)=>{if(a.full||!a.active)return s;const lim=Math.max(a.stand===null?(a.endless?Infinity:-1):a.stand,t<a.oldTill?a.old:-1);return s+wf(Math.max(0,lim-K(a)),a.r)},0)-Math.max(0,received-A.reduce((s,a)=>s+a.S,0));
+  const send=(doubt,restartAfter)=>{let n=0;for(const a of A){const o=a.rows.find(x=>x.state==='ready');if(!o||fly(a))continue; if(stopped){o.state=P('refused')?'refused':'cancelled';n++;continue}
+      const lowNow=P('rowslow')?o.low:inUnit(a.rd.C+o.more)<(stands(a)??Infinity)&&may(a)>0; if(o.more>(lowNow?share(a):want(a))){o.state='cancelled';n++;continue}
+      if(!ok(a)){if(!o.held){o.held=true;log(`A${a.i} cap ${o.more} held: not confirmed`)}continue} // the claim
+      if(r()<.3)spend(a,ri(0,3000)); if(!calm&&r()<.08){flip(a);n++}
+      if(!ok(a)&&!P('factclaimonly')){log(`A${a.i} cap ${o.more} back to waiting: not confirmed any more`);continue} // before each changing step
+      const lim=inUnit((P('livecounter')?K(a):a.rd.C)+o.more), there=a.stand===null?(a.endless?Infinity:-1):Math.floor(a.stand/a.fac), lower=lim<there;
+      if(lim===there){o.state='applied';o.limit=lim;o.was=stands(a);o.at=t;n++;log(`A${a.i} nothing to do`);continue}
+      if(!lower&&(a.rd.id!==a.id||K(a)<a.rd.C)){o.state='cancelled';log(`A${a.i} counter anew before the cap: read`);reading(a);n++;continue}
+      if(P('blocked')&&(a.rd.id!==a.id||K(a)<a.rd.C)){o.state='cancelled';n++;continue}
+      const fitted=!refunded&&!anew&&A.every(x=>x.id===(x.rd?.id??x.id)&&K(x)>=(x.rd?.C??0)), before=a.stand===null?(a.endless?Infinity:-1):a.stand;
+      o.limit=lim;o.was=P('waslast')?stands(a):a.stand;o.at=t;o.sent=true;o.state=doubt&&r()<.5?'unknown':'applied'; o.base=a.rd;o.lost=o.state==='unknown'&&r()<.5; if(!o.lost){a.old=before;a.oldTill=t+W;a.stand=Math.floor(lim*a.fac)}n++;log(`A${a.i} ${o.state} limit ${lim}${a.fac===1?'':` which means ${a.stand}`}`);
+      if(!a.plat)viol('a cap left while not confirmed',a.stand,tr); if(lower&&a.stand>before)viol('called lower and lets out more',a.stand-before,tr);
+      if(o.state==='applied'){a.recAt=o.rec; if(restartAfter&&r()<.5){a.K0=a.S;log(`A${a.i} the counter begins anew after the cap`);anew=true;lastAnew=t;a.unseen=true; if(!calm&&r()<.2)flip(a);
+          const second=inUnit(K(a)+o.more); if(second<a.stand&&second>=UNIT&&!P('blocked')){ if(ok(a)){a.stand=second;o.limit=second;log(`A${a.i} second step ${second}`)}else{o.state='unknown';log(`A${a.i} second step held: the change is half done`)} }}
+        if(!o.low&&fitted&&truth()>0&&A.every(x=>t>=x.oldTill||x===a))viol('a raise let more out than there is',truth(),tr); if(!o.low&&anew&&!refunded&&A.every(x=>!x.unseen&&(t>=x.oldTill||x===a))&&truth()>0)viol('a raise after a new counter let more out',truth(),tr)}} return n};
+  const flip=a=>{a.plat=!a.plat;a.fac=a.plat?1:[1,10,.1][ri(0,2)]; log(`A${a.i} ${a.plat?'confirmed again':`not confirmed any more (one of ours is ${a.fac} there)`}`)};
+  const settle=()=>{for(let i=0;i<60;i++){const n=run();if(!send(false)&&!n)break;t+=1}};
+  for(let e=ri(5,12);e>0;e--){t+=ri(3,90);const a=A[ri(0,A.length-1)],k=['fact','fact','fact','pay','pay','spend','spend','late','refund','split','stop','go','doubt','start','start','restart','newid','correct','restartafter','nolimit'][ri(0,19)];log(k);
+    if(k==='pay')received+=ri(1,20)*500; if(k==='refund'){const x=ri(0,Math.max(0,received-A.reduce((s,b)=>s+b.S,0)));received-=x;if(x)refunded=true}
+    if(k==='spend'||k==='late'){spend(a,ri(1,6000));if(k==='spend')reading(a)}
+    if(k==='split')a.w=ri(1,6); if(k==='stop'){run();stopped=true;for(const b of A)for(const o of b.rows)if(o.state==='ready')o.state=P('refused')?'refused':'cancelled'} if(k==='go')stopped=false;
+    if(k==='start'&&!stopped&&!a.active){ if(a.rd&&t-a.rd.at>60)reading(a); if(a.rd&&fits(a)&&!A.some(x=>x.rd&&x.rd.newAt!==null)&&!a.full&&ok(a)&&live(a)&&t-a.rd.at<=60||P('startfirst')){a.active=true;a.ever=true;log(`A${a.i} starts`);if(!refunded&&!anew&&foreign<(a.rd?.at??0)&&truth()>0)viol('started above the money',truth(),tr)} }
+    if((k==='restart'||k==='newid')&&a.stand!==null){a.K0=a.S;if(k==='newid')a.id++;anew=true;lastAnew=t;a.unseen=true;log(`A${a.i} counter 0`)}
+    if(k==='correct'&&K(a)>0){const x=Math.min(K(a),ri(1,50));a.K0+=x;a.unseen=true;anew=true;lastAnew=t;log(`A${a.i} counter corrected by ${x}`)}
+    if(k==='fact')flip(a); if(k==='nolimit'&&!a.active&&a.stand!==null&&a.endless){/* a person takes the limit away while nothing runs */ a.stand=null;foreign=t;log(`A${a.i} somebody takes the limit away`)}
+    if(k==='doubt'){const z=r();if(z<.3)received+=ri(1,20)*500;else if(z<.6){const x=ri(0,Math.max(0,received-A.reduce((s,b)=>s+b.S,0)));received-=x;if(x)refunded=true;log(`refund ${x}`)}else a.w=ri(1,6); run();send(true);run();const w=A.some(b=>fly(b)&&!b.full&&b.active);if(!stopped&&w&&truth()>0&&A.every(b=>b.rd&&b.rd.id===b.id)&&!anew&&A.some(b=>fly(b)?.state==='unknown'&&!b.full&&b.active&&may(b)>share(b)))viol('in doubt, above the money and not paused',truth(),tr);for(const b of A){const o=fly(b);if(!o)continue; if(r()<.6){t+=ri(1,70);spend(b,ri(1,4000));reading(b);if(r()<.2&&b.stand!==null){b.K0=b.S;b.id+=ri(0,1);b.unseen=true;anew=true;lastAnew=t;log(`A${b.i} counter 0 while in doubt`)} run()}
+        const cap=P('doubtnewest')?b.rd:o.base, lim=P('doubtnewest')?inUnit(cap.C+o.more):o.limit, there=b.stand===null?(b.endless?Infinity:-1):b.stand; // asked again: the facts it left with
+        if(there===lim){o.state='applied';o.endAt=t;b.recAt=o.rec;log(`A${b.i} read back: ${lim} stands`)}
+        else if(lim<there||(b.id===cap.id&&K(b)>=cap.C&&ok(b)&&b.plat)&&!stopped){ if(!ok(b)){o.state='cancelled';log(`A${b.i} not there, not confirmed: ended`);continue} const before=there; if(!o.low&&lim-K(b)>o.more&&lim>there)viol('a repeat lets out more than it was judged for',lim-K(b)-o.more,tr); if(lim>o.limit)viol('a repeat is higher than what left',lim-o.limit,tr);
+          b.old=before;b.oldTill=t+W;b.stand=lim;o.limit=lim;o.at=t;o.endAt=t;o.was=there===Infinity||there<0?null:there;o.state='applied';b.recAt=o.rec;log(`A${b.i} sent again: ${lim}`)}
+        else{o.state='cancelled';log(`A${b.i} not there and not to be repeated: judged anew`)}}}
+    if(k==='restartafter'){run();send(false,true)}
+    settle(); if(!refunded&&!anew&&!stopped&&A.every(b=>b.rd===null||(b.rd.id===b.id&&K(b)>=b.rd.C))&&truth()>0)viol('above the money without a refund or a new counter',truth(),tr);
+    if(!stopped&&!fits()&&A.some(b=>!b.plat&&b.active&&!b.full&&leaves(b)>share(b)&&t>=b.oldTill))viol('not confirmed, above the money and not paused',truth(),tr);
+    if(!stopped){const m=run();if(m)viol('a repeat writes',m,tr)}
+  }
+  // everything is seen: read, an hour without spending, read twice more
+  stopped=false; calm=true; for(const b of A)if(!b.plat)flip(b); for(const b of A)reading(b); settle(); t+=16; settle(); {const lagged=A.reduce((s,b)=>s+wf(Math.max(0,b.S-Sat(b,b.rd.at-L)),b.r),0);if(truth()>lagged+3)viol('above the money 16 minutes after a reading, by more than one lag spent',truth(),tr)} rest=true; for(let i=0;i<3;i++){t+=61;for(const b of A)reading(b);settle()}
+  if(truth()>0)viol('above the money at the end',truth(),tr);
+  for(const b of A){const free=!A.some(x=>all8(x)||low4(x)); if(b.rd.X!==b.S)viol('spent is wrong after an hour of rest',Math.abs(b.rd.X-b.S),tr);
+    if(free&&leaves(b)<FLOOR&&share(b)>=FLOOR+UNIT&&!(want(b)>=FLOOR&&want(b)<FLOOR+UNIT)&&!A.some(x=>x!==b&&share(x)<UNIT&&may(x)>0)&&!b.full)viol('shut with money',share(b),tr); if(b.full&&fits(b))viol('paused although it fits',share(b),tr)}
+}
+const T0=Date.now();let n=0;for(let i=0;i<+DAYS;i++){day(+FROM+i);n++;if(Date.now()-T0>60000)break}
+console.log((PLANT||'the rule').padEnd(10),n,'days from',FROM,Date.now()-T0,'ms',JSON.stringify(bad)); if(process.env.X)for(const k in ex)console.log('\n##',k,'\n  '+ex[k].join('\n  '));

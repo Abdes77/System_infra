@@ -1,5 +1,7 @@
 # TADSS15c · The claim
 
+> **DO NOT BUILD YET** (25 December 2026, 06:25 UTC). The cap rule of contract section 12 is not proven: 4 violated days of 830,208 are unread and the runs on its last text are missing (`autobuild/PLAN_REVIEW.md`, "Round five"). The orchestrator takes this line out when both models are at 0 and every planted fault is found.
+
 - Mark: needs TADK and TADH. Exactly: `guardChanges`, `worstCase` of `@erp/ads`; the bindings over the door. Read what TADSS01 wrote
   in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
 - Requirements: Q41.1136, Q41.1151, Q41.1158. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1136 Q41.1151

@@ -9,6 +9,8 @@ For the session that goes on from this branch (`claude/final-build-tads-e`). Kep
   14 quote, charge, start, 15 what the bindings must give).
 - **A `build` action that names `fable` is started on `opus`, `high`** (contract section 2). Reviews on `fable` stay on `fable` while the
   account's week is under 70 %; above it on `opus`, `high`, with the line in `autobuild/FABLE_OWED.md`.
+- **The cap rule is not proven.** 13b, 15c and 20b carry "DO NOT BUILD YET". Both models are in `autobuild/reports/cap-models/`; `bash missing.sh <folder>` there
+  runs what is missing (about 15 minutes, alone on the machine). The seven cap verdicts (TADF2, TADR) go to the chain session only after that.
 - **Never beside a full `pnpm verify`:** any other test run, model or agent that computes. It takes about 61 minutes here (3,644 s).
 - **A step is committed by the gate only.** A stop hook asks for commits while a step is open: do not.
 - **Waiting on others:** TADY (the three functions and the six cases of "Ask of TADY"; until then `no_money_port` keeps managed

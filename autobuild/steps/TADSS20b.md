@@ -1,5 +1,7 @@
 # TADSS20b · End days and the account cap
 
+> **DO NOT BUILD YET** (25 December 2026, 06:25 UTC). The cap rule of contract section 12 is not proven: 4 violated days of 830,208 are unread and the runs on its last text are missing (`autobuild/PLAN_REVIEW.md`, "Round five"). The orchestrator takes this line out when both models are at 0 and every planted fault is found.
+
 - Mark: needs TADK and TADH. Exactly: `fundedUntil`, `largestMovableDaily`, `largestBudget` of `@erp/ads`; `capAvailable` of a
   binding. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over
   this brief.
