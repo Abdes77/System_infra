@@ -1,10 +1,13 @@
 // The staff API (docs/ARCHITECTURE.md section 13), under `/api/rpc` of the admin app. Every
 // procedure names the feature `admin.core` and one staff permission (`adminProcedure`). Handlers
 // live in packages/server-admin; a procedure without one answers 501. No procedure returns record
-// data, except `tenants.export`.
+// data; the ways to it are the download links of `lifecycle.exportLink` (the archive of
+// `tenants.export`) and `lifecycle.archiveLink` (a retained file of the audit log), both audited.
 import { AI_BUILDER_DESCRIPTION_MAX, aiBuilderProposalSchema, schemas } from '@erp/api-contract';
 import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
+import { advertisingManagers } from './advertising/managers.ts';
+import { finder } from './finder.ts';
 import { adminProcedure } from './meta.ts';
 import { STAFF_PERMISSIONS } from './roles.ts';
 
@@ -136,10 +139,110 @@ const settingPresets = {
     .output(z.object({ tenantId: z.string(), preset: z.string().nullable() })),
 };
 
+/** One problem of a playbook document: where it is in the document, and its code. */
+const playbookIssueSchema = z.object({ path: z.string(), code: z.string() });
+
+export const playbookSegmentSchema = z.object({
+  segment: z.string(),
+  published: z.object({ version: z.number().int(), publishedAt: z.string() }).nullable(),
+  generating: z.boolean(),
+  /** How many versions it has, of any status. */
+  versions: z.number().int(),
+});
+export type PlaybookSegmentEntry = z.infer<typeof playbookSegmentSchema>;
+
+export const playbookVersionSchema = z.object({
+  version: z.number().int(),
+  status: z.enum(['generating', 'draft', 'published', 'retired', 'failed']),
+  origin: z.enum(['generated', 'edited']),
+  /** Why a generation failed; null for every other version. */
+  errorCode: z.string().nullable(),
+  createdAt: z.string(),
+  createdBy: z.string().nullable(),
+  publishedAt: z.string().nullable(),
+  /** The playbook as stored; null while it is generated and when that failed. */
+  document: z.unknown().nullable(),
+  /** The web pages its research used; the titles are text of those pages. */
+  sources: z.array(
+    z.object({ url: z.string(), title: z.string(), pageAge: z.string().nullable() }),
+  ),
+  /** What keeps the document from being published (schema and rules). */
+  issues: z.array(playbookIssueSchema),
+  /** What a complete playbook would still need; never a refusal. */
+  completeness: z.array(playbookIssueSchema),
+  /** Against the published version; null for that one, and when there is nothing to compare. */
+  diff: z.object({ changedSections: z.array(z.string()), summary: z.string() }).nullable(),
+});
+export type PlaybookVersionEntry = z.infer<typeof playbookVersionSchema>;
+
+/** The check of migration 3711 on `platform.knowledge_playbooks.segment`. */
+const playbookSegment = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
+/** A version number the table can hold. */
+const playbookVersion = z.number().int().min(1).max(2_147_483_647);
+
+/**
+ * The industry playbooks (autobuild/SPEC.md Q37.23, docs/design/part-37.md M9): the trade
+ * knowledge of a segment, written by a researched generation or by hand, in versions. A tenant
+ * reads the published version only. Never an answer with what a generation was asked.
+ */
+const playbooks = {
+  /** The segments (at most 500), or with `segment` its newest versions (at most 50). */
+  list: adminProcedure('templates.read')
+    .input(z.object({ segment: playbookSegment.optional() }))
+    .output(
+      z.union([
+        z.object({ segments: z.array(playbookSegmentSchema) }),
+        z.object({ segment: z.string(), versions: z.array(playbookVersionSchema) }),
+      ]),
+    ),
+  /** Opens a generation, which the staff worker runs; its version ends `draft` or `failed`. */
+  generate: adminProcedure('templates.write')
+    .input(
+      z.object({
+        segment: playbookSegment,
+        name: z.string().trim().min(1).max(120),
+        description: z.string().trim().max(600).optional(),
+        /** Where the businesses of the trade work, for the price norms. */
+        regions: z.array(z.string().trim().min(1).max(60)).max(12).optional(),
+      }),
+    )
+    .output(
+      z.object({
+        segment: z.string(),
+        version: z.number().int(),
+        status: z.literal('generating'),
+      }),
+    ),
+  /** Makes a draft the published version; the one published before becomes `retired`. */
+  publish: adminProcedure('templates.write')
+    .input(z.object({ segment: playbookSegment, version: playbookVersion }))
+    .output(
+      z.object({ segment: z.string(), version: z.number().int(), status: z.literal('published') }),
+    ),
+  /** Saves an edited document as a new draft; `basedOn` is the version that was edited. */
+  edit: adminProcedure('templates.write')
+    .input(
+      z.object({
+        segment: playbookSegment,
+        document: z.unknown(),
+        basedOn: playbookVersion.optional(),
+      }),
+    )
+    .output(
+      z.object({
+        segment: z.string(),
+        version: z.number().int(),
+        status: z.literal('draft'),
+        completeness: z.array(playbookIssueSchema),
+      }),
+    ),
+};
+
 const staff = {
   /** Who the staff session is; both roles hold its permission. */
   me: adminProcedure('tenants.read').output(staffMeSchema),
   settingPresets,
+  playbooks,
 };
 
 /** One approved kind of outside system, read from the code registry (no tenant data). */
@@ -204,10 +307,18 @@ const tenants = {
     )
     .output(tenantSummarySchema),
   close: adminProcedure('tenants.write').input(tenantId).output(tenantSummarySchema),
-  export: adminProcedure('tenants.write').input(tenantId).output(opaque),
+  /**
+   * Starts the export of a tenant as an operation of kind `export` (T11FS07; `CONFLICT`
+   * `operation_open` while one is open) and runs it for up to 8 s in the request; the file is
+   * downloaded through `lifecycle.exportLink` once the operation is `done`.
+   */
+  export: adminProcedure('tenants.write')
+    .input(tenantId)
+    .output(z.object({ operationId: z.string() })),
   delete: adminProcedure('tenants.write')
     .input(z.object({ tenantId: z.string(), confirmSubdomain: z.string() }))
-    .output(z.object({ deleted: z.boolean() })),
+    // T11FS05: the deletion is an operation; `deleted` is true when it finished in the request.
+    .output(z.object({ deleted: z.boolean(), operationId: z.string() })),
 };
 
 const templateRef = z.object({ templateId: z.string() });
@@ -821,7 +932,7 @@ export const jobsOverviewSchema = z.object({
       seenAt: z.string(),
     }),
   ),
-  /** The six queues: waiting and running jobs, and how long the oldest ready job has waited. */
+  /** The seven queues: waiting and running jobs, and how long the oldest ready job has waited. */
   queues: z.array(
     z.object({
       name: z.string(),
@@ -830,7 +941,10 @@ export const jobsOverviewSchema = z.object({
       oldestQueuedSeconds: z.number().int(),
     }),
   ),
-  /** The pointers waiting in `jobs.due`. */
+  /**
+   * The pointers of `jobs.due`: all of them, those planned for later included, and how long the
+   * one due longest has been due (0 when none is due).
+   */
   due: z.object({ count: z.number().int(), oldestSeconds: z.number().int() }),
   openFailures: z.number().int(),
 });
@@ -991,6 +1105,69 @@ export type RecordStorageTenant = z.infer<typeof recordStorageTenantSchema>;
 const recordStorage = {
   /** Which storage layout one tenant's records use, their counts per type and the fields being indexed. */
   tenant: adminProcedure('tenants.read').input(tenantId).output(recordStorageTenantSchema),
+};
+
+// The stored totals of one tenant (docs/design/part-32.md 4.3; track TS9B): which definitions it
+// keeps and how they are doing, and adding, rebuilding and switching one off or on by hand. No
+// answer holds a record value, a bucket, a dimension value or a sum.
+export const totalsRollupSchema = z.object({
+  id: z.string(),
+  typeId: z.string(),
+  /** The type's key in the tenant's published configuration; null when it is not in it. */
+  typeKey: z.string().nullable(),
+  /** Field refs: a custom field id or a system field name. */
+  dateField: z.string().nullable(),
+  grain: z.enum(['day', 'hour', 'none']),
+  dims: z.array(z.string()),
+  measures: z.array(z.string()),
+  /** Who made it: the daily plan or staff. */
+  source: z.enum(['plan', 'staff']),
+  state: z.enum(['building', 'live', 'disabled', 'failed']),
+  /** A fixed word saying why it is `disabled` or `failed`. */
+  reason: z.string().nullable(),
+  rowCount: z.number(),
+  memberCount: z.number(),
+  /** ISO times; null: not yet. */
+  syncedAt: z.string().nullable(),
+  checkedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export const totalsRollupsTenantSchema = z.object({
+  /** Whether the tenant has the feature `totals.rollups`. */
+  feature: z.boolean(),
+  /** Oldest first. */
+  rollups: z.array(totalsRollupSchema),
+});
+export type TotalsRollupsTenant = z.infer<typeof totalsRollupsTenantSchema>;
+
+const totalsRollupId = z.object({ tenantId: z.string(), rollupId: z.string() });
+
+const totalsRollups = {
+  tenant: adminProcedure('tenants.read').input(tenantId).output(totalsRollupsTenantSchema),
+  /**
+   * Stores a definition (0 to 4 dimensions, 0 to 10 measured fields), which the background job
+   * builds. A member the record type does not allow, or a limit, is `VALIDATION`; an active equal
+   * definition is `CONFLICT`.
+   */
+  create: adminProcedure('totals.manage')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        typeId: z.string(),
+        dateField: z.string().nullable(),
+        dims: z.array(z.string()),
+        measures: z.array(z.string()),
+      }),
+    )
+    .output(z.object({ id: z.string() })),
+  /** Replaces a rollup by a new one, built again from the records; the answer is the new id. */
+  rebuild: adminProcedure('totals.manage')
+    .input(totalsRollupId)
+    .output(z.object({ id: z.string() })),
+  /** Off: `disabled`, and the daily plan does not undo it. On: rebuilt under a new id. */
+  setEnabled: adminProcedure('totals.manage')
+    .input(totalsRollupId.extend({ enabled: z.boolean() }))
+    .output(z.object({ ok: z.literal(true) })),
 };
 
 // The restore of one tenant to a past moment (docs/design/part-38.md 4.1; track TRST1): a dry run
@@ -1440,6 +1617,178 @@ const design = {
     .output(platformDesignSchema),
 };
 
+// Operations on one tenant, its retention settings, its deletion certificate and its retained
+// files, and the archive runs of the tenant databases (track T11F, docs/design/part-11.md 2.12,
+// 2.17 and 4.6). Lists page by an opaque `cursor` (the `nextCursor` of the page before; a malformed
+// one is `VALIDATION`), `limit` 1 to 100, default 50.
+export const operationKindSchema = z.enum(['delete', 'export']);
+export const operationStateSchema = z.enum(['queued', 'running', 'done', 'failed', 'cancelled']);
+
+/** A deletion or an export of one tenant (`platform.tenant_operations`); times in ISO UTC. */
+export const operationSchema = z.object({
+  id: z.string(),
+  tenantId: z.string(),
+  kind: operationKindSchema,
+  state: operationStateSchema,
+  /** The staff member who asked; null for the automatic deletion. */
+  requestedBy: z.string().nullable(),
+  reason: z.string().nullable(),
+  notBefore: z.string(),
+  /** Counts and codes only. */
+  progress: z.record(z.string(), z.unknown()),
+  result: z.record(z.string(), z.unknown()).nullable(),
+  errorCode: z.string().nullable(),
+  createdAt: z.string(),
+  startedAt: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+});
+export type OperationEntry = z.infer<typeof operationSchema>;
+
+/** A tenant's retention settings and its pending deletion. */
+export const retentionSchema = z.object({
+  /** Days a closed tenant is kept before it is deleted (at least 30). */
+  closedKeepDays: z.number().int(),
+  /** Years the audit log is kept after the deletion (at least 7). */
+  auditKeepYears: z.number().int(),
+  /** When a closed tenant is deleted (`closed_at` plus `closedKeepDays`); null unless closed. */
+  deleteAt: z.string().nullable(),
+  /** The open (`queued` or `running`) deletion of the tenant. */
+  pending: operationSchema.nullable(),
+});
+export type Retention = z.infer<typeof retentionSchema>;
+
+/** The download link of a finished export. */
+export const exportLinkSchema = z.object({
+  /** The signed link (the admin host's own path for the local stand-in). */
+  url: z.string(),
+  /** When the link stops working (ISO UTC). */
+  expiresAt: z.string(),
+  bytes: z.number().int(),
+  /** `tenant-<subdomain>.tar.gz`. */
+  fileName: z.string(),
+});
+export type ExportLink = z.infer<typeof exportLinkSchema>;
+
+/** What a deleted tenant leaves (`platform.deletion_certificates`): counts, file keys, Stripe ids. */
+export const deletionCertificateSchema = z.object({
+  tenantId: z.string(),
+  operationId: z.string(),
+  /** The tenant's name and subdomain when it was deleted. */
+  name: z.string(),
+  subdomain: z.string(),
+  closedAt: z.string().nullable(),
+  deletedAt: z.string(),
+  /** The rows deleted, per tenant table. */
+  rows: z.record(z.string(), z.number()),
+  filesRemoved: z.number().int(),
+  /** The retained files the deletion wrote. */
+  retained: z.array(
+    z.object({ key: z.string(), rows: z.number(), bytes: z.number(), sha256: z.string() }),
+  ),
+  stripe: z.object({
+    customerId: z.string().nullable().optional(),
+    subscriptionIds: z.array(z.string()).optional(),
+  }),
+});
+export type DeletionCertificate = z.infer<typeof deletionCertificateSchema>;
+
+/** A retained file of a tenant (`platform.retained_archives`), not its content. */
+export const retainedArchiveSchema = z.object({
+  id: z.string(),
+  /** What the file holds: `audit`. */
+  kind: z.string(),
+  /** Written by the monthly archive or by the tenant's deletion. */
+  source: z.enum(['archive', 'deletion']),
+  periodFrom: z.string(),
+  /** Exclusive. */
+  periodTo: z.string(),
+  rows: z.number().int(),
+  bytes: z.number().int(),
+  expiresAt: z.string(),
+});
+export type RetainedArchive = z.infer<typeof retainedArchiveSchema>;
+
+/** `copied`: the month is in the files; the owner's `pnpm db:parts` drops it and sets `done`. */
+export const archiveRunStateSchema = z.enum(['queued', 'running', 'copied', 'done', 'failed']);
+
+/** The archive of one old month part of one tenant database (`platform.archive_runs`). */
+export const archiveRunSchema = z.object({
+  databaseId: z.string(),
+  part: z.string(),
+  periodFrom: z.string(),
+  periodTo: z.string(),
+  state: archiveRunStateSchema,
+  errorCode: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+});
+export type ArchiveRun = z.infer<typeof archiveRunSchema>;
+
+const lifecyclePageLimit = z.number().int().min(1).max(100).optional();
+
+const lifecycle = {
+  /** The deletions and exports, newest first; those of deleted tenants stay. */
+  operations: adminProcedure('tenants.read')
+    .input(
+      z.object({
+        tenantId: z.string().optional(),
+        kind: operationKindSchema.optional(),
+        state: operationStateSchema.optional(),
+        cursor: z.string().optional(),
+        limit: lifecyclePageLimit,
+      }),
+    )
+    .output(z.object({ items: z.array(operationSchema), nextCursor: z.string().nullable() })),
+  /**
+   * Cancels a `queued` operation, or an export while it is `running` (its holder stops at its next
+   * checkpoint and what it wrote is removed); any other is `CONFLICT` `not_cancellable`. A
+   * `reason` of 1 to 500 characters, else `VALIDATION`. One staff audit row.
+   */
+  cancel: adminProcedure('tenants.write')
+    .input(z.object({ operationId: z.string(), reason: z.string() }))
+    .output(operationSchema),
+  /** The certificate of a deleted tenant; `NOT_FOUND` while there is none. */
+  certificate: adminProcedure('tenants.read').input(tenantId).output(deletionCertificateSchema),
+  /** The tenant's retained files not yet removed, newest period first; also of a deleted tenant. */
+  archives: adminProcedure('audit.read')
+    .input(tenantId.extend({ cursor: z.string().optional(), limit: lifecyclePageLimit }))
+    .output(z.object({ items: z.array(retainedArchiveSchema), nextCursor: z.string().nullable() })),
+  /**
+   * The download of a retained file: a link valid 15 minutes; `NOT_FOUND` once the file was
+   * removed. `tenants.write`, like the export's: the file holds record values. Audited.
+   */
+  archiveLink: adminProcedure('tenants.write')
+    .input(z.object({ archiveId: z.string() }))
+    .output(exportLinkSchema.pick({ url: true, expiresAt: true })),
+  /** The archive runs of every tenant database, newest month first. */
+  archiveRuns: adminProcedure('tenants.read')
+    .input(z.object({ cursor: z.string().optional(), limit: lifecyclePageLimit }))
+    .output(z.object({ items: z.array(archiveRunSchema), nextCursor: z.string().nullable() })),
+  retention: adminProcedure('tenants.read').input(tenantId).output(retentionSchema),
+  /**
+   * Lengthens a tenant's retention on its request: `closedKeepDays` at least 30, `auditKeepYears`
+   * at least 7 and a `reason` of 1 to 500 characters, else `VALIDATION`. One staff audit row.
+   */
+  setRetention: adminProcedure('tenants.write')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        closedKeepDays: z.number().int().optional(),
+        auditKeepYears: z.number().int().optional(),
+        reason: z.string(),
+      }),
+    )
+    .output(retentionSchema),
+  /**
+   * The download of a `done` export (T11FS07): a link valid 15 minutes, the file's bytes and the
+   * name to save it under. `CONFLICT` `not_ready` while it runs, `CONFLICT` `export_failed` once
+   * it failed or was cancelled, `NOT_FOUND` `export_expired` once its file was removed (7 days).
+   * Audited: the link opens record data.
+   */
+  exportLink: adminProcedure('tenants.write')
+    .input(z.object({ operationId: z.string() }))
+    .output(exportLinkSchema),
+};
+
 // Rollouts in waves and change sets (docs/design/part-11.md 4.5, track T11E,
 // autobuild/steps/T11E-contract.md section 7). `upgrades.run` runs the nine `rollouts.*`;
 // `templates.read` lists, reads and previews change sets, `templates.write` creates and applies
@@ -1685,6 +2034,195 @@ const changeSets = {
     .output(z.object({ results: z.array(changeSetApplyResultSchema) })),
 };
 
+// ---- experiments: tests with real visitors, companies or cases (design part 43) ----
+
+const experimentStateSchema = z.enum(['draft', 'running', 'waits', 'watching', 'ended']);
+const experimentOutcomeSchema = z.enum([
+  'applied',
+  'returned',
+  'no_better',
+  'no_difference',
+  'undecided',
+  'broken',
+  'declined',
+  'stopped',
+]);
+/** Per version `a` to `d` its share, in parts of 10,000. */
+const experimentSharesSchema = z.record(z.string(), z.number());
+const experimentGoalSchema = z.object({
+  key: z.string(),
+  measure: z.enum(['share', 'amount', 'rate']),
+  better: z.enum(['more', 'less']),
+  role: z.enum(['winner', 'guard', 'shown']),
+  afterHours: z.number(),
+  baseline: z.number(),
+  capMinor: z.number().nullable(),
+  uncutCapMinor: z.number().nullable(),
+  uncutBaseline: z.number().nullable(),
+  currency: z.string().nullable(),
+  tolerance: z.number(),
+});
+
+/** A test of the platform, or of the one tenant that was asked for. */
+export const experimentRowSchema = z.object({
+  scope: z.enum(['platform', 'tenant']),
+  id: z.string(),
+  kind: z.string(),
+  subject: z.string(),
+  name: z.string(),
+  state: experimentStateSchema,
+  outcome: experimentOutcomeSchema.nullable(),
+  /** Those of the newest stage. */
+  shares: experimentSharesSchema,
+  rev: z.number().int(),
+  createdAt: z.string(),
+  startedAt: z.string().nullable(),
+  endedAt: z.string().nullable(),
+});
+/** Where a test of some tenant is found: codes only, no name, subject or content. */
+export const experimentIndexRowSchema = z.object({
+  scope: z.literal('index'),
+  tenantId: z.string(),
+  testId: z.string(),
+  kind: z.string(),
+  state: experimentStateSchema,
+  outcome: experimentOutcomeSchema.nullable(),
+  rev: z.number().int(),
+  updatedAt: z.string(),
+});
+/** One test with its versions, stages and goals. */
+export const experimentSchema = experimentRowSchema.omit({ shares: true }).extend({
+  key: z.string().nullable(),
+  delivery: z.enum(['drawn', 'outside']),
+  watchedBy: z.enum(['engine', 'kind']),
+  versions: z.array(
+    z.object({
+      key: z.string(),
+      ref: z.string(),
+      content: z.unknown(),
+      droppedAt: z.string().nullable(),
+      dropCode: z.string().nullable(),
+    }),
+  ),
+  /** By number; a draft has stage 1 with the shares it will start with. */
+  stages: z.array(
+    z.object({ no: z.number().int(), from: z.string(), shares: experimentSharesSchema }),
+  ),
+  goals: z.array(experimentGoalSchema),
+  forecast: z.unknown(),
+  minDays: z.number().int(),
+  maxDays: z.number().int(),
+  limitsRev: z.number().int().nullable(),
+  waived: z.array(z.string()),
+  waivedBy: z.string().nullable(),
+  waivedRev: z.number().int().nullable(),
+  winner: z.string().nullable(),
+  outcomeCode: z.string().nullable(),
+  origin: z.enum(['ai', 'staff', 'kind']),
+  staffId: z.string().nullable(),
+  intakeUntil: z.string().nullable(),
+  watchFrom: z.string().nullable(),
+  watchedUntil: z.string().nullable(),
+  updatedAt: z.string(),
+});
+/** What happened to a test, in codes and numbers. */
+export const experimentEventSchema = z.object({
+  id: z.string(),
+  event: z.string(),
+  detail: opaque,
+  origin: z.enum(['ai', 'staff', 'kind', 'watch']),
+  staffId: z.string().nullable(),
+  at: z.string(),
+});
+/** Whether testing is off for `all`, `kind:<key>` or `tenant:<id>`; a row stays when it is on again. */
+export const experimentSwitchSchema = z.object({
+  scope: z.string(),
+  tenantId: z.string().nullable(),
+  off: z.boolean(),
+  reason: z.string(),
+  setBy: z.string(),
+  at: z.string(),
+});
+export type ExperimentRow = z.infer<typeof experimentRowSchema>;
+export type ExperimentIndexRow = z.infer<typeof experimentIndexRowSchema>;
+export type ExperimentDetail = z.infer<typeof experimentSchema>;
+export type ExperimentEvent = z.infer<typeof experimentEventSchema>;
+export type ExperimentSwitch = z.infer<typeof experimentSwitchSchema>;
+
+const experimentPage = {
+  cursor: z.string().optional(),
+  limit: z.number().int().min(1).max(50).optional(),
+};
+/** `tenantId`: the test is that tenant's own; without it one of the platform. */
+const experimentRef = z.object({ testId: z.string(), tenantId: z.string().optional() });
+const experimentRev = z.number().int();
+
+const experiments = {
+  /**
+   * Newest first: the tests of the platform; with `tenantId` that tenant's own (its record of the
+   * look is written first); with `scope: 'tenant'` alone where the tests of all tenants are, by
+   * their last change. The rows say by `scope` which of them they are.
+   */
+  list: adminProcedure('experiments.read')
+    .input(
+      z.object({
+        scope: z.enum(['platform', 'tenant']).optional(),
+        tenantId: z.string().optional(),
+        kind: z.string().optional(),
+        state: experimentStateSchema.optional(),
+        ...experimentPage,
+      }),
+    )
+    .output(
+      z.object({
+        rows: z.array(
+          z.discriminatedUnion('scope', [experimentRowSchema, experimentIndexRowSchema]),
+        ),
+        nextCursor: z.string().nullable(),
+      }),
+    ),
+  get: adminProcedure('experiments.read').input(experimentRef).output(experimentSchema),
+  /** The events of one test, newest first. */
+  events: adminProcedure('experiments.read')
+    .input(experimentRef.extend(experimentPage))
+    .output(z.object({ rows: z.array(experimentEventSchema), nextCursor: z.string().nullable() })),
+  /**
+   * A draft. The first version is the one in use now; without `goals` it gets those of its kind. A
+   * `key` that exists answers the test it already names.
+   */
+  create: adminProcedure('experiments.manage')
+    .input(
+      z.object({
+        tenantId: z.string().optional(),
+        kind: z.string(),
+        subject: z.string(),
+        name: z.string(),
+        key: z.string().optional(),
+        versions: z.array(z.object({ ref: z.string(), content: z.unknown() })),
+        shares: experimentSharesSchema,
+        goals: z.array(experimentGoalSchema).optional(),
+        minDays: z.number(),
+        maxDays: z.number(),
+      }),
+    )
+    .output(z.object({ testId: z.string(), rev: experimentRev })),
+  /** `rev` is the one the caller saw; another one is `CONFLICT` `changed_since`, here and below. */
+  start: adminProcedure('experiments.manage')
+    .input(experimentRef.extend({ rev: experimentRev }))
+    .output(z.object({ rev: experimentRev })),
+  setShares: adminProcedure('experiments.manage')
+    .input(experimentRef.extend({ shares: experimentSharesSchema, rev: experimentRev.optional() }))
+    .output(z.object({ stage: z.number().int(), rev: experimentRev })),
+  /** Ends an open test as `stopped`; the reason has 3 to 500 characters. */
+  stop: adminProcedure('experiments.manage')
+    .input(experimentRef.extend({ reason: z.string(), rev: experimentRev.optional() }))
+    .output(z.object({ rev: experimentRev })),
+  /** Switches testing off, or on again, for `all`, `kind:<key>` or `tenant:<id>`. */
+  switch: adminProcedure('experiments.manage')
+    .input(z.object({ scope: z.string(), off: z.boolean(), reason: z.string() }))
+    .output(experimentSwitchSchema),
+};
+
 export const adminContract = {
   staff,
   staffRoles,
@@ -1700,6 +2238,7 @@ export const adminContract = {
   usage,
   limits,
   recordStorage,
+  totalsRollups,
   emailOps,
   connectorTypes,
   jobs,
@@ -1712,7 +2251,11 @@ export const adminContract = {
   alerts,
   isolation,
   design,
+  lifecycle,
   rollouts,
   changeSets,
+  experiments,
+  finder,
+  advertisingManagers,
 };
 export type AdminContract = typeof adminContract;

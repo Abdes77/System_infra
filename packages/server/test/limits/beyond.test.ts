@@ -3,14 +3,20 @@
 // current subscription that the meter job can report for; any other tenant is refused (enforce) or counted (observe) as before, and
 // `limits.status` says which with `billedBeyond`. Each case runs the quota with the tenant state
 // the request path reads, and `ai.ask` through the app (a new app per case: the state is cached).
+// `ai.converse` and the call of AI intake mapping (`admit` of `intake/ai-map.ts`, which asks the
+// quota outside a request's checks) have cases of their own.
 // The amounts come from an injected usage reader; the state and the subscription are real rows.
+import { contract, contractToJson, publicContract } from '@erp/api-contract';
 import type { BillingStateName, UsageItem, UsageNow } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { detectColumns, loadDictionary } from '@erp/intake';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setMockFixtures } from '../../src/adapters/model.ts';
+import { TARGETS } from '../../../intake/test/fixtures/targets.ts';
+import { ModelUnavailableError, setMockFixtures } from '../../src/adapters/model.ts';
 import { billedBeyondOf } from '../../src/billing/index.ts';
 import * as store from '../../src/billing/store.ts';
+import { intakeAiHooks, proposeWithModel } from '../../src/intake/ai-map.ts';
 import {
   checkQuota,
   type QuotaUsageCache,
@@ -247,7 +253,12 @@ const counted = (metric: string) => usage.filter((u) => u.metric === metric).len
 beforeAll(async () => {
   vi.stubEnv('ANTHROPIC_API_KEY', '');
   ws = await crmWorkspace();
-  await grant(ws.tenantId, { 'ai.chat': true, 'files.attachments': true });
+  await grant(ws.tenantId, {
+    'ai.chat': true,
+    'ai.history': true,
+    'files.attachments': true,
+    'intake.ai': true,
+  });
   kept = setQuotaUsage(quotaUsageCache({ read: async () => [] }));
 }, 120_000);
 beforeEach(() => {
@@ -329,6 +340,107 @@ describe('enforce', () => {
     const created = await client.call('records.create', { typeId: DEAL, values: {} });
     expect(created.status).toBe(402);
     expect(created.data).toMatchObject({ code: 'QUOTA_EXCEEDED', data: { key: 'records.count' } });
+  });
+});
+
+describe('who asks the quota of the AI tokens', () => {
+  const asking = (json: { procedures: { path: string; meta: unknown }[] }) =>
+    json.procedures
+      .filter((p) => (p.meta as { quota?: string }).quota === KEY)
+      .map((p) => p.path)
+      .sort();
+
+  it('no procedure of the public API: its stage hands in no check of the use beyond (api-keys/stage.ts)', () => {
+    expect(asking(contractToJson(contract))).toEqual([
+      'ai.ask',
+      'ai.converse',
+      'aiBuilder.propose',
+    ]);
+    expect(asking(contractToJson(publicContract(contract)))).toEqual([]);
+  });
+});
+
+/** Active, but not billed beyond the allowance. */
+const NOT_BILLED = REFUSED.filter(
+  (c) => c.name === 'overage 0' || c.name === 'active without a subscription',
+);
+
+describe('ai.converse', () => {
+  const converse = () =>
+    newApp()
+      .as(ws.members.admin.session, ws.host)
+      .call('ai.converse', { conversationId: null, messageId: newId(), text: 'beyond: hello' });
+
+  it('a paying tenant is answered at and above the allowance', async () => {
+    await arrange(PAYING);
+    for (const tokens of [ALLOWANCE, ALLOWANCE * 100]) {
+      used(tokens);
+      const res = await converse();
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+    }
+    expect(counted(`over.${KEY}`)).toBe(0);
+  });
+
+  it.each(NOT_BILLED)('$name: refused QUOTA_EXCEEDED at the allowance', async (c) => {
+    await arrange(c);
+    used(ALLOWANCE);
+    const res = await converse();
+    expect(res.status).toBe(402);
+    expect(res.data).toMatchObject({
+      code: 'QUOTA_EXCEEDED',
+      data: { key: KEY, used: ALLOWANCE, limit: ALLOWANCE },
+    });
+  });
+});
+
+describe('the call of AI intake mapping', () => {
+  const seams = { ...intakeAiHooks };
+  afterEach(() => {
+    Object.assign(intakeAiHooks, seams);
+  });
+
+  /** How often the model is asked for one file, by the real state, quota and daily allowance. */
+  async function asks(): Promise<number> {
+    const ask = vi.fn<typeof seams.ask>(async () => {
+      throw new ModelUnavailableError('route');
+    });
+    const runtime = runtimeReader();
+    Object.assign(intakeAiHooks, { ask, ready: () => true, runtime, writeUsage: async () => {} });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const table = {
+      name: 'Stuff',
+      columns: ['q0', 'q1'],
+      rows: [0, 1, 2].map((n) => [`q0 ${n}`, `q1 ${n}`]),
+    };
+    try {
+      await proposeWithModel({
+        tenantId: ws.tenantId,
+        userId: ws.members.admin.userId,
+        tables: [{ table, profiles: detectColumns(table) }],
+        targets: TARGETS,
+        dictionary: loadDictionary(['en']),
+        samples: 'examples',
+      });
+    } finally {
+      vi.mocked(console.warn).mockRestore();
+    }
+    return ask.mock.calls.length;
+  }
+
+  it('a paying tenant has its file mapped by the model at and above the allowance', async () => {
+    await arrange(PAYING);
+    for (const tokens of [ALLOWANCE - 1, ALLOWANCE, ALLOWANCE * 100]) {
+      used(tokens);
+      expect(await asks(), `${tokens} used`).toBe(1);
+    }
+  });
+
+  it.each(NOT_BILLED)('$name: the model is not asked at the allowance', async (c) => {
+    await arrange(c);
+    used(ALLOWANCE - 1);
+    expect(await asks()).toBe(1);
+    used(ALLOWANCE);
+    expect(await asks()).toBe(0);
   });
 });
 
@@ -415,6 +527,8 @@ describe('limits.status billedBeyond', () => {
       ['records.count', false],
       ['storage.bytes', false],
       [KEY, c.billed],
+      ['datasources.calls_month', false],
+      ['webhooks.deliveries_month', false],
     ]);
   });
 });

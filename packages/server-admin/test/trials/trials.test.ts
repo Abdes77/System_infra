@@ -396,9 +396,8 @@ describe('trials.extend', () => {
   it('at once with a changed limit of the same tenant, both noted by the AI meter: neither ends as the victim of a deadlock (T06DR03)', async () => {
     // The meter (migration 0670) notes a tenant that is billed beyond its allowance at each change of
     // its limits and of its trial, under one lock for all tenants that is held to the end of the
-    // transaction. So `trials.extend` takes it last: here `overrides.setLimit` holds the tenant's
-    // override row and waits for that lock, which an extend that wrote the trial's end first would
-    // hold while it waits for that row.
+    // transaction. So `trials.extend` takes it last. Since every staff change locks the tenant first
+    // (src/tenant-lock.ts) the two go one after the other; lock-order.test.ts has a pass beside them.
     const tenantId = await newTenant();
     const planKey = testKey('t6m');
     plans.push(planKey);

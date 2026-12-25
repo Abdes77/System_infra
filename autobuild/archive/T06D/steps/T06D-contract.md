@@ -302,8 +302,7 @@ it in, with the `billing` state the request already holds (`TenantState`).
   first one, and its use of that month until then is free; so is the use of a month after one in which it was not
   billable to its end and in which nothing changed since (a trial that ended by the clock). And when no look ran in a
   whole month and no limit changed, there is no row of it: the use of the next month until the first look is free. A
-  raise takes what is owed and not yet reported into its room, also when it lasts a moment only: in one month that
-  gives at most the highest allowance the tenant had. (T06DR01, T06DR03)
+  raise counts at once, bounded by the highest allowance the tenant had in the month (T06D-O2). (T06DR01, T06DR03)
 - (l) Use that is on no invoice yet when a tenant is deleted is dropped: Stripe discards it, and no last invoice is asked
   for (no surprise charge). (T06DR02)
 - (m) With a yearly plan the use is invoiced once a year, with the seats' renewal; monthly invoices of the use beside

@@ -1,18 +1,24 @@
 // Items 4 and 5 of the request path: the session of the host-only cookie and membership.
 // The session row carries the tenant it was issued for; a session whose tenant differs from the
 // host's is refused with 401 before membership is looked at (tenancy.md §6.2). On the staff
-// workspace's host (design part 19, 2.36) the session must also have been issued on that host. An
+// workspace's host (design part 19, 2.36) the session must also have been issued on that host. A
+// session of the tenant from outside its network allow-list answers `NETWORK_NOT_ALLOWED`
+// (`networkRefuses`, Q12.69), before anything more is said about the session. An
 // enrolment-only session (`pending = 'second-factor'`, rule R-B of docs/design/part-05.md 2.10)
 // reaches no procedure: every one answers `SIGNIN_REQUIRED` (`reason: 'second-factor'`), before
 // membership.
 import type { SigninRequiredData } from '@erp/api-contract';
 import type { Actor } from '@erp/db';
 import { type AuthSession, type ClientAuth, createAuth, getSession } from '../auth/index.ts';
+import { networkRefuses } from '../network-policy.ts';
 import type { HostInfo, UserInfo } from './context.ts';
+import { runtimeReader } from './tenant-state.ts';
 
 export type SessionOutcome =
   | { ok: true; session: AuthSession; user: UserInfo; actor: Actor }
   | { ok: false; status: 'UNAUTHENTICATED' | 'FORBIDDEN' }
+  /** With the session, for a caller that must first know whether it still counts. */
+  | { ok: false; status: 'NETWORK_NOT_ALLOWED'; session: AuthSession }
   | { ok: false; status: 'SIGNIN_REQUIRED'; data: SigninRequiredData };
 
 interface MemberAnswer {
@@ -57,12 +63,17 @@ async function memberOf(
   }
 }
 
-/** The session of a request for a host, and, on a tenant host, its membership of the tenant. */
+/**
+ * The session of a request for a host, and, on a tenant host, its membership of the tenant.
+ * `features` are the tenant's features as the caller already read them, for the network
+ * allow-list; a caller that gives none costs a read of the tenant's state, never the check.
+ */
 export async function authenticate(
   request: Request,
   host: HostInfo,
   requestId: string,
   auth?: ClientAuth,
+  features?: readonly string[],
 ): Promise<SessionOutcome> {
   const instance = auth ?? createAuth();
   const session = await getSession(request, instance);
@@ -76,6 +87,16 @@ export async function authenticate(
   // Both are null on app.<domain>.
   if (session.tenantId !== (host.tenant?.id ?? null)) {
     return { ok: false, status: 'UNAUTHENTICATED' };
+  }
+  if (host.tenant) {
+    const tenantId = host.tenant.id;
+    const refused = await networkRefuses({
+      tenantId,
+      features: features ?? (await runtimeReader().get(tenantId))?.features ?? [],
+      request,
+      supportStaffId: session.supportStaffId,
+    });
+    if (refused) return { ok: false, status: 'NETWORK_NOT_ALLOWED', session };
   }
   // Rule R-B: only enrolment works in an enrolment-only session, and enrolment is no procedure.
   if (session.pending === 'second-factor') {

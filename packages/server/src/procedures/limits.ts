@@ -6,6 +6,7 @@
 
 import { fairUseOf } from '@erp/config';
 import { tenantWorkInUse } from '@erp/db';
+import { API_CALLS_MONTH } from '../api-keys/usage.ts';
 import { billedBeyondOf } from '../billing/beyond.ts';
 import { limitsMode } from '../limits/mode.ts';
 import { AI_TOKENS_MONTH, definedQuotas, quotaLimit, usageNow, usedOf } from '../limits/quota.ts';
@@ -59,6 +60,8 @@ export const limits = {
       billing: t.runtime.billing,
     });
     for (const quota of definedQuotas()) {
+      // A workspace without API keys has no such limit.
+      if (quota.key === API_CALLS_MONTH.key && !t.features.includes('api.keys')) continue;
       items.push({
         key: quota.key,
         used: usedOf(usage, quota),

@@ -31,6 +31,23 @@ const signatures = await withConn('migrator', 'platform', (c) =>
 );
 const catalog = signatures.map((r) => String(r.name));
 
+/**
+ * The world asked the model for A and B: that use is from before their plans billed it and is never
+ * owed. Taken out of the open transaction, so that the amounts below are the cases' own.
+ */
+const noAiUseToday = (c: SqlRunner, tenantIds: string[]) =>
+  c.query('select platform_api.usage_add($1::jsonb)', [
+    JSON.stringify(
+      tenantIds.map((tenantId) => ({
+        tenantId,
+        day: new Date().toISOString().slice(0, 10),
+        metric: 'ai_tokens',
+        value: 0,
+        set: true,
+      })),
+    ),
+  ]);
+
 let w: World;
 let before: Record<string, string>;
 beforeAll(async () => {
@@ -384,6 +401,7 @@ describe('the platform functions, as erp_client', () => {
           `select to_char(now() at time zone 'utc', 'YYYY-MM-DD') as day`,
         );
         const day = String(now?.day);
+        await noAiUseToday(c, [w.a.ids.tenantId]);
         // The change of the plan notes A at once (the triggers of 0670): its row is there from now on.
         const first = await writesOf(c);
         await c.query('select platform_api.tenant_set_plan($1::uuid, $2::text)', [
@@ -467,6 +485,7 @@ describe('the platform functions, as erp_client', () => {
     try {
       await rolledBack('migrator', async (c) => {
         const both = [w.a.ids.tenantId, w.b.ids.tenantId];
+        await noAiUseToday(c, both);
         for (const id of both) {
           await c.query('select platform_api.tenant_set_plan($1::uuid, $2::text)', [id, plan]);
         }

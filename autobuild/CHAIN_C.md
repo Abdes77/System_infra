@@ -555,5 +555,17 @@ check-in it created itself).
   trial merge had no conflict (tree 14c3a7a7); on that tree typecheck, lint, check, the two
   `--reviewed` checks and the package's 2,196 tests exit 0 here. Merged into main as 691aa9ae,
   whose tree is that tree. T14S is answered "done". Running: T14E (merge of main f5a3aaa6).
+- 22 December 2026, 03:35 UTC (check-in): main's run on 691aa9ae (the merge of T14S) has
+  `verify` red in one test of 51,477 that T14S does not touch:
+  `packages/server/test/isolation/oauth.test.ts`, "TOAU attack 1", `expected
+  [' tenant.record_index_fields'] to deeply equal []` at line 580 (run 50958490780). The same
+  case failed on chain B's pull request 103 and before; it passes alone. The failed job is
+  re-run once when the run completes (its `e2e` is still running). Because this case keeps
+  turning main red for every chain, a repair session by cause is started:
+  `session_01Mqro994sVYxgNHeXjza6bi`, branch `claude/chain-c-test-repairs-3`, under the house
+  rule of `docs/HOWTO.md` (measure first, no weaker assertion, the table stays in the
+  snapshot, a reviewer that sees only the diff, product code in permissions, db, records and
+  sign-in untouched). T14E pushed 3ef97ac0 (merges of main f5a3aaa6 and 691aa9ae, reviewed)
+  and is finishing its full `pnpm verify`.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.

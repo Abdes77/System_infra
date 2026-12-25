@@ -260,7 +260,7 @@ export async function quotaRefusal(
   if (used + add - 1 < limit) return null;
   if (key === AI_TOKENS_MONTH.key && (await ctx.billedBeyond?.())) return null;
   if (limitsMode(ctx.limits) === 'observe') {
-    if (ctx.usage) over({ usage: ctx.usage, tenantId: ctx.tenantId }, key);
+    if (ctx.usage) void over({ usage: ctx.usage, tenantId: ctx.tenantId }, key);
     else await over({ tenantId: ctx.tenantId }, key);
     return null;
   }

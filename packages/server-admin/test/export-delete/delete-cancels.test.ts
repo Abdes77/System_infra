@@ -3,8 +3,11 @@
 // `canceled` at the stand-in and the tenant is gone; an already cancelled one and an unknown id
 // let the deletion go on; a row already `canceled` is not sent; a Stripe that answers 500 stops
 // the deletion (`CONFLICT` `stripe_cancel_failed`) with every row and object of the tenant in
-// place, and a second run after it deletes. The tenant's `billing_notices` and
-// `meter_reports` go, its `trial_uses` stay.
+// place, and a second run after it deletes. The tenant's `billing_notices` and `meter_reports` go,
+// its `trial_uses` stay. Without an ops store the deletion ends `no_store` before Stripe is asked.
+// The deletion runs as an operation of the lifecycle tick (T11FS05): a call answers
+// `{ deleted, operationId }`, and one that did not finish in the request is run to its end here;
+// one that no request runs (an automatic one) is done by the tick alone.
 import { existsSync, mkdtempSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -17,6 +20,8 @@ import { createLocalObjectStore } from '@erp/server/adapters';
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
+import { createOperation, getOperation } from '../../src/lifecycle/operations.ts';
+import { runLifecycleTick, runOperationInline } from '../../src/lifecycle/tick.ts';
 import { deleteTenant } from '../../src/procedures/delete.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 
@@ -66,6 +71,9 @@ beforeAll(async () => {
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('APP_ENV', 'test');
   vi.stubEnv('FILES_DIR', objectsDir);
+  // The retained audit log of a deleted tenant (T11FS05) goes to a folder of this file.
+  vi.stubEnv('OPS_S3_BUCKET', '');
+  vi.stubEnv('OPS_DIR', mkdtempSync(join(tmpdir(), 'erp-delete-cancels-ops-')));
   owner = await signInStaff('owner');
   offerId = newId();
   await withConn('migrator', 'platform', async (c) => {
@@ -210,8 +218,26 @@ async function leftOf(t: Closed): Promise<Record<string, number | boolean>> {
   };
 }
 
-const del = (t: Closed) =>
-  app.call('tenants.delete', { tenantId: t.tenantId, confirmSubdomain: t.subdomain }, owner.cookie);
+/**
+ * Asks for the deletion and, when it did not finish in the request (T11FS05: it runs in the
+ * background), runs its operation to the end as the tick would.
+ */
+async function del(t: Closed) {
+  const res = await app.call(
+    'tenants.delete',
+    { tenantId: t.tenantId, confirmSubdomain: t.subdomain },
+    owner.cookie,
+  );
+  if (res.status !== 200) return res;
+  expect(res.data).toEqual({ deleted: expect.any(Boolean), operationId: expect.any(String) });
+  const { deleted, operationId } = res.data as { deleted: boolean; operationId: string };
+  let state = deleted ? 'done' : null;
+  for (let i = 0; i < 20 && state !== 'done'; i++) {
+    state = await runOperationInline(operationId, 20_000);
+  }
+  expect(state).toBe('done');
+  return res;
+}
 
 const deletedEvents = (since: number) =>
   mock.state.events.slice(since).filter((e) => e.type === 'customer.subscription.deleted');
@@ -238,6 +264,38 @@ describe('deleting a tenant cancels its subscriptions', () => {
     expect(await statusAt(cancelledThere)).toBe('canceled');
     expect(await statusAt(storedCanceled)).toBe('active');
     expect(deletedEvents(since)).toHaveLength(1);
+    expect(await leftOf(t)).toEqual({
+      tenants: 0,
+      organization: 0,
+      members: 0,
+      subscriptions: 0,
+      billingNotices: 0,
+      meterReports: 0,
+      trialUses: 1,
+      fileRows: 0,
+      objects: false,
+    });
+  });
+
+  it('the lifecycle tick alone cancels and deletes, the meter rows included, with the runner of production', async () => {
+    const active = await stripeSubscription();
+    const t = await closedTenant([{ id: active, status: 'active' }]);
+    expect((await leftOf(t)).meterReports).toBe(1);
+    const { id } = await createOperation(t.tenantId, 'delete', {
+      requestedBy: owner.staffId,
+      notBefore: new Date(),
+    });
+    const prefix = unique('dc-tick-');
+    let state: string | undefined;
+    for (let i = 0; i < 20 && state !== 'done'; i++) {
+      await runLifecycleTick({
+        budgetMs: 20_000,
+        seams: { cursorPrefix: prefix, tenantIds: [t.tenantId], hourly: {}, perTick: [] },
+      });
+      state = (await getOperation(id))?.state;
+    }
+    expect(state).toBe('done');
+    expect(await statusAt(active)).toBe('canceled');
     expect(await leftOf(t)).toEqual({
       tenants: 0,
       organization: 0,
@@ -295,6 +353,31 @@ describe('deleting a tenant cancels its subscriptions', () => {
     expect((await leftOf(t)).objects).toBe(false);
   });
 
+  it('cancels nothing and removes nothing without an ops store, and a second run deletes', async () => {
+    const active = await stripeSubscription();
+    const t = await closedTenant([{ id: active, status: 'active' }]);
+    const before = await leftOf(t);
+    const since = mock.state.events.length;
+    // Production without OPS_S3_BUCKET has no ops store; APP_ENV stays `test`, so the Stripe
+    // stand-in is still the one asked, and it would take a cancel.
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      const refused = await del(t);
+      expect(refused.status, JSON.stringify(refused.data)).toBe(409);
+      expect(refused.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'no_store' } });
+    } finally {
+      vi.stubEnv('NODE_ENV', 'test');
+    }
+    expect(await statusAt(active)).toBe('active');
+    expect(deletedEvents(since)).toEqual([]);
+    expect(await leftOf(t)).toEqual(before);
+
+    const res = await del(t);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(await statusAt(active)).toBe('canceled');
+    expect((await leftOf(t)).tenants).toBe(0);
+  });
+
   it('throws from deleteTenant when Stripe cannot be reached, naming the subscription', async () => {
     const active = await stripeSubscription();
     const t = await closedTenant([{ id: active, status: 'trialing' }]);
@@ -312,6 +395,26 @@ describe('deleting a tenant cancels its subscriptions', () => {
     await deleteTenant(t.tenantId);
     expect(await statusAt(active)).toBe('canceled');
     expect((await leftOf(t)).tenants).toBe(0);
+  });
+
+  it('leaves no meter row of an active tenant billed beyond its allowance, whose rows are noted as they go', async () => {
+    const t = await closedTenant([{ id: await stripeSubscription(), status: 'trialing' }]);
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query(
+        `update platform.tenants set status = 'active', closed_at = null where id = $1::uuid`,
+        [t.tenantId],
+      );
+      await c.query('delete from platform.meter_reports where tenant_id = $1::uuid', [t.tenantId]);
+      await c.query(
+        `insert into platform.tenant_overrides as o (tenant_id, limits)
+         values ($1::uuid, '{"ai.overage": 1, "ai.tokens_month": 100}')
+         on conflict (tenant_id) do update set limits = excluded.limits`,
+        [t.tenantId],
+      );
+    });
+    // Only the local tools delete a tenant that is not closed; the triggers of 0670 note it.
+    await deleteTenant(t.tenantId, undefined, { cancelSubscriptions: false });
+    expect(await leftOf(t)).toMatchObject({ tenants: 0, subscriptions: 0, meterReports: 0 });
   });
 
   it('cancels nothing for a local test tenant deleted with cancelSubscriptions false', async () => {

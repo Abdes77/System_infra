@@ -1,14 +1,18 @@
-# T06D: what the merge of main at the head of the lane needs (24 December 2026)
+# T06D: the merges of main
 
-- `packages/server/src/middleware/rpc.ts`: main moved the quota check into `authorizeProcedure`; the billed-beyond rule goes with it
-  (`ai.ask`, `ai.converse`, `aiBuilder.propose`). `packages/server/src/intake/ai-map.ts` (`admit`) asks `ai.tokens_month` too and
-  merges without a conflict: it needs the rule. `api-keys/stage.ts`: no AI procedure today. Tests for `ai.converse` and `admit`.
-  The keeper adds the monthly question to the job paths (order 518, repairs 6) with one helper: read it, the rule may belong there.
-- Delete of a tenant: main has `deleteTenant` in `packages/server-admin/src/lifecycle/delete.ts`; the delete of `platform.meter_reports`
-  goes there, the two calls of pull request 189 (order 473) stay; `delete-cancels` must drive the path a real delete takes.
-- `tools/accept/suites.json`: the core total is full; the keeper makes the room (orders 461 to 463). Lower no limit of another owner,
-  raise no total. Measured times of `kpi:meter`: 60.9 to 76.1 s on 23 December, before the repairs.
-- K1 (orders 433, 441): `platform.meter_reports` in the fingerprint of `whole.ts`. `json-types` check. Pull request 200: amounts in
-  Stripe's units. Order 477: a staff procedure locks the tenant first; money digits from `@erp/money` only.
-- `git fetch --unshallow origin main` before `frozen --reviewed`; new record lines for merged contract files. K4 is read again.
-- Local databases: 0670 changed in place, rebuild them.
+Merge 1 (25 December 2026, main d4c2ca2bc) was made locally before the head of the lane, by the chain session's ruling. At the head
+the newest main is merged on top. What T06D adds to files that others move, to put back by hand if a conflict takes it away:
+
+| File | What T06D adds |
+| --- | --- |
+| `packages/server-admin/src/lifecycle/delete.ts` | in `deleteTenant`, after `platform.billing_notices`: one `delete from platform.meter_reports`, after the subscription, billing row and overrides |
+| `packages/server/src/cron.ts` | one import and one line `meterReportJob(),` right after `billingAdvanceJob(),`; the rates fetch stays last |
+| `packages/server/src/middleware/rpc.ts` | `billedBeyond` in the context of the one `quotaRefusal` call |
+| `packages/server/src/intake/ai-map.ts` | `billedBeyond` in the quota call of `admit` |
+| `packages/server/src/procedures/limits.ts` | `billedBeyond` on every item |
+
+- The keeper adds the monthly question to the job paths (board order 518): its helper needs the same rule.
+- Orders kept: the two calls of pull request 189 in `deleteTenant` (473); a staff procedure takes the tenant first (477); jobs name what they
+  do in an account that does not pay (652, 684): `billing-meter` is a platform job of the cron list, not a tenant job.
+- `kpi:meter` is not in the acceptance run yet, by the keeper's ruling (645, 647, 651): slowest reading 76.1 s, 1.5 times that 114 s.
+- Rebuild local databases when 0670 changes; `git fetch --unshallow` before `frozen --reviewed`; K1, K4 and `pnpm kpi:meter --gate` by hand.

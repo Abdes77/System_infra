@@ -28,6 +28,7 @@ import {
 import { type AlertRule, defineAlertRule } from '../../src/fleet/alerts.ts';
 import en from '../../src/fleet/locales/en.json' with { type: 'json' };
 import { runFleetTick } from '../../src/fleet/tick.ts';
+import { asMigrator, creditsLock, SLOW } from '../credits/support.ts';
 
 // `dispatchConfigured` answers what the test sets (null: the real answer).
 const dispatch = vi.hoisted(() => ({ on: null as boolean | null }));
@@ -95,6 +96,64 @@ const plantCheck = (checkedAt: Date, databases: unknown[]) => {
   ).then(() => id);
 };
 
+/**
+ * The months of this file's year: 04 computed and not applied, 03 applied, 02 not computed, 01
+ * computed and not applied but outside the window of the last three complete months.
+ */
+const MONTHS: [string, boolean, boolean][] = [
+  [month(4), true, false],
+  [month(3), true, true],
+  [month(2), false, false],
+  [month(1), true, false],
+];
+const clearMonths = () =>
+  asMigrator('delete from platform.uptime_months where month >= $1::date and month < $2::date', [
+    `${YEAR}-01-01`,
+    `${YEAR + 1}-01-01`,
+  ]);
+
+/**
+ * Plants the months for the tests of the describe block it is called in, and holds the lock of the
+ * credits tests from before the planting until they are read and gone: a change of the credit
+ * schedule there resets `computed_at` of every month that is not applied, whoever planted it. The
+ * wait for the lock is in the hook, so no test's limit pays for it. Nothing of this file is locked
+ * when the lock is asked for, and no credits test waits for a row of this file.
+ */
+function withMonths(): void {
+  let release: (() => Promise<void>) | undefined;
+  beforeAll(async () => {
+    let free = () => {};
+    const freed = new Promise<void>((resolve) => {
+      free = resolve;
+    });
+    let ready = () => {};
+    const planted = new Promise<void>((resolve) => {
+      ready = resolve;
+    });
+    const held = creditsLock(async () => {
+      try {
+        for (const [m, computed, applied] of MONTHS) {
+          await asMigrator(
+            `insert into platform.uptime_months (month, availability_pct, source, computed_at, applied_at)
+             values ($1::date, 99.5, 'manual', $2::timestamptz, $3::timestamptz)`,
+            [`${m}-01`, computed ? NOW.toISOString() : null, applied ? NOW.toISOString() : null],
+          );
+        }
+        ready();
+        await freed;
+      } finally {
+        await clearMonths();
+      }
+    });
+    release = async () => {
+      free();
+      await held;
+    };
+    await Promise.race([planted, held]);
+  }, SLOW);
+  afterAll(() => release?.());
+}
+
 const RULE_CODES = FLEET_RULES.map((r) => r.code);
 const COUNT_CODE = `t11d_${SUFFIX}_count`;
 
@@ -113,21 +172,6 @@ beforeAll(async () => {
     await plant(bad, 'bad', [{ code: 'inactive' }, { code: 'jobs_failing', value: 12 }]);
     await plant(watch, 'watch', [{ code: 'jobs_failing', value: 2 }]);
     await plant(closed, 'bad', [{ code: 'errors_high', value: 80 }]);
-    // The months of this file's year: 04 computed and not applied, 03 applied, 02 not computed,
-    // 01 computed and not applied but outside the window of the last three complete months.
-    const months: [string, boolean, boolean][] = [
-      [month(4), true, false],
-      [month(3), true, true],
-      [month(2), false, false],
-      [month(1), true, false],
-    ];
-    for (const [m, computed, applied] of months) {
-      await c.query(
-        `insert into platform.uptime_months (month, availability_pct, source, computed_at, applied_at)
-         values ($1::date, 99.5, 'manual', $2::timestamptz, $3::timestamptz)`,
-        [`${m}-01`, computed ? NOW.toISOString() : null, applied ? NOW.toISOString() : null],
-      );
-    }
   });
   scratch = await scratchQueue();
   const beat = (id: string, kind: 'worker' | 'staff', seconds: number) =>
@@ -148,10 +192,6 @@ afterAll(async () => {
       [RULE_CODES, `${YEAR}-01-01T00:00:00Z`, `${YEAR + 1}-01-01T00:00:00Z`, COUNT_CODE],
     );
     await c.query('delete from platform.isolation_checks where id = any($1::uuid[])', [checks]);
-    await c.query(
-      'delete from platform.uptime_months where month >= $1::date and month < $2::date',
-      [`${YEAR}-01-01`, `${YEAR + 1}-01-01`],
-    );
     await c.query('delete from platform.tenant_health where tenant_id = any($1::uuid[])', [
       tenants,
     ]);
@@ -197,6 +237,18 @@ describe('the rules', () => {
         { databaseId: 'databaseId', defects: 'count', checkId: 'uuid' },
       ],
       ['credits_pending', 'info', 'platform', 3600, { month: 'month' }],
+      ['finder_canary_missing', 'warning', 'platform', 3600, {}],
+      [
+        'ads_wrong_account',
+        'critical',
+        'tenant',
+        300,
+        {
+          tenantId: 'uuid',
+          platform: ['google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon'],
+          count: 'count',
+        },
+      ],
     ]);
   });
 
@@ -316,6 +368,8 @@ describe('isolation_defect', () => {
 });
 
 describe('credits_pending', () => {
+  withMonths();
+
   it('raises a computed month not applied 6 days after its end, within the window only', async () => {
     expect(await CREDITS_PENDING_RULE.evaluate({ now: NOW })).toEqual([
       { key: `credits_pending:${month(4)}`, subjectId: null, params: { month: month(4) } },
@@ -325,6 +379,8 @@ describe('credits_pending', () => {
 });
 
 describe('rulesPart', () => {
+  withMonths();
+
   it('evaluates the rules through its deps and emails through alert.env', async () => {
     const since = Date.now();
     const part = rulesPart(FLEET_RULES, {
@@ -342,7 +398,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 5 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 7 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

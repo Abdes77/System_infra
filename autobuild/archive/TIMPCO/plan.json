@@ -1,0 +1,682 @@
+{
+  "version": 1,
+  "project": "erp-final-TIMPCO",
+  "branch": "claude/final-build-timpco",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro96pEcNuxqzDFYQ7V5z",
+  "requirements": {
+    "Q40.500": "setRecordOwner(deps, typeId, id, { expectedVersion, ownerId, commandId? }) in store/owner.ts, exported by @erp/records, no member of RecordStore",
+    "Q40.501": "Rights: the actor's user is created_by and owner_id of the stored row, else ForbiddenError; and the update rule holds on the stored row and on the row with the new owner, link rules included",
+    "Q40.502": "One commitChange: owner, version, updated_at, updated_by, save values and rules with the new owner, history row, audit action record.owner, event record.updated",
+    "Q40.503": "expectedVersion must be the stored version, no merge; a repeat with commandId writes nothing; a later update with an older version still merges",
+    "Q40.504": "A test reads the sources and fails when a file outside its list imports setRecordOwner; the list is empty",
+    "Q40.505": "The four clauses of design section 6a with their record lines in docs/DECISIONS.md (records.md 6.8, 6.12, new 6.17; permissions.md 4.3)",
+    "Q40.506": "Attack cases 40 to 43 and 71 to 74 and the K2 cases for the owner"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Tenant isolation",
+      "target": "whole; cases 40 to 43 and 71 to 74 refused",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TIMPCOS05"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "whole, the owner cases of part 40 included",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TIMPCOS05"
+    },
+    {
+      "id": "RIGHTS",
+      "name": "Who may hand a record over",
+      "target": "over 1,000 generated roles and records it succeeds exactly when the actor made and owns the record and the update rule holds on both rows",
+      "how": "pnpm test packages/records/test/owner",
+      "step": "TIMPCOS05"
+    },
+    {
+      "id": "K3",
+      "name": "Speed at volume",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k3 --gate; the start reading is autobuild/kpi.json at the merge base with main",
+      "step": "TIMPCOS06"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k6 --gate; the start reading is autobuild/kpi.json at the merge base with main",
+      "step": "TIMPCOS06"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "What exists, and the tests first"
+    },
+    {
+      "id": "M2",
+      "title": "The function and its contracts"
+    },
+    {
+      "id": "M3",
+      "title": "Independent review and acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TIMPCOS01",
+      "title": "What exists",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Reading and listing, no code: the spec sets sonnet at medium, and an opus review at medium re-reads each file and line it names.",
+      "covers": [
+        "Q40.500"
+      ],
+      "checks": [
+        {
+          "cmd": "for l in 'Shared parts:' 'Two things createRecordStore does:' 'Readers of audit actions:' 'Readers of owner_id:' 'Readers of empty changes:' 'Consumers of record.updated:' 'Actors:' 'Existing tests to follow:' 'Clause number:' 'Unmerged branches:' 'Existing code used:' 'Differences from the design:'; do grep -qE '^[-*#>` ]*'\"$l\" autobuild/reports/TIMPCOS01.md || { echo \"report lacks a line starting $l\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test \"$(grep -c '^## Final build, track TIMPCO$' docs/DECISIONS.md)\" = 1",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "awk '/^## Final build, track TIMPCO$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -qE '^- TIMPCOS01' || { echo 'no such TIMPCOS01 line in the track section of docs/DECISIONS.md'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; out=$(git diff --name-only $base -- packages apps tools templates e2e docs/contracts && git ls-files --others --exclude-standard -- packages apps tools templates e2e docs/contracts) || { echo 'git failed'; exit 1; }; test -z \"$out\" || { echo \"this step changes no code: $out\"; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages",
+        "apps",
+        "tools",
+        "templates",
+        "e2e",
+        "docs/contracts"
+      ],
+      "depends_on": []
+    },
+    {
+      "id": "TIMPCOS02",
+      "title": "Attack cases and role table first",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "These tests decide who may give a record away and are frozen for the next step, so a gap in them is a gap in permissions: opus at high for both. No full verify: they must fail until TIMPCOS03, the very next step.",
+      "covers": [
+        "Q40.501",
+        "Q40.506"
+      ],
+      "checks": [
+        {
+          "cmd": "for f in packages/records/test/owner/rights.test.ts packages/permissions/test/matrix/part-40-settings.test.ts packages/server/test/isolation/record-owner.test.ts packages/permissions/test/matrix/part-40-settings-oracle.ts packages/records/test/owner/set-owner.ts; do test -f $f || { echo \"missing $f\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm test:collect packages/records/test/owner/rights.test.ts packages/permissions/test/matrix/part-40-settings.test.ts packages/server/test/isolation/record-owner.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/timpco-s02.json; pnpm exec vitest run packages/records/test/owner/rights.test.ts packages/permissions/test/matrix/part-40-settings.test.ts packages/server/test/isolation/record-owner.test.ts --reporter=json --outputFile=.tmp/timpco-s02.json >/dev/null 2>&1; node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/timpco-s02.json','utf8'));const bad=[];const t=j.testResults.flatMap((r)=>r.assertionResults); if(j.numPendingTests!==0||j.numTodoTests!==0)bad.push('skipped or todo tests'); for(const p of ['packages/records/test/owner/rights.test.ts','packages/permissions/test/matrix/part-40-settings.test.ts','packages/server/test/isolation/record-owner.test.ts']){const e=j.testResults.find((r)=>String(r.name).endsWith(p)); if(!e||e.assertionResults.length===0){bad.push('not collected: '+p);continue} const f=e.assertionResults.filter((x)=>x.status==='failed');if(f.length===0)bad.push('no failing test yet in '+p); const other=f.filter((x)=>!x.failureMessages.join(' ').includes('setRecordOwner is not exported')); if(other.length)bad.push(other.length+' tests of '+p+' fail for another reason than the missing export: '+other.slice(0,3).map((x)=>x.title).join(' | '))} for(const n of ['40','41','42','43','71','72','73','74'])if(!t.some((x)=>x.title.startsWith('case '+n+':')))bad.push('no test titled case '+n+':');if(!t.some((x)=>x.title.includes('1,000 generated')))bad.push('no test titled 1,000 generated'); if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "! grep -nE '\\.(skip|only|todo|skipIf|runIf)\\b' packages/records/test/owner/rights.test.ts packages/permissions/test/matrix/part-40-settings.test.ts packages/server/test/isolation/record-owner.test.ts",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for l in 'Green on the throw-away function:' 'Green on the throw-away function, legacy:' 'Slowest case: [0-9]'; do grep -qE '^[-*#>` ]*'\"$l\" autobuild/reports/TIMPCOS02.md || { echo \"report lacks a line starting $l\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -E '^[-*#>` ]*''Under load:' autobuild/reports/TIMPCOS02.md | grep -qE '([0-9]+)/\\1 passed' || { echo 'report lacks Under load: with every run passed'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const bad=[];const q=String.fromCharCode(96); const rep=fs.readFileSync('autobuild/reports/TIMPCOS02.md','utf8').split('\\n').map((l)=>l.split(q).join('').replace(/^[-*#> ]+/,'').replace(/[*]/g,'')); const t=JSON.parse(fs.readFileSync('.tmp/timpco-s02.json','utf8')).testResults.flatMap((r)=>r.assertionResults).map((x)=>x.title.split(q).join('').replace(/[*]/g,'').trim()).filter(Boolean); for(const m of ['W1','W2','W3','W4','W5','W6','W7','W8','W9']){const h='Wide form '+m+': fails ';const l=rep.find((x)=>x.startsWith(h)); if(!l)bad.push('report lacks the line '+h);else if(!t.some((x)=>l.slice(h.length).trim().startsWith(x)))bad.push(h+'is not followed by the title of a test of the track')} if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; node -e \"const cp=require('child_process');const g=(...a)=>cp.execFileSync('git',a,{encoding:'utf8',maxBuffer:1e8}).split('\\n').filter(Boolean); const ok=new Set([]); const bad=[...new Set([...g('diff','--name-only',process.argv[1]),...g('ls-files','--others','--exclude-standard')])].filter((f)=>/^(packages\\/[^/]+\\/(src|migrations)|apps|templates|e2e)\\//.test(f)&&!ok.has(f)); if(bad.length){console.error('product files outside the track changed: '+bad.join(', '));process.exit(1)}\" \"$base\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; out=$(git diff --name-only $base -- 'packages/*/test/contract/*' && git ls-files --others --exclude-standard -- 'packages/*/test/contract/*') || { echo 'git failed'; exit 1; }; test -z \"$out\" || { echo \"a frozen contract test changed: $out\"; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "awk '/^## Final build, track TIMPCO$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -qE '^- TIMPCOS02' || { echo 'no such TIMPCOS02 line in the track section of docs/DECISIONS.md'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/records/src",
+        "packages/permissions/src",
+        "packages/server/src",
+        "packages/db/src",
+        "packages/api-contract/src",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "tools",
+        "apps"
+      ],
+      "depends_on": [
+        "TIMPCOS01"
+      ]
+    },
+    {
+      "id": "TIMPCOS03",
+      "title": "The function",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new write path that changes who may do what with a record: opus at high for both, as the spec sets.",
+      "covers": [
+        "Q40.500",
+        "Q40.501",
+        "Q40.502",
+        "Q40.503"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/timpco-own.json; pnpm exec vitest run packages/records/test/owner packages/permissions/test/matrix/part-40-settings.test.ts packages/server/test/isolation/record-owner --reporter=json --outputFile=.tmp/timpco-own.json >/dev/null 2>&1; node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/timpco-own.json','utf8'));const bad=[];const t=j.testResults.flatMap((r)=>r.assertionResults); if(j.success!==true||j.numFailedTests!==0||j.numFailedTestSuites!==0)bad.push('failed tests '+j.numFailedTests+' '+t.filter((x)=>x.status==='failed').map((x)=>x.fullName).slice(0,10).join(' | ')); if(j.numPendingTests!==0||j.numTodoTests!==0)bad.push('skipped or todo tests'); for(const n of ['40','41','42','43','71','72','73','74'])if(!t.some((x)=>x.title.startsWith('case '+n+':')))bad.push('no test titled case '+n+':');if(!t.some((x)=>x.title.includes('1,000 generated')))bad.push('no test titled 1,000 generated'); if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/timpco-own-legacy.json; RECORDS_TEST_LAYOUT=legacy ERP_CONTRACT=1 pnpm exec vitest run packages/records/test/owner packages/permissions/test/matrix/part-40-settings.test.ts packages/server/test/isolation/record-owner --reporter=json --outputFile=.tmp/timpco-own-legacy.json >/dev/null 2>&1; node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/timpco-own-legacy.json','utf8'));const bad=[];const t=j.testResults.flatMap((r)=>r.assertionResults); if(j.success!==true||j.numFailedTests!==0||j.numFailedTestSuites!==0)bad.push('failed tests '+j.numFailedTests+' '+t.filter((x)=>x.status==='failed').map((x)=>x.fullName).slice(0,10).join(' | ')); if(j.numPendingTests!==0||j.numTodoTests!==0)bad.push('skipped or todo tests'); for(const n of ['40','41','42','43','71','72','73','74'])if(!t.some((x)=>x.title.startsWith('case '+n+':')))bad.push('no test titled case '+n+':');if(!t.some((x)=>x.title.includes('1,000 generated')))bad.push('no test titled 1,000 generated'); if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; s=$(git log -1 -E --format=%H --grep='^TIMPCOS02: ') && test -n \"$s\" || { echo 'no commit of TIMPCOS02'; exit 1; }; out=$(git diff --name-only $s -- packages/records/test/owner/rights.test.ts packages/permissions/test/matrix/part-40-settings.test.ts packages/server/test/isolation/record-owner.test.ts packages/permissions/test/matrix/part-40-settings-oracle.ts packages/records/test/owner/set-owner.ts && git ls-files --others --exclude-standard -- packages/records/test/owner/rights.test.ts packages/permissions/test/matrix/part-40-settings.test.ts packages/server/test/isolation/record-owner.test.ts packages/permissions/test/matrix/part-40-settings-oracle.ts packages/records/test/owner/set-owner.ts) || { echo 'git failed'; exit 1; }; test -z \"$out\" || { echo \"a test of TIMPCOS02 changed after its step: $out\"; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/records packages/permissions",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; node -e \"const cp=require('child_process');const f='packages/records/src/store/write.ts'; const code=(s)=>s.split('\\n').map((l)=>l.replace(/^export /,'').trim()).filter((l)=>l&&!l.startsWith('//')&&!l.startsWith('*')&&!l.startsWith('/*')).join('').replace(/\\s+/g,'').replace(/,(?=[)}\\]])/g,''); const was=cp.execFileSync('git',['show',process.argv[1]+':'+f],{encoding:'utf8'}); if(code(was)!==code(require('fs').readFileSync(f,'utf8'))){console.error(f+' differs by more than export and comments');process.exit(1)}\" \"$base\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; n=$(git diff --numstat $base -- packages/records/src/index.ts) || exit 1; test \"$(echo \"$n\" | awk '{print $1\" \"$2}')\" = '1 0' || { echo 'packages/records/src/index.ts must gain exactly one line'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; node -e \"const cp=require('child_process');const g=(...a)=>cp.execFileSync('git',a,{encoding:'utf8',maxBuffer:1e8}).split('\\n').filter(Boolean); const ok=new Set(['packages/records/src/store/owner.ts','packages/records/src/store/write.ts','packages/records/src/index.ts']); const bad=[...new Set([...g('diff','--name-only',process.argv[1]),...g('ls-files','--others','--exclude-standard')])].filter((f)=>/^(packages\\/[^/]+\\/(src|migrations)|apps|templates|e2e)\\//.test(f)&&!ok.has(f)); if(bad.length){console.error('product files outside the track changed: '+bad.join(', '));process.exit(1)}\" \"$base\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const bad=[];const q=String.fromCharCode(96); const rep=fs.readFileSync('autobuild/reports/TIMPCOS03.md','utf8').split('\\n').map((l)=>l.split(q).join('').replace(/^[-*#> ]+/,'').replace(/[*]/g,'')); const t=JSON.parse(fs.readFileSync('.tmp/timpco-own.json','utf8')).testResults.flatMap((r)=>r.assertionResults).map((x)=>x.title.split(q).join('').replace(/[*]/g,'').trim()).filter(Boolean); for(const m of ['W1','W2','W3','W4','W5','W6','W7','W8','W9','W10','W11','W12','W13','W14','W15','W16']){const h='Mutant '+m+': killed by ';const l=rep.find((x)=>x.startsWith(h)); if(!l)bad.push('report lacks the line '+h);else if(!t.some((x)=>l.slice(h.length).trim().startsWith(x)))bad.push(h+'is not followed by the title of a test of the track')} if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; out=$(git diff --name-only $base -- 'packages/*/test/contract/*' && git ls-files --others --exclude-standard -- 'packages/*/test/contract/*') || { echo 'git failed'; exit 1; }; test -z \"$out\" || { echo \"a frozen contract test changed: $out\"; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "awk '/^## Final build, track TIMPCO$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -qE '^- TIMPCOS03' || { echo 'no such TIMPCOS03 line in the track section of docs/DECISIONS.md'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qE '^Verify: exit 0' autobuild/reports/TIMPCOS03.md || { echo 'report lacks the line Verify: exit 0'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/timpco-verify-TIMPCOS03.json';const bad=[]; if(!fs.existsSync(f)){console.error(f+' is missing: run pnpm verify again and copy its report');process.exit(1)} const at=fs.statSync(f).mtimeMs;const j=JSON.parse(fs.readFileSync(f,'utf8')); if(j.success!==true)bad.push('success is not true'); if(j.numFailedTests!==0||j.numFailedTestSuites!==0)bad.push('failed tests '+j.numFailedTests); for(const p of ['packages/records/test/owner/rights.test.ts','packages/permissions/test/matrix/part-40-settings.test.ts','packages/server/test/isolation/record-owner.test.ts','packages/records/test/owner/write.test.ts']){const e=(j.testResults||[]).find((r)=>String(r.name).endsWith(p));if(!e||e.status!=='passed')bad.push('no passing entry for '+p)} const src=cp.execFileSync('git',['ls-files','-co','--exclude-standard','--','packages','apps','tools','templates','docs/contracts'],{encoding:'utf8',maxBuffer:1e8}).split('\\n').filter(Boolean); const late=src.filter((p)=>fs.existsSync(p)&&fs.statSync(p).mtimeMs>at); if(late.length)bad.push('older than '+late.length+' files, run pnpm verify again: '+late.slice(0,5).join(', ')); if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/records/test/owner/rights.test.ts",
+        "packages/permissions/test/matrix/part-40-settings.test.ts",
+        "packages/server/test/isolation/record-owner.test.ts",
+        "packages/permissions/test/matrix/part-40-settings-oracle.ts",
+        "packages/records/test/owner/set-owner.ts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "tools",
+        "apps"
+      ],
+      "depends_on": [
+        "TIMPCOS02"
+      ]
+    },
+    {
+      "id": "TIMPCOS04",
+      "title": "Contracts and callers",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Frozen contract clauses about permissions, and the test that keeps the function without a caller: opus at high for both, as the spec sets.",
+      "covers": [
+        "Q40.504",
+        "Q40.505"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/records/test/owner/callers.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "grep -qxF 'const CALLERS: readonly string[] = [];' packages/records/test/owner/callers.test.ts || grep -qxF 'export const CALLERS: readonly string[] = [];' packages/records/test/owner/callers.test.ts || { echo 'CALLERS is not the empty list on one line'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const bad=[];const r=fs.readFileSync('docs/contracts/records.md','utf8').split('\\n');const p=fs.readFileSync('docs/contracts/permissions.md','utf8').split('\\n'); const at=r.findIndex((l)=>/^- \\*\\*6\\.(1[6-9]|[2-9][0-9])\\*\\* .*setRecordOwner/.test(l));const no=at<0?null:/6\\.[0-9]+/.exec(r[at])[0]; if(no===null)bad.push('records.md has no new clause line starting - **6.NN** that names setRecordOwner'); const six=r.find((l)=>l.startsWith('- **6.8** '))||'';if(!six.includes('setRecordOwner')||!six.includes('owner_id'))bad.push('records.md 6.8 does not name setRecordOwner'); const row=r.find((l)=>/^ *\\| .?setRecordOwner/.test(l))||'';if(!row.includes('record.owner')||!row.includes('record.updated')||!row.includes('owner: [old, new]'))bad.push('records.md 6.12 has no table row setRecordOwner with record.owner, its detail and record.updated'); const a=p.findIndex((l)=>l.startsWith('- **4.3** ')),b=p.findIndex((l)=>l.startsWith('- **4.4** '));const four=a<0||b<a?'':p.slice(a,b).join(' ');if(!four.includes('setRecordOwner'))bad.push('permissions.md 4.3 does not name setRecordOwner'); if(no!==null)for(const [n,x] of [['6.8',six],['6.12',row],['permissions 4.3',four]])if(x.includes('setRecordOwner')&&!x.includes(no))bad.push(n+' does not point to '+no); if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for f in records permissions; do grep -E \"^- CONTRACT .*docs/contracts/$f.md\" docs/DECISIONS.md | grep -q 'autobuild/reports/TIMPCOS05.review.md' || { echo \"no record line for $f.md naming TIMPCOS05.review.md\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for l in 'Clause against code: none' 'Scan proven:'; do grep -qE '^[-*#>` ]*'\"$l\" autobuild/reports/TIMPCOS04.md || { echo \"report lacks a line starting $l\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "awk '/^## Final build, track TIMPCO$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -qE '^- TIMPCOS04.*TIMPCP' || { echo 'no such TIMPCOS04 line in the track section of docs/DECISIONS.md'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; s=$(git log -1 -E --format=%H --grep='^TIMPCOS03: ' --grep='^TIMPCO: merge origin/main') && test -n \"$s\" || { echo 'no commit of TIMPCOS03'; exit 1; }; o=$(git log -1 -E --format=%H --grep='^TIMPCOS03: ') && git diff --quiet $o -- packages/records/src/store/owner.ts || { echo 'owner.ts differs from TIMPCOS03'; exit 1; }; out=$(git diff --name-only $s -- 'packages/*/src/*' && git ls-files --others --exclude-standard -- 'packages/*/src/*') || { echo 'git failed'; exit 1; }; test -z \"$out\" || { echo \"product code changed in the contract step: $out\"; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; node -e \"const cp=require('child_process');const g=(...a)=>cp.execFileSync('git',a,{encoding:'utf8',maxBuffer:1e8}).split('\\n').filter(Boolean); const ok=new Set(['packages/records/src/store/owner.ts','packages/records/src/store/write.ts','packages/records/src/index.ts']); const bad=[...new Set([...g('diff','--name-only',process.argv[1]),...g('ls-files','--others','--exclude-standard')])].filter((f)=>/^(packages\\/[^/]+\\/(src|migrations)|apps|templates|e2e)\\//.test(f)&&!ok.has(f)); if(bad.length){console.error('product files outside the track changed: '+bad.join(', '));process.exit(1)}\" \"$base\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; s=$(git log -1 -E --format=%H --grep='^TIMPCOS02: ') && test -n \"$s\" || { echo 'no commit of TIMPCOS02'; exit 1; }; out=$(git diff --name-only $s -- packages/records/test/owner/rights.test.ts packages/permissions/test/matrix/part-40-settings.test.ts packages/server/test/isolation/record-owner.test.ts packages/permissions/test/matrix/part-40-settings-oracle.ts packages/records/test/owner/set-owner.ts && git ls-files --others --exclude-standard -- packages/records/test/owner/rights.test.ts packages/permissions/test/matrix/part-40-settings.test.ts packages/server/test/isolation/record-owner.test.ts packages/permissions/test/matrix/part-40-settings-oracle.ts packages/records/test/owner/set-owner.ts) || { echo 'git failed'; exit 1; }; test -z \"$out\" || { echo \"a test of TIMPCOS02 changed after its step: $out\"; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; out=$(git diff --name-only $base -- 'packages/*/test/contract/*' && git ls-files --others --exclude-standard -- 'packages/*/test/contract/*') || { echo 'git failed'; exit 1; }; test -z \"$out\" || { echo \"a frozen contract test changed: $out\"; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qE '^Verify: exit 0' autobuild/reports/TIMPCOS04.md || { echo 'report lacks the line Verify: exit 0'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/timpco-verify-TIMPCOS04.json';const bad=[]; if(!fs.existsSync(f)){console.error(f+' is missing: run pnpm verify again and copy its report');process.exit(1)} const at=fs.statSync(f).mtimeMs;const j=JSON.parse(fs.readFileSync(f,'utf8')); if(j.success!==true)bad.push('success is not true'); if(j.numFailedTests!==0||j.numFailedTestSuites!==0)bad.push('failed tests '+j.numFailedTests); for(const p of ['packages/records/test/owner/rights.test.ts','packages/permissions/test/matrix/part-40-settings.test.ts','packages/server/test/isolation/record-owner.test.ts','packages/records/test/owner/callers.test.ts']){const e=(j.testResults||[]).find((r)=>String(r.name).endsWith(p));if(!e||e.status!=='passed')bad.push('no passing entry for '+p)} const src=cp.execFileSync('git',['ls-files','-co','--exclude-standard','--','packages','apps','tools','templates','docs/contracts'],{encoding:'utf8',maxBuffer:1e8}).split('\\n').filter(Boolean); const late=src.filter((p)=>fs.existsSync(p)&&fs.statSync(p).mtimeMs>at); if(late.length)bad.push('older than '+late.length+' files, run pnpm verify again: '+late.slice(0,5).join(', ')); if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/records/test/owner/rights.test.ts",
+        "packages/permissions/test/matrix/part-40-settings.test.ts",
+        "packages/server/test/isolation/record-owner.test.ts",
+        "packages/permissions/test/matrix/part-40-settings-oracle.ts",
+        "packages/records/test/owner/set-owner.ts",
+        "packages/records/src",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "packages/config/test/contract"
+      ],
+      "depends_on": [
+        "TIMPCOS03"
+      ]
+    },
+    {
+      "id": "TIMPCOS05",
+      "title": "Harden: independent review of the permissions change",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The independent review section 12 of the requirements asks for: builder and reviewer are fresh agents that start from the design and the diff. Opus at high in place of fable, with its line in autobuild/FABLE_OWED.md.",
+      "covers": [
+        "Q40.500",
+        "Q40.501",
+        "Q40.502",
+        "Q40.503",
+        "Q40.504",
+        "Q40.505",
+        "Q40.506"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/timpco-own.json; pnpm exec vitest run packages/records/test/owner packages/permissions/test/matrix/part-40-settings.test.ts packages/server/test/isolation/record-owner --reporter=json --outputFile=.tmp/timpco-own.json >/dev/null 2>&1; node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/timpco-own.json','utf8'));const bad=[];const t=j.testResults.flatMap((r)=>r.assertionResults); if(j.success!==true||j.numFailedTests!==0||j.numFailedTestSuites!==0)bad.push('failed tests '+j.numFailedTests+' '+t.filter((x)=>x.status==='failed').map((x)=>x.fullName).slice(0,10).join(' | ')); if(j.numPendingTests!==0||j.numTodoTests!==0)bad.push('skipped or todo tests'); for(const n of ['40','41','42','43','71','72','73','74'])if(!t.some((x)=>x.title.startsWith('case '+n+':')))bad.push('no test titled case '+n+':');if(!t.some((x)=>x.title.includes('1,000 generated')))bad.push('no test titled 1,000 generated'); if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; s=$(git log -1 -E --format=%H --grep='^TIMPCOS02: ') && test -n \"$s\" || { echo 'no commit of TIMPCOS02'; exit 1; }; out=$(git diff --name-only $s -- packages/records/test/owner/rights.test.ts packages/permissions/test/matrix/part-40-settings.test.ts packages/server/test/isolation/record-owner.test.ts packages/permissions/test/matrix/part-40-settings-oracle.ts packages/records/test/owner/set-owner.ts && git ls-files --others --exclude-standard -- packages/records/test/owner/rights.test.ts packages/permissions/test/matrix/part-40-settings.test.ts packages/server/test/isolation/record-owner.test.ts packages/permissions/test/matrix/part-40-settings-oracle.ts packages/records/test/owner/set-owner.ts) || { echo 'git failed'; exit 1; }; test -z \"$out\" || { echo \"a test of TIMPCOS02 changed after its step: $out\"; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; node -e \"const cp=require('child_process');const f='packages/records/src/store/write.ts'; const code=(s)=>s.split('\\n').map((l)=>l.replace(/^export /,'').trim()).filter((l)=>l&&!l.startsWith('//')&&!l.startsWith('*')&&!l.startsWith('/*')).join('').replace(/\\s+/g,'').replace(/,(?=[)}\\]])/g,''); const was=cp.execFileSync('git',['show',process.argv[1]+':'+f],{encoding:'utf8'}); if(code(was)!==code(require('fs').readFileSync(f,'utf8'))){console.error(f+' differs by more than export and comments');process.exit(1)}\" \"$base\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; n=$(git diff --numstat $base -- packages/records/src/index.ts) || exit 1; test \"$(echo \"$n\" | awk '{print $1\" \"$2}')\" = '1 0' || { echo 'packages/records/src/index.ts must gain exactly one line'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; node -e \"const cp=require('child_process');const g=(...a)=>cp.execFileSync('git',a,{encoding:'utf8',maxBuffer:1e8}).split('\\n').filter(Boolean); const ok=new Set(['packages/records/src/store/owner.ts','packages/records/src/store/write.ts','packages/records/src/index.ts']); const bad=[...new Set([...g('diff','--name-only',process.argv[1]),...g('ls-files','--others','--exclude-standard')])].filter((f)=>/^(packages\\/[^/]+\\/(src|migrations)|apps|templates|e2e)\\//.test(f)&&!ok.has(f)); if(bad.length){console.error('product files outside the track changed: '+bad.join(', '));process.exit(1)}\" \"$base\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -qxF 'const CALLERS: readonly string[] = [];' packages/records/test/owner/callers.test.ts || grep -qxF 'export const CALLERS: readonly string[] = [];' packages/records/test/owner/callers.test.ts || { echo 'CALLERS is not the empty list on one line'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; s=$(git log -1 -E --format=%H --grep='^TIMPCOS04: ') && test -n \"$s\" || { echo 'no commit of TIMPCOS04'; exit 1; }; n=$(git diff --numstat $s -- packages/records/test/owner/callers.test.ts) || exit 1; test \"$(echo \"$n\" | awk '{d+=$2} END {print d+0}')\" = 0 && test -f packages/records/test/owner/callers.test.ts || { echo 'callers.test.ts lost lines since TIMPCOS04'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const bad=[];const r=fs.readFileSync('docs/contracts/records.md','utf8').split('\\n');const p=fs.readFileSync('docs/contracts/permissions.md','utf8').split('\\n'); const at=r.findIndex((l)=>/^- \\*\\*6\\.(1[6-9]|[2-9][0-9])\\*\\* .*setRecordOwner/.test(l));const no=at<0?null:/6\\.[0-9]+/.exec(r[at])[0]; if(no===null)bad.push('records.md has no new clause line starting - **6.NN** that names setRecordOwner'); const six=r.find((l)=>l.startsWith('- **6.8** '))||'';if(!six.includes('setRecordOwner')||!six.includes('owner_id'))bad.push('records.md 6.8 does not name setRecordOwner'); const row=r.find((l)=>/^ *\\| .?setRecordOwner/.test(l))||'';if(!row.includes('record.owner')||!row.includes('record.updated')||!row.includes('owner: [old, new]'))bad.push('records.md 6.12 has no table row setRecordOwner with record.owner, its detail and record.updated'); const a=p.findIndex((l)=>l.startsWith('- **4.3** ')),b=p.findIndex((l)=>l.startsWith('- **4.4** '));const four=a<0||b<a?'':p.slice(a,b).join(' ');if(!four.includes('setRecordOwner'))bad.push('permissions.md 4.3 does not name setRecordOwner'); if(no!==null)for(const [n,x] of [['6.8',six],['6.12',row],['permissions 4.3',four]])if(x.includes('setRecordOwner')&&!x.includes(no))bad.push(n+' does not point to '+no); if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/records/test/owner packages/permissions/test/matrix packages/server/test/isolation/record-owner.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:legacy",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; if [ -f autobuild/reports/TIMPCOS05.review.md ]; then node tools/checks/frozen.mjs --reviewed || exit 1; for l in 'Verdict function: approved' 'Verdict records.md 6.8: approved' 'Verdict records.md 6.12: approved' 'Verdict records.md new clause: approved' 'Verdict permissions.md 4.3: approved' 'Repairs by the reviewer: [^ ]' ; do grep -qE '^[-*#>` ]*'\"$l\" autobuild/reports/TIMPCOS05.review.md || { echo \"review report lacks: $l\"; exit 1; }; done; for f in records permissions; do grep -qF \"docs/contracts/$f.md\" autobuild/reports/TIMPCOS05.review.md || { echo \"review report does not name docs/contracts/$f.md\"; exit 1; }; done; else node tools/checks/frozen.mjs; fi",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "grep -q 'TIMPCOS05' autobuild/FABLE_OWED.md || { echo 'no TIMPCOS05 line in autobuild/FABLE_OWED.md'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for l in 'Question 1:' 'Question 2:' 'Question 3:' 'Question 4:' 'Question 5:' 'Question 6:' 'Question 7:' 'Question 8:' 'Findings:'; do grep -qE '^[-*#>` ]*'\"$l\" autobuild/reports/TIMPCOS05.md || { echo \"report lacks a line starting $l\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const bad=[];const q=String.fromCharCode(96); const rep=fs.readFileSync('autobuild/reports/TIMPCOS05.md','utf8').split('\\n').map((l)=>l.split(q).join('').replace(/^[-*#> ]+/,'').replace(/[*]/g,'')); const t=JSON.parse(fs.readFileSync('.tmp/timpco-own.json','utf8')).testResults.flatMap((r)=>r.assertionResults).map((x)=>x.title.split(q).join('').replace(/[*]/g,'').trim()).filter(Boolean); for(const m of ['G1','G2','G3','G4','G5','G6','G7','X1','X2','X3']){const h='Mutant '+m+': killed by ';const l=rep.find((x)=>x.startsWith(h)); if(!l)bad.push('report lacks the line '+h);else if(!t.some((x)=>l.slice(h.length).trim().startsWith(x)))bad.push(h+'is not followed by the title of a test of the track')} if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; out=$(git diff --name-only $base -- 'packages/*/test/contract/*' && git ls-files --others --exclude-standard -- 'packages/*/test/contract/*') || { echo 'git failed'; exit 1; }; test -z \"$out\" || { echo \"a frozen contract test changed: $out\"; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "awk '/^## Final build, track TIMPCO$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -qE '^- TIMPCOS05' || { echo 'no such TIMPCOS05 line in the track section of docs/DECISIONS.md'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qE '^Verify: exit 0' autobuild/reports/TIMPCOS05.md || { echo 'report lacks the line Verify: exit 0'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/timpco-verify-TIMPCOS05.json';const bad=[]; if(!fs.existsSync(f)){console.error(f+' is missing: run pnpm verify again and copy its report');process.exit(1)} const at=fs.statSync(f).mtimeMs;const j=JSON.parse(fs.readFileSync(f,'utf8')); if(j.success!==true)bad.push('success is not true'); if(j.numFailedTests!==0||j.numFailedTestSuites!==0)bad.push('failed tests '+j.numFailedTests); for(const p of ['packages/records/test/owner/rights.test.ts','packages/permissions/test/matrix/part-40-settings.test.ts','packages/server/test/isolation/record-owner.test.ts','packages/records/test/owner/write.test.ts','packages/records/test/owner/callers.test.ts']){const e=(j.testResults||[]).find((r)=>String(r.name).endsWith(p));if(!e||e.status!=='passed')bad.push('no passing entry for '+p)} const src=cp.execFileSync('git',['ls-files','-co','--exclude-standard','--','packages','apps','tools','templates','docs/contracts'],{encoding:'utf8',maxBuffer:1e8}).split('\\n').filter(Boolean); const late=src.filter((p)=>fs.existsSync(p)&&fs.statSync(p).mtimeMs>at); if(late.length)bad.push('older than '+late.length+' files, run pnpm verify again: '+late.slice(0,5).join(', ')); if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/records/test/owner/rights.test.ts",
+        "packages/permissions/test/matrix/part-40-settings.test.ts",
+        "packages/server/test/isolation/record-owner.test.ts",
+        "packages/permissions/test/matrix/part-40-settings-oracle.ts",
+        "packages/records/test/owner/set-owner.ts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "packages/config/test/contract"
+      ],
+      "depends_on": [
+        "TIMPCOS04"
+      ]
+    },
+    {
+      "id": "TIMPCOS06",
+      "title": "Acceptance and documents",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs the measurements and writes from the reports, so sonnet at medium builds. Its reviewer also gives the last fresh look at any repair the reviewer of TIMPCOS05 made to a permissions change, so opus at high.",
+      "covers": [
+        "Q40.500",
+        "Q40.501",
+        "Q40.502",
+        "Q40.503",
+        "Q40.504",
+        "Q40.505",
+        "Q40.506"
+      ],
+      "checks": [
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; git log -1 --format=%H >/dev/null",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; s=$(git log -1 -E --format=%H --grep='^TIMPCOS05: ' --grep='^TIMPCO: merge origin/main') && test -n \"$s\" || { echo 'no commit of TIMPCOS05'; exit 1; }; o=$(git log -1 -E --format=%H --grep='^TIMPCOS05: ') && git diff --quiet $o -- packages/records/src/store/owner.ts packages/records/src/store/write.ts packages/records/test/owner packages/permissions/test/matrix/part-40-settings.test.ts packages/permissions/test/matrix/part-40-settings-oracle.ts packages/server/test/isolation/record-owner.test.ts docs/contracts/records.md docs/contracts/permissions.md || { echo 'the reviewed function, its tests or clauses changed since TIMPCOS05'; exit 1; }; out=$(git diff --name-only $s -- packages apps templates tools e2e docs/contracts && git ls-files --others --exclude-standard -- packages apps templates tools e2e docs/contracts) || { echo 'git failed'; exit 1; }; test -z \"$out\" || { echo \"the acceptance step changed code or contracts: $out\"; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; node -e \"const cp=require('child_process');const g=(...a)=>cp.execFileSync('git',a,{encoding:'utf8',maxBuffer:1e8}).split('\\n').filter(Boolean); const ok=new Set(['packages/records/src/store/owner.ts','packages/records/src/store/write.ts','packages/records/src/index.ts']); const bad=[...new Set([...g('diff','--name-only',process.argv[1]),...g('ls-files','--others','--exclude-standard')])].filter((f)=>/^(packages\\/[^/]+\\/(src|migrations)|apps|templates|e2e)\\//.test(f)&&!ok.has(f)); if(bad.length){console.error('product files outside the track changed: '+bad.join(', '));process.exit(1)}\" \"$base\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -qxF 'const CALLERS: readonly string[] = [];' packages/records/test/owner/callers.test.ts || grep -qxF 'export const CALLERS: readonly string[] = [];' packages/records/test/owner/callers.test.ts || { echo 'CALLERS is not the empty list on one line'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; s=$(git log -1 -E --format=%H --grep='^TIMPCOS04: ') && test -n \"$s\" || { echo 'no commit of TIMPCOS04'; exit 1; }; n=$(git diff --numstat $s -- packages/records/test/owner/callers.test.ts) || exit 1; test \"$(echo \"$n\" | awk '{d+=$2} END {print d+0}')\" = 0 && test -f packages/records/test/owner/callers.test.ts || { echo 'callers.test.ts lost lines since TIMPCOS04'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const bad=[];const r=fs.readFileSync('docs/contracts/records.md','utf8').split('\\n');const p=fs.readFileSync('docs/contracts/permissions.md','utf8').split('\\n'); const at=r.findIndex((l)=>/^- \\*\\*6\\.(1[6-9]|[2-9][0-9])\\*\\* .*setRecordOwner/.test(l));const no=at<0?null:/6\\.[0-9]+/.exec(r[at])[0]; if(no===null)bad.push('records.md has no new clause line starting - **6.NN** that names setRecordOwner'); const six=r.find((l)=>l.startsWith('- **6.8** '))||'';if(!six.includes('setRecordOwner')||!six.includes('owner_id'))bad.push('records.md 6.8 does not name setRecordOwner'); const row=r.find((l)=>/^ *\\| .?setRecordOwner/.test(l))||'';if(!row.includes('record.owner')||!row.includes('record.updated')||!row.includes('owner: [old, new]'))bad.push('records.md 6.12 has no table row setRecordOwner with record.owner, its detail and record.updated'); const a=p.findIndex((l)=>l.startsWith('- **4.3** ')),b=p.findIndex((l)=>l.startsWith('- **4.4** '));const four=a<0||b<a?'':p.slice(a,b).join(' ');if(!four.includes('setRecordOwner'))bad.push('permissions.md 4.3 does not name setRecordOwner'); if(no!==null)for(const [n,x] of [['6.8',six],['6.12',row],['permissions 4.3',four]])if(x.includes('setRecordOwner')&&!x.includes(no))bad.push(n+' does not point to '+no); if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for l in 'Verdict function: approved' 'Verdict records.md 6.8: approved' 'Verdict records.md 6.12: approved' 'Verdict records.md new clause: approved' 'Verdict permissions.md 4.3: approved' 'Repairs by the reviewer: [^ ]' ; do grep -qE '^[-*#>` ]*'\"$l\" autobuild/reports/TIMPCOS05.review.md || { echo \"review report lacks: $l\"; exit 1; }; done; for f in records permissions; do grep -qF \"docs/contracts/$f.md\" autobuild/reports/TIMPCOS05.review.md || { echo \"review report does not name docs/contracts/$f.md\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; s=$(git log -1 -E --format=%H --grep='^TIMPCOS05: ' --grep='^TIMPCO: merge origin/main') && test -n \"$s\" || { echo 'no commit of TIMPCOS05'; exit 1; }; n=$(git diff --numstat $s -- docs/ARCHITECTURE.md docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md) || exit 1; echo \"$n\" | awk '$2+0 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -qx '### Handing a record to another owner (track TIMPCO)' docs/ARCHITECTURE.md && grep -qx '## Give a record another owner' docs/HOWTO.md && grep -qx '## Final build, track TIMPCO' docs/BUILD_REPORT.md || { echo 'a document lacks its section'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "l=$(awk '/^## Final build, track TIMPCO$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep '^- TIMPCOS06') && echo \"$l\" | grep -q 'difference 5' && echo \"$l\" | grep -q 'difference 8' || { echo 'no TIMPCOS06 line in docs/DECISIONS.md naming difference 5 and difference 8'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for l in 'K1:' 'K2:' 'Rights:' 'K3:' 'K6:' 'Not verified:' 'Reuse and licences:' 'Unmerged branches:' 'For the chain session:' 'Deploy: nothing' 'Deleted files: none' 'Ready message:'; do grep -qE '^[-*#>` ]*'\"$l\" autobuild/reports/TIMPCOS06.md || { echo \"report lacks a line starting $l\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "m=$(awk '/^[^A-Za-z]*Ready message:/{s=1} s' autobuild/reports/TIMPCOS06.md); for w in 'Deploy: nothing' TIMPCP 'case 52'; do echo \"$m\" | grep -qF \"$w\" || { echo \"the ready message lacks $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "if [ -f autobuild/reports/TIMPCOS06.review.md ]; then grep -qE '^[-*#>` ]*''Repairs of TIMPCOS05[.]review: (none|approved)' autobuild/reports/TIMPCOS06.review.md || { echo 'review report lacks Repairs of TIMPCOS05.review: none or approved'; exit 1; }; if ! grep -qE '^[-*#>` ]*''Repairs by the reviewer: none' autobuild/reports/TIMPCOS05.review.md; then grep -qE '^[-*#>` ]*''Repairs of TIMPCOS05[.]review: approved' autobuild/reports/TIMPCOS06.review.md || { echo 'the repairs of the TIMPCOS05 review are not approved'; exit 1; }; fi; fi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; out=$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive') || exit 1; test -z \"$out\" || { echo \"deleted: $out\"; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; out=$(git diff --name-only origin/main...HEAD -- packages/db/migrations .env.example) || exit 1; test -z \"$out\" || { echo \"changed: $out\"; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo 'no merge base with origin/main'; exit 1; }; out=$(git diff --name-only $base -- 'packages/*/test/contract/*' && git ls-files --others --exclude-standard -- 'packages/*/test/contract/*') || { echo 'git failed'; exit 1; }; test -z \"$out\" || { echo \"a frozen contract test changed: $out\"; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/timpco-own.json; pnpm exec vitest run packages/records/test/owner packages/permissions/test/matrix/part-40-settings.test.ts packages/server/test/isolation/record-owner --reporter=json --outputFile=.tmp/timpco-own.json >/dev/null 2>&1; node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/timpco-own.json','utf8'));const bad=[];const t=j.testResults.flatMap((r)=>r.assertionResults); if(j.success!==true||j.numFailedTests!==0||j.numFailedTestSuites!==0)bad.push('failed tests '+j.numFailedTests+' '+t.filter((x)=>x.status==='failed').map((x)=>x.fullName).slice(0,10).join(' | ')); if(j.numPendingTests!==0||j.numTodoTests!==0)bad.push('skipped or todo tests'); for(const n of ['40','41','42','43','71','72','73','74'])if(!t.some((x)=>x.title.startsWith('case '+n+':')))bad.push('no test titled case '+n+':');if(!t.some((x)=>x.title.includes('1,000 generated')))bad.push('no test titled 1,000 generated'); if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qE '^Verify: exit 0' autobuild/reports/TIMPCOS06.md || { echo 'report lacks the line Verify: exit 0'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/timpco-verify-TIMPCOS06.json';const bad=[]; if(!fs.existsSync(f)){console.error(f+' is missing: run pnpm verify again and copy its report');process.exit(1)} const at=fs.statSync(f).mtimeMs;const j=JSON.parse(fs.readFileSync(f,'utf8')); if(j.success!==true)bad.push('success is not true'); if(j.numFailedTests!==0||j.numFailedTestSuites!==0)bad.push('failed tests '+j.numFailedTests); for(const p of ['packages/records/test/owner/rights.test.ts','packages/permissions/test/matrix/part-40-settings.test.ts','packages/server/test/isolation/record-owner.test.ts','packages/records/test/owner/write.test.ts','packages/records/test/owner/callers.test.ts']){const e=(j.testResults||[]).find((r)=>String(r.name).endsWith(p));if(!e||e.status!=='passed')bad.push('no passing entry for '+p)} const src=cp.execFileSync('git',['ls-files','-co','--exclude-standard','--','packages','apps','tools','templates','docs/contracts'],{encoding:'utf8',maxBuffer:1e8}).split('\\n').filter(Boolean); const late=src.filter((p)=>fs.existsSync(p)&&fs.statSync(p).mtimeMs>at); if(late.length)bad.push('older than '+late.length+' files, run pnpm verify again: '+late.slice(0,5).join(', ')); if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K3_STEP=TIMPCOS06 pnpm kpi:k3 --gate",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K6_STEP=TIMPCOS06 pnpm kpi:k6 --gate",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages",
+        "apps",
+        "templates",
+        "tools",
+        "docs/contracts",
+        "e2e"
+      ],
+      "depends_on": [
+        "TIMPCOS05"
+      ]
+    }
+  ]
+}
