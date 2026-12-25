@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:43:07Z",
   "runner": "016RdqYk63yCG3QakfXSwUQs",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TEVL2S07a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "eefa088d948c180c426a9e5dbb5e17e43f8bcb99",
+    "issued": false,
+    "issued_at": "2026-12-25T04:16:23Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TEVL2S01": {
       "status": "done",
@@ -92,7 +101,7 @@
     },
     "TEVL2S07a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TEVL2S07b": {
       "status": "todo",
@@ -116,6 +125,5 @@
   ],
   "watchdog": "trig_011KcgedAFLmPHMFhjWfGixf",
   "runner_started_at": "2026-12-22T21:43:09Z",
-  "taken_over_at": "2026-12-24T23:14:43Z",
-  "reason": "merge of TINB4 ffabbcf00 and the second critic's briefs"
+  "taken_over_at": "2026-12-24T23:14:43Z"
 }

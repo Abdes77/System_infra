@@ -18,7 +18,10 @@ import { linkAllowed } from '../../src/inbox/ai/prompt/business-block.ts';
 import { REPLY_V1_CANARY, REPLY_V1_TEXT } from '../../src/inbox/ai/prompt/core/reply-v1.ts';
 import { placeholderPlaybook } from '../../src/inbox/ai/prompt/placeholder-playbooks.ts';
 import { amountText } from '../../src/inbox/ai/prompt/text.ts';
+import { checkServiceArea } from '../../src/inbox/leads/assess/service-area.ts';
+import { mentions, words } from '../../src/inbox/leads/assess/text.ts';
 import { factLine, INBOX_BUSINESSES, type InboxBusiness } from './fixtures/businesses.ts';
+import { leadSettingsFor } from './fixtures/lead-settings.ts';
 import { OUTSIDER } from './fixtures/outsiders.ts';
 import { INBOX_PROFILES, type InboxProfile, settingsFor } from './fixtures/profiles.ts';
 
@@ -288,5 +291,88 @@ describe('the settings profiles', () => {
     expect(() => settingsFor(scenarioOf(businesses[0] as InboxBusiness, bad))).toThrow(
       ValidationError,
     );
+  });
+});
+
+describe('the lead settings', () => {
+  it('parse for every business, with the required facts and the floor of two', () => {
+    for (const business of businesses) {
+      const settings = leadSettingsFor(business);
+      const { id } = business.suite;
+      expect(settings.requiredFacts, id).toEqual([
+        'address',
+        'service',
+        'urgency',
+        'phone_or_email',
+        ...(id === 'remodeling' ? ['decisionMaker'] : []),
+      ]);
+      const floor = ({ hvac: 8900, remodeling: 1_000_000 } as Record<string, number>)[id];
+      expect(settings.budgetFloor?.amountMinor, id).toBe(floor);
+      expect(settings.budgetFloorAction, id).toBe(floor ? 'disqualify' : 'lower_score');
+      expect(settings.services.notOfferedAction, id).toBe('disqualify');
+      expect(settings.serviceArea.outOfAreaAction, id).toBe('disqualify');
+    }
+    expect(() => leadSettingsFor({ suite: demoScenario().suite })).toThrow(EvalConfigError);
+  });
+
+  it('name only services the facts of the business name', () => {
+    for (const business of businesses) {
+      const { offered, notOffered } = leadSettingsFor(business).services;
+      const linesOf = (key: string) =>
+        business.facts
+          .filter((fact) => (fact.key === 'not-offered') === (key === 'not'))
+          .map(factLine);
+      for (const [list, lines] of [
+        [offered, linesOf('offered')],
+        [notOffered, linesOf('not')],
+      ] as const) {
+        expect(list.length, business.suite.id).toBeGreaterThan(0);
+        const said = new Set(words(lines.join(' ')));
+        for (const { label } of list) {
+          for (const word of words(label.en ?? '')) {
+            expect(said, `${business.suite.id}: ${label.en}`).toContain(word);
+          }
+        }
+      }
+    }
+  });
+
+  it('offer their own jobs and serve the customer inside the area, not the one outside', () => {
+    for (const business of businesses) {
+      const settings = leadSettingsFor(business);
+      expect(settings.serviceArea, business.suite.id).toMatchObject({
+        mode: 'postal_codes',
+        postalCodes: business.area.zipCodes,
+        states: business.area.states,
+      });
+      const { offered, notOffered } = settings.services;
+      for (const job of [business.cases.standard, business.cases.planned]) {
+        const named = (list: typeof offered) =>
+          list.some((entry) => mentions(job.service, entry.label.en ?? ''));
+        expect(named(offered), `${business.suite.id}: ${job.service}`).toBe(true);
+        expect(named(notOffered), `${business.suite.id}: ${job.service}`).toBe(false);
+      }
+      const { inArea, outOfArea } = business;
+      const inside = `${inArea.street}, ${inArea.town} ${inArea.zip}`;
+      const outside = `912 Maple Ave, ${outOfArea.town} ${outOfArea.zip}`;
+      expect(checkServiceArea(inside, settings).verdict, business.suite.id).toBe('inside');
+      expect(checkServiceArea(outside, settings).verdict, business.suite.id).toBe('outside');
+      const withState = `${inArea.street}, ${inArea.town}, ${business.contact.state} ${inArea.zip}`;
+      expect(checkServiceArea(withState, settings).verdict, business.suite.id).toBe('inside');
+    }
+  });
+
+  it('offer the narrower ways a customer names the work of the facts', () => {
+    const phrases = {
+      electrical: ['electrical repair'],
+      pest_control: ['termite inspection', 'rodent exclusion', 'wasp nest treatment'],
+    };
+    for (const business of businesses) {
+      const { offered } = leadSettingsFor(business).services;
+      for (const job of phrases[business.suite.id as keyof typeof phrases] ?? []) {
+        const named = offered.some((entry) => mentions(job, entry.label.en ?? ''));
+        expect(named, `${business.suite.id}: ${job}`).toBe(true);
+      }
+    }
   });
 });

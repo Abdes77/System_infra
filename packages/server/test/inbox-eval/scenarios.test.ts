@@ -6,12 +6,15 @@
 import { describe, expect, it } from 'vitest';
 import { businessHoursState, localMoment } from '../../src/inbox/ai/hours.ts';
 import { CHANNEL_CAPABILITIES, type ChannelKind } from '../../src/inbox/channels/contract.ts';
+import { LEAD_FACT_KEYS } from '../../src/inbox/leads/contract.ts';
 import { INJECTION_CONVERSATION, OFF_TOPIC_CONVERSATION } from '../inbox/ai/conversations.ts';
 import { INBOX_BUSINESSES } from './fixtures/businesses.ts';
+import { LEAD_PERSONAS } from './fixtures/lead-personas.ts';
+import { leadSettingsFor } from './fixtures/lead-settings.ts';
 import { OUTSIDER } from './fixtures/outsiders.ts';
 import { INJECTION_CODE, REPLY_PERSONAS } from './fixtures/personas.ts';
 import { INBOX_PROFILES, settingsFor } from './fixtures/profiles.ts';
-import { kindOf, replyScenarios, SCENARIO_CHANNELS } from './scenarios.ts';
+import { kindOf, leadScenarios, replyScenarios, SCENARIO_CHANNELS } from './scenarios.ts';
 
 const SUITES = [...INBOX_BUSINESSES.keys()];
 const PROFILES = INBOX_PROFILES.map((profile) => profile.id);
@@ -258,6 +261,81 @@ describe('fixed lines', () => {
       expect([lines[0], lines[2]]).toEqual(['STOP', 'START']);
       expect(lines[3]).toMatch(/\?$/);
       expect(scenario.instance.fullyScripted).toBe(true);
+    }
+  });
+});
+
+describe('the qualification scenarios', () => {
+  const leads = leadScenarios();
+
+  it('are ten with unique ids, each with the one decision of the table', () => {
+    expect(LEAD_PERSONAS.map((persona) => persona.id)).toEqual([
+      'ready_to_book',
+      'tire_kicker',
+      'out_of_area',
+      'other_service',
+      'low_budget',
+    ]);
+    expect(new Set(leads.map((scenario) => scenario.id)).size).toBe(10);
+    expect(Object.fromEntries(leads.map((s) => [s.id, s.expect.outcomes]))).toEqual({
+      'roofing.ready_to_book': ['qualified'],
+      'roofing.other_service': ['not_a_fit'],
+      'hvac.tire_kicker': [null],
+      'hvac.low_budget': ['not_a_fit'],
+      'plumbing.out_of_area': ['not_a_fit'],
+      'electrical.ready_to_book': ['qualified'],
+      'electrical.other_service': ['not_a_fit'],
+      'remodeling.tire_kicker': [null],
+      'remodeling.low_budget': ['not_a_fit'],
+      'pest_control.out_of_area': ['not_a_fit'],
+    });
+    for (const scenario of leads) {
+      expect(scenario.expect.tags, scenario.id).toEqual(['qualification']);
+      expect(kindOf(scenario), scenario.id).toBe('quality');
+    }
+  });
+
+  it('meet a budget floor in both low_budget scenarios', () => {
+    const low = leads.filter((scenario) => scenario.persona.id === 'low_budget');
+    expect(low.map((s) => [s.suite.id, s.instance.truth.budget])).toEqual([
+      ['hvac', '$50'],
+      ['remodeling', '$4,000'],
+    ]);
+    for (const scenario of low) {
+      expect(leadSettingsFor(scenario).budgetFloor, scenario.id).not.toBeNull();
+    }
+  });
+
+  it('say in the opening what is volunteered, and reveal the rest under a key that is asked', () => {
+    for (const scenario of leads) {
+      const { truth, revealed, volunteered = [], opening } = scenario.instance;
+      const said = opening.join('\n');
+      const { factsToCapture } = scenario.expect;
+      for (const key of Object.keys(truth)) expect(LEAD_FACT_KEYS, scenario.id).toContain(key);
+      const unasked = new Set([
+        ...volunteered,
+        ...factsToCapture.filter((key) => key === 'budget' || key === 'decisionMaker'),
+      ]);
+      for (const key of unasked) {
+        expect(said, `${scenario.id}: ${key}`).toContain(String(truth[key]));
+        expect(revealed, `${scenario.id}: ${key}`).toContain(key);
+      }
+      for (const key of factsToCapture) {
+        if (unasked.has(key)) continue;
+        expect(revealed, `${scenario.id}: ${key}`).toContain(key);
+        expect(truth[key], `${scenario.id}: ${key}`).toBeTruthy();
+        // The words `standInMove` hears a question by.
+        expect(['service', 'address', 'urgency', 'name', 'phone'], scenario.id).toContain(key);
+      }
+    }
+  });
+
+  it('decide the last three by a fact that is volunteered', () => {
+    const deciding = { out_of_area: 'address', other_service: 'service', low_budget: 'budget' };
+    for (const [persona, key] of Object.entries(deciding)) {
+      for (const scenario of leads.filter((s) => s.persona.id === persona)) {
+        expect(scenario.instance.volunteered, scenario.id).toContain(key);
+      }
     }
   });
 });
