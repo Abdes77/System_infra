@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:43:16Z",
   "runner": "016RdqYmReipPofJEnw5SeBq",
   "lean": true,
-  "current": {
-    "id": "TIP9S04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "b027a3e6968ba9216c9abd32d90e33ee69c6b686",
-    "issued": false,
-    "issued_at": "2026-12-25T03:39:32Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIP9S01": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TIP9S04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:29:27Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TIP9S06": {
       "status": "todo",
@@ -71,5 +66,6 @@
     "TIP9S08"
   ],
   "watchdog": "trig_01WWUYRLLoLHGaHu6gUYDNxW",
-  "runner_started_at": "2026-12-24T23:43:19Z"
+  "runner_started_at": "2026-12-24T23:43:19Z",
+  "reason": "corrected briefs go in between two steps"
 }

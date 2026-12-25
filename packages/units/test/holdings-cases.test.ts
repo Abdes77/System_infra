@@ -483,6 +483,13 @@ describe('a unit that comes in', () => {
     ).toBe('other_holder');
   });
 
+  it('is of another holder when only the kind differs from that of the sold holding', () => {
+    const undoes: Holder = { ...stored, kind: 'consigned' };
+    const back = { ...place, holding: 'customer' as const, party: ANNA };
+    expect(arrivalOf(frozen(back), frozen({ ...undoes, undoes }))).toBe('return');
+    expect(arrivalOf(frozen(back), frozen({ ...stored, undoes }))).toBe('other_holder');
+  });
+
   it('keeps its day of receipt unless it was empty', () => {
     expect(comingIn('expected', day(2), day(9))).toEqual({ how: 'arrival', receivedOn: day(2) });
     expect(comingIn('delivered', null, day(9))).toEqual({ how: 'return', receivedOn: day(9) });
