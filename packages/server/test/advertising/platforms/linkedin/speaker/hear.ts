@@ -88,9 +88,17 @@ function namedIn(x: unknown): { name: string; marker: string } {
   const marker = / \[([^[\]\s]+)\]$/.exec(name)?.[1];
   return marker === undefined ? unasked('a name without its marker') : { name, marker };
 }
+/** `new URL` in a try: in our Node `URL.canParse` goes wrong after some thousand calls (board order 679). */
+function isUrl(text: string): boolean {
+  try {
+    return Boolean(new URL(text));
+  } catch {
+    return false;
+  }
+}
 function webAddress(x: unknown, what: string): string {
   const address = textIn(x, what);
-  const good = /^https?:\/\/[^\s/\\][^\s\\]*$/i.test(address) && URL.canParse(address);
+  const good = /^https?:\/\/[^\s/\\][^\s\\]*$/i.test(address) && isUrl(address);
   return good ? address : refuse(`${what} is no http or https address`);
 }
 
