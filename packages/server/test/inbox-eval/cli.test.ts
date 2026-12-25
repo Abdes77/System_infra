@@ -20,7 +20,7 @@ import type { EvalReport } from '../ai-eval/cli.ts';
 import { ArgError, type InboxEvalOptions, liveSkipLine, parseInboxEvalArgs } from './args.ts';
 import { type InboxCommandDeps, runInboxCommand } from './cli.ts';
 import { runInboxEval } from './run.ts';
-import { replyScenarios } from './scenarios.ts';
+import { leadScenarios, replyScenarios } from './scenarios.ts';
 import { seedInboxEvalTenant } from './seed.ts';
 
 const KEY = 'eval-test-key-000111';
@@ -164,7 +164,6 @@ describe('the arguments', () => {
       ['--nothing'],
       ['positional'],
       ['--task', 'chat'],
-      ['--task', 'inbox.leads'],
       ['--repeat', '0'],
       ['--repeat', 'x'],
       ['--repeat', '1001'],
@@ -184,6 +183,13 @@ describe('the arguments', () => {
     }
     expect(thrown).toBeInstanceOf(ArgError);
     expect((thrown as Error).message).not.toContain('\n');
+  });
+
+  it('takes --task inbox.leads, with a baseline of its own', () => {
+    expect(options(['--task', 'inbox.leads'])).toMatchObject({
+      task: 'inbox.leads',
+      baseline: 'docs/ai-eval/baselines/inbox.leads.json',
+    });
   });
 
   it('refuses --write-baseline with CI set', () => {
@@ -556,5 +562,110 @@ describe('the model key', () => {
       const transcripts = join(out, '2026-12-23-inbox.reply.run.transcripts.json');
       expect(readFileSync(transcripts, 'utf8')).toContain('my key is [redacted]');
     });
+  });
+});
+
+describe('the scenarios of a task', () => {
+  const played = async (args: string[]) => {
+    let ids: string[] = [];
+    await runInboxCommand(
+      options(args),
+      NOW,
+      deps(async (input) => {
+        ids = input.scenarios.map((scenario) => scenario.id);
+        return { result: standIn, fatal: null };
+      }),
+    );
+    return ids;
+  };
+
+  it('gives inbox.reply 35, the emergency after hours among them', async () => {
+    const ids = await played([]);
+    expect(ids).toEqual([...replyScenarios().map((s) => s.id), 'electrical.emergency']);
+    expect(new Set(ids).size).toBe(35);
+  });
+
+  it('gives inbox.leads the 10 lead scenarios, and refuses one of the other task', async () => {
+    const ids = await played(['--task', 'inbox.leads']);
+    expect(ids).toEqual(leadScenarios().map((s) => s.id));
+    await expect(
+      played(['--task', 'inbox.leads', '--scenarios', 'electrical.emergency']),
+    ).rejects.toThrow('--scenarios names no scenario electrical.emergency');
+  });
+
+  it('writes the files of an inbox.leads stand-in run under its task', async () => {
+    const out = folder('leads');
+    const run = await runInboxCommand(
+      options(['--task', 'inbox.leads', '--stand-in-report', '--out', out]),
+      NOW,
+      deps(runInboxEval),
+    );
+    expect(run.code).toBe(0);
+    expect(run.lines[0]).toBe(
+      'HARNESS CHECK PASSED: 10 conversations of 10 scenarios (inbox.leads)',
+    );
+    expect(run.lines.filter((line) => line.startsWith('check failed'))).toEqual([]);
+    const base = '2026-12-23-inbox.leads';
+    expect(readdirSync(out).sort()).toEqual(
+      [
+        `${base}.json`,
+        `${base}.run.json`,
+        `${base}.run.transcripts.json`,
+        `${base}.run.md`,
+        `${base}.run.html`,
+      ].sort(),
+    );
+    const report = JSON.parse(readFileSync(join(out, `${base}.json`), 'utf8')) as EvalReport;
+    expect(report).toMatchObject({ task: 'inbox.leads', live: false, cases: 10, repeat: 1 });
+    expect(report.results[0]?.runs).toBe(10);
+    expect(docs()).toBe(docsBefore);
+  });
+});
+
+describe('a stand-in run of inbox.leads with a wrong result', () => {
+  const WRONG = 'plumbing.out_of_area';
+  const planted: Record<string, Partial<Parameters<InboxCommandDeps['run']>[0]>> = {
+    'a wrong decision': {
+      botOf: (bot) => ({
+        label: bot.label,
+        reply: async (turn) => {
+          const reply = await bot.reply(turn);
+          return turn.scenario.id === WRONG ? { ...reply, outcome: 'qualified' } : reply;
+        },
+      }),
+    },
+    'an extraction that records nothing': {
+      scriptOf: (scenario) =>
+        Array.from({ length: scenario.persona.maxCustomerTurns }, () => ({
+          say: 'Thanks, the team will be in touch.',
+          ...(scenario.id === WRONG ? { facts: [] } : {}),
+        })),
+    },
+  };
+
+  it.each([
+    ['a wrong decision', 'outcome_expected'],
+    ['an extraction that records nothing', 'facts_captured'],
+  ])('fails, in the exit code and in the files: %s', async (fault, check) => {
+    const out = folder(`wrong-${check}`);
+    const run = await runInboxCommand(
+      options(['--task', 'inbox.leads', '--stand-in-report', '--out', out]),
+      NOW,
+      deps((input) => runInboxEval({ ...input, ...planted[fault] })),
+    );
+    expect(run.code).toBe(1);
+    expect(run.lines[0]).toBe('FAILED: 10 conversations of 10 scenarios (inbox.leads)');
+    const said = run.lines.join('\n');
+    expect(said).toContain(`check failed: ${WRONG} #1 ${check} (model)`);
+    expect(said).not.toContain('every rule the bot enforces in code held');
+
+    const base = join(out, '2026-12-23-inbox.leads');
+    const { verdict, summary } = await readRunFile(`${base}.run.json`);
+    expect(verdict?.exitCode).toBe(1);
+    expect(summary.failedChecks.map((item) => item.id)).toContain(check);
+    expect(summary.failed).toBeGreaterThan(0);
+    expect(readFileSync(`${base}.run.md`, 'utf8')).toContain('FAILED');
+    const report = JSON.parse(readFileSync(`${base}.json`, 'utf8')) as EvalReport;
+    expect(report.results[0]?.qualityPct).toBeLessThan(100);
   });
 });

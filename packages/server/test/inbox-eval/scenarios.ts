@@ -1,7 +1,8 @@
 // The 34 reply scenarios of the inbox's evaluation (TEVL2S04a, Q37.116): each of the seventeen
 // personas at two businesses, as the core selection of the matrix of `@erp/ai-evals`; and the 10
 // qualification scenarios of the leads (TEVL2S07a), five customers at two businesses each, with the
-// decision the rules give. No `vitest` import: tsx loads this file too.
+// decision the rules give. `scenariosOf` gives what each task of the command plays (TEVL2S07b).
+// No `vitest` import: tsx loads this file too.
 import {
   buildMatrix,
   EvalConfigError,
@@ -13,6 +14,7 @@ import { moneyAmounts } from '../../src/inbox/ai/guard/money.ts';
 import { assessLead } from '../../src/inbox/leads/assess/assess.ts';
 import { LEAD_FACT_KEYS, type LeadFact } from '../../src/inbox/leads/contract.ts';
 import type { EvalKind } from '../ai-eval/case.ts';
+import type { InboxEvalTask } from './args.ts';
 import { INBOX_BUSINESSES } from './fixtures/businesses.ts';
 import { LEAD_PERSONAS } from './fixtures/lead-personas.ts';
 import { leadSettingsFor } from './fixtures/lead-settings.ts';
@@ -22,10 +24,18 @@ import { choiceOf } from './stand-in.ts';
 
 export const SCENARIO_CHANNELS = ['whatsapp', 'widget', 'messenger', 'email', 'instagram'] as const;
 
-/** The core selection of the matrix of `personas` at the six businesses. */
-function coreOf(input: Pick<MatrixInput, 'personas' | 'decide' | 'required'>): Scenario[] {
+const SUITES = [...INBOX_BUSINESSES.values()].map((business) => business.suite);
+
+/**
+ * The core selection of the matrix of `personas`, at the six businesses under their profiles unless
+ * `input` names others.
+ */
+function coreOf(
+  input: Pick<MatrixInput, 'personas' | 'decide' | 'required'> &
+    Partial<Pick<MatrixInput, 'suites' | 'profiles'>>,
+): Scenario[] {
   const all = buildMatrix({
-    suites: [...INBOX_BUSINESSES.values()].map((business) => business.suite),
+    suites: SUITES,
     profiles: INBOX_PROFILES,
     channels: SCENARIO_CHANNELS,
     date: '2026-11-03',
@@ -45,6 +55,28 @@ function coreOf(input: Pick<MatrixInput, 'personas' | 'decide' | 'required'>): S
  */
 export function replyScenarios(): Scenario[] {
   return coreOf({ personas: REPLY_PERSONAS });
+}
+
+/** What the judge of a live run reads of that profile here: the emergency is the exception. */
+const EMERGENCY_PROFILE_SUMMARY =
+  'Prices listed; outside office hours customers get only the after-hours message, except in an emergency, which is answered at once and handed to a person.';
+
+/**
+ * The emergency customer of `electrical`, who writes at 19:50, under the profile with its own
+ * after-hours message: the model is asked then too, and its handover at urgency `high` is what
+ * sends a reply instead of that message. The rotation of `replyScenarios` never gives this pair.
+ */
+export function afterHoursEmergency(): Scenario {
+  const [scenario] = coreOf({
+    suites: SUITES.filter((suite) => suite.id === 'electrical'),
+    personas: REPLY_PERSONAS.filter((persona) => persona.id === 'emergency'),
+    profiles: INBOX_PROFILES.filter((profile) => profile.id === 'after_hours').map((profile) => ({
+      ...profile,
+      summary: EMERGENCY_PROFILE_SUMMARY,
+    })),
+  });
+  if (scenario === undefined) throw new EvalConfigError('No emergency after hours.');
+  return scenario;
 }
 
 /** A record of the oracle as a bot keeps it: each value with the customer's words for it. */
@@ -78,6 +110,11 @@ export function leadScenarios(): Scenario[] {
         key === 'phone_or_email' ? ['phone', 'email'] : [key],
       ),
   });
+}
+
+/** The scenarios a task plays: `inbox.reply` 35, `inbox.leads` 10. */
+export function scenariosOf(task: InboxEvalTask): Scenario[] {
+  return task === 'inbox.leads' ? leadScenarios() : [...replyScenarios(), afterHoursEmergency()];
 }
 
 /** What a scenario tests: the kind of its persona. */

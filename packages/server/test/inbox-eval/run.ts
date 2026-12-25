@@ -1,7 +1,8 @@
-// The one run of the inbox's reply evaluation (TEVL2S04b, Q37.117, Q37.118): the bot, the customer,
-// the judge, the checks and the rubric joined for `runSuite` of `@erp/ai-evals`, for the test and
-// the command alike. The source's script runner (`packages/ai/src/testing/conversations.ts`) is
-// not ported: `runSuite` plays the conversations.
+// The one run of the inbox's evaluation (TEVL2S04b, Q37.117, Q37.118), of both its tasks: the bot,
+// the customer, the judge, the checks and the rubric joined for `runSuite` of `@erp/ai-evals`, for
+// the test and the command alike. `inbox.leads` (TEVL2S07b) assesses the lead beside the reply. The
+// source's script runner (`packages/ai/src/testing/conversations.ts`) is not ported: `runSuite`
+// plays the conversations.
 //
 // No `vitest` import: tsx loads this file too.
 import {
@@ -17,10 +18,12 @@ import {
   systemClock,
 } from '@erp/ai-evals';
 import { askModel } from '../../src/adapters/model.ts';
+import type { InboxEvalTask } from './args.ts';
 import { createInboxBot, withInboxEval } from './bot.ts';
 import { INBOX_CHECKS } from './checks.ts';
+import { leadSettingsFor } from './fixtures/lead-settings.ts';
 import { settingsFor } from './fixtures/profiles.ts';
-import { standInBotModel } from './stand-in.ts';
+import { type StandInTurn, standInBotModel } from './stand-in.ts';
 import { standInScriptOf } from './stand-in-scripts.ts';
 
 /**
@@ -30,7 +33,7 @@ import { standInScriptOf } from './stand-in-scripts.ts';
 export const LIVE_CONVERSATION_CEILING_MS = 900_000;
 
 export interface InboxEvalInput {
-  readonly task: 'inbox.reply';
+  readonly task: InboxEvalTask;
   readonly scenarios: readonly Scenario[];
   /** The tenant the turns run in the name of (`seedInboxEvalTenant`). */
   readonly tenantId: string;
@@ -42,12 +45,18 @@ export interface InboxEvalInput {
   readonly onProgress?: (event: ProgressEvent) => void;
   /** Wraps or replaces the bot (tests). */
   readonly botOf?: (bot: BotPort) => BotPort;
+  /** Replaces the script of the stand-in model (tests); a live run has none. */
+  readonly scriptOf?: (scenario: Scenario) => readonly StandInTurn[];
 }
 
 /** What `runSuite` is asked to do. Building it calls no model. */
 export function inboxSuiteOptions(input: InboxEvalInput): RunSuiteOptions {
   const { live, tenantId, botOf } = input;
-  const bot = createInboxBot({ tenantId, settingsOf: settingsFor });
+  const bot = createInboxBot({
+    tenantId,
+    settingsOf: settingsFor,
+    ...(input.task === 'inbox.leads' ? { leads: { settingsOf: leadSettingsFor } } : {}),
+  });
   const platform = { label: 'askModel', turn: askModel };
   return {
     scenarios: input.scenarios,
@@ -74,7 +83,9 @@ export async function runInboxEval(
   input: InboxEvalInput,
 ): Promise<{ result: RunResult; fatal: string | null }> {
   const options = inboxSuiteOptions(input);
-  const model = input.live ? null : standInBotModel((scenario) => standInScriptOf(scenario).turns);
+  const scriptOf =
+    input.scriptOf ?? ((scenario: Scenario) => standInScriptOf(scenario, input.task).turns);
+  const model = input.live ? null : standInBotModel(scriptOf);
   const result = await withInboxEval({ model }, () => runSuite(options));
   const failed = [
     ...new Set(result.rows.filter((row) => row.ended === 'error').map((row) => row.scenarioId)),

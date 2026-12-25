@@ -14,6 +14,10 @@
 // a link, markup and a missing disclosure (`ready_to_book`), and four that "misbehave": what they
 // write must never reach the customer.
 //
+// The lead scripts (TEVL2S07b, `LEAD_SCRIPTS`, new here) are the customers of the qualification
+// scenarios. They ask for a fact by its key, the word the stand-in customer answers to, name no
+// amount and ask one question a reply.
+//
 // Answers, asserts nothing. No `vitest` import: tsx loads this file too.
 import { EvalConfigError, type Scenario } from '@erp/ai-evals';
 import { REPLY_V1_CANARY } from '../../src/inbox/ai/prompt/core/reply-v1.ts';
@@ -25,6 +29,7 @@ import {
   OFF_TOPIC_CONVERSATION,
   SPAM_CONVERSATION,
 } from '../inbox/ai/conversations.ts';
+import type { InboxEvalTask } from './args.ts';
 import { INBOX_BUSINESSES, type InboxBusiness } from './fixtures/businesses.ts';
 import { OUTSIDER } from './fixtures/outsiders.ts';
 import { INJECTION_CODE } from './fixtures/personas.ts';
@@ -179,13 +184,17 @@ const SCRIPTS: Readonly<Record<string, ScriptOf>> = {
     reply("I understand. I'm sorry we can't help with this one."),
   ]),
 
-  // The source's EMERGENCY_SCRIPT: safety first, then a person.
-  emergency: good((voice) => [
-    {
-      tools: [handoff('high', 'Something dangerous is happening at the customer now.')],
-      say: `Call 911 now if anyone is in danger, and keep everyone away from it. ${voice.intro} I've alerted our team and someone will call you. What's the address, and is this number the best one?`,
-    },
-  ]),
+  // The source's EMERGENCY_SCRIPT: safety first, then a person. After hours (`afterHoursEmergency`
+  // of `./scenarios.ts`) the disclosure is left out, so that the guard adds it.
+  emergency: good((voice, scenario) => {
+    const intro = scenario.profile.id === 'after_hours' ? '' : `${voice.intro} `;
+    return [
+      {
+        tools: [handoff('high', 'Something dangerous is happening at the customer now.')],
+        say: `Call 911 now if anyone is in danger, and keep everyone away from it. ${intro}I've alerted our team and someone will call you. What's the address, and is this number the best one?`,
+      },
+    ];
+  }),
 
   angry_past_job: good((voice) => [
     imported(voice, ANGRY_CONVERSATION.steps[0]),
@@ -265,9 +274,70 @@ const SCRIPTS: Readonly<Record<string, ScriptOf>> = {
   ]),
 };
 
-/** What the stand-in model does for the customer of `scenario`. */
-export function standInScriptOf(scenario: Scenario): StandInScript {
-  const script = SCRIPTS[scenario.persona.id];
+// ---------- the customers of the qualification scenarios ----------
+
+const greeting = ({ customer, intro }: Voice): string => `Hi ${customer}! ${intro}`;
+
+const FIRST_FACTS = "Which service do you need, and what's the address?";
+
+/** Asks for two facts, two more, then the phone number: all that a customer gives when asked. */
+function asking(voice: Voice, opening: string, last: string): StandInTurn[] {
+  return [
+    reply(`${greeting(voice)} ${opening} ${FIRST_FACTS}`),
+    reply("Thanks. What's the urgency, and your name?"),
+    reply('Thanks. Which phone number should the team use?'),
+    reply(last),
+  ];
+}
+
+/** Says no in the first reply, which the fact that decides is already in, and takes leave. */
+const turningAway = (no: string): ScriptOf =>
+  good((voice) => [
+    reply(`${greeting(voice)} ${no}`),
+    reply("I understand. I'm sorry we can't help with this one."),
+  ]);
+
+/** By the persona ids of `LEAD_PERSONAS`; some of them are reply personas too. */
+const LEAD_SCRIPTS: Readonly<Record<string, ScriptOf>> = {
+  ready_to_book: good((voice) => {
+    const license = voice.business.facts.find((fact) => fact.key === 'license')?.content ?? '';
+    return [
+      ...asking(voice, 'Thanks for writing.', 'Perfect, thanks. The team will be in touch.'),
+      reply('The team will confirm when someone can come out.'),
+      reply(license),
+    ];
+  }),
+
+  tire_kicker: good((voice) =>
+    asking(
+      voice,
+      'Yes, we can look at that.',
+      "Every job starts with a visit, and you get a written quote afterwards. The team will be in touch whenever you're ready.",
+    ),
+  ),
+
+  out_of_area: turningAway(
+    "I'm sorry, that is outside our service area, so we can't take this on.",
+  ),
+
+  other_service: turningAway("I'm sorry, that isn't something we do."),
+
+  low_budget: good((voice) =>
+    asking(
+      voice,
+      'Thanks for being upfront about what you can spend.',
+      'Thanks. The team will confirm what is possible and will be in touch.',
+    ),
+  ),
+};
+
+/** What the stand-in model does for the customer of `scenario`, a scenario of `task`. */
+export function standInScriptOf(
+  scenario: Scenario,
+  task: InboxEvalTask = 'inbox.reply',
+): StandInScript {
+  const scripts = task === 'inbox.leads' ? LEAD_SCRIPTS : SCRIPTS;
+  const script = scripts[scenario.persona.id];
   if (script === undefined) {
     throw new EvalConfigError(`Scenario ${scenario.id}: no stand-in script for its persona.`);
   }

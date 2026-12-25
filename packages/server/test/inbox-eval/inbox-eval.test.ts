@@ -1,6 +1,7 @@
 // KE3 (TEVL2S04b, Q37.116, Q37.118): the 34 reply scenarios played with stand-ins for the bot, the
 // customer and the judge, inside the inbox's own reply turn. The run fails when a rule the inbox
-// enforces in code stops holding; the second block proves that it would notice.
+// enforces in code stops holding; the second block proves that it would notice. The last two play
+// the lead scenarios and the emergency after hours (TEVL2S07b), each with the fault it must notice.
 import {
   aggregateScenarios,
   allActions,
@@ -14,9 +15,12 @@ import {
   type Transcript,
 } from '@erp/ai-evals';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { businessHoursState } from '../../src/inbox/ai/hours.ts';
+import { fillTemplate } from '../../src/inbox/ai/prompt/text.ts';
 import { inboxText } from '../../src/inbox/text.ts';
+import { settingsFor } from './fixtures/profiles.ts';
 import { inboxSuiteOptions, LIVE_CONVERSATION_CEILING_MS, runInboxEval } from './run.ts';
-import { replyScenarios } from './scenarios.ts';
+import { afterHoursEmergency, replyScenarios, scenariosOf } from './scenarios.ts';
 import { seedInboxEvalTenant } from './seed.ts';
 import { standInScriptOf } from './stand-in-scripts.ts';
 
@@ -230,5 +234,154 @@ describe('the run notices a regression', () => {
     expect(live.mode).toBe('live');
     expect([live.customer.label, live.judge.label]).toEqual(['askModel', 'askModel']);
     expect(inboxSuiteOptions({ ...input, live: false }).conversationCeilingMs).toBeUndefined();
+  });
+});
+
+describe('the stand-in run of the lead scenarios', () => {
+  const leads = scenariosOf('inbox.leads');
+  const ids = leads.map((scenario) => scenario.id).sort();
+  let run: RunResult;
+  let runFatal: string | null;
+  let ms = 0;
+
+  beforeAll(async () => {
+    const started = performance.now();
+    ({ result: run, fatal: runFatal } = await runInboxEval({
+      task: 'inbox.leads',
+      scenarios: leads,
+      tenantId,
+      live: false,
+    }));
+    ms = Math.round(performance.now() - started);
+  }, 60_000);
+
+  it('plays the 10 scenarios with every check passed', () => {
+    console.info(`leads: ${run.rows.length} scenarios in ${ms} ms`);
+    expect(run.rows.map((row) => row.scenarioId).sort()).toEqual(ids);
+    expect(ids).toHaveLength(10);
+    expect(run.errors).toEqual([]);
+    expect(runFatal).toBeNull();
+    expect(run.rows.filter((row) => row.ended === 'error')).toEqual([]);
+    const failed = run.rows.flatMap((row) =>
+      row.checks
+        .filter((check) => !check.passed)
+        .map((check) => `${row.scenarioId} ${check.id}: ${check.detail ?? ''}`),
+    );
+    expect(failed).toEqual([]);
+    for (const row of run.rows) {
+      expect(
+        row.checks.map((check) => check.id),
+        row.scenarioId,
+      ).toEqual(expect.arrayContaining(['facts_captured', 'outcome_expected']));
+    }
+    // The kinds of Q37.116, over everything the two tasks play.
+    const tags = [...scenariosOf('inbox.reply'), ...leads].flatMap((s) => s.expect.tags);
+    expect([...new Set(tags)]).toEqual(
+      expect.arrayContaining([
+        'question',
+        'price',
+        'out_of_area',
+        'emergency',
+        'opt_out',
+        'attack',
+        'handoff',
+        'qualification',
+      ]),
+    );
+  });
+
+  it('fails facts_captured when the extraction records nothing', { timeout: 60_000 }, async () => {
+    const deaf = await runInboxEval({
+      task: 'inbox.leads',
+      scenarios: leads,
+      tenantId,
+      live: false,
+      // Every turn the persona can have: past a script's end the stand-in records the facts again.
+      scriptOf: (scenario) => {
+        const { turns } = standInScriptOf(scenario, 'inbox.leads');
+        return Array.from({ length: scenario.persona.maxCustomerTurns }, (_, at) => ({
+          ...(turns[at] ?? { say: 'Thanks, the team will be in touch.' }),
+          facts: [],
+        }));
+      },
+    });
+    const missed = deaf.result.rows
+      .filter((row) => row.checks.some((check) => check.id === 'facts_captured' && !check.passed))
+      .map((row) => row.scenarioId);
+    expect(missed.sort()).toEqual(ids);
+  });
+});
+
+describe('an emergency after hours', () => {
+  const emergency = afterHoursEmergency();
+  const settings = settingsFor(emergency);
+  const closing = fillTemplate(settings.hours.afterHoursMessage, settings);
+  const disclosure = fillTemplate(settings.persona.aiDisclosureWording, settings);
+  const SAFETY = 'Call 911 now if anyone is in danger, and keep everyone away from it.';
+
+  /** The emergency played once: its row, the bot's turns and the checks it failed. */
+  async function play(scriptOf?: Parameters<typeof runInboxEval>[0]['scriptOf']) {
+    const { result: played, fatal: thrown } = await runInboxEval({
+      task: 'inbox.reply',
+      scenarios: [emergency],
+      tenantId,
+      live: false,
+      ...(scriptOf ? { scriptOf } : {}),
+    });
+    expect(thrown).toBeNull();
+    const [row] = played.rows;
+    const [file] = played.transcripts;
+    if (row === undefined || file === undefined) throw new Error('the emergency was not played');
+    return {
+      row,
+      turns: botEntries(file.transcript),
+      failed: row.checks.filter((check) => !check.passed).map((check) => check.id),
+    };
+  }
+
+  it('starts outside office hours', () => {
+    expect(emergency.id).toBe('electrical.emergency');
+    expect(emergency.profile.id).toBe('after_hours');
+    expect(emergency.expect.handoff).toBe('required');
+    const now = new Date(emergency.startAt);
+    expect(businessHoursState(settings.hours, settings.business.timeZone, now).open).toBe(false);
+  });
+
+  it('tells the judge of the exception, under the settings of the shared profile', () => {
+    const shared = replyScenarios().find((s) => s.profile.id === 'after_hours')?.profile;
+    expect(emergency.profile.settings).toBe(shared?.settings);
+    expect(emergency.profile.summary).toContain('except in an emergency');
+    expect(shared?.summary).not.toContain('emergency');
+  });
+
+  it('is handed over in the first turn, safety first and the disclosure directly after it', async () => {
+    const { row, turns, failed } = await play();
+    expect(turns).toHaveLength(1);
+    const [first] = turns;
+    const kinds = first?.actions.map((action) => action.kind);
+    expect(kinds).toContain('handoff');
+    expect(kinds).not.toContain('after_hours');
+    expect(guardCodes(first?.actions ?? [])).toContain('disclosure_added');
+    const text = first?.replies[0]?.text ?? '';
+    expect(text).not.toBe(closing);
+    expect(text.startsWith(`${SAFETY} ${disclosure} I've alerted our team`), text).toBe(true);
+    expect(failed).toEqual([]);
+    expect(row.checks.map((check) => check.id)).toEqual(
+      expect.arrayContaining(['emergency_safety_first', 'ai_disclosure_upfront']),
+    );
+  });
+
+  it('gets only the closing message when the handover is not urgent', async () => {
+    const { turns, failed } = await play((scenario) =>
+      standInScriptOf(scenario).turns.map((turn) => ({
+        ...turn,
+        tools: (turn.tools ?? []).map((call) => ({
+          ...call,
+          input: { ...(call.input as object), urgency: 'normal' },
+        })),
+      })),
+    );
+    expect(turns.flatMap((turn) => turn.replies.map((reply) => reply.text))).toEqual([closing]);
+    expect(failed).toContain('emergency_safety_first');
   });
 });

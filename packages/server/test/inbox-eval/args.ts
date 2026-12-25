@@ -6,8 +6,8 @@ import { ArgError } from '../ai-eval/args.ts';
 
 export { ArgError };
 
-/** The inbox's tasks the command knows (TEVL2S07 adds `inbox.leads`). */
-export const INBOX_EVAL_TASKS = ['inbox.reply'] as const;
+/** The inbox's tasks the command knows: the replies, and the replies with the lead assessed. */
+export const INBOX_EVAL_TASKS = ['inbox.reply', 'inbox.leads'] as const;
 export type InboxEvalTask = (typeof INBOX_EVAL_TASKS)[number];
 
 export const DEFAULT_OUT = 'docs/ai-eval';

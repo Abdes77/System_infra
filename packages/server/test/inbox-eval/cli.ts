@@ -1,7 +1,8 @@
-// `pnpm ai:eval:inbox` (TEVL2S05, Q37.117): measures the inbox's replies. Without `--live` the
-// stand-in run of `runInboxEval`; with it the configured model writes the replies, plays the
+// `pnpm ai:eval:inbox` (TEVL2S05, Q37.117): measures the inbox's replies, with `--task
+// inbox.leads` (TEVL2S07b) the assessment of the lead beside them. Without `--live` the
+// stand-in run of `runInboxEval`, in which every check of `inbox.leads` counts; with it the configured model writes the replies, plays the
 // customer and judges, and the run's files are written and compared with the baseline. The files,
-// the verdict and the baseline are those of `@erp/ai-evals`; `<date>-inbox.reply.json` has the
+// the verdict and the baseline are those of `@erp/ai-evals`; `<date>-<task>.json` has the
 // shape of `pnpm ai:eval`'s report. `runInboxCommand` is exported for the test. Started by
 // `tools/ai-eval/inbox.mjs`. No `vitest` import.
 import './cli-env.ts';
@@ -19,9 +20,11 @@ import {
   hideSecrets,
   loadBaseline,
   quantile,
+  type ResultRow,
   type RunResult,
   type Scenario,
   saveBaseline,
+  summarizeRun,
   writeReports,
   writeRunFiles,
 } from '@erp/ai-evals';
@@ -34,7 +37,7 @@ import {
   refusalOf,
 } from './args.ts';
 import { runInboxEval } from './run.ts';
-import { kindOf, replyScenarios } from './scenarios.ts';
+import { kindOf, scenariosOf } from './scenarios.ts';
 import { seedInboxEvalTenant } from './seed.ts';
 
 /** Conversations played at once in a live run. */
@@ -119,6 +122,38 @@ function namedModels(result: RunResult): RunResult {
   };
 }
 
+/**
+ * A stand-in run of `inbox.leads` as it is judged: the decision (`assessLead`) is code and no lead
+ * script breaks a rule on purpose, so a failed check fails its conversation, also one of guarantee
+ * `model`, which the library counts in a live run only (`facts_captured`, `outcome_expected`). The
+ * rows, the summary, the report and the verdict all come from what this gives.
+ */
+function everyCheckCounts(result: RunResult): RunResult {
+  const judged = (row: ResultRow): ResultRow => {
+    const counted = new Set(row.grade.failures.map((item) => item.id));
+    const failures = row.checks
+      .filter((check) => !check.passed && !counted.has(check.id))
+      .map((check) => ({
+        kind: 'check' as const,
+        id: check.id,
+        criterion: null,
+        detail: `${check.title}. Found: ${check.detail ?? 'it does not hold'}.`,
+      }));
+    if (failures.length === 0) return row;
+    const grade = { ...row.grade, passed: false, failures: [...row.grade.failures, ...failures] };
+    return { ...row, grade };
+  };
+  const rows = result.rows.map(judged);
+  const { summary } = summarizeRun({ rows, errors: result.errors, rubric: GENERIC_RUBRIC });
+  return {
+    ...result,
+    rows,
+    transcripts: result.transcripts.map((file) => ({ ...file, row: judged(file.row) })),
+    // What has neither a row nor an error is known to the run alone.
+    summary: { ...summary, unresolved: result.summary.unresolved },
+  };
+}
+
 /** `work` on the path of an option: a path that cannot be used is a bad argument. */
 async function onPath<T>(option: '--out' | '--baseline', work: Promise<T>): Promise<T> {
   try {
@@ -145,7 +180,7 @@ export async function runInboxCommand(
 
   const { task, live, out } = options;
   const redact = process.env.ANTHROPIC_API_KEY ? [process.env.ANTHROPIC_API_KEY] : [];
-  let scenarios = replyScenarios();
+  let scenarios = scenariosOf(task);
   if (options.scenarioIds) {
     const known = new Set(scenarios.map((scenario) => scenario.id));
     const unknown = options.scenarioIds.filter((id) => !known.has(id));
@@ -167,7 +202,7 @@ export async function runInboxCommand(
   const repeat = report ? options.repeat : 1;
 
   const tenantId = await deps.seed();
-  const { result, fatal } = await deps.run({
+  const played = await deps.run({
     task,
     scenarios,
     tenantId,
@@ -175,6 +210,11 @@ export async function runInboxCommand(
     repeats: repeat,
     ...(live ? { concurrency: LIVE_CONCURRENCY } : {}),
   });
+  const { fatal } = played;
+  const result =
+    task === 'inbox.leads' && played.result.mode !== 'live'
+      ? everyCheckCounts(played.result)
+      : played.result;
 
   const named = namedModels(result);
   const aggregates = aggregateScenarios(result.rows, GENERIC_RUBRIC);
