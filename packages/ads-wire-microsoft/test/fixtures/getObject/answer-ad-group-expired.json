@@ -1,0 +1,56 @@
+{
+  "operation": "getObject",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getadgroupsbyids?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "kind": "ad_group",
+    "id": "9000000401",
+    "parentId": "9000000301"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "AdGroups": [
+        {
+          "Id": "9000000401",
+          "Name": "Repairs [AB12CD34EF56]",
+          "Status": "Expired",
+          "Network": "OwnedAndOperatedOnly",
+          "StartDate": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "EndDate": {
+            "Day": 31,
+            "Month": 1,
+            "Year": 2027
+          }
+        }
+      ],
+      "PartialErrors": []
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "kind": "ad_group",
+      "id": "9000000401",
+      "parentId": "9000000301",
+      "name": "Repairs [AB12CD34EF56]",
+      "status": "paused",
+      "review": "unknown",
+      "reviewReasons": [],
+      "dailyMinor": null,
+      "lifetimeMinor": null,
+      "sharedBudgetId": null,
+      "endDay": "2027-01-31",
+      "finalUrl": null
+    }
+  }
+}

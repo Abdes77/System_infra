@@ -1,0 +1,64 @@
+{
+  "page": "https://developers.google.com/google-ads/api/performance-max/common-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The last asset group of a campaign cannot be removed; the error is passed on (C5). That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "kind": "ad_group",
+    "id": "g333",
+    "parentId": "112~778~P",
+    "status": "removed"
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00186"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "assetGroupError": "CANNOT_REMOVE_ALL_ASSET_GROUPS_FROM_CAMPAIGN"
+              },
+              "message": "The asset group cannot be removed because it's the last one in the campaign.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "asset_group_operation"
+                  },
+                  {
+                    "fieldName": "remove"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00186"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "assetGroupError.CANNOT_REMOVE_ALL_ASSET_GROUPS_FROM_CAMPAIGN",
+      "message": "The asset group cannot be removed because it's the last one in the campaign.",
+      "retryAfterMs": null,
+      "field": "mutate_operations[0].asset_group_operation.remove",
+      "outcome": "not_applied"
+    }
+  }
+}

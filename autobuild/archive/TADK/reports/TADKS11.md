@@ -1,0 +1,24 @@
+STATUS: DONE
+
+Done when:
+- the new fixed case "Google: a costless item without an end day, a budget in flight" (tags `costless-budget-in-flight`, `no-end-managed`), worked out before `worstCase` existed; the reference answered it wrongly (10,000; 30,400; 10,000) and was corrected: `node autobuild/steps/tadk-checks.mjs cases spend TADKS11`: 173 spend cases
+- every spend case in all three figures, none left out: `... run spend item`: 200 cases answered as expected (`test/worst-case.test.ts` runs them too, with the order of the ids and the input left as it was)
+- `... spot spend item`: ok; `... signatures worstCase`: 1 signature; `... exports TADKS11`: 11 values and every type
+- at least 2,000 generated accounts against `test/reference/spend.ts` in all three figures: `test/worst-case.test.ts`: 2,340 accounts, 390 per platform, managed and connected, costless items, changes in flight, 240 of them with an end day up to 14 months ahead: all equal
+- the funds and the conversion, by hand: `test/funds.test.ts`: figures before `from` and settled figures (16,500), a closed account with spending (7,700), two managed accounts (24,200), a connected one beside them, another currency; 0, 2 and 3 digits, a rate with 12 digits, three times 0.4 cents = 3 and not 2: pass
+- each kind of malformed data of Q41.116 gives null for its account only, and no throw: `test/worst-case.test.ts`: 11 amounts, 8 days, 2 instants, ids and rows given twice, zones, a sum outside the safe integers; two accounts with one id and a bad `now` for all accounts: pass
+- `... kept spend item guard watch`: 457 cases kept, 0 corrected; `... mended TADKS11`: ok; the line `Provides:` is below
+- `pnpm test packages/ads/`: 2,828 tests pass; `... time 14`: 8.9 s of 14; `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: ok
+
+Verify: exit 0
+Verify time: 1546 s
+Rule 14: no search; the step is platform-specific arithmetic. Used what is there: `isRate`, `isCurrency` of `@erp/money`, the package's own `convert.ts` and `calendar.ts`, `fast-check` in the tests.
+Settled details: the lines `- TADKS11:` at the end of docs/DECISIONS.md: an account names every cause for having no figures; an end day in flight does not give an item its first one yet; a sum of a month that is too large is told apart from a missing rate; an account that costs nothing needs no rate; a managed account in another currency than the funds makes the need unknown even without spending; that `from` is early enough is the caller's duty.
+Provides: in `packages/ads/src/spend.ts` (internal): `accountCost(input, account): { figures, missing }`; `figures` is null or `{ minor, nextMinor, untilEndMinor, spentMinor }`, `missing` lists why it is null, any of `malformed`, `unknown_budget`, `no_end_day`. `readAccount` is still the only check of malformed data; `itemCost(book, item, range)` and `accountRange(book, range)` now also take the range `end`, where a missing end day gives null while `this` and `next` stay known. In a book every day is a position (a number), `endDay`, `since.day` and `from` too, and `rows` and `read` are maps. In `packages/ads/src/funds.ts` (internal but for `worstCase`): `accountCosts(input)`, a map by id in order; `monthTotal(input, costs, 'minor' | 'nextMinor'): { minor, noRate, isTooLarge }`, `noRate` being the ids whose rate is missing; `fundsNeeded(input, costs)`: a number, `'none'` or `'unknown'`; `hasRate(input, currency)`; `inTotalCurrency(input, account, minor)`.
+For the guard and the watchdog: (1) `isTooLarge` leaves `minor` null without a missing rate or a broken account, so it must refuse or pause by itself. (2) Q41.116 does not list `total.limitMinor` and `funds.receivedMinor`, and nothing here checks them; `x > NaN` is false, so a broken limit would allow everything. Compare as "not (x <= limit)", or check them first.
+Speed: `worstCase` for 6 accounts of 20 items and 35 days takes 5 ms (median), about 0.8 ms an account; the guard should ask `accountCost` again only for the account a change is in. End days in 2037 make it 6.7 ms. With 31 December 9999 on all 120 items it takes 1.7 s: correct, but slow.
+Reference corrected: Q41.111, 8: a costless item without an end day was passed over also with a budget over 0 in flight on it. Google, managed: a campaign to 20 January, 5 x 2,000, and beside it an ad with budget 0 and `set_budget` to 1,000 in flight: in state B it runs with 1,000 and no last day, so there is no figure, not 10,000; 30,400; 10,000.
+Deviations:
+1. Two test files of TADKS10 outside "Owns" had to follow `accountRange`, which now takes the account already read: the helper `costOf` in `test/spend-items.ts` and the call of `runMonths` in `test/spend.test.ts`. No case, count or assertion changed.
+2. `src/spend.ts` was changed inside, not only added to: it kept days as places in a list of two months, which cannot hold a day before this month or years ahead. All tests of TADKS10 pass on it.
+Skipped: none

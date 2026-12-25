@@ -1,0 +1,67 @@
+{
+  "operation": "sendResults",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/offlineconversion?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Microsoft then counts the goal's own value. The currency goes only together with a value.",
+  "input": {
+    "conversionId": "Won deals",
+    "results": [
+      {
+        "key": "result-1",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a01"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-2",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": null,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a02"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/OfflineConversions/Apply",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "OfflineConversions": [
+        {
+          "ConversionName": "Won deals",
+          "ConversionTime": "2027-01-04T14:00:00Z",
+          "MicrosoftClickId": "00000000000000000000000000000a01"
+        },
+        {
+          "ConversionName": "Won deals",
+          "ConversionTime": "2027-01-04T14:00:00Z",
+          "MicrosoftClickId": "00000000000000000000000000000a02"
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

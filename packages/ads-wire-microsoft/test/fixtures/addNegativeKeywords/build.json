@@ -1,0 +1,44 @@
+{
+  "operation": "addNegativeKeywords",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addnegativekeywordstoentities?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Type: the JSON tab of negativekeyword and msads 13.0.31; the template of this page leaves it out.",
+  "input": {
+    "campaignId": "9000000301",
+    "texts": ["free", "jobs"]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/EntityNegativeKeywords",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "EntityNegativeKeywords": [
+        {
+          "EntityId": "9000000301",
+          "EntityType": "Campaign",
+          "NegativeKeywords": [
+            {
+              "Type": "NegativeKeyword",
+              "Text": "free",
+              "MatchType": "Phrase"
+            },
+            {
+              "Type": "NegativeKeyword",
+              "Text": "jobs",
+              "MatchType": "Phrase"
+            }
+          ]
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}
