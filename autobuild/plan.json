@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-T15U",
-  "branch": "claude/final-build-t15u",
+  "branch": "claude/final-build-t15u-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro96R6a23LRMS9X7hfej",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYh3z7myF7d7zFtLhNG",
   "requirements": {
     "Q15.130": "Migrations 1540 to 1542: ship-to, tax state and references, jurisdiction columns with the guards re-created; waiting drafts; provider accounts; every list of a tenant table",
     "Q15.131": "Template fields for ship-to, tax state, jurisdictions, the customer's exemption and the product's tax class; the template is sound and every column mapped",

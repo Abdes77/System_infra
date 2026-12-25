@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T02:45:09Z",
-  "runner": "01Mqro96R6a23LRMS9X7hfej",
-  "lean": true,
+  "runner": "016RdqYh3z7myF7d7zFtLhNG",
+  "lean": false,
   "current": null,
   "steps": {
     "T15US01": {
@@ -132,7 +132,8 @@
     "T15US15",
     "T15US16"
   ],
-  "watchdog": "trig_01FBcqCoCdZn1PcxesXBgfqG",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T02:45:14Z",
-  "reason": "parked for the chain session; go on when it writes"
+  "reason": "parked for the chain session; go on when it writes",
+  "taken_over_at": "2026-12-25T19:06:44Z"
 }
