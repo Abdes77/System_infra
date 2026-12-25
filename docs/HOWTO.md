@@ -2290,6 +2290,14 @@ the direct address:
   sleeping one;
 - `--role backup` (user `erp_backup`): for the nightly copy with `BACKUP_DATABASES=registry`.
 
+After a new `dispatch` credential of an `active` database (as after one of `client`, `admin` or
+`migrator`) run `pnpm db:databases set --id <id> --state active`, without `--accepts-new`: step 5 as
+it stands would let new tenants into a database you had closed to them. It runs the gate, which has
+not looked at the new credential yet. The database goes on serving without it, but until then staff
+can neither open it again once it was closed nor switch `accepts_new` on while it is open. A
+`draining` database passes the gate again only when it goes back to `active`. A new `backup`
+credential needs nothing.
+
 An environment URL (`TENANT_DATABASE_URL_<ID>`, or the role-prefixed form) still wins over the
 stored credential.
 

@@ -23,7 +23,8 @@
 //     made since the current `closed_at`: staff's hold lasts until the tenant is closed again.
 //     A tenant another region than the control plane's serves gets none, so nobody is told of a day
 //     that cannot be kept: its deletion would end `other_region` (`servedElsewhere`, finding
-//     TS7B-F4).
+//     TS7B-F4). While the day of such a tenant has passed, each run says how many there are
+//     (`leftInOtherRegions`): no alert rule sees them;
 //     A paused deletion is replaced in the same transaction: `cancelled` with `switched_off`, so the
 //     tenant has a new notice and 7 full days;
 //   4 the notices owed (`notice.ts`).
@@ -138,6 +139,32 @@ async function skippedAloud(
   reportAutoDeletion(new Error(`lifecycle: automatic deletions wait, ${why}`));
 }
 
+/**
+ * Says how many tenants with the key stay past their day because another region serves them (finding
+ * TS7B-F4): one line per run, so per hour, with the number alone, and none while there is none. One
+ * that staff hold, or that has a deletion of its own, is not counted. With the repair of that finding
+ * `due` takes them and this goes.
+ */
+async function leftInOtherRegions(
+  db: AuthDb,
+  now: string,
+  tenants: string[] | null,
+): Promise<void> {
+  const [left] = await db.query<{ n: number }>(
+    `select count(*)::int as n
+       from platform.tenants t
+       left join platform.tenant_retention r on r.tenant_id = t.id
+      where t.status = 'closed' and t.closed_at is not null
+        and not ${servedHereSql('t.region')}
+        and ${DELETE_AT_SQL} <= $1::timestamptz
+        and ${autoDeleteOnSql('t.id')} and not ${blocked('$1')}
+        and ($2::uuid[] is null or t.id = any($2::uuid[]))`,
+    [now, tenants],
+  );
+  const count = left?.n ?? 0;
+  if (count > 0) console.error(`lifecycle: auto_deletion.other_region ${count}`);
+}
+
 function reportAutoDeletion(error: Error): void {
   throttledReport(
     (e, info) => Promise.resolve(reportError(e, info)).then(() => undefined),
@@ -198,6 +225,9 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
       returning id`,
       [now, tenants],
     );
+
+    // Whether or not anything can be made here: these are made nowhere.
+    await leftInOtherRegions(db, now, tenants);
 
     // Without an ops store no deletion can keep the audit rows (`delete.ts` ends `no_store`): none
     // is made and no notice names a day.

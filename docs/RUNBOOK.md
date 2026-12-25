@@ -1632,7 +1632,8 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    after `at` stays removed, and a role lowered after `at` stays lowered, unless
    `restoreRemovedAccess` is true. An erased person and a deleted account are never added back.
    Only one run per tenant can be open (`run_open`), and a tenant with an open run cannot be
-   deleted.
+   deleted. A tenant another region than the EU's serves cannot be restored yet (`other_region`,
+   preview and start): its files are in that region's object store (finding `TS7B-F4`).
 6. **Follow, and cancel before the swap.** The run goes through the states `requested`,
    `snapshot`, `checking`, `counting`, `staging`, `swapping`, `auth`, `finishing` and ends
    `done`, `failed` or `cancelled`. A staff job (`staff.tenant_restore.run`, queue `staff`) does
@@ -2693,7 +2694,7 @@ Sleeping is meant: an idle dedicated database is left alone so that its host can
    hour to be noticed there.
 4. When it is a fault: the alert `worker_down`. It is also raised for a database of the registry
    without a usable `dispatch` credential (log line `db.credential_unusable` with a code): store it
-   again with `set-credential --role dispatch` (for a hosted database see first the note in `docs/HOWTO.md`, finding TS6C-L2-1). A dead worker of a sleeping database that nobody
+   again with `set-credential --role dispatch` (for a hosted database see first the note in `docs/HOWTO.md`, finding TS6C-L2-1), then `pnpm db:databases set --id <id> --state active` without `--accepts-new` (why: `docs/HOWTO.md`, "Register a database and its credentials", after a new `dispatch` credential). A dead worker of a sleeping database that nobody
    writes to is reported after about 65 minutes at the latest; one that is written to, about 5
    minutes after the first write.
 5. A variable that names a retired database or a restored copy (`DISPATCH_TENANT_DATABASE_URL_<ID>`):
@@ -3467,7 +3468,7 @@ Opened by the operator, on the owner's word, when the first North American custo
 7. **The database takes tenants.** `pnpm db:databases set --id na1 --accepts-new true`, then `pnpm db:databases list`: the row has `client`, `admin` and `migrator` (`regions:set` does not look at the credentials).
 8. **Open.** First look at the two conditions once more: the copy of the night before holds `na1` (step 6), and the alert `worker_down` is not open for it. Then `pnpm regions:set --id na --open true` (as the migrator, with `MIGRATOR_PLATFORM_DATABASE_URL` or `PLATFORM_DATABASE_URL`). Check: `pnpm regions:set --list` shows `na` with `open=yes` and `accepting_databases=na1`.
 
-**Closing again.** `pnpm regions:set --id na --open false`. It stops new signups only: tenants there go on working, and a signup that chose the region while it was open still gets its workspace there; the command prints how many, and `--list` shows `waiting_signups=<n>`. Always close the region before its last accepting database is closed or drained (`pnpm db:databases set` does not warn yet), else those signups fail with `NO_DATABASE`.
+**Closing again.** `pnpm regions:set --id na --open false`. It stops new signups only: tenants there go on working, and a signup that chose the region while it was open still gets its workspace there; the command prints how many, and `--list` shows `waiting_signups=<n>`. Always close the region before its last accepting database is closed or drained (`pnpm db:databases set` makes the change and only then warns, on standard error, that an open region has no database left), else those signups fail with `NO_DATABASE`.
 
 **What does not work there yet:** the customer portal (no North American portal project), and every request still reads the EU platform database until track TS7E (slower, and down when the EU is down).
 

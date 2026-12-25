@@ -244,6 +244,38 @@ describe('the drain pass over the registry', () => {
   });
 });
 
+describe('the last list of a drain pass', () => {
+  it('registry-drain: is served for 15 minutes while no new one can be read, then main alone', async () => {
+    const { LAST_LIST_MAX_AGE_MS } = await import('../src/drain.ts');
+    // Which queues a pass begins is all that counts: none is opened, and each says a worker lives.
+    seen.queueOf = async () => ({ ...idleQueue(), liveWorker: async () => true });
+    await at.register('t3');
+    // The environment names it too, and still only a list says that it may be served.
+    at.nameInEnvironment('t3', 'postgres://erp_dispatch:none@127.0.0.1:1/none');
+    const read = Date.now();
+    /** The databases a pass begins `ms` after the list was read. */
+    const served = async (ms: number) => {
+      seen.begun.length = 0;
+      await drain({ now: new Date(read + ms) });
+      return seen.begun.map((b) => b.id).sort();
+    };
+    try {
+      expect(await served(0)).toEqual(['main', 't3']);
+      registry.resetRegistryCaches();
+      await at.withoutList(async () => {
+        expect(await served(LAST_LIST_MAX_AGE_MS - 1)).toEqual(['main', 't3']);
+        expect(await served(LAST_LIST_MAX_AGE_MS)).toEqual(['main']);
+        expect(listErrors('drain.error')).toHaveLength(2);
+      });
+      // A list that answers is served at once.
+      expect(await served(LAST_LIST_MAX_AGE_MS)).toEqual(['main', 't3']);
+    } finally {
+      at.nameInEnvironment('t3', null);
+      await at.forget('t3');
+    }
+  });
+});
+
 describe('a database added to the registry', () => {
   it('registry-added: the running client worker opens it and runs a job of its tenant there, without a restart', async () => {
     const w = await start();

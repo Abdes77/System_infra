@@ -601,8 +601,9 @@ export async function setDatabase(
 /**
  * Seals `url` (already checked) under the first key and stores it for `(id, role)`. Returns the
  * key id used. The database must be in the registry. The gate looked at the credential before, so
- * with another one of `client`, `admin` or `migrator` staff may not open the database until it has
- * passed again; one that is open goes on serving.
+ * with another one of `client`, `admin`, `dispatch` or `migrator` staff may not open the database
+ * until it has passed again; one that is open goes on serving. That of `backup` ends nothing: no
+ * server process logs in with it.
  */
 export async function setCredential(
   sql: Queryable,
@@ -623,7 +624,7 @@ export async function setCredential(
        do update set sealed = excluded.sealed, key_id = excluded.key_id, updated_at = now()`,
       [id, role, sealed, first.kid],
     );
-    if (role === 'migrator' || isAppRole(role)) {
+    if (role !== 'backup') {
       await tx.unsafe('delete from platform.database_checks where database_id = $1', [id]);
     }
   });

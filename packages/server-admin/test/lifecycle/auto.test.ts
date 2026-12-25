@@ -308,6 +308,64 @@ describe('the hourly part autoDeletions', () => {
     expect(report.detail).toMatchObject({ created: 1, noticesSent: 1 });
   });
 
+  /** What `fn` writes to the error log, line by line. */
+  async function errorLines(fn: () => Promise<unknown>): Promise<string[]> {
+    const said: string[] = [];
+    const error = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      said.push(args.map(String).join(' '));
+    });
+    try {
+      await fn();
+    } finally {
+      error.mockRestore();
+    }
+    return said;
+  }
+  const inRegion = (id: string, region: string) =>
+    sql('update platform.tenants set region = $2 where id = $1::uuid', [id, region]);
+
+  it('says each hour how many workspaces of another region stay past their day, without an id (TS7B-F4)', async () => {
+    const [first, second] = await Promise.all([tenant(at(-40 * DAY)), tenant(at(-30 * DAY))]);
+    const both = [first.id, second.id];
+    await inRegion(first.id, 'na');
+    await inRegion(second.id, 'ca');
+    // A moment before the day of the second one, then on it.
+    expect(await errorLines(() => run(at(-1), both))).toEqual([
+      'lifecycle: auto_deletion.other_region 1',
+    ]);
+    expect(await errorLines(() => run(T0, both))).toEqual([
+      'lifecycle: auto_deletion.other_region 2',
+    ]);
+    expect([await ops(first.id), await ops(second.id)]).toEqual([[], []]);
+    // One the EU serves is made a deletion instead.
+    await inRegion(first.id, 'eu');
+    expect(await errorLines(() => run(T0, both))).toEqual([
+      'lifecycle: auto_deletion.other_region 1',
+    ]);
+    expect(await ops(first.id)).toHaveLength(1);
+  });
+
+  it('is silent about one of another region that staff hold or whose key is off, and speaks without an ops store too', async () => {
+    const [held, keyless] = await Promise.all([tenant(at(-40 * DAY)), tenant(at(-40 * DAY))]);
+    await run(T0, [held.id]);
+    const [op] = await ops(held.id);
+    await cancelOperation(op?.id as string, 'staff_hold');
+    await setAutoDelete(keyless.id, false);
+    await inRegion(held.id, 'na');
+    await inRegion(keyless.id, 'na');
+    const withoutStore = () =>
+      createAutoDeletions({ store: () => null })({
+        now: T0,
+        left: () => 60_000,
+        databaseNow: async () => T0,
+        cursorPrefix: 't11fs06',
+        tenantIds: [held.id, keyless.id],
+      });
+    expect(await errorLines(withoutStore)).toEqual([]);
+    await setAutoDelete(keyless.id);
+    expect(await errorLines(withoutStore)).toEqual(['lifecycle: auto_deletion.other_region 1']);
+  });
+
   it('makes no deletion and sends no notice without an ops store, and says so; with one it goes on', async () => {
     const t = await tenant(at(-25 * DAY));
     const undated = await tenant(null);
