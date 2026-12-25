@@ -1,7 +1,7 @@
 # Spec of track TRNT3: state at handover and return, damage, final bill
 
 Part 55, rental and storage (`docs/design/part-55.md`; read D15 to D19, sections 3.4, 4 (E4 to E6), 5.4, 6, 7, 9, 11, D9a). The state of a unit is recorded with photos at handover and return, by staff and by the customer's phone; damage gets a decision;
-the final bill is calculated from the signed terms and settles rent, usage, delay, damage and deposit. Needs: TRNT1 (which brings TRNT2), TPREP1, TPREP4, TFIN6, and of part 48 TIP2, TIP4 and TIP8. Migrations 5540 to 5554. Step ids `TRNT3S01` and on. Branch `claude/final-build-trnt3`.
+the final bill is calculated from the signed terms and settles rent, usage, delay, damage and deposit. Needs: TRNT1 (which brings TRNT2), TPREP1, TPREP4, TFIN6, and of part 48 TIP2 and TIP8. Migrations 5540 to 5554. Step ids `TRNT3S01` and on. Branch `claude/final-build-trnt3`.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models), 14 (context) and 15 (scale) of `autobuild/COORDINATION.md`. Step gates run the step's own checks plus
 `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and need the builder's report line `Verify: exit 0`. New texts come from `packages/i18n/locales` in every language file
@@ -82,7 +82,7 @@ Video; finding damage in pictures by AI; claims at an insurer; paying back (TFIN
 
 ## What this track uses of part 48
 
-`addUnitReading` (TIP2), through `rental/ports/units.ts`; a new version of the layer `rental` with one more type and two nodes (TIP8). The section `rental` is read through TRNT1's `rental/pack.ts`. This is the last track of the module, so S05 makes that file call `packSection` (TIP4) if TRNT1 could not, and proves it.
+`addUnitReading` (TIP2), through `rental/ports/units.ts`; a new version of the layer `rental` with one more type and two nodes (TIP8). The section `rental` is read through TRNT1's `rental/pack.ts`. This is the last track of the module, so S05 makes that file call `packSection` (TIP8) if TRNT1 could not, and proves it.
 
 ## Assumptions about other parts
 
