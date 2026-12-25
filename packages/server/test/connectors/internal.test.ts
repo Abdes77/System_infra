@@ -462,11 +462,12 @@ describe('an internal operation', () => {
     expect(res.status).toBe(200);
     const shown = res.data.types.find((type) => type.key === KEY);
     expect(shown?.operations.map((op) => op.key)).toEqual(['open_read']);
+    // Only the labels are looked for in the whole answer: they name this connector, while another
+    // connector may have an open operation of the same key.
     const text = JSON.stringify(res.data.types);
-    for (const op of def.operations.filter((o) => o.internal)) {
-      expect(text).not.toContain(`"key":"${op.key}"`);
-      expect(text).not.toContain(op.labelKey);
-    }
+    const closed = def.operations.filter((o) => o.internal);
+    expect(closed.map((op) => op.key)).toEqual(CLOSED);
+    for (const op of closed) expect(text).not.toContain(op.labelKey);
     // Every operation without the mark is still shown, in its order.
     for (const key of ['http', 'slack', 'calendly']) {
       expect(res.data.types.find((type) => type.key === key)?.operations.map((o) => o.key)).toEqual(
