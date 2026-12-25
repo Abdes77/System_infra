@@ -232,3 +232,10 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   pull request 138's 16, so expect to land without the acceptance entry.
 - 02:22 UTC, decided by the chain session: `test:second-factor` lands without an acceptance entry and lowers no
   other suite's limit; an open line in DECISIONS and in the pull request says so. The plan is changed.
+- 02:23 UTC. **S1's first full verify: exit 1** after 2,694 s at `pnpm test`: 6 tests in 4 files failed, 106,140
+  passed, 63 skipped; the checks after `pnpm test` did not run. (The entry of 02:12 says "none failed": true
+  of what had run by then only.) Causes: two inventories that must name what is new (`exports.test.ts` twice,
+  `contract.test.ts` once: `pausedDeletionSql`, `lifecycle.auto_delete`), and the key left in a plan of the
+  shared test database by this step's own tests (`tools/seed/platform.test.ts` twice, `device/open.test.ts`
+  once, to be confirmed by the second run). Being repaired with the review's points. The feature list of
+  `contract.test.ts` needs its line in DECISIONS (S3) and the frozen check.
