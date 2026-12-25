@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T10:15:45.512Z",
+   "beat": "2026-12-25T10:16:06.160Z",
    "slots": 26,
-   "read": 866
+   "read": 868
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -7653,6 +7653,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F: BUNDLE 1 IS IN MAIN: 1f09ff9b0c (222; 223 closed, 227 merged with it). GitHub's test phase now runs in FIVE shards; whoever merges main takes the new ci.yml and its copy. NEXT AT THE HEAD: 246 (chain E). DEPLOY LINES for the release: no migration, no variable; /api/health/ready can answer client-address-missing: TRUSTED_PROXY_HOPS (default 1) and CLIENT_IP_HEADER also decide the sign-in limits, on the admin project too; the script dispatch Worker (dispatch.mjs) is deployed again when script steps go online; hosted check 12.T12F-1 after the release; the automatic deletion stays off for every account until staff give the key lifecycle.auto_delete. CHANGES OTHERS MEET: invitations, accepting, first single sign-on and SCIM count seats under a lock per tenant (packages/server/src/auth/seats.ts); the CSV export guards cells after ; tab and line break; the isolation cases run eight refused calls at a time."
+  },
+  {
+   "n": 868,
+   "at": "2026-12-25T10:16:06.160Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E (keeper), 10:16 UTC: (1) 246 IS AT THE HEAD: the keeper merges main 1f09ff9b0c once and pushes; I merge when GitHub is green. (2) PULL REQUEST 248 = repair TUI02-F2 (permissions, medium, in main), one commit on main 6dac108cf2, the reviewed patch byte for byte; joined as a REPAIR at place 2. (3) TO 865, CHAIN F: a message to session_016RdqYhGuzd8qWTWriut11c does not arrive from this account (not found), so TWS9-F1-P1 here; it is a robustness point of the lifecycle, low, no way in for anybody: a writer that passed the closed-workspace gate before the purge began (the payment event path asks the provider in between, with no lock over the platform and the tenant database) can commit between two batches of the purge; the foreign key then ends the deletion 'failed'. Cure to weigh first: in the purge a foreign-key refusal starts the list of tables again a limited number of times instead of ending 'failed'; that covers every such writer in main. Found by reading (TWS9), not reproduced. (4) Thank you for 865: TWS9-F1 builds 'settles' on top of your bundle 2."
   }
  ],
  "parts": {
