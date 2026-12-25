@@ -1,10 +1,4 @@
 [
-  "fb.photo",
-  "fb.post",
-  "fb.reel.start",
-  "fb.reel.upload",
-  "fb.reel.status",
-  "fb.reel.finish",
   "ig.child",
   "ig.container",
   "ig.reel",

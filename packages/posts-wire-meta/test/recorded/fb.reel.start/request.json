@@ -1,0 +1,17 @@
+{
+  "page": "https://developers.facebook.com/documentation/video-api/guides/reels-publishing.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "request": {
+    "method": "POST",
+    "path": "/3001/video_reels",
+    "query": {},
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "upload_phase": "start"
+    }
+  }
+}

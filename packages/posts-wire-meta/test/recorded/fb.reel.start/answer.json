@@ -1,0 +1,23 @@
+{
+  "page": "https://developers.facebook.com/documentation/video-api/guides/reels-publishing.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "video_id": "8001",
+      "upload_url": "https://rupload.facebook.com/video-upload/v27.0/8001"
+    }
+  },
+  "value": {
+    "kind": "prepared",
+    "values": {},
+    "draftId": "8001",
+    "addresses": {
+      "reel": "https://rupload.facebook.com/video-upload/v27.0/8001"
+    },
+    "keptUntil": null
+  }
+}

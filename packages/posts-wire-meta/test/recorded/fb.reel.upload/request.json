@@ -1,0 +1,15 @@
+{
+  "page": "https://developers.facebook.com/documentation/video-api/guides/reels-publishing.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "request": {
+    "method": "POST",
+    "path": "/video-upload/v27.0/8001",
+    "query": {},
+    "headers": {
+      "file_url": "https://files.example/one.mp4?signature=s"
+    },
+    "uploadOf": "reel"
+  }
+}

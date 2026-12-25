@@ -1,6 +1,15 @@
 // What is judged against the recorded answers of `test/recorded/<key>/`. The step that builds a request
 // adds it here and takes its key out of `open.json`.
-import { NO_ACCOUNT_FACTS, type WireAnswer, type WireRequest, type WireResponse } from '@erp/posts';
+import {
+  NO_ACCOUNT_FACTS,
+  NOTHING_PREPARED,
+  type Prepared,
+  type SendMedia,
+  type SendPlan,
+  type WireAnswer,
+  type WireRequest,
+  type WireResponse,
+} from '@erp/posts';
 import {
   accounts,
   facts,
@@ -9,6 +18,18 @@ import {
   readFacts,
   readGranted,
 } from '../../src/accounts.ts';
+import {
+  preparePost,
+  publishPost,
+  readPreparePost,
+  readPublishPost,
+} from '../../src/facebook/post.ts';
+import {
+  prepareReel,
+  publishReel,
+  readPrepareReel,
+  readPublishReel,
+} from '../../src/facebook/reel.ts';
 import type { RequestKey } from './keys.ts';
 
 export interface Recorded {
@@ -26,6 +47,47 @@ const INSTAGRAM = {
   parentExternalId: '3001',
   facts: NO_ACCOUNT_FACTS,
 };
+
+const fileOf = (kind: 'picture' | 'video', id: string): SendMedia => ({
+  mediaId: id,
+  kind,
+  format: kind === 'video' ? 'mp4' : 'jpeg',
+  width: 1080,
+  height: kind === 'video' ? 1920 : 1080,
+  bytes: 400_000,
+  seconds: kind === 'video' ? 30 : null,
+  alt: 'A boat',
+  ai: false,
+  url: `https://files.example/${id}.${kind === 'video' ? 'mp4' : 'jpg'}?signature=s`,
+});
+const planOf = (media: readonly SendMedia[]): SendPlan => ({
+  account: { externalId: '3001', parentExternalId: null, facts: NO_ACCOUNT_FACTS },
+  now: '2027-01-04T08:00:00.000Z',
+  sentAt: null,
+  language: 'en',
+  text: 'Open on Saturday.',
+  title: null,
+  link: null,
+  externalId: null,
+  linkCode: null,
+  appId: null,
+  media,
+  options: {},
+});
+const PICTURE = planOf([fileOf('picture', 'one')]);
+const PICTURES = planOf(['one', 'two', 'three'].map((id) => fileOf('picture', id)));
+const UPLOADED: Prepared = {
+  ...NOTHING_PREPARED,
+  values: { 'photo.0': '7001', 'photo.1': '7002', 'photo.2': '7003' },
+};
+const REEL = planOf([fileOf('video', 'one')]);
+const BEGUN: Prepared = {
+  ...NOTHING_PREPARED,
+  draftId: '8001',
+  addresses: { reel: 'https://rupload.facebook.com/video-upload/v27.0/8001' },
+};
+const SENT: Prepared = { ...BEGUN, values: { sent: '1' } };
+const READY: Prepared = { ...BEGUN, values: { sent: '1', ready: '1' } };
 
 export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
   accounts: {
@@ -45,5 +107,41 @@ export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
     build: () => facts(INSTAGRAM),
     read: (r) => readFacts(r, INSTAGRAM),
     needs: ['data', 'data.0.quota_usage', 'data.0.config.quota_total'],
+  },
+  'fb.photo': {
+    wire: 'facebook',
+    build: () => preparePost(PICTURE, NOTHING_PREPARED),
+    read: (r) => readPreparePost(r, PICTURE, NOTHING_PREPARED),
+    needs: ['id'],
+  },
+  'fb.post': {
+    wire: 'facebook',
+    build: () => publishPost(PICTURES, UPLOADED),
+    read: (r) => readPublishPost(r),
+    needs: ['id'],
+  },
+  'fb.reel.start': {
+    wire: 'facebook',
+    build: () => prepareReel(REEL, NOTHING_PREPARED),
+    read: (r) => readPrepareReel(r, REEL, NOTHING_PREPARED),
+    needs: ['video_id', 'upload_url'],
+  },
+  'fb.reel.upload': {
+    wire: 'facebook',
+    build: () => prepareReel(REEL, BEGUN),
+    read: (r) => readPrepareReel(r, REEL, BEGUN),
+    needs: ['success'],
+  },
+  'fb.reel.status': {
+    wire: 'facebook',
+    build: () => prepareReel(REEL, SENT),
+    read: (r) => readPrepareReel(r, REEL, SENT),
+    needs: ['status', 'status.video_status'],
+  },
+  'fb.reel.finish': {
+    wire: 'facebook',
+    build: () => publishReel(REEL, READY),
+    read: (r) => readPublishReel(r, READY),
+    needs: ['success'],
   },
 };

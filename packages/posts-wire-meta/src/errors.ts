@@ -42,6 +42,7 @@ const RATE = row('later', 'rate');
 const SIGNED_OUT = row('sign_in', 'signed_out');
 const NO_RIGHT = row('refused', 'no_right', { onDelete: BY_HAND });
 const NOT_SUPPORTED = row('refused', 'not_supported', { onDelete: BY_HAND });
+const ROLE_MISSING = row('refused', 'role_missing', { onDelete: BY_HAND });
 const MEDIA = row('refused', 'media');
 const TEXT = row('refused', 'text');
 const INVALID = row('refused', 'invalid');
@@ -58,6 +59,9 @@ const TABLE: ReadonlyMap<string, Row> = new Map<string, Row>([
   ['9/2207042', row('later', 'quota')],
   ['9007/2207027', row('later', 'not_ready', { wait: 60_000 })],
   ...each([102, 190, 459, 463, 464, 467, 483], SIGNED_OUT),
+  // The person lost the role on this one Page; the sign-in can still hold for others.
+  ['102/492', ROLE_MISSING],
+  ['190/492', ROLE_MISSING],
   ['190/2069032', row('refused', 'wrong_token')],
   ['104', row('refused', 'wrong_proof')],
   ...each([3, 10], NO_RIGHT),

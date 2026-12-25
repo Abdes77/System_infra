@@ -1,0 +1,23 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/page/photos",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "id": "7001",
+      "post_id": "3001_9001"
+    }
+  },
+  "value": {
+    "kind": "prepared",
+    "values": {
+      "photo.0": "7001"
+    },
+    "draftId": null,
+    "addresses": {},
+    "keptUntil": "2027-01-05T08:00:00.000Z"
+  }
+}

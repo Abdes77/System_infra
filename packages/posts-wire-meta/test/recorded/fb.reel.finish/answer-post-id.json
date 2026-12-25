@@ -1,0 +1,19 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/page/video_reels",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "success": true,
+      "post_id": "9001"
+    }
+  },
+  "value": {
+    "state": "accepted",
+    "externalId": "8001",
+    "otherIds": ["9001"]
+  }
+}

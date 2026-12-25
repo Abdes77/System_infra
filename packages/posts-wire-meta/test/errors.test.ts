@@ -48,7 +48,8 @@ const TABLE: Line[] = [
   ...lines('9/2207042', 'later', 'quota'),
   ['9007/2207027', 'later', 'not_ready', null, 60_000],
   ...lines('102 190 459 463 464 467 483 102/458 102/460', 'sign_in', 'signed_out'),
-  ...lines('102/492 190/458 190/460 190/492 102/2069032', 'sign_in', 'signed_out'),
+  ...lines('190/458 190/460 190/463 102/2069032', 'sign_in', 'signed_out'),
+  ...lines('102/492 190/492', 'refused', 'role_missing', BY_HAND),
   ...lines('190/2069032', 'refused', 'wrong_token'),
   ...lines('104', 'refused', 'wrong_proof'),
   ...lines('3 10 200 201 210 299 200/1 1/2853006', 'refused', 'no_right', BY_HAND),
@@ -105,6 +106,33 @@ describe('the table', () => {
     expect(errorOf(answer(400, text))).toStrictEqual(UNKNOWN);
     const none = { error: { code: 190, error_subcode: null } };
     expect(errorOf(answer(400, none))).toStrictEqual(is('sign_in', 'signed_out'));
+  });
+});
+
+describe('the role on one Page is lost (492)', () => {
+  it.each([102, 190])('%i/492 is refused, on a removal by hand, whatever the 4xx', (code) => {
+    for (const status of [400, 401, 403]) {
+      const r = meta(code, 492, {}, status);
+      expect(errorOf(r)).toStrictEqual(is('refused', 'role_missing'));
+      expect(errorOf(r, REMOVAL)).toStrictEqual(is('refused', 'by_hand'));
+      const passing = meta(code, 492, { is_transient: true }, status);
+      expect(errorOf(passing)).toStrictEqual(UNKNOWN);
+      expect(errorOf(passing, REMOVAL)).toStrictEqual(UNKNOWN);
+    }
+  });
+
+  it('492 as a code of its own stays unclear', () => {
+    expect(errorOf(meta(492))).toStrictEqual(UNKNOWN);
+    expect(errorOf(meta(492), REMOVAL)).toStrictEqual(UNKNOWN);
+  });
+
+  it.each([undefined, 458, 460, 463])('190/%s stays a dead sign-in', (subcode) => {
+    for (const status of [400, 401, 403]) {
+      expect(errorOf(meta(190, subcode, {}, status))).toStrictEqual(is('sign_in', 'signed_out'));
+      expect(errorOf(meta(190, subcode, {}, status), REMOVAL)).toStrictEqual(
+        is('sign_in', 'signed_out'),
+      );
+    }
   });
 });
 
