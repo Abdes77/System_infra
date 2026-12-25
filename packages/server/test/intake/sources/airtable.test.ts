@@ -388,6 +388,38 @@ describe('objects', () => {
     });
   });
 
+  it('is cursor_expired also when a base leaves after several pages of the same bases', async () => {
+    await start();
+    const third = 'appThird000000009';
+    const three = [aBase(BOAT_YARD), aBase(CLUBHOUSE), aBase(third)];
+    s.fault = at(BASES_PATH, () => basesAnswer(three, 'itrNext'));
+    const second = await objectsPage((await objectsPage()).cursor);
+    expect(second.items.map((item) => item.key)).toEqual([MEMBERS_KEY]);
+    expect(JSON.parse(second.cursor ?? '')).toEqual({ n: 2, at: null, left: [third], last: third });
+    const moved = [...three.slice(1), aBase(PRIVATE)];
+    s.fault = at(BASES_PATH, () => basesAnswer(moved, 'itrNext2'));
+    expect(await ask('objects', second.cursor)).toEqual({ ok: false, code: 'cursor_expired' });
+  });
+
+  it.each(['signed_out', 'connection_off', 'rate_limited', 'quota_spent'] as const)(
+    'ends with %s of the tables of a base, however the call says it',
+    async (code) => {
+      // Asked of the source itself: the runner makes no `quota_spent` of a status.
+      const ctx: Parameters<typeof airtable.objects>[0] = {
+        connector: 'airtable_signin',
+        now: new Date(),
+        call: async (operation) =>
+          operation === 'import_bases'
+            ? { ok: true, value: { rows: [aBase(BOAT_YARD), aBase(CLUBHOUSE)] } }
+            : { ok: false, code },
+      };
+      expect(await airtable.objects(ctx, { cursor: null, params: {} })).toEqual({
+        ok: false,
+        code,
+      });
+    },
+  );
+
   it('does not end a list quietly on an answer without a body after its first page', async () => {
     await start();
     const first = await objectsPage();
@@ -482,6 +514,65 @@ describe('rows', () => {
     for (const r of s.requests) {
       expect(Object.keys(r.query)).not.toContain('filterByFormula');
     }
+  });
+
+  it('keeps the cells of the first page when their field is gone on the second', async () => {
+    await start();
+    const fields = await s.fields(BOATS_KEY);
+    s.fault = async (req, real) => {
+      const reply = await real();
+      if (req.path !== boats || req.query.offset === undefined || 'hang' in reply) return reply;
+      const answer = JSON.parse(reply.body as string) as { records: { fields: JsonObject }[] };
+      for (const record of answer.records) delete record.fields[FIELD.boatName];
+      return { ...reply, body: JSON.stringify(answer) };
+    };
+    const d = await readsWhole(BOATS_KEY, { fields });
+    expect(d.pages).toBeGreaterThan(1);
+    expect(d.notices).toEqual([]);
+    const names = d.raw.map(({ ids, table }) => {
+      const column = table.columns.indexOf('Name');
+      // The boat that never had anything in it.
+      return table.rows.flatMap((row, i) => (ids[i] === boat(131) ? [] : [row[column]]));
+    });
+    expect(names[0]?.every((name) => typeof name === 'string' && name !== '')).toBe(true);
+    expect(
+      names
+        .slice(1)
+        .flat()
+        .every((name) => name === null),
+    ).toBe(true);
+    for (const { table } of d.raw) {
+      expect(table.columns).toEqual(fields.map((field) => field.column));
+    }
+  });
+
+  it('costs with names of 8,000 characters and notices in every cell about what short ones do', async () => {
+    // By the token: with a sign-in the call cleans every text of the answer by itself, which takes
+    // seconds of its own whatever the names are, and would hide what is measured here.
+    await start({}, { ...fake, entries: [...fake.entries].reverse() });
+    const cost = async (chars: number): Promise<number> => {
+      const fields: SourceField[] = Array.from({ length: 498 }, (_, i) => {
+        const name = `${i} `.padEnd(chars, 'n');
+        return { key: `fld${i}`, column: name, label: name, custom: true, type: 'number' };
+      });
+      const value: Json = [{ error: '#ERROR!' }, { state: 'loading' }, 'x'];
+      const cells = Object.fromEntries(fields.map((field) => [field.key, value]));
+      const records = Array.from({ length: 100 }, (_, i) => ({ id: boat(i + 1), fields: cells }));
+      const reply = json(200, { records });
+      s.fault = at(boats, () => reply);
+      const before = process.cpuUsage();
+      const read = await page(BOATS_KEY, { fields });
+      const { user, system } = process.cpuUsage(before);
+      if (!read.ok) throw new Error(read.code);
+      const notices = read.value.page.notices ?? [];
+      expect(notices.reduce((sum, notice) => sum + notice.count, 0)).toBe(498 * 100 * 3);
+      return (user + system) / 1_000;
+    };
+    // The first one also pays for what is made once.
+    await cost(8);
+    const short = await cost(8);
+    const long = await cost(8_000);
+    expect(long - short).toBeLessThan(1_000);
   });
 
   it('adds the notices of a page up, and keeps them within what a page may have', async () => {
