@@ -164,6 +164,13 @@ describe('the fields of an entry that carries the id of the Page', () => {
     expect(told([{ ...ours, subscribed_fields: [] }])).toEqual({ ok: true, value: [] });
   });
 
+  it('are none on a first connection, whatever another app leaves out and with marks of the one page', () => {
+    const paging = { cursors: { before: 'a', after: 'b' } };
+    expect(told([other], { paging })).toEqual({ ok: true, value: [] });
+    expect(told([{ id: 'another-app' }], { paging })).toEqual({ ok: true, value: [] });
+    expect(told([{ id: 'another-app' }, ours])).toEqual({ ok: true, value: ['messages'] });
+  });
+
   it('are not known where the answer can hide some', () => {
     const more = { paging: { next: 'https://graph.facebook.com/next' } };
     expect(told([other], more)).toMatchObject(isUnclear);

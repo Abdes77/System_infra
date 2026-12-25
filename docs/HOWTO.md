@@ -2642,6 +2642,7 @@ The package is `packages/posts` (`docs/ARCHITECTURE.md`, "Posts on channels"). I
    second page after fewer than 120 items; set `accounts` of the stage, or the pages of accounts are not
    followed. A wire with `comments.fields` sets `fieldsSaid` too (the network's answer for the apps it is given),
    and `read` takes the account as its third parameter: an entry with the account's id is never read as "none".
+   Prove a further page and an entry without an id by recorded answers.
    What the cases leave uncompared stands in `docs/ARCHITECTURE.md`.
 7. **Server.** One line in `packages/server/src/posts/wires.ts` (the file is TPO1's).
 8. **KPO3.** `node tools/kpi/posts.mjs --only KPO3 --gate`. A number of a kind the measurement does not know

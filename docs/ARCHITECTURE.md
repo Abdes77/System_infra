@@ -10629,18 +10629,20 @@ does not say what its page says is `unclear`, so nothing counts as removed that 
 `published` and `accepted` are further ids of the same post, kept with the target and matched beside
 `externalId` for its comments.
 
-**The fields a network notifies of** (`comments.fields`, since TPO9S11). `write` replaces the whole list, and
-other parts of the product use the same app at the same Page (`leadgen` for leads). So the caller reads, writes
-the fields it read together with its own, and writes nothing after `unclear`. `read(r, appId, account)` goes by
-the id of each entry, because Meta's guide shows the id of the Page where its reference has that of the app:
+**The fields a network notifies of** (`comments.fields`, since TPO9S11). `write` has to be taken as replacing the
+whole list (Meta does not say), and other parts of the product may use the same app at the same Page (`leadgen`
+for leads). So the caller reads, writes the fields it read together with its own, and writes nothing after
+`unclear`. `read(r, appId, account)` goes by the id of each entry, because Meta's guide shows the id of the Page
+where its reference has that of the app. The first row that fits counts:
 
 | The answer holds | `read` answers |
 | --- | --- |
-| an entry with our app's id | its fields, whatever else stands there |
-| else entries with the account's own id, or its parent's | the fields of all of them |
-| such an entry that does not say its fields, or one with the account's id and an empty list | `unclear` |
-| neither, and the whole answer was seen | `[]` |
-| neither, and there is a further page or an entry without an id | `unclear` |
+| an entry with our app's id that says its fields, also an empty list | its fields, whatever else stands there |
+| an entry with our app's id that does not say them | `unclear` |
+| none of ours, and a further page or an entry without an id | `unclear` |
+| entries with the account's own id, or its parent's, that all name at least one field | the fields of all of them |
+| such entries, and one names none or does not say | `unclear` |
+| nothing, or other apps only, also when these do not say their fields | `[]` |
 
 **Who seals `addresses`.** The package seals nothing. Whoever keeps `Prepared` (the sender of TPO2) seals the
 member `addresses` before storing it (`sealSecrets`), logs none of it and empties it when the target is final:

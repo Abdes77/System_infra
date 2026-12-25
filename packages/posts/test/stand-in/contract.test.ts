@@ -20,6 +20,7 @@ import type {
   WireRequest,
   WireResponse,
 } from '../../src/wire.ts';
+import { metaBeside } from '../walk/beside.ts';
 import { ACCOUNT, planOf } from './sample.ts';
 
 const IDS = ['page-1', 'page-2', 'page-3'];
@@ -337,6 +338,12 @@ describe('a wire that loses fields the network notifies of', () => {
   };
   const unclearForEmpty: Fields['read'] = (r, appId, account) =>
     appsIn(r)?.length === 0 ? unclear : right.fields.read(r, appId, account);
+  const unclearForOwnEmpty: Fields['read'] = (r, appId, account) =>
+    appsIn(r)?.some((one) => one.id === appId && one.fields?.length === 0)
+      ? unclear
+      : right.fields.read(r, appId, account);
+  const unclearForOthers: Fields['read'] = (r, appId, account) =>
+    appsIn(r)?.some((one) => one.fields === null) ? unclear : right.fields.read(r, appId, account);
   const allOfThem: Fields['read'] = (r) => ({
     ok: true,
     value: (appsIn(r) ?? []).flatMap((one) => one.fields ?? []),
@@ -348,6 +355,12 @@ describe('a wire that loses fields the network notifies of', () => {
     ['that takes fields not said for none', { read: noneForUnsaid }, /^our app without its/],
     ['that never says none', { read: unclearForNone }, /^another app alone/],
     ['that takes an empty list for no answer', { read: unclearForEmpty }, /^no entry/],
+    [
+      'that waits when our app has no field',
+      { read: unclearForOwnEmpty },
+      /^our app with an empty/,
+    ],
+    ['that waits for what others leave out', { read: unclearForOthers }, /^another app without/],
     ['that tells those of every app', { read: allOfThem }, /^our app: /],
     [
       'whose write keeps the last name only',
@@ -363,6 +376,22 @@ describe('a wire that loses fields the network notifies of', () => {
     const read: Fields['read'] = (r, appId, account) =>
       right.fields.read(r, appId, { ...account, externalId: 'x', parentExternalId: null });
     expect(verdict(staged({ read }), name)).toMatch(/^the id page-1/);
+  });
+
+  it('is none of the sample of Meta, and is one once that ignores the account', () => {
+    const { fields } = metaBeside.comments;
+    if (!fields) throw new Error('none');
+    const inMetasForm = (apps: readonly FieldsEntry[]): WireResponse => {
+      const data = apps.map((one) =>
+        one.fields === null ? { id: one.id } : { id: one.id, subscribed_fields: one.fields },
+      );
+      return { status: 200, headers: {}, body: new TextEncoder().encode(JSON.stringify({ data })) };
+    };
+    const ignores: Fields['read'] = (r, appId, account) =>
+      fields.read(r, appId, { ...account, externalId: 'x', parentExternalId: null });
+    const more = { fieldsSaid: inMetasForm };
+    expect(verdict(staged(fields, more), name)).toBeNull();
+    expect(verdict(staged({ ...fields, read: ignores }, more), name)).toMatch(/^the id page-1/);
   });
 
   it('that overlooks the id of the account behind it', () => {

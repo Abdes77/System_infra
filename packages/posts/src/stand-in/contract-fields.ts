@@ -50,4 +50,7 @@ export function keepsFields(stage: Stage, form: PostForm): void {
   }
   tells('another app alone', [], other);
   tells('no entry', []);
+  // A first connection must not wait for good.
+  tells('our app with an empty list', [], other, { id: APP, fields: [] });
+  tells('another app without its fields', [], { ...other, fields: null });
 }
