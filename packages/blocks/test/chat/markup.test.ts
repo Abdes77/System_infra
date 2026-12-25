@@ -199,7 +199,8 @@ const fill = (unit: string, length: number) =>
 // The proof is the work, counted (`work.ts`), not the time: a reading of the clock, or of the
 // processor's time, says as much of the machine and of what else runs on it as of the parser, and
 // this test was red on GitHub's machines twice with a parser that is linear. The counts are the same
-// at every run (the memory to about 2 in 100). Each kind has a bound of its own, so that none hides in the sum of the others.
+// at every run (the memory to about 2 in 100). Each kind has a bound of its own, so that none hides
+// in the sum of the others. The memory counts V8's own object sizes: a new Node may need new figures.
 type Work = Omit<Counted<unknown>, 'result'>;
 const KINDS_OF_WORK = ['code', 'matching', 'builtIn', 'memory'] as const;
 /** At most this much per character of the text; the most today is 482, 27, 7.7 and 338. */

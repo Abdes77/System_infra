@@ -13,8 +13,8 @@
 //    `JSON.stringify`, and a string built with `+=`, which V8 copies whole once it is read.
 //
 // The methods are wrapped only while the function runs. The counts are the same on every machine
-// and beside every load. Not seen: a built-in that runs over much and makes nothing, above all
-// `===` of two long strings.
+// and beside every load. Not seen: a built-in that is not wrapped, runs over much and makes
+// nothing, such as `===` of two long strings or a search in a typed array. The parser uses none.
 import { Session } from 'node:inspector';
 import { setFlagsFromString } from 'node:v8';
 
@@ -409,8 +409,9 @@ export class WorkCounter {
   }
 
   /**
-   * Runs `work` twice, the second time for its memory. Past `limit` steps outside its own code it is stopped with a
-   * `WorkLimitError`, so that an expression that backtracks without end fails instead of hanging.
+   * Runs `work` twice, the second time for its memory. Past `limit` steps outside its own code it is
+   * stopped with a `WorkLimitError`, so that an expression that backtracks without end fails instead
+   * of hanging.
    */
   count<T>(work: () => T, limit: number): Counted<T> {
     let matching = 0;
