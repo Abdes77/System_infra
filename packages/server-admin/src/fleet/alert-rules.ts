@@ -306,7 +306,7 @@ export function signupPlanRule(planKey: string = PLAN_KEY): AlertRule {
 }
 export const SIGNUP_PLAN_RULE: AlertRule = signupPlanRule();
 
-/** The rules of this track, in the order the part evaluates them. */
+/** The rules, in the order the part evaluates them. */
 export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   TENANT_BAD_RULE,
   WORKER_DOWN_RULE,
