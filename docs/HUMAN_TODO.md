@@ -1654,3 +1654,11 @@ The part of the Google connection that writes the requests and reads the answers
   - **Two more points:** whether Google ever gives a negative conversion value (one would make a whole page of figures unreadable), and whether the list of leads can hold a lead whose form belongs to another account, for example a manager account (it would make the whole page unreadable).
 - **TADG-2** **Google's version `v26` ends in November 2027.** Somebody raises the version before that date (`docs/HOWTO.md`, "Raise the Google Ads API version"). Google names only the month, so plan to be done before 1 November 2027.
 - **TADG-3** **In each advertising account that uses lead forms or sends results back, a person accepts Google's terms once, by hand:** the terms for lead forms and the terms for customer data, in Google's web interface. Until then Google refuses.
+
+## The workflow builder's screens (track TUI04)
+
+Nothing here needs doing today: no workspace has the feature keys `workflows.*` on.
+
+- **TUI04-1** **A template upgrade can refuse one customer and accept another that looks the same.** When: only if staff upgrade a customer who renamed a workflow of the template. If the new template version changes a field that workflow reads, but not the workflow itself, that customer is refused (`run_as_exceeds`, `missing_ref` or `invalid_formula`); a customer who never touched the workflow is upgraded, and so is the renamed one when the same version also changes the workflow. This is on purpose, the safe side: once a customer has changed a workflow, it is judged as the customer's own.
+  - **What staff do:** publish a template version that also touches the workflow (a changed description is enough), or ask the customer to put the workflow back to the template's, then upgrade again.
+  - **What staff tell the customer:** "Your workflow <name> is your own version. The update changes what it can read, so we did not apply it without asking. Nothing has changed for you. We will send an update that fits, or you can go back to our version of the workflow."
