@@ -853,6 +853,38 @@ describe('an event whose work failed or is still running', () => {
     expect(await pastDueOf(tenantId)).toEqual(since);
   });
 
+  // Review R14 (second look), S2: the customer can have more subscriptions at Stripe than the one
+  // the workspace runs on (made by hand, or paid twice).
+  it("an invoice of another subscription of the same customer neither starts nor clears the workspace's clock", async () => {
+    const { tenantId, sub } = await paidSignup(2);
+    const held = rig.mock.state.subscriptions.get(sub);
+    // One that names nobody, and one that names the same signup: the platform has no row of either.
+    const others = [{}, held?.metadata ?? {}].map((metadata) => {
+      const id = `sub_${crypto.randomUUID().replaceAll('-', '')}`;
+      const other = { ...structuredClone(held), id, metadata, status: 'active' };
+      rig.mock.state.subscriptions.set(id, other as NonNullable<typeof held>);
+      return { id, metadata };
+    });
+    const about = (type: 'invoice.payment_failed' | 'invoice.paid', other: (typeof others)[0]) => {
+      const event = invoiceEventOf(type, other.id, type === 'invoice.paid' ? 'paid' : 'open');
+      event.data.object.parent.subscription_details.metadata = other.metadata;
+      return event;
+    };
+    for (const other of others) {
+      const res = await rig.post(about('invoice.payment_failed', other));
+      expect([res.status, await res.json()]).toEqual([200, { received: true, processed: true }]);
+      expect(await pastDueOf(tenantId)).toBeNull();
+    }
+    await rig.mock.renew(sub, 'failed');
+    const since = await pastDueOf(tenantId);
+    expect(since).not.toBeNull();
+    for (const other of others) {
+      const res = await rig.post(about('invoice.paid', other));
+      expect([res.status, await res.json()]).toEqual([200, { received: true, processed: true }]);
+      expect(await pastDueOf(tenantId)).toEqual(since);
+    }
+  });
+
   it('a read of the invoice, or of the open invoices, that fails releases the event', async () => {
     const { tenantId, sub } = await paidSignup(2);
     const failingInvoices = (method: 'retrieve' | 'list') => {

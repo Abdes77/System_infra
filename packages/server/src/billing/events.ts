@@ -373,8 +373,9 @@ async function forgiven(deps: BillingDeps, invoiceId: string | undefined): Promi
  * cleared when no attempted invoice of the subscription is left open (`settled`), so the payment
  * of one of two failed invoices clears none, nor a payment that arrives after a newer failure;
  * while no clock runs a payment asks Stripe nothing. A read that fails throws: the event is
- * released and repeated. An invoice that names no subscription says nothing about one, and an
- * invoice of no tenant changes nothing. `invoice.voided` and `invoice.marked_uncollectible` are
+ * released and repeated. An invoice that names no subscription says nothing about one, nor one
+ * of a subscription without a row while the workspace runs on another, and an invoice of no
+ * tenant changes nothing. `invoice.voided` and `invoice.marked_uncollectible` are
  * occasions like a payment (`writtenOff`: the second, which counts only when it was forgiven).
  */
 async function invoiceEvent(
@@ -394,6 +395,10 @@ async function invoiceEvent(
     refs.customerId,
   );
   if (!tenantId) return;
+  // An invoice of another subscription than the one the workspace runs on says nothing about it:
+  // the customer can have one more at Stripe (made by hand, or paid twice) that has no row here.
+  const own = (await findSubscription(refs.subscriptionId, deps.db))?.tenantId === tenantId;
+  if (!own && (await subscriptionSeats(tenantId, deps.db)) !== null) return;
   if (since === null) {
     if (!(await api.tenant_runtime(tenantId))?.pastDueSince) return;
     if (writtenOff && !(await forgiven(deps, invoice.id))) return;
