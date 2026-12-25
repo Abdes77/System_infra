@@ -8,6 +8,11 @@ Follow `docs/BLOCKS.md`: a folder under `packages/blocks/src/blocks/<type>/`, on
 `packages/blocks/src/standard.ts`, a feature key written as a string literal. Staff-only blocks
 go in `packages/blocks-staff`. Blocks get data only through the hooks of `@erp/blocks`.
 
+A block whose page can be opened from the menu names what it reads first, so that the read starts
+when the menu item is hovered: records in `data`, anything else by name in the optional `ahead`.
+The part of the data layer that owns the read offers that name (`offerAhead`,
+`packages/runtime/src/data/ahead.ts`), under the key and with the input of the block's hook.
+
 ## After adding or changing a block type
 
 Run `pnpm ai:catalogue` and commit `packages/server/src/ai/block-catalogue.json`, else `pnpm check`
@@ -620,6 +625,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm build:site-script` | builds the browser scripts of the public sites into `packages/site/dist/`, prints size, limit and hash; exits 1 over a limit |
 | `pnpm kpi:k3 --scoped [--gate]` | the scoped-read benchmark: a list under the role scopes `orgUnits` and `orgUnitsBelow` at 13, 201, 2,000 and 10,000 unit ids over a ready indexed `orgUnit` field; writes `docs/acceptance/k3-scoped.json`; `--gate` exits 1 when a size needs more than 300 ms (list p95 plus policy build) |
 | `node tools/kpi/k4-compare.mjs --base <commit> [--head <commit>] [--rounds <n>] [--gate]` | runs K4 on a base commit and on the head (default: the working tree) in alternating rounds (default 3) on this machine and writes `docs/acceptance/k4-vs-base.json`; `--gate` exits 1 when the verdict is `above level` |
+| `node tools/kpi/ads-kernel.mjs [--histories <n>] [--seed <n>] [--plant <name>\|all] [--gate]` | KAD1: the spending guard of `@erp/ads` against the simulated platforms, 100,000 histories by default (seed 17; about 8 to 12 minutes on 4 processors), with `autobuild/kpi.json` and a row in `docs/KPI_LOG.md` (step from `KL_STEP`; neither under 100,000 histories); `--plant` plays at most 20,000 histories and writes no reading; a fault not found exits 1; `--gate` also exits 1 on a violation, a missed share, a `guardChanges` over 5 ms or a run over 30 minutes ("Read a failing KAD1 history") |
 | `pnpm exec tsx tools/db/prune-test-tenants.mjs --all` | deletes the closed test tenants past the cutoff from the local test databases; refuses any hosted URL or host; prints `deleted <n>, failed <n>, left <n>` |
 | `pnpm kpi:k1:selftest` | plants four leaks and requires the isolation suite to fail on each; a leak of the request path runs only the files listed for it (`FAULT_CASES` in `tools/kpi/k1-selftest.mjs`); `pnpm kpi:k1:selftest --whole` runs every leak over the whole suite (about 20 minutes): run it before a release and when you add a file under `packages/server/test/isolation` |
 | `pnpm accept:run [--extras]` | runs every suite and records `pass`, `fail`, `missed`, `not built` or `skipped` in `docs/acceptance/suites.json` |
@@ -817,6 +823,12 @@ feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<sche
 4. Test the handler as in "Add a job", and the schedule as `packages/jobs/test/schedules.test.ts`
    does: `syncSchedules` and `runSchedules` on a scratch queue. Prove it: `pnpm test
    packages/jobs/test/schedules.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
+5. Say whether it may wait. `defineSchedule({ ..., mayWait: true })` means: the job does nothing
+   unless somebody wrote to the tenant's data since its last run (a repair that then comes up to
+   two hours late is fine too: finding TS6C-L2-2). Such a schedule never wakes a sleeping dedicated database; there it runs once
+   after the database woke, after a write, and an hour after its last run. Read the handler before
+   you set it. Never set it for work that comes from outside or from the calendar (a mailbox, a
+   token that runs out, a daily summary): leave it out, and the database wakes for the schedule.
 
 ## How to add a definer function
 
@@ -1205,6 +1217,11 @@ it (design part 38, 2.4). Do all of this in the same change:
    A table that holds personal data an erasure removes must be `keep` or have a replay hook
    (`registerRestoreReplay`, `REPLAY_REQUIRED` in `packages/server-admin/src/restore/replay.ts`),
    so a restore never brings an erased person back.
+   A hook that must keep something as strict as it is now (who may know, what may leave) reads it
+   in its step `before`, from the live rows, and acts on it in `run`. Do not work it out from the
+   times or ids of audit rows: they are given before the commit, so of two overlapping changes
+   they can name the wrong one as last, and one that began before the restore point may not be in
+   the snapshot (docs/DECISIONS.md KR3-9, KR3-11).
 2. Give it a row factory in `packages/db/test/tenant-rows.ts` (as every tenant table).
 3. Run `pnpm test packages/db/test/tenant-tables.test.ts`. It reads the catalog of every tenant
    database of the `test` and `split` targets and fails for a table without an entry and for an
@@ -1212,6 +1229,41 @@ it (design part 38, 2.4). Do all of this in the same change:
 4. If the table is a `restore` table, check that a restored row is consistent on its own: a
    column that holds a time or a version number that caches key on may need a replay step (the
    swap already publishes the configuration again; see `docs/ARCHITECTURE.md` section 13).
+   A whole-number column `version` outside the primary key is taken as the lock of a save
+   (`expectedVersion`): the swap gives every row of the table a new version above all earlier
+   ones, without an entry anywhere (docs/DECISIONS.md KR3-1). Add the table to `VERSIONED` in
+   `packages/server-admin/test/restore/swap-support.ts`. Give such a column another name when it
+   means something else, and never read a meaning (new, edited twice) from its value. When the
+   product deletes rows of the table for good, its audit entry names the row's last `version`, and
+   the table and that action go into `REMOVALS` of `packages/server-admin/src/restore/versions.ts`.
+
+## Add a document table
+
+For a table of documents that are posted and then never change (track T15D; `docs/ARCHITECTURE.md`, "Posted documents (track T15D)"). The invoice tables are the example (`1512_invoicing_tables.sql`). Do "Add a tenant table" too, in the same change.
+
+1. The migration, in your part's number block: the ten system columns (`tenant_id`, `id`, `type_id`, `owner_id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version`, `deleted_at`), `extra jsonb not null default '{}'`, the two indexes (type and owner, `where deleted_at is null`), on a line table also an index on the parent column, `select tenant_fn.protect(...)`, `revoke delete` from `erp_client` and `erp_admin`, and the trigger. JSON columns are `jsonb`, never `json`.
+   - Document table: `tenant_fn.document_guard('<area>', '<date column>', '<entity column>', '<system columns>', '<operational columns>')`, `before insert or update or delete`, with the columns `status`, `number`, `posted_at`, `posted_by` as in `rt_invoice`; `status` is `not null default 'draft'`, because the store sends no system column of a new row. The area is one of `periodAreas()`. A money column is listed with its `_currency` column.
+   - Line table: `tenant_fn.document_line_guard('<document table>', '<parent column>', '<system columns>')`, `before insert or update or delete`.
+   - A plain table of dated money that is not a document: `tenant_fn.period_guard('<area>', '<date column>', '<entity column>')`, `before insert or update`. Not for `DELETE` (`docs/THREAT_MODEL.md`).
+   - No foreign key with `cascade` or `set null`: it runs as the owner, whom the guards let pass.
+2. A unique index of company and number on a document table, by the name `<table>_number_key` (the store answers `number_taken` from that name).
+3. Every check on the value of one column is named `<table>_<column>_check`, and no other check is named so.
+4. An entry in a file under `packages/records/src/model/typed-tables/` (kinds, system and operational columns equal to the trigger's arguments, `mapAll`, `rows: 'system'`, `document` or `parent`, `default` for a `not null` column that a person fills) and its line in `typed-tables.ts`.
+5. The table's description in `packages/db/src/schema/tenant.ts`, its row factory in `packages/db/test/tenant-rows.ts`, its line in `packages/db/test/client-role.extras.json` and its `TENANT_TABLES` entry (restore kind `guard` for posted money and files).
+6. An entry in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`), so the deletion of an account keeps the posted documents. `countPostedDocuments` finds a new document table by the registry.
+7. The record type, in a template (a tenant may not add one on a `mapAll` table): every column that is not `optional` mapped, the parent field a `reference` to the document's type with `onDelete: 'cascade'`, the number field with `at: 'post'`, counting by the document's own company and date fields. No `stored: true` formula.
+8. A column added in a later release: `optional: true` in the registry, so that tenants on an older template version can still publish.
+9. `@erp/records/system` may be imported only by the files of `docs/contracts/permissions.md` §6.1. A new posting module needs its entry there and in `system-importers.allow.json`: a change of a frozen contract ("How to change a frozen contract").
+10. The posting is one `commitChange`, in this order, with `post` in `packages/server/test/finance/documents-flow.test.ts` as the example:
+    1. `claimCommand`, before anything else;
+    2. `lockDocument` (every document the change writes, in id order, first), then `readChildren`;
+    3. the checks, on what was read under the locks;
+    4. `assertPeriodOpen`, then `lockEntityCurrency`;
+    5. `takePostingNumber`;
+    6. the system writes (`writeSystemRows`, `replaceSystemRows`, and `writeSystemColumns` with the number and `status: 'posted'` in one call);
+    7. `completeCommand`;
+    8. the audit row, and the `record.*` event of every row written (without them workflows, rollups and stored totals miss the posting).
+11. Tests to copy: `packages/db/test/documents/guards.test.ts` (attacks as the client role), `packages/records/test/documents/registry.test.ts` and `triggers.test.ts` (registry against triggers), `packages/server/test/finance/documents-flow.test.ts`, and your part's K1 and K2 cases (`part-15-documents.test.ts` under `isolation/` and `matrix/`).
 
 ## Add a table that names a tenant outside schema tenant
 
@@ -1251,7 +1303,8 @@ The block binds its own filter first (`bindScope`, `page.<name>` and `vars.<name
 Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. The limit is 1,000 s: it is the `verify` entry of `tools/accept/suites.json` (and the gate of every step that runs verify). Never raise it; repair the slow test instead.
 
 - **One phase alone:** `node tools/verify.mjs --only <ensure|typecheck|lint|check|test>` (runs `ensure` and that phase). The test phase writes `.tmp/verify/vitest.json`.
-- **On GitHub** the same gate runs on four machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in three shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/3`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job.
+- **On GitHub** the same gate runs on six machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in five shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/5`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job.
+- **When every database test stands still:** `pnpm db:setup` (and every test run) sets the local server so that no write waits for the disk, here and on GitHub the same (`tools/db/throwaway.mjs`). It does so only for a server on this machine (port 5432) whose databases are all named `erp_*`, and says so where it leaves the server alone. After a crash of the machine the server may have to be made anew before `pnpm db:setup`. A Vitest run ends with a line `PostgreSQL: ...`: the settings, the checkpoints and writes since the server began to count and, on Linux, how long the machine stood still for its disk in this run. The server's log, which GitHub prints at the end of a job, names each statement of 2 s or more and each wait for a lock of 1 s or more. A test out of time with neither in the log most likely did not wait in the database (many short waits, or a slow connection, leave no line). Before you repair a test that ran out of time, look at what it usually takes: a case of 400 ms at 5,006 ms waited, it did not work. Figures measured on this server hold no wait for a disk; a hosted database has one.
 - **The browser suite on GitHub** runs in three parts, one machine each: job `browser`, and job `e2e` is green only when all of them are. Run one part here with `node tools/e2e/shard.mjs 2/3`, and see its tests with `--list` behind it (no server, no database). Every part starts from a fresh `erp_e2e`, so a spec file must pass without the files before it (`e2e/README.md`). A new spec file is in one part by itself: nothing to register.
 - **Change a GitHub workflow:** make the same change in `.github/workflows/<file>` and in its reviewed copy `tools/checks/ci-workflow/<file>`: check `ci-workflow` compares them byte for byte and refuses any other workflow file. Then change the literal in `tools/checks/test/ci-workflow/ci-workflow.test.ts`, which holds every key of the copies; the rules beside it say why a shape is right, and a change that breaks one needs a reason, not a new rule. The list is `ci.yml`, `generated-migrations.yml` and `finder-catalogue.yml` (the last also has `tools/finder/test/workflow.test.ts`). A new workflow needs all of it: its name in `names` of `tools/checks/ci-workflow.mjs`, its copy, its literal, its place in the rules for every workflow, and rules of its own with a case that breaks each. Write it as the test's parser reads it: plain values, no comment behind a value, and the version of a pinned action in the line above it (`# v4 (v4.4.0)`).
 - **The slowest files:** `node tools/test/count.mjs --slowest 20 .tmp/verify`.
@@ -1575,7 +1628,7 @@ Staff then choose the pack as the platform default with `design.platformSet` (pe
 2. Call `knowledge.sources.add` with the site's address (`example.com` is read as `https://example.com`). The outgoing-call gate checks it: a refused address answers `VALIDATION` `knowledge_url_refused` (the gate's code, such as `address_not_public` or `host_not_allowed`, in `message`). A workspace has one source.
 3. What happens: the job `knowledge.crawl` reads up to 60 pages, up to 3 links deep, honouring robots.txt (agent `VanyreBot`), in slices of about 14 s. Each page with new text is given to the job `knowledge.extract`, which asks the model for short facts with their quotes, keeps only those code has checked, and stores them as website facts. Watch the source's `status` in `knowledge.sources.list` (`queued`, `crawling`, `ready`, `failed`), `lastCrawlAt`, `pagesFound` and `lastErrorCode`; the facts are in `knowledge.items.list`.
 4. Re-crawl with `knowledge.sources.crawl` (`knowledge_crawl_running` while one is queued or under way). A page whose text did not change is not read by the model again. A fact a person edited or archived is never changed by a crawl.
-5. Limits: 3 crawls of one site per UTC day (the first, by `add`, counts; `knowledge_crawl_limit`); each extraction costs one request of the tenant's daily AI allowance (the same counter as `ai.ask`), and a page that finds the allowance used up is marked `knowledge_ai_limit` and read again by the next crawl.
+5. Limits: 3 crawls of one site per UTC day (the first, by `add`, counts; `knowledge_crawl_limit`); each extraction costs one request of the tenant's daily AI allowance (the same counter as `ai.ask`), and a page that finds the allowance used up is marked `knowledge_ai_limit` (`knowledge_ai_month_limit` when the AI tokens of the month are used up) and read again by the next crawl.
 6. `KNOWLEDGE_CRAWL_INFO_URL` (optional): a public page that describes the crawler; when set, the user agent becomes `VanyreBot/1.0 (+<url>)`. The crawl works without it (`docs/HUMAN_TODO.md`, section 5).
 
 ## Use the knowledge base from a module
@@ -1813,7 +1866,11 @@ A ceiling on a stored amount, checked before a procedure grows it.
    `quota-sites` fails if a listed procedure lacks the meta.
 5. Where one call grows the amount by more than one (an import), call
    `checkQuota(ctx, key, add)` of `packages/server/src/limits/quota.ts` with that number.
-6. Test with `setQuotaUsage` and an injected reader, beside `packages/server/test/limits/quota.test.ts`,
+6. A new job that asks a model for a tenant asks `refuseAiCall` first and writes its usage with
+   `writeAiUsage` (`packages/server/src/ai/allowance.ts`), never `countDaily` or `quotaRefusal` itself;
+   a procedure names `quota: 'ai.tokens_month'` instead. `packages/server/test/ai/model-callers.test.ts`
+   lists every caller of the model adapter and turns red for one that is not listed.
+7. Test with `setQuotaUsage` and an injected reader, beside `packages/server/test/limits/quota.test.ts`,
    then `pnpm check`.
 
 ## Do bulk work in slices
@@ -1887,6 +1944,14 @@ A company gets the pack of its country only when `money.packs.apply` runs for it
 - In server tests use `usePackRegistryForTests` with the fixture packs (`FIXTURE_PACKS` of
   `@erp/country-packs/testing`; `useXa` of `packages/server/test/packs/support.ts` changes `XA`) and
   `usePackAppliersForTests`. Put the real ones back with `null`.
+
+**The tax part** (track T15K, `docs/ARCHITECTURE.md` section "Tax setup from the country pack (track T15K)"; feature `finance.tax`).
+
+- A pack's `tax` section gives a company its codes, rates, defaults, exemptions and registration schemes. The applier `packs/tax.ts` installs the defaults. It keeps `known_codes`, so a new code of a later version joins a company's offered codes and a code it left out stays out.
+- A new rate is a new dated row with its `validFrom`. Codes are read live, so it needs no apply.
+- A code that a new version drops is left out of the answers and named in `dropped`. The stored choice is kept.
+- Read codes with `packCodesAt` for every calculation and every posted line. Use `taxFind` for the code a sale gets. `taxCodesAt` answers only the offered codes: use it for forms only.
+- Read a company's registrations for a calculation with `registrationsOn(db, entityId, day)`, never with the whole list.
 
 ## Read an exchange rate or a legal entity
 
@@ -2166,6 +2231,18 @@ fails with `NO_DATABASE`. To stop placing tenants on a shared database use `set 
 tenant, once it is `active`, whatever `accepts_new` says. `--state disabled` and `retired` are refused while a tenant points
 at the database. Until TS6C the worker reaches only databases named by
 `DISPATCH_TENANT_DATABASE_URL_<ID>`, so a tenant on any other database gets no background work.
+Since track TS6C that last sentence ("Until TS6C the worker reaches only ...") no longer holds:
+the workers also serve every registry database whose `dispatch` credential opens, and take a new
+one within 60 s, without a restart. Store two more credentials with `set-credential`, both with
+the direct address:
+
+- `--role dispatch` (user `erp_dispatch`): without it the database gets no background work;
+  For a hosted database do not store this one yet (finding TS6C-L2-1). Set
+  `DISPATCH_TENANT_DATABASE_URL_<ID>` in the client and staff API projects and the workers instead, and
+  restart the workers.
+  That has a cost: `/api/health/ready` asks every database a variable names, so each look at it wakes a
+  sleeping one;
+- `--role backup` (user `erp_backup`): for the nightly copy with `BACKUP_DATABASES=registry`.
 
 An environment URL (`TENANT_DATABASE_URL_<ID>`, or the role-prefixed form) still wins over the
 stored credential.
@@ -2947,3 +3024,129 @@ words the checker cannot read (`unreadable` in `src/check.ts`).
    counts in `ads-text-cases.test.ts`, `ads-text-eval.test.ts`, `ads-text.test.ts` and
    `tools/kpi/test/ads-text.test.ts`. Then record a new round (above), because the requests changed.
 8. Run `pnpm test packages/ads-text`, `node tools/kpi/ads-text.mjs --gate` and `pnpm verify`.
+
+## Change a platform's spending rule
+
+For `packages/ads` (`docs/ARCHITECTURE.md`, "The kernel of advertising"). A money rule that the guard uses may become
+stricter on a page's word. Making it milder lets more money be spent: take the reading with the higher worst case when
+pages disagree or say nothing.
+
+1. **Source page.** Read the vendor's own page (the list: `CAPABILITIES.<platform>.sources` in `src/capabilities.ts`,
+   and the pages named beside the constants of `src/spend.ts`). Note the address, the day and the sentence.
+2. **Table.** `CAPABILITIES` in `src/capabilities.ts`: `spend` (`dayPerMille`, `period`, `settleHours`,
+   `effectMinutes`), `figureDelayMinutes`, `edits`, `minDailyUsdCents`, and the platform's `sources` (`page`, `read`,
+   `confirmed`; `false` when the page does not confirm the value). Raise a number when the page allows more than
+   stands there; when it allows less, leave it. `test/capabilities.test.ts` holds the numbers of design 14.4: change
+   them there with the page. The type is fixed by design 14.4, so no member is added.
+   "Leave it" is for `spend` and `figureDelayMinutes`, where a higher number is the stricter one. `edits` and
+   `minDailyUsdCents` are what the platform refuses: there a stricter page (fewer edits, a longer gap, a higher
+   smallest budget) is taken over.
+3. **The two kinds of constants.** What the table cannot say stands in `src/spend.ts`, each with its page: what a change
+   starts anew (`AFTER_NEW_BUDGET`, `END_DAY_STARTS_ANEW`) and what only one platform has (`META_EXTRA`,
+   `NO_WEEK_WITH_END_DAY`). The dearest month of Q41.119 is worked out from the table and these; `FULL_WEEK` is the
+   7,000 of every weekly platform.
+4. **The other writings**, each from the page and never from `spend.ts`: the simulated platform (`RULES` in
+   `src/simulate/world.ts`), the independent proof (`PAGES` in `test/independent/pages.ts`, which has its own day
+   factor and delays) and, where the cost changes, `test/reference/spend.ts`.
+5. **Fixtures.** Write the case for the new rule first, with its arithmetic in `why`
+   (`test/fixtures/{spend,item,guard,watch}`), see it fail, then change the code. An old case that is now wrong is
+   corrected by hand, never removed, with a line `Fixture corrected: <kind>/<name>: <arithmetic>` in
+   `docs/DECISIONS.md`.
+6. **Run.** `pnpm test packages/ads/`; `node tools/kpi/ads-kernel.mjs --gate` and
+   `node tools/kpi/ads-kernel.mjs --plant all --histories 20000 --gate`; then
+   `node --import tsx packages/ads/test/independent/run.ts --histories 20000 --seed <n>`; then `pnpm verify`. The first
+   of the KAD1 commands writes `autobuild/kpi.json` and a row of `docs/KPI_LOG.md`: set `KL_STEP` to your step, else
+   the row names TADKS17B. KAD1
+   cannot see a wrong day factor or delay (its simulator reads them from `CAPABILITIES`): the independent proof with
+   `PAGES` is what can.
+7. **Independent review** by a Claude that did not see the work, before real money is spent: it reads the page, works
+   results out by hand and plants a fault. Record the change, with page and day, in `docs/DECISIONS.md`, and look at
+   `docs/HUMAN_TODO.md`, TADK-1.
+
+## Read a failing KAD1 history
+
+`node tools/kpi/ads-kernel.mjs` prints each history in which something did not hold as one line of JSON:
+`{"chunk":…,"seed":…,"index":…,"violation":{"property":…,"at":…,"accountId":…,"month":…,"text":…},"isShrunk":…,"history":{…}}`.
+The first history of each property is made smaller first (`isShrunk: true`); of several lines with one property use that one.
+
+1. **What broke.** `property`: 1 an account's month over the limit of the last allowed raise; 2 the total of a month
+   over the tenant's budget; 3 managed spending over the money received; 4 spending after a stop; 5 spending from the
+   36th day after the last raise with our side dead; 6 another answer for the same input in another order, or an error
+   thrown; 7 two live campaigns of one path. A month above a limit that was lowered after the last raise is no
+   violation (the reading counts it apart).
+2. **The same history again.** `node --import tsx packages/ads/test/kad1/worker.ts --seed <the run's --seed, 17 by
+   default> --first <chunk> --chunks 1 --size 100` (100 histories; the `seed` in the line is the chunk's own, not the
+   one to give).
+3. **Keep it.** Write `packages/ads/test/kad1/cases/<what-was-wrong>.json` as
+   `{"name": "…", "wrong": "…", "history": <the history of the line>}`. `pnpm test packages/ads/test/kad1/kad1.test.ts`
+   plays it, red until it is mended and from then on for ever.
+4. **Look inside.** The history holds the accounts, the events (`events`), what becomes of each request (`fates`),
+   whether the watchdog lives (`hasWatchdog`), the limits and the rates. This script, saved as `.tmp/tadk/replay.ts`
+   (not committed), prints every answer of the guard, every request sent and the violations; run it with
+   `node --import tsx .tmp/tadk/replay.ts packages/ads/test/kad1/cases/<name>.json [planted fault]`:
+
+   ```ts
+   import { readFileSync } from 'node:fs';
+   import { checkHistory } from '../../packages/ads/test/kad1/checks.ts';
+   import { isFault, planted } from '../../packages/ads/test/kad1/plant.ts';
+
+   const [file = '', fault] = process.argv.slice(2);
+   const { history } = JSON.parse(readFileSync(file, 'utf8'));
+   const checked = checkHistory(history, {
+     ...(fault !== undefined && isFault(fault) ? planted(fault) : {}),
+     onGuard: (input, verdicts) => {
+       for (const [n, { verdict, reasons }] of verdicts.entries()) {
+         console.log(input.now, input.changes[n]?.action.kind, verdict, reasons.join(','));
+       }
+     },
+     onSend: (change, _, at) => console.log(new Date(at).toISOString(), 'sent', change.action.kind),
+   });
+   console.log(checked.violations);
+   ```
+
+5. **Whose fault.** Find the last allowed raise before `violation.at`: its limit is the one compared. Then ask, by hand
+   from the vendor's page, whether the platform may spend that (`src/simulate`), whether the stand-in gave the guard
+   something a real server could not know, or left out something it does know (`test/kad1/pipeline.ts`), whether the
+   check reads Q41.129 rightly (`test/kad1/checks.ts`), or whether the guard counted too little (`src`). A fault of the
+   stand-in is also a duty of the real server: write it in `docs/DECISIONS.md`. No check, share or planted fault is
+   loosened.
+6. **A planted fault that is not found** (`--plant <name>|all`, at most 20,000 histories) means that the generator
+   became weaker or the guard changed: make the histories stronger, never take the fault off the list.
+
+A failure of the independent proof is played again with
+`node --import tsx packages/ads/test/independent/run.ts --seed <n> --only <number>`.
+
+## Add a kind of document
+
+A kind of document is a format `@erp/intake-docs` reads (`docs/ARCHITECTURE.md`, "Reading documents (track TIMPU1)").
+
+1. **The kind.** Add it to `DocFormat` (`src/types.ts`) and say in `src/kind.ts` how it is told from its bytes. A
+   name or a hint from the sender never decides alone.
+2. **The reader's contract** (`src/reader.ts`): it gets the bytes, the limits and `emit`, gives lines, tables and
+   notices through a `Collector` (`src/collect.ts`), answers nothing when done or the code that says why there is no
+   document; whatever it throws is `corrupt`. Time and memory are the parent's. A wrong cell is worse than a missed
+   table: when unsure, give lines. Every value needs a place.
+3. **One entry** in the table `READERS` of `src/core.ts`, loading the reader with its first document. A large parser
+   is imported when first used. Nothing outside the reading process calls a reader, and `src/index.ts` does not
+   export one.
+4. **Tests run in one reading process** with `readMany` (`test/read-many.ts`), never by calling the reader.
+5. **Hidden text.** Say what of the format a person cannot see (D8). Leave out what is certainly hidden
+   (`hidden_text`), mark what is not certain (`maybeHidden`, `hidden_unsure`), and pass text through `src/signs.ts`.
+6. **Limits.** Check `DOC_LIMITS` before the parser does the work (size, unpacked size, elements, pixels); if a
+   library cannot be bounded, the process's clocks and memory are the last resort, not the first.
+7. **A made-up document**: data in `documents/data/`, the writer in `tools/documents/`, then
+   `node packages/intake-docs/tools/make-documents.mjs` (and `--check`). Invented people and firms only.
+8. **Attacks and damaged files**: add the format's attacks to `test/attacks.ts` (each ends as its expected code),
+   and damaged copies in `test/damage.ts` and `test/damaged.test.ts`. A new test file goes into one list of `SUITES`
+   in the track's gate script if that is still run. A new export is added to `test/shapes.test.ts`.
+
+## Add a settings page with a form drawer (track TUI06)
+
+Put the page's address and route options in `apps/client/src/views/settings/data-in-pages.tsx`, which imports the page
+lazily (`pageChunk`), and its label key, feature and grant in `data-in-access.ts`. The page and its `loadData` both ask
+`pageAllowed` of the second file and never import the first (it would leave the main chunk, K6). Use `parts/PageFrame` for loading, error and empty, and `parts/FormDrawer` for the form:
+the page keeps what was typed, says `dirty` and `saving`, and gets `onSubmit` and `onClose`. A drawer or dialog opened by
+state spreads `useReturnFocus()` (`parts/return-focus.ts`) on its content, else the focus is lost when it closes
+(`FormDrawer` does it itself). A change that sends more than one call takes `ownCache(queryClient)` when it starts and
+sends nothing once that is not `mine()` (`settings/currencies/UsedCurrencies.tsx`), so that nothing goes out in the next
+user's name.

@@ -1,8 +1,8 @@
 // What a change of the system on an invoice says about the rows it wrote (design part 15, 4.6). The
 // system writes of `@erp/records/system` emit nothing and audit nothing: their caller does, in the
-// form of the store's own writes (`packages/records/src/store/write.ts`), or the stored rollups and
-// the workflows never hear of the rows, and `audit.list` cannot cut the values its reader may not
-// see. For the job, the posting, credits and payments. Pure.
+// form of the store's own writes, or the stored rollups and the workflows never hear of the rows,
+// and `audit.list` cannot cut the values its reader may not see. For the job, the posting, credits
+// and payments. Pure.
 import { isDeepStrictEqual } from 'node:util';
 import type { JsonObject, OutboxEvent } from '@erp/db';
 import type { RecordRow } from '@erp/records';

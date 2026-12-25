@@ -1161,7 +1161,12 @@ describe('audit.list: counts of records', () => {
   });
 
   it('the counts of all record types together, for who reads all of every type', async () => {
-    const detail = { runId: 'r', tables: { records: { inserted: 9 } }, outbox: { setAside: 2 } };
+    const detail = {
+      runId: 'r',
+      tables: { records: { inserted: 9 } },
+      outbox: { setAside: 2 },
+      versions: { records: 12, legal_entities: 3 },
+    };
     await seedRows([
       {
         table: 'tenant.audit_log_v2',

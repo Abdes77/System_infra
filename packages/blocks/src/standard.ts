@@ -4,10 +4,14 @@ import { buttonBlock } from './blocks/button/definition.ts';
 import { calendarBlock } from './blocks/calendar/definition.ts';
 import { chartBlock } from './blocks/chart/definition.ts';
 import { chatBlock } from './blocks/chat/definition.ts';
+import { datasourceTableBlock } from './blocks/datasource.table/definition.ts';
 import { detailBlock } from './blocks/detail/definition.ts';
 import { figureBlock } from './blocks/figure/definition.ts';
 import { formBlock } from './blocks/form/definition.ts';
+import { inboxConversationBlock } from './blocks/inboxConversation/definition.ts';
+import { inboxLeadsBlock } from './blocks/inboxLeads/definition.ts';
 import { listBlock } from './blocks/list/definition.ts';
+import { meetingsBlock } from './blocks/meetings/definition.ts';
 import { tabsBlock } from './blocks/tabs/definition.ts';
 import { textBlock } from './blocks/text/definition.ts';
 import type { BlockRegistry } from './registry.ts';
@@ -25,4 +29,8 @@ export function registerStandardBlocks(registry: BlockRegistry): void {
   registry.register(buttonBlock);
   registry.register(chatBlock);
   registry.register(calendarBlock);
+  registry.register(datasourceTableBlock);
+  registry.register(inboxLeadsBlock);
+  registry.register(inboxConversationBlock);
+  registry.register(meetingsBlock);
 }

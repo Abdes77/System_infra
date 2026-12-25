@@ -113,6 +113,11 @@ export interface QuotaUsageCache {
 
 /** How long a tenant's usage is kept before it is read again from the database. */
 export const QUOTA_USAGE_TTL_MS = 60_000;
+/**
+ * How long one reading may take before all who wait for it are told it failed. Without it one that
+ * never ends would hold every later question of its tenant in this process.
+ */
+export const QUOTA_READ_LIMIT_MS = 5_000;
 
 interface Entry {
   /** The UTC month (`YYYY-MM`) of the clock when the entry was read. */
@@ -147,31 +152,55 @@ function measured(entry: Entry): MeasuredUsage {
   return out;
 }
 
+/** `reading`, or an error after `ms`. */
+function withinLimit<T>(reading: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('quota: reading the usage took too long')), ms);
+  });
+  return Promise.race([reading, late]).finally(() => clearTimeout(timer));
+}
+
 /**
  * A usage cache with its own reader and clock (tests inject both). An entry is read again after
  * `ttlMs`, and at once when the UTC month of the clock is no longer the month it was read in, so a
  * month quota never counts the last month's sum in a new month.
  */
 export function quotaUsageCache(
-  options: { read?: UsageNowReader; now?: () => number; ttlMs?: number } = {},
+  options: { read?: UsageNowReader; now?: () => number; ttlMs?: number; readLimitMs?: number } = {},
 ): QuotaUsageCache {
   const read = options.read ?? ((tenantId) => platformApi().usage_now(tenantId));
   const now = options.now ?? Date.now;
   const entries = ttlCache<Entry>(options.ttlMs ?? QUOTA_USAGE_TTL_MS, now);
+  // One reading at a time per tenant and month, shared by all who ask meanwhile (jobs in parallel):
+  // a slower second one would put an older figure over what this process wrote since.
+  const readings = new Map<string, Promise<Entry>>();
+  const readEntry = (tenantId: string): Promise<Entry> => {
+    const month = monthOf(now());
+    const key = `${tenantId}|${month}`;
+    const running = readings.get(key);
+    if (running) return running;
+    const reading = (async () => {
+      // A reading that answers after its limit is left unread: it never reaches the entries.
+      const rows = await withinLimit(read(tenantId), options.readLimitMs ?? QUOTA_READ_LIMIT_MS);
+      const entry: Entry = {
+        month,
+        stored: new Map(rows.map((r) => [r.metric, r])),
+        local: new Map(),
+      };
+      entries.set(tenantId, entry);
+      return entry;
+    })().finally(() => readings.delete(key));
+    readings.set(key, reading);
+    return reading;
+  };
   const current = (tenantId: string): Entry | undefined => {
     const entry = entries.get(tenantId);
     return entry && entry.month === monthOf(now()) ? entry : undefined;
   };
   return {
     async usageNow(tenantId) {
-      let entry = current(tenantId);
-      if (!entry) {
-        const month = monthOf(now());
-        const rows = await read(tenantId);
-        entry = { month, stored: new Map(rows.map((r) => [r.metric, r])), local: new Map() };
-        entries.set(tenantId, entry);
-      }
-      return measured(entry);
+      return measured(current(tenantId) ?? (await readEntry(tenantId)));
     },
     note(tenantId, items) {
       const entry = current(tenantId);
@@ -235,6 +264,33 @@ export interface QuotaRefusal {
 }
 
 /**
+ * What a limit that is reached does, the one rule of the quotas and the ceilings: `observe` counts
+ * `over.<key>` and lets the call pass (`null`); `enforce` answers the refusal.
+ */
+async function reached(ctx: QuotaContext, refusal: QuotaRefusal): Promise<QuotaRefusal | null> {
+  if (limitsMode(ctx.limits) === 'enforce') return refusal;
+  if (ctx.usage) void over({ usage: ctx.usage, tenantId: ctx.tenantId }, refusal.key);
+  else await over({ tenantId: ctx.tenantId }, refusal.key);
+  return null;
+}
+
+/**
+ * Whether one more may be added under the ceiling `key` when the caller counted `used` itself (from
+ * its own rows, not the measured usage): `null` when the key has no limit or `used` is under it.
+ * At or above it `observe` counts `over.<key>` and answers `null`; `enforce` answers the refusal.
+ * The caller makes the count and its write wait for each other.
+ */
+export async function ceilingRefusal(
+  ctx: QuotaContext,
+  key: string,
+  used: number,
+): Promise<QuotaRefusal | null> {
+  const limit = quotaLimit(ctx.limits, key);
+  if (limit === null || used < limit) return null;
+  return reached(ctx, { key, used, limit });
+}
+
+/**
  * Whether adding `add` to quota `key` would pass its limit: `null` when the quota has no value or
  * `used + add - 1 < limit`. Otherwise `observe` counts `over.<key>` and answers `null`; `enforce`
  * answers the refusal. An unknown key throws: a site naming a quota nobody defined is a bug.
@@ -250,12 +306,7 @@ export async function quotaRefusal(
   if (limit === null) return null;
   const used = usedOf(await (ctx.cache ?? processCache).usageNow(ctx.tenantId), quota);
   if (used + add - 1 < limit) return null;
-  if (limitsMode(ctx.limits) === 'observe') {
-    if (ctx.usage) void over({ usage: ctx.usage, tenantId: ctx.tenantId }, key);
-    else await over({ tenantId: ctx.tenantId }, key);
-    return null;
-  }
-  return { key, used, limit };
+  return reached(ctx, { key, used, limit });
 }
 
 /** `QUOTA_EXCEEDED` as an error of a procedure, for the oRPC handler to answer (402). */

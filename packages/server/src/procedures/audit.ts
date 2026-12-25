@@ -69,14 +69,15 @@ const RELEASE_ACTION = 'inbox.conversation.release';
 /**
  * By object kind, the members that count records of every type: the stages of the records' split
  * storage (`records-split.ts` of @erp/db), a restore of the workspace (`restore/` of the staff
- * app), whose totals are per table and per event topic, an exchange with the assistant
+ * app), whose totals are per table and per event topic and whose versions tell per table how often
+ * a record was saved, an exchange with the assistant
  * (`ai/conversations.ts`), whose tools found records of any type for the member who asked, and the
  * upkeep of stored totals (`jobs/totals-sync.ts`, `jobs/totals-check.ts`), whose types the row does
  * not name; its other members count stored totals.
  */
 const COUNTS_OF_ALL: ReadonlyMap<string, readonly string[]> = new Map([
   ['tenant_storage', ['rows', 'removed', 'index_rows']],
-  ['tenant_restore_run', ['tables', 'outbox', 'totals']],
+  ['tenant_restore_run', ['tables', 'outbox', 'totals', 'versions']],
   ['ai_conversation', ['groundsCount']],
   ['totals', ['applied', 'built', 'deleted']],
 ]);
@@ -236,8 +237,9 @@ async function aboutOf(
  * the stored schedule binding names their fields. When the binding is gone or names another type
  * now, those values are not shown. Rows that count records are cut to what the member may read
  * (`aboutOf`). The row of a stored document file is `{}` for a reader who cannot read the document.
- * The name of a file is never shown, nor the size and the hash of a document's file. A reader without `customize` sees the rows of
- * money and tax settings cut to `MONEY_SHOWN` and those of `CUSTOMIZE_KINDS` without their values. The row
+ * The name of a file is never shown, nor the size and the hash of a document's file. A reader
+ * without `customize` sees the rows of money and tax settings cut to `MONEY_SHOWN` and those of
+ * `CUSTOMIZE_KINDS` without their values. The row
  * of a raised counter is `{}` for a reader who does not see that counter.
  */
 export async function auditDetails(t: DetailReader, rows: readonly DetailRow[]): Promise<Json[]> {

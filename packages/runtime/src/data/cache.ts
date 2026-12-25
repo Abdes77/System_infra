@@ -1,7 +1,8 @@
 // The in-memory cache. One QueryClient per provider, no persistence plug-in, no `localStorage`,
 // no IndexedDB: the cache dies with the page. `clearRuntimeCache()` empties it when it could
 // show the wrong user's data (sign-out, a new `permissionsVersion`); when `me` names another user
-// or tenant, `followOwner` empties it in that same tick.
+// or tenant, `followOwner` empties it in that same tick. What the server refuses leaves it in the
+// tick of the refusal, with what was read about the same thing (`followRefusals`).
 // A client with offline use (docs/design/part-21.md 2.13, 2.14; `serveOffline`) also knows which of
 // its queries hold what this device answered, so that nothing of it is shown once the offline
 // window has closed and the device copy never stores it as an answer of the server.
@@ -16,8 +17,8 @@ import {
 } from '@tanstack/react-query';
 import type { Connection } from '../offline/connection.ts';
 import type { OfflineRuntime } from '../offline-app/runtime.ts';
-import { errorCodeOf } from './errors.ts';
-import { ME_KEY } from './keys.ts';
+import { errorCodeOf, isInvalidCursor, isOutsideFailure } from './errors.ts';
+import { IMPORT_JOBS_KEY, ME_KEY, sameSubject, typeKey } from './keys.ts';
 
 /** Refresh period of visible data and of `me.get`. */
 export const POLL_MS = 30_000;
@@ -130,6 +131,7 @@ export function createRuntimeQueryClient(options: RuntimeQueryClientOptions = {}
   });
   gateFeedPolling(client);
   followOwner(client, options);
+  followRefusals(client);
   if (options.feed) feedOn.add(client);
   return client;
 }
@@ -280,6 +282,9 @@ const REFUSALS = new Set([
   'VALIDATION',
   'TENANT_LOCKED',
 ]);
+/** True when `error` says that the user may not have what was asked. */
+const refuses = (error: unknown): boolean =>
+  REFUSALS.has(errorCodeOf(error) ?? '') && !isInvalidCursor(error) && !isOutsideFailure(error);
 
 /** The query of `key` in `client`'s cache. */
 export const queryOf = (client: QueryClient, key: QueryKey): Query | undefined =>
@@ -295,9 +300,13 @@ export function noteLocalAnswer(
   if (device) deviceHeld.add(query);
 }
 
+/** True when the server refused `query` within the last `ms`. */
+export const refusedWithin = (query: Query, ms: number): boolean =>
+  refused.has(query) && Date.now() - query.state.errorUpdatedAt < ms;
+
 /** The server answered `query` with an error: after a refusal nothing kept may answer for it. */
 export function noteServerError(query: Query, error: unknown): void {
-  if (REFUSALS.has(errorCodeOf(error) ?? '')) refused.add(query);
+  if (refuses(error)) refused.add(query);
 }
 
 /** True when the server refused `query` and has not answered it since. */
@@ -323,6 +332,198 @@ export function answeredByServer(query: Query): boolean {
 export const isWithheld = (query: Query, offline: OfflineRuntime): boolean =>
   refused.has(query) || (deviceHeld.has(query) && !offline.source.open());
 
+// ---------- what the server refused ----------
+
+/** Queries whose last refusal, or `null` for a record, was followed up already (`followUp`). */
+const followed = new WeakSet<Query>();
+/**
+ * Queries on screen that may hold what a related refusal took away, until the server answered them
+ * since: with the fetch that was under way at the refusal, whose answer may be from before it.
+ */
+const doubted = new WeakMap<Query, Promise<unknown> | undefined>();
+/** True while a related refusal left `query` in doubt: nothing kept may answer its read. */
+export const isDoubted = (query: Query): boolean => doubted.has(query);
+/** Queries that lost their data here, with the last failure of their read. */
+const lost = new WeakMap<Query, Error>();
+/** Clients `followRefusals` watches, and how often it took names of people from them. */
+const watched = new WeakMap<QueryClient, { count: number; listeners: Set<() => void> }>();
+
+/** How often the names of people left `client` for a refusal: another number is a new state. */
+export const namesForgotten = (client: QueryClient): number => watched.get(client)?.count ?? 0;
+
+/** Calls `listener` when names of people left `client` for a refusal; answers the way to stop. */
+export function onNamesForgotten(client: QueryClient, listener: () => void): () => void {
+  const listeners = watched.get(client)?.listeners;
+  listeners?.add(listener);
+  return () => void listeners?.delete(listener);
+}
+
+/** Takes the data out of `query`, whose read failed with `error`. */
+function drop(query: Query, error: Error): void {
+  lost.set(query, error);
+  if (query.state.data !== undefined) query.setState({ data: undefined });
+}
+
+/**
+ * Watches the answers of `client` from now on, whoever reads (a hook, a prefetch, a view's own
+ * query), with offline use and without. An answer that says the user may not have what was asked
+ * (`REFUSALS`) takes the query's data in that same tick: nothing shows it beside the refusal, and
+ * no failure after it can bring it back, for it is not there. A failure that refuses nothing (no
+ * network, a fault of the server) leaves the data as it is, unless something related was refused
+ * and the server has not said since what is left (`followUp`). A cursor the server does not take
+ * refuses no row: the list starts over (`startsOver`).
+ * `me` is left alone: its refusal is the app's matter. Safe to call again.
+ */
+export function followRefusals(client: QueryClient): void {
+  if (watched.has(client)) return;
+  watched.set(client, { count: 0, listeners: new Set() });
+  client.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || isMe(event.query)) return;
+    const { query, action } = event;
+    if (action.type === 'fetch') {
+      // TanStack Query calls a read without data `pending`: a refused one that is repeated would
+      // change between the refusal and "loading" at every poll.
+      const error = lost.get(query);
+      if (error && query.state.data === undefined) query.setState({ status: 'error', error });
+    } else if (action.type === 'error') {
+      if (refuses(action.error)) {
+        refused.add(query);
+        drop(query, action.error);
+        // A refused filter says nothing of the other reads.
+        if (errorCodeOf(action.error) !== 'VALIDATION') followUp(client, query);
+      } else if (isInvalidCursor(action.error) && startsOver(client, query)) {
+        // Read anew from the first page: no failure to show, unless that fails too.
+        query.setState({ status: 'success', error: null });
+      } else if (doubted.has(query) || lost.has(query)) drop(query, action.error);
+    } else if (action.type === 'success') answered(client, query, action);
+    else if (action.type === 'setState' && query.state.status === 'pending') {
+      // Reset (`clearClient`): as if it was never read.
+      lost.delete(query);
+      doubted.delete(query);
+    }
+  });
+}
+
+/** `query` took an answer, or (`manual`) a value put there by this browser. */
+function answered(
+  client: QueryClient,
+  query: Query,
+  { data, manual }: { data: unknown; manual?: boolean },
+): void {
+  lost.delete(query);
+  // A record that is not there (any more) is answered with `null`, not with an error.
+  const gone = data === null && query.queryKey[3] === 'record';
+  if (manual) {
+    // Removed here: the lists were put right with it.
+    if (gone) followed.add(query);
+    return;
+  }
+  if (!answeredByServer(query)) return;
+  if (!startingOver.has(query)) cursorRefused.delete(query);
+  const early = doubted.get(query);
+  const onePage = query.state.fetchMeta?.fetchMore !== undefined;
+  if (doubted.has(query) && (onePage || early === query.promise)) {
+    // Asked before the refusal, or one more page, which says nothing of the pages before it: asked
+    // once more, when this fetch is over.
+    doubted.set(query, undefined);
+    queueMicrotask(() => {
+      if (query.isActive()) void query.fetch().catch(() => undefined);
+      else client.getQueryCache().remove(query);
+    });
+  } else doubted.delete(query);
+  if (gone) followUp(client, query);
+  else followed.delete(query);
+}
+
+/**
+ * What else was read about the subject of `query` (`sameSubject`), once per refusal: off screen it
+ * is forgotten, on screen it is read again now, so that the server says of each what is left of it.
+ * Until it does, their data stays on screen; it goes when that read fails.
+ */
+function followUp(client: QueryClient, query: Query): void {
+  if (followed.has(query)) return;
+  followed.add(query);
+  const isRelated = sameSubject(query.queryKey);
+  if (!isRelated) return;
+  const cache = client.getQueryCache();
+  let names = false;
+  for (const other of cache.getAll()) {
+    if (other === query || refused.has(other) || !isRelated(other.queryKey)) continue;
+    if (other.isActive()) {
+      doubted.set(other, other.state.fetchStatus === 'idle' ? undefined : other.promise);
+      continue;
+    }
+    if (other.state.data === undefined) continue;
+    // Emptied first: `useNames` still holds the query it showed before (`placeholderData`).
+    other.setState({ data: undefined });
+    cache.remove(other);
+    names ||= other.queryKey[0] === 'people';
+  }
+  void client.invalidateQueries(
+    {
+      type: 'active',
+      predicate: (other) => other !== query && !refused.has(other) && isRelated(other.queryKey),
+    },
+    // A read under way is waited for (`doubted`): it may be refused itself, as in a burst of them.
+    { cancelRefetch: false },
+  );
+  const watch = watched.get(client);
+  if (!names || !watch) return;
+  watch.count += 1;
+  for (const listener of [...watch.listeners]) listener();
+}
+
+// ---------- a list whose cursor the server does not take ----------
+
+/** Lists that are read anew from their first page after `invalid_cursor` (`startsOver`). */
+const startingOver = new WeakSet<Query>();
+/** Lists that started over and got `invalid_cursor` again, until the server answers them. */
+const cursorRefused = new WeakSet<Query>();
+
+/**
+ * "Load more" of `query` was answered `invalid_cursor`: once, its pages are read again, each with
+ * the cursor of the new page before it, and then the page that was asked for. The rows on screen
+ * stay until the new ones replace them, so none is there twice. False when it does not start over:
+ * a second `invalid_cursor` in a row is an error like any other.
+ */
+function startsOver(client: QueryClient, query: Query): boolean {
+  if (query.state.data === undefined) return false;
+  // Also when a page read again by the new start itself was refused.
+  if (startingOver.has(query) || cursorRefused.has(query)) {
+    cursorRefused.add(query);
+    return false;
+  }
+  if (!query.state.fetchMeta?.fetchMore) return false;
+  startingOver.add(query);
+  // The list left the screen, or the cache of this user, meanwhile.
+  const wanted = () => queryOf(client, query.queryKey) === query && query.isActive();
+  const read = async () => {
+    try {
+      if (!wanted()) return;
+      // Another read of the whole list that takes the place of this one answers here as well.
+      await query.fetch();
+      if (wanted()) await query.fetch(undefined, { meta: { fetchMore: { direction: 'forward' } } });
+    } catch {
+      // The query holds its failure.
+    } finally {
+      startingOver.delete(query);
+    }
+  };
+  // When this fetch is over.
+  queueMicrotask(() => void read());
+  return true;
+}
+
+/** Asks for the next page of the list `key` with `fetchNextPage`, unless it is starting over. */
+export function nextPage(
+  client: QueryClient,
+  key: QueryKey,
+  fetchNextPage: () => Promise<unknown>,
+): void {
+  const query = queryOf(client, key);
+  if (!query || !startingOver.has(query)) void fetchNextPage();
+}
+
 // ---------- the own-write window ----------
 
 /** Per client: `tenant id` NUL `type id` → until when its totals are asked fresh. */
@@ -339,6 +540,21 @@ export function markFresh(client: QueryClient, tenantId: string, typeId: string)
   const now = Date.now();
   for (const [key, until] of marks) if (until <= now) marks.delete(key);
   marks.set(freshKey(tenantId, typeId), now + FRESH_MS);
+}
+
+/**
+ * Reads the type's lists, records and totals again after an own write. Its totals are asked fresh
+ * for 5 seconds from here (`markFresh`).
+ */
+export function rereadType(
+  client: QueryClient,
+  cache: OwnCache,
+  tenantId: string,
+  typeId: string,
+): void {
+  if (!cache.mine()) return;
+  markFresh(client, tenantId, typeId);
+  void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
 }
 
 /** True within `FRESH_MS` after an own write settled on the type. */
@@ -368,6 +584,22 @@ export function clearClient(client: QueryClient, keepMe: boolean): void {
   const predicate = (q: Query): boolean => !(keepMe && isMe(q));
   client.removeQueries({ type: 'inactive', predicate });
   void client.resetQueries({ type: 'active', predicate });
+}
+
+/** One entry per call of `onRuntimeCacheCleared`: a function given twice is held twice. */
+const cleared = new Set<{ listener: () => void }>();
+
+/**
+ * Calls `listener` each time `clearRuntimeCache()` has run, for what is kept beside the query
+ * clients (typed text) and must go with them; returns the way to take it back. Not called by
+ * `clearClient`, which also runs on a new `permissionsVersion`: what was typed survives that.
+ */
+export function onRuntimeCacheCleared(listener: () => void): () => void {
+  const entry = { listener };
+  cleared.add(entry);
+  return () => {
+    cleared.delete(entry);
+  };
 }
 
 // ---------- whose cache it is ----------
@@ -414,6 +646,18 @@ export function onOwner(client: QueryClient, listener: () => void): () => void {
 
 const otherUserListeners = new Set<(now: Me) => void>();
 
+/** Every client that is followed, also one whose page is gone: work begun with it may go on. */
+const withOwner = new Set<WeakRef<QueryClient>>();
+
+/** The clients no page listens for any more are left to `now` as well; one of nobody is left alone. */
+function leaveAllTo(now: Me): void {
+  for (const ref of [...withOwner]) {
+    const client = ref.deref();
+    if (client && ownerOf(client)) leaveTo(client, now);
+    if (!client) withOwner.delete(ref);
+  }
+}
+
 /**
  * Calls `listener` in the tick in which ANY client of the page learns from its `me` that somebody
  * else is signed in than before, after that client was emptied; answers the way to stop it. `now`
@@ -449,6 +693,7 @@ export function followOwner(
   tenures.set(client, { owner: owner ?? ownerIn(client.getQueryData(ME_KEY)), count: 0, forget });
   const listeners = new Set<() => void>();
   tenureListeners.set(client, listeners);
+  withOwner.add(new WeakRef(client));
   client.getQueryCache().subscribe(({ type, query }) => {
     if (type !== 'updated' || !isMe(query)) return;
     const now = ownerIn(query.state.data);
@@ -457,12 +702,32 @@ export function followOwner(
     tenures.set(client, { owner: now, count: before ? count + 1 : count, forget });
     if (before) empty(client, forget);
     for (const listener of [...listeners]) listener();
-    if (before) for (const listener of [...otherUserListeners]) listener(now);
+    if (!before) return;
+    for (const listener of [...otherUserListeners]) listener(now);
+    leaveAllTo(now);
   });
+}
+
+const leftListeners = new Set<(client: QueryClient) => void>();
+
+/**
+ * Calls `listener` when a client is emptied for another user, before anything is drawn for them: for
+ * what is kept beside its cache (typed text). For the life of the page.
+ */
+export function onClientLeft(listener: (client: QueryClient) => void): void {
+  leftListeners.add(listener);
 }
 
 function empty(client: QueryClient, forget: (client: QueryClient) => void): void {
   forget(client);
+  for (const listener of leftListeners) {
+    try {
+      listener(client);
+    } catch (error) {
+      // One that fails must not keep the page from going to the next user.
+      console.warn('a listener of a client left for another user failed', error);
+    }
+  }
   client.getMutationCache().clear();
   freshUntil.delete(client);
   emptied.delete(client);
@@ -483,6 +748,19 @@ export function leaveTo(client: QueryClient, now: Me): void {
   for (const listener of [...(tenureListeners.get(client) ?? [])]) listener();
 }
 
+/** How many sessions ended in this tab. */
+let sessionsEnded = 0;
+
+/**
+ * The session ended in this tab, by signing out or by a refusal: what was begun in it is given up
+ * (`ownCache`), for whoever signs in next may be somebody else, and no `me` names them before their
+ * own page opens. Only when the page goes to the sign-in page: a screen that stays open would find
+ * its own work given up.
+ */
+export function endOwnWork(): void {
+  sessionsEnded += 1;
+}
+
 /** The part of a query client that a change of records reads and writes. */
 export type RecordCache = Pick<
   QueryClient,
@@ -496,17 +774,19 @@ export type RecordCache = Pick<
 
 /** A `RecordCache` for the work of one user (`ownCache`). */
 export type OwnCache = RecordCache & {
-  /** False once `client` belongs to another user. */
+  /** False once `client` belongs to another user, or the session ended in this tab. */
   mine(): boolean;
 };
 
 /**
- * `client` for the user it has now. Once it is another user's, this finds nothing in it and puts
- * nothing into it: an answer, a rollback or a server's row that comes late is the earlier user's.
+ * `client` for the user it has now. Once it is another user's (or the session ended), this finds
+ * nothing in it and puts nothing into it: an answer, a rollback or a server's row that comes late is
+ * the earlier user's.
  */
 export function ownCache(client: QueryClient): OwnCache {
   const tenure = tenureOf(client);
-  const mine = () => tenureOf(client) === tenure;
+  const session = sessionsEnded;
+  const mine = () => tenureOf(client) === tenure && sessionsEnded === session;
   return {
     mine,
     cancelQueries: async (...args) => {
@@ -527,4 +807,28 @@ export function ownCache(client: QueryClient): OwnCache {
 /** Empties every runtime cache: call it on sign-out. */
 export function clearRuntimeCache(): void {
   for (const client of live) clearClient(client, false);
+  // Over a copy: a listener that takes itself back and registers anew is not called again now.
+  for (const entry of [...cleared]) {
+    if (!cleared.has(entry)) continue;
+    try {
+      entry.listener();
+    } catch (error) {
+      // One that fails must not keep the others from emptying what they hold.
+      console.warn('a listener of the emptied runtime cache failed', error);
+    }
+  }
 }
+
+/** Calls `changed` with the type of every entry of this tenant and user that changed or went. */
+export const watchImportJobs = (
+  client: QueryClient,
+  tenantId: string,
+  userId: string,
+  changed: (typeId: string) => void,
+): (() => void) =>
+  client.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' && event.type !== 'removed') return;
+    const [root, tenant, user, typeId] = event.query.queryKey;
+    if (root !== IMPORT_JOBS_KEY || tenant !== tenantId || user !== userId) return;
+    if (typeof typeId === 'string') changed(typeId);
+  });

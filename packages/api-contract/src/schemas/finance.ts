@@ -155,11 +155,9 @@ export type TaxSettingsJson = z.infer<typeof taxSettingsSchema>;
 export type TaxRegistrationJson = z.infer<typeof taxRegistrationSchema>;
 export type VatCheckJson = z.infer<typeof vatCheckSchema>;
 
-// ---------- period locks ----------
-
-// The Zod forms of `finance.*` (docs/design/part-15.md 4.4): the period locks. Days, areas and
-// reasons are plain strings here; their rules stay in the server
-// (`packages/server/src/finance/periods.ts`), which answers them as `VALIDATION` with a code.
+// ---------- period locks (4.4) ----------
+// Days, areas and reasons are plain strings; `packages/server/src/finance/periods.ts` refuses a
+// wrong one with `VALIDATION`.
 
 /** One lock: the days of the company up to and including `lockedThrough` are closed for `area`. */
 export const periodLockSchema = z.object({

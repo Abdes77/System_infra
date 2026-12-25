@@ -4,7 +4,7 @@
 // apart; the second has more records of its own. The expected totals are calculated here from the
 // records of one tenant, for one caller. On both storage settings.
 import type { TenantDb } from '@erp/db';
-import { pollUntil } from '@erp/db/testing';
+import { pollUntil, withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Money, TotalsResult, TypePolicy } from '../../src/index.ts';
 import {
@@ -90,6 +90,7 @@ function totalsOf(records: readonly TestRecord[], by: 'choice' | 'month'): Total
 interface PlanNode {
   'Node Type': string;
   'Relation Name'?: string;
+  'Parallel Aware'?: boolean;
   'Workers Planned'?: number;
   'Workers Launched'?: number;
   Plans?: PlanNode[];
@@ -98,9 +99,9 @@ const nodesOf = (node: PlanNode): PlanNode[] => [node, ...(node.Plans ?? []).fla
 
 /**
  * `db` whose statement over the stored rows reads the whole shared table with parallel workers, the
- * leader taking no part; the nodes of its plan as it ran go to `plans` before it answers. A row is
- * priced high, so that workers pay off whatever the statistics say of a table that other test files
- * fill and empty; everything else that speaks against them costs nothing.
+ * leader taking no part; the nodes of its plan as it ran go to `plans` before it answers. Only a
+ * row costs anything, so that workers pay off as soon as the planner expects rows at all; that it
+ * does is what `countStoredRows` sees to.
  */
 const withWorkers = (db: TenantDb, plans: PlanNode[][]): TenantDb =>
   aroundStored(db, async (tx, run, { text, params }) => {
@@ -109,6 +110,7 @@ const withWorkers = (db: TenantDb, plans: PlanNode[][]): TenantDb =>
         `set_config('enable_indexonlyscan', 'off', true), ` +
         `set_config('enable_bitmapscan', 'off', true), ` +
         `set_config('cpu_tuple_cost', '100', true), ` +
+        `set_config('seq_page_cost', '0', true), ` +
         `set_config('min_parallel_table_scan_size', '0', true), ` +
         `set_config('parallel_setup_cost', '0', true), ` +
         `set_config('parallel_tuple_cost', '0', true), ` +
@@ -123,6 +125,16 @@ const withWorkers = (db: TenantDb, plans: PlanNode[][]): TenantDb =>
     plans.push(nodesOf(plan.Plan));
     return run();
   });
+
+/**
+ * Has the planner's statistics of the shared table taken now, as its owner. Other test files fill
+ * and empty the table: statistics taken while it had pages and no rows (`reltuples` 0) make the
+ * planner expect none however many were written since, and then no setting makes it choose workers,
+ * which share out nothing. Taken once the rows of this file are committed they count those, and so
+ * do any that a neighbour or autovacuum takes later, for as long as the rows stand.
+ */
+const countStoredRows = (): Promise<unknown> =>
+  withConn('migrator', 'tenant', (c) => c.query('analyze tenant.totals_rollup_rows'));
 
 describe.each(STORAGES)('stored totals beside those of another tenant, %s storage', (storage) => {
   const type = sampleType(storage);
@@ -172,6 +184,7 @@ describe.each(STORAGES)('stored totals beside those of another tenant, %s storag
       const { state, memberCount } = await rollupOf(db, rollupId);
       expect([state, memberCount]).toEqual(['live', own[name].length]);
     }
+    await countStoredRows();
   });
 
   const NAMES = ['first', 'second'] as const;
@@ -196,7 +209,9 @@ describe.each(STORAGES)('stored totals beside those of another tenant, %s storag
           expect(plans).toHaveLength(1);
           const nodes = plans[0] as PlanNode[];
           const scans = nodes.filter((n) => n['Relation Name'] === 'totals_rollup_rows');
-          expect(scans.map((n) => n['Node Type'])).toEqual(['Seq Scan']);
+          expect(scans.map((n) => [n['Node Type'], n['Parallel Aware']])).toEqual([
+            ['Seq Scan', true],
+          ]);
           expect(nodes.some((n) => (n['Workers Planned'] ?? 0) >= 1)).toBe(true);
           return nodes.some((n) => (n['Workers Launched'] ?? 0) >= 1);
         }, 60_000);

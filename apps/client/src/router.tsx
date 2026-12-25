@@ -1,7 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
-import { useTranslation } from '@erp/i18n';
+// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` and `/settings/scheduling` (lazy chunks of their own), `/settings/device`, the pages of `views/settings/data-in-pages.tsx` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { PageView } from '@erp/runtime';
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import {
@@ -15,7 +14,7 @@ import { configQuery, errorCode, meQuery, myTenantsQuery, queryClient } from './
 import { currentDeviceBoot } from './device';
 import { isAppHost } from './host';
 import { isAway } from './offline-view';
-import { pageChunk } from './page-chunk';
+import { chunkPending, pageChunk } from './page-chunk';
 import { homePageId, loadRuntimePage } from './page-data';
 import { BillingPage } from './views/billing/billing';
 import { BillingPending, loadBillingPage } from './views/billing/billing-data';
@@ -27,6 +26,11 @@ import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
+import {
+  currenciesRouteOptions,
+  entitiesRouteOptions,
+  importsRouteOptions,
+} from './views/settings/data-in-pages';
 import {
   DesignSettingsPage,
   DesignSettingsPending,
@@ -69,16 +73,6 @@ const LazyGroups = pageChunk(
   (m) => m.GroupsPage,
 );
 
-/**
- * The loading text of a settings page that is its own chunk, as its route's pending view: the
- * page's own catalog key, element and classes (the shell cannot import the page's chunk).
- */
-function chunkPending(namespace: string, key: string) {
-  return function ChunkPending() {
-    const { t } = useTranslation(namespace);
-    return <p className="text-sm text-muted-foreground">{t(key)}</p>;
-  };
-}
 const MembersPending = chunkPending('shell', 'members.loading');
 const GroupsPending = chunkPending('shell', 'userGroups.loading');
 const DomainPending = chunkPending('shell', 'domain.loading');
@@ -297,6 +291,31 @@ const connectionsRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <ConnectionsPage />),
 });
 
+const entitiesRoute = createRoute({ getParentRoute: () => authRoute, ...entitiesRouteOptions });
+const currenciesRoute = createRoute({
+  getParentRoute: () => authRoute,
+  ...currenciesRouteOptions,
+});
+
+const importsRoute = createRoute({ getParentRoute: () => authRoute, ...importsRouteOptions });
+
+// Settings, Scheduling: its pending view, its chunk and its route stand together here, so they move
+// in one piece to a file of the shell's (TUI17, SPEC section 11).
+const SchedulingPending = chunkPending('meetings', 'loading');
+const SchedulingPage = pageChunk(
+  () => import('./views/settings/scheduling'),
+  (m) => m.SchedulingPage,
+);
+const schedulingRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/scheduling',
+  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => SchedulingPage.load(),
+  pendingComponent: SchedulingPending,
+  component: () => (isAppHost() ? <NotFound /> : <SchedulingPage />),
+});
+
 const billingRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/billing',
@@ -365,6 +384,10 @@ export const router = createRouter({
       domainRoute,
       emailRoute,
       connectionsRoute,
+      entitiesRoute,
+      currenciesRoute,
+      importsRoute,
+      schedulingRoute,
       deviceRoute,
       billingRoute,
     ]),

@@ -2,10 +2,10 @@
   "version": 1,
   "hash": "sha256",
   "files": {
-    "docs/contracts/configuration.md": "f314899562d59c97158e1a18b216ade881922bef2a2071643f36eeb5e5e87098",
+    "docs/contracts/configuration.md": "5f679dee81119bd3bfd7cbf0f8ac3a536f2094c106bdb743914259752515333b",
     "docs/contracts/permissions.md": "9b5d089d7f99a4b00909fd3a9d1247623a38a73cf3d76530d9cf5bac4ec84d39",
-    "docs/contracts/records.md": "dc06c123d6538b59d0c8c5b8b7c6e575f9988448430a2bda3b0eedb8fc1b4711",
-    "docs/contracts/tenancy.md": "d6e83e86ced645ce0e3a60b0c84a881916570acae92cc73752414a9eda83a671",
+    "docs/contracts/records.md": "e257a7f4c1e7dc14fbfb83302d7fd482be04caf7c5775e33904a27c1da46ce3d",
+    "docs/contracts/tenancy.md": "307ad8d28aafbd348c01602230339fdbb9b8aad607e71185d90538a6df236bbf",
     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
     "packages/blocks/test/contract/define.test.ts": "9ba332da0a0de47cafe59c29a40ccdd7c3d02459aeea33d6cf9f3a03f01d0e2d",
     "packages/blocks/test/contract/helpers.tsx": "bb35efc3e67d361a238b8dbaa20ab1db8b35fb66480175476e41490308af3a19",

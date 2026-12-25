@@ -737,7 +737,8 @@ describe('an invoice of more lines than one page', () => {
     const read: TenantDb['read'] = (fn) =>
       admin.db.read((tx) => {
         const query: typeof tx.query = (text, params) => {
-          if (text.includes('"rt_invoice_line"') && text.includes(' r.id in (')) {
+          // The ids of the page first, then a row for each (`list` in packages/records).
+          if (text.includes('"rt_invoice_line"') && text.includes(' as p(id, plan_pos) ')) {
             sent.push({ text, params: params ?? [] });
           }
           return tx.query(text, params);

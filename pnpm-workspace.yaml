@@ -124,6 +124,10 @@ catalog:
   esbuild: 0.28.2
   # Vercel's own route merging, used by tools/build/test to emulate `vercel build` (TDEPS01; Apache-2.0).
   "@vercel/routing-utils": 6.6.1
+  # Word files of @erp/intake-docs (TIMPU1S01; MIT).
+  "officeparser": 8.9.1
+  # Draws PDF pages and pictures in @erp/intake-docs (TIMPU1S01; MIT).
+  "@napi-rs/canvas": 1.2.1
   # Company sign-on (T12ES01, design part 12 2.16; MIT): the OIDC relying party, the SAML
   # service provider, and the XML signer of the SAML stand-in tools/idp-mock/saml.mjs (development only).
   "openid-client": 6.9.1
@@ -158,6 +162,9 @@ overrides:
   # changed its licence to BlueOak-1.0.0, which SPEC section 4 does not allow in production; 4.2.11 is
   # ISC. Development tools keep 4.2.12 (TIMPRS01, docs/DECISIONS.md).
   "unzipper-esm>graceful-fs": 4.2.11
+  # officeparser (@erp/intake-docs, TIMPU1S01) asks for tesseract.js, its text recognition, which
+  # the product never runs: it is left out of the install.
+  "officeparser>tesseract.js": "-"
 
 # vite-plugin-pwa lists workbox-build as a peer. The service worker of apps/client (src/pwa/sw.ts)
 # is written without Workbox and its manifest is injected by vite.config.ts, so the peer is not

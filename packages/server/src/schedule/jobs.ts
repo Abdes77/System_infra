@@ -35,6 +35,7 @@ export function registerScheduleJobs(): void {
       name: SCHEDULE_HOLDS_SWEEP_JOB,
       job: sweep,
       everySeconds: SWEEP_EVERY_SECONDS,
+      mayWait: true,
     });
   }
   if (!jobByName(SCHEDULE_CALENDLY_SYNC_JOB)) {

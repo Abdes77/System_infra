@@ -119,8 +119,9 @@ const CHECK_COLUMNS = `status, country, number, name, address,
 
 /**
  * The newest stored check of `party` from the source the adapter has now (a fixture's answer never
- * stands in for VIES; switched off, VIES's own stored answers count) and, with a requester, asked
- * by that same requester.
+ * stands in for VIES; switched off, VIES's own stored answers count). With a requester a `valid`
+ * answer counts only when that same requester asked for it, for its request identifier is the
+ * proof of who asked; an `invalid` one counts whoever asked, for a number is invalid for all.
  */
 async function newestCheck(
   db: TenantDb,
@@ -132,7 +133,7 @@ async function newestCheck(
     tx.query<CheckRow>(
       `select ${CHECK_COLUMNS} from tenant.tax_vat_checks
         where tenant_id = $1::uuid and country = $2 and number = $3 and source = $4
-          and ($5::text is null or requester = $5)
+          and ($5::text is null or requester = $5 or status = 'invalid')
         order by checked_at desc, id desc limit 1`,
       [
         tx.tenantId,
@@ -213,8 +214,8 @@ function checkOf(party: VatParty, answer: ViesAnswer, source: ViesAdapter['sourc
  * Whether a VAT number is valid. Answered from the newest stored check younger than `maxAgeDays`
  * (0 to 3650, default 1; an `invalid` one at most a day), else asked of VIES, at most
  * `finance.vatChecksPerDay` times in a UTC day (`ValidationError` `vatNumber` `too_many`), and
- * stored before it is answered. With a `requester` only a check asked by the same VAT number
- * counts. `unavailable` is answered and not stored, its call stays counted. A failure to store
+ * stored before it is answered. With a `requester` a `valid` check counts only when the same VAT
+ * number asked for it, an `invalid` one whoever asked. `unavailable` is answered and not stored, its call stays counted. A failure to store
  * rejects: an answer that is no evidence is never shown as one.
  */
 export async function checkVatNumber(

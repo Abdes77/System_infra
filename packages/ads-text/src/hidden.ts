@@ -1,13 +1,7 @@
 // Characters a reader does not see: control and format characters, line breaks, zero-width and
 // direction-changing characters, and halves of a surrogate pair (Q41.306).
 
-import { placesOf, remembered } from './match.ts';
-
-/**
- * Cc, Cf, the line and paragraph separators, lone surrogates, and all that shows as nothing, the empty
- * Braille pattern too.
- */
-const HIDDEN = /[\u2800\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}]/u;
+import { charactersOf, IS_HIDDEN, type Kinds, kindsBetween, kindsOf, remembered } from './match.ts';
 
 // Built from strings: the language level of the project has no literal for the flag `v`, which
 // `RGI_Emoji` (the emoji Unicode recommends, joined ones included) needs.
@@ -24,15 +18,12 @@ const EMOJI_WHOLE = new RegExp(`^(?:${EMOJI})$`, 'v');
 const UNQUALIFIED =
   /(?!\p{Emoji_Presentation})\p{Extended_Pictographic}(?![\uFE0E\uFE0F\p{Emoji_Modifier}])/gu;
 
-const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' });
-
 export interface HiddenCharacter {
   from: number;
   to: number;
   codePoint: number;
 }
 
-const ALL_HIDDEN = new RegExp(HIDDEN.source, 'gu');
 /** The hidden characters an emoji may have; without one of these no part of a line has to be one. */
 const IN_EMOJI = /[\u200D\uFE0E\uFE0F\u{E0020}-\u{E007F}]/u;
 const HAS_EMOJI = /\p{Emoji}/u;
@@ -49,27 +40,36 @@ const withoutEmoji = remembered((part) => {
 
 /**
  * The hidden characters of a text in order. The joiners, variation selectors and tags that belong
- * to one valid emoji are not among them; the same characters anywhere else are.
+ * to one valid emoji are not among them; the same characters anywhere else are. `graphemes` gives the
+ * `graphemeStarts` of the text; it is asked for them only when they are needed.
  */
-export function hiddenCharacters(text: string): HiddenCharacter[] {
+export function hiddenCharacters(
+  text: string,
+  kinds: Kinds,
+  graphemes: () => Int32Array,
+): HiddenCharacter[] {
+  if ((kinds.all & IS_HIDDEN) === 0) return [];
   const found: HiddenCharacter[] = [];
-  if (!HIDDEN.test(text)) return found;
-  if (!IN_EMOJI.test(text)) {
-    return placesOf(text, ALL_HIDDEN).map(({ from, to }) => ({
-      from,
-      to,
-      codePoint: text.codePointAt(from) as number,
-    }));
-  }
-  for (const { segment, index } of graphemes.segment(text)) {
-    if (!HIDDEN.test(segment)) continue;
-    let from = index;
-    // More characters joined to one than any emoji has are none, whatever parts of it might be.
-    for (const char of segment.length > LONGEST_EMOJI ? segment : withoutEmoji(segment)) {
-      const to = from + char.length;
-      if (HIDDEN.test(char)) found.push({ from, to, codePoint: char.codePointAt(0) as number });
-      from = to;
+  /** The hidden characters of a part that begins at `start` of the text. */
+  const addAll = (part: string, its: Kinds, start: number) => {
+    for (const { from, to } of charactersOf(its, IS_HIDDEN)) {
+      const codePoint = part.codePointAt(from) as number;
+      found.push({ from: start + from, to: start + to, codePoint });
     }
+  };
+  if (!IN_EMOJI.test(text)) {
+    addAll(text, kinds, 0);
+    return found;
+  }
+  const starts = graphemes();
+  for (let at = 1; at < starts.length; at++) {
+    const from = starts[at - 1] as number;
+    const to = starts[at] as number;
+    if ((kindsBetween(kinds, from, to) & IS_HIDDEN) === 0) continue;
+    const segment = text.slice(from, to);
+    // More characters joined to one than any emoji has are none, whatever parts of it might be.
+    const part = segment.length > LONGEST_EMOJI ? segment : withoutEmoji(segment);
+    addAll(part, kindsOf(part), from);
   }
   return found;
 }

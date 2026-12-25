@@ -1,0 +1,82 @@
+{
+  "id": "text-13",
+  "group": "text",
+  "language": "sv",
+  "format": "docx",
+  "features": [
+    "price list with section headings that are the category",
+    "the price at the end of a wrapped line",
+    "prices written in different ways"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "11pt",
+    "font": "Calibri"
+  },
+  "tables": [
+    {
+      "name": "Verkstadens priser",
+      "columns": {
+        "cat": "Kategori",
+        "job": "Jobb",
+        "price": "Pris"
+      },
+      "chosen": ["Kategori"],
+      "rule": "Rubriken är kategorin. Jobbet är orden före priset utan skiljetecken i slutet, priset är skrivet som i listan. Lånecykeln i sista stycket är ingen rad: den kostar inget."
+    }
+  ],
+  "content": [
+    {
+      "title": "Verkstadens priser"
+    },
+    {
+      "text": "Cykelboden vid torget. Delar tillkommer om inget annat står. Osäker på vilket jobb du behöver? Kom in, vi tittar gratis. Pris för elcykel är detsamma."
+    },
+    {
+      "heading": "{cat>|Service}"
+    },
+    {
+      "items": [
+        "{+job|Liten service}, {price|495 kr}",
+        "{+job|Stor service med rengöring av drivlinan, nya vajrar och riktning av båda hjulen} {price|1 295 kr}",
+        "{+job|Vårkoll} – {price|250:-}"
+      ]
+    },
+    {
+      "heading": "{cat>|Hjul och däck}"
+    },
+    {
+      "items": [
+        "{+job|Punktering fram}: {price|180 kr}",
+        "{+job|Punktering bak}: {price|220 kr}",
+        "{+job|Punktering bak på cykel med navväxel, slang ingår}: {price|320 kr}",
+        "{+job|Riktning av hjul}, {price|från 200 kr}",
+        "{+job|Byte av däck}, {price|150:-}"
+      ]
+    },
+    {
+      "heading": "{cat>|Bromsar}"
+    },
+    {
+      "items": [
+        "{+job|Byte av bromsbelägg}, {price|190 kr per hjul}",
+        "{+job|Luftning av hydraulisk broms} {price|450 kr}",
+        "{+job|Ny bromsvajer} – {price|240 kr}"
+      ]
+    },
+    {
+      "heading": "{cat>|Växlar och drivning}"
+    },
+    {
+      "items": [
+        "{+job|Justering av växlar}, {price|200 kr}",
+        "{+job|Byte av kedja}: {price|180 kr}",
+        "{+job|Byte av kedja och kassett}: {price|350 kr}",
+        "{+job|Nytt vevlager}, {price|495 kr}"
+      ]
+    },
+    {
+      "text": "Lämna cykeln före tio så är den oftast klar samma dag. Under tiden får du låna en av våra. Telefon 08-465 004 41."
+    }
+  ]
+}
