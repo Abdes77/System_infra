@@ -26,7 +26,7 @@ import {
 import { CURRENCY_CODES } from '@erp/money';
 import type { FieldValue, RecordRow, RecordTypeDef } from '@erp/records';
 import { getEntity, type LegalEntity, lockEntityCurrency } from '@erp/records/entities';
-import { effectivePolicy } from '@erp/records/model';
+import { effectivePolicy, normalizeValue } from '@erp/records/model';
 import {
   forCaller,
   lockDocument,
@@ -403,6 +403,21 @@ const onlyEmpty = (
 };
 
 /**
+ * The issues of values copied to the invoice that its own fields do not take. A tenant may map a
+ * column with a field of another type (an address of one line): the system write would refuse the
+ * whole posting without a word a person can use. The options of a choice are not asked, as there.
+ */
+function unfit(type: RecordTypeDef, values: Readonly<Record<string, FieldValue>>): Issue[] {
+  const ids = columns(type);
+  return Object.entries(values).flatMap(([column, value]) => {
+    const field = type.fields.find((f) => f.id === ids[column]);
+    if (field === undefined || field.type === 'choice' || field.type === 'multiChoice') return [];
+    const result = normalizeValue(field, value);
+    return result.ok ? [] : [{ path: column, code: result.code }];
+  });
+}
+
+/**
  * True when a formula of the row changed a value the amounts were computed from, by the write of the
  * amounts (a discount that reads `net_amount`): the document would then contradict itself.
  */
@@ -540,6 +555,9 @@ async function post(
   if (filled.skipped.length > 0) {
     throw new ValidationError(filled.skipped.map((path) => ({ path, code: 'formula_conflict' })));
   }
+  // The person can type it on the invoice in a form the field takes; then nothing is copied.
+  const unfitting = unfit(types.invoice, filled.values);
+  if (unfitting.length > 0) throw new ValidationError(unfitting);
   const open = openAmount({ total, credited: 0, paid: 0 });
   const header = {
     status: 'posted',
