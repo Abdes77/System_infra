@@ -2420,7 +2420,9 @@ answer it as `notices`. Rollouts have no screen yet, so read their `notices` in 
    configuration. What acts as the role is a workflow (`workflowId`), or `acting` with its `kind`
    (`api_key` or `webhook`), its id and the name the customer gave it. `rollouts.targets` leaves that
    name out; the answer of `rollouts.rollback` has it. Only live ones are named: not a revoked or
-   expired key, nor a webhook that is off; a paused webhook is.
+   expired key, nor a webhook that is off; a paused webhook is. Without the name, ask the customer's
+   admin: the workspace's own lists (`apiKeys.list`, `webhooks.list`) show the id, the name and the
+   role of each.
 2. Decide which of the two is right:
    - The role should not depend on the hidden value: change the condition of the role to a field it
      may see. When the template holds the role, publish a new version of the template and upgrade
