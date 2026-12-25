@@ -1,42 +1,28 @@
-# TUI08: hand-over (24 December 2026, 23:40 UTC)
+# TUI08: hand-over
 
 Track "Plans, trials, billing, limits and module settings". Branch `claude/final-build-tui08`; chain session D
 gives the word for merging main at the end and for the pull request. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`.
 
-## Where it stands
-- Closed, reviewed, pushed: S01 to S05. Main cc4631227 is merged, with the repair of `settings.module.list` (reviewed) and chain A's dialog
-  commit. S06: built, gate passed, reviewed; its review changed product code (`S06-review-report.md`), so it WAITS for a new full verify.
-- **Written, not closed: S07a, S07b, S08, S09, S10, S11, S12a, S12c, S12d, S12, S14, S12b, S13a, S13b, S13c, S13, S15, S16.** All of it, with
-  S06's review, is in `unfinished.patch.gz` beside this file: the whole tree of the track against main `cc4631227`. To get it:
-  `git checkout -B tui08-joined cc4631227 && gunzip -c unfinished.patch.gz | git apply --index` (copy the file out of the tree first).
-- Not written: S16b, S16c, S17, S18.
+## Where it stands (25 December 2026, 02:15 UTC)
+- **ALL CODE IS ON THE BRANCH AS COMMITS; no patch file is needed any more.** S01 to S05 are closed by their gates. S06 to S16c are written,
+  reviewed one by one (reports in `autobuild/reports`), joined, and merged with main fccd63fb6, but their gates have not run: the plan
+  shows 5 of 28. The run is PAUSED (`ab.mjs pause`). Not written: S17, S18 (closing).
+- **Do not land the head before the full verify is green.** The last green one was on an older tree (6ca554416, 24 December: 85,818
+  passed); much is newer: migrations 5985 to 5989, signup and payment repairs, the sign-in on the server, the merge with main.
 
-## What was run, what not
-- Joined tree, 24 December: migrations 5980 to 5983 on an empty database, typecheck, lint, check, 1,353 component tests, 1,035 tests of
-  billing, signup, contracts, alerts, platform tables: green. NOT RUN there: isolation, sign-in, restore, the two browser journeys.
-- Shared full verify on ed3991837 (S05 to S09, S11, S14): one red, main's own speed test; the chain session's ruling is in
-  `autobuild/reports/TUI08S05.review.md`. It does not cover S06's repairs.
-- Reviews with real runs, by agents that did not build, their repairs in the patch, their reports in the patch's `autobuild/reports`:
-  DONE for every step. Reviews running when a session ended are lost: start them again by `review-rule.md`.
-- In the patch, ALL built and independently reviewed: every step, 5984, 5985, 5986 (signup), the overdue clock (`nothingOwed`),
-  nothing sent for another user, both browser journeys (alone 28 to 30 s; first cold run 39). No review is owed before the full verify.
-- The patch (tree 6ca554416) had a GREEN full verify (85,818 passed) and a green K1 on the chain's machine; K1 is red on ours by time only.
-- The stronger model read it (STRONG-screens.md, STRONG-server.md). ALL its repairs are built, reviewed and IN `unfinished.patch.gz`
-  (migrations 5980 to 5988). On top, `reopen.patch.gz` (BRIEF-E: staff reopen a closed workspace, 5989), in review.
-  Running at 23:40: last reading of the joined payment code, review of reopen, splitting e2e/admin/plans-billing.spec.ts in two (30 s).
-  Then join, 5989 into the release steps of RUNBOOK, one more full verify, land the steps in plan order.
-- **Repair of the trial limits (server, found by S06's review):** `trials.offers.save` and `plans.save` stored JSON as a string, so limits of an
-  offer never held; now stored readably, missing guards filled by the server, migration 5984 repairs stored rows. It lands as a named change
-  at a pause (S06's guard forbids server code). Running trials on a repaired offer get their limits at the migration.
-- Nothing was ever checked against the real Stripe: only against Stripe's written pages and the stand-in `tools/stripe-mock`.
-
-## Next, in this order
-1. Finish the reviews in the joined tree (one worktree each), join their repairs.
-2. Run what never ran, the journeys too (`e2e/admin/plans-billing.spec.ts`, `e2e/plan-and-settings.spec.ts`; at most 30 s each).
-3. ONE full verify on the joined, reviewed commit. Product code changed after it needs a new one.
-4. Land the steps one by one in the plan's order (`ab.mjs next`, place the step's files, report with the Verify line, `gate --wait 540`,
-   review report, gate). S06 first.
-5. S16b, S16c, S17, S18, closing. First load: main 318.81 kB, at most 2 kB more.
+## Owed before the pull request
+1. The full verify on the head (`pnpm verify`), then `pnpm kpi:k1 --gate`, each alone on a quiet machine.
+2. A reading, by somebody who did not build it, of: the merge with main (main's `lockTenant`, `sameSession`, `json-types`);
+   `closedBy` of `alerts.list`; the strict id in `ownSignup` (`procedures/signup.ts`); `billing_unmatched` for a deleted workspace.
+3. NOT ON THE BRANCH YET, each comes as a commit when reviewed: (a) sign-in page after the stronger reading (clears what another person
+   fetched, "Signed in as", only https addresses followed), its security review runs; (b) true texts for a cancelled or ended subscription, review runs;
+   (c) opening a closed workspace again, fitted to main's deletion (T11F), being built.
+4. If (c) is not ready: take it OUT of the pull request: `packages/server-admin/src/procedures/reopen.ts` and its test, `tenants.reopen` in
+   the contract and the snapshot, `apps/admin/src/views/tenants/reopen.tsx`, the list `closed` of `tenants.mine`, migration 5989, its
+   lines in RUNBOOK, ARCHITECTURE, THREAT_MODEL, C59-3. As it is on the branch it does NOT see main's running deletion: 6 tests are red.
+5. Then the steps through their gates in the plan's order, or the chain session's ruling to land the branch as one.
+6. Not run on the final tree: the whole browser suite, `test:a11y`, `bundle:report` (main 318.81 kB, at most 2 kB more), `kpi:billing`.
+   Nothing was ever checked against the real Stripe, only against its written pages and `tools/stripe-mock`.
 
 ## Rulings of the chain session, still to be kept
 - S12a, S12c, S12d in ONE pull request; S12 never reaches main without S12a.
@@ -59,15 +45,19 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
   keep one export line at the merge.
 - Reported, not ours: calls through Stripe's own library do not pass `@erp/egress`, and the check does not look at them.
 
-## Release rule (for the pull request's Deploy line, word for word)
-**Migrations 5980 to 5986 first (and 5984 again after the last old server stopped), then the new code; once they are applied, no old server keeps running.** What an
-old one can still do wrong and the three queries for the day after: `docs/RUNBOOK.md`, "Release migrations 5980 and 5981" (in the patch).
-**No real customer may pay through signup or subscribe before these repairs are in main and read on the stronger model.**
-No bank debit at Stripe (1.TUI08-2); refunds are made by hand (1.TUI08-1, 1.TUI08-3, 1.TUI08-4).
+## The pull request's Deploy line (the numbered steps: docs/RUNBOOK.md, "The whole release of track TUI08 in its order")
+Before: the check 9.TUI08-1 (10) in Stripe's test mode (needs a key). Then: migrations 5980 to 5989 first (without 5989 nobody gets from the list of
+workspaces into one); add `invoice.voided` to the events of the Stripe endpoint; new code everywhere; no price change at Stripe until one day
+AFTER the old servers are stopped; no deletion and no reopening of a workspace until then; stop every old server; `pnpm db:repair-5984
+--target ...`; the two read-only queries, again the next day; failed deliveries at Stripe up to the stop; from that day every working day the
+query for open payment alerts. **Do not set OPS_S3_BUCKET on any hosted app before chain F's lifecycle repairs are in main and the closed
+accounts were looked through: within the hour every account closed 23 days ago or longer gets its notice.**
+**No real customer may pay through signup or subscribe before these repairs are in main.** No bank debit at Stripe (1.TUI08-2).
+Owner's work: `docs/HUMAN_TODO.md` 1.TUI08-1 to -8, 9.TUI08-1. Owner's questions: C59-1 to C59-3 and C6-1 (`docs/OPEN_QUESTIONS.md`).
 
 ## Traps
 - `ab.mjs`: `pause` BEFORE the closing gate, else the next step is issued at once and `replan` refuses. Plan, briefs and `protect` paths
   are guarded while a step is open. Nothing heavy beside a gate.
 - Test databases that saw an earlier 5980 to 5983 must be dropped and rebuilt (`pnpm db:setup`, `pnpm db:migrate`).
-- `docs/DECISIONS.md` conflicts: keep both sides. `world.ts` and `whole.ts` in `packages/server/test/isolation` are main's, whole.
+- `docs/DECISIONS.md` conflicts: keep both sides. After merging main: `pnpm db:setup` (new role).
 - Commands: `pg_ctlcluster 16 main start`; `node autobuild/ab.mjs status`; `next`; `gate --wait 540`; `pnpm verify`.
