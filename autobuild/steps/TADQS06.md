@@ -33,6 +33,7 @@ are added there later and cannot be forgotten.
 - `COPY_EXCEPTIONS`: `{ table, reason }[]`, empty today. `copies.test.ts` reads every table `tenant.ads_*` from the catalog: each is in `PROFILE_COPIES` or an exception, else it fails with a text that names Q41.2304 point 2. `ads_briefs` and `ads_planner_state` may be exceptions
   only while `advertising/planner/brief-source.ts` does not exist: without the port no word of a profile can get there. The test prints `planner copies: not covered, waits for TADA`. **Say the same in the report; do not say they are covered.**
 - `clean-job.ts`: `advertising.business-profile.clean`, daily, queue `bulk`, key `core`, handler with the clock as in TADQS05. One query looks whether something is too old; only then one change by key. No word in audit or event.
+  It runs in every billing stage: it wants `account: 'records'` (TADQ-common, "An account that does not pay"). When `defineJob` takes `account`, name it there. Until then nothing is to do: today `run.ts` and `schedules.ts` ask no stage, so the job runs in a `restricted` and a `shut` account.
 - `forget.ts`: `forgetBusinessProfile(tenantId, actor)`, `getTenantDb(tenantId, 'admin')`, one transaction, writing nothing when there is nothing. It imports nothing of the connectors or the gate. `P/index.ts` hands it to server-admin as `@erp/server/advertising/business-profile`.
 - `tenants.close`: `forget` first, then the status, then `forget` once more. An unknown tenant still answers `NOT_FOUND`; the staff audit row stays one; closing twice works. TADS, TADM and others add to this handler: our two calls stand alone.
 - **The hourly part** `lifecycle/business-profiles.ts`, one line in `LIFECYCLE_HOURLY`: for tenants with status `closed`, whichever way they were closed, `forgetBusinessProfile`. In order of id from a cursor of its own (`updateCursor`), at most 200 an hour, one read each when there is
@@ -45,10 +46,11 @@ are added there later and cannot be forgotten.
 - the cases of step `TADQS06` run with their ids
 - `day-29.test.ts`: a profile with a text of its own in every member, 29 days later (injected clock): no text of it stands in any table of the tenant **or of another schema** (queue, failures), nor in the captured output; in `ready`, `failed`, `choose`, `listing` with a cursor, with the key
   off, and after a run whose write a check constraint refused; on day 27 it is still there, so the test can fail
+- a `restricted` and a `shut` account: the clean job, started by its schedule and run by the runner (not by a call of the handler), deletes there too. This test turns red when `main` brings the stages and the job is not named
 - closing through `tenants.close` and through `billing_advance`; a reading job that still runs; a row written between the two calls; a second call that throws, healed by the hourly part; a first call that fails leaves the tenant open. **Tenant B with the same `location_id` stays byte for byte**, in
   all of them. The hourly part with 450 closed tenants (a seam for the list) goes on where it stopped
 - `node autobuild/steps/tadq-checks.mjs tests TADQS06 packages/server/test/advertising/business-profile packages/server/test/isolation/jobs.test.ts` and `... tests - packages/server-admin` exit 0
-- `node autobuild/steps/tadq-checks.mjs scope TADQS06` exits 0; the report has `Rule 14:`, `Provides:`, `Not covered:` (the planner's tables, database backups)
+- `node autobuild/steps/tadq-checks.mjs scope TADQS06` exits 0; the report has `Rule 14:`, `Provides:`, `Account: advertising.business-profile.clean records`, `Not covered:` (the planner's tables, database backups)
 - the report has this line, word for word up to the last full stop: `Plan changes needed: PAUSE: run "node autobuild/ab.mjs pause waits for TADS in main" now, never "next".` and behind it the corrections of later briefs, or "No corrections."
 - typecheck, lint and check pass; the full run ends with exit 0 and its line is in the report
 
@@ -63,4 +65,4 @@ Look for a copy the test does not look at, and for a text of a profile that a fa
 
 ## For the screens
 
-Your report has a section "For the screens": what the screen of the profile must do and which procedures it calls (sign in, choosing among several profiles, the state of the read, when it was last read, what was deleted after 28 days, remove, how to remove the app at Google). Nothing is added to `autobuild/UI_DEFERRED.md`; the tracks TADU1 and TADU2 build the screens. Procedures come in TADQS08: name them as the spec does (Q41.2306). The orchestrator sends these lines to the chain session.
+Your report has one line starting `For the screens:` and going on in the same line: what the screen of the profile must do and which procedures it calls (sign in, choosing among several profiles, the state of the read, when it was last read, what was deleted after 28 days, remove, how to remove the app at Google). Nothing is added to `autobuild/UI_DEFERRED.md`; the tracks TADU1 and TADU2 build the screens. Procedures come in TADQS08: name them as the spec does (Q41.2306). The orchestrator sends these lines to the chain session.

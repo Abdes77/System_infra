@@ -29,7 +29,7 @@ Google, no workflow reaches it, and removing it never touches the same person's 
 
 ## Interfaces and what is settled
 
-- `google-business.ts` as the spec's table: hosts in that order, three operations, all GET, all `internal: true`, `output: []`, no `rows`, `test: { operation: 'list_accounts', input: {} }`, no `revokeUrl` with one comment that says why. Each request has
+- `google-business.ts` as the spec's table: hosts in that order, three operations, all GET, all `internal: true`, `output: []`, none with `rows` (else a data source is answered `invalid_input` and could tell a closed operation from a missing one, `operation_not_allowed`; a test looks at all three), `test: { operation: 'list_accounts', input: {} }`, no `revokeUrl` with one comment that says why. Each request has
   `policy: { timeoutMs: REQUEST_TIMEOUT_MS }`, 5,000, exported: TADQS05 proves with it that a run stays under its limit. Inputs `account`, `location` (`^[0-9]{1,25}$`), `pageToken` (at most 1,000); any other member is refused. `list_accounts` answers
   ids only: a personal account's name is a person's name.
 - `get_location` answers what `readLocation` gives; the lists follow "Lists" of TADQ-common. `readError` gives `{ reason }` of a 403 when it is one of the three of line C4, else null: no other text of an error leaves the connector.

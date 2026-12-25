@@ -342,6 +342,29 @@ describe('the states', () => {
     }
   });
 
+  it('a list ends where the next location would go over a limit, and says whether more was left', () => {
+    const MAX_LIST = 60_000;
+    const ended = (id: string) => {
+      const c = casesOf('TADQS05').find((s) => s.id === id);
+      if (c === undefined || !('line' in c)) throw new Error(`There is no state case "${id}"`);
+      const given = c.answers[0];
+      if (given === undefined || !('body' in given)) throw new Error(`${id} has no body`);
+      const { locations } = given.body as { locations: unknown[] };
+      const kept = c.expect.row?.candidates?.items ?? [];
+      const seen = (c.row.candidates?.items.length ?? 0) + locations.length;
+      return { kept, seen, more: c.expect.row?.more };
+    };
+    const size = (items: unknown[]) => bytes({ items, cursor: null });
+    const byBytes = ended('state-l3-sixty-thousand-bytes');
+    expect(size(byBytes.kept)).toBeLessThanOrEqual(MAX_LIST);
+    // Every location but the last one of this case is of one size.
+    expect(size([...byBytes.kept, byBytes.kept.at(-1)])).toBeGreaterThan(MAX_LIST);
+    expect(byBytes).toMatchObject({ seen: byBytes.kept.length + 2, more: true });
+    const whole = ended('state-l3-exactly-two-hundred');
+    expect(whole.kept).toHaveLength(200);
+    expect(whole).toMatchObject({ seen: 200, more: false });
+  });
+
   it('each limit of the table has a case a minute before it and one a minute after', () => {
     const MINUTE = 60_000;
     const age = (id: string, column: 'read_at' | 'listed_at' | 'missing_at' | 'tried_at') => {
@@ -362,6 +385,9 @@ describe('the states', () => {
     }
     expect(age('state-t5-choose-minute-after', 'listed_at')).toBe(days28 + 1);
     expect(age('state-t5-choose-minute-before', 'listed_at')).toBe(days28 - 1);
+    expect(age('state-t5-ready-no-candidates', 'listed_at')).toBe(days28 + 1);
+    // The third retry: 5, 30 and 120 minutes, each after the attempt before it.
+    expect(age('state-c3-new-row-next-day', 'tried_at')).toBe(5 + 30 + 120);
     const due = (id: string) => {
       const c = casesOf('TADQS05').find((s) => s.id === id);
       if (c === undefined || !('line' in c)) throw new Error(`There is no state case "${id}"`);

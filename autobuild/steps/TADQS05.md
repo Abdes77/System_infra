@@ -34,19 +34,22 @@ moment or run twice leaves the old row or the new one, never half of either.
 - The job `advertising.business-profile`, queue `bulk`, key `advertising.business_profile`, schedule every 86,400 seconds; `jobs.ts` registers it (`registerBusinessProfileJobs()`), one line in `registerServerJobs()`. Keys of the tenant from `tenant_runtime`,
   handed to `callConnector`, source `schedule`, with an idempotency key.
 - `LAST_START_MS` is 2,000: with a renewal of 10 seconds, a request of 5 and 2 for writing a run ends within 19 of its 20 seconds. The spec's "at most 4 seconds" is its outer limit.
-- Retries: `enqueueJob` with `runAt` and the payload `{ try: 1 | 2 | 3, of }`, written in the same commit as `tried_at`; a payload of any other form counts as none.
+- Retries: `enqueueJob` with `runAt` and the payload `{ try: 1 | 2 | 3, of }`: the first in the same commit as `tried_at`, the second and third in a commit that leaves the row as it is. When the third fails too, and at C4, a `next_read_at` later than `tried_at` is set to `tried_at`: an early request is read by the next daily run; a payload of any other form counts as none.
+- An account that does not pay: the job wants `account: 'waits'` (TADQ-common, "An account that does not pay"). When `defineJob` takes `account`, name it there; else only the line `Account:` of the report says so, and nothing in the handler asks for the stage.
 - Accounts and locations are listed with the row's own connection only. The audit row and the event hold `state`, and a code where there is one. No text of a profile is in an audit row, event, payload, error or log line; an error of PostgreSQL that quotes
   the row (a check that refuses) is caught and thrown anew with its code alone.
 
 ## Done when
 
 - `states.test.ts` and `read-job.test.ts` run every case of step `TADQS05` with its id, the second against `fake-google.ts` through the real gate. No test waits: the clock moves per request, each continuation is a call of the handler
+- rules without a case, each with a test of its own: the times of the second and third retry (5, 30 and 120 minutes, each from the end of the attempt before it, all with one `of`); the second read of R4 by a daily run whose `next_read_at` is days away; the `error_code` of R5; `not_verified` with `more` true (none verified and a page left at the 20th request); a new sign-in found in
+  `choose` by a daily run
 - the time budget: the constants add up to at most `RUN_LIMIT_MS`; a renewal in front of the second request; a run whose `signal` is aborted writes nothing, at each of its writes
 - a row made with the column defaults (microseconds) is found by its `created_at`; 200 locations in 3 accounts, one of them twice, over several slices; a location outside the United States ends in `ready` with its address and areas; two runs at once and a run cut
   off between answer and write leave one right row; key off: no job runs; without the variables nothing changes
 - the isolation entry: a run for A with B's and C's ids in the payload changes nothing of B or C and shows no word of their profiles
 - `node autobuild/steps/tadq-checks.mjs tests TADQS05 packages/server/test/advertising/business-profile packages/server/test/isolation/jobs.test.ts packages/jobs` exits 0
-- `node autobuild/steps/tadq-checks.mjs scope TADQS05` exits 0; the report has `Rule 14:` and `Provides:`
+- `node autobuild/steps/tadq-checks.mjs scope TADQS05` exits 0; the report has `Rule 14:`, `Provides:` and `Account: advertising.business-profile waits`
 - typecheck, lint and check pass; the full run ends with exit 0 and its line is in the report
 
 ## Out of scope

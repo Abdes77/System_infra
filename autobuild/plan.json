@@ -403,7 +403,7 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS05 'Rule 14:' 'Provides:' 'Verify: exit 0'",
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS05 'Rule 14:' 'Provides:' 'Account:' 'Verify: exit 0'",
           "timeout_s": 120
         },
         {
@@ -459,7 +459,7 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS06 'Rule 14:' 'Provides:' 'Not covered:' 'Plan changes needed: PAUSE' 'Verify: exit 0' 'For the screens'",
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS06 'Rule 14:' 'Provides:' 'Account:' 'Not covered:' 'Plan changes needed: PAUSE' 'Verify: exit 0' 'For the screens:'",
           "timeout_s": 120
         },
         {
@@ -581,7 +581,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS08 'Rule 14:' 'Provides:' 'Verify: exit 0' 'For the screens'",
+          "cmd": "node autobuild/steps/tadq-checks.mjs report TADQS08 'Rule 14:' 'Provides:' 'Verify: exit 0' 'For the screens:'",
           "timeout_s": 120
         },
         {

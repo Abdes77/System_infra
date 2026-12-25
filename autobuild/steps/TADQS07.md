@@ -19,6 +19,7 @@ Every name, file and behaviour of TADS and TADA that the later briefs lean on wa
 
 - `docs/DECISIONS.md`
 - `packages/server/src/advertising/business-profile/copies.ts` (`COPY_EXCEPTIONS` only)
+- `packages/server/src/advertising/business-profile/{jobs,read-job,clean-job}.ts` (the member `account` of the two `defineJob` only)
 
 ## What to do and to look up (each with file, line and the exact signature in the report)
 
@@ -31,6 +32,8 @@ Every name, file and behaviour of TADS and TADA that the later briefs lean on wa
 7. `savePlan`: which function says what the tenant's domains are; `tenant.ads_plan_versions.facts` (the proven claims): the profile must never reach it.
 8. TADA there or not. If yes: `gatherBrief`, `AdBrief`, `PlanPlace`, `BusinessFact`, `factsFor(db)`, the function that saves staff's values; **every place in `tenant.ads_briefs` and `tenant.ads_planner_state` where a fact's words stand beside its id** (`brief`, `work`, `last`, `claims`; also `pending`, `values`,
    `refreshed`: say why not), who writes each, and where the profile's read time can stand beside `last` and `claims`; what a run does when its `work` was emptied; whether TADA already added what Q41.1543 point 6 asks.
+9. Billing stages: does `defineJob` take `account` (`packages/jobs/src/registry.ts`)? If yes: `advertising.business-profile` gets `'waits'` and `advertising.business-profile.clean` gets `'records'` at their `defineJob`, where TADQS05 and TADQS06 did not name them already. If not: change nothing, and
+   `Plan changes needed:` says that the step after the merge that brings it does so. Either way the report has a line `Account:` with file and line of what `main` does.
 
 ## Done when
 
@@ -43,7 +46,7 @@ Every name, file and behaviour of TADS and TADA that the later briefs lean on wa
 
 ## Out of scope
 
-- Any other code. A fault found in TADS or TADA: a line in the report for the chain session, not a repair.
+- Any other code but the two members of point 9. A fault found in TADS or TADA: a line in the report for the chain session, not a repair.
 
 ## Review
 
