@@ -377,6 +377,19 @@ describe('import dialog: which run', () => {
     expect(q('[data-slot="csv-unchecked"]')).toBeNull();
   });
 
+  it('an import that was not started can be tried again with the same file, unasked', async () => {
+    imports.mockResolvedValue(check(300));
+    fake.jobs.start.mockRejectedValueOnce(refused('IMPORT_NOT_STARTED'));
+    await open();
+    await choose();
+    await confirm();
+    expect(alerts()).toEqual(['The import was not started. Try again.']);
+    await confirm();
+    expect(fake.jobs.start).toHaveBeenCalledTimes(2);
+    expect(fake.jobs.start.mock.calls[1]).toEqual(fake.jobs.start.mock.calls[0]);
+    expect(q('[data-slot="csv-job"]')).not.toBeNull();
+  });
+
   it('keeps the offer after a start that may succeed later, and has none without jobs', async () => {
     imports.mockRejectedValue(invalid('too_many_rows'));
     fake.jobs.start.mockRejectedValueOnce(refused('RATE_LIMITED'));
@@ -531,6 +544,7 @@ describe('import dialog: refusals of the start', () => {
     [refused('FORBIDDEN'), 'You may not import into this list.'],
     [refused('RATE_LIMITED'), 'Too many requests: try again in a few seconds.'],
     [refused('IMPORT_RUNNING'), 'An import into this list is already running.'],
+    [refused('IMPORT_NOT_STARTED'), 'The import was not started. Try again.'],
     [refused('INTERNAL_SERVER_ERROR'), 'The file could not be processed.'],
     [invalid('brand_new'), 'The file could not be processed.'],
   ])('says %o', async (error, sentence) => {

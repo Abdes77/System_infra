@@ -146,6 +146,7 @@ import {
 import { createReportsRuntime, type ReportsApi } from './reports.ts';
 import {
   createTimelineAccess,
+  sendOnce,
   type TimelineData,
   timelineLimit,
   timelineOptions,
@@ -1373,7 +1374,7 @@ function MeGate({
   // CSV import and export exist only for a tenant with the feature; a real import changes records.
   // Imports that run on the server are followed here, so they outlive the dialog.
   const hasCsv = features?.includes('records.csv') ?? false;
-  const jobs = useImportJobs({ api, client, offered: hasCsv, tenantId, userId });
+  const jobs = useImportJobs({ api, client, cache, offered: hasCsv, tenantId, userId });
   const csv = useMemo<CsvTransfer | undefined>(
     () =>
       hasCsv
@@ -1387,7 +1388,9 @@ function MeGate({
             },
             importCsv: async (request) => {
               try {
-                return await api.records.importCsv(request);
+                // Once: a file carries no command id, so a repeat could write its rows twice. A
+                // file chosen before somebody else signed in is not sent, nor checked, as theirs.
+                return await sendOnce(writeRetryOf(cache), () => api.records.importCsv(request));
               } catch (error) {
                 throw toDataError(error);
               } finally {

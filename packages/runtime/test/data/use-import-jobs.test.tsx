@@ -34,8 +34,9 @@ function importApi() {
     finishedAt: null,
   }));
   const records = { ...fake.api.records, importStart: start, importStatus: status };
-  Object.assign(records, { importCancel: vi.fn(async () => ({ status: 'cancelled' })) });
-  return { ...fake, start, status, api: { ...fake.api, records } as unknown as RuntimeApi };
+  const cancel = vi.fn(async () => ({ status: 'cancelled' }));
+  Object.assign(records, { importCancel: cancel });
+  return { ...fake, start, status, cancel, api: { ...fake.api, records } as unknown as RuntimeApi };
 }
 
 /** The provider of a page that has just been opened: nothing is loaded yet. */
@@ -168,6 +169,58 @@ describe('the module that follows imports', () => {
     // Who is here now may import.
     await act(async () => jobs().start(request));
     expect(fake.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends no file of the first when it comes before the page is drawn for the second', async () => {
+    vi.resetModules();
+    const { createRuntimeQueryClient, ownCache } = await import('../../src/index.ts');
+    const { importJobsOf } = await import('../../src/data/use-import-jobs.ts');
+    const fake = importApi();
+    const gate: Deferred<void> = deferred();
+    importing.gate = gate.promise;
+    const client = createRuntimeQueryClient({ owner: csvMe() });
+    const records = fake.api.records as Parameters<typeof importJobsOf>[0]['records'];
+    const cache = ownCache(client);
+    // Without a page: the imports of the first are followed to the end of the test.
+    const first = importJobsOf({ records, client, cache, tenantId: 't1', userId: 'u1' });
+    const stop = first.follow();
+    const refused = expect(first.jobs.start(request)).rejects.toMatchObject({
+      code: 'IMPORT_NOT_STARTED',
+    });
+    client.setQueryData(['me'], csvMe('u2'));
+    gate.resolve();
+    await refused;
+    expect(fake.start).not.toHaveBeenCalled();
+    expect(client.getQueryCache().findAll({ queryKey: ['importJobs'] })).toHaveLength(0);
+    stop();
+  });
+
+  it('first used by what is left of the user before, still works for that user only', async () => {
+    const fake = importApi();
+    const { client } = await open(fake.api);
+    // The module comes, and the first has not used it when the second signs in.
+    const first = jobs();
+    const { loadImportJobs } = await import('../../src/data/use-import-jobs.ts');
+    await loadImportJobs();
+    expect(importing.asked).toBe(1);
+    fake.me.mockImplementation(async () => csvMe('u2'));
+    await act(async () => {
+      client.setQueryData(['me'], csvMe('u2'));
+    });
+    await act(async () =>
+      expect(first.start(request)).rejects.toMatchObject({ code: 'IMPORT_NOT_STARTED' }),
+    );
+    expect(fake.start).not.toHaveBeenCalled();
+    // The first signs in again and imports: what was left of before has no part in it.
+    fake.me.mockImplementation(async () => csvMe());
+    await act(async () => {
+      client.setQueryData(['me'], csvMe());
+    });
+    await act(async () => jobs().start(request));
+    expect(jobs().current('task')).toMatchObject({ status: 'running' });
+    await act(async () => first.cancel('task'));
+    expect(first.current('task')).toBeNull();
+    expect(fake.cancel).not.toHaveBeenCalled();
   });
 
   it('has nothing to cancel or forget before it is there', async () => {

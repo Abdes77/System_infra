@@ -356,6 +356,20 @@ describe('the start of a sign-in', () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it('does not send the browser of the next person to a sign-in they did not begin', async () => {
+    const assign = assigned();
+    await mount();
+    const { queryClient } = await import('../src/api');
+    await act(async () => buttonIn()?.click());
+    fake.me = { ...meOf(), user: { id: 'u2', email: 'b@b.c', name: 'B' } };
+    await act(async () => {
+      queryClient.setQueryData(['me'], fake.me as never);
+    });
+    await settle();
+    expect(starts()).toHaveLength(1);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   it('may be started again when "back" brings the page back as it was left', async () => {
     assigned();
     await mount();

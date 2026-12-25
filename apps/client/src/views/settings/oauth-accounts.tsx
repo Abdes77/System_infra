@@ -4,6 +4,7 @@
 // everything; this only shows it. A refusal or a failure is a text of ours chosen by its code, and
 // no code is ever printed. `AccountState` is drawn only with the feature `connectors.oauth`.
 import { useTranslation } from '@erp/i18n';
+import { ownCache } from '@erp/runtime';
 import { Alert, AlertDescription, Button } from '@erp/ui';
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -129,7 +130,10 @@ function ConnectButton({ id, label, name }: { id: string; label: string; name: s
   };
   const start = useMutation({
     mutationFn: () => api.connections.oauth.start({ connectionId: id }),
-    onSuccess: ({ url }) => {
+    onMutate: () => ownCache(queryClient),
+    onSuccess: ({ url }, _none, cache) => {
+      // Somebody else signed in meanwhile: their browser is not sent to a sign-in they did not begin.
+      if (!cache.mine()) return;
       if (isHttps(url)) window.location.assign(url);
       else stop();
     },

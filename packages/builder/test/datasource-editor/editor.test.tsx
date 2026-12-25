@@ -589,6 +589,18 @@ describe('leaving', () => {
     expect(b.host.textContent).not.toContain('Some settings are not valid yet.');
   });
 
+  it('keeps nothing typed for a builder opened anew, as for the next person here', async () => {
+    await open();
+    await pressed('Add data source');
+    await fill(nameBox(), 'Half a source');
+    b.view.unmount();
+    await open();
+    expect(form(b.host)).toBeNull();
+    expect(b.host.textContent).not.toContain('Some settings are not valid yet.');
+    await pressed('Add data source');
+    expect(nameBox().value).toBe('');
+  });
+
   it('asks before another source takes the place of typed changes', async () => {
     await open({ own: [orders()] });
     await pressed('Edit Orders');

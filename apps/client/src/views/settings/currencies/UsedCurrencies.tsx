@@ -3,7 +3,7 @@
 // and applies itself to what is stored then. The page draws the change at once.
 import { useTranslation } from '@erp/i18n';
 import { CURRENCY_CODES } from '@erp/money';
-import { MONEY_MUTATION } from '@erp/runtime';
+import { MONEY_MUTATION, ownCache } from '@erp/runtime';
 import { Alert, AlertDescription, Badge, Button, Label } from '@erp/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -15,6 +15,8 @@ import { CONTEXT_KEY, contextQuery, LIST_KEY, listQuery, TABLE_KEY } from './que
 import { listErrorKey, SECTION_HELP, SECTION_TITLE } from './texts';
 
 type Change = { kind: 'add' | 'remove' | 'up' | 'down'; code: string };
+/** A change with the app's cache as the person who made it may use it. */
+type Sent = Change & { cache: ReturnType<typeof ownCache> };
 
 /** The list after a change. A change that no longer fits leaves it as it is. */
 function apply(codes: readonly string[], { kind, code }: Change): string[] {
@@ -60,8 +62,10 @@ export function UsedCurrencies({ allowed }: { allowed: boolean }) {
   const change = useMutation({
     mutationKey: [MONEY_MUTATION, 'currencies', 'set'],
     scope: { id: 'money-currencies' },
-    mutationFn: async (next: Change) => {
+    mutationFn: async (next: Sent) => {
       const stored = await api.money.currencies.list();
+      // Somebody else signed in while the list was read: the change is not theirs.
+      if (!next.cache.mine()) throw new Error('Somebody else is signed in');
       known.current = stored;
       const codes = apply(stored.enabled, next);
       if (codes.join() !== stored.enabled.join()) {
@@ -69,11 +73,11 @@ export function UsedCurrencies({ allowed }: { allowed: boolean }) {
       }
     },
     onError: (failure) => setError(listErrorKey(failure)),
-    onSettled: async () => {
+    onSettled: async (_done, _error, { cache }) => {
       waiting.current -= 1;
       if (waiting.current > 0) return;
       // Never leave a refused change drawn as if it were stored.
-      if (known.current) queryClient.setQueryData<Stored>(LIST_KEY, known.current);
+      if (known.current) cache.setQueryData<Stored>(LIST_KEY, known.current);
       await Promise.all(
         [LIST_KEY, CONTEXT_KEY, TABLE_KEY].map((queryKey) =>
           queryClient.invalidateQueries({ queryKey }),
@@ -116,7 +120,7 @@ export function UsedCurrencies({ allowed }: { allowed: boolean }) {
     queryClient.setQueryData<Stored>(LIST_KEY, (stored) =>
       stored ? { ...stored, enabled: apply(stored.enabled, next) } : stored,
     );
-    change.mutate(next);
+    change.mutate({ ...next, cache: ownCache(queryClient) });
   }
 
   /** The newest list, which may be ahead of the one drawn. */

@@ -5,10 +5,10 @@
 import type { CsvImportJob, CsvImportJobs } from '@erp/blocks';
 import type { QueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
-import { watchImportJobs } from './cache.ts';
+import { type OwnCache, watchImportJobs } from './cache.ts';
 import { RuntimeDataError } from './errors.ts';
 import type { ImportJobsAccess } from './import-jobs.ts';
-import { IMPORT_JOBS_KEY, importJobKey } from './keys.ts';
+import { importJobKey } from './keys.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
 
 export type ImportApi = Required<
@@ -34,13 +34,21 @@ export const loadImportJobs = async (): Promise<Follower> => {
   return follower;
 };
 
-export function importJobsOf(of: {
+/** Whose imports, and through what. */
+export interface ImportJobsOf {
   records: ImportApi;
   client: QueryClient;
+  /**
+   * `client` for this user, made by the provider while it was theirs. One made here or in the module
+   * that comes later could already be the next user's.
+   */
+  cache: OwnCache;
   tenantId: string;
   userId: string;
-}): { jobs: CsvImportJobs; follow(): () => void } {
-  const { client, tenantId, userId } = of;
+}
+
+export function importJobsOf(of: ImportJobsOf): { jobs: CsvImportJobs; follow(): () => void } {
+  const { client, cache, tenantId, userId } = of;
   let access: ImportJobsAccess | undefined;
   /** Set while the imports are to be followed; `stop` ends it once it has begun. */
   let following: { stop?: () => void } | undefined;
@@ -62,20 +70,19 @@ export function importJobsOf(of: {
     },
     jobs: {
       async start(request) {
-        if (!follower) {
-          await loadImportJobs().catch(() => undefined);
-          // Nothing was sent: the code did not come, or the user or the page went meanwhile, and
-          // the file must not go out in the name of whoever is here now.
-          if (!follower || !following) {
-            throw new RuntimeDataError('IMPORT_NOT_STARTED', 'The import was not started');
-          }
+        const late = !follower;
+        if (late) await loadImportJobs().catch(() => undefined);
+        // Nothing was sent: the code did not come, the page went meanwhile, or somebody else signed
+        // in, in whose name the file must not go out.
+        if (!follower || (late && !following) || !cache.mine()) {
+          throw new RuntimeDataError('IMPORT_NOT_STARTED', 'The import was not started');
         }
         return (open() as ImportJobsAccess).jobs.start(request);
       },
       cancel: async (typeId) => open()?.jobs.cancel(typeId),
       dismiss: (typeId) => open()?.jobs.dismiss(typeId),
       current: (typeId) =>
-        client.getQueryData<ImportJobEntry>(importJobKey(tenantId, userId, typeId))?.job ?? null,
+        cache.getQueryData<ImportJobEntry>(importJobKey(tenantId, userId, typeId))?.job ?? null,
       subscribe(listener) {
         // Who shows imports can start one: the code is here before a file was chosen.
         void loadImportJobs().catch(() => undefined);
@@ -88,17 +95,20 @@ export function importJobsOf(of: {
 /**
  * The imports of the signed-in user, followed while the caller is mounted; undefined without the
  * feature (`offered`), before `me` is known, or with a client that lacks one of the three calls.
- * The memo hangs on `api`: an oRPC client answers each property read with a new proxy.
+ * The memo hangs on `api`: an oRPC client answers each property read with a new proxy. Nothing is
+ * cleaned up here for the next user: `followOwner` has emptied the client before they are drawn.
  */
 export function useImportJobs({
   api,
   client,
+  cache,
   offered,
   tenantId,
   userId,
 }: {
   api: RuntimeApi;
   client: QueryClient;
+  cache: OwnCache;
   offered: boolean;
   tenantId: string | undefined;
   userId: string | undefined;
@@ -107,16 +117,8 @@ export function useImportJobs({
     const { records } = api;
     if (!offered || !tenantId || !userId) return undefined;
     if (!records.importStart || !records.importStatus || !records.importCancel) return undefined;
-    return importJobsOf({ records: records as ImportApi, client, tenantId, userId });
-  }, [api, client, offered, tenantId, userId]);
-  // `clearClient` runs for another tenant or `permissionsVersion`, not for another user alone.
-  useEffect(() => {
-    if (!tenantId || !userId) return;
-    client.removeQueries({
-      queryKey: [IMPORT_JOBS_KEY],
-      predicate: ({ queryKey }) => queryKey[1] !== tenantId || queryKey[2] !== userId,
-    });
-  }, [client, tenantId, userId]);
+    return importJobsOf({ records: records as ImportApi, client, cache, tenantId, userId });
+  }, [api, client, cache, offered, tenantId, userId]);
   useEffect(() => access?.follow(), [access]);
   return access?.jobs;
 }

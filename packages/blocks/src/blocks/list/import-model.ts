@@ -106,6 +106,8 @@ const BY_CODE: Record<string, Message> = {
   FORBIDDEN: { key: 'records:list.csv.forbidden' },
   RATE_LIMITED: { key: 'limits:rate.write' },
   IMPORT_RUNNING: key('importRunning'),
+  // Nothing was sent: the code that starts an import did not come, or somebody else signed in.
+  IMPORT_NOT_STARTED: key('notStarted'),
   // The API or the host in front of it did not read a request of this size; nor will a start.
   PAYLOAD_TOO_LARGE: key('tooLargeToSend'),
 };

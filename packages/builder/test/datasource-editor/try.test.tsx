@@ -87,6 +87,31 @@ const year: DataSourceBody = {
     { name: 'day', type: 'date' },
   ],
 };
+describe('a builder that is gone', () => {
+  it('calls nothing once its draft is saved: somebody else may be signed in by then', async () => {
+    const c = client();
+    const { host, source, view } = await open({ previewApi: c.api });
+    await fill(control(host, 'name'), 'Rates of today');
+    const real = source.apply;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const apply = vi.fn(async (...args: Parameters<typeof real>) => {
+      await held;
+      return real(...args);
+    });
+    source.apply = apply;
+    await tryIt();
+    expect(apply).toHaveBeenCalledTimes(1);
+    view.unmount();
+    await act(async () => release());
+    await settle();
+    expect(source.calls).toHaveLength(1);
+    expect(c.rows).not.toHaveBeenCalled();
+  });
+});
+
 describe('who is offered it', () => {
   it('a holder of config.publish, with one field per parameter and a note about the calls', async () => {
     const c = client();

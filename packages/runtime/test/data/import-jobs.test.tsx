@@ -938,6 +938,201 @@ describe('emptying', () => {
   });
 });
 
+// As `owner.test.tsx`: `me` names somebody else, because they signed in in another tab. What the
+// first held in their hands (a dialog's `jobs`, a request under way) goes on without them.
+describe('the next user of the same page', () => {
+  type Fake = ReturnType<typeof importApi>;
+  const secondSignsIn = (fake: Fake) =>
+    fake.me.mockImplementation(async () => csvMe({ user: 'u2' }));
+  const name = (client: QueryClient, user: string) =>
+    act(async () => {
+      client.setQueryData(['me'], csvMe({ user }));
+    });
+  const file = { typeId: 'task', mode: 'create', csv: `title\n${SECRET}` } as const;
+  const refusal = { code: 'IMPORT_NOT_STARTED' };
+
+  it('a start of the first sends nothing, and says so', async () => {
+    const fake = importApi();
+    const { client } = await mount(fake.api);
+    const first = jobs();
+    secondSignsIn(fake);
+    await act(async () => {
+      client.setQueryData(['me'], csvMe({ user: 'u2' }));
+      // In the same tick already, before anything is drawn for the second.
+      await expect(first.start(file)).rejects.toMatchObject(refusal);
+    });
+    await act(async () => expect(first.start(file)).rejects.toMatchObject(refusal));
+    expect(fake.start).not.toHaveBeenCalled();
+    expect(kept(client)).toHaveLength(0);
+    // The second imports their own.
+    await startImport();
+    expect(fake.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('nor when another client of the page learned of the second', async () => {
+    const fake = importApi();
+    const { client } = await mount(fake.api);
+    const first = jobs();
+    secondSignsIn(fake);
+    const shell = createRuntimeQueryClient();
+    shell.setQueryData(['me'], csvMe());
+    await act(async () => {
+      shell.setQueryData(['me'], csvMe({ user: 'u2' }));
+      await expect(first.start(file)).rejects.toMatchObject(refusal);
+    });
+    expect(fake.start).not.toHaveBeenCalled();
+    expect(kept(client)).toHaveLength(0);
+  });
+
+  it('a start of the first that is answered late keeps nothing and reads nothing', async () => {
+    const fake = importApi();
+    const { client } = await mount(fake.api);
+    const answer = deferred<{ importId: string; rows: number }>();
+    fake.start.mockImplementationOnce(() => answer.promise);
+    let starting: Promise<unknown> | undefined;
+    await act(async () => {
+      starting = jobs().start(file);
+    });
+    secondSignsIn(fake);
+    await name(client, 'u2');
+    await act(async () => {
+      answer.resolve({ importId: 'import-late', rows: 5 });
+      await starting;
+    });
+    await tick(130_000);
+    expect(kept(client)).toHaveLength(0);
+    expect(jobs().current('task')).toBeNull();
+    expect(fake.status).not.toHaveBeenCalled();
+  });
+
+  it('cancel, dismiss and current of the first find nothing, also once the first is back', async () => {
+    const fake = importApi();
+    const { client } = await mount(fake.api);
+    await startImport();
+    fake.status.mockResolvedValueOnce(progress({ status: 'done', done: 1000 }));
+    await startImport('invoice');
+    const first = jobs();
+    const findsNothing = async () => {
+      for (const typeId of ['task', 'invoice']) {
+        expect(first.current(typeId)).toBeNull();
+        await act(async () => first.cancel(typeId));
+        first.dismiss(typeId);
+      }
+      expect(fake.cancel).not.toHaveBeenCalled();
+    };
+    secondSignsIn(fake);
+    await name(client, 'u2');
+    await findsNothing();
+    // Signed in again, the first has imports of their own time: not for what is left of before.
+    fake.me.mockImplementation(async () => csvMe());
+    await name(client, 'u1');
+    await startImport();
+    fake.status.mockResolvedValueOnce(progress({ status: 'done', done: 1000 }));
+    await startImport('invoice');
+    await findsNothing();
+    expect(jobs().current('task')?.status).toBe('running');
+    expect(jobs().current('invoice')?.status).toBe('done');
+  });
+
+  it('reading stops in the tick in which the second is known', async () => {
+    const fake = importApi();
+    const { client } = await mount(fake.api);
+    const read = deferred<Progress>();
+    fake.status.mockImplementationOnce(() => read.promise);
+    await startImport();
+    await startImport('invoice');
+    const signal = fake.status.mock.calls[0]?.[1]?.signal;
+    const reads = fake.status.mock.calls.length;
+    secondSignsIn(fake);
+    await act(async () => {
+      expect(signal?.aborted).toBe(false);
+      client.setQueryData(['me'], csvMe({ user: 'u2' }));
+      expect(signal?.aborted).toBe(true);
+    });
+    await show('hidden');
+    await show('visible');
+    await tick(130_000);
+    expect(fake.status).toHaveBeenCalledTimes(reads);
+  });
+
+  it('an import that ends late refreshes nothing', async () => {
+    const fake = importApi();
+    const { client } = await mount(fake.api, {
+      node: [<Probe key="a" />, <RecordsProbe key="b" />],
+    });
+    const read = deferred<Progress>();
+    fake.status.mockImplementationOnce(() => read.promise);
+    await startImport();
+    secondSignsIn(fake);
+    await name(client, 'u2');
+    await tick(1);
+    const count = rereads(client);
+    const lists = fake.list.mock.calls.length;
+    await act(async () => read.resolve(progress({ status: 'done', done: 1000 })));
+    await tick(1);
+    expect(count()).toBe(0);
+    expect(fake.list).toHaveBeenCalledTimes(lists);
+    expect(isFresh(client, 't1', 'task')).toBe(false);
+    expect(kept(client)).toHaveLength(0);
+  });
+
+  it('a direct import and a check of a file the first chose are not sent', async () => {
+    const fake = importApi();
+    const { client } = await mount(fake.api);
+    const first = csv as CsvTransfer;
+    secondSignsIn(fake);
+    await act(async () => {
+      client.setQueryData(['me'], csvMe({ user: 'u2' }));
+      for (const dryRun of [true, false]) {
+        await expect(first.importCsv({ ...file, dryRun })).rejects.toMatchObject({
+          code: 'UNAUTHENTICATED',
+        });
+      }
+    });
+    expect(fake.importCsv).not.toHaveBeenCalled();
+    await act(async () => csv?.importCsv({ ...file, dryRun: false }));
+    expect(fake.importCsv).toHaveBeenCalledTimes(1);
+  });
+
+  it('a direct import of the first that ends late refreshes nothing', async () => {
+    const fake = importApi();
+    const { client } = await mount(fake.api, {
+      node: [<Probe key="a" />, <RecordsProbe key="b" />],
+    });
+    const answer = deferred<Awaited<ReturnType<typeof fake.importCsv>>>();
+    fake.importCsv.mockImplementationOnce(() => answer.promise);
+    let ended: Promise<unknown> | undefined;
+    await act(async () => {
+      ended = csv?.importCsv({ ...file, dryRun: false });
+    });
+    secondSignsIn(fake);
+    await name(client, 'u2');
+    await tick(1);
+    const count = rereads(client);
+    const lists = fake.list.mock.calls.length;
+    await act(async () => {
+      answer.resolve({ dryRun: false, rows: 1, created: 1, updated: 0, failed: 0, errors: [] });
+      await ended;
+    });
+    await tick(1);
+    expect(count()).toBe(0);
+    expect(fake.list).toHaveBeenCalledTimes(lists);
+  });
+
+  it('a direct import that had no answer is not sent a second time, for nobody', async () => {
+    const fake = importApi();
+    await mount(fake.api);
+    fake.importCsv.mockRejectedValue(new TypeError('Failed to fetch'));
+    const ended = vi.fn();
+    await act(async () => {
+      csv?.importCsv({ ...file, dryRun: false }).catch(ended);
+    });
+    await tick(60_000);
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(fake.importCsv).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('nothing is stored in the browser', () => {
   it('neither in localStorage nor sessionStorage nor indexedDB', async () => {
     localStorage.clear();

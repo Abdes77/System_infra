@@ -539,6 +539,7 @@
           "tooManyRows": "This workspace allows fewer rows in one import than the file has.",
           "useImportStart": "This file has too many rows to be imported here. Split it into smaller files.",
           "importRunning": "An import into this list is already running.",
+          "notStarted": "The import was not started. Try again.",
           "unanswered": "No clear answer arrived, so it is not known whether rows were written. Look at the list before you import this file again."
         },
         "reason": {

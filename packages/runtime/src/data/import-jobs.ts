@@ -7,14 +7,15 @@
 // What is known of an import is an entry of the runtime's query client under `importJobKey`
 // (tenant, user, type), written by hand and never observed. So everything that empties the client
 // empties it too, and nothing else holds a copy: the reader below follows the client's cache, and an
-// entry that is gone stops its reading and drops the answer on its way.
+// entry that is gone stops its reading and drops the answer on its way. What it reads of the client
+// it reads through the `OwnCache` of its user: once somebody else is signed in it finds nothing.
 import type { CsvImportJob, CsvImportJobs } from '@erp/blocks';
 import { newId } from '@erp/db/id';
-import { type QueryClient, replaceEqualDeep } from '@tanstack/react-query';
-import { ownCache, rereadType, watchImportJobs } from './cache.ts';
+import { replaceEqualDeep } from '@tanstack/react-query';
+import { rereadType, watchImportJobs } from './cache.ts';
 import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
 import { importJobKey, importJobsPrefix } from './keys.ts';
-import type { ImportApi, ImportJobEntry } from './use-import-jobs.ts';
+import type { ImportJobEntry, ImportJobsOf } from './use-import-jobs.ts';
 
 /** The pace of reading: every 2 seconds, and every 10 from two minutes after the start. */
 export const IMPORT_READ_MS = 2_000;
@@ -54,23 +55,18 @@ export interface ImportJobsAccess {
 export function createImportJobs({
   records,
   client,
+  cache,
   tenantId,
   userId,
-}: {
-  records: ImportApi;
-  client: QueryClient;
-  tenantId: string;
-  userId: string;
-}): ImportJobsAccess {
-  const cache = client.getQueryCache();
-  const own = ownCache(client);
+}: ImportJobsOf): ImportJobsAccess {
+  const queries = client.getQueryCache();
   const keyOf = (typeId: string) => importJobKey(tenantId, userId, typeId);
-  const entryOf = (typeId: string) => client.getQueryData<ImportJobEntry>(keyOf(typeId));
+  const entryOf = (typeId: string) => cache.getQueryData<ImportJobEntry>(keyOf(typeId));
 
   /** Stores `entry`; equal parts keep their identity, and an equal entry changes nothing. */
   function put(typeId: string, entry: ImportJobEntry): void {
     // Unobserved entries are dropped after five minutes unless they say otherwise.
-    const query = cache.build<ImportJobEntry>(client, {
+    const query = queries.build<ImportJobEntry>(client, {
       queryKey: keyOf(typeId),
       gcTime: Number.POSITIVE_INFINITY,
     });
@@ -104,7 +100,7 @@ export function createImportJobs({
     const job: CsvImportJob = { ...known, ...change };
     put(typeId, { ...held, job });
     if (runs(job)) plan(typeId, reader);
-    else rereadType(client, own, tenantId, typeId);
+    else rereadType(client, cache, tenantId, typeId);
   }
 
   /** Reads now, or when the pace and a named wait allow it; never in a hidden tab. */
@@ -161,7 +157,9 @@ export function createImportJobs({
       };
       document.addEventListener('visibilitychange', onVisibility);
       // Those that ran when the provider was last here (the same client, a new API object).
-      for (const { queryKey } of cache.findAll({ queryKey: importJobsPrefix(tenantId, userId) })) {
+      for (const { queryKey } of queries.findAll({
+        queryKey: importJobsPrefix(tenantId, userId),
+      })) {
         align(queryKey[3] as string);
       }
       return () => {

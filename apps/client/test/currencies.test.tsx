@@ -473,6 +473,67 @@ describe('a change of the list that fails', () => {
   });
 });
 
+// `me` names somebody else (they signed in in another tab) while a call of the first is under way.
+describe('a change of the first person once somebody else is signed in', () => {
+  /** Holds the next calls of `name`; the returned function lets them go. */
+  function hold(name: string) {
+    let release = () => {};
+    fake.held[name] = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return () => act(async () => release());
+  }
+  async function secondSignsIn() {
+    const { queryClient } = await import('../src/api');
+    fake.me = meOf({ user: { id: 'u2', email: 'b@b.c', name: 'B' } });
+    await act(async () => {
+      queryClient.setQueryData(['me'], structuredClone(fake.me) as never);
+    });
+    return queryClient;
+  }
+
+  it('is not sent when the list it starts from was still being read', async () => {
+    await mount();
+    const release = hold('money.currencies.list');
+    await click(action('GBP', 'up'));
+    // A second change waits for the first.
+    await click(action('GBP', 'up'));
+    await secondSignsIn();
+    await release();
+    await settle();
+    expect(made('money.currencies.set')).toEqual([]);
+    expect(fake.enabled).toEqual(['EUR', 'USD', 'GBP']);
+  });
+
+  it('puts its late answer nowhere', async () => {
+    await mount();
+    const release = hold('money.currencies.set');
+    await click(action('GBP', 'up'));
+    expect(made('money.currencies.set')).toHaveLength(1);
+    // The second gets no answer of their own: what stands in the cache would be the first's.
+    fake.broken.add('money.currencies.list');
+    const queryClient = await secondSignsIn();
+    await release();
+    await settle();
+    expect(fake.enabled).toEqual(['EUR', 'GBP', 'USD']);
+    expect(queryClient.getQueryData(['money-settings', 'currencies'])).toBeUndefined();
+  });
+
+  it('is not sent when the rate it would replace was still being read', async () => {
+    await mount();
+    await click(button(text.add, section('hand-rates')));
+    await fill('EUR', 'SEK', '2026-12-20', '11.30');
+    const release = hold('money.rates.list');
+    const read = made('money.rates.list').length;
+    await save();
+    expect(made('money.rates.list').length).toBe(read + 1);
+    await secondSignsIn();
+    await release();
+    await settle();
+    expect(made('money.rates.set')).toEqual([]);
+  });
+});
+
 describe("today's rates", () => {
   const row = (code: string) =>
     section('today-rates').querySelector<HTMLElement>(`[data-row="${code}"]`);
