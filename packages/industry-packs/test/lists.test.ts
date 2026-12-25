@@ -101,7 +101,7 @@ describe('the closed lists', () => {
 
   it('lists: every list is frozen to the bottom and has no entry twice', () => {
     const lists = Object.entries(entry).filter(([, value]) => typeof value === 'object');
-    expect(lists).toHaveLength(12);
+    expect(lists).toHaveLength(15);
     for (const [name, value] of lists) {
       expect(Object.isFrozen(value), name).toBe(true);
       for (const inner of Object.values(value)) expect(Object.isFrozen(inner), name).toBe(true);

@@ -58,3 +58,8 @@ export type {
   Words,
   WordView,
 } from './types.ts';
+export type { WordDefinition, WordFormFault } from './words/define.ts';
+export { defineWord, wordFormFault } from './words/define.ts';
+export { WORD_FORMS, WORD_KEYS, WORDS } from './words/index.ts';
+export type { WordUse } from './words/resolve.ts';
+export { resolveWords, wordsFor, wordsIn } from './words/resolve.ts';

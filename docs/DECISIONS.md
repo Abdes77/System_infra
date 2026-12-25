@@ -11222,3 +11222,11 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIP1S01: `classCondition` throws a `TypeError` for no class at all, because `IN` needs a candidate; `conditionTooLong` answers false for none, because a field no class lists has no condition.
 - TIP1S01: the type `IconName` stands in `src/types.ts`, because `src/icons.ts` holds `ICON_NAMES` and nothing else. `MODULE_KEYS` is sorted by rank in code, so the order of the lines does not count.
 - TIP1S01: the import test also refuses an import of `src/testing.ts` from any file of `src` (the brief names only `index.ts`), so the sample never reaches a bundle by a detour.
+- TIP1 orchestrator (25 December 2026): the full `pnpm verify` of TIP1S01 passed in 3,360 s (96,818 tests) on a cluster with `fsync`, `synchronous_commit` and `full_page_writes` on. They are now off (`ALTER SYSTEM`), local throwaway test data only, as T11A, T15V and T21C did; nothing in the repository, no limit and no test changed.
+- TIP1S02: `wordsFor`, `resolveWords` and `wordsIn` stand in `src/words/resolve.ts`; `wordTable` and `WORD_FORMS` in `src/words/index.ts`. `wordTable` is not exported by the package.
+- TIP1S02: `wordFormFault` names the first fault in the order empty, long, placeholder, format; "40 characters" counts code points; a form of white space only is `format`.
+- TIP1S02: the base language is what stands before the first hyphen of the tag (`sv-` gives `sv`); tags are compared exactly, `SV` is not `sv`.
+- TIP1S02: when upper-casing the first character gives several, those after the first are lower-cased by the same language (`ß` gives `Ss`).
+- TIP1S02: `known` of `wordsIn`, which takes no words, means a word of `WORDS` and a name of `WORD_FORMS`; `resolveWords` asks the table it is given (own members, a word of at most 40 and a form of at most 10 characters).
+- TIP1S02: a place that is not replaced is passed only as far as its opening, so a whole placeholder inside a broken one is replaced; the outer one can then read as a known one in the answer, which is not looked at again.
+- TIP1S02: `test/lists.test.ts` of TIP1S01 counts 15 frozen lists instead of 12, because the package now also exports `WORDS`, `WORD_KEYS` and `WORD_FORMS`.
