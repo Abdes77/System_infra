@@ -286,7 +286,11 @@ const UNREADABLE = ['an empty body', 'a cut body', 'a body that is no JSON'];
 const unreadableOf = (status: number) =>
   UNREADABLE.map((what) => `a status ${status} with ${what} is unclear`);
 const REFUSALS = [401, 403, 404, 409, 422, 429];
-const AFTER = [...[500, 503, 302, 408].map(statusOf), HTML_400, ...REFUSALS.flatMap(unreadableOf)];
+const AFTER = [
+  ...[500, 503, 302, 408, 202].map(statusOf),
+  HTML_400,
+  ...REFUSALS.flatMap(unreadableOf),
+];
 
 describe('passes when all is right', () => {
   it.each<[string, Made, number]>([
@@ -772,7 +776,7 @@ describe('an answer that is misread', () => {
     ]);
   });
 
-  it.each([500, 503, 302, 408])('a good answer with status %i believed', (status) => {
+  it.each([500, 503, 302, 408, 202])('a good answer with status %i believed', (status) => {
     const isIt = (r: WireResponse) => r.status === status;
     const name = statusOf(status);
     expect(failing(readerOf(body, (r, json) => isIt(r) && !!at(json, 'state'), asDone))).toEqual([
@@ -793,6 +797,41 @@ describe('an answer that is misread', () => {
       failing(readerOf(made, (r) => isOpen(r) && when(r), asDone));
     expect(believes((r) => r.status === 500)).toEqual([statusOf(500)]);
     expect(believes((r) => readJson(r.body) === undefined)).toEqual([HALF]);
+  });
+
+  it.each<[string, Made]>([
+    ['a body', body],
+    ['an id in a header', header],
+    ['a part', part],
+  ])('a reader that believes every 2xx: %s', (_name, made) => {
+    const status = made === header ? 201 : 200;
+    const every2xx = entryOf(made, {
+      read: (r) => made.entry.read(r.status >= 200 && r.status <= 299 ? { ...r, status } : r),
+    });
+    expect(failing(every2xx)).toEqual([statusOf(202)]);
+  });
+
+  it('a body that lacks its last sign alone, believed for the ids that stand in it', () => {
+    const repaired = (r: WireResponse) => ({
+      ...r,
+      body: new TextEncoder().encode(`${new TextDecoder().decode(r.body)}}`),
+    });
+    const made = readerOf(
+      body,
+      (r) => r.status === 200 && readJson(r.body) === undefined,
+      (r) => body.entry.read(repaired(r)),
+    );
+    expect(failing(made)).toEqual([HALF]);
+  });
+
+  it('a body cut in the middle, believed for how it begins', () => {
+    const long = text(good('done')).length;
+    const when = (r: WireResponse) =>
+      r.status === 200 &&
+      r.body.length < long - 1 &&
+      new TextDecoder().decode(r.body).startsWith('{"elements":[{"id":"urn:') &&
+      readJson(r.body) === undefined;
+    expect(failing(readerOf(body, when, asDone))).toEqual([HALF]);
   });
 
   const starts = (r: WireResponse, sign: string) => r.body[0] === sign.charCodeAt(0);
@@ -820,7 +859,12 @@ describe('an answer that is misread', () => {
   it('a delete or an upload that believes every 2xx', () => {
     const is2xx = (r: WireResponse) => r.status >= 200 && r.status <= 299;
     for (const made of [remove, upload]) {
-      expect(failing(readerOf(made, is2xx, () => yes(null)))).toEqual([HALF, NO_JSON, EMPTY]);
+      expect(failing(readerOf(made, is2xx, () => yes(null)))).toEqual([
+        HALF,
+        NO_JSON,
+        EMPTY,
+        statusOf(202),
+      ]);
     }
   });
 

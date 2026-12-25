@@ -309,9 +309,19 @@ function changedAt(sent: Sent, path: string, change: Change): Sent {
     : { ...sent, headers: root as Record<string, string> };
 }
 
-/** The first half of a body: never whole JSON, for that ends with the bracket it began with. */
-const halfOf = (text: string): string =>
-  text === '' ? '{"a":' : text.trim().slice(0, Math.floor(text.trim().length / 2));
+/**
+ * A body cut in the middle, and one that lacks its last sign alone, where every id can still be found:
+ * neither is whole JSON, for that ends with the bracket it began with.
+ */
+const cutsOf = (text: string): readonly string[] => {
+  const whole = text.trim();
+  return whole === ''
+    ? ['{"a":']
+    : [whole.slice(0, Math.floor(whole.length / 2)), whole.slice(0, -1)];
+};
+
+/** In the place of the good status: lost ones, and a 2xx that no page of LinkedIn's promises. */
+const NOT_PROMISED = [500, 503, 302, 408, 202];
 
 /** Answers of a 4xx that nobody can read, each as tempting as it can be made. */
 const UNREADABLE: readonly (readonly [string, (status: number) => readonly string[]])[] = [
@@ -334,9 +344,11 @@ export function casesOf(key: string, entry: Recorded, files: Files): Case[] {
   const add = (name: string, run: () => void) => cases.push({ name: `[${key}] ${name}`, run });
   const sent = (name: string) => sentIn(files, name, isNotice);
   const read = (answer: Sent) => entry.read(response(answer));
-  /** Every good answer changed in the same way must be unclear. */
-  const allUnclear = (change: (s: Sent) => Sent) => {
-    for (const name of good) checkUnclear(read(change(sent(name))), name);
+  /** Every good answer changed in the same way, or in several, must be unclear. */
+  const allUnclear = (change: (s: Sent) => Sent | readonly Sent[]) => {
+    for (const name of good) {
+      for (const changed of [change(sent(name))].flat()) checkUnclear(read(changed), name);
+    }
   };
   /** A good answer with another body: without the headers that alone could prove it. */
   const withBody = (s: Sent, text: string): Sent => ({
@@ -417,7 +429,9 @@ export function casesOf(key: string, entry: Recorded, files: Files): Case[] {
     }
   }
 
-  add('half a body is unclear', () => allUnclear((s) => withBody(s, halfOf(s.text))));
+  add('half a body is unclear', () =>
+    allUnclear((s) => cutsOf(s.text).map((text) => withBody(s, text))),
+  );
   add('a body that is no JSON is unclear', () => {
     // Nothing at all beside the promised 200 is the good answer itself.
     const texts = key === PROMISES_200 ? NO_JSON : ['', ...NO_JSON];
@@ -434,7 +448,7 @@ export function casesOf(key: string, entry: Recorded, files: Files): Case[] {
   }
   if (isNotice) return cases;
 
-  for (const status of [500, 503, 302, 408]) {
+  for (const status of NOT_PROMISED) {
     add(`a good answer with status ${status} is unclear`, () =>
       allUnclear((s) => ({ ...s, status })),
     );
