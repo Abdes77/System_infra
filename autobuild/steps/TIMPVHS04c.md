@@ -7,7 +7,7 @@ A hostile token answer no longer holds the thread. `packages/egress` stays as it
 
 ## Read
 
-- autobuild/reviews/TIMPVHS04b-second-review.md (F1 to F5, the mutants); autobuild/reports/TIMPVHS04b.md, TIMPVHS05.md
+- autobuild/reviews/TIMPVHS04b-second-review.md (F1 to F5, the mutants); autobuild/reviews/TIMPVHS04c-design-check.md (why rules 1, 2, 4 and 6 read as they do); autobuild/reports/TIMPVHS04b.md, TIMPVHS05.md
 - packages/server/src/connectors/registry.ts (`platformValues`, `platformSecretsIssue`, `clientSecretNames`, `namesGateValue`, the comment at `platformSecrets`)
 - packages/server/src/connectors/call.ts (`cleanFormsOf`, `cleanOf`, `cleanData`, `secretsOf`, steps 5 and 7); oauth/flow.ts (`readByte`, `holds`, `cleanTokenAnswer`)
 - packages/egress/src/request.ts (`nextHopUrl`, `scrubOf`, the cleaning of the answer), replace.ts: to understand, not to change
@@ -45,13 +45,15 @@ the vendor answers 307 to the same path and a slash, then 404 naming it; token `
 
 1. **Definition.** `platformSecretsIssue` refuses, as its last check, a declared secret that is not one of `clientSecretNames(def)`: `stands beside the secret <name>, which a person types`. The map of the gate then holds platform values, the vendor's access token and
    what `deriveSecrets` makes of it. The comment at `platformSecrets` says why, and that a vendor that needs both a typed token and a value of ours needs a pass of its own in the gate first.
-2. **The value.** `platformValues`: a value that is not 8 to 200 printable ASCII characters without a space (after the trim) is not `complete`: `oauth_not_configured`. Unless blank it stays among the values, so a token answer is still cleaned of it.
+   **The access token is taken to be the vendor's own text. A vendor that lets its customer choose the text of an access token is the same case as a typed token: it gets no `platformSecrets` until the gate has that pass.** The comment says this too.
+2. **The value.** `platformValues`: a value that is not 8 to 200 printable ASCII characters without a space or a backslash (after the trim), or whose first 4 characters stand a second time in it (case ignored; overlapping counts), is not `complete`: `oauth_not_configured`. Unless blank it stays among the values, so a token answer is still cleaned of it.
 3. **Two passes.** The platform's values first, alone; then everything `cleanWith` cleans today, on the result. Every place that cleans uses both: answer, headers, record, detail, `read`, `body.read`, `raw`.
 4. **The first pass finds the value character by character** (F5), with one regular expression made of our own value, in registry.ts or call.ts, in place of the list of forms and the small letters. Each character, in either case, is one of: itself with up to four
-   backslashes before it; `%` with up to three `25` and its two hex digits; one to four backslashes and `u00xx`; `&#n;` or `&#xn;` with up to six zeros; for `& < > " '` also the XML name. Every repetition has an upper bound. Everything of the value is escaped for the expression.
-   Measured on a sketch: 10 MB of the value's own beginning, of `\` or of `%25` in at most 0.3 s.
+   backslashes before it; `%` with up to three `25` and its two hex digits; one to four backslashes and `u00xx`; `&#n;` or `&#xn;` with up to six zeros; for `& < > " '` also the XML name; for `+` also a space, and `%20` with up to three `25` (a query read as a form). **All platform values are in the one expression, the longest first**, so a value that begins or holds another is found whole. Every repetition has an upper bound. Everything of the value is escaped for the expression.
+   With the values rule 2 allows, the slowest body found on a sketch took 0.45 s for 5 MB.
 5. **Scopes** (`cleanTokenAnswer`). First every scope that repeats a platform value goes, and an `error` that repeats one; then the other values are looked for in the scopes that are left, joined anew. A client secret `read P` learns nothing about a scope that is the value.
-6. **Step budget** (F2). `holds` counts its steps in `reach`, together for one answer; above 1,000,000 the answer counts as repeating a value: no scopes, or `oauth_vendor_error`. Honest answers stay under 200,000.
+6. **Step budget** (F2). `holds` counts its steps in `reach`. **The platform's values (rule 5, first) have a count of their own; the steps of all other values are counted apart. A typed value never adds to the count of a platform value**, else the end of the budget tells a right guess.
+   Above 1,000,000 in either count the whole answer counts as repeating a value: every scope goes, also those already looked at, or `oauth_vendor_error`. Honest answers stay under 200,000.
 7. **`%2B` for a space** (F3): in the loop of `readByte`, `if (code === byte || (byte === SPACE && code === PLUS)) end(pair + 2);`.
 
 **Tests** (ordinary tests beside V03 to V06 and K13; titles start with the case id and a colon, as there):
@@ -60,8 +62,10 @@ the vendor answers 307 to the same path and a slash, then 404 naming it; token `
   first nine, the last four, one in the middle, the whole value with a character before it, and wrong ones. With and without the redirect; the value used by the request or only repeated by the vendor; plain, `\u002B`, all `\u00xx`, percent in small hex. Answer, detail, `body.read`, `raw` and the call row (without
   id, time and duration) are **equal** for all guesses, and hold no 6 characters of the value. A client the vendor never made gets its token from a token
   address of the test's own, answered by the fixture's `other`.
-- Rule 4: capitals, small hex, form, twice encoded, entities; a value short of one character or with another one stays; 5 MB of the value's beginning under 1 s. Rule 2: V02 with `abc`, 7 characters, 201, an inner space, `é`.
-- Rule 5: scopes `read <value> write` with client secrets `read P` and `read Q`: the same scopes stay. Rule 6: the five shapes of `cost-src.mjs` in the review (one scope of 4,096 against tokens and secrets of 2,047) under 200 ms, no scopes; the three shapes that are there keep theirs.
+- Rule 4: capitals, small hex, form, twice encoded, entities, a space for `+`; a second platform value that is the first 8 characters of the first, plain and with `\u002B`: nothing of the longer one stays; a value short of one character or with another one stays; 5 MB of the value's beginning, and of `\\u` and of `%75` against a value `uuuBuuCuuD...`, each under 1 s.
+  Rule 2: V02 with `abc`, 7 characters, 201, an inner space, `é`, a `\`, `0` × 31 + `a`.
+- Rule 5: scopes `read <value> write` with client secrets `read P` and `read Q`: the same scopes stay. Rule 6: the four hostile shapes of `cost-src.mjs` in the review (`a` × 4,096 against 3 and 6 values of 2,047; `+a` × 2,048 against `a ` × 1,023; `%25` × 1,365 against `%` × 682) under 200 ms, no scopes; the three shapes that are there keep theirs.
+  A scope of `~` × 2,600, a pad and the value's first character repeated, with a client secret `~` × n + `x` chosen so that the other values end one step under the line: the same scopes as with another character in its place.
 - Rule 7: `['read', 'ab%2Bc1234']` with `ab c1234` leaves nothing.
 - Mutants of the review that lived: `'{\t{sec\tret:appKey}}'` in `NAMING`; `abc/ef7+` and `abc/ef7%20` with the 7-character secret; `%252541` for `A`. Not reachable, one line in the report: the second `platformOf`, the order of own and platform values.
 
@@ -95,12 +99,12 @@ The gate runs this step's own checks and `node tools/verify.mjs --only typecheck
 - the report lists the changed V tests; the type check above exits 0
 - nothing under `packages/egress` changed; no migration, no contract, no screen
 - `- TIMPVHS04c:` lines: no typed secret beside a platform value and why; the two passes; the form of a value; the step budget; the limits
-- `Known limits:` in the report and in the comment: base64 and named entities other than the five are not found; a vendor with a typed token and a value of ours needs the gate changed first
+- `Known limits:` in the report and in the comment: base64 and named entities other than the five, an entity without `;`, JSON three deep and a UTF-16 body are not found; the time of a call is not equal for every body; an access token whose text the customer chose (it is in the gate's map with the value); a vendor with a typed token and a value of ours needs the gate changed first
 - the three phases and one full verify
 
 ## Review
 
-By an agent that did not see the work (isolation). It tries to read the value one character at a time: through the client id, the client secret, a caller's `clean`, scopes, errors, sizes and times; and it tries to let one pass cut what the other should find.
+By an agent that did not see the work (isolation). It tries to read the value one character at a time: through the client id, the client secret, the access token and a derived secret, a caller's `clean`, the step budget, scopes, errors, sizes and times; and it tries to let one pass cut what the other should find.
 
 ## Out of scope
 

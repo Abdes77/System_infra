@@ -178,3 +178,16 @@ Checked with pure scripts over the gate's own functions (cut out by line) and a 
 | The same, the first pass finding the value character by character | **Yes: 1 answer, 1 record** |
 
 The platform's OAuth client secret is not reached, and a connection's client secret only through the shared pass and the joined scopes; S04c's background has the lines. S04b's V tests with a typed token beside a platform value change shape in S04c; each change is listed in its report.
+
+### Design check of S04c before the build (25 December 2026)
+
+An independent reader tried to break the repair (autobuild/reviews/TIMPVHS04c-design-check.md; pure scripts, partly over models of our functions). The main idea held: 5,975 typed texts, no difference, nothing left. Six sentences did not; all six are applied.
+
+| No. | Finding | Result |
+| --- | --- | --- |
+| 1 | One step count for the platform's value and typed values is a new oracle | Applied: two counts, and at the end of either every scope goes |
+| 2 | The access token shares the gate's map with the value | **Stated as a limit**, not repaired: needs the gate, and only a vendor whose customer chooses the token's text is concerned. None is planned |
+| 3 | Two platform values, one the beginning of the other | Applied: one expression, longest first |
+| 4 | `+` read from a query as a space | Applied |
+| 5 | Some allowed values make the first pass take minutes | Applied: no backslash, the first 4 characters stand once |
+| 6 | One of the five shapes cannot give "no scopes" | Applied: the four hostile shapes |
