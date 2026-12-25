@@ -3,9 +3,55 @@
   "status": "running",
   "started_at": "2026-12-24T23:50:12Z",
   "runner": "016RdqYhFBKGiX7RGvJWHoBL",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TIMPVDS01a",
+    "phase": "review",
+    "attempt": 2,
+    "base": "542f6d6c9f6668d3b90b38ac7a58ff0d1bc21002",
+    "issued": false,
+    "issued_at": "2026-12-24T23:54:17Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TIMPVDS01a": {
+      "status": "todo",
+      "attempts": 2
+    },
+    "TIMPVDS01b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPVDS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPVDS03a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPVDS03b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPVDS03c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPVDS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPVDS05a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPVDS05b": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TIMPVDS01a",
     "TIMPVDS01b",
@@ -18,5 +64,13 @@
     "TIMPVDS05b"
   ],
   "watchdog": "trig_01JcC1wA4X3VL8hvNGxs1o2y",
-  "runner_started_at": "2026-12-24T23:50:16Z"
+  "runner_started_at": "2026-12-24T23:50:16Z",
+  "last_failure": {
+    "id": "TIMPVDS01a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"for h in '## What exists' '## Not confirmed' '## Plan changes needed'; do grep -qxF \"$h\" autobuild/reports/TIMPVDS01a.md || { echo \"no heading $h\"; exit 1; }; done; test \"$(awk '/^## What exists$/{p=1;next} /^## /{p=0} p' autobuild/reports/TIMPVDS01a.md | grep -cE '^[|].*packages/')\" -ge 15 || { echo 'fewer than 15 rows with a file under \"What exists\"'; exit 1; }\" exited with code 1 (twice in a row). Last output:\nfewer than 15 rows with a file under \"What exists\"",
+    "log": "autobuild/logs/TIMPVDS01a.build.1.log",
+    "at": "2026-12-24T23:54:17Z"
+  }
 }

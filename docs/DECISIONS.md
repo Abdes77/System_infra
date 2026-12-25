@@ -11208,3 +11208,14 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
 - Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
 - Independent review of the joins: `autobuild/reports/chain-c-bundle-1.review.md`, no must, no should. No check notices a lost line of a document, so for those files the line count of the merges is the only proof.
+
+## Final build, track TIMPVD
+
+- TIMPVDS01a: the full verify runs once each in TIMPVDS02, 04 and 05a. The run of 02 covers 01a and 01b, and the run of 04 covers 03a, 03b and 03c: each of those owns its own files and is reviewed, and order 159 of the board lets such steps share one run on the commit that holds them all. One run takes 55 to 75 minutes here.
+- TIMPVDS01a: this track builds no screen. The platform picker is shared by all vendors and nothing in the app can start a read before TIMPVW, which gets the connect, choose and start screens by orders 471 and 507. The closing report lists the screens owed.
+- TIMPVDS01a: the first request for a board asks for 100 rows and later ones for 500. The first answer shows what the board costs before a large page is asked for, and the kit repeats that answer 3,001 times (with 500 rows 330 million characters, 3 s and 1.2 GB; with 100 rows 65 million, 0.5 s and 0.25 GB). The price is one more call for a board of over 100 rows. The kit stays as it is.
+- TIMPVDS01a: changes are read by `full`, because no page confirms a whole-day filter on the last update.
+- TIMPVDS01a: a cell the vendor calculated from the levels below (`is_leaf` false in a column with rollup) is left empty and counted in a notice. Its parts are read as rows, so a sum kept as a value would count twice.
+- TIMPVDS01a: archived boards and items are left out and not counted. `items_page` gives active items only, and counting boards would mean listing deleted and archived ones too, with calls the customer pays from the day's limit.
+- TIMPVDS01a: the key `intake.monday` covers only the way in by a pasted token (order 507); a sign-in (TIMPVO) gets its own key.
+- TIMPVDS01a: a board that needs more than 100 calls is read group by group. One that cannot be read within the 60 minutes of a cursor is refused after its first call, with a notice (TIMPVDS03b).

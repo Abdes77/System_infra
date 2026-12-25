@@ -178,3 +178,25 @@ Typed fragments, each on its own reference page under `D/reference/` (`status`, 
 - New: items 4, 5, 6, 10 above and 2; formula `text` is `""`; `Your ip is restricted`; who cannot use the API.
 - Corrected: the first reading said `LAST_WEEK`/`LAST_MONTH` "contradicts the docs" as settled; it is a disagreement between page and toolkit, untested. Version header: the old changelog page is stale.
 - Still not confirmed: largest `boards` limit; multi-level boards in the default list; EU/AU on the one address; expired-cursor code; default item order; that nested `subitems` is complete; `between`/`within_the_last` and whole-day rule for `__last_updated__`; item `updated_at` format; response size.
+
+## Added at planning, 24 December 2026
+
+Read on the vendor's pages on 24 December 2026 (step TIMPVDS01a opened each again); `D` and `A` as above. "Confirmed" still means documented, not tried live.
+
+| Fact | Page |
+| --- | --- |
+| `Group` has a field `items_page`, and `items_page` may be nested in `boards` or in `groups`; `groups(ids: [String])`. So one group can be paged by itself, each with its own cursor | D/reference/groups , D/reference/items-page |
+| Root `items(ids:)` answers for "items, subitems, or parent items", at most 100 ids; its `limit` is 25 unless asked, at most 100, so always ask `limit: 100`; `exclude_nonactive` leaves out inactive and deleted ones | D/reference/items |
+| `BatteryValue`: `battery_value { key count }`, `is_leaf`. "For leaf items, the `battery_value` array contains a single entry representing the item's own status"; `key` is the label's index as a status value gives it, which is the label's `id` in the settings (next row) | D/reference/status |
+| A status label has two numbers. The value's typed `index` is "The status label's ID" and `value` is `{"index": N}` "where N is the label ID". In the column settings that number is the label's `id`; the settings' `index` is "The label's display order position (0–39)" | D/reference/status |
+| `column_values(capabilities: [CALCULATED])` gives calculated **and** static values; without it a column with rollup is an empty list "even for leaf items with static values" | D/docs/working-with-multi-level-boards |
+| Rollup can stand on number, date, timeline and status columns (from `2027-01` also dropdown, people) and is on by default there on multi-level boards; the first three keep their types; `is_leaf` false means calculated | D/docs/working-with-multi-level-boards |
+| `Column.capabilities { calculated { function } }`; the function `NONE` means no calculation | D/reference/columns-other-types , D/docs/working-with-multi-level-boards |
+| "Returns empty result" for the subitems of a deleted board; an item's nested `subitems` has no paging argument on its page, though the migration page says "Use the `page` argument" | D/docs/migrating-to-version-2025-04 , D/reference/subitems |
+| Querying a subitem board ID is named as one cause of `InvalidArgumentException`, without saying which query; the only example is `create_webhook`. No page shows `boards(ids:)` for one or forbids it by name; the vendor's own toolkit asks it for the columns (npm:@mondaydotcomorg/agent-toolkit 5.81.0). `type` can be `sub_items_board` | D/docs/error-handling , D/docs/migrating-to-version-2025-04 , D/reference/boards |
+| A date column's `value` "contains `date` and `time` in UTC"; its `text` and `time` are in the time zone of the caller | D/reference/date |
+| `items_count` is "The number of items on the board"; nothing about subitems, levels or archived items | D/reference/boards |
+| `RateLimit-Policy` (`q` the quota) and `RateLimit` (`r` left, `t` seconds) for `minuteRate`, `concurrency`, `complexityMinute`; nothing for the day | D/docs/rate-limits |
+| The error table gives HTTP `429`, not `200`, to `maxConcurrencyExceeded`, `Rate Limit Exceeded`, `COMPLEXITY_BUDGET_EXHAUSTED` and `IP_RATE_LIMIT_EXCEEDED`; it states no HTTP status for `FIELD_LIMIT_EXCEEDED` or `DAILY_LIMIT_EXCEEDED` | D/docs/error-handling |
+| A connect column's `settings.boardIds` is a list, so it can point to several boards; the subitems column's is one too | D/reference/connect , D/reference/subitems-column |
+| From `2027-04` "the monday API accepts only OAuth 2.1 tokens"; the pages do not say whether a personal token still works then | A/migrating-to-the-new-oauth-flow (autobuild/VENDOR_TERMS.md entry 15) |
