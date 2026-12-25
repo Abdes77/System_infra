@@ -2,6 +2,28 @@
 
 The newest round stands first; where it changed an earlier answer, the newer one counts. Rounds 1 and 2 speak of S02 as one step: it is S02a and S02b now.
 
+# Round 4
+
+A second critic (G) read S02a to S04b, S07a and S16a against the code; three facts came from the build of S01. The planner checked G1 to G10 in the code: each held, all are applied. The plan has 27 steps.
+
+**New steps,** each with its own gate, and in the lists of green GitHub runs: **S01b** (tables and functions, out of S02a), **S04c** (claims per database), **S15b** (start check, out of S16a), **S15c** (standby). S01's brief is unchanged; its "S02" means S01b, S02a and S02b.
+
+| Point | Result |
+| --- | --- |
+| G1 The flip takes `meta` from `erp_admin` where platform and tenant share a database | Applied as proposed: it keeps the bookkeeping schema there; flip, `--check`, start check and KS6 leave it out there only. S16b's KS6 text names the schemas counted, `tenant`, `tenant_fn` and `lifecycle` always (S02a, S02b, S15b, S16b) |
+| G2 One slot for all databases, taken by a host that reaches only some | Applied (S04c): claims per id for isolation check, the two rules that read tenant databases, archive runs, page walks (health, experiments); alerts reconciled only for the claimed id. Platform-only work keeps its one claim. "Nobody reaches this database" is its own alert, from the platform's rows (S04b). Added: `partsTick` ran in the cron route only; the worker runs it too |
+| G3 A run that stops before the pass leaves `erp_ops` with less | Applied: equalised in each file's transaction, the pass is all or nothing, the reach says `admin`, `incomplete` while anything differs (S02a, S03) |
+| G4 `alter policy` against running writes: deadlock, queue | Applied: tables locked first in one `nowait` statement, retried as a whole (S02a, S02b) |
+| G5 A staff job of an `off` database uses up its attempts | Applied: not fetched, no heartbeat there, `again` like `TenantBusyError` (S03) |
+| G6 A standby made after the flip is in state A | Applied: both sides read, `standby:init` and a planned switch refuse, a disaster switch goes on and says so (S15c) |
+| G7 "Leaves the ticks to the other host" cannot be decided well | The rule is gone: with claims per database nobody has to step back. Round 3's row S04b below counts no longer |
+| G8 Waiting for the lock inside a statement | Applied: `pg_try_advisory_xact_lock` in a loop, before `lock_timeout`; no counted retry (S02a) |
+| G9 A host without `OPS_*` blocks the revoke for good, unnamed | Applied: the order stands in S16a, S17 and S19; refusal and `--dry-run` name the host, from what each look keeps in `platform.job_cursors` (S04b). No new column |
+| G10 An `OPS_*` address of another database; a kept `off` | Applied: a pool that says it is another database is never used, `off` is never kept (S03). In state A the answer is `admin` with that reason, not `off`, so a wrong address stops no work that ran before |
+| S01-1 The creator of a role stays its admin-only member | Applied: a membership in `erp_ops` counts with inherit or set; the creator's admin-only one is named; one of `erp_admin` is refused in every kind. S02b and S16a call S01's function; cases for both kinds. S17: make the role with SQL, not in a console |
+| S01-2 `targets.json` leaves `OPS_*` at the old primary | Applied: S15c, with tests. None given: a planned switch refuses unless told that the host has none; a disaster switch goes on and names them |
+| S01-3 `tenancy.md` section 9 lacks `ops` | Applied: S02a, in its record line |
+
 # Round 3
 
 One critic (E) read S01 to S03 and S16a against the code; the planner then read S04a to S12 for the same five kinds of fault. The plan has 23 steps: S02 became S02a (record, rights in state A, the one lock) and S02b (state B, flip, way back). S01 was already being built and its brief is unchanged; where it says "S02", S02a and S02b are meant.

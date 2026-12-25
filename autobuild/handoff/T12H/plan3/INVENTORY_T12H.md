@@ -64,8 +64,8 @@ in a task, one place that writes the tenant's log row first.
 | `packages/server-admin/src/config/upgrade.ts:50` | default opener `getTenantDb(tenantId)` (process role) | rollout tick; `tools/seed/index.mjs` | scoped role inside the tick; the default stays for tools | S04a |
 | `packages/server-admin/src/fleet/rollouts/waves.ts:196` | bare `getTenantDb` | rollout tick | the reach of the database | S04a |
 | `packages/server-admin/src/fleet/rollouts/plan.ts:435` | bare `getTenantDb` | rollout tick (planning) | the reach of the database | S04a |
-| `packages/server-admin/src/fleet/health.ts:225` | `getTenantDb(id,'admin')` | fleet tick | the reach of the database | S04a |
-| `packages/server-admin/src/fleet/isolation.ts:87` | `probe({ role: 'admin' })` | fleet tick; after the revoke the old probe would see nothing and pass | the reach of the database | S04a |
+| `packages/server-admin/src/fleet/health.ts:225` | `getTenantDb(id,'admin')` | fleet tick | the reach of the database | S04a, S04c |
+| `packages/server-admin/src/fleet/isolation.ts:87` | `probe({ role: 'admin' })` | fleet tick; after the revoke the old probe would see nothing and pass | the reach of the database | S04a, S04c |
 | `packages/server-admin/src/lifecycle/export.ts:192` | tenant reader of an export | lifecycle tick | the reach of the database | S04a |
 | `packages/server-admin/src/lifecycle/delete.ts:171` | `purgeTenantData` | lifecycle tick | the reach of the database | S04a |
 | `packages/server-admin/src/lifecycle/delete.ts:657` | count read | lifecycle tick | the reach of the database | S04a |
@@ -73,12 +73,12 @@ in a task, one place that writes the tenant's log row first.
 | `packages/server-admin/src/lifecycle/branch.ts:232` | live reader outside a branch state | lifecycle tick | the reach of the database | S04a |
 | `packages/server-admin/src/lifecycle/branch.ts:239` | `snapshotTenantDb` on a Neon branch | lifecycle tick | the reach of the database | S04a |
 | `packages/server-admin/src/lifecycle/archive.ts:266` | `getTenantDb(tenantId,'admin')` | archive runs | the reach of the database | S04a |
-| `packages/server-admin/src/lifecycle/archive.ts:147, :305` | dated parts of tenant databases | archive runs | the reach of the database | S04a |
+| `packages/server-admin/src/lifecycle/archive.ts:147, :305` | dated parts of tenant databases | archive runs | the reach of the database | S04a, S04c |
 | `packages/server-admin/src/lifecycle/retained.ts:113` | retained rows of a tenant | lifecycle tick | the reach of the database | S04a |
-| `packages/server-admin/src/lifecycle/parts-tick.ts:93` | `maintainDatedParts` | hourly parts tick | the reach of the database | S04a |
-| `packages/server-admin/src/lifecycle/alert-rules.ts:157` | `datedPartsStatus` | fleet tick, rules | the reach of the database | S04a |
+| `packages/server-admin/src/lifecycle/parts-tick.ts:93` | `maintainDatedParts` | hourly parts tick | the reach of the database | S04a, S04c |
+| `packages/server-admin/src/lifecycle/alert-rules.ts:157` | `datedPartsStatus` | fleet tick, rules | the reach of the database | S04a, S04c |
 | `packages/server-admin/src/experiments/close.ts:32, :45` | stops and reads a tenant's test | experiments tick | the reach of the database | S04a |
-| `packages/server-admin/src/experiments/steps/mend-index.ts:34` | reads tests | experiments tick | the reach of the database | S04a |
+| `packages/server-admin/src/experiments/steps/mend-index.ts:34` | reads tests | experiments tick | the reach of the database | S04a, S04c |
 | `packages/server-admin/src/experiments/steps/upkeep.ts:24` | reads and writes tests | experiments tick | the reach of the database | S04a |
 | `packages/server-admin/src/restore/engine.ts:266 (from the job), :563` | tenant entries and live reads of a run | job `staff.tenant_restore.run` | the reach of the database | S04a |
 | `packages/server-admin/src/restore/engine.ts:602, :603` | `rebuildPointers` with role `client`, then `admin`; without a `CLIENT_` URL the first silently uses the plain URL, which is `erp_admin` | the same job | one tenant role, two topic sets | S04a |
@@ -129,7 +129,7 @@ in a task, one place that writes the tenant's log row first.
 | --- | --- | --- | --- | --- |
 | `tools/db/lib.mjs:12, tools/db/databases.mjs` | role list, passwords, registry credentials by role | `pnpm db:setup`, `pnpm db:databases` | add `erp_ops` | S01 |
 | `tools/dev/lib.mjs:89, tools/kpi/{billing.mjs:261,feed.mjs:336,jobs.mjs:67}, tools/rehearse/{upgrade.mjs:217,recovery.mjs:38,restore.mjs:32}` | role to password maps | local stacks and suites | add `ops` | S01 |
-| `tools/standby/{pg-local.mjs:43,594; switch.mjs:115-118; fence.mjs:12-14; rehearse/standby.mjs:85,460}` | roles of the standby; the opening check knows two roles | standby switch | add `erp_ops` | S01 |
+| `tools/standby/{pg-local.mjs:43,594; switch.mjs:115-118; fence.mjs:12-14; rehearse/standby.mjs:85,460}` | roles of the standby; the opening check knows two roles | standby switch | add `erp_ops` | S01; `targets.json` (`OPS_*` after a switch): S15c |
 | `tools/jobs/rebuild.ts:62` | `--staff` writes pointers as `admin` | operator | `tenantRole` | S03 |
 | `tools/isolation/probe.mjs:10-15` | default role `admin` | operator | default `ops` | S03 |
 | `tools/db/prune-test-tenants.mjs:294, :423, :468` | `withConn('admin')`, `deleteTenant` | tests | `ops` or `migrator` | S15 |
@@ -160,7 +160,7 @@ in a task, one place that writes the tenant's log row first.
 - **New tables** get their rights in three ways: the default privileges of schema `tenant`, explicit grants, and `tenant_fn.protect`, which makes the
   policy `tenant_isolation … to public` and grants nothing.
 - **No new tenant table**, so the restore manifest `TENANT_TABLES` gets no entry. The new platform tables need one line each in
-  `restore/outside.ts` and in the K1 fingerprint (`isolation/whole.ts`): S02a, S07a.
+  `restore/outside.ts` and in the K1 fingerprint (`isolation/whole.ts`): S01b, S07a.
 
 ## The state of a database
 
@@ -168,7 +168,9 @@ in a task, one place that writes the tenant's log row first.
   migrate run. **State B:** the list of rights in the record is the truth, `erp_ops` holds it, `erp_admin` holds nothing, also not through a membership: rights are always measured in effect, never by ACL entries. Schemas and policies are read from the catalog, not from a list. A database without the record has no state.
 - **One lock.** Migration files, the pass after a run, the generated phase, `ensureMetaTables`, the flip and the way back begin with the fixed advisory lock `erp:staff-reach` and the record row `for update`. In state B the list changes in the transaction that changes the rights.
 - **Lists of databases** for background work come from `staffDatabaseIds()` (S03), never from one role's credentials; a database that is left out is named in the answer. Whether some host reaches a database is read from `platform.staff_reach_use` (S04b, S07a), because the staff project loses `OPS_*` once a worker host has them.
+- **Claims.** Work that opens tenant databases is claimed per database id by a host that reaches it; platform-only work keeps one claim (S04c). `off` is never kept.
 - A hosted database goes from A to B only by `pnpm db:ops-reach --revoke`, and back by `--give-back` (S16a). Local targets flip in their migrate run from S16b on.
+- `OPS_*` stay on every staff host until all databases are in B. A primary and its standby are always in the same state (S15c, S16a).
 - Every file of today runs in state A, so fresh and migrated databases end alike.
 - Hosted databases are migrated before the code is deployed (`.github/workflows/ci.yml:300-320`), and `erp_migrator` may make no role there: so no migration needs the role.
 - `ci.yml` and `generated-migrations.yml` pass only the platform's and `main`'s address: a further database gets its grants when it is migrated with its own.
@@ -177,8 +179,8 @@ in a task, one place that writes the tenant's log row first.
 
 | Point | Where |
 | --- | --- |
-| 1 File-name order | S02a (the role function in the first file by name, the pass at the end, `order.test.ts`), S02b (after the flip), S05 (rule for new files) |
-| 2 `ensureMetaTables` | S02a: follows the state |
+| 1 File-name order | S01b (the role function in the first file by name), S02a (the step in each file, the pass at the end, `order.test.ts`), S02b (after the flip), S05 (rule for new files) |
+| 2 `ensureMetaTables` | S02a: follows the state; where the database also has schema `platform`, `erp_admin` keeps `meta` |
 | 3 Five more schemas | S02a: read from the catalog; today `tenant`, `tenant_fn`, `lifecycle`, `feed`, `jobs`, `storage`, `hosting`, `meta` |
 | 4 Policies that name `erp_admin` | S02a adds `erp_ops` to the three, the flip (S02b) takes `erp_admin` out (two of them serve `erp_client` too, so none is dropped) |
 | 5 1202 before 3000 on a fresh database | falls away: no migration grants to `erp_ops`; the fixed platform list at the end of each run does |
@@ -188,12 +190,12 @@ in a task, one place that writes the tenant's log row first.
 | 9 Other credentials in the staff API's process | S12: a guard refuses every tenant opening inside a request, whatever addresses exist; the rest is written in S19; findings T12H-F1, T12H-F2 |
 | 10 Neon points in time from before the grant and the flip | S03: the snapshot's own catalog decides; S19: until the history window has passed such a branch still carries the old reach |
 | 11 `CONNECT` through `PUBLIC`; standby checks | S01 adds `erp_ops` to the standby lists; `CONNECT` stays (it gives no table; not separable where one database holds both schemas), S19 says so |
-| 12 `assertSafeDbRole` reads environment addresses only; hosted never runs `start()` | S16a: also registry databases, by the record, in effective rights; hosted meaning defined there |
+| 12 `assertSafeDbRole` reads environment addresses only; hosted never runs `start()` | S15b: also registry databases, by the record, in effective rights; hosted meaning defined there |
 | 13 The probe as `erp_admin` would pass blind | S03, S04a: runs by reach; a planted leak proves it still sees, in both states |
-| 14 Databases without an `ops` credential are skipped | S03 gives the one list (`staffDatabaseIds`), S04a uses it, S04b names them in the alert |
+| 14 Databases without an `ops` credential are skipped | S03 gives the one list (`staffDatabaseIds`), S04a uses it, S04b names them in the alert, S04c claims per database, so another host does them |
 | 15 `erp_admin` can queue work and make a hand-off | not closed by this track; S07a keeps the kinds closed, the rights narrow and compares with the append-only audit row; S19 states it; finding T12H-F2 |
-| 16 The role must exist before a migrate, a restore, a standby | falls away for a migrate in state A; in state B the migrate stops with one sentence (S02b); S17 (`Deploy:` line), S19 (RUNBOOK recovery step 2, `docs/HUMAN_TODO.md` 3.1, 3.2) |
-| 17 Memberships, FDW, `PUBLIC` table grants, partitions, definer functions | S01 (plain role); no other path; S02b refuses the flip while `erp_admin` is a member of any role; S16b's KS6 case reads them again |
+| 16 The role must exist before a migrate, a restore, a standby | falls away for a migrate in state A; in state B the migrate stops with one sentence (S02b); S17 (`Deploy:` line), S15c (a pair in two states), S19 (RUNBOOK recovery step 2, `docs/HUMAN_TODO.md` 3.1, 3.2) |
+| 17 Memberships, FDW, `PUBLIC` table grants, partitions, definer functions | S01 (plain role); no other path; S01, S02b, S16a: a membership in `erp_ops` counts with inherit or set, an admin-only one of its creator is named; S02b refuses the flip while `erp_admin` is a member of any role; S16b's KS6 case reads them again |
 | Handlers that run tick code inline | S07a to S10, S12: `reach/no-tenant-db.test.ts` calls every procedure with `setDbRole('admin')` and records every tenant opening, also swallowed ones |
 | Restore opens the tenant as `client` from the staff worker | as point 7 |
 
@@ -223,7 +225,7 @@ in a task, one place that writes the tenant's log row first.
 - S13 beside S10 or S11.
 
 Each pair shares only `docs/DECISIONS.md` (added lines at the end): the session that merges the second worktree keeps both sides. S06 and S07a or S07b are **not** separate
-(`test/tenant-access/logged.test.ts`), nor any others: S01 to S04b build on each other, S07a to S12 share `staff-tasks/` and `procedures/`, S14 to S16b share `packages/server/test/isolation`.
+(`test/tenant-access/logged.test.ts`), nor any others: S01 to S04c build on each other, S07a to S12 share `staff-tasks/` and `procedures/`, S14 to S16b share `packages/server/test/isolation` or `packages/db/test/ops-role`.
 
 ## Shared files that will conflict with other tracks
 

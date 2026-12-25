@@ -71,20 +71,38 @@ export async function plainRoleProblem(sql: ISql, role: string): Promise<PlainRo
   return r.member ? 'member-of-role' : null;
 }
 
-// `$1` is the role to check. `members`: every role that is a member of it, directly or through
-// another role, whatever the membership allows today (an ADMIN option alone lets its holder give
-// itself the rest). The migrator may be one, and who is a member only through the migrator is the
-// migrator's matter: it owns every table anyway.
-const OPS_CHECK = `
-  with recursive members(oid) as (
-    select m.member from pg_auth_members m join pg_roles r on r.oid = m.roleid
+// Who is a member of the role `$1`, directly or through one another: one row for each member and
+// each form of its membership, `admin_only` when that membership holds the ADMIN option and neither
+// INHERIT nor SET. The migrator may be a member in any form, and who is a member only through the
+// migrator is the migrator's matter: it owns every table anyway.
+const MEMBERS = `
+  with recursive members(oid, admin_only) as (
+    select m.member, m.admin_option and not m.inherit_option and not m.set_option
+      from pg_auth_members m join pg_roles r on r.oid = m.roleid
      where r.rolname = $1::name
     union
-    select m.member from members x join pg_auth_members m on m.roleid = x.oid
+    select m.member, m.admin_option and not m.inherit_option and not m.set_option
+      from members x join pg_auth_members m on m.roleid = x.oid
      where x.oid not in (select oid from pg_roles where rolname = 'erp_migrator')
-  )
+  )`;
+
+// `$1` is the role to check. `has_member`: a membership in it, or in a member of it, that is more
+// than the one PostgreSQL 16 gives the role that makes another and never lets it give back (a role
+// with CREATEROLE that is no superuser stays a member of each role it makes, with the ADMIN option
+// alone; a host's owner role is such a role). Every other membership is refused:
+// - one with INHERIT or SET, whose holder acts as the role;
+// - one of a role of the application (`erp_*`), in any form;
+// - one with the ADMIN option alone of a role that manages no roles (neither CREATEROLE nor
+//   superuser): it can give itself SET at any moment and take it back, between two checks. A role
+//   that manages roles can do the same and can set the password as well; no check closes that, so
+//   `roleAdministrators` names it;
+// - one without any option, which nothing needs.
+const OPS_CHECK = `${MEMBERS}
   select exists (select 1 from members x join pg_roles l on l.oid = x.oid
-                  where l.rolcanlogin and l.rolname <> 'erp_migrator') as has_member,
+                  where l.rolname <> 'erp_migrator'
+                    and (not x.admin_only
+                      or left(l.rolname::text, 4) = 'erp_'
+                      or not (l.rolsuper or l.rolcreaterole))) as has_member,
          exists (select 1 from pg_class c join pg_roles r on r.oid = c.relowner
                   where r.rolname = $1::name and c.relkind in ('r', 'p', 'v', 'm', 'f')) as owns_table,
          exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -95,7 +113,25 @@ const OPS_CHECK = `
                       or has_any_column_privilege($1::name, c.oid,
                            'SELECT, INSERT, UPDATE, REFERENCES'))) as platform_privilege`;
 
-/** The check of `erp_ops`: plain, no login role a member of it, no table, no staff-side table. */
+/**
+ * The names of the roles that are members of `role`, directly or through one another, in the order
+ * of their bytes; `erp_migrator` and who is a member only through it are left out. For a role that
+ * passes the check of kind `ops` these are the roles that manage it and nothing else: each holds
+ * the ADMIN option alone and manages roles anyway (the role that made it on a host, say). Such a
+ * role can still make itself a full member or set the password, so whoever sets a host up shows
+ * these names.
+ */
+export async function roleAdministrators(sql: ISql, role: string): Promise<string[]> {
+  const rows = await sql.unsafe(
+    `${MEMBERS}
+     select l.rolname::text as name from members x join pg_roles l on l.oid = x.oid
+      where l.rolname <> 'erp_migrator' group by l.rolname order by l.rolname`,
+    [role],
+  );
+  return rows.map((row) => String(row.name));
+}
+
+/** The check of `erp_ops`: plain, no member but who manages it, no table, no staff-side table. */
 async function opsReason(sql: ISql, role: string): Promise<UnsafeDbRoleReason | null> {
   const problem = await plainRoleProblem(sql, role);
   // As for the other kinds: a role that does not exist reads `superuser`.
@@ -177,8 +213,10 @@ async function check(kind: CheckedKind, urls: string[]): Promise<void> {
  * Rejects with UnsafeDbRoleError when the role of `kind` connects as a superuser, has
  * `BYPASSRLS`, owns a table of schema `tenant`, or (client) holds a privilege on a table of
  * `platform` or `staff`. `ops` is refused as well when it is not a plain role
- * (`plainRoleProblem`), when a login role other than the migrator is a member of it, when it owns a
- * table of any schema, or holds a privilege on a table of `staff`, `auth` or `platform`. Checks the
+ * (`plainRoleProblem`), when a role other than the migrator is a member of it with more than the
+ * ADMIN option alone of a role that manages roles and is none of the application's (`OPS_CHECK`),
+ * when it owns a table of any schema, or holds a privilege on a table of `staff`, `auth` or
+ * `platform`. Checks the
  * platform connection and every tenant connection of the environment (`unsafeRoleReason` is the
  * same check over an open connection); the environment is read at call time. Nothing is remembered once a check has finished.
  */

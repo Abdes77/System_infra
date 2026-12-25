@@ -20,7 +20,7 @@ import {
 } from '../../src/index.ts';
 import { JSON_TYPES } from '../../src/json-types.ts';
 import { databaseUrl, resetRegistryCaches } from '../../src/registry.ts';
-import { unsafeRoleReason } from '../../src/role-safety.ts';
+import { roleAdministrators, unsafeRoleReason } from '../../src/role-safety.ts';
 import {
   dbUrlEnv,
   LOCAL_SUPERUSER,
@@ -44,13 +44,27 @@ const tag = randomBytes(4).toString('hex');
 const PASSWORD = 'scratch_local';
 const name = (word: string) => `scratch_ops_${word}_${tag}`;
 
-/** A role of its own for each refusal: what is planted, and the reason the check answers. */
-const CASES: {
+/** A membership with the ADMIN option alone: what PostgreSQL 16 gives the role that makes another. */
+const ADMIN_ONLY = 'with admin true, inherit false, set false';
+/** The statements that make `role` as the role `maker`, which has CREATEROLE and is no superuser. */
+const madeBy = (maker: string, role: string, attrs = '', selfGrant = ''): string[] => [
+  `set session authorization ${maker}`,
+  `set createrole_self_grant = '${selfGrant}'`,
+  `create role ${role} login ${attrs} password '${PASSWORD}'`,
+  'reset createrole_self_grant',
+  'reset session authorization',
+];
+
+interface Case {
   word: string;
   attrs?: string;
+  /** Makes the role, where the plain `create role` of the superuser does not serve. */
+  make?: (role: string) => string[];
   plant?: (role: string) => string[];
-  reason: string;
-}[] = [
+}
+
+/** A role of its own for each refusal: what is planted, and the reason the check answers. */
+const CASES: (Case & { reason: string })[] = [
   { word: 'super', attrs: 'superuser', reason: 'superuser' },
   { word: 'bypass', attrs: 'bypassrls', reason: 'bypassrls' },
   { word: 'createrole', attrs: 'createrole', reason: 'createrole' },
@@ -63,11 +77,57 @@ const CASES: {
     plant: (r) => [`grant ${name('group')} to ${r} with inherit false, set false`],
     reason: 'member-of-role',
   },
+  // Nor the ADMIN option alone: what the role holds in another role is refused in every form.
+  {
+    word: 'ofadmin',
+    plant: (r) => [`grant ${name('group')} to ${r} ${ADMIN_ONLY}`],
+    reason: 'member-of-role',
+  },
   { word: 'haslogin', plant: (r) => [`grant ${r} to ${name('login')}`], reason: 'has-member' },
-  // The holder of the ADMIN option alone can give itself the rest.
+  // A group nobody signs in through is a full member all the same.
+  { word: 'hasgroup', plant: (r) => [`grant ${r} to ${name('empty')}`], reason: 'has-member' },
+  // INHERIT or SET, also alone and also for a role that manages roles.
+  {
+    word: 'hasset',
+    plant: (r) => [`grant ${r} to ${name('maker')} with admin false, inherit false, set true`],
+    reason: 'has-member',
+  },
+  {
+    word: 'hasinherit',
+    plant: (r) => [`grant ${r} to ${name('maker')} with admin false, inherit true, set false`],
+    reason: 'has-member',
+  },
+  {
+    word: 'hasadminset',
+    plant: (r) => [`grant ${r} to ${name('maker')} with admin true, inherit false, set true`],
+    reason: 'has-member',
+  },
+  // A membership without any option: nothing needs it.
+  {
+    word: 'hasnone',
+    plant: (r) => [`grant ${r} to ${name('maker')} with admin false, inherit false, set false`],
+    reason: 'has-member',
+  },
+  // The ADMIN option alone, held by a role that manages no roles: it can give itself the rest.
   {
     word: 'hasadmin',
-    plant: (r) => [`grant ${r} to ${name('login')} with admin true, inherit false, set false`],
+    plant: (r) => [`grant ${r} to ${name('login')} ${ADMIN_ONLY}`],
+    reason: 'has-member',
+  },
+  // PostgreSQL's `createrole_self_grant`: the maker is a full member as well, by its own grant.
+  {
+    word: 'hasselfgrant',
+    make: (r) => madeBy(name('maker'), r, '', 'set, inherit'),
+    reason: 'has-member',
+  },
+  // The role that manages it is fine by itself (`SAFE`), but a login role is a member of that one.
+  {
+    word: 'hasbehind',
+    plant: (r) => [
+      `create role ${name('makerb')} login createrole password '${PASSWORD}'`,
+      `grant ${r} to ${name('makerb')} ${ADMIN_ONLY}`,
+      `grant ${name('makerb')} to ${name('login')}`,
+    ],
     reason: 'has-member',
   },
   {
@@ -106,11 +166,31 @@ const CASES: {
     reason: 'platform-privilege',
   },
 ];
-/** Roles that are safe although something is near them. */
-const SAFE: { word: string; plant?: (role: string) => string[] }[] = [
-  { word: 'bare' },
-  // A group nobody signs in through.
-  { word: 'togroup', plant: (r) => [`grant ${r} to ${name('empty')}`] },
+/**
+ * Roles that are safe, with the roles that manage each (`roleAdministrators`). The memberships here
+ * are the ones a host leaves no way around: PostgreSQL 16 makes a role with CREATEROLE that is no
+ * superuser a member of each role it makes, with the ADMIN option alone, and lets nobody but a
+ * superuser take that back.
+ */
+const SAFE: (Case & { administrators: string[] })[] = [
+  { word: 'bare', administrators: [] },
+  // Made as a host's owner role makes it: by SQL, as a role with CREATEROLE.
+  { word: 'made', make: (r) => madeBy(name('maker'), r), administrators: ['maker'] },
+  // The role that made it was itself made by such a role.
+  {
+    word: 'madetwice',
+    make: (r) => [
+      ...madeBy(name('maker'), name('makertwo'), 'createrole'),
+      ...madeBy(name('makertwo'), r),
+    ],
+    administrators: ['maker', 'makertwo'],
+  },
+  // A superuser that was given the ADMIN option alone.
+  {
+    word: 'adminsuper',
+    plant: (r) => [`grant ${r} to ${name('super')} ${ADMIN_ONLY}`],
+    administrators: ['super'],
+  },
 ];
 
 let scratch = '';
@@ -146,9 +226,14 @@ beforeAll(async () => {
   await run(`create role ${name('group')} nologin`);
   await run(`create role ${name('empty')} nologin`);
   await run(`create role ${name('login')} login password '${PASSWORD}'`);
-  for (const c of [...CASES, ...SAFE] as typeof CASES) {
-    await run(`create role ${name(c.word)} login ${c.attrs ?? ''} password '${PASSWORD}'`);
-    for (const statement of c.plant?.(name(c.word)) ?? []) await run(statement);
+  // A role that manages roles and is no superuser, as the owner role of a hosted database.
+  await run(`create role ${name('maker')} login createrole password '${PASSWORD}'`);
+  for (const c of [...CASES, ...SAFE] as Case[]) {
+    const role = name(c.word);
+    const make = c.make?.(role) ?? [
+      `create role ${role} login ${c.attrs ?? ''} password '${PASSWORD}'`,
+    ];
+    for (const statement of [...make, ...(c.plant?.(role) ?? [])]) await run(statement);
   }
 }, SCRATCH_TIMEOUT_MS);
 
@@ -160,11 +245,13 @@ afterEach(() => {
 afterAll(async () => {
   await admin?.end({ timeout: 5 });
   dropScratch(scratch);
-  // With its database gone, nothing is owned by or granted to a role of this file any more.
+  // With its database gone, nothing is owned by or granted to a role of this file any more. In one
+  // statement: some of them are members of one another.
   const left = superuserSql(
     `select rolname from pg_roles where rolname like 'scratch\\_ops\\_%\\_${tag}'`,
   );
-  for (const role of left.split('\n').filter(Boolean)) superuserSql(`drop role ${role}`);
+  const roles = left.split('\n').filter(Boolean);
+  if (roles.length > 0) superuserSql(`drop role ${roles.join(', ')}`);
 }, SCRATCH_TIMEOUT_MS);
 
 describe('erp_ops as `pnpm db:setup` makes it', () => {
@@ -295,29 +382,144 @@ describe('the safety check of kind ops', () => {
     expect(await answer('ops')).toBe(reason);
   });
 
-  it.each(SAFE)('passes a role: $word, in both forms', async ({ word }) => {
-    expect(await unsafeRoleReason(superuser(), name(word), 'ops')).toBeNull();
-    stub(opsAs(name(word)));
-    expect(await answer('ops')).toBe('safe');
+  it.each(SAFE)(
+    'passes a role: $word, in both forms, and names who manages it',
+    async ({ word, administrators }) => {
+      expect(await unsafeRoleReason(superuser(), name(word), 'ops')).toBeNull();
+      expect(await roleAdministrators(superuser(), name(word))).toEqual(
+        administrators.map(name).sort(),
+      );
+      stub(opsAs(name(word)));
+      expect(await answer('ops')).toBe('safe');
+    },
+  );
+
+  it('the memberships it passes are the ones PostgreSQL made, with the ADMIN option alone', async () => {
+    const rows = await superuser().unsafe(
+      `select m.roleid::regrole::text as role, m.member::regrole::text as member,
+              m.admin_option, m.inherit_option, m.set_option, m.grantor = 10 as by_bootstrap
+         from pg_auth_members m where m.roleid::regrole::text = any($1::text[]) order by 1, 2, 5`,
+      [[name('made'), name('makertwo'), name('madetwice'), name('hasselfgrant')]],
+    );
+    const made = { admin_option: true, inherit_option: false, set_option: false };
+    expect(rows).toEqual([
+      // Two memberships: the one PostgreSQL made, and the maker's own grant to itself.
+      { role: name('hasselfgrant'), member: name('maker'), ...made, by_bootstrap: true },
+      {
+        role: name('hasselfgrant'),
+        member: name('maker'),
+        admin_option: false,
+        inherit_option: true,
+        set_option: true,
+        by_bootstrap: false,
+      },
+      { role: name('made'), member: name('maker'), ...made, by_bootstrap: true },
+      { role: name('madetwice'), member: name('makertwo'), ...made, by_bootstrap: true },
+      { role: name('makertwo'), member: name('maker'), ...made, by_bootstrap: true },
+    ]);
+    // The maker cannot give its membership back: the reason the check lets it stand.
+    const sql = postgres(
+      platformUrlFor('ops', scratch, { name: name('maker'), password: PASSWORD }).toString(),
+      { max: 1, onnotice: () => {}, types: JSON_TYPES },
+    );
+    try {
+      await sql.unsafe(`revoke ${name('made')} from ${name('maker')}`);
+      await sql.unsafe(`revoke admin option for ${name('made')} from ${name('maker')}`);
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+    expect(await roleAdministrators(superuser(), name('made'))).toEqual([name('maker')]);
+    expect(await unsafeRoleReason(superuser(), name('made'), 'ops')).toBeNull();
   });
 
-  it('lets erp_migrator be a member, and who is one only through it', async () => {
-    // In a transaction that is rolled back: erp_migrator is shared with every other test file.
+  it('names the members of a role it refuses too, and never the migrator', async () => {
+    expect(await roleAdministrators(superuser(), name('haslogin'))).toEqual([name('login')]);
+    expect(await roleAdministrators(superuser(), name('hasbehind'))).toEqual(
+      [name('login'), name('makerb')].sort(),
+    );
+    expect(await roleAdministrators(superuser(), name('nobody'))).toEqual([]);
+    expect(await roleAdministrators(superuser(), 'erp_ops')).toEqual([]);
+  });
+
+  /**
+   * Runs `fn` in a transaction of the superuser that is rolled back: the roles `erp_*` are shared
+   * with every other test file, which read their memberships, so nothing about them is committed.
+   */
+  const undone = async (fn: (tx: postgres.TransactionSql) => Promise<void>) => {
     const undo = new Error('undo');
-    const role = name('bare');
     await superuser()
       .begin(async (tx) => {
-        await tx.unsafe(`grant ${role} to erp_migrator`);
-        expect(await unsafeRoleReason(tx, role, 'ops')).toBeNull();
-        await tx.unsafe(`grant erp_migrator to ${name('login')}`);
-        expect(await unsafeRoleReason(tx, role, 'ops')).toBeNull();
-        await tx.unsafe(`grant ${role} to ${name('login')}`);
-        expect(await unsafeRoleReason(tx, role, 'ops')).toBe('has-member');
+        await fn(tx);
         throw undo;
       })
       .catch((error: unknown) => {
         if (error !== undo) throw error;
       });
+  };
+  /** The check over `tx`, asked twice: as the superuser, then as the role itself with its own rights. */
+  const bothWays = async (tx: postgres.TransactionSql, role: string) => {
+    const asked = await unsafeRoleReason(tx, role, 'ops');
+    await tx.unsafe(`set local session authorization ${role}`);
+    const [me] = await tx.unsafe('select current_user::text as name');
+    expect(me?.name).toBe(role);
+    const own = await unsafeRoleReason(tx, role, 'ops');
+    await tx.unsafe('reset session authorization');
+    return [asked, own];
+  };
+
+  it.each(['erp_admin', 'erp_client', 'erp_dispatch', 'erp_finder_import'])(
+    'refuses %s as a member, in every form of a membership',
+    async (app) => {
+      const role = name('bare');
+      for (const form of [
+        ADMIN_ONLY,
+        '',
+        'with admin false, inherit false, set true',
+        'with admin false, inherit true, set false',
+        'with admin false, inherit false, set false',
+      ]) {
+        await undone(async (tx) => {
+          await tx.unsafe(`grant ${role} to ${app} ${form}`);
+          expect(await bothWays(tx, role), form).toEqual(['has-member', 'has-member']);
+        });
+      }
+      // Behind the role that manages the role: a member of that one reaches it too.
+      await undone(async (tx) => {
+        await tx.unsafe(`grant ${name('maker')} to ${app} ${ADMIN_ONLY}`);
+        expect(await bothWays(tx, name('made'))).toEqual(['has-member', 'has-member']);
+      });
+      expect(await unsafeRoleReason(superuser(), role, 'ops')).toBeNull();
+      expect(await unsafeRoleReason(superuser(), name('made'), 'ops')).toBeNull();
+    },
+  );
+
+  it('refuses a role of the application by its name, also one that manages roles', async () => {
+    // Made and gone in one transaction: no other session ever sees a role named `erp_*` of this file.
+    const app = `erp_scratch_ops_${tag}`;
+    const other = `scratch_ops_other_${tag}`;
+    await undone(async (tx) => {
+      await tx.unsafe(`create role ${app} login createrole`);
+      await tx.unsafe(`create role ${other} login createrole`);
+      await tx.unsafe(`grant ${name('bare')} to ${other} ${ADMIN_ONLY}`);
+      expect(await bothWays(tx, name('bare'))).toEqual([null, null]);
+      await tx.unsafe(`grant ${name('bare')} to ${app} ${ADMIN_ONLY}`);
+      expect(await bothWays(tx, name('bare'))).toEqual(['has-member', 'has-member']);
+      expect(await roleAdministrators(tx, name('bare'))).toEqual([app, other].sort());
+    });
+    expect(await roleAdministrators(superuser(), name('bare'))).toEqual([]);
+  });
+
+  it('lets erp_migrator be a member, and who is one only through it', async () => {
+    const role = name('bare');
+    await undone(async (tx) => {
+      await tx.unsafe(`grant ${role} to erp_migrator`);
+      expect(await bothWays(tx, role)).toEqual([null, null]);
+      await tx.unsafe(`grant erp_migrator to ${name('login')}`);
+      expect(await bothWays(tx, role)).toEqual([null, null]);
+      expect(await roleAdministrators(tx, role)).toEqual([]);
+      await tx.unsafe(`grant ${role} to ${name('login')}`);
+      expect(await bothWays(tx, role)).toEqual(['has-member', 'has-member']);
+    });
     expect(await unsafeRoleReason(superuser(), role, 'ops')).toBeNull();
   });
 
@@ -345,7 +547,15 @@ describe('the safety check of kind ops', () => {
   });
 
   it('asks its further rules of kind ops only: kind admin answers as before', async () => {
-    for (const word of ['createrole', 'createdb', 'replication', 'ofgroup', 'haslogin', 'owner']) {
+    for (const word of [
+      'createrole',
+      'createdb',
+      'replication',
+      'ofgroup',
+      'haslogin',
+      'hasadmin',
+      'owner',
+    ]) {
       expect(await unsafeRoleReason(superuser(), name(word), 'admin'), word).toBeNull();
     }
     const url = platformUrlFor('admin', scratch, { name: name('createdb'), password: PASSWORD });
@@ -384,11 +594,23 @@ describe('plainRoleProblem', () => {
   });
 
   it('finds each flag and a membership, and nothing else', async () => {
-    const PLAIN_REASONS = CASES.slice(0, 7);
-    for (const { word, reason } of PLAIN_REASONS) {
+    // Who is a member of the role, and what it owns or holds, is not the matter of this function.
+    const OTHER = ['has-member', 'owns-table', 'platform-privilege'];
+    const plain = CASES.filter((c) => !OTHER.includes(c.reason));
+    expect(plain.map((c) => c.word)).toEqual([
+      'super',
+      'bypass',
+      'createrole',
+      'createdb',
+      'replication',
+      'ofgroup',
+      'noinherit',
+      'ofadmin',
+    ]);
+    for (const { word, reason } of plain) {
       expect(await plainRoleProblem(superuser(), name(word)), word).toBe(reason);
     }
-    for (const { word } of [...CASES.slice(7), ...SAFE]) {
+    for (const { word } of [...CASES.filter((c) => OTHER.includes(c.reason)), ...SAFE]) {
       expect(await plainRoleProblem(superuser(), name(word)), word).toBeNull();
     }
   });

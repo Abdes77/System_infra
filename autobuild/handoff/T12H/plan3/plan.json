@@ -188,20 +188,19 @@
       }
     },
     {
-      "id": "T12HS02a",
-      "title": "The record of the state of a database, and the rights of erp_ops after every migrate",
+      "id": "T12HS01b",
+      "title": "The tables of the track: the record of a database's state, the evidence, the configuration state",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Rights in every tenant database that must end alike on fresh and migrated databases, under one lock with two other writers: database and concurrency, so opus at high; tenant isolation, so fable at high reviews.",
+      "why": "Two migrations with definer functions and grants that every later right rests on, one of them the first file of every tenant database, applied late on migrated ones: database, so opus at high; tenant isolation, so fable at high reviews.",
       "depends_on": [
         "T12HS01"
       ],
       "covers": [
         "Q12.90",
-        "Q12.94",
-        "Q12.100"
+        "Q12.94"
       ],
       "skip_verify": true,
       "checks": [
@@ -212,15 +211,124 @@
         },
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\" | grep -vP \"^[AM]\\tpackages/db/migrations/(platform/12[0-9][0-9]_staff_reach_and_config_state|tenant/0000_staff_reach)\\.sql$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "pnpm check:migrations",
-        "test -f packages/db/migrations/tenant/0000_staff_reach.sql && test -f packages/db/test/ops-role/reach.test.ts && test -f packages/db/test/ops-role/order.test.ts && test -f packages/db/test/ops-role/template.test.ts",
+        "test -f packages/db/migrations/tenant/0000_staff_reach.sql && ls packages/db/migrations/platform/12*_staff_reach_and_config_state.sql && test -f packages/db/test/ops-role/record.test.ts",
         "! grep -rlE 'erp_ops' packages/db/migrations/platform/12*_staff_reach_and_config_state.sql",
+        "! sed 's/--.*//' packages/db/migrations/tenant/0000_staff_reach.sql | grep -nE 'tenant_fn|(to|from) .*erp_ops'",
         {
-          "cmd": "pnpm test packages/db/test/ops-role packages/db/test/migrate packages/db/test/registry packages/db/test/hosting packages/db/test/generated packages/db/test/feed-roles.test.ts packages/db/test/jobs-roles.test.ts packages/db/test/write-path/exports.test.ts packages/db/test/signin-functions.test.ts packages/db/test/auth-functions-org.test.ts packages/db/test/domain-safety.test.ts packages/db/test/security tools/standby/test",
+          "cmd": "pnpm test packages/db/test/ops-role packages/db/test/migrate packages/db/test/registry packages/db/test/hosting packages/db/test/signin-functions.test.ts packages/db/test/auth-functions-org.test.ts packages/db/test/domain-safety.test.ts packages/db/test/security tools/standby/test",
           "timeout_s": 1500
         },
         {
           "cmd": "pnpm test packages/server-admin/test/restore/outside.test.ts packages/server/test/isolation/whole.test.ts",
           "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp/t12h; L=.tmp/t12h/split-T12HS01b.log; if ERP_TEST_ENV=split pnpm test packages/db/test/ops-role packages/db/test/migrate > $L 2>&1; then exit 0; fi; tail -n 5 $L; node -e \"const fs=require('fs');const t=fs.readFileSync(process.argv[1],'utf8').replace(/\\\\x1b\\\\[[0-9;]*m/g,'');if(!/^\\\\s*Tests\\\\s+\\\\d/m.test(t)||/^\\\\s*Errors\\\\s+\\\\d/m.test(t)){console.error('the split run did not end cleanly');process.exit(1)}const b=new Set(fs.readFileSync('autobuild/SPLIT_BASELINE.md','utf8').split('\\\\n').map((l)=>l.replace(/^- /,'').trim()));const f=[...new Set([...t.matchAll(/^\\\\s*FAIL\\\\s+(?:\\\\|[^|]+\\\\|\\\\s+)?(.+)\\$/gm)].map((m)=>m[1].trim()))];const n=f.filter((x)=>!b.has(x));if(!f.length||n.length){console.error('failing and not in autobuild/SPLIT_BASELINE.md:\\\\n'+(n.join('\\\\n')||'(no test named)'));process.exit(1)}\" $L",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract && node tools/checks/frozen.mjs",
+          "timeout_s": 900
+        },
+        "grep -q '^- T12HS01b' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS01b.md || { echo 'T12HS01b: the report lacks its Verify: line'; exit 1; }"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/INVENTORY_T12H.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/SPLIT_BASELINE.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "e2e",
+        "packages/i18n/locales",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".dependency-cruiser.cjs",
+        ".env.example",
+        "docs/HUMAN_TODO.md",
+        "packages/api-contract-admin",
+        "contracts",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/seed",
+        "tools/accept/suites.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "apps"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T12HS02a",
+      "title": "State A: the rights of erp_ops follow those of erp_admin in every migrate run",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Rights in every tenant database that must end alike on fresh and migrated databases, under one lock with two other writers: database and concurrency, so opus at high; tenant isolation, so fable at high reviews.",
+      "depends_on": [
+        "T12HS01b"
+      ],
+      "covers": [
+        "Q12.90",
+        "Q12.94",
+        "Q12.100"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "for s in T12HS01 T12HS01b; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
+        "test -f packages/db/test/ops-role/reach.test.ts && test -f packages/db/test/ops-role/order.test.ts && test -f packages/db/test/ops-role/template.test.ts",
+        {
+          "cmd": "pnpm test packages/db/test/ops-role packages/db/test/migrate packages/db/test/registry packages/db/test/hosting packages/db/test/generated packages/db/test/feed-roles.test.ts packages/db/test/jobs-roles.test.ts packages/db/test/write-path/exports.test.ts packages/db/test/signin-functions.test.ts packages/db/test/auth-functions-org.test.ts packages/db/test/domain-safety.test.ts packages/db/test/security tools/standby/test",
+          "timeout_s": 1500
         },
         {
           "cmd": "mkdir -p .tmp/t12h; L=.tmp/t12h/split-T12HS02a.log; if ERP_TEST_ENV=split pnpm test packages/db/test/ops-role packages/db/test/migrate > $L 2>&1; then exit 0; fi; tail -n 5 $L; node -e \"const fs=require('fs');const t=fs.readFileSync(process.argv[1],'utf8').replace(/\\\\x1b\\\\[[0-9;]*m/g,'');if(!/^\\\\s*Tests\\\\s+\\\\d/m.test(t)||/^\\\\s*Errors\\\\s+\\\\d/m.test(t)){console.error('the split run did not end cleanly');process.exit(1)}const b=new Set(fs.readFileSync('autobuild/SPLIT_BASELINE.md','utf8').split('\\\\n').map((l)=>l.replace(/^- /,'').trim()));const f=[...new Set([...t.matchAll(/^\\\\s*FAIL\\\\s+(?:\\\\|[^|]+\\\\|\\\\s+)?(.+)\\$/gm)].map((m)=>m[1].trim()))];const n=f.filter((x)=>!b.has(x));if(!f.length||n.length){console.error('failing and not in autobuild/SPLIT_BASELINE.md:\\\\n'+(n.join('\\\\n')||'(no test named)'));process.exit(1)}\" $L",
@@ -235,7 +343,6 @@
           "timeout_s": 900
         },
         "grep -Eq '^- CONTRACT .*docs/contracts/tenancy.md.*review: autobuild/reports/T12HS02a.review.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*packages/db/test/contract/platform-api.test.ts.*review: autobuild/reports/T12HS02a.review.md' docs/DECISIONS.md && node tools/checks/frozen.mjs",
-        "! sed 's/--.*//' packages/db/migrations/tenant/0000_staff_reach.sql | grep -nE 'tenant_fn|(to|from) .*erp_ops'",
         "grep -q '^- T12HS02a' docs/DECISIONS.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -308,7 +415,8 @@
         "packages/permissions/test/contract",
         "packages/records/test/contract",
         "packages/server-admin/test/contract",
-        "packages/server/test/contract"
+        "packages/server/test/contract",
+        "packages/db/migrations"
       ],
       "review": {
         "model": "fable",
@@ -333,7 +441,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         {
           "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
           "timeout_s": 900
@@ -445,7 +553,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         "test -f packages/db/test/tenant/reach.test.ts",
         {
           "cmd": "pnpm test packages/db/test packages/jobs/test",
@@ -551,7 +659,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         "test -f packages/server-admin/test/ops/role-of-ticks.test.ts",
         {
           "cmd": "pnpm test packages/server-admin/test/ops packages/server-admin/test/cron packages/server-admin/test/lifecycle packages/server-admin/test/fleet packages/server-admin/test/rollouts packages/server-admin/test/tenant-access/logged.test.ts",
@@ -663,7 +771,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         "test -f packages/server-admin/test/ops/missing.test.ts && test -f packages/server-admin/test/ops/signal.test.ts && test -f packages/server-admin/test/ops/evidence.test.ts",
         {
           "cmd": "pnpm test packages/server-admin/test/ops packages/server-admin/test/cron packages/server-admin/test/fleet packages/server-admin/test/hosting-refusal.test.ts packages/server-admin/test/lifecycle/tick.test.ts apps/admin",
@@ -741,6 +849,103 @@
       }
     },
     {
+      "id": "T12HS04c",
+      "title": "Work that covers databases is claimed per database, by a host that reaches it",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Claims of several ticks that two hosts share, over the fleet, lifecycle and experiments parts: concurrency, so opus at high. It decides whether the isolation check still covers every tenant database, so fable at high reviews.",
+      "depends_on": [
+        "T12HS04b"
+      ],
+      "covers": [
+        "Q12.91"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "test -f packages/server-admin/test/ops/two-hosts.test.ts",
+        {
+          "cmd": "pnpm test packages/server-admin/test/ops packages/server-admin/test/cron packages/server-admin/test/fleet packages/server-admin/test/lifecycle packages/server-admin/test/experiments apps/admin",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:fleet && pnpm kpi:lifecycle --only KL3 --gate",
+          "timeout_s": 600
+        },
+        "grep -q '^- T12HS04c' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS04c.md || { echo 'T12HS04c: the report lacks its Verify: line'; exit 1; }"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/INVENTORY_T12H.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/SPLIT_BASELINE.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "e2e",
+        "packages/i18n/locales",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".dependency-cruiser.cjs",
+        ".env.example",
+        "docs/HUMAN_TODO.md",
+        "packages/api-contract-admin",
+        "contracts",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/seed",
+        "tools/accept/suites.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
       "id": "T12HS05",
       "title": "Checks: only ticks use the reach, and a new tenant migration names neither staff role",
       "milestone": "M1",
@@ -749,14 +954,14 @@
       "effort": "medium",
       "why": "One check after a named model and one rule in an existing check, with fixtures that must fail: a written spec in one place, so sonnet at medium; opus at high reviews that it cannot be walked around.",
       "depends_on": [
-        "T12HS04b"
+        "T12HS04c"
       ],
       "covers": [
         "Q12.92"
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         "node tools/checks/ops-role.mjs",
         {
           "cmd": "pnpm check:selftest",
@@ -849,7 +1054,7 @@
       "effort": "high",
       "why": "A job, an online step over every database and three readers in three packages: opus at high by the table of COORDINATION section 13. Table and function were reviewed in S02a, no reach changes: opus at high reviews.",
       "depends_on": [
-        "T12HS04a"
+        "T12HS04c"
       ],
       "covers": [
         "Q12.94",
@@ -857,7 +1062,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS05; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         {
           "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
           "timeout_s": 900
@@ -957,14 +1162,14 @@
       "effort": "high",
       "why": "The one new way from a staff request to tenant data: leases, at-most-once writes, forged and edited rows, fail-closed logging. Concurrency on the database, so opus at high; it is the isolation boundary itself, so fable at high reviews.",
       "depends_on": [
-        "T12HS04b"
+        "T12HS04c"
       ],
       "covers": [
         "Q12.93"
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS05 T12HS06; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         {
           "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
           "timeout_s": 900
@@ -1065,7 +1270,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS05 T12HS06 T12HS07a; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server-admin/test/staff-tasks/kinds.test.ts && test -f apps/admin/test/task-pending.test.ts",
         {
@@ -1164,7 +1369,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS05 T12HS06 T12HS07a T12HS07b; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server-admin/test/staff-tasks/words.test.ts && test -f packages/server-admin/test/staff-tasks/kinds.test.ts",
         {
@@ -1260,7 +1465,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS05 T12HS06 T12HS07a T12HS07b T12HS08; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         {
           "cmd": "pnpm test packages/server-admin/test/staff-tasks packages/server-admin/test/tenants packages/server-admin/test/export-delete packages/server-admin/test/lifecycle packages/server-admin/test/restore packages/server-admin/test/fleet packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/fleet.test.ts packages/server/test/isolation/lifecycle.test.ts",
@@ -1362,7 +1567,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         {
           "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
           "timeout_s": 900
@@ -1470,7 +1675,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server-admin/test/moved.test.ts",
         {
@@ -1574,7 +1779,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server-admin/test/reach/no-tenant-db.test.ts && test -f packages/db/test/tenant/refused.test.ts",
         {
@@ -1679,7 +1884,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server-admin/test/lifecycle/export-notice.test.ts && test -f packages/server/test/staff-access/export-email.test.ts",
         {
@@ -1780,7 +1985,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server/test/isolation/ops-role.test.ts && test -f packages/server/test/isolation/staff-tasks.test.ts",
         {
@@ -1880,7 +2085,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13 T12HS14; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13 T12HS14; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "grep -q '^In state B: ' autobuild/reports/T12HS15.md && grep -q '^Product gaps: ' autobuild/reports/T12HS15.md",
         "bash -c 'bad=$({ git diff --name-only HEAD; git ls-files --others --exclude-standard; } | grep -E \"^(packages/[^/]+/src/|apps/[^/]+/(src|server)/)\" | grep -v \"^packages/db/src/testing.ts$\"); [ -z \"$bad\" ] || { echo \"product code changed: $bad\"; exit 1; }'",
@@ -1963,15 +2168,14 @@
       }
     },
     {
-      "id": "T12HS16a",
-      "title": "pnpm db:ops-reach --revoke and --give-back, their evidence, and the start check of the staff API",
+      "id": "T12HS15b",
+      "title": "The start check: a staff API that finds rights it must not have holds back",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "One command that takes a role its reach on a hosted database and may not run too early, over a primary and its standby, and a refusal that must not outlive its cause: opus at high; tenant isolation, so fable at high reviews.",
+      "why": "A refusal of the staff API, on its own process and on the hosting, that must not miss a right and must not outlive its cause: opus at high; tenant isolation, so fable at high reviews.",
       "depends_on": [
-        "T12HS05",
         "T12HS15"
       ],
       "covers": [
@@ -1980,12 +2184,218 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13 T12HS14 T12HS15; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13 T12HS14 T12HS15; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
-        "test -f packages/db/test/ops-role/revoke.test.ts && test -f packages/server-admin/test/ops/start-check.test.ts",
+        "test -f packages/server-admin/test/ops/start-check.test.ts",
         {
-          "cmd": "pnpm test packages/db/test/ops-role packages/db/test/role-safety packages/db/test/write-path/exports.test.ts packages/server-admin/test/hosting-refusal.test.ts packages/server-admin/test/ops tools/standby/test tools/db apps/admin",
+          "cmd": "pnpm test packages/db/test/ops-role packages/db/test/role-safety packages/db/test/write-path/exports.test.ts packages/server-admin/test/hosting-refusal.test.ts packages/server-admin/test/ops apps/admin",
           "timeout_s": 1500
+        },
+        {
+          "cmd": "S=$(pnpm --silent db:ops-reach --state --target test) && echo \"$S\" | grep -qE ': A$' && ! echo \"$S\" | grep -q ': B' && S=$(pnpm --silent db:ops-reach --state --target split) && echo \"$S\" | grep -qE ': A$' && ! echo \"$S\" | grep -q ': B'",
+          "timeout_s": 180
+        },
+        "grep -q '^- T12HS15b' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS15b.md || { echo 'T12HS15b: the report lacks its Verify: line'; exit 1; }"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/INVENTORY_T12H.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/SPLIT_BASELINE.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "e2e",
+        "packages/i18n/locales",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".dependency-cruiser.cjs",
+        ".env.example",
+        "docs/HUMAN_TODO.md",
+        "packages/api-contract-admin",
+        "contracts",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/seed",
+        "tools/accept/suites.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T12HS15c",
+      "title": "The standby: one state for a pair, and the OPS_* addresses go along with a switch",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A switch in a disaster must neither give a role its rights back nor leave the background work on the lost primary, over the standby tools and the hosting switch: opus at high; tenant isolation, so fable at high reviews.",
+      "depends_on": [
+        "T12HS15b"
+      ],
+      "covers": [
+        "Q12.97",
+        "Q12.101"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13 T12HS14 T12HS15 T12HS15b; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
+        "test -f tools/standby/test/reach.slow.test.ts && grep -q OPS_TENANT_DATABASE_URL tools/standby/targets.json",
+        {
+          "cmd": "pnpm test tools/standby/test tools/db packages/db/test/ops-role",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test tools/standby/test/reach.slow.test.ts tools/standby/test/setup.slow.test.ts tools/standby/test/switch.slow.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "S=$(pnpm --silent db:ops-reach --state --target test) && echo \"$S\" | grep -qE ': A$' && ! echo \"$S\" | grep -q ': B' && S=$(pnpm --silent db:ops-reach --state --target split) && echo \"$S\" | grep -qE ': A$' && ! echo \"$S\" | grep -q ': B'",
+          "timeout_s": 180
+        },
+        "grep -q '^- T12HS15c' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS15c.md || { echo 'T12HS15c: the report lacks its Verify: line'; exit 1; }"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/INVENTORY_T12H.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/SPLIT_BASELINE.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "e2e",
+        "packages/i18n/locales",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/api-contract-admin",
+        "contracts",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/seed",
+        "tools/accept/suites.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T12HS16a",
+      "title": "pnpm db:ops-reach --revoke and --give-back, and their evidence",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "One command that takes a role its reach on a hosted database and may not run too early, over a primary and its standby: opus at high; tenant isolation, so fable at high reviews.",
+      "depends_on": [
+        "T12HS05",
+        "T12HS15c"
+      ],
+      "covers": [
+        "Q12.97",
+        "Q12.101"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13 T12HS14 T12HS15 T12HS15b T12HS15c; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
+        "test -f packages/db/test/ops-role/revoke.test.ts",
+        {
+          "cmd": "pnpm test packages/db/test/ops-role packages/db/test/write-path/exports.test.ts packages/server-admin/test/ops tools/standby/test tools/db",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test tools/standby/test/reach.slow.test.ts",
+          "timeout_s": 900
         },
         {
           "cmd": "mkdir -p .tmp/t12h; L=.tmp/t12h/split-T12HS16a.log; if ERP_TEST_ENV=split pnpm test packages/db/test/ops-role > $L 2>&1; then exit 0; fi; tail -n 5 $L; node -e \"const fs=require('fs');const t=fs.readFileSync(process.argv[1],'utf8').replace(/\\\\x1b\\\\[[0-9;]*m/g,'');if(!/^\\\\s*Tests\\\\s+\\\\d/m.test(t)||/^\\\\s*Errors\\\\s+\\\\d/m.test(t)){console.error('the split run did not end cleanly');process.exit(1)}const b=new Set(fs.readFileSync('autobuild/SPLIT_BASELINE.md','utf8').split('\\\\n').map((l)=>l.replace(/^- /,'').trim()));const f=[...new Set([...t.matchAll(/^\\\\s*FAIL\\\\s+(?:\\\\|[^|]+\\\\|\\\\s+)?(.+)\\$/gm)].map((m)=>m[1].trim()))];const n=f.filter((x)=>!b.has(x));if(!f.length||n.length){console.error('failing and not in autobuild/SPLIT_BASELINE.md:\\\\n'+(n.join('\\\\n')||'(no test named)'));process.exit(1)}\" $L",
@@ -2085,7 +2495,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13 T12HS14 T12HS15 T12HS16a; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13 T12HS14 T12HS15 T12HS15b T12HS15c T12HS16a; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         {
           "cmd": "node tools/db/ensure.mjs && for t in dev test split multi; do pnpm db:migrate --target $t || exit 1; done; pnpm db:migrate --target moved --no-generated && for t in dev test split multi moved; do pnpm db:ops-reach --check --target $t || exit 1; done",
           "timeout_s": 900
@@ -2236,7 +2646,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13 T12HS14 T12HS15 T12HS16a T12HS16b; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13 T12HS14 T12HS15 T12HS15b T12HS15c T12HS16a T12HS16b; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\" | grep -vP \"^[AM]\\tpackages/db/migrations/(platform/12[0-9][0-9]_[a-z0-9_]+|tenant/12[0-9][0-9]_[a-z0-9_]+)\\.sql$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "base=$(git log -1 --format=%H --grep='^T12HS16b: '); test -n \"$base\" && test -z \"$(git diff --name-status --no-renames --diff-filter=MDT $base -- packages/db/migrations)\"",
         {
@@ -2355,7 +2765,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13 T12HS14 T12HS15 T12HS16a T12HS16b T12HS17; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13 T12HS14 T12HS15 T12HS15b T12HS15c T12HS16a T12HS16b T12HS17; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit\"; exit 1; }; done",
         "node -e \"const fs=require('fs'),cp=require('child_process');const sh=(c)=>cp.execSync(c,{encoding:'utf8'}).trim();const since=Date.parse(sh('git log -1 --format=%cI --grep=^T12HS17:'));const r=fs.readFileSync('autobuild/reports/T12HS18.md','utf8').split('\\\\n');const l=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8'));const bad=[];if(!(since>0))bad.push('no commit of T12HS17');const sha=sh('git log -1 --format=%H --grep=^T12HS17:');const row=/^\\\\| T12HS17 \\\\| ([0-9a-f]{40}) \\\\| ([0-9]+) \\\\| success \\\\| yes \\\\| [0-9a-f]{40} \\\\|\\$/m.exec(fs.readFileSync('autobuild/GITHUB_VERIFY.md','utf8'));if(!row||row[1]!==sha)bad.push('verify: no green GitHub run on the commit of T12HS17');else if(!r.includes('verify: GitHub run '+row[2]+', commit '+sha+', success'))bad.push('verify: the report lacks the line of the GitHub run');for(const id of ['kpi:k1','kpi:k2','kpi:k4']){const s=l.find((x)=>x.id===id);if(!s||!(Date.parse(s.at)>since)){bad.push(id+': no reading newer than T12HS17');continue}if(s.result==='pass')continue;const f='.tmp/t12h/accept-'+id.replace(':','-')+'.log';const ok=id!=='kpi:k4'&&s.timedOut===true&&r.some((t)=>t.startsWith(id+': missed on time, complete run passed (')&&/\\\\([0-9.]+ s, [0-9.]+ s\\\\)\\$/.test(t))&&fs.existsSync(f)&&fs.statSync(f).mtimeMs>since&&/^RUN-END exit 0 /.test(fs.readFileSync(f,'utf8').trim().split('\\\\n').pop());if(!ok)bad.push(id+': neither passed nor a proven time miss')}const n=(t)=>Number(/^(\\\\d+) cases, 0 failed/.exec(JSON.parse(t).K1.detail)?.[1]??0);const k=n(fs.readFileSync('autobuild/kpi.json','utf8'));const m=n(sh('git show origin/main:autobuild/kpi.json'));if(!(k>m))bad.push('K1 ran '+k+' cases, main '+m);if(bad.length){console.error(bad.join('\\\\n'));process.exit(1)}\"",
         {
           "cmd": "pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,staff-access-log,kpi:fleet,kpi:rollout,kpi:lifecycle:kl3,lifecycle:slow --strict",
@@ -2442,7 +2852,7 @@
       ],
       "skip_verify": true,
       "checks": [
-        "for s in T12HS01 T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13 T12HS14 T12HS15 T12HS16a T12HS16b T12HS17 T12HS18; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
+        "for s in T12HS01 T12HS01b T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13 T12HS14 T12HS15 T12HS15b T12HS15c T12HS16a T12HS16b T12HS17 T12HS18; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit yet\"; exit 1; }; done",
         "pnpm check",
         "node tools/checks/owner-docs.mjs && node tools/checks/findings.mjs --schema",
         "for w in erp_ops staff_reach db:ops-reach staff_role staff_tenant_tasks tenant_config_state; do grep -q \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done",
