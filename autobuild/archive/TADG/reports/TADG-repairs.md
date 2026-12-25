@@ -96,3 +96,9 @@ Expectations of existing tests that a finding turned round:
 Verify: exit 0 in 2446 s
 
 Skipped: none beyond the live checks of TADG-1.
+
+## After the review: the full runs on the merged tree
+
+- First full `pnpm verify`, on main 2e056ed73: exit 1 in 2104 s, 1 failed of 106,291: `packages/records/test/rollup/store-answer.test.ts`, "memory-separate", timed out at 5 s. Outside this package; passes alone (47 of 47).
+- Second, on main fccd63fb6 (4ec131447), with that file and `packages/records/test/owner/stored-totals.test.ts` held as in the keeper's commit 9bd16328a (order 516): exit 0 in 2067 s, 110,637 passed.
+- Before the pull request both files were given back to `main`'s version. No full run was made after that: the tree differs from the verified one only by those two files being `main`'s own, and by this section and its line in `docs/DECISIONS.md`. GitHub's run on the pull request is the proof for the rest.

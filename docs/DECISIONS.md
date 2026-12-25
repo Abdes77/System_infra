@@ -11923,7 +11923,7 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TADG repairs: `createAdGroup` checks its criterion results like `createCampaign`, because a search ad group now has some too (money 11).
 - TADG repairs: money 5 (`responseContentType`) and 10 (a negative conversion value) are left out and stand in `docs/HUMAN_TODO.md`, TADG-1.
 - TADG repairs, review: `readFigures` also wants `metrics.costMicros` (or `metrics.cost_micros`) among the names of `fieldMask`: without rows, an answer to another question read as "nothing was spent" (money 3, second sentence; `autobuild/archive/TADG/reports/TADG-repairs.review.md`). The other reads still take any mask, as the line of money 3 above says.
-- TADG repairs: `packages/records/test/rollup/store-answer.test.ts` and `packages/records/test/owner/stored-totals.test.ts` are held as in the keeper's reviewed commit 9bd16328a (order 516 of the board), because the first timed out at 5 s in 1 of 1 full run on main 2e056ed73 and passes alone. Waits stand in hooks, assertions and limits are unchanged; at the next merge `main`'s side wins.
+- TADG repairs: `packages/records/test/rollup/store-answer.test.ts` timed out at 5 s in 1 of 1 full run on main 2e056ed73 and passes alone. For the full run of 4ec131447 (exit 0) it and `packages/records/test/owner/stored-totals.test.ts` were held as in the keeper's reviewed commit 9bd16328a (order 516 of the board); both were given back to `main`'s version before the pull request, so the tree differs from the verified one only by these two files and this record.
 
 ## Final build, track TADW
 
