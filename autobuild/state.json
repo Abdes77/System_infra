@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:47:22Z",
   "runner": "016RdqYiPTR5jn1bhv3vzDAE",
   "lean": true,
@@ -31,8 +31,12 @@
       "review": "applied"
     },
     "TPO12S02b": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:58:48Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TPO12S03": {
       "status": "todo",
@@ -76,5 +80,6 @@
     "TPO12S08"
   ],
   "watchdog": "trig_01QNN7TUn2juyvE9Nr8HRwtM",
-  "runner_started_at": "2026-12-24T23:47:24Z"
+  "runner_started_at": "2026-12-24T23:47:24Z",
+  "reason": "merge of TPO9S09c and the corrected briefs at the step boundary"
 }
