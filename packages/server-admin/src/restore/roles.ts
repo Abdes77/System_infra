@@ -16,7 +16,7 @@ import {
   toSchemaView,
 } from '@erp/config';
 import { getPublished } from '@erp/config/server';
-import { type Json, type JsonObject, platformApi, type TenantDb } from '@erp/db';
+import { type JsonObject, platformApi, type TenantDb } from '@erp/db';
 import type { SchemaView } from '@erp/records/model';
 
 /** A table, schema or column the snapshot does not have yet: what its roles may do is not known. */
@@ -28,7 +28,7 @@ const NOT_THERE = new Set(['42P01', '3F000', '42703']);
  * as they will after the restore (a published one never changes), on the admin role like every
  * other read of a run.
  */
-async function publishedObjects(db: TenantDb): Promise<EffectiveConfig | null> {
+export async function publishedObjects(db: TenantDb): Promise<EffectiveConfig | null> {
   try {
     const published = await getPublished(db);
     if (published === null) return { objects: [] };
@@ -100,8 +100,15 @@ export async function roleDefinitionsChanged(
   live: TenantDb,
   snapshot: TenantDb,
 ): Promise<JsonObject[]> {
-  const now = await publishedObjects(live);
-  const then = await publishedObjects(snapshot);
+  return changedRoles(live, await publishedObjects(live), await publishedObjects(snapshot));
+}
+
+/** `roleDefinitionsChanged` for the two configurations as they were read. */
+export async function changedRoles(
+  live: TenantDb,
+  now: EffectiveConfig | null,
+  then: EffectiveConfig | null,
+): Promise<JsonObject[]> {
   const listed = then ?? now;
   if (listed === null) return [];
   const nowAudiences = now === null ? null : audiences(now);
@@ -119,22 +126,4 @@ export async function roleDefinitionsChanged(
   if (changed.length === 0) return [];
   const bound = await boundTo(live, changed);
   return changed.map((roleId) => ({ roleId, ...bound.get(roleId) }));
-}
-
-const entries = (value: Json | undefined): Json[] => (Array.isArray(value) ? value : []);
-
-/**
- * What of a report's `access` somebody must confirm before a real run: the users whose role rows
- * change and the roles that come back otherwise, as `user:<id>` and `role:<id>`. A report made
- * before the roles were listed names none, so the real run's own count refuses what it finds.
- */
-export function accessToReview(access: JsonObject): string[] {
-  const users = entries(access.tenantRolesChanged)
-    .filter((id): id is string => typeof id === 'string')
-    .map((id) => `user:${id.toLowerCase()}`);
-  const roles = entries(access.roleDefinitionsChanged).flatMap((entry) => {
-    const id = (entry as { roleId?: unknown } | null)?.roleId;
-    return typeof id === 'string' ? [`role:${id.toLowerCase()}`] : [];
-  });
-  return [...users, ...roles];
 }

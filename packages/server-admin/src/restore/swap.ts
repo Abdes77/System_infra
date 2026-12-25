@@ -9,7 +9,9 @@
 //    writes under way commit first and are rewound with the rest, later ones wait for the swap.
 //    Then it reads what is in force: the greatest live configuration version (and the draft's
 //    revision), the greatest version per table with one (versions.ts), and what each replay hook
-//    asks for in its step `before`;
+//    asks for in its step `before`. It also asks again what would give a right back (review.ts) and
+//    who would come back or be the owner (access.ts): anything the start did not confirm ends the
+//    run `access_review_required` (or `no_owner_after`) with nothing changed;
 // 3. locks the tenant's rows of every table the manifest marks `lockBeforeSwap` (the rows other
 //    writers of the tenant serialize on), so such a writer either committed before any row is
 //    replaced, and is rewound with the rest, or waits until the swap has committed. Then it
@@ -78,11 +80,20 @@ import {
   storedRollups,
   TotalsBusy,
 } from '@erp/records/rollup-maintenance';
+import { checkAccessBeforeSwap, keepAccessPoint } from './access.ts';
 import { OUTBOX_IDS_MAX } from './count.ts';
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
 import { failureCode, RestoreRefusal } from './errors.ts';
 import { afterPoint, eventsAtPoint } from './point.ts';
 import { BUILT_IN_REPLAYS, RECORDS_COPYING, restoreReplays } from './replay.ts';
+import {
+  accessReview,
+  type ConfirmedAccess,
+  confirmedAccess,
+  type ReviewPoint,
+  reviewPoint,
+  unconfirmed,
+} from './review.ts';
 import { stagedTables } from './stage.ts';
 import {
   fixedKeys,
@@ -434,16 +445,59 @@ interface SwapOutcome {
   config: { version: number; from: number } | null;
 }
 
+/** What the swap reads before its lock: the restore point never changes, the live rows do. */
+interface Prepared {
+  /** The pending events the snapshot holds (`eventsAtPoint`). */
+  known: readonly string[];
+  kept: Awaited<ReturnType<typeof keepAccessPoint>>;
+  review: ReviewPoint;
+  confirmed: ConfirmedAccess;
+}
+
+async function prepare(ctx: PhaseContext): Promise<Prepared> {
+  const run = ctx.run;
+  const snapshot = await ctx.snapshotTenant();
+  const kept = await keepAccessPoint(ctx);
+  // Saved before anything is replaced: the auth phase after the swap needs no snapshot.
+  await ctx.renew();
+  return {
+    known: await eventsAtPoint(getTenantDb(run.tenantId, 'admin'), snapshot, run.tenantId, run.at),
+    kept,
+    review: await reviewPoint(snapshot),
+    confirmed: await confirmedAccess(run),
+  };
+}
+
+/** The transaction as a database handle, for what reads through one. */
+const within = (tx: TenantWriteTx): TenantDb => ({
+  tenantId: tx.tenantId,
+  read: (fn) => fn(tx),
+});
+
 /**
- * The swap's change; `known`: the pending events the snapshot holds (`eventsAtPoint`); `locked` is
- * called once the tenant's records lock is held.
+ * Only what the start confirmed comes back (docs/DECISIONS.md F12-1): asked once more with every
+ * write of the tenant held, so nothing can change between this answer and the swap. The run may
+ * have waited hours since it counted (`needs_command`).
  */
+async function checkReviewed(
+  ctx: PhaseContext,
+  tx: TenantWriteTx,
+  { review, confirmed, kept }: Prepared,
+): Promise<void> {
+  const now = await accessReview(within(tx), review);
+  const more = unconfirmed(now.review, confirmed.review);
+  if (more.length > 0) throw new RestoreRefusal('access_review_required', more);
+  await checkAccessBeforeSwap(ctx, kept, confirmed.giveBack);
+}
+
+/** The swap's change; `locked` is called once the tenant's records lock is held. */
 function swapChange(
   ctx: PhaseContext,
-  known: readonly string[],
+  prepared: Prepared,
   locked: () => void,
 ): Change<SwapOutcome> {
   const run = ctx.run;
+  const { known } = prepared;
   return {
     actor: { userId: null, staffId: run.requestedBy, requestId: run.id },
     action: APPLIED_ACTION,
@@ -487,6 +541,7 @@ function swapChange(
       const live = await liveConfig(q, tx.tenantId);
       // 3. The rows, never while the tenant's records are being moved to the split table.
       if (tx.storage.records === 'copying') throw new RestoreRefusal(RECORDS_COPYING);
+      await checkReviewed(ctx, tx, prepared);
       // The locks first: the deletes below do not see a row a writer commits after they began.
       await lockBeforeSwap(q, tx.tenantId, ctx.manifest);
       const tables = await stagedTables(q, ctx.manifest);
@@ -590,14 +645,10 @@ const WRITERS_TRIES = 20;
  * a row), a tool of the migrator can. A lock not granted later on, in a hook say, is an error as any
  * other. After the last try the run stays in its phase (`swap_busy`) and is resumed.
  */
-async function swapOnce(
-  db: TenantDb,
-  ctx: PhaseContext,
-  known: readonly string[],
-): Promise<SwapOutcome> {
+async function swapOnce(db: TenantDb, ctx: PhaseContext, prepared: Prepared): Promise<SwapOutcome> {
   for (let n = 1; ; n++) {
     let held = false;
-    const change = swapChange(ctx, known, () => {
+    const change = swapChange(ctx, prepared, () => {
       held = true;
     });
     try {
@@ -643,8 +694,7 @@ export const swappingPhase: RestorePhase = async (ctx) => {
   let detail: JsonObject;
   let ids: string[];
   try {
-    const known = await eventsAtPoint(db, await ctx.snapshotTenant(), run.tenantId, run.at);
-    const outcome = await swapOnce(db, ctx, known);
+    const outcome = await swapOnce(db, ctx, await prepare(ctx));
     detail = outcome.detail;
     ids = outcome.ids;
   } catch (error) {

@@ -50,7 +50,7 @@ import { authPhase, noOwnerAfter } from './access.ts';
 import { COUNT_PAGE_KEYS, countingPhase } from './count.ts';
 import { failureCode, REFUSAL_CODE, RestoreError, RestoreRefusal } from './errors.ts';
 import { checkRestoreGuards } from './replay.ts';
-import { accessToReview } from './roles.ts';
+import { accessToReview } from './review.ts';
 import {
   PLATFORM_DATABASE,
   type RestoreSource,
@@ -79,6 +79,8 @@ export type RestoreRunState =
   | 'cancelled';
 
 const TERMINAL: ReadonlySet<RestoreRunState> = new Set(['done', 'failed', 'cancelled']);
+/** How many unconfirmed changes a failed run's report names. */
+const NOT_CONFIRMED_MAX = 200;
 /** The states of the swap: a failure there that changed nothing ends the run `failed`. */
 const SWAP_STATES: readonly RestoreRunState[] = ['swapping', 'needs_command'];
 /** The states a run can still be cancelled in, and a failure ends it `failed` in. */
@@ -937,6 +939,11 @@ export async function advanceRun(
           throw error instanceof RestoreRefusal ? error : new RestoreRefusal(failureCode(error));
         }
         worker.addDuration(state, performance.now() - started);
+        if (error instanceof RestoreRefusal && error.changed.length > 0) {
+          // For the staff: which users, roles and units the preview did not show (ids and prints).
+          const notConfirmed = error.changed.slice(0, NOT_CONFIRMED_MAX);
+          worker.run.report = { ...worker.run.report, notConfirmed };
+        }
         await worker.fail(failureCode(error));
         break;
       }
