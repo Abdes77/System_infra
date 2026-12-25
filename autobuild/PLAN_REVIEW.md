@@ -140,3 +140,17 @@ After the merge of `main` d156b873f, corrected without a run of any test.
 - **From `main`**: `k1own` uses K1's own configuration; T15NS08 runs `pnpm kpi:k1:selftest --whole` for our new isolation file and adds a list entry only when that run names it (none is due after T15NS01); floating promises are named in every
   brief; no limit key and no connection use is added, so those lists get no entry; line numbers became headings; the repair of `tools/kpi/test/kpi.test.ts` is in `main`. The screen is track TUI11's: no step builds one and no row is added.
 - The test database is rebuilt before every full verify. No limit was raised and no check left out.
+
+## 25 December 2026: chain F's take-over, and what the merged code contradicts in the later briefs
+
+Main 27f5462cf and d6a2ca746 are merged. T15NS05a's brief and plan entry were compared with that tree and corrected (names, K1 at least 138 tables and 324 procedures, the path line of
+`packages/server/test/finance/procedures.test.ts`). Not edited yet, to correct in the hold before T15NS04, on top of its "Compare first":
+
+- T15NS05, 06, 08, 09, 10 and the plan's KPI K1: the least counts 127/304 are stale; at least 138/325 before T15U and T15I.
+- T15NS04: the design on `invoicing_not_installed` is at line 843 of `part-15.md`. `ForbiddenError` takes only a message: `totals_hidden` needs an error or member of its own.
+- T15NS04, 06: a total with `fresh: true` may come from stored totals (TS9B), only while no change waits; the briefs know the 60 s memory alone.
+- T15NS04, 07: `registrationsOn(db, entityId, day)` calls `requirePack` again: count those statements.
+- T15NS05: `NOT_FOUND` declares no `data` in `packages/api-contract/src/errors.ts`, so `data.reason` does not fit unless T15I adds it. The world's entity of T15K's isolation inputs is in SE and locked to its pack:
+  the list needs an entity of its own with the `us` pack. `T15KS06.md` is in `autobuild/archive/T15K/steps/`. The paths under `finance.nexus` become exactly two.
+- T15NS06: `docs/HOWTO.md` asks each schedule whether it may wait (`mayWait`); the check depends on the calendar, so it may not.
+- T15NS08: design R7 is at line 1485 of `part-15.md`. K1 reads mostly 340 to 390 s in `docs/KPI_LOG.md`, over the 240 s the briefs speak of.

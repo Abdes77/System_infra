@@ -1242,7 +1242,7 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/t15n-checks.mjs k1 127 303",
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/t15n-checks.mjs k1 138 324",
           "timeout_s": 1500
         },
         {
