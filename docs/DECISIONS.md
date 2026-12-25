@@ -11321,3 +11321,4 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 
 - TPO11 starts from TPO9's reviewed state 273a4355e (12 of 14 steps, S01 to S08c), merged without TPO9's run files; TPO9's last two steps (measuring, acceptance) reach this branch with `main` (chain A's hand-over; chain F, difference 5).
 - TPO11: TPO9's step S09 (measuring), reviewed at 0961720cc, merged as well, again without its run files; TPO9S09b had no review yet and comes with `main`.
+- TPO11S01a: docs/research/posting-linkedin.md: quotations are whole lines of the fetched pages with `&rsquo;`, `&hellip;` and `&ndash;` turned into their characters (the fetch leaves them); the day written is the day the pages were fetched, 2026-12-24; a request is `Confirmed: yes` only where a page shows path and fields, so image.upload, notices.list, figures.ugc, figures.both, comments.list, comments.under, comments.one and names.people are `no`.
