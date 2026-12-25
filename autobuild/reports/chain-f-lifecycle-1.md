@@ -77,6 +77,11 @@ paused, day reached, `not_before <= now()`, notice sent 7 days ago (always one t
   operation asks it in full**: staff may have restored the account after a deletion failed half-way.
   A failed one is finished by staff with `tenants.delete` (the alert `lifecycle_failed` names it), or by
   the next automatic one with its own notice.
+- **Financial documents** (chain C, order 591): an account with a posted financial document is never
+  deleted by the automatic job. S2 leaves one named place for the question, before phase `objects` and
+  outside the lock (it reads the tenant's database); the call, `countPostedDocuments(tx)` of
+  `packages/records/src/store/document-state.ts`, is built after T15D is in main. Until then main has no
+  such document and no status to ask; RUNBOOK carries the rule.
 - `removalBegun(tenantId, conn)`, the same over all deletions of the tenant not `cancelled`, serves a
   reopening only.
 - The operation's own `closed_at` is saved at look 1 before any `wait`; one that was null and is dated
