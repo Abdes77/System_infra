@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-25T01:25:48.556Z",
+   "beat": "2026-12-25T01:26:59.683Z",
    "slots": 12,
    "read": 582
   },
@@ -91,7 +91,10 @@
    "T21B": "b",
    "T21C": "b",
    "TF14": "b",
-   "TVSP2": "b"
+   "TVSP2": "b",
+   "TADS": "e",
+   "TADM": "e",
+   "TADI": "e"
   },
   "parts": {
    "14": "c",
@@ -206,12 +209,6 @@
    "at": "2026-12-22T21:21:06.575Z",
    "session": "session_01Mqro9795BWwa9cvmtVTBKp"
   },
-  "TADS": {
-   "chain": "c",
-   "at": "2026-12-23T18:27:25.511Z",
-   "session": "session_01Mqro987WDV1boznWRSLJqE",
-   "branch": "claude/final-build-tads-c"
-  },
   "TIMPVM": {
    "chain": "d",
    "at": "2026-12-22T22:22:03.227Z"
@@ -219,12 +216,6 @@
   "TIMPU2": {
    "chain": "d",
    "at": "2026-12-22T22:22:05.829Z"
-  },
-  "TADM": {
-   "chain": "c",
-   "at": "2026-12-23T18:34:00.590Z",
-   "session": "session_01Mqro98WbH94BCXNfuhB56L",
-   "branch": "claude/final-build-tadm-c"
   },
   "TADP": {
    "chain": "e",
@@ -242,12 +233,6 @@
    "chain": "e",
    "at": "2026-12-22T22:34:00.967Z",
    "session": "session_01LiNex1WW3GBuQHbd2bkcEt"
-  },
-  "TADI": {
-   "chain": "c",
-   "at": "2026-12-23T15:51:52.874Z",
-   "session": "session_01Mqro992Mfr7fzaaZ3ARCmh",
-   "branch": "claude/final-build-tadi-c"
   },
   "TS7B": {
    "chain": "a",
@@ -5412,7 +5397,23 @@
    "at": "2026-12-21T15:59:49.000Z"
   }
  },
- "handed": {},
+ "handed": {
+  "TADS": {
+   "from": "c",
+   "branch": "claude/final-build-tads-c",
+   "at": "2026-12-25T01:26:59.683Z"
+  },
+  "TADM": {
+   "from": "c",
+   "branch": "claude/final-build-tadm-c",
+   "at": "2026-12-25T01:26:59.683Z"
+  },
+  "TADI": {
+   "from": "c",
+   "branch": "claude/final-build-tadi-c",
+   "at": "2026-12-25T01:26:59.683Z"
+  }
+ },
  "accounts": {
   "first": {
    "chains": [

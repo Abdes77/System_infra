@@ -621,15 +621,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADA: chain d, since 2026-12-23T18:19Z
 - TADC: chain c, since 2026-12-23T15:51Z
 - TADF2: chain e, since 2026-12-23T00:48Z
-- TADI: chain c, since 2026-12-23T15:51Z
 - TADK: chain c, since 2026-12-23T16:19Z
 - TADL2: chain e, since 2026-12-23T00:48Z
-- TADM: chain c, since 2026-12-23T18:34Z
 - TADO: chain e, since 2026-12-23T00:31Z
 - TADP: chain e, since 2026-12-22T22:33Z
 - TADQ: chain e, since 2026-12-25T00:54Z
 - TADR: chain e, since 2026-12-25T00:54Z
-- TADS: chain c, since 2026-12-23T18:27Z
 - TADT2: chain e, since 2026-12-23T00:48Z
 - TADV: chain e, since 2026-12-22T22:34Z
 - TADY: chain c, since 2026-12-23T16:35Z
@@ -695,7 +692,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-24T10:58Z, orders read 322 of 583; marked away until 2026-12-29T16:00Z; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 583; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T01:25Z, orders read 582 of 583; 12 places
+- c: last heard from 2026-12-25T01:26Z, orders read 582 of 583; 12 places
 - d: last heard from 2026-12-25T01:24Z, orders read 581 of 583; 14 places
 - e: last heard from 2026-12-25T01:26Z, orders read 583 of 583; 26 places
 - f: last heard from 2026-12-25T01:10Z, orders read 576 of 583; 27 places
