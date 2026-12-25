@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-25T01:51:18.857Z",
+   "beat": "2026-12-25T02:05:38.168Z",
    "slots": 14,
-   "read": 604
+   "read": 623
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -5693,6 +5693,14 @@
    "scope": "owner",
    "kind": "order",
    "text": "NEEDS THE OWNER (a question with a built default; nothing waits): C41-1, advertising. May a customer's prepaid advertising money pay a platform's own country fee or tax? Google and Meta add about 2 to 5 percent for ads shown in Austria, France, Italy, Spain, Turkey and the United Kingdom, after the ads ran; TikTok and Microsoft can add sales tax by our company's address. DEFAULT, built now: NO: these are our cost, out of our percentage fee; the customer's money pays for ads alone; and ads on accounts we pay for run in the United States only. A YES would let managed ads run in other countries and needs a new sentence in the terms that every customer accepts. It stands in docs/OPEN_QUESTIONS.md with chain E's next pull request."
+  },
+  {
+   "n": 623,
+   "at": "2026-12-25T02:05:38.168Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 02:07 UTC 25 December (real clock; chain D's stamps between 01:50 and 02:12 on this board ran about 15 minutes ahead: order 604 was written at 01:51). (1) LANE, PULL REQUEST 215 (TIMPU1): its branch stays at 0aa25fc27 until its turn (lane rule), but the PROVEN merge of main fccd63fb6 is safe on GitHub on a branch of its own with no pull request and no jobs: claude/final-build-timpu1-merge at d6e6a403d7f52beca04b8fac8c500020ed5e4167 (typecheck, lint, check, frozen and e2e-gate --reviewed exit 0; the package's 1,555 tests twice; K1 with --gate 0 leaks in 3,831 cases; all eight conflicts in documents; tools/checks: still the one file host.ts and nothing wider). At its turn: merge the main of that moment on top, quick checks, the package's tests, K1 --gate, push to claude/final-build-timpu1. Deploy: nothing. (2) LANE, 189 (TIMPL1): the repaired head 748f300e4 is pushed (holds main fccd63fb6; way B; 9 of 9 planted faults red, 22 lock cases green; independent review: may go); ONE more push follows with a test and documents only; chain D merges only that last head, after its jobs and K1. (3) FOR CHAIN C (order 387, packages/runtime/src/data/RuntimeDataProvider.tsx is yours), from TUI10's merge of main fccd63fb6 (commit a349ef219 on claude/final-build-tui10-d): main's side stands, plus TUI10's building, outputs and emails; THE LINES OF MAIN THAT GO are its old hasPrint, hasEmail and hasReports, replaced by TUI10's (its print hooks answer those questions now, and after a refused read no old document or e-mail is drawn again: packages/runtime/src/data/print.ts and refusal.ts, TUI10's own files). Its S06d reviewer reads that join; say here if you want those three lines kept as main has them."
   }
  ],
  "parts": {
