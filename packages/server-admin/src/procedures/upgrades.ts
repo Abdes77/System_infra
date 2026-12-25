@@ -117,7 +117,7 @@ async function checkCall(
  * `planTenantUpgrade`, the read half `applyUpgrade` and rollout planning share.
  */
 async function planOne(tenantId: string, target: ConfigLayer, open: TenantOpener) {
-  const { plan, hasDraft, notices } = await planTenantUpgrade(tenantId, target, {
+  const { plan, hasDraft, fieldIssues, notices } = await planTenantUpgrade(tenantId, target, {
     layerOfPin: layerOf,
     open,
   });
@@ -127,7 +127,7 @@ async function planOne(tenantId: string, target: ConfigLayer, open: TenantOpener
     from: plan.from,
     to: plan.to,
     items: plan.items,
-    issues: plan.issues,
+    issues: [...plan.issues, ...fieldIssues],
     hasDraft,
     draftIssues: plan.draftIssues,
     ...withNotices(notices),

@@ -41,7 +41,7 @@ import { policyShape } from '../member-policy.ts';
 import { isMemberRole, portalConfigFeatures, type RoleAudience } from '../portal.ts';
 import { portalPolicy } from '../portal-policy.ts';
 import { copyStoredPages, type LiveSide, resolvePreview, resolveWithin } from '../resolve.ts';
-import { getDraft, getPublished } from './store.ts';
+import { getDraftShown, getPublished } from './store.ts';
 import { layersOf } from './tenant-store.ts';
 
 export { rolesOf, toSchemaView };
@@ -136,7 +136,7 @@ export async function loadConfigInput(
   const db = getTenantDb(tenantId);
   const preview = options.preview;
   if (preview !== undefined) {
-    const view = await getDraft(db);
+    const view = await getDraftShown(db);
     if (!view) throw notProvisioned();
     if (view.open && preview.stack === 'full') {
       const layers: ConfigLayer[] = await layersOf(view.pins);

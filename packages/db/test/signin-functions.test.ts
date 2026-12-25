@@ -1035,4 +1035,46 @@ describe('the sign-in functions of migration 0501, as erp_client', () => {
     for (const blank of ['', '%', null]) expect(await open(tenantId, blank)).toBe(false);
     expect(await open(null, `open.${RUN}@example.test`)).toBe(false);
   });
+
+  it('signin_invitations_close: cancels the open ones of that address in that tenant, and names them', async () => {
+    const [tenantId, otherId] = [newId(), newId()];
+    for (const id of [tenantId, otherId]) {
+      await sql(
+        `insert into auth.organization (id, name, slug, created_at) values ($1::uuid, 'sf', $2, now())`,
+        [id, `sf-${id}`],
+      );
+    }
+    const mine = `Close.${RUN}@Example.test`;
+    const invite = async (org: string, email: string, status = 'pending', expiresIn = DAY) => {
+      const id = newId();
+      await sql(
+        `insert into auth.invitation (id, organization_id, email, role, status, expires_at,
+                                      inviter_id)
+         values ($1::uuid, $2::uuid, $3, 'member', $4, $5::timestamptz, $6::uuid)`,
+        [id, org, email, status, at(expiresIn), a],
+      );
+      return id;
+    };
+    const closed = [await invite(tenantId, mine), await invite(tenantId, mine.toLowerCase())];
+    const kept = [
+      [await invite(tenantId, mine, 'accepted'), 'accepted'],
+      [await invite(tenantId, mine, 'pending', -MINUTE), 'pending'],
+      [await invite(tenantId, `other.${RUN}@example.test`), 'pending'],
+      [await invite(otherId, mine), 'pending'],
+    ] as const;
+    const close = (email: string | null) =>
+      withConn('client', 'platform', (c) =>
+        c.query<{ id: string }>(
+          'select id::text from platform_api.signin_invitations_close($1::uuid, $2::text)',
+          [tenantId, email],
+        ),
+      );
+    for (const blank of ['', '%', null]) expect(await close(blank)).toEqual([]);
+    expect((await close(mine.toUpperCase())).map((r) => r.id).sort()).toEqual([...closed].sort());
+    expect(await close(mine)).toEqual([]);
+    const status = async (id: string) =>
+      (await sql('select status from auth.invitation where id = $1::uuid', [id]))[0];
+    for (const id of closed) expect(await status(id)).toEqual({ status: 'canceled' });
+    for (const [id, was] of kept) expect(await status(id)).toEqual({ status: was });
+  });
 });

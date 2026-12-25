@@ -48,7 +48,10 @@ export {
   type ConfigLimits,
   configLimitsOf,
   DEFAULT_CONFIG_LIMITS,
+  isLimitValue,
+  limitOr,
 } from './limits.ts';
+export { lockedModules, type ModuleLock } from './locked-modules.ts';
 export {
   applyPatch,
   diffBody,
@@ -57,6 +60,7 @@ export {
   materialize,
   rebasePatch,
 } from './merge.ts';
+export { NAV_ICON_NAMES, type NavIconName } from './nav-icons.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
 export {
   isMemberRole,
@@ -82,6 +86,7 @@ export {
   type RoleSource,
   roleDefChanged,
 } from './role-compare.ts';
+export { VOICE_USER_DAY_SECONDS, voiceDaySecondsOf } from './voice-limits.ts';
 export {
   checkerFor,
   PERSON_FIELD,

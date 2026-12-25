@@ -7,13 +7,15 @@
 import type { ConfigObject, DraftOp } from '@erp/config';
 import {
   applyDraftOps,
+  commitVersion,
   discardDraft,
   getDraft,
   publish,
   resetLoaderCaches,
 } from '@erp/config/server';
+import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { purgeTenant, withConn } from '@erp/db/testing';
+import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { ROLES_PER_USER_DEFAULT } from '@erp/permissions';
 import { createRoleCache, getUserRoleIds, setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -219,6 +221,91 @@ describe('members.setRoles and members.invite refuse a portal role', () => {
 });
 
 describe('a member who has a portal role through a raw row', () => {
+  it('the kept rule is that of the published version alone', async () => {
+    const id = newId();
+    const manages = { grants: { manageMembers: true }, rules: {} };
+    const publishOps = async (ops: unknown[]) => {
+      const { baseVersion, rev } = await draftOps(ops);
+      return (await publish(ws.db, seedActor, { baseVersion, expectedRev: rev })).version;
+    };
+    const issue = { path: `roleIds.${id}`, code: 'exceeds_own_rights' };
+    const given = { before: [], after: [id] };
+    const before = await delegationOf(ws.tenantId);
+    expect(before.uncovered([ADMIN], given)).toEqual([issue]);
+    // An open draft changes nothing, and the rule is not made again while nothing is published.
+    const { baseVersion, rev } = await draftOps([addRole(id, 'x_kept', manages)]);
+    expect(await delegationOf(ws.tenantId)).toBe(before);
+    const added = await publish(ws.db, seedActor, { baseVersion, expectedRev: rev });
+    const now = await delegationOf(ws.tenantId);
+    expect([now.version, now.managers.includes(id)]).toEqual([added.version, true]);
+    expect(now.uncovered([ADMIN], given)).toEqual([]);
+    expect(now.uncovered([VIEWER], given)).toEqual([issue]);
+    // Narrowed, then removed: the next question is answered by that version.
+    await publishOps([{ op: 'update', id, body: { name: { en: 'Kept' }, grants: {}, rules: {} } }]);
+    const narrowed = await delegationOf(ws.tenantId);
+    expect(narrowed.managers).not.toContain(id);
+    expect(narrowed.uncovered([VIEWER], given)).toEqual([]);
+    const version = await publishOps([{ op: 'remove', id }]);
+    const gone = await delegationOf(ws.tenantId);
+    expect(gone.version).toBe(version);
+    expect(gone.uncovered([ADMIN], given)).toEqual([issue]);
+  });
+
+  it('the kept rule cannot be changed by who holds it', async () => {
+    const rule = await delegationOf(ws.tenantId);
+    const managers = [...rule.managers];
+    const portal = new Set(rule.portalRoles);
+    const set = rule.portalRoles as Set<string>;
+    const changes: (() => unknown)[] = [
+      () => (rule.managers as string[]).push(VIEWER),
+      () => (rule.managers as string[]).splice(0),
+      () => set.add(VIEWER),
+      () => set.delete(CUSTOMER),
+      () => set.clear(),
+      () => Object.assign(rule, { uncovered: () => [] }),
+      () => Object.assign(rule, { managers: [] }),
+    ];
+    for (const change of changes) expect(change, String(change)).toThrow(TypeError);
+    const again = await delegationOf(ws.tenantId);
+    expect([again.managers, again.portalRoles]).toEqual([managers, portal]);
+  });
+
+  it('two tenants at the same version have each their own rule', async () => {
+    const made: { tenantId: string; id: string }[] = [];
+    try {
+      for (const key of ['x_one', 'x_two']) {
+        const { tenantId } = await createTestTenant();
+        const id = newId();
+        made.push({ tenantId, id });
+        await commitVersion(getTenantDb(tenantId), seedActor, {
+          source: 'provision',
+          expectedVersion: null,
+          pins: [],
+          doc: { schemaVersion: 1, objects: [role(id, key, { grants: { manageMembers: true } })] },
+        });
+      }
+      const [one, two] = made as [(typeof made)[0], (typeof made)[0]];
+      const first = await delegationOf(one.tenantId);
+      const second = await delegationOf(two.tenantId);
+      expect(second.version).toBe(first.version);
+      for (const [rule, own, other] of [
+        [first, one.id, two.id],
+        [second, two.id, one.id],
+        [await delegationOf(one.tenantId), one.id, two.id],
+      ] as const) {
+        expect(rule.managers).toEqual([own]);
+        // The holder of its own role covers it; the other tenant's role is unknown and gives nothing.
+        const refused = (actor: string, id: string) =>
+          rule.uncovered([actor], { before: [], after: [id] }).map((i) => i.path);
+        expect(refused(own, own)).toEqual([]);
+        expect(refused(own, other)).toEqual([`roleIds.${other}`]);
+        expect(refused(other, own)).toEqual([`roleIds.${own}`]);
+      }
+    } finally {
+      for (const { tenantId } of made) await purgeTenant(tenantId);
+    }
+  });
+
   it('loses it by a setRoles of somebody who does not cover it', async () => {
     await rawRole(target.userId, CUSTOMER);
     expect(await held(target)).toEqual([VIEWER, CUSTOMER].sort());

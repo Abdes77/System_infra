@@ -111,7 +111,7 @@ const messages = (host: ParentNode) =>
     ...host.querySelectorAll(
       '[data-slot="formula-input"] [aria-live] .text-destructive > p:first-child',
     ),
-    ...host.querySelectorAll('[data-slot="formula-input"] > [data-slot="field-errors"] > li'),
+    ...host.querySelectorAll('[data-slot="formula-input"] > [data-slot="field-errors"] li'),
   ].map((p) => p.textContent);
 
 describe('FormulaInput', () => {

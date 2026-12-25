@@ -175,9 +175,12 @@ async function mappedMeanwhile<T>(
     answer = request();
     const waiting = () =>
       withConn('admin', 'tenant', (other) =>
-        other.query('select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))', [
-          pid,
-        ]),
+        // Not an index built concurrently by another file, which waits for every open one.
+        other.query(
+          `select 1 from pg_locks
+            where not granted and locktype <> 'virtualxid' and $1::int = any(pg_blocking_pids(pid))`,
+          [pid],
+        ),
       );
     await expect.poll(async () => (await waiting()).length, { timeout: 4000 }).toBe(1);
     await rows(

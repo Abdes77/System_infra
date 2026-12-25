@@ -15,8 +15,10 @@
 // caller must still learn what. `takeSlot` does: nothing has been sent yet.
 //
 // No tenant id, account id or header is in a log line.
+
 import { setTimeout as delay } from 'node:timers/promises';
 import { type PlatformApi, platformApi } from '@erp/db';
+import { parseUrl } from '@erp/egress';
 import type { BuiltAdsPlatform } from './platforms.ts';
 import type { AdsPlatform, WireRequest } from './wire-types.ts';
 
@@ -116,7 +118,7 @@ const accountKey = (accountId: string): string => `${scope}${accountId}`;
 
 /** The host of an address as a server name is compared: lower case, without the dot at its end. */
 function hostOf(url: string): string | null {
-  return URL.canParse(url) ? new URL(url).hostname.replace(/\.+$/, '') : null;
+  return parseUrl(url)?.hostname.replace(/\.+$/, '') ?? null;
 }
 
 /**

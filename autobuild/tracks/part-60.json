@@ -1,0 +1,162 @@
+{
+ "about": "The tracks of part 60, blocks first (docs/REQUIREMENTS.md section 4.2; the owner's order 935 of 25 December 2026). Home: chain A. Design: docs/design/part-60.md, reviewed in docs/design/part-60-review.md; specs in autobuild/specs/<id>/SPEC.md. TBLK1 to TBLK6 bring what the rule lacks (priority 1, beside the screens of part 59); TBLK7 to TBLK12 convert the screens coded before it (priority 2). Section 11 of the design says what every other track builds instead of a one-off screen. Same fields as autobuild/tracks.json.",
+ "tracks": [
+  {
+   "id": "TBLK1",
+   "part": 60,
+   "name": "The check that counts hand-coded screens and lets the number only go down, shared small parts, and the package where modules name their data and operations",
+   "needs": [],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tblk1",
+   "priority": 1
+  },
+  {
+   "id": "TBLK2",
+   "part": 60,
+   "name": "A module's own data as a source for the blocks, with the same rights as today",
+   "needs": [
+    "TBLK1"
+   ],
+   "steps_estimate": 16,
+   "branch": "claude/final-build-tblk2",
+   "priority": 1
+  },
+  {
+   "id": "TBLK3",
+   "part": 60,
+   "name": "A button that runs a module's operation",
+   "needs": [
+    "TBLK1",
+    "TUI08"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tblk3",
+   "priority": 1
+  },
+  {
+   "id": "TBLK4",
+   "part": 60,
+   "name": "The block that draws a module's settings, and configured pages that ship with the app",
+   "needs": [
+    "TBLK1",
+    "TUI08"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tblk4",
+   "priority": 1
+  },
+  {
+   "id": "TBLK5",
+   "part": 60,
+   "name": "Lists of anything with actions on rows, and the block that arranges a page",
+   "needs": [
+    "TBLK2",
+    "TBLK3",
+    "TIP14"
+   ],
+   "steps_estimate": 16,
+   "branch": "claude/final-build-tblk5",
+   "priority": 1
+  },
+  {
+   "id": "TBLK6",
+   "part": 60,
+   "name": "Lines edited in place, summaries, and figures of a module",
+   "needs": [
+    "TBLK2",
+    "TBLK3"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tblk6",
+   "priority": 1
+  },
+  {
+   "id": "TBLK7",
+   "part": 60,
+   "name": "Settings pages for people and organisation made of blocks",
+   "needs": [
+    "TBLK4",
+    "TBLK5",
+    "TBLK6",
+    "TUI01"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tblk7",
+   "priority": 2
+  },
+  {
+   "id": "TBLK8",
+   "part": 60,
+   "name": "Settings pages for e-mail, domains, connections and imports made of blocks",
+   "needs": [
+    "TBLK4",
+    "TBLK5",
+    "TBLK6",
+    "TUI01"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tblk8",
+   "priority": 2
+  },
+  {
+   "id": "TBLK9",
+   "part": 60,
+   "name": "Settings pages for values, money and meeting hours made of blocks",
+   "needs": [
+    "TBLK4",
+    "TBLK5",
+    "TBLK6",
+    "TUI01"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tblk9",
+   "priority": 2
+  },
+  {
+   "id": "TBLK10",
+   "part": 60,
+   "name": "Inbox and meetings blocks with settings, on the general list",
+   "needs": [
+    "TBLK4",
+    "TBLK5"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tblk10",
+   "priority": 2
+  },
+  {
+   "id": "TBLK11",
+   "part": 60,
+   "name": "The staff app made of blocks",
+   "needs": [
+    "TBLK4",
+    "TBLK5",
+    "TBLK6"
+   ],
+   "steps_estimate": 16,
+   "branch": "claude/final-build-tblk11",
+   "priority": 2
+  },
+  {
+   "id": "TBLK12",
+   "part": 60,
+   "name": "Screens other tracks coded meanwhile, and the end of the part",
+   "needs": [
+    "TBLK7",
+    "TBLK8",
+    "TBLK9",
+    "TBLK10",
+    "TBLK11",
+    "TUI02",
+    "TUI03",
+    "TUI07",
+    "TUI18",
+    "TUI23",
+    "TUI24"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tblk12",
+   "priority": 2
+  }
+ ]
+}

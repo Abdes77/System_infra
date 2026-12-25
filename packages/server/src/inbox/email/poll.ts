@@ -58,7 +58,7 @@ import { MailSocketError } from '../../adapters/mail-socket.ts';
 import { scrubError } from '../../adapters/scrub.ts';
 import { SecretsUnavailableError } from '../../connectors/secret-box.ts';
 import { INBOX_CHANNEL_ERROR } from '../../notifications/kinds.ts';
-import { notify } from '../../notifications/notify.ts';
+import { notifyAll } from '../../notifications/notify.ts';
 import { tenantAdmins } from '../../tenant-admins.ts';
 import { readBinding } from '../binding.ts';
 import type { NormalizedInbound } from '../channels/contract.ts';
@@ -713,7 +713,7 @@ async function finishRun(ctx: JobContext, outcomes: ChannelOutcome[], now: Date)
         );
         changed.push({ channelId, status: 'error', code: outcome.code });
         if (row.status !== 'error') {
-          await notify(tx, {
+          await notifyAll(tx, {
             kind: INBOX_CHANNEL_ERROR.key,
             userIds: admins,
             subject: { channelId, code: outcome.code },

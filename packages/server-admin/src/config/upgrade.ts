@@ -6,6 +6,8 @@
 // before it (§7.15). Before `commitVersion` the plan's stack is checked against the published one
 // by `workflowUpgradeIssues` (T08ES18b, F-21): a tenant-held workflow the upgrade changes runs as
 // no more than it did, and no more workflows are live than the tenant's `workflows.active`.
+// So is it by `reusedFieldIssues` (review G of chain F, G9): a template field that comes back under
+// a removed field's id with another type is refused while the tenant's records hold old values.
 // Beside the outcome, never among its issues, stand the `notices` (`roleConditionNotices`, TUI04S01e):
 // a role whose own condition the write makes pick records by a value the role cannot see, and which
 // workflow, API key or outgoing webhook acts as it (TUI04S01f).
@@ -16,6 +18,7 @@ import {
   type ConfigConflictReason,
   type ConfigIssue,
   type ConfigLayer,
+  effectiveConfig,
   ID_PATTERN,
   type Pin,
   planUpgrade,
@@ -34,7 +37,12 @@ import {
   type VersionInfo,
 } from '@erp/config/server';
 import { type Actor, getTenantDb, platformApi, type TenantDb, ValidationError } from '@erp/db';
-import { type ActingAsRole, actingAsRoles, workflowsActiveOf } from '@erp/server';
+import {
+  type ActingAsRole,
+  actingAsRoles,
+  reusedFieldIssues,
+  workflowsActiveOf,
+} from '@erp/server';
 import {
   changedRoleConditions,
   type RoleConditionNotice,
@@ -166,6 +174,12 @@ export interface TenantUpgradePlan {
    * when the upgrade is refused.
    */
   notices: RoleConditionNotice[];
+  /**
+   * `reusedFieldIssues` of the same two stacks (`type_changed`), checked and empty as
+   * `workflowIssues`. The published version cannot move before the write (`expectedVersion`), so
+   * what is judged here is what is written.
+   */
+  fieldIssues: ConfigIssue[];
 }
 
 /** The member `notices` of a result: only when there are some, so any other stays as it was. */
@@ -199,7 +213,7 @@ export interface PlanTenantUpgradeOptions {
 
 /**
  * The read half of an upgrade of one tenant to `target`: its current stack, `planUpgrade`'s plan
- * and the workflow checks of that plan. Writes nothing to the tenant; throws what `applyUpgrade`
+ * and the checks of that plan's workflows and fields. Writes nothing to the tenant; throws what `applyUpgrade`
  * would fail the tenant with before writing (`not_provisioned`, `stale_base`, `not_pinned`,
  * `not_newer`, a refused choice). Shared by `applyUpgrade`, `upgrades.plan` and rollout planning,
  * each composing its own result.
@@ -213,7 +227,7 @@ export async function planTenantUpgrade(
   const { current, version, hasDraft } = await upgradeCurrentOf(db, options.layerOfPin);
   const plan = planUpgrade(current, target, options.choices);
   if (plan.issues.length > 0) {
-    return { current, version, hasDraft, plan, workflowIssues: [], notices: [] };
+    return { current, version, hasDraft, plan, workflowIssues: [], fieldIssues: [], notices: [] };
   }
   const pinned = current.layers.findIndex((l) => l.templateId === target.templateId);
   const layers = current.layers.map((l, n) => (n === pinned ? target : l));
@@ -223,12 +237,15 @@ export async function planTenantUpgrade(
     activeLimit: await workflowsActiveOfTenant(tenantId),
   };
   const workflowIssues = workflowUpgradeIssues(input);
+  const fieldIssues = await db.read((tx) =>
+    reusedFieldIssues(tx, effectiveConfig(input.before), effectiveConfig(input.after)),
+  );
   // An upgrade the checks refuse is not made, so there is nothing to say of it.
   const notices =
-    workflowIssues.length > 0
+    workflowIssues.length > 0 || fieldIssues.length > 0
       ? []
       : await noticesOf(input, workflowIssues, (ids) => db.read((tx) => actingAsRoles(tx, ids)));
-  return { current, version, hasDraft, plan, workflowIssues, notices };
+  return { current, version, hasDraft, plan, workflowIssues, fieldIssues, notices };
 }
 
 /**
@@ -244,15 +261,22 @@ async function upgradeOne(
 ): Promise<UpgradeOutcome> {
   // One database for the reads and the write: the staff API's opener wrote its row before this.
   const db = await open(tenantId);
-  const { version, plan, workflowIssues, notices } = await planTenantUpgrade(tenantId, target, {
-    choices,
-    open: () => db,
-  });
+  const { version, plan, workflowIssues, fieldIssues, notices } = await planTenantUpgrade(
+    tenantId,
+    target,
+    {
+      choices,
+      open: () => db,
+    },
+  );
   if (plan.issues.length > 0) {
     throw new ValidationError(plan.issues, 'the upgraded configuration has issues');
   }
   if (workflowIssues.length > 0) {
     throw new ValidationError(workflowIssues, 'the upgraded workflows have issues');
+  }
+  if (fieldIssues.length > 0) {
+    throw new ValidationError(fieldIssues, 'fields of the upgrade have old values of another type');
   }
   const info = await commitVersion(db, actor, {
     source: 'upgrade',

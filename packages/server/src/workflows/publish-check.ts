@@ -59,21 +59,21 @@ import {
   type AccessBranch,
   type AccessPolicy,
   type AccessRule,
+  BRANCH_ACTIONS,
   effectivePolicy,
   type SchemaView,
 } from '@erp/records/model';
 import { workflowBodySchema, workflowRefs } from '@erp/workflow';
-import { DEFAULT_WORKFLOW_LIMITS, WORKFLOW_LIMIT_KEYS } from './limits.ts';
+import { DEFAULT_WORKFLOW_LIMITS, WORKFLOW_LIMIT_KEYS, workflowLimitsOf } from './limits.ts';
 
 /** The plan limit (or override) of the enabled workflows of a tenant. */
 export const WORKFLOWS_ACTIVE_KEY = WORKFLOW_LIMIT_KEYS.active;
 /** The limit when the plan and the override name none (`limits.ts`). */
 export const WORKFLOWS_ACTIVE_DEFAULT = DEFAULT_WORKFLOW_LIMITS.active;
 
-/** `workflows.active` of the request's limits (`ctx.limits`) when a positive integer, else 50. */
+/** `workflows.active` of the request's limits (`ctx.limits`) when a whole number of 0 or more, else 50. */
 export function workflowsActiveOf(limits: Readonly<Record<string, number>>): number {
-  const v = Object.hasOwn(limits, WORKFLOWS_ACTIVE_KEY) ? limits[WORKFLOWS_ACTIVE_KEY] : undefined;
-  return typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : WORKFLOWS_ACTIVE_DEFAULT;
+  return workflowLimitsOf(limits).active;
 }
 
 /** The acting user's rights in the published configuration. */
@@ -201,11 +201,18 @@ const canonicalViaOf = (via: unknown): string | null => {
     return JSON.stringify(
       via.map((b: unknown) => {
         if (typeof b !== 'object' || b === null || Array.isArray(b)) throw new Error('branch');
-        if (Reflect.ownKeys(b).some((k) => k !== 'field' && k !== 'when'))
+        if (Reflect.ownKeys(b).some((k) => k !== 'field' && k !== 'when' && k !== 'action'))
           throw new Error('branch');
-        const { field, when } = b as { field?: unknown; when?: unknown };
+        const { field, when, action } = b as { field?: unknown; when?: unknown; action?: unknown };
         if (typeof field !== 'string') throw new Error('branch');
-        return when === undefined ? { field } : { field, when: parseExpr(when) };
+        if (action !== undefined && !(BRANCH_ACTIONS as readonly unknown[]).includes(action)) {
+          throw new Error('branch');
+        }
+        // What a branch asks of its target is part of it: `read` is the same as none named.
+        const asked = action === undefined || action === 'read' ? {} : { action };
+        return when === undefined
+          ? { field, ...asked }
+          : { field, when: parseExpr(when), ...asked };
       }),
     );
   } catch {

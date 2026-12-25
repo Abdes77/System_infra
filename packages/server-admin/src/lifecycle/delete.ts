@@ -5,17 +5,20 @@
 //
 // The runner works in phases kept in `cursor.phase`, each resumable from its cursor after any stop
 // (a budget that ended, a process that died, a throw):
-//   check    the tenant row is gone and a certificate exists: `done`; not `closed`: `cancelled`
-//            `not_closed`; an open restore run: `failed` `restore_open`; an export of the tenant
-//            `running`: wait a minute (`queued` again); an automatic deletion (T11FS06) made
-//            for an earlier closing: `cancelled` `not_closed`; one whose notice was not sent (and
-//            `progress.notice` does not say why none can be) or went less than 7 days ago: wait
-//            (`notice.ts`); no ops store: `failed` `no_store`; then its Stripe subscriptions are
-//            cancelled (a failure: `failed` `stripe_cancel_failed`, nothing removed yet). It fixes
+//   check    look 1 (`mayDelete`), before anything is done: the tenant row is gone and a certificate
+//            exists: `done`; reopened, or closed again since: `cancelled` `not_closed`; an open
+//            restore run: `failed` `restore_open`; an automatic deletion (T11FS06) whose key is or was
+//            off: marked `progress.paused` and put back to wait (the hourly part replaces it); one
+//            whose day staff moved by more than 7 days: `cancelled` `extended`; one whose day, or the
+//            7 days since its notice, are not over: wait. Then: no ops store: `failed` `no_store`; an
+//            export of the tenant `running`: wait a minute (`queued` again); its Stripe subscriptions
+//            are cancelled (a failure: `failed` `stripe_cancel_failed`, nothing removed yet). It fixes
 //            the retain bound (now minus RETAIN_LAG_MS) and the years the audit log is kept.
-//   Each slice in `retain`, and `objects` right before it removes anything, reads the tenant
-//   again: reopened (or, an automatic deletion, closed again since) it ends `cancelled`
-//   `not_closed`. From `purge` on the rows are going, and the deletion runs to its end.
+//   Each slice in `retain` asks `mayDelete` again and ends early. The look that decides is
+//   `beginRemoval`, in `objects` right before the first removal: `mayDelete` and the mark
+//   `cursor.removalStartedAt` in one transaction with the lock on the tenant's row. A no there ends the
+//   deletion (`not_closed`, `extended`, `switched_off`, `not_due`, `restore_open`). After the mark it
+//   runs to its end, whatever the status, the key or the retention say (`pastLine`).
 //   retain   every audit row of the tenant (both tables, a twin once: `AUDIT_LOG_SOURCE`) older
 //            than the bound, in (at, id) pages of at most `pageSize`, each its own read
 //            transaction, to one retained file per UTC month
@@ -23,17 +26,38 @@
 //            `platform.retained_archives` (`writeRetainedFile`), kept for the years staff have
 //            set by then (`correctExpiry`); then each table of
 //            `RETAINED_ON_DELETION` the same way under its own kind.
-//   objects  the count of the tenant's `tenant.file_objects` rows, then `removeTenant` of the
-//            object store (`t/<tenant>/` only: the ops store's retained files are elsewhere) and
-//            `removeExports` of the ops store.
+//   objects  the line (`beginRemoval`), then the end of the tenant's writes (below), then the count of the tenant's `tenant.file_objects` rows, then
+//            `removeTenant` of the object store (`t/<tenant>/` only: the ops store's retained files are
+//            elsewhere) and `removeExports` of the ops store.
 //   purge    each table of `purge_order`, `purge_tenant_batch(…, batchSize)` until it answers 0,
 //            each call its own transaction, the rows per table counted in the cursor. The two
 //            audit tables go last; just before them the "retain tail" writes every audit row at or
 //            after the bound (rows that arrived since, a late job's commit) to
-//            `<YYYY-MM>-deletion-<operation>-tail.jsonl.gz` per month, so no audit row is purged
-//            without being kept, and none is kept twice (the two reads split on the bound).
-//   platform `deleteTenant` with a `beforeCommit` that writes the certificate, one staff audit row
-//            (`lifecycle.delete`) and ends the operation `done`, all in its platform transaction.
+//            `<YYYY-MM>-deletion-<operation>-tail.jsonl.gz` per month; none is kept twice (the two
+//            reads split on the bound). No row comes after it: past the line the tenant's database takes
+//            no write of the tenant from any process, whatever that process still believes
+//            (a mark in `hosting.tenants`), and those under way were waited for.
+//            The mark is set again with each slice of this phase, so a deletion that began before
+//            the mark existed has it too. It stays when the deletion fails, for the tenant is never
+//            opened again, and after it is done; nothing before the line sets it.
+//            What the mark cannot hold off is a write of the database's owner. So still a
+//            foreign key that refuses a batch, or a row found by the look after the last table
+//            (also a write under way), starts the list again, PURGE_RESTARTS times at most, then the
+//            deletion is `failed` `purge_refused` or `rows_left`; any other error is thrown. A list
+//            that starts again after the audit tables were emptied writes a tail of its own
+//            (`-tail-2`, ...).
+//   platform first the last reading of the paid invoices (track TAB2, `../revenue/before-delete.ts`):
+//            the rows it needs (the subscriptions, the signups, the tenant) go in the transaction
+//            below, and until then the webhook and the daily reading store what is paid too. It has
+//            10 s over all slices, never fails, and is left out after two processes died in it
+//            (`cursor.revenue`); a slice that follows a killed one stores nothing twice. How it ended
+//            (complete, or a code) stands in the `result` and in the staff audit row. Then
+//            the tenant is closed to writes (one that took them until now: back to `purge` first),
+//            the entry of the list outside the databases is written (`deleted.ts`), and
+//            `deleteTenant` looks once more for a row of the tenant before it commits (one found:
+//            back to `purge`, as above; the reading is not done again), with a `beforeCommit`
+//            that writes the certificate, one staff audit row (`lifecycle.delete`) and ends the
+//            operation `done`, all in its platform transaction.
 //            A held shelf of import profiles (`SHELF_BUSY`, `leaveShelf`) undoes it whole: the tick
 //            tries again after the lease, like after any other throw.
 // Its `cleanup` aborts an unfinished retained file (a finished one is registered, never removed).
@@ -43,28 +67,49 @@
 // when it reads them; the newer ones are read by the tail, right before the audit tables go.
 import {
   AUDIT_TABLES,
+  AUTOMATIC_DELETION_REASON,
   authDb,
+  closeTenantToChanges,
   getTenantDb,
   PlatformApiError,
+  platformApi,
   purgeOrder,
   purgeTenantBatch,
   purgeTenantData,
   type SqlRunner,
+  tenantRowsLeft,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { cancelSubscription, createStripeClient } from '@erp/server';
+import { cancelSubscription, createStripeClient, type StripeClient } from '@erp/server';
 import { objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
 import { deleteAuthRows, openStripeSubscriptionIds } from '../auth/tenant-data.ts';
+import {
+  type RevenueOutcome,
+  type RevenueReading,
+  storeRevenueBeforeDelete,
+  storeRevenueSlice,
+  unfinished,
+} from '../revenue/before-delete.ts';
+import { keepDeletedSignups } from '../revenue/deleted-signups.ts';
 import { lockTenant } from '../tenant-lock.ts';
+import { listDeletion } from './deleted.ts';
 import {
   type ClaimedOperation,
+  DELETE_AT_SQL,
+  type DeletionClosing,
+  EXTENDED,
+  keyOffSinceSql,
   LifecycleError,
   type LifecycleRunner,
+  NOT_CLOSED,
+  NOT_DUE,
   type Operation,
   readOperationRow,
+  removalBegunSql,
   type SliceAnswer,
   type SliceContext,
+  SWITCHED_OFF,
 } from './operations.ts';
 import { type OpsStore, opsStore } from './ops-store.ts';
 import {
@@ -106,6 +151,11 @@ export interface DeleteTenantOptions {
   cancelSubscriptions?: boolean;
   /** Test seam: milliseconds `leaveShelf` waits for the shelf; default SHELF_WAIT_MS. */
   shelfWaitMs?: number;
+  /**
+   * The Stripe client for the last reading of paid invoices; false: none. Default: the client that
+   * cancels, none with `cancelSubscriptions: false`.
+   */
+  revenue?: StripeClient | false;
 }
 
 /** Stripe did not cancel a subscription of the tenant: nothing of the tenant was deleted. */
@@ -125,6 +175,35 @@ export class TenantDeleteError extends Error {
   }
 }
 
+/**
+ * Rows of the tenant were still in its database when nothing of it may be left: the platform and
+ * sign-in rows stand, and another run removes the rest.
+ */
+export class TenantRowsLeftError extends Error {
+  readonly code = 'rows_left';
+  constructor(
+    /** The tables, without their schema. */
+    readonly tables: readonly string[],
+    options?: ErrorOptions,
+  ) {
+    super(`deleteTenant: rows of the tenant are left in ${tables.join(', ')}`, options);
+    this.name = 'TenantRowsLeftError';
+  }
+}
+
+/** What is left of the tenant in one call; a refusal by a foreign key (a row written meanwhile) as `TenantRowsLeftError`. */
+async function purgeTheRest(tenantId: string): Promise<void> {
+  try {
+    await purgeTenantData(tenantId);
+  } catch (error) {
+    // `tenant_fn.purge_tenant` answers with the tables that a foreign key kept.
+    const { code, message } = error as { code?: unknown; message?: unknown };
+    const kept = /^purge_tenant: cannot delete from \{(.+)\}$/.exec(String(message));
+    if (code !== 'P0001' || !kept) throw error;
+    throw new TenantRowsLeftError((kept[1] as string).split(','), { cause: error });
+  }
+}
+
 /** Stripe's code of a failed call (`resource_missing`, `api_error`, …), else `stripe_error`. */
 function stripeReason(error: unknown): string {
   const e = error as { code?: unknown; type?: unknown } | null;
@@ -140,10 +219,11 @@ function stripeReason(error: unknown): string {
  * second run finds them `already_cancelled` and goes on. A fresh client each time, so it reads
  * the environment of the moment (a deletion is rare).
  */
-export async function cancelTenantSubscriptions(tenantId: string): Promise<void> {
+export async function cancelTenantSubscriptions(
+  tenantId: string,
+  stripe: StripeClient = createStripeClient(),
+): Promise<void> {
   const ids = await openStripeSubscriptionIds(authDb('admin'), tenantId);
-  if (ids.length === 0) return;
-  const stripe = createStripeClient();
   for (const id of ids) {
     try {
       // 'cancelled', 'already_cancelled' and 'not_found' all leave nothing to charge.
@@ -211,11 +291,14 @@ async function leaveShelf(tx: SqlRunner, tenantId: string, waitMs: number): Prom
 /**
  * Deletes one tenant completely: first it cancels its Stripe subscriptions (unless
  * `options.cancelSubscriptions` is false; a failure throws `TenantDeleteError` and nothing is
- * deleted), then its objects in the object store, its rows in its tenant
+ * deleted), and stores what its paid invoices say (at most 10 seconds, never a failure); then its
+ * objects in the object store, its rows in its tenant
  * database, its platform rows and its sign-in rows. The objects go first, while the rows that
  * name them still exist, so a failure there leaves every row in place. It does not look at the tenant's status: the staff procedure refuses an active
  * tenant before it calls this. `beforeCommit` runs inside the platform transaction, after the
  * rows are gone, with the Stripe ids; a throw there leaves the platform and sign-in rows in place.
+ * Right before `beforeCommit` it looks for a row of the tenant written since the purge and throws
+ * `TenantRowsLeftError` when there is one.
  * Safe to run again after a failure: the purge deletes what is left. One such failure is
  * `PlatformApiError` `SHELF_BUSY` (`leaveShelf`), thrown before `beforeCommit`: every platform and
  * sign-in row stands, the records and the objects are gone already.
@@ -227,10 +310,15 @@ export async function deleteTenant(
 ): Promise<DeletedTenant> {
   if (!UUID.test(tenantId)) throw new TypeError('deleteTenant: the tenant id must be a UUID');
   // Before anything is removed: a subscription left running would go on charging (Q6.45).
-  if (options.cancelSubscriptions !== false) await cancelTenantSubscriptions(tenantId);
+  const stripe = options.cancelSubscriptions !== false && createStripeClient();
+  if (stripe) await cancelTenantSubscriptions(tenantId, stripe);
+  const revenue = options.revenue ?? stripe;
+  if (revenue) {
+    await storeRevenueBeforeDelete(tenantId, { stripe: revenue, platform: platformApi('admin') });
+  }
   // Only the prefix of this tenant; a second call finds nothing there and succeeds.
   await objectStore()?.removeTenant(tenantId.toLowerCase());
-  await purgeTenantData(tenantId);
+  await purgeTheRest(tenantId);
   return authDb('admin').transaction(async (tx) => {
     // The tenant's row before anything that names it (tenant-lock.ts): a staff change of the tenant
     // that is under way ends first, and one that comes now finds no tenant.
@@ -242,7 +330,11 @@ export async function deleteTenant(
            or signup_id in (select id from platform.signups where tenant_id = $1::uuid)`,
       [tenantId],
     );
-    await tx.query('delete from platform.signups where tenant_id = $1::uuid', [tenantId]);
+    const signups = await tx.query<{ userId: string | null; at: string }>(
+      `delete from platform.signups where tenant_id = $1::uuid
+       returning user_id::text as "userId", created_at::text as at`,
+      [tenantId],
+    );
     const removed = await deleteAuthRows(tx, tenantId);
     for (const table of ['handoffs', 'usage_daily', 'tenant_billing', 'tenant_overrides']) {
       await tx.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
@@ -258,6 +350,10 @@ export async function deleteTenant(
     await tx.query('delete from platform.inbox_routes where tenant_id = $1::uuid', [tenantId]);
     // Billing reminders (T06BS02b): no foreign key. `platform.trial_uses` stays on purpose.
     await tx.query('delete from platform.billing_notices where tenant_id = $1::uuid', [tenantId]);
+    // The meter of the AI use beyond the allowance (T06DS01a): no foreign key. After the subscription,
+    // the billing row and the overrides: deleting those of an active tenant still notes it (the
+    // triggers of 0670).
+    await tx.query('delete from platform.meter_reports where tenant_id = $1::uuid', [tenantId]);
     // OAuth states (TOAUS01): they reference platform.tenants without a cascade.
     await tx.query('delete from platform.oauth_states where tenant_id = $1::uuid', [tenantId]);
     // API key usage (T09AS01): references platform.tenants without a cascade.
@@ -268,6 +364,9 @@ export async function deleteTenant(
     await tx.query('delete from platform.schedule_hook_routes where tenant_id = $1::uuid', [
       tenantId,
     ]);
+    // Payment accounts, closed ones too (TWS9S02): they reference platform.tenants without a
+    // cascade. From here on a late event of one of them finds no tenant and is ignored.
+    await tx.query('delete from platform.payment_accounts where tenant_id = $1::uuid', [tenantId]);
     // Restore runs (part 38): the procedure refuses while one is open; one statement, so a real
     // run and its dry run go together.
     await tx.query('delete from platform.tenant_restore_runs where tenant_id = $1::uuid', [
@@ -276,6 +375,13 @@ export async function deleteTenant(
     // At the end, so that the shelf, one lock for everybody, is held for a moment only.
     await leaveShelf(tx, tenantId, options.shelfWaitMs ?? SHELF_WAIT_MS);
     await tx.query('delete from platform.tenants where id = $1::uuid', [tenantId]);
+    // What the company paid (TAB2S02a) stays, without its id. `platform_api.revenue_put` locks
+    // the tenant's row before it writes the id: the lock above waited for one that was under way,
+    // whose rows are seen here, and a later one finds no tenant.
+    await tx.query(
+      'update platform.revenue_entries set tenant_id = null where tenant_id = $1::uuid',
+      [tenantId],
+    );
     // Tests of the tenant (TAB1S03): the staff index and the tenant's off switch, no foreign key. The
     // lock above waited for an `experiment_index_put` that was under way and holds off every later
     // one, which then finds no tenant: an index row written in the meantime is seen here and goes too.
@@ -286,10 +392,22 @@ export async function deleteTenant(
     // lock `ads_alarm_note` takes: a call under way has ended by now, a later one writes nothing.
     await tx.query('delete from platform.ads_alarms where tenant_id = $1::uuid', [tenantId]);
     await tx.query('delete from platform.ads_pace_tenants where tenant_id = $1::uuid', [tenantId]);
+    // When the people of its signups signed up (TAB2, migration 4314): after the entries above,
+    // which say who is remembered as somebody who paid, and last, for it takes a lock. The row holds
+    // no id, name or address, but it is written in this transaction like the certificate and the
+    // audit row: with staff rights on the database the transaction number (`xmin`) joins them, so it
+    // is not anonymous in the strict sense. Rows older than 180 days are cleared, but the newest.
+    await keepDeletedSignups(
+      tx,
+      signups.flatMap(({ userId, at }) => (userId === null ? [] : [{ userId, at }])),
+    );
     const deleted: DeletedTenant = {
       stripeCustomerId: removed.stripeCustomerId,
       stripeSubscriptionIds: removed.stripeSubscriptionIds,
     };
+    // The proof that nothing is left, as late as it can be: a throw keeps every row undone above.
+    const left = await tenantRowsLeft(tenantId);
+    if (left.length > 0) throw new TenantRowsLeftError(left);
     await beforeCommit?.(tx, deleted);
     return deleted;
   });
@@ -299,19 +417,38 @@ export async function deleteTenant(
  * True while the tenant has an open restore run (part 38): one whose state is not `done`, `failed`
  * or `cancelled`. `tenants.delete` refuses such a tenant (`CONFLICT` `restore_open`), the deletion
  * runner fails with it, and the pruning of local test tenants (`tools/db/prune-test-tenants.mjs`)
- * keeps it.
+ * keeps it. `only.real` leaves out a dry run, which changes nothing: an export waits for the others.
  */
 export async function hasOpenRestoreRun(
   tenantId: string,
   runner: SqlRunner = authDb('admin'),
+  only: { real?: true } = {},
 ): Promise<boolean> {
   const [open] = await runner.query(
     `select 1 as one from platform.tenant_restore_runs
       where tenant_id = $1::uuid and state not in ('done', 'failed', 'cancelled')
+        and not (dry_run and $2::boolean)
       limit 1`,
-    [tenantId],
+    [tenantId, only.real === true],
   );
   return open !== undefined;
+}
+
+/**
+ * `hasOpenRestoreRun` after a run that is being started at this moment is written: asked under the
+ * tenant's lock, which `requestRun` holds while it looks at the tenant's operations and writes its
+ * row (docs/DECISIONS.md F12-19). `then` runs under the same lock, only when no run is open.
+ */
+export async function withoutRestoreRun<T>(
+  tenantId: string,
+  only: { real?: true },
+  then: (tx: SqlRunner) => Promise<T>,
+): Promise<{ open: true } | { open: false; value: T }> {
+  return authDb('admin').transaction(async (tx) => {
+    await lockTenant(tx, tenantId);
+    if (await hasOpenRestoreRun(tenantId, tx, only)) return { open: true };
+    return { open: false, value: await then(tx) };
+  });
 }
 
 // ---------- the runner ----------
@@ -321,6 +458,12 @@ export type DeletePhase = 'check' | 'retain' | 'objects' | 'purge' | 'platform';
 /** The rows a page of the retain phase reads, and a purge call deletes, at most. */
 export const DELETE_PAGE_ROWS = 1_000;
 export const DELETE_BATCH_ROWS = 1_000;
+/** How often the purge starts its list of tables again before the deletion fails. */
+export const PURGE_RESTARTS = 5;
+/** The deletion failed: a foreign key refused a batch, however often the list was started. */
+export const PURGE_REFUSED = 'purge_refused';
+/** The deletion failed: rows were written after every purge of their table. */
+export const ROWS_LEFT = 'rows_left';
 /** No unit of the runner starts with less of the slice left (a purge call stays under 2 s). */
 export const DELETE_SLICE_RESERVE_MS = 1_500;
 /** The retain phase reads audit rows older than this before it began; the tail the rest. */
@@ -333,9 +476,7 @@ export const DEFAULT_AUDIT_KEEP_YEARS = 7;
 export const NOTICE_LEAD_DAYS = 7;
 export const NOTICE_LEAD_MS = NOTICE_LEAD_DAYS * 86_400_000;
 /** The `reason` of the automatic deletion (`requested_by` null), created by `lifecycle/auto.ts`. */
-export const AUTOMATIC_REASON = 'automatic';
-/** `progress.notice` of an automatic deletion whose tenant has nobody to tell (`notice.ts`). */
-export const NO_BILLING_USER = 'no_billing_user';
+export const AUTOMATIC_REASON = AUTOMATIC_DELETION_REASON;
 /** How long the check of an automatic deletion waits for its notice before it looks again. */
 export const NOTICE_WAIT_MS = 3_600_000;
 
@@ -376,22 +517,48 @@ interface DeleteCursor {
   retain: RetainRun;
   /** The files registered so far, in order. */
   retained: RetainedEntry[];
+  /**
+   * The closing of the tenant this deletion was asked for (`closingToDelete`; the hourly part's: found
+   * under at its first look), and by whom: another closing since is not the one that was decided on.
+   * Null in cursors of an earlier release.
+   */
+  closing: DeletionClosing | null;
+  /** When `beginRemoval` let the removal begin, ISO UTC on the database's clock; null before. */
+  removalStartedAt: string | null;
   filesRemoved: number | null;
-  purge: { tables: string[]; index: number; tail: RetainRun; tailDone: boolean } | null;
+  purge: {
+    tables: string[];
+    index: number;
+    tail: RetainRun;
+    tailDone: boolean;
+    /** How often the list was started again; absent in cursors of an earlier release. */
+    restarts?: number;
+    /** The tails written before the one of this pass. */
+    tails?: number;
+  } | null;
   /** Rows deleted per table. */
   rows: Record<string, number>;
+  /** Where the last reading of the paid invoices stands (track TAB2). */
+  revenue: RevenueReading;
   /** The subscription Stripe did not cancel (a failed check). */
   stripeSubscriptionId?: string;
-  /** Why an automatic deletion went without a notice (`progress.notice`, T11FS06). */
+  /** Why an automatic deletion went without a notice: only in cursors of an earlier release. */
   notice?: string;
+  /** The mark `progress.paused` of a deletion that staff took over since, carried on. */
+  paused?: string;
 }
 
 const PHASES: readonly DeletePhase[] = ['check', 'retain', 'objects', 'purge', 'platform'];
 
 const newRun = (): RetainRun => ({ source: 0, after: null, file: null });
 
-function cursorOf(raw: Record<string, unknown>): DeleteCursor {
+function cursorOf(
+  raw: Record<string, unknown>,
+  progress: Record<string, unknown> = {},
+): DeleteCursor {
   const c = raw as Partial<DeleteCursor>;
+  // The hourly part marks the row's progress, never its cursor.
+  const paused = progress.paused ?? c.paused;
   return {
     phase: PHASES.includes(c.phase as DeletePhase) ? (c.phase as DeletePhase) : 'check',
     tenant: c.tenant ?? null,
@@ -399,11 +566,15 @@ function cursorOf(raw: Record<string, unknown>): DeleteCursor {
     keepYears: c.keepYears ?? DEFAULT_AUDIT_KEEP_YEARS,
     retain: c.retain ?? newRun(),
     retained: Array.isArray(c.retained) ? c.retained : [],
+    closing: c.closing ?? null,
+    removalStartedAt: c.removalStartedAt ?? null,
     filesRemoved: c.filesRemoved ?? null,
     purge: c.purge ?? null,
     rows: c.rows ?? {},
+    revenue: c.revenue ?? { spentMs: 0, cut: 0, done: false },
     ...(c.stripeSubscriptionId ? { stripeSubscriptionId: c.stripeSubscriptionId } : {}),
     ...(typeof c.notice === 'string' ? { notice: c.notice } : {}),
+    ...(typeof paused === 'string' ? { paused } : {}),
   };
 }
 
@@ -425,14 +596,22 @@ function progressOf(c: DeleteCursor): Record<string, unknown> {
     tables: c.purge?.tables.length ?? 0,
     ...(c.stripeSubscriptionId ? { stripeSubscriptionId: c.stripeSubscriptionId } : {}),
     ...(c.notice ? { notice: c.notice } : {}),
+    // Staff see by it that nothing stops the deletion any more.
+    ...(c.removalStartedAt ? { removalStartedAt: c.removalStartedAt } : {}),
+    ...(c.paused ? { paused: c.paused } : {}),
   };
 }
 
-/** What an operation that ended `done` answers (`result`): counts only. */
+/**
+ * What an operation that ended `done` answers (`result`): counts, and how the last reading of the
+ * paid invoices ended. `revenue` is missing when the tenant was gone before this operation: its
+ * certificate, which counts what was deleted, says nothing of the reading.
+ */
 function resultOf(c: {
   rows: Record<string, number>;
   filesRemoved: number;
   retained: readonly { rows: number }[];
+  revenue?: RevenueOutcome | undefined;
 }): Record<string, unknown> {
   return {
     rows: sum(Object.values(c.rows)),
@@ -440,6 +619,7 @@ function resultOf(c: {
     filesRemoved: c.filesRemoved,
     retainedFiles: c.retained.length,
     retainedRows: sum(c.retained.map((f) => f.rows)),
+    ...(c.revenue ? { revenue: c.revenue } : {}),
   };
 }
 
@@ -456,8 +636,12 @@ export interface DeleteRunnerOptions {
   onlyTables?: readonly string[];
   /** Called after each phase's last checkpoint with the phase that comes next; a throw stops. */
   afterPhase?: (next: DeletePhase, operationId: string) => void | Promise<void>;
+  /** Called right after the mark of `beginRemoval` is committed, before any removal; a throw stops. */
+  afterLine?: (operationId: string) => void | Promise<void>;
   /** False skips the Stripe cancelling (local test tenants with stand-in ids). Default true. */
   cancelSubscriptions?: boolean;
+  /** As `DeleteTenantOptions.revenue`: who reads the paid invoices a last time; false: nobody. */
+  revenue?: StripeClient | false;
 }
 
 /** Whether the tenant has an export that is `running` now. */
@@ -474,65 +658,181 @@ async function exportRunning(tenantId: string): Promise<boolean> {
 const isAutomatic = (operation: Operation): boolean =>
   operation.requestedBy === null && operation.reason === AUTOMATIC_REASON;
 
-/** The tenant's platform row as the deletion reads it; null when it is gone. */
-async function readTenant(tenantId: string) {
-  const [row] = await authDb('admin').query<{
+/** The tenant's platform row as the deletion reads it. */
+export interface DeletionTenant {
+  name: string;
+  subdomain: string;
+  databaseId: string;
+  closedAt: string | null;
+}
+
+/** The answer of `mayDelete`; `until` is when `check` looks again, null when it need not wait. */
+export type DeletionLook =
+  | { ok: true; tenant: DeletionTenant }
+  | {
+      ok: false;
+      code:
+        | 'tenant_gone'
+        | typeof NOT_CLOSED
+        | typeof SWITCHED_OFF
+        | typeof EXTENDED
+        | typeof NOT_DUE
+        | 'restore_open';
+      tenant: DeletionTenant | null;
+      until: Date | null;
+    };
+
+/**
+ * The one question whether `operation` may delete its tenant now, `now` being the database's time.
+ * For every deletion: the tenant is closed, still under `closing` (the closing the deletion was made
+ * for; one without a date that was dated since is the same), and has no open restore run. An
+ * automatic one also asks: closed when it was made, not marked paused, its key on and not switched off
+ * since it was made, its day reached, its `not_before` reached and its notice sent NOTICE_LEAD_DAYS ago
+ * (only a notice that went out counts). A deletion staff asked for or took over never looks at these.
+ * It asks in full whatever an earlier deletion of the tenant did: staff may have restored it since.
+ */
+export async function mayDelete(
+  tx: SqlRunner,
+  operation: Operation,
+  closing: { at: string | null } | null,
+  now: Date,
+): Promise<DeletionLook> {
+  const automatic = isAutomatic(operation);
+  // Rounded up to the millisecond: a part of one refuses.
+  const ms = (time: string) => `ceil(extract(epoch from ${time}) * 1000)::float8`;
+  const [row] = await tx.query<{
     name: string;
     subdomain: string;
     status: string;
     database_id: string;
     closed_at: string | null;
+    closed_since: boolean;
+    switched_off: boolean;
+    delete_at: number | null;
+    not_before: number;
+    notice_sent: number | null;
   }>(
-    `select name, subdomain, status, database_id,
-            to_char(closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as closed_at
-       from platform.tenants where id = $1::uuid`,
-    [tenantId],
+    `select t.name, t.subdomain, t.status, t.database_id,
+            to_char(t.closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as closed_at,
+            coalesce(t.closed_at > o.created_at, true) as closed_since,
+            case when $3::boolean
+                 then coalesce(o.progress ? 'paused', false) or ${keyOffSinceSql('o')}
+                 else false end as switched_off,
+            ${ms(DELETE_AT_SQL)} as delete_at, ${ms('o.not_before')} as not_before,
+            ${ms('o.notice_sent_at')} as notice_sent
+       from platform.tenants t
+       left join platform.tenant_retention r on r.tenant_id = t.id
+       join platform.tenant_operations o on o.id = $2::uuid and o.tenant_id = t.id
+      where t.id = $1::uuid`,
+    [operation.tenantId, operation.id, automatic],
   );
-  return row ?? null;
+  if (!row) return { ok: false, code: 'tenant_gone', tenant: null, until: null };
+  const tenant: DeletionTenant = {
+    name: row.name,
+    subdomain: row.subdomain,
+    databaseId: row.database_id,
+    closedAt: row.closed_at,
+  };
+  const no = (
+    code: Extract<DeletionLook, { ok: false }>['code'],
+    until: number | null = null,
+  ): DeletionLook => ({
+    ok: false,
+    code,
+    tenant,
+    until: until === null ? null : new Date(until),
+  });
+  if (row.status !== 'closed') return no(NOT_CLOSED);
+  if (closing && closing.at !== null && closing.at !== tenant.closedAt) return no(NOT_CLOSED);
+  // One of an earlier release, without its closing: closed since it was made, it cannot be told from
+  // one that staff took over under the new closing, so it ends and staff ask again.
+  if (!closing && tenant.closedAt !== null && row.closed_since) return no(NOT_CLOSED);
+  if (automatic) {
+    if (row.closed_since) return no(NOT_CLOSED);
+    if (row.switched_off) return no(SWITCHED_OFF, row.not_before);
+    // Each comparison refuses a time that is not a number.
+    const t = now.getTime();
+    const day = row.delete_at ?? Number.NaN;
+    if (!(day <= t + NOTICE_LEAD_MS)) return no(EXTENDED);
+    const told = row.notice_sent === null ? null : row.notice_sent + NOTICE_LEAD_MS;
+    const until = Math.max(day, row.not_before, told ?? t + NOTICE_WAIT_MS);
+    if (!(day <= t)) return no(EXTENDED, until);
+    if (told === null || !(told <= t) || !(row.not_before <= t)) return no(NOT_DUE, until);
+    // POSTED DOCUMENTS (step S4) are asked about here, with an answer read before the platform transaction.
+  }
+  if (await hasOpenRestoreRun(operation.tenantId, tx)) return no('restore_open');
+  return { ok: true, tenant };
 }
 
-/** Whether the tenant was reopened and closed again after the operation was made. */
-const reclosed = (operation: Operation, closedAt: string | null): boolean =>
-  closedAt !== null && Date.parse(operation.createdAt) < Date.parse(closedAt);
+/** How a deletion ends that `mayDelete` refused for good: never back to waiting. */
+const refusedAs = (look: Extract<DeletionLook, { ok: false }>): SliceAnswer =>
+  look.code === 'tenant_gone' || look.code === 'restore_open'
+    ? { failed: look.code }
+    : { cancelled: look.code };
+
+/** The closing a deletion compares with after its `check` (also one of an earlier release). */
+const closingOf = (c: DeleteCursor): { at: string | null } | null =>
+  c.closing ?? (c.tenant ? { at: c.tenant.closedAt } : null);
 
 /**
- * How a deletion ends that finds its tenant reopened (or, an automatic one, closed again since:
- * that closing has its own days and notice) after its `check`; null while it may go on.
+ * Whether this deletion itself is past the line: its own cursor only, never what another deletion of
+ * the tenant did. Without a mark it is one that ran when the mark came with a release.
  */
-async function reopened(operation: Operation): Promise<SliceAnswer | null> {
-  const tenant = await readTenant(operation.tenantId);
-  if (!tenant) return { failed: 'tenant_gone' };
-  if (tenant.status !== 'closed') return { cancelled: 'not_closed' };
-  if (isAutomatic(operation) && reclosed(operation, tenant.closed_at)) {
-    return { cancelled: 'not_closed' };
-  }
+const pastLine = (c: DeleteCursor): boolean =>
+  c.removalStartedAt !== null ||
+  c.phase === 'purge' ||
+  c.phase === 'platform' ||
+  c.filesRemoved !== null;
+
+/**
+ * The line: right before the first removal, in one transaction that holds the tenant's row, it asks
+ * `mayDelete` once more and writes the mark `removalStartedAt` with the lease-fenced checkpoint. So a
+ * change of the tenant that came first is seen here, one that comes later finds `removalBegun`, and a
+ * holder that lost its lease rolls back and stops. Null once past the line, else how the deletion ends.
+ * Everything inside goes over `tx`: a second connection could wait for the row this one holds.
+ */
+async function beginRemoval(
+  operation: ClaimedOperation,
+  c: DeleteCursor,
+  ctx: SliceContext,
+): Promise<SliceAnswer | null> {
+  // Before the lock: time spent waiting for it can only refuse more.
+  const now = await ctx.databaseNow();
+  const line = await authDb('admin').transaction(
+    async (tx): Promise<{ refused: SliceAnswer } | { mark: string; kept: () => void }> => {
+      // `update`, which also holds off a new restore run (its foreign key asks for this row).
+      await lockTenant(tx, operation.tenantId);
+      const look = await mayDelete(tx, operation, closingOf(c), now);
+      if (!look.ok) return { refused: refusedAs(look) };
+      const mark = now.toISOString();
+      const marked: DeleteCursor = { ...c, removalStartedAt: mark };
+      const kept = await ctx.checkpointOn(
+        tx,
+        marked as unknown as Record<string, unknown>,
+        progressOf(marked),
+      );
+      return { mark, kept };
+    },
+  );
+  if ('refused' in line) return line.refused;
+  line.kept();
+  c.removalStartedAt = line.mark;
   return null;
 }
 
 /**
- * Whether an automatic deletion may go on (design 2.12, T11FS06): `reclosed` when it was made for
- * an earlier closing (the tenant was reopened and closed again since); a time to wait for when its
- * notice was not sent yet (the hourly part tries each hour) or was sent less than
- * NOTICE_LEAD_DAYS ago; else null, or the code of why no notice could be sent.
+ * Whether a deletion of the tenant, not cancelled, began to remove its data: a reopening must refuse
+ * it. `conn` is the connection on which the caller holds `lockTenant`: a deletion that comes to the line
+ * then waits for the caller, and one that passed it is seen here. It stays true when such a deletion
+ * failed half-way, also when staff restored the tenant since.
  */
-async function noticeState(
-  operation: Operation,
-  closedAt: string | null,
-  now: Date,
-): Promise<'reclosed' | Date | string | null> {
-  if (reclosed(operation, closedAt)) return 'reclosed';
-  const [row] = await authDb('admin').query<{ sent: string | null; notice: string | null }>(
-    `select to_char(notice_sent_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as sent,
-            progress->>'notice' as notice
-       from platform.tenant_operations where id = $1::uuid`,
-    [operation.id],
+export async function removalBegun(tenantId: string, conn: SqlRunner): Promise<boolean> {
+  const [row] = await conn.query(
+    `select 1 as one from platform.tenant_operations o
+      where o.tenant_id = $1::uuid and ${removalBegunSql('o')} limit 1`,
+    [tenantId],
   );
-  if (row?.sent) {
-    const due = Date.parse(row.sent) + NOTICE_LEAD_MS;
-    return due > now.getTime() ? new Date(due) : null;
-  }
-  if (row?.notice) return row.notice;
-  return new Date(now.getTime() + NOTICE_WAIT_MS);
+  return row !== undefined;
 }
 
 type CertificateRow = { rows: Record<string, number>; files_removed: string; retained: unknown };
@@ -547,6 +847,61 @@ async function readCertificate(tenantId: string): Promise<CertificateRow | null>
   return row ?? null;
 }
 
+/** What was removed and kept of a tenant: the counts of a certificate. */
+interface Removed {
+  rows: Record<string, number>;
+  filesRemoved: number;
+  retained: { key: string; rows: number; bytes: number; sha256: string }[];
+}
+
+/**
+ * What the certificate of `operation` counts: its own cursor and that of every earlier deletion of
+ * the same tenant that failed past its line, for a deletion that ends `done` may find nothing left to
+ * count. Each cursor holds only its own run, so nothing is counted twice; of the files an earlier one
+ * counted at its start, those whose rows it did not remove are in a later count.
+ */
+async function removedInAll(operation: Operation, c: DeleteCursor): Promise<Removed> {
+  const earlier = await authDb('admin').query<{ cursor: Record<string, unknown> | null }>(
+    `select o.cursor from platform.tenant_operations o
+      where o.tenant_id = $1::uuid and o.id <> $2::uuid and o.state = 'failed'
+        and ${removalBegunSql('o')}
+      order by o.created_at, o.id`,
+    [operation.tenantId, operation.id],
+  );
+  const rows: Record<string, number> = {};
+  const retained = new Map<string, Removed['retained'][number]>();
+  let filesRemoved = c.filesRemoved ?? 0;
+  for (const one of [...earlier.map((e) => cursorOf(e.cursor ?? {})), c]) {
+    for (const [table, n] of Object.entries(one.rows)) rows[table] = (rows[table] ?? 0) + n;
+    if (one !== c) filesRemoved += Math.min(one.filesRemoved ?? 0, one.rows.file_objects ?? 0);
+    for (const f of one.retained) {
+      retained.set(f.key, { key: f.key, rows: f.rows, bytes: f.bytes, sha256: f.sha256 });
+    }
+  }
+  return { rows, filesRemoved, retained: [...retained.values()] };
+}
+
+/** From here on nobody writes for the tenant: a deletion past its line only. True: until now somebody could. */
+async function endWrites(tenantId: string): Promise<boolean> {
+  return closeTenantToChanges(tenantId);
+}
+
+/** One batch of the purge: the rows that went, or null when a foreign key refused it. */
+async function purgeOne(
+  tenantId: string,
+  table: string,
+  batchSize: number,
+): Promise<number | null> {
+  try {
+    const n = await purgeTenantBatch(tenantId, table, batchSize);
+    return n;
+  } catch (error) {
+    // 23503, foreign_key_violation: a row came into a table that was emptied before.
+    if ((error as { code?: unknown } | null)?.code === '23503') return null;
+    throw error;
+  }
+}
+
 /** The runner of kind `delete` with `options` (tests); the tick's default is `deleteRunner`. */
 export function createDeleteRunner(options: DeleteRunnerOptions = {}): LifecycleRunner {
   const pageSize = options.pageSize ?? DELETE_PAGE_ROWS;
@@ -555,7 +910,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
 
   async function run(operation: ClaimedOperation, ctx: SliceContext): Promise<SliceAnswer> {
     const tenantId = operation.tenantId;
-    const c = cursorOf(operation.cursor);
+    const c = cursorOf(operation.cursor, operation.progress);
     const room = () => ctx.left() >= DELETE_SLICE_RESERVE_MS;
     const save = () => ctx.checkpoint(c as unknown as Record<string, unknown>, progressOf(c));
     const enter = async (phase: DeletePhase) => {
@@ -639,11 +994,37 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       }
     };
 
+    /** Starts the list of the purge again, or how the deletion ends when it was started too often. */
+    const purgeAgain = async (reason: string): Promise<SliceAnswer | null> => {
+      const p = c.purge;
+      if (!p) return { failed: 'cursor_lost' };
+      const restarts = p.restarts ?? 0;
+      if (restarts >= PURGE_RESTARTS) return { failed: reason };
+      p.restarts = restarts + 1;
+      // Past the last table both audit tables were found empty: what is there now is not kept yet.
+      // Before that the tail stands, so that no row is kept twice.
+      if (p.index >= p.tables.length) {
+        p.tail = newRun();
+        p.tailDone = false;
+        p.tails = (p.tails ?? 0) + 1;
+      }
+      p.index = 0;
+      c.phase = 'purge';
+      await save();
+      return null;
+    };
+
     for (;;) {
       if (!room()) return { more: true };
       switch (c.phase) {
         case 'check': {
-          const tenant = await readTenant(tenantId);
+          const look = await mayDelete(
+            authDb('admin'),
+            operation,
+            c.closing,
+            await ctx.databaseNow(),
+          );
+          const tenant = look.tenant;
           if (!tenant) {
             const certificate = await readCertificate(tenantId);
             if (!certificate) return { failed: 'tenant_gone' };
@@ -657,19 +1038,26 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
               }),
             };
           }
-          if (tenant.status !== 'closed') return { cancelled: 'not_closed' };
-          if (isAutomatic(operation)) {
-            const notice = await noticeState(operation, tenant.closed_at, ctx.now);
-            if (notice === 'reclosed') return { cancelled: 'not_closed' };
-            if (notice instanceof Date) return { wait: notice };
-            if (notice !== null) c.notice = notice;
+          if (!look.ok && look.code === NOT_CLOSED) return refusedAs(look);
+          c.closing = { at: tenant.closedAt, by: operation.requestedBy };
+          // Kept before every wait: the closing, and a place at the back of the claim order.
+          const waitUntil = async (until: Date): Promise<SliceAnswer> => {
+            await save();
+            return { wait: until };
+          };
+          if (!look.ok) {
+            if (look.code === SWITCHED_OFF) c.paused = SWITCHED_OFF;
+            return look.until ? waitUntil(look.until) : refusedAs(look);
           }
           // Before Stripe is asked: without a store the audit log cannot be kept.
           if (!opsStore()) return { failed: 'no_store' };
-          if (await hasOpenRestoreRun(tenantId)) return { failed: 'restore_open' };
-          if (await exportRunning(tenantId)) {
-            return { wait: new Date(ctx.now.getTime() + DELETE_EXPORT_WAIT_MS) };
+          if ((await withoutRestoreRun(tenantId, {}, async () => null)).open) {
+            return { failed: 'restore_open' };
           }
+          if (await exportRunning(tenantId)) {
+            return waitUntil(new Date(ctx.now.getTime() + DELETE_EXPORT_WAIT_MS));
+          }
+          await save();
           if (cancelSubscriptions) {
             try {
               await cancelTenantSubscriptions(tenantId);
@@ -687,12 +1075,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
                                where tenant_id = $1::uuid), $3)::int as years`,
             [tenantId, RETAIN_LAG_MS, DEFAULT_AUDIT_KEEP_YEARS],
           );
-          c.tenant = {
-            name: tenant.name,
-            subdomain: tenant.subdomain,
-            databaseId: tenant.database_id,
-            closedAt: tenant.closed_at,
-          };
+          c.tenant = tenant;
           c.retainBefore = fixed?.bound ?? null;
           c.keepYears = Number(fixed?.years ?? DEFAULT_AUDIT_KEEP_YEARS);
           c.retain = newRun();
@@ -701,8 +1084,14 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           break;
         }
         case 'retain': {
-          const stop = await reopened(operation);
-          if (stop) return stop;
+          // Not the look that decides (`beginRemoval`): it only ends early what would end there.
+          const look = await mayDelete(
+            authDb('admin'),
+            operation,
+            closingOf(c),
+            await ctx.databaseNow(),
+          );
+          if (!look.ok) return refusedAs(look);
           const store = opsStore();
           if (!store) return { failed: 'no_store' };
           const sources = [
@@ -715,11 +1104,15 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
         }
         case 'objects': {
           if (!c.tenant) return { failed: 'cursor_lost' };
-          // The last look before the first thing that cannot be undone.
-          const stop = await reopened(operation);
-          if (stop) return stop;
           const store = opsStore();
           if (!store) return { failed: 'no_store' };
+          // Before the count below is saved: that alone would read as past the line.
+          if (!pastLine(c)) {
+            const stop = await beginRemoval(operation, c, ctx);
+            if (stop) return stop;
+            await options.afterLine?.(operation.id);
+          }
+          await endWrites(tenantId);
           if (c.filesRemoved === null) {
             const [row] = await getTenantDb(tenantId, 'admin').read((tx) =>
               tx.query<{ n: number }>(
@@ -749,6 +1142,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           if (!p) return { failed: 'cursor_lost' };
           // No row goes while the tail of the audit log could not be kept.
           if (!p.tailDone && !opsStore()) return { failed: 'no_store' };
+          await endWrites(tenantId);
           while (p.index < p.tables.length) {
             if (!room()) {
               // The tables found empty count too: without this a slice too short for all of them
@@ -761,18 +1155,32 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
               const store = opsStore();
               if (!store) return { failed: 'no_store' };
               const tail = [{ source: AUDIT_ROW_SOURCE, window: { from: c.retainBefore } }];
-              if (!(await retain(store, p.tail, tail, '-tail'))) return { more: true };
+              const suffix = p.tails ? `-tail-${p.tails + 1}` : '-tail';
+              if (!(await retain(store, p.tail, tail, suffix))) return { more: true };
               p.tailDone = true;
               await save();
               continue;
             }
-            const n = await purgeTenantBatch(tenantId, table, batchSize);
-            if (n > 0) {
+            const n = await purgeOne(tenantId, table, batchSize);
+            if (n === null) {
+              const stop = await purgeAgain(PURGE_REFUSED);
+              if (stop) return stop;
+            } else if (n > 0) {
               c.rows[table] = (c.rows[table] ?? 0) + n;
               await save();
             } else {
               p.index += 1;
             }
+          }
+          if (!room()) {
+            await save();
+            return { more: true };
+          }
+          // Before the rest goes in one call: a late row of the audit log is kept like the others.
+          if ((await tenantRowsLeft(tenantId, p.tables)).length > 0) {
+            const stop = await purgeAgain(ROWS_LEFT);
+            if (stop) return stop;
+            break;
           }
           await enter('platform');
           break;
@@ -780,78 +1188,114 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
         case 'platform': {
           const tenant = c.tenant;
           if (!tenant) return { failed: 'cursor_lost' };
+          if (!c.revenue.done) {
+            // While every row it needs is there: they go in the transaction of `deleteTenant`.
+            const stripe = options.revenue ?? (cancelSubscriptions && createStripeClient());
+            if (stripe) {
+              const done = await storeRevenueSlice(tenantId, c.revenue, {
+                stripe,
+                platform: platformApi('admin'),
+                leftMs: () => ctx.left() - DELETE_SLICE_RESERVE_MS,
+                save,
+              });
+              if (!done) return { more: true };
+            } else {
+              c.revenue.outcome = unfinished('not_asked', null);
+            }
+            c.revenue.done = true;
+            // The transaction begins only with the reserve left.
+            continue;
+          }
+          // Only a deletion of a release without the mark, or a mark that was taken away: rows may
+          // have come since the look, and the last sweep below would keep none of their audit rows.
+          const wasOpen = await endWrites(tenantId);
+          if (wasOpen && c.purge) {
+            c.phase = 'purge';
+            await save();
+            break;
+          }
           // A fresh lease for the platform transaction, and the proof this holder still has it.
           await save();
-          const result = resultOf({
-            rows: c.rows,
-            filesRemoved: c.filesRemoved ?? 0,
-            retained: c.retained,
-          });
-          await deleteTenant(
+          const removed = await removedInAll(operation, c);
+          const result = resultOf({ ...removed, revenue: c.revenue.outcome });
+          // On the list outside the databases first: a restore of the platform database brings the
+          // tenant back and takes the certificate away.
+          const store = opsStore();
+          if (!store) return { failed: 'no_store' };
+          await listDeletion(store, {
             tenantId,
-            async (tx, deleted) => {
-              const stripe = {
-                customerId: deleted.stripeCustomerId,
-                subscriptionIds: deleted.stripeSubscriptionIds,
-              };
-              await tx.query(
-                `insert into platform.deletion_certificates
-                   (tenant_id, operation_id, name, subdomain, closed_at, deleted_at, rows,
-                    files_removed, retained, stripe)
-                 values ($1::uuid, $2::uuid, $3, $4, $5::timestamptz, now(), $6::text::jsonb, $7,
-                         $8::text::jsonb, $9::text::jsonb)`,
-                [
-                  tenantId,
-                  operation.id,
-                  tenant.name,
-                  tenant.subdomain,
-                  tenant.closedAt,
-                  JSON.stringify(c.rows),
-                  c.filesRemoved ?? 0,
-                  JSON.stringify(
-                    c.retained.map((f) => ({
-                      key: f.key,
-                      rows: f.rows,
-                      bytes: f.bytes,
-                      sha256: f.sha256,
-                    })),
-                  ),
-                  JSON.stringify(stripe),
-                ],
-              );
-              await staffAudit(
-                {
-                  id: newId(),
-                  staffId: operation.requestedBy,
-                  procedure: 'lifecycle.delete',
-                  target: `tenant:${tenantId}`,
-                  input: null,
-                  requestId: operation.id,
-                  detail: {
-                    operationId: operation.id,
-                    ...result,
-                    stripeCustomerId: deleted.stripeCustomerId,
-                    stripeSubscriptionIds: deleted.stripeSubscriptionIds,
+            operationId: operation.id,
+            name: tenant.name,
+            subdomain: tenant.subdomain,
+            closedAt: tenant.closedAt,
+            at: (await ctx.databaseNow()).toISOString(),
+            ...removed,
+          });
+          try {
+            await deleteTenant(
+              tenantId,
+              async (tx, deleted) => {
+                const stripe = {
+                  customerId: deleted.stripeCustomerId,
+                  subscriptionIds: deleted.stripeSubscriptionIds,
+                };
+                await tx.query(
+                  `insert into platform.deletion_certificates
+                     (tenant_id, operation_id, name, subdomain, closed_at, deleted_at, rows,
+                      files_removed, retained, stripe)
+                   values ($1::uuid, $2::uuid, $3, $4, $5::timestamptz, now(), $6::text::jsonb, $7,
+                           $8::text::jsonb, $9::text::jsonb)`,
+                  [
+                    tenantId,
+                    operation.id,
+                    tenant.name,
+                    tenant.subdomain,
+                    tenant.closedAt,
+                    JSON.stringify(removed.rows),
+                    removed.filesRemoved,
+                    JSON.stringify(removed.retained),
+                    JSON.stringify(stripe),
+                  ],
+                );
+                await staffAudit(
+                  {
+                    id: newId(),
+                    staffId: operation.requestedBy,
+                    procedure: 'lifecycle.delete',
+                    target: `tenant:${tenantId}`,
+                    input: null,
+                    requestId: operation.id,
+                    detail: {
+                      operationId: operation.id,
+                      ...result,
+                      stripeCustomerId: deleted.stripeCustomerId,
+                      stripeSubscriptionIds: deleted.stripeSubscriptionIds,
+                    },
                   },
-                },
-                tx,
-              );
-              const ended = await tx.query(
-                `update platform.tenant_operations
-                    set state = 'done', result = $2::text::jsonb, progress = $3::text::jsonb,
-                        error_code = null, finished_at = now(), lease_until = null
-                  where id = $1::uuid and state = 'running'
-                  returning id`,
-                [
-                  operation.id,
-                  JSON.stringify(result),
-                  JSON.stringify({ ...progressOf(c), phase: 'done' }),
-                ],
-              );
-              if (ended.length !== 1) throw new LifecycleError('lease_lost');
-            },
-            { cancelSubscriptions },
-          );
+                  tx,
+                );
+                const ended = await tx.query(
+                  `update platform.tenant_operations
+                      set state = 'done', result = $2::text::jsonb, progress = $3::text::jsonb,
+                          error_code = null, finished_at = now(), lease_until = null
+                    where id = $1::uuid and state = 'running'
+                    returning id`,
+                  [
+                    operation.id,
+                    JSON.stringify(result),
+                    JSON.stringify({ ...progressOf(c), phase: 'done' }),
+                  ],
+                );
+                if (ended.length !== 1) throw new LifecycleError('lease_lost');
+              },
+              { cancelSubscriptions, revenue: false },
+            );
+          } catch (error) {
+            if (!(error instanceof TenantRowsLeftError)) throw error;
+            const stop = await purgeAgain(ROWS_LEFT);
+            if (stop) return stop;
+            break;
+          }
           return { done: result };
         }
       }

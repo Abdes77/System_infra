@@ -503,6 +503,8 @@ export interface MergeUnit {
   unit: string;
   status: MergeStatus;
   take: MergeTake;
+  /** Staff chose otherwise, but the choice alone would give a role more than both sides had. */
+  setBack?: true;
   base?: Json;
   template?: Json;
   tenant?: Json;
