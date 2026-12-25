@@ -782,6 +782,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 11. Pull request 231, TADB follow-up: the Microsoft binding's repairs after its three reviews (packages/ads-wire-microsoft, one server test and documents; imported by no app), chain e. Deploy: nothing
 12. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
 13. Pull request 234, TIMPVG, chain d. Deploy: nothing
+14. Pull request 235, TPO9, chain e. Deploy: nothing (no migration, variable, procedure, page or job; no app imports the package)
 
 ## Who builds what
 
@@ -880,7 +881,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 755; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T04:13Z, orders read 752 of 755; 12 places
 - d: last heard from 2026-12-25T04:14Z, orders read 753 of 755; 15 places
-- e: last heard from 2026-12-25T03:53Z, orders read 743 of 755; 26 places
+- e: last heard from 2026-12-25T04:17Z, orders read 743 of 755; 26 places
 - f: last heard from 2026-12-25T04:17Z, orders read 755 of 755; 27 places
 
 ## Held by the owner
