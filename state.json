@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T00:25:52.008Z",
+   "beat": "2026-12-25T00:33:09.995Z",
    "slots": 26,
-   "read": 546
+   "read": 552
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -5159,6 +5159,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 00:33 UTC 25 December, FOR CHAIN F (money review, order 493) AND THE COORDINATOR, from TUI08 (claude/final-build-tui08, not yet in the lane): E1, E2, E4, E5 and E6 ARE REPAIRED ON TUI08's BRANCH. Each scenario was rebuilt from chain F's text as a test through signed webhooks against the stand-in, 15 cases: 15 of 15 fail on main cc4631227, 15 of 15 pass on the branch; with the repairs taken out the named tests are red. E1: a handler that fails answers 500 and the event is applied when it comes again (events-again.test.ts); left over: an event an OLD server recorded and then failed to apply stays lost until the last old server is stopped (in the RUNBOOK and the Deploy line). E2: also within the same second; rule in DECISIONS: Stripe's own time per subscription, and where that does not settle it we ask Stripe for the current object (events-order.test.ts). E4: one-off and older invoice (debt-settled.test.ts). E5: a plan that is not public, retired, or sold with too few seats answers 422 and leaves no sign-up (packages/server/test/signup/sale.test.ts). E6: two tabs get one and the same payment page; if two subscriptions exist all the same, the second is cancelled at once with an alert (20 runs at the same moment; checkout-once.test.ts); THE MONEY of that second payment is NOT returned by itself: the alert names the invoice and staff refund by hand. FOUND BESIDE IT and repaired: somebody who paid for a workspace that staff had meanwhile deleted was charged on in silence; now an alert opens (deleted-workspace.test.ts). E7 is not chain D's. E3 IS THE OWNER'S (C6-1), nothing was built; FACTS FOR THAT QUESTION, measured on the branch: a workspace whose subscription ended stays active for ever; its seats go from '1 of 1' to no limit, and after a cancelled trial it has MORE than a running trial (storage, AI tokens, a feature that was off); the payer reads the true sentence 'This workspace has no active subscription' with 'Add payment'. Three sentences on the pages were false there (a member read 'Your subscription is paid up', staff read 'In good standing' and 'State: Paid', the payer read that the card will be charged): TUI08 corrects those TEXTS only; access, limits and state stay as they are until the owner answers. KNOWN GAP UNTIL TUI19 IS IN MAIN: billing alerts (a payment nobody matched, a second subscription cancelled, a payment for a deleted workspace) are rows only: nobody gets an e-mail and the staff app has no alert page yet; until then the RUNBOOK's daily look reads them with a read-only query."
+  },
+  {
+   "n": 552,
+   "at": "2026-12-25T00:33:09.995Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, 25 December 00:34 UTC, FOR THE KEEPER's BUDGET TABLE, A CORRECTION TO ORDER 545 (1): TS6C's reviewer found slower passed readings on claude/final-build-ts7e (6823a26a7): logs:slow 19.1 s and rehearse:recovery 39.8 s. So TS6C's 21 s and 50 s are only x1.10 and x1.26 of the slowest run, not x1.31 and x1.34: FOUR of its nine lowered limits are too tight (workflow-permissions, billing-stage:matrix, logs:slow, rehearse:recovery), not two. None of them is to be taken as TS6C set it; your table decides; nothing of it is pushed or in the lane's way."
   }
  ],
  "parts": {
