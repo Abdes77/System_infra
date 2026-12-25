@@ -193,16 +193,19 @@ async function changingHosts<T>(call: () => Promise<T>): Promise<T> {
 /** How long `pingDb` waits for an answer, in milliseconds. */
 export const PING_LIMIT_MS = 5000;
 
+/** How long `database_touch` waits for an answer, in milliseconds. */
+export const TOUCH_LIMIT_MS = 5000;
+
 /** How long `assistant_mode` waits for an answer, in milliseconds. */
 export const ASSISTANT_MODE_LIMIT_MS = 4000;
 
 /**
- * The rows of one fixed statement on a pooled platform connection of `role`. It rejects when the
- * database does not answer within `limitMs`, and the query is then cancelled, so a slow database
- * cannot fill the pool with waiting reads.
+ * The rows of one statement on a pooled platform connection of `role`. It rejects when the
+ * database does not answer within `limitMs`, the wait for its connection included, and the query
+ * is then cancelled, so a slow database cannot fill the pool with waiting statements.
  *
- * The read holds its connection as its own (`reserve`). After a timeout the connection goes back
- * to the pool only when the server has served the cancel request and the cancelled query has
+ * The statement holds its connection as its own (`reserve`). After a timeout the connection goes
+ * back to the pool only when the server has served the cancel request and the cancelled query has
  * settled: the cancel travels on a connection of its own and may reach the server after the
  * answer it was meant to stop, and it must not then stop the next query sent on that backend.
  */
@@ -211,6 +214,7 @@ async function readWithin(
   env: Env | undefined,
   statement: string,
   limitMs: number,
+  params: readonly unknown[] = [],
 ): Promise<Row[]> {
   const lease = poolOf(role, env).reserve();
   let timedOut = false;
@@ -218,16 +222,16 @@ async function readWithin(
   let query: postgres.PendingQuery<postgres.Row[]> | undefined;
   const answer = (async (): Promise<Row[]> => {
     const reserved = await lease;
-    // The limit passed while the read waited for its connection: nothing was sent on it.
+    // The limit passed while the statement waited for its connection: nothing was sent on it.
     if (timedOut) {
       reserved.release();
       return [];
     }
     conn = reserved;
-    query = reserved.unsafe(statement);
+    query = reserved.unsafe(statement, params as never[]);
     return (await query) as Row[];
   })();
-  // Whatever happens to the read after the race is settled is not an unhandled rejection.
+  // Whatever happens to the statement after the race is settled is not an unhandled rejection.
   answer.catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
@@ -865,6 +869,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return result.map((r) => Object.values(r)[0] as string);
     },
+    async database_tenants(databaseId, after, limit) {
+      const result = await rows(
+        'select * from platform_api.database_tenants($1::text, $2::uuid, $3::int)',
+        [databaseId, after, limit],
+      );
+      return result.map((r) => Object.values(r)[0] as string);
+    },
     async job_cursor_get(name) {
       const r = await first('select platform_api.job_cursor_get($1::text) as cursor', [name]);
       return ((r as Row).cursor as string | null) ?? null;
@@ -1130,6 +1141,21 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     },
     async database_endpoint(databaseId) {
       const r = await first('select platform_api.database_endpoint($1::text) as sealed', [
+        databaseId,
+      ]);
+      return (r?.sealed as string | null | undefined) ?? null;
+    },
+    async database_touch(databaseId) {
+      await readWithin(
+        role ?? currentDbRole(),
+        env,
+        'select platform_api.database_touch($1::text)',
+        TOUCH_LIMIT_MS,
+        [databaseId],
+      );
+    },
+    async dispatch_endpoint(databaseId) {
+      const r = await first('select platform_api.dispatch_endpoint($1::text) as sealed', [
         databaseId,
       ]);
       return (r?.sealed as string | null | undefined) ?? null;
