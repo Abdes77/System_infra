@@ -1,9 +1,9 @@
-# Track TAS5: where the run stands (25 December 2026, 08:05 UTC, chain F)
+# Track TAS5: where the run stands (25 December 2026, 12:45 UTC, chain F)
 
-Chain F builds this track on `claude/final-build-tas5-f`. 13 of 29 steps are done and reviewed (S11m and S11r with them).
-Main b0f3c081f is merged (e87bddf13, `autobuild/reports/merge-main-b0f3c081f.md`; its independent review is the `.review.md` beside it). Next: TAS5S12r.
+Chain F builds this track on `claude/final-build-tas5-f`. 14 of 29 steps are done and reviewed (S12r is the last).
+Main b0f3c081f is merged (e87bddf13, `autobuild/reports/merge-main-b0f3c081f.md`; its independent review is the `.review.md` beside it). Next: TAS5S21.
 
-- Order of the rest: S12r, S21, S22, S23, S26, S24, S27, S13r, S18, S19, S28, S20, S25, S14r (independent review), S16r, S17r.
+- Order of the rest: S21, S22, S23, S26, S24, S27, S13r, S18, S19, S28, S20, S25, S14r (independent review), S16r, S17r.
 - The plan change of 25 December (S26 to S28) was reviewed three times by an agent that did not write it: `autobuild/PLAN_REVIEW.md`.
 - For TAS5S14r to judge (low, from the review of the merge of b0f3c081f): `noteOpening` swallows every error, so a link opened while a restore swaps rows
   answers without an audit row, and only after the write's time limit.
