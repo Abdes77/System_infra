@@ -417,7 +417,7 @@
     "TADSS33",
     "TADSS32"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01CSGNTCkrEJ95HuphqidXRf",
   "runner_started_at": "2026-12-22T22:24:17Z",
   "taken_over_at": "2026-12-25T01:38:14Z",
   "reason": "parked: every step left needs TADK and TADH in main"
