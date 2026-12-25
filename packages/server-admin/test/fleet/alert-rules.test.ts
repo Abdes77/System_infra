@@ -246,6 +246,8 @@ describe('the rules', () => {
         { databaseId: 'databaseId', reason: ['tenants', 'bytes'], percent: 'count' },
       ],
       ['finder_canary_missing', 'warning', 'platform', 3600, {}],
+      ['experiment_proposal_waits', 'info', 'platform', 300, { proposalId: 'uuid', day: 'day' }],
+      ['experiment_ai_month', 'info', 'platform', 300, { month: 'month' }],
       [
         'ads_wrong_account',
         'critical',
@@ -406,7 +408,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 8 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 10 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts
@@ -415,7 +417,10 @@ describe('rulesPart', () => {
         [RULE_CODES, NOW.toISOString()],
       ),
     );
-    expect(rows.map((r) => r.key)).toEqual(
+    // The test files of track TAB4 run beside this one: a proposal of theirs that waits, or a month's
+    // amount they lowered, is seen by its two rules, whose cases are in test/experiments/propose.
+    const ofTheAi = /^experiment_(proposal_waits|ai_month):/;
+    expect(rows.map((r) => r.key).filter((key) => !ofTheAi.test(key))).toEqual(
       [
         `credits_pending:${month(4)}`,
         'jobs_failing',

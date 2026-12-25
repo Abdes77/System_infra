@@ -28,6 +28,14 @@
       "title": "The test file of the place catalogue is missing",
       "body": "The file t/finder-canary is not in the file store. The monthly import of the place catalogue needs it to prove that its key cannot read the files of tenants. Do not run the import until the file is there again: put it back as item 39.TLFC-1 of docs/HUMAN_TODO.md says, and find out who removed it."
     },
+    "experiment_proposal_waits": {
+      "title": "A proposed test waits for a member of staff",
+      "body": "The AI proposed a test of something of the platform, and since {{day}} it waits for somebody to confirm it. Look at the proposal {{proposalId}}: start it when you agree with it, or decline it. If nobody does either, it is given up after 30 days."
+    },
+    "experiment_ai_month": {
+      "title": "The AI's amount for proposing tests is used up for {{month}}",
+      "body": "What the AI may cost for proposing tests in {{month}} is used up: less than the one US dollar that a question sets aside is left. The AI asks nothing more until next month. Tests that run go on. Raise the monthly amount if it should go on asking, or leave it as it is."
+    },
     "ads_wrong_account": {
       "title": "A request for a foreign advertising account was refused",
       "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."

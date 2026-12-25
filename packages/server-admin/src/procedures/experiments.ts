@@ -60,7 +60,7 @@ interface Ref {
   tenantId?: string | undefined;
 }
 
-const notFound = (errors: unknown): Error => (errors as Raise).NOT_FOUND?.() as Error;
+export const notFound = (errors: unknown): Error => (errors as Raise).NOT_FOUND?.() as Error;
 
 /** The ids as they are stored, or `VALIDATION`; `more` are the issues found in the other fields. */
 function refOf(errors: unknown, { testId, tenantId }: Ref, more: Issue[] = []): Ref {
@@ -69,7 +69,7 @@ function refOf(errors: unknown, { testId, tenantId }: Ref, more: Issue[] = []): 
 }
 
 /** Runs `work` and answers a refusal of the engine as the contract says it. */
-async function answered<T>(errors: unknown, work: () => Promise<T>): Promise<T> {
+export async function answered<T>(errors: unknown, work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
@@ -90,7 +90,7 @@ async function answered<T>(errors: unknown, work: () => Promise<T>): Promise<T> 
 }
 
 /** The feature keys of the tenant; `NOT_FOUND` when there is no such tenant. */
-async function featuresOf(errors: unknown, tenantId: string): Promise<readonly string[]> {
+export async function featuresOf(errors: unknown, tenantId: string): Promise<readonly string[]> {
   const runtime = await platformApi('admin').tenant_runtime(tenantId);
   if (!runtime) throw notFound(errors);
   return runtime.features;
@@ -101,15 +101,18 @@ async function mustHaveFeature(errors: unknown, tenantId: string): Promise<void>
   if (!(await featuresOf(errors, tenantId)).includes(FEATURE)) conflict(errors, 'feature_off');
 }
 
-const byStaff = ({ staff }: AdminContext): By => ({ origin: 'staff', staffId: staff.staffId });
-const actorOf = ({ staff, requestId }: AdminContext): Actor => ({
+export const byStaff = ({ staff }: AdminContext): By => ({
+  origin: 'staff',
+  staffId: staff.staffId,
+});
+export const actorOf = ({ staff, requestId }: AdminContext): Actor => ({
   userId: null,
   staffId: staff.staffId,
   requestId,
 });
 
 /** The tenant's database on the process role, after the tenant's log row of this request. */
-const opened = (
+export const opened = (
   context: AdminContext,
   tenantId: string,
   access: Extract<StaffTenantAccess, 'tests_read' | 'tests_write'>,
@@ -120,7 +123,7 @@ const opened = (
  * then the record of the look. The row comes first: `noteStaffRead` opens the tenant itself, reads
  * its configuration and roles for the notification, and writes nothing on a later look of the day.
  */
-async function lookInto(errors: unknown, context: AdminContext, tenantId: string) {
+export async function lookInto(errors: unknown, context: AdminContext, tenantId: string) {
   await featuresOf(errors, tenantId);
   const db = await opened(context, tenantId, 'tests_read');
   const { staff, requestId } = context;
@@ -144,7 +147,7 @@ const movePlatform = <T extends { testId: string }>(
   });
 
 /** The staff audit row of a move that a tenant's test has made. */
-const recordTenantMove = (
+export const recordTenantMove = (
   context: AdminContext,
   tenantId: string,
   testId: string,

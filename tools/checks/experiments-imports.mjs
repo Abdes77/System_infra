@@ -22,6 +22,10 @@ const ALLOWED = [
   [/^packages\/server\/src\/jobs\/index\.ts$/, 'registers the hourly job of a tenant’s tests'],
   [/^packages\/server-admin\/src\/experiments\//, 'the home of the platform’s own tests'],
   [/^packages\/server-admin\/src\/procedures\/experiments\.ts$/, 'the staff procedures of tests'],
+  [
+    /^packages\/server-admin\/src\/procedures\/experiment-proposals\.ts$/,
+    'the staff procedures of what the AI proposes',
+  ],
 ];
 
 const inside = (path, folder) => path === folder || path.startsWith(`${folder}/`);

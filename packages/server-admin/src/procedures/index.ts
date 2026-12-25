@@ -34,6 +34,12 @@ import { tenantsDelete } from './delete.ts';
 import { designPlatformGet, designPlatformSet } from './design.ts';
 import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
 import {
+  experimentsAiGet,
+  experimentsAiSet,
+  experimentsProposalsDecide,
+  experimentsProposalsList,
+} from './experiment-proposals.ts';
+import {
   experimentsCreate,
   experimentsEvents,
   experimentsGet,
@@ -336,6 +342,8 @@ export const implemented: Tree = {
     setShares: experimentsSetShares,
     stop: experimentsStop,
     switch: experimentsSwitch,
+    proposals: { list: experimentsProposalsList, decide: experimentsProposalsDecide },
+    ai: { get: experimentsAiGet, set: experimentsAiSet },
   },
   advertisingManagers: {
     list: advertisingManagersList,

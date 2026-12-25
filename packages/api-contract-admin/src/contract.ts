@@ -2133,11 +2133,84 @@ export const experimentSwitchSchema = z.object({
   setBy: z.string(),
   at: z.string(),
 });
+
+const experimentProposalStateSchema = z.enum([
+  'due',
+  'asking',
+  'written',
+  'refused',
+  'too_few',
+  'waits',
+  'started',
+  'declined',
+]);
+/** One question to the AI about one subject and what became of it. */
+export const experimentProposalRowSchema = z.object({
+  scope: z.enum(['platform', 'tenant']),
+  id: z.string(),
+  kind: z.string(),
+  subject: z.string(),
+  state: experimentProposalStateSchema,
+  /** `a`, in use when the AI was asked, and `b`, the new one; null while there is none. */
+  versions: z
+    .array(
+      z.object({
+        key: z.string(),
+        /** Null for `b` until its kind has made it. */
+        ref: z.string().nullable(),
+        content: z.unknown(),
+        droppedAt: z.string().nullable(),
+        dropCode: z.string().nullable(),
+      }),
+    )
+    .nullable(),
+  /** The AI's own words, plain text: never to be shown as anything else. */
+  reason: z.string().nullable(),
+  /** Why it was refused, or what it still needs. */
+  codes: z.array(z.string()),
+  forecast: z.unknown(),
+  amounts: z.unknown(),
+  testId: z.string().nullable(),
+  /** The `rev` of the draft it was shown with. */
+  testRev: z.number().int().nullable(),
+  waitsSince: z.string().nullable(),
+  model: z.string().nullable(),
+  /** In millionths of a US dollar; while the AI is asked, the dollar set aside for it. */
+  costMicroUsd: z.number(),
+  at: z.string(),
+  rev: z.number().int(),
+});
+/** Whether the AI may ask what to test, and for how much a month, in millionths of a US dollar. */
+export const experimentAiSettingsSchema = z.object({
+  on: z.boolean(),
+  monthMostMicroUsd: z.number(),
+  rev: z.number().int(),
+});
+/** What the questions of a month (UTC) cost until now, of the platform and of all tenants. */
+const experimentAiUseSchema = z.object({
+  /** `YYYY-MM`. */
+  month: z.string(),
+  costMicroUsd: z.number(),
+  /** The part of the tenants' kinds. */
+  tenantsMicroUsd: z.number(),
+  kinds: z.array(
+    z.object({
+      kind: z.string(),
+      scope: z.enum(['platform', 'tenant']),
+      calls: z.number(),
+      inputTokens: z.number(),
+      outputTokens: z.number(),
+      costMicroUsd: z.number(),
+    }),
+  ),
+});
 export type ExperimentRow = z.infer<typeof experimentRowSchema>;
 export type ExperimentIndexRow = z.infer<typeof experimentIndexRowSchema>;
 export type ExperimentDetail = z.infer<typeof experimentSchema>;
 export type ExperimentEvent = z.infer<typeof experimentEventSchema>;
 export type ExperimentSwitch = z.infer<typeof experimentSwitchSchema>;
+export type ExperimentProposalRow = z.infer<typeof experimentProposalRowSchema>;
+export type ExperimentAiSettings = z.infer<typeof experimentAiSettingsSchema>;
 
 const experimentPage = {
   cursor: z.string().optional(),
@@ -2211,6 +2284,47 @@ const experiments = {
   switch: adminProcedure('experiments.manage')
     .input(z.object({ scope: z.string(), off: z.boolean(), reason: z.string() }))
     .output(experimentSwitchSchema),
+  proposals: {
+    /**
+     * What the AI proposed, newest first: about the platform's things, or with `tenantId` about that
+     * tenant's own (its record of the look is written first).
+     */
+    list: adminProcedure('experiments.read')
+      .input(
+        z.object({
+          tenantId: z.string().optional(),
+          kind: z.string().optional(),
+          state: experimentProposalStateSchema.optional(),
+          ...experimentPage,
+        }),
+      )
+      .output(
+        z.object({
+          rows: z.array(experimentProposalRowSchema),
+          nextCursor: z.string().nullable(),
+        }),
+      ),
+    /** Declines a proposal that is `written`, `too_few` or `waits`; its draft, if any, stays. */
+    decide: adminProcedure('experiments.manage')
+      .input(
+        z.object({
+          proposalId: z.string(),
+          tenantId: z.string().optional(),
+          rev: experimentRev,
+          decision: z.enum(['decline']),
+        }),
+      )
+      .output(z.object({ rev: experimentRev })),
+  },
+  ai: {
+    get: adminProcedure('experiments.read').output(
+      experimentAiSettingsSchema.extend({ use: experimentAiUseSchema }),
+    ),
+    /** The amount: 0 to 10,000,000,000 in whole cents (multiples of 10,000), else `VALIDATION`. */
+    set: adminProcedure('experiments.manage')
+      .input(experimentAiSettingsSchema)
+      .output(experimentAiSettingsSchema),
+  },
 };
 
 export const adminContract = {

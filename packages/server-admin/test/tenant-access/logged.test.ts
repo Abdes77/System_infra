@@ -3,7 +3,7 @@
 // - The source guard: no `.ts` file of `src/` names a tenant opener (`getTenantDb`,
 //   `snapshotTenantDb`, `purgeTenantData`), nor a function of another package that opens a tenant
 //   database itself (`loadConfigInput`, `openQueue`), outside `tenant-access.ts` and the entries
-//   below, each a file and the exact expression with its reason; the seven moved files name none of
+//   below, each a file and the exact expression with its reason; the eight moved files name none of
 //   the tenant openers at all.
 // - Each moved procedure, called through the staff app, leaves its `staff_access.<access>` row in
 //   its tenant's log (read through `AUDIT_LOG_SOURCE`) and none in a second tenant's, opened with
@@ -363,6 +363,7 @@ const MOVED = [
   'procedures/record-storage.ts',
   'procedures/totals-rollups.ts',
   'procedures/experiments.ts',
+  'procedures/experiment-proposals.ts',
 ];
 
 /**
@@ -424,7 +425,7 @@ const REQUEST_PATHS = [
       'the published configuration is read by @erp/server after staffTenantDb logged the request',
   },
   {
-    procedure: 'experiments.list, experiments.get, experiments.events',
+    procedure: 'experiments.list, experiments.get, experiments.events, experiments.proposals.list',
     file: 'experiments/staff-read.ts',
     name: 'noteStaffRead',
     verdict: 'logged',
@@ -571,15 +572,18 @@ describe('the source guard', () => {
     expect(
       files.filter((f) => f.rel.startsWith('procedures/') && named(f)).map((f) => f.rel),
     ).toEqual([]);
-    // The folder is reached from the fleet tick alone, apart from the two files of the staff API and
-    // the loop that asks the AI, which the package hands to the staff worker.
+    // The folder is reached from the fleet tick alone, apart from the alerts about what the
+    // AI proposes, the files of the staff API and the loop that asks the AI, which the package hands
+    // to the staff worker.
     const importers = files.filter(
       (f) =>
         !f.rel.startsWith('experiments/') && /from '\.\.?\/(\.\.\/)?experiments\//.test(f.text),
     );
     expect(importers.map((f) => f.rel).sort()).toEqual([
+      'fleet/alert-rules.ts',
       'fleet/tick.ts',
       'index.ts',
+      'procedures/experiment-proposals.ts',
       'procedures/experiments.ts',
     ]);
     const handedOut = files.find((f) => f.rel === 'index.ts')?.text ?? '';
@@ -605,7 +609,31 @@ describe('the source guard', () => {
     expect(OPENER.test(store)).toBe(false);
   });
 
-  it('the seven moved files name no tenant opener at all, comments and imports included', () => {
+  it('experiments.proposals.* reads and changes a tenant only after the log row', () => {
+    const text = files.find((f) => f.rel === 'procedures/experiment-proposals.ts')?.text ?? '';
+    const code = withoutImports(text);
+    // The list through `lookInto`, the decline through `opened`: nothing of the tenant before it.
+    const list = code.slice(code.indexOf('experimentsProposalsList ='));
+    const looked = list.indexOf('await lookInto(errors, context, tenantId)');
+    expect(looked).toBeGreaterThan(0);
+    expect(list.indexOf('tenant.experiment_proposals')).toBeGreaterThan(looked);
+    expect(code.match(/tenant\.experiment_proposals/g)).toHaveLength(1);
+    const decline = code.slice(code.indexOf('async function declineTenant('));
+    const logged = decline.indexOf("await opened(context, tenantId, 'tests_write')");
+    expect(logged).toBeGreaterThan(0);
+    expect(decline.indexOf('tenantHome(')).toBeGreaterThan(logged);
+    expect(code.match(/\b(lookInto|opened|tenantHome)\(/g)).toHaveLength(3);
+    // Of the folder it takes the homes, the money and the settings, never the loop or what it runs.
+    expect(text.match(/from '\.\.\/experiments\/[^']+'/g)?.sort()).toEqual([
+      "from '../experiments/propose/home.ts'",
+      "from '../experiments/propose/money.ts'",
+      "from '../experiments/propose/settings.ts'",
+      "from '../experiments/propose/store.ts'",
+      "from '../experiments/propose/tenant-store.ts'",
+    ]);
+  });
+
+  it('the eight moved files name no tenant opener at all, comments and imports included', () => {
     for (const rel of MOVED) {
       const file = files.find((f) => f.rel === rel);
       expect(file, rel).toBeDefined();
@@ -1097,6 +1125,18 @@ const CASES: Case[] = [
     role: 'client',
     input: () => ({ tenantId: a.tenantId, testId: newId(), reason: 'a logged stop' }),
   },
+  {
+    procedure: 'experiments.proposals.list',
+    access: 'tests_read',
+    role: 'client',
+    input: () => ({ tenantId: a.tenantId }),
+  },
+  {
+    procedure: 'experiments.proposals.decide',
+    access: 'tests_write',
+    role: 'client',
+    input: () => ({ tenantId: a.tenantId, proposalId: newId(), rev: 1, decision: 'decline' }),
+  },
 ];
 
 describe('each moved procedure logs in its tenant first', () => {
@@ -1559,13 +1599,14 @@ describe('fail closed', () => {
         ['experiments.list', { tenantId: d.tenantId }],
         ['experiments.get', { tenantId: d.tenantId, testId: newId() }],
         ['experiments.events', { tenantId: d.tenantId, testId: newId() }],
+        ['experiments.proposals.list', { tenantId: d.tenantId }],
       ] as const) {
         expect(await call(procedure, input), procedure).toBeGreaterThanOrEqual(500);
       }
     } finally {
       setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
     }
-    expect(tried).toBe(3);
+    expect(tried).toBe(4);
     // Nothing was opened, so nothing of the look was written: no row, no notification, no staff row.
     expect(opened.slice(from)).toEqual([]);
     expect(await inTenant()).toEqual([]);

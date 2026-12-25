@@ -384,6 +384,17 @@ describe('no record data in a staff answer', () => {
       'experiments.setShares': { testId: newId(), tenantId, shares: {} },
       'experiments.stop': { testId: newId(), tenantId, reason: 'sentinel test' },
       'experiments.switch': { scope: 'nobody', off: true, reason: 'sentinel test' },
+      // What the AI proposed is its own content too: the list and the settings are read, a proposal
+      // of that id does not exist, and an amount that is not in whole cents is refused.
+      'experiments.proposals.list': { tenantId },
+      'experiments.proposals.decide': {
+        proposalId: newId(),
+        tenantId,
+        rev: 1,
+        decision: 'decline',
+      },
+      'experiments.ai.get': undefined,
+      'experiments.ai.set': { rev: 1, on: true, monthMostMicroUsd: 1 },
       // Lead finding: public data and changes of the platform; both writes are refused (no release
       // of that day, no change of that id), so the catalogue every file shares stays as it is.
       'finder.catalogue.list': {},

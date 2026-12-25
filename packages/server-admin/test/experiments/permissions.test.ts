@@ -81,6 +81,13 @@ const SHARES = { a: 6000, b: 4000 };
 
 const READS = ['list', 'get', 'events'];
 const MOVES = ['create', 'start', 'setShares', 'stop', 'switch'];
+/**
+ * Those of what the AI proposes (track TAB4). Here they are refused with the others; what they answer
+ * and leave behind is in propose/procedures.test.ts, which holds the lock of the rows all files share.
+ */
+const AI_READS = ['proposals.list', 'ai.get'];
+const AI_MOVES = ['proposals.decide', 'ai.set'];
+const ALL = [...READS, ...MOVES, ...AI_READS, ...AI_MOVES];
 /** The roles as rows of `staff.roles`; `support` is the row the migrations seeded. */
 const ROLES = {
   manage: ['experiments.read', 'experiments.manage'],
@@ -150,6 +157,11 @@ function inputs(home: Home, { at, draft, running }: Targets): Record<string, Jso
     setShares: { ...at, testId: running, shares: SHARES },
     stop: { ...at, testId: running, reason: 'an attack' },
     switch: { scope: `kind:k1.${RUN}`, off: true, reason: 'an attack' },
+    'proposals.list': at,
+    'proposals.decide': { ...at, proposalId: newId(), rev: 1, decision: 'decline' },
+    'ai.get': {},
+    // Not in whole cents: were the gate open, the row all files share would still not change.
+    'ai.set': { rev: 1, on: true, monthMostMicroUsd: 1 },
   };
 }
 
@@ -260,12 +272,12 @@ afterAll(async () => {
 });
 
 describe('attack 9, the staff', () => {
-  it('TAB1 attack 9: the eight procedures are known here, and each names one of the two permissions', () => {
+  it('TAB1 attack 9: the twelve procedures are known here, and each names one of the two permissions', () => {
     const own = procedures.filter((p) => p.path.startsWith('experiments.'));
     expect(Object.fromEntries(own.map((p) => [p.path, p.permission]))).toEqual(
       Object.fromEntries([
-        ...READS.map((name) => [`experiments.${name}`, 'experiments.read']),
-        ...MOVES.map((name) => [`experiments.${name}`, 'experiments.manage']),
+        ...[...READS, ...AI_READS].map((name) => [`experiments.${name}`, 'experiments.read']),
+        ...[...MOVES, ...AI_MOVES].map((name) => [`experiments.${name}`, 'experiments.manage']),
       ]),
     );
   });
@@ -288,8 +300,8 @@ describe('attack 9, the staff', () => {
     }
   });
 
-  it('TAB1 attack 9: support is refused create, start, setShares, stop and switch, with no audit row', async () => {
-    await allRefused('support', MOVES);
+  it('TAB1 attack 9: support is refused every move, with no audit row', async () => {
+    await allRefused('support', [...MOVES, ...AI_MOVES]);
   });
 
   it('TAB1 attack 9: manage without limits moves a test, and no procedure that needs limits lets it in', async () => {
@@ -307,13 +319,13 @@ describe('attack 9, the staff', () => {
   });
 
   it('TAB1 attack 9: manage without read moves a test and reads none', async () => {
-    await allRefused('manageOnly', READS);
+    await allRefused('manageOnly', [...READS, ...AI_READS]);
     await allAnswered('manageOnly', ['start', 'setShares', 'stop']);
   });
 
-  it('TAB1 attack 9: limits alone, and every permission but the three, open none of the eight', async () => {
-    await allRefused('limitsOnly', [...READS, ...MOVES]);
-    await allRefused('neither', [...READS, ...MOVES]);
+  it('TAB1 attack 9: limits alone, and every permission but the three, open none of the twelve', async () => {
+    await allRefused('limitsOnly', ALL);
+    await allRefused('neither', ALL);
   });
 
   it('TAB1 attack 9: a role whose row lost the permission is refused as soon as the row is read again', async () => {
@@ -323,7 +335,7 @@ describe('attack 9, the staff', () => {
     clearStaffRoleCache();
     try {
       const who = member('manage');
-      for (const name of [...READS, ...MOVES]) {
+      for (const name of ALL) {
         const { status } = await who.call(name, inputs('tenant', target)[name]);
         expect(status, name).toBe(403);
       }
@@ -440,7 +452,7 @@ describe('attack 9, the staff', () => {
         const me = await app.as({ cookie }, host).call('me.get');
         expect(me.status, who).toBe(200);
       }
-      for (const name of [...READS, ...MOVES]) {
+      for (const name of ALL) {
         const path = `experiments.${name}`;
         const res = await staff.call(path, input[name], cookie);
         expect(res.status, `${who}: ${path}`).toBe(401);
@@ -460,7 +472,7 @@ describe('attack 9, the staff', () => {
       session: { staffId: newId(), roleKey: 'owner', secondFactor: false as never },
       rolePermissions: tableRolePermissions(),
     });
-    for (const name of [...READS, ...MOVES]) {
+    for (const name of ALL) {
       const res = await app.call(`experiments.${name}`, inputs('platform', target)[name]);
       expect(res.status, name).toBe(401);
     }
