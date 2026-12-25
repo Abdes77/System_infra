@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   expectedCosts,
+  marginOf,
   reverseOf,
   stands,
   totalsOf,
@@ -133,6 +134,13 @@ describe('totalsOf', () => {
     expect(waited).toMatchObject({ expected: eur(0), over: eur(1), incomplete: true });
   });
 
+  it('judges an entry that is taken back like any other: its holding and its currency', () => {
+    const two = [entry(1), ...takenBack(entry(2, { holdingId: 'other' }))];
+    expect(codeOf(() => totalsOf(two, 'EUR'))).toBe('mixed_holdings');
+    const foreign = takenBack(entry(1, { base: { amount: 1, currency: 'SEK' } }));
+    expect(codeOf(() => totals(...foreign))).toBe('other_currency');
+  });
+
   it('refuses entries of two holdings, and takes one of them when it is named', () => {
     const two = [entry(1), entry(2, { holdingId: 'other' })];
     expect(codeOf(() => totalsOf(two, 'EUR'))).toBe('mixed_holdings');
@@ -181,6 +189,20 @@ describe('expectedCosts', () => {
   it('keeps a negative entry of a kind without an expectation', () => {
     const got = totals(entry(-40, { kind: 'other' }), expected(100));
     expect(expectedCosts(got)).toEqual(eur(60));
+  });
+
+  it('holds a taking back that is listed without its entry, as the total does', () => {
+    const got = totals(entry(-100, { kind: 'fee', reverses: 'gone' }), expected(50));
+    expect(got.total).toEqual(eur(-100));
+    expect(expectedCosts(got)).toEqual(eur(-50));
+    const margin = marginOf({
+      holdingId: 'h',
+      periodId: null,
+      currency: 'EUR',
+      net: { net: eur(1000), scheme: 'ordinary', taxOpen: false },
+      costs: [entry(-100, { kind: 'fee', reverses: 'gone' }), expected(50)],
+    });
+    expect(margin.expected).toEqual({ costs: eur(-50), margin: eur(1050) });
   });
 
   it('takes the expectation over a negative entry of its kind', () => {
@@ -233,6 +255,11 @@ describe('stands and reverseOf', () => {
     const again = { id: 'b', at: 'x' };
     expect(codeOf(() => reverseOf(back, again))).toBe('is_reversal');
     expect(codeOf(() => reverseOf(gone, again))).toBe('already_reversed');
+  });
+
+  it('says is_reversal for an entry that is a taking back and taken back', () => {
+    const both = entry(1, { reverses: 'e0', reversed: true });
+    expect(codeOf(() => reverseOf(both, { id: 'b', at: 'x' }))).toBe('is_reversal');
   });
 
   it('refuses an amount that is no whole number', () => {

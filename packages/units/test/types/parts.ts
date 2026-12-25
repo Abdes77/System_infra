@@ -11,6 +11,7 @@ import type {
   UnitState,
   UnitsApi,
 } from '../../src/index.ts';
+import { createPretendedUnits } from '../../src/testing/index.ts';
 
 type Ctx = { tenantId: string; userId: string | null };
 type Tx = { query: (text: string) => Promise<unknown[]> };
@@ -29,6 +30,9 @@ export type ServerLike = {
   type: RecordTypeDef;
 };
 type Units = UnitsApi<ServerLike>;
+
+/** The stand-in is the server's `UnitsApi` for whoever names the server's handles. */
+export const pretended: Units = createPretendedUnits<ServerLike>();
 
 const eur = (amount: number): Money => ({ amount, currency: 'EUR' });
 const day = '2026-12-24';

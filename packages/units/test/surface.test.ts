@@ -192,14 +192,27 @@ describe('the public surface of @erp/units', () => {
     }
   });
 
-  it('has one "." entry, no dependency and "sideEffects": false', () => {
+  it('names the stand-in in the entry "./testing"', async () => {
+    const testing = readFileSync(join(pkgRoot, 'src/testing/index.ts'), 'utf8');
+    expect(exportedNames(testing)).toEqual({
+      values: ['createPretendedUnits'],
+      types: ['PretendedOptions', 'PretendedUnits', 'UnitEvent'],
+    });
+    expect(hasOtherExportForm(testing)).toBe(false);
+    expect(Object.keys(await import('../src/testing/index.ts'))).toEqual(['createPretendedUnits']);
+  });
+
+  it('has the entries "." and "./testing", no dependency and "sideEffects": false', () => {
     const pkg = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8')) as Record<
       string,
       unknown
     >;
     expect(pkg.name).toBe('@erp/units');
     expect(pkg.sideEffects).toBe(false);
-    expect(pkg.exports).toEqual({ '.': './src/index.ts' });
+    expect(pkg.exports).toEqual({
+      '.': './src/index.ts',
+      './testing': './src/testing/index.ts',
+    });
     for (const kind of ['dependencies', 'peerDependencies', 'optionalDependencies']) {
       expect(Object.keys(pkg[kind] ?? {}), kind).toEqual([]);
     }

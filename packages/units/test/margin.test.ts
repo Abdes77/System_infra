@@ -90,6 +90,15 @@ describe('netOf', () => {
     expect((await netOf(readersOf(combination, []), 'c', SALE)).scheme).toBe(scheme);
   });
 
+  it('answers with the scheme the reader names, not with the place it was asked from', async () => {
+    const margin: SaleNetReader = async () => ({
+      net: eur(1),
+      scheme: 'export_margin',
+      from: 'rules',
+    });
+    expect((await netOf({ margin }, null, SALE)).scheme).toBe('export_margin');
+  });
+
   it('takes a reader that throws at once, without a promise, for one that fails', async () => {
     const margin = (() => {
       throw new Error('down');

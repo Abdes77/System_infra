@@ -193,6 +193,11 @@ export function forSaleOf(
   return { forSale: reason === null, arrived: unit.receivedOn !== null, reason };
 }
 
+/**
+ * `sold_waiting`: no period is open, and the last one of the present holding is sold, not undone, and was
+ * closed since the unit last left `sold` (or the unit never was `sold`). A finished sale of a unit that was
+ * delivered and came back is therefore `none`.
+ */
 export type SaleNow = 'open' | 'sold_waiting' | 'none';
 
 /** What a move does to the sale period. */

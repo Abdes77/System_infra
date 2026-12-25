@@ -43,6 +43,11 @@ describe('normaliseIdentifier', () => {
     expect(outcome(' '.repeat(1001))).toBe('identifier_too_long');
   });
 
+  it('counts the 1,000 in UTF-16 units, so 500 signs of two units each are the most', () => {
+    expect(outcome('😀'.repeat(500))).toBe('ok:');
+    expect(outcome('😀'.repeat(501))).toBe('identifier_too_long');
+  });
+
   it('drops the Korean letters that show nothing, and still composes the others', () => {
     for (const filler of ['\u115f', '\u1160', '\u3164', '\uffa0']) {
       expect(normaliseIdentifier(`ABC${filler}`)).toBe('ABC');

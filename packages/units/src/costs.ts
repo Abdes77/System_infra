@@ -85,14 +85,17 @@ export function totalsOf(
   };
 }
 
-/** The outlook: each kind something is expected of with the larger of real and expected. */
+/**
+ * The outlook: the real total, and per kind something is expected of, what the expected sum exceeds the real
+ * one by. It starts from `total`, so a taking back listed without its entry is in it too.
+ */
 export function expectedCosts(totals: UnitCostTotals): Money | null {
   if (totals.expected === null) return null;
-  let sum = 0n;
+  let sum = exactAmount(totals.total.amount);
   for (const { total, expected } of Object.values(totals.byKind)) {
-    const real = exactAmount(total.amount);
-    const planned = expected === null ? null : exactAmount(expected.amount);
-    sum += planned !== null && planned > real ? planned : real;
+    if (expected === null) continue;
+    const excess = exactAmount(expected.amount) - exactAmount(total.amount);
+    if (excess > 0n) sum += excess;
   }
   return exactMoney(sum, totals.total.currency);
 }

@@ -493,6 +493,15 @@ describe('a sale undone', () => {
     expect(reasonOf(one, [sale('s', 'a')], 's')).toBe('ok');
   });
 
+  it('does not take the same id under two types for one buyer', () => {
+    const later = [
+      holding('a', own(), day(1), day(5)),
+      holding('b', customer(), day(5), day(8)),
+      holding('c', customer({ typeId: 'other_type', id: ANNA.id }), day(8)),
+    ];
+    expect(reasonOf(later, [sale('s', 'a')], 's')).toBe('sale_not_last');
+  });
+
   it('is internal_sale after a sale to a sister entity that holds the unit already', () => {
     const passed = [holding('a', own(), day(1), day(5)), holding('b', own('e2'), day(5))];
     expect(reasonOf(passed, [sale('s', 'a', { internal: true })], 's')).toBe('internal_sale');

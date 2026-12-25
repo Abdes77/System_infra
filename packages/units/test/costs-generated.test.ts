@@ -45,8 +45,10 @@ function entries(random: () => number): UnitCostEntry[] {
       note: null,
       at: '2026-03-01T00:00:00.000Z',
     };
+    // A taking back that is listed without the entry it takes back.
+    if (random() < 0.05) one.reverses = `gone${i}`;
     list.push(one);
-    if (random() < 0.25) {
+    if (one.reverses === null && random() < 0.25) {
       const back = { amount: 0 - amount, currency: 'EUR' };
       one.reversed = true;
       list.push({
