@@ -46,6 +46,7 @@ import {
   page,
   portalRole,
   publishOps,
+  ruleAllowsIn,
   TICKET,
   TICKET_FOR,
   TICKET_TITLE,
@@ -310,6 +311,7 @@ describe('a public link beside a portal user of the same role', () => {
       tenantId,
       features: FEATURES,
       creatorRoleIds: [CLERK],
+      ruleAllows: ruleAllowsIn(tenantId),
       link,
     });
     if (!answer.ok) throw new Error(answer.fault);

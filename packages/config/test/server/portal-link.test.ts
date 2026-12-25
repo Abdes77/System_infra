@@ -35,6 +35,7 @@ import {
   portalRole,
   publishOps,
   recordType,
+  ruleAllowsIn,
   updates,
 } from './portal-support.ts';
 
@@ -103,6 +104,7 @@ const load = ({ link, ...more }: Given = {}): Promise<LinkAccess> =>
     tenantId: t.tenantId,
     features: FEATURES,
     creatorRoleIds: [CLERK],
+    ruleAllows: ruleAllowsIn(more.tenantId ?? t.tenantId),
     ...more,
     link: { id: LINK, typeId: QUOTE, recordId: RECORD, roleId: SHARED, ...link },
   });
@@ -123,6 +125,7 @@ const choices = (more: Partial<LinkChoicesInput> = {}) =>
     typeId: QUOTE,
     recordId: RECORD,
     creatorRoleIds: [CLERK],
+    ruleAllows: ruleAllowsIn(more.tenantId ?? t.tenantId),
     reads: async () => true,
     ...more,
   });
@@ -366,6 +369,100 @@ describe('a publish', () => {
       allow: true,
       when: { v: 1, root: { op: 'eq', left: { field: 'id' }, right: { value: RECORD } } },
     });
+  });
+});
+
+describe('a rule the store refuses for the role stays refused for a link', () => {
+  // The store refuses a rule over 20,000 parameters whole (records.md; `ACCESS_PARAMS_MAX`). A link
+  // leaves out the branch to a type that is not tied, which makes the rule smaller: without a look at
+  // the rule as it was, the rest of it would allow. The third way (C) is in portal-restrict.test.ts of
+  // `@erp/permissions`: one role gives every branch the same condition, so no configuration has it.
+  const [TASK_QUOTE, QUOTE_PRICE, PRICE_FOR] = [newId(), newId(), newId()];
+  /** One of so many sizes, each a parameter. */
+  const sizes = (count: number) => ({
+    op: 'or',
+    args: Array.from({ length: count / 200 }, (_, n) => ({
+      op: 'in',
+      left: { field: PROJECT_SIZE },
+      right: Array.from({ length: 200 }, (_, i) => ({ value: `size ${n * 200 + i}` })),
+    })),
+  });
+  const branches = (...fields: string[]) => ({
+    allow: true,
+    via: fields.map((fieldId) => ({ field: fieldId })),
+  });
+  const ofRecord = (fieldId: string) =>
+    allow(when({ op: 'eq', left: { field: fieldId }, right: { var: 'user.portalRecord' } }));
+  const objects = [
+    ...schemaObjects,
+    field(TASK_QUOTE, TASK, 'x_quote', reference(QUOTE)),
+    field(QUOTE_PRICE, QUOTE, 'x_price', reference(PRICE)),
+    field(PRICE_FOR, PRICE, 'x_for'),
+    clerk,
+    sharedPage,
+  ];
+  /** The access of a portal user and of a link through one role, and whether the store takes a rule. */
+  const through = async (rules: Body) => {
+    const role = portalRole(SHARED, 'x_shared', rules, { homePageId: PAGE });
+    const { tenantId, db } = await tenantOf(...objects, role);
+    const portalUser = { id: LINK, recordId: RECORD, roleIds: [SHARED] };
+    const person = await loadPortalAccess({ tenantId, portalUser, features: FEATURES });
+    const actor = { userId: LINK, staffId: null, requestId: 'portal-link-test' };
+    const { schema } = person;
+    // Without a record the store says whether the compiled condition allows, and asks no row.
+    const takes = (policy: PortalAccess['policy'], typeId: string, action: string) =>
+      createRecordStore({ db, schema, policy, actor, actorOrgUnitId: null }).allows(typeId, action);
+    return { person, link: await load({ tenantId }), takes };
+  };
+
+  it.each([
+    [
+      'A: another type, beside a branch to an untied type',
+      TASK,
+      (count: number) => ({
+        [QUOTE]: linked,
+        [PROJECT]: allow(when(sizes(count))),
+        [TASK]: { read: branches(TASK_QUOTE, TASK_PROJECT) },
+      }),
+    ],
+    [
+      'B: the linked type, beside a branch to an untied type',
+      QUOTE,
+      (count: number) => ({
+        [PRICE]: ofRecord(PRICE_FOR),
+        [PROJECT]: allow(when(sizes(count))),
+        [QUOTE]: { read: branches(QUOTE_PRICE, QUOTE_PROJECT) },
+      }),
+    ],
+  ])('%s', async (_, typeId, rules) => {
+    const seen = async (count: number) => {
+      const { person, link, takes } = await through(rules(count));
+      // The policy allows it either way: only the compiled condition tells.
+      expect(person.policy.types[typeId]?.read.allow).toBe(true);
+      return {
+        person: await takes(person.policy, typeId, 'read'),
+        link: link.ok && (await takes(link.access.policy, typeId, 'read')),
+        told: link.ok && link.access.config.recordTypes.some((x) => x.id === typeId),
+      };
+    };
+    expect(await seen(20_000)).toEqual({ person: false, link: false, told: false });
+    // The control: the same rule within the bound.
+    expect(await seen(200)).toEqual({ person: true, link: true, told: true });
+  });
+
+  it('a named action is judged by its own rule, and read stays', async () => {
+    const seen = async (count: number) => {
+      const { link, takes } = await through({
+        [PRICE]: ofRecord(PRICE_FOR),
+        [PROJECT]: allow(when(sizes(count))),
+        [QUOTE]: { ...linked, actions: { export: branches(QUOTE_PRICE, QUOTE_PROJECT) } },
+      });
+      if (!link.ok) throw new Error(link.fault);
+      const { policy } = link.access;
+      return [await takes(policy, QUOTE, 'read'), await takes(policy, QUOTE, 'export')];
+    };
+    expect(await seen(20_000)).toEqual([true, false]);
+    expect(await seen(200)).toEqual([true, true]);
   });
 });
 
@@ -1321,5 +1418,34 @@ describe('what is kept', () => {
         expect(await faultOf({ tenantId: id })).toBe(want);
       }
     }
+  });
+
+  it('T20D attack 5: past 500 kept judgements the oldest is made again, and no answer changes', async () => {
+    // Nine member roles in 511 sets, of which one role alone covers the role of the link.
+    const weak = Array.from({ length: 8 }, (_, n) =>
+      memberRole(newId(), `x_weak_${n}`, { [PRICE]: everything }),
+    );
+    const { tenantId } = await tenantOf(...schemaObjects, clerk, ...weak, sharedRole, sharedPage);
+    const ids = [CLERK, ...weak.map((r) => r.id as string)];
+    const sets = Array.from({ length: 2 ** ids.length - 1 }, (_, n) =>
+      ids.filter((_id, bit) => ((n + 1) >> bit) & 1),
+    );
+    const right = async (set: string[]) => {
+      const want = set.includes(CLERK) ? 'open' : 'exceeds_own_rights';
+      expect(await faultOf({ tenantId, creatorRoleIds: set })).toBe(want);
+    };
+    /** Whether the answer was worked out and not kept. */
+    const judged = async (set: string[]) => {
+      vi.mocked(covers).mockClear();
+      await right(set);
+      return vi.mocked(covers).mock.calls.length > 0;
+    };
+    for (const set of sets) await right(set);
+    const [first, second] = sets as [string[], string[]];
+    // The newest is kept, the first eleven are gone; those that are asked again are right again.
+    expect(await judged(sets.at(-1) as string[])).toBe(false);
+    expect(await judged(first)).toBe(true);
+    expect(await judged(second)).toBe(true);
+    expect(await judged(first)).toBe(false);
   });
 });

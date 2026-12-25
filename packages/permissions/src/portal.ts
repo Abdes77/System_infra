@@ -46,9 +46,9 @@ function andRecord(when: Expr | undefined, recordId: string): Expr | null {
  * A rule of the linked type, narrowed to the record: its `when` and the `when` of each branch, for
  * the rule admits the rows of either. A rule with branches and no `when` admits through the
  * branches only, so it gets the false condition and not the record. A condition refused alone or
- * once joined allows nothing. A branch whose own condition is refused refuses the rule too: the
- * store never allows such a rule (permissions.md §3.2), and without that branch the result would
- * show the record where the given policy showed nothing. A branch refused only once joined goes.
+ * once joined, of the rule or of a branch, refuses the whole rule. The store never allows a rule with
+ * a branch it cannot read, nor one over its bound of parameters (permissions.md §3.2): without the
+ * branch what is left could be allowed, and show the record where the given policy showed nothing.
  */
 function linkedRule(rule: AccessRule, recordId: string): AccessRule {
   if (!isObject(rule) || rule.allow !== true) return deny();
@@ -59,9 +59,9 @@ function linkedRule(rule: AccessRule, recordId: string): AccessRule {
   if (when === null) return deny();
   const via: AccessBranch[] = [];
   for (const branch of branches) {
-    if (branch.when !== undefined && parsed(branch.when) === null) return deny();
     const narrowed = andRecord(branch.when, recordId);
-    if (narrowed !== null) via.push({ field: branch.field, when: narrowed });
+    if (narrowed === null) return deny();
+    via.push({ field: branch.field, when: narrowed });
   }
   return allowing(when, via);
 }
@@ -147,6 +147,10 @@ function changeRules(p: TypePolicy, change: (rule: AccessRule) => AccessRule): T
  *
  * A `recordId` that is no lower-case UUID allows nothing at all. `hidden` and `readonly` stay. The
  * argument is not changed and the result shares no object with it.
+ *
+ * It knows no schema, so it cannot tell a rule the store refuses because of its size from one that
+ * allows. The caller asks the store of each rule of `policy` as it was (`stillRefused` of
+ * `packages/config/src/server/portal-link.ts`): a branch to a type that is closed here binds nothing.
  */
 export function restrictRecord(
   policy: AccessPolicy,

@@ -56,6 +56,7 @@ export {
   type LinkFault,
   linkChoices,
   loadLinkAccess,
+  type RuleAllows,
 } from './portal-link.ts';
 export {
   applyDraftOps,

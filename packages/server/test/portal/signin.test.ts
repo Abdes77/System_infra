@@ -1256,8 +1256,17 @@ describe('attacks on what a challenge id tells', () => {
     // The start is one write transaction for every address, and reads nothing outside it; the
     // tenant's hosting lock, held here as a move holds it, stops it before its first read.
     const db = getTenantDb(t.tenantId);
+    // That write takes the tenant from the handle as it opens: once for one transaction.
+    const opened: string[] = [];
+    Object.defineProperty(db, 'tenantId', {
+      get: () => {
+        opened.push(newId());
+        return t.tenantId;
+      },
+    });
     const read = vi.spyOn(db, 'read');
     for (const email of cases) {
+      opened.length = 0;
       let starting: ReturnType<typeof startSignIn> | undefined;
       let beforeReads = '';
       await withConn('migrator', t.target, async (c) => {
@@ -1302,6 +1311,9 @@ describe('attacks on what a challenge id tells', () => {
       });
       const { challengeId } = (await starting) as { challengeId: string };
       expect(challengeId < beforeReads, email).toBe(true);
+      // One write transaction for every address, and the id older than its opening.
+      expect(opened, email).toHaveLength(1);
+      expect(challengeId < (opened[0] as string), email).toBe(true);
     }
     expect(read).not.toHaveBeenCalled();
     // The known address really got its codes, under the ids answered.

@@ -36,6 +36,15 @@ import {
 } from './loader.ts';
 import { type PortalAccess, storedReadsOf } from './portal.ts';
 
+/**
+ * Whether the record store allows an action of a type under a policy, whatever the record: false for a
+ * rule it refuses whole. The caller gives it, for the store is not this package's to make.
+ */
+export type RuleAllows = (
+  access: Pick<PortalAccess, 'schema' | 'policy'>,
+  linkId: string,
+) => (typeId: string, action: string) => Promise<boolean>;
+
 export interface LinkAccessInput {
   tenantId: string;
   /** The feature keys that are on for the tenant; `portalConfigFeatures` of them are used. */
@@ -51,6 +60,7 @@ export interface LinkAccessInput {
   };
   /** The member roles its creator holds now; ids of any other role count for nothing. */
   creatorRoleIds: readonly string[];
+  ruleAllows: RuleAllows;
 }
 
 /** Why a link shows nothing. */
@@ -233,6 +243,35 @@ function changeTypes(
   return policy.all === undefined ? { types } : { types, all: change(policy.all, undefined) };
 }
 
+/**
+ * `narrowed` (a result of `restrictRecord`) without the rules the store refuses in the policy it was
+ * made of, which `allows` asks: one whose compiled condition binds too many parameters never allows,
+ * whatever is left of it once its branches to types that are closed bind nothing. Asked of the
+ * published types, for each action `narrowed` still allows; the store compiles a rule and asks no row.
+ */
+async function stillRefused(
+  narrowed: AccessPolicy,
+  schema: SchemaView,
+  allows: ReturnType<RuleAllows>,
+): Promise<AccessPolicy> {
+  const types = { ...narrowed.types };
+  for (const { id: typeId } of schema.types) {
+    const entry = Object.hasOwn(types, typeId) ? types[typeId] : narrowed.all;
+    if (entry === undefined) continue;
+    const asked = async (rule: AccessRule, action: string): Promise<AccessRule> =>
+      rule.allow === true && (await allows(typeId, action)) ? rule : { allow: false };
+    const out: TypePolicy = { ...entry };
+    for (const action of RULE_ACTIONS) out[action] = await asked(entry[action], action);
+    if (entry.actions !== undefined) {
+      const named: Record<string, AccessRule> = {};
+      for (const [key, rule] of Object.entries(entry.actions)) named[key] = await asked(rule, key);
+      out.actions = named;
+    }
+    types[typeId] = out;
+  }
+  return { ...narrowed, types };
+}
+
 /** A condition that is false as written, on every record. */
 function isFalse(n: ExprNode): boolean {
   if (n.op === 'or') return n.args.every(isFalse);
@@ -360,10 +399,10 @@ type RoleAccess =
   | { ok: false; fault: LinkFault };
 
 /** The access of a link through one role, whatever its page: the faults of the role. */
-function throughRole(
+async function throughRole(
   live: LoadedConfig,
-  { tenantId, features, link, creatorRoleIds }: LinkAccessInput,
-): RoleAccess {
+  { tenantId, features, link, creatorRoleIds, ruleAllows }: LinkAccessInput,
+): Promise<RoleAccess> {
   const { typeId, recordId } = link;
   const held = heldRolesOf(live, [link.roleId], 'portal');
   const role = held[0];
@@ -375,8 +414,14 @@ function throughRole(
   // record of the linked type stays visible; the hiding before `resolvedFor`, or the configuration
   // names the fields, and before `effectivePolicy` (the store's), or what reads them stays.
   const user = { id: link.id, portalRecord: recordId };
-  const restricted = restrictRecord(buildAccessPolicy(held, user), typeId, recordId);
-  const reachable = closeUnreachable(restricted, facts.links);
+  const ofRole = buildAccessPolicy(held, user);
+  const restricted = restrictRecord(ofRole, typeId, recordId);
+  const taken = await stillRefused(
+    restricted,
+    schema,
+    ruleAllows({ schema, policy: ofRole }, link.id),
+  );
+  const reachable = closeUnreachable(taken, facts.links);
   const hidden = hideFields(reachable, facts.memberFields);
   const policy = readOnlyPolicy(portalPolicy(hidden, schema, storedReadsOf(live, schema)));
 
@@ -473,7 +518,7 @@ function recordParam(page: ResolvedPage, asked: string | undefined): string | un
 export async function loadLinkAccess(input: LinkAccessInput): Promise<LinkAccess> {
   const live = await publishedOf(input.tenantId);
   if (live === null) return { ok: false, fault: 'not_portal_role' };
-  const through = throughRole(live, input);
+  const through = await throughRole(live, input);
   if (!through.ok) return through;
   const { access } = through;
   const told = toldOn(live, access, input.link.pageId ?? access.config.homePageId);
@@ -490,6 +535,7 @@ export interface LinkChoicesInput {
   typeId: string;
   recordId: string;
   creatorRoleIds: readonly string[];
+  ruleAllows: RuleAllows;
   /**
    * Whether a store with that access reads the record: a role can read its type and not it. The
    * access is the one of a link on the first page of the role that can be used.
@@ -512,7 +558,7 @@ export interface LinkChoices {
 
 /** What a member can share a record through: `loadLinkAccess` of every portal role and page. */
 export async function linkChoices(input: LinkChoicesInput): Promise<LinkChoices> {
-  const { tenantId, features, typeId, recordId, creatorRoleIds, reads } = input;
+  const { tenantId, features, typeId, recordId, creatorRoleIds, ruleAllows, reads } = input;
   const out: LinkChoices = { roles: [], unusable: [] };
   const live = await publishedOf(tenantId);
   if (live === null) return out;
@@ -524,7 +570,13 @@ export async function linkChoices(input: LinkChoicesInput): Promise<LinkChoices>
   for (const { id: roleId, body } of asked) {
     // There is no link yet, so the id is nobody's.
     const link = { id: newId(), typeId, recordId, roleId };
-    const through = throughRole(live, { tenantId, features, link, creatorRoleIds });
+    const through = await throughRole(live, {
+      tenantId,
+      features,
+      link,
+      creatorRoleIds,
+      ruleAllows,
+    });
     const { name } = body;
     if (!through.ok) {
       out.unusable.push({ id: roleId, name, fault: through.fault });

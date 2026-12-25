@@ -2,9 +2,10 @@
 // it. The tables pin the rule each input rule becomes; `visible` then asks what the narrowed policy
 // shows of a few rows, as the store reads a rule (permissions.md §3.2): `when`, or a branch whose
 // target is readable by its own `when`, one step.
-import { type Expr, type ExprNode, evaluate, type Operand } from '@erp/records/expr';
+import { type Expr, ExprError, type ExprNode, evaluate, type Operand } from '@erp/records/expr';
 import type { AccessPolicy, AccessRule, RecordTypeDef, TypePolicy } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
+import { compileRule } from '../../records/src/store/condition.ts';
 import {
   buildAccessPolicy,
   EXPORT_ACTION,
@@ -133,12 +134,19 @@ const ROWS: Row[] = [
   row('a note on another line', NOTE, id(122), { [OF]: id(112) }, LINK),
 ];
 function visible(policy: AccessPolicy): string[] {
-  const holds = (condition: Expr | undefined, r: Row): boolean =>
-    condition === undefined ||
-    evaluate(condition, { type: typeOf(r.typeId), row: r } as never, {
-      user: { id: LINK },
-      now: '2026-12-25T00:00:00.000Z',
-    });
+  // A condition on a field the type does not have does not compile, and so never allows.
+  const holds = (condition: Expr | undefined, r: Row): boolean => {
+    if (condition === undefined) return true;
+    try {
+      return evaluate(condition, { type: typeOf(r.typeId), row: r } as never, {
+        user: { id: LINK },
+        now: '2026-12-25T00:00:00.000Z',
+      });
+    } catch (error) {
+      if (error instanceof ExprError) return false;
+      throw error;
+    }
+  };
   const ruleOf = (typeId: string) => (policy.types[typeId] ?? policy.all)?.read;
   const byWhen = (r: Row): boolean => {
     const rule = ruleOf(r.typeId);
@@ -240,12 +248,45 @@ describe('restrictRecord: the linked type', () => {
         [EXPORT_ACTION]: DENY,
       });
     }
-    // A branch that is refused only once the record is joined to it goes alone: that narrows.
+    // Nor is one that is refused only once the record is joined to it: what is left of the rule may
+    // be within a bound the whole rule was over (the next case).
     const atLimit = [{ field: PARENT, when: expr(deep(10, todo)) }, { field: STATUS }];
-    expect(linked({ ...when(todo), via: atLimit })).toEqual({
-      ...when(and(todo, X)),
-      via: [{ field: STATUS, when: expr(X) }],
+    expect(linked({ ...when(todo), via: atLimit })).toEqual(DENY);
+  });
+
+  it('a rule the store refuses for the role stays refused for a link', () => {
+    // C: a branch at the depth limit that brings the rule over the store's bound of parameters. (A
+    // and B, a branch to a type that is not tied, need a schema: portal-link.test.ts of `@erp/config`.)
+    const many = (count: number): ExprNode =>
+      or(
+        ...Array.from({ length: count / 200 }, (_, n) =>
+          list('in', STATUS, ...Array.from({ length: 200 }, (_, i) => `state ${n * 200 + i}`)),
+        ),
+      );
+    /** Whether the store takes the rule, and the condition it compiles it to allows. */
+    const compiles = (read: AccessRule | undefined): boolean =>
+      compileRule(
+        {
+          db: { tenantId: id(1) } as never,
+          schema: { types: TYPES } as never,
+          policy: { types: { [QUOTE]: typePolicy({ read: read ?? DENY }) } },
+          actor: { userId: LINK, staffId: null, requestId: 'restrict' },
+          now: () => new Date(0),
+        },
+        typeOf(QUOTE),
+        read,
+      ) !== null;
+    const ruleOf = (count: number, depth: number): AccessRule => ({
+      ...when(todo),
+      via: [{ field: PARENT, when: expr(deep(depth, many(count))) }],
     });
+    // `many` is two nodes deep, so nine deep is the limit of ten.
+    expect(compiles(ruleOf(20_000, 9))).toBe(false);
+    expect(compiles(linked(ruleOf(20_000, 9)))).toBe(false);
+    expect(compiles(linked({ ...ruleOf(20_000, 9), when: undefined } as never))).toBe(false);
+    // The control: within both bounds the store takes the rule, before and after.
+    expect(compiles(ruleOf(200, 8))).toBe(true);
+    expect(compiles(linked(ruleOf(200, 8)))).toBe(true);
   });
 
   it('every action is restricted like read', () => {
@@ -312,9 +353,9 @@ describe('restrictRecord: the linked type', () => {
     // Both are conditions the store accepts as they are.
     expect(other(when(deep(10, ofR)))).toEqual(when(deep(10, ofR)));
     expect(other(when(wide(200, ofR)))).toEqual(when(wide(200, ofR)));
-    // In a branch, the branch goes; beside a branch, the whole rule.
+    // In a branch as beside one: the whole rule.
     const branch = { field: PARENT, when: expr(deep(10, todo)) };
-    expect(linked({ ...when(todo), via: [branch] })).toEqual(when(and(todo, X)));
+    expect(linked({ ...when(todo), via: [branch] })).toEqual(DENY);
     expect(linked({ ...when(deep(10, todo)), via: [{ field: PARENT }] })).toEqual(DENY);
   });
 
@@ -492,6 +533,25 @@ describe('restrictRecord: every other type', () => {
     );
   });
 
+  it('a branch through a field that is no reference shows nothing', () => {
+    // The text of the row is the id of the readable quote, and still no link to it.
+    const named = ROWS.find((r) => r.name === 'a line without a quote') as Row;
+    const before = named.values[STATUS] as string;
+    named.values[STATUS] = R;
+    try {
+      const rules = (fieldId: string): Record<string, TypeRule> => ({
+        [QUOTE]: { read: ALLOW },
+        [LINE]: { read: { allow: true, via: [{ field: fieldId }] } },
+      });
+      const shown = (fieldId: string) =>
+        visible(restrictRecord(built(rules(fieldId)), QUOTE, R)).filter((n) => n !== 'the quote');
+      expect(shown(STATUS)).toEqual([]);
+      expect(shown(OF)).toEqual(['a line of the quote']);
+    } finally {
+      named.values[STATUS] = before;
+    }
+  });
+
   it('a branch leads to the record and to tied rows only, one step', () => {
     const viaOf: TypeRule = { read: { allow: true, via: [{ field: OF }] } };
     const shown = (rules: Record<string, TypeRule>) =>
@@ -544,6 +604,29 @@ describe('restrictRecord: the whole policy', () => {
     const out = restrictRecord({ types: {}, all: typePolicy({ read: ALLOW }) }, '__proto__', R);
     expect(Reflect.ownKeys(out.types)).toEqual([]);
     expect(out.all).toEqual(DENIED);
+  });
+
+  it('an empty record id ties no text that is empty', () => {
+    // `eq(<text>, '')` would name the record if the id were not looked at first.
+    const nameless = { read: when(eq(STATUS, '')), update: when(eq(STATUS, '')) };
+    for (const p of [
+      { types: { [LINE]: typePolicy(nameless) } },
+      { types: {}, all: typePolicy(nameless) },
+    ]) {
+      const out = restrictRecord(p, QUOTE, '');
+      expect(out.types[LINE] ?? out.all).toEqual(DENIED);
+      expect(visible(out)).toEqual([]);
+    }
+  });
+
+  it('a type that only a tied all covers is read by it, to the record alone', () => {
+    const out = restrictRecord({ types: {}, all: typePolicy({ read: when(ofR) }) }, QUOTE, R);
+    expect(out.all).toEqual(typePolicy({ read: when(ofR) }));
+    expect(out.types).toEqual({ [QUOTE]: typePolicy({ read: when(and(ofR, X)) }) });
+    expect(visible(out)).toEqual(['a line of the quote']);
+    // With one untied way in it covers nothing.
+    const untied = typePolicy({ read: when(or(ofR, todo)) });
+    expect(visible(restrictRecord({ types: {}, all: untied }, QUOTE, R))).toEqual([]);
   });
 
   it.each([

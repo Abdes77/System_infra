@@ -1549,3 +1549,87 @@ suite (`pnpm kpi:k1`) and the `part 15 K2 tax:` cases (`pnpm kpi:k2`).
 | TV-8 (T15K) | the **tax applier writes outside the change**, undoes an admin's choice, or loses a change made at the same moment | it uses only the transaction it is given and imports neither the packs index nor a tenant handle; its row and event go with the apply or not at all. Every change of settings, registrations and entities takes the tenant's one entity lock first, so sets, creates, updates, archives and applies run one after another and each judges what the other left | closed; the changes of one tenant's entities wait for each other (row TK-4) | `packages/server/test/packs/hardening.test.ts` ("holds for every file under packages/*/src that registers an applier"), `packages/server/test/isolation/part-15.test.ts` (case 4), `packages/server/test/finance/applier.test.ts` ("a later applier that throws leaves no row and no event"; "twenty pairs at once: every pair ends in one of the two ways"), `packages/server/test/finance/hardening.test.ts` ("sets, creates and applies beside update and setArchived: each real change once in the logs"; "three times as many calls as the pool has connections: all end, and another tenant is answered") |
 | TV-9 (T15K) | **members changing settings** or registrations, or using the procedures with the feature off or in a read-only workspace | six of the nine need `customize` (else `FORBIDDEN`, whatever the id); every member reads the codes and the settings and may check a number. With `finance.tax` off (it is in no plan) each is `NOT_FOUND`, for an admin too; in a restricted workspace the changes and `finance.vat.check` are `TENANT_READ_ONLY` | closed | `packages/permissions/test/matrix/part-15.test.ts` (the `part 15 K2 tax:` cases), `packages/server/test/finance/procedures.test.ts` ("without `customize` a member gets the three open ones and FORBIDDEN for the six others"; "is NOT_FOUND with the feature off, for the admin too, and writes nothing"; "in a read-only workspace the reads answer, the changes and finance.vat.check are refused") |
 | TV-10 (T15K) | a **typed rate**: a member stores or sends a tax rate of their own, or a code no pack has | rates come from the country pack only (Q15.38): no table has a column for one, and no input has a member for one or takes an unknown member. A code, exemption, scheme, region or day outside the pack's is refused; one found in a row all the same is named in `dropped` and never offered | closed | `packages/db/test/tenant/tax-tables.test.ts` ("has no column named like a rate: rates stay in the country pack"), `packages/server/test/finance/procedures.test.ts` ("no input schema has a member `rate` at any depth, and every object refuses unknown members (Q15.38)"; "refuses a member `rate`, wherever it is added (Q15.38)"), `packages/server/test/finance/hardening.test.ts` (the "every member spoiled in turn is a 4xx and writes nothing" cases; "codes the pack never had are named in `dropped`, whatever they hold, and nothing fails") |
+
+## Public links (track T20D)
+
+Added by T20DS05, the attack pass over public links (design `docs/design/part-20.md` 2.18 to 2.22,
+5.2 and 5.4; `docs/contracts/permissions.md` §5.7). What is new: a member shares one record through a
+portal role and a page, and gets an address that holds a token of 256 random bits behind `#`. Whoever
+sends that token in the header `x-portal-link` reads the record, and what the role ties to it,
+without signing in. The table `tenant.portal_links` holds the token's hash. There are four
+procedures for members (`portalLinks.*`), one for links (`portal.linkOpen`), and three rate limits
+of links alone. Everything stands behind the feature `portal.links`.
+
+Actors: a person who holds the address of one record and wants another record, a write, a longer
+life or somebody's session; a stranger without an address who guesses, floods or listens; a portal
+user who also holds a link; a member who shares more than they may, or who left; tenant B beside
+tenant A. The proofs are the cases titled `T20D attack <n>` and the cases named beside them. All paths
+are under `packages/`.
+
+| Row | Boundary | Threat | Control | Proof |
+| --- | --- | --- | --- | --- |
+| PL-1 (T20D) | the token | another case, padding, encoding, the same bytes in another text, two tokens, the stored hash, a session token or a token in the query, the body, a cookie or the request id opens a link; a link token opens a session | one header in one form (43 characters of base64url), looked up by the hash of its text; the header alone decides and a session cookie beside it is not read; the portal makes its own request id | `server/test/portal/link-attacks.test.ts` (attack 1, four cases), `server/test/portal/links.test.ts` ("an empty, doubled or malformed header with a valid cookie is 404", "a link header with another user's cookie is a link request only") |
+| PL-2 (T20D) | the token as a secret | it stands in a log, an audit row, an event, an error, a report or a cache | it is behind `#`, which no browser sends; only its hash is stored; a failed insert is reported without its row; answers are `no-store` and `noindex` | `server/test/portal/links.test.ts` ("the token is nowhere but in the header", "a link's answers are not cached or indexed"), `server/test/procedures/portal-links.test.ts` ("neither the token nor its hash is in the audit row…") |
+| PL-3 (T20D) | the life of a link | a link opens at or after its end, after its revocation, or moves its end | each request reads the row by the database's clock (`expires_at > now()`) in the statement that finds it; nothing a link calls writes | `link-attacks.test.ts` (attack 2: exactly now, a revocation while a request runs, nothing moves the end), `links.test.ts` (the `KP4` cases) |
+| PL-4 (T20D) | another record | a rule by `not`, `ne`, an open `or`, two steps, the type itself or an open type; a formula, a roll-up, a stored total, a label, a group key, a cursor, a page variable or an id in the record's own reference fields shows another record | the policy is narrowed to the one record and to what is tied to it, and the store applies it to every read, formulas and roll-ups included; what cannot be tied is closed | `link-attacks.test.ts` (attack 3, five cases), `permissions/test/portal-restrict.test.ts`, `server/test/portal/links-data.test.ts` ("a link sees its record only", "a role that reads the whole price list shows a link none of it", "a stored field made of other records of the linked type is in no answer, filter or sort"), `server/test/isolation/portal.test.ts` ("T20D attack: a link never shows another record of the type") |
+| PL-5 (T20D) | a rule the store refuses | a rule past the store's bounds allows its portal users nothing; narrowed for a link it loses the part that was too large, compiles, and allows (repaired by T20DS05) | a refused branch refuses the whole rule; a type or action is allowed only when its rule compiles before it is narrowed too | `portal-restrict.test.ts` and `config/test/server/portal-link.test.ts` ("a rule the store refuses for the role stays refused for a link") |
+| PL-6 (T20D) | the names of members | an owner, a creator, a field of members, a formula, a default, a label, a filter or a page tells a stranger who works there | the fields that name members, and what is computed from them, are hidden before the configuration and the store see the policy; a page part that names one is taken out | `config/test/server/portal-link.test.ts` ("what names a member"), `links-data.test.ts` ("a link's rows name no member", "a query of a link that names a member field is refused…"), `link-attacks.test.ts` (attack 3: the label) |
+| PL-7 (T20D) | the configuration | a link is told the workspace's other pages, types, rules, views or ids | a list says what a link is told of its one page; everything else goes; the result is kept by version and page and holds no id of a link or a record | `config/test/server/portal-link.test.ts` ("a link's configuration"), `blocks/test/link-config.test.ts`, `api-contract/test/link-config.test.ts` |
+| PL-8 (T20D) | the role and its creator | a member shares what they may not export, raises the role later, or is demoted or removed and the link lives on | the creator's roles of now are judged against the role on every request; a removal revokes the links; a role that is widened widens only what is tied | `link-attacks.test.ts` (attack 4, three cases), `server/test/procedures/portal-links-ends.test.ts` ("what ends the links of somebody who leaves"), `server/test/scim/deprovision.test.ts` ("a removal cut short is finished by the next try, links included") |
+| PL-9 (T20D) | what is kept in memory | a link gets what was kept for a session, another link, another page, another version or another tenant | kept by the loaded version object, the role and the page, never by a link; at most 500 judgements a version; the record is asked of the database each time | `link-attacks.test.ts` (attack 5), `config/test/server/portal-link.test.ts` ("what is kept"), `links-data.test.ts` ("answers for a link and for a session never mix") |
+| PL-10 (T20D) | making a link | two at once pass the ceiling; a role, a publish, a removal or the portal's switch changes between the check and the write; markup, 10,000 characters or an id of tenant B in a field | the roles, the version and the count are judged again under the tenant's locks; every field has a bound; an id that is not this tenant's names nothing | `portal-links.test.ts` (attack 6, two cases; "two creates at once at a ceiling of 1…", "what is judged again under the lock of role assignments"), `portal-links-ends.test.ts` ("a link made while its creator is being removed is ended or refused, never left"), `isolation/portal.test.ts` ("a link in A for B's record is unknown_record…") |
+| PL-11 (T20D) | paths, methods and origins | a batch, another spelling, another method, the member API, a preview name, another origin or a custom name answers what the plain path refuses | one path per procedure; GET is refused; PUT, PATCH, DELETE and OPTIONS answer what POST answers and change nothing; no `access-control-*` header is ever sent and a foreign origin is 403; the tenant is that of the host | `link-attacks.test.ts` (attack 1: GET; attack 7, six cases), `links.test.ts` ("a batch path is 404 with a link header") |
+| PL-12 (T20D) | a write | a link changes, claims or uploads anything | a link's policy allows `read` alone, and the store and the handlers of a link commit nothing | `links.test.ts` ("a write through the link's store never commits", "a handler that writes refuses a link whatever its meta says", "KP4 no tenant row changes on any link request"), `isolation/portal.test.ts` ("every change procedure with a link is 401 and changes nothing…") |
+| PL-13 (T20D) | exhaustion | a flood of wrong tokens, forged `x-forwarded-for`, many /64 networks or heavy lists take the portal, the members or another tenant down | `rate.links` by address (a /64 for IPv6; the address the trusted proxy wrote), `rate.linksTenant` for all, `rate.perLink` for one, all three always enforced; the tenant's own `db.concurrent`; a malformed token costs no query | `link-attacks.test.ts` (attack 8, two cases), `server/test/portal/link-rate.test.ts`, `portal-links.test.ts` (attack 8: 1,000 links listed) |
+| PL-14 (T20D) | tenant B | a token of A opens on B's address, or B's members see, count or end A's links | the lookup names the host's tenant and runs under row-level security | `isolation/portal.test.ts` ("A's link token on B's portal host is NOT_FOUND", "A's owner lists and counts A's links only…"), `link-attacks.test.ts` (attack 7: a portal name of its own) |
+
+Residual risks of public links, accepted:
+
+- **The address is the key.** A link works for everyone who has its address, for as long as it lives,
+  and shows the attachments in the visible fields of the record too. Nothing tells who opened it.
+- **What stops at once, and what later.** At the next request: a revocation, the end of its life, a
+  changed role or page, a demoted creator, the portal switched off. Within 30 seconds in each process:
+  a feature or the tenant switched off, the portal's own address moved. A read that began before may
+  finish. A file address that was signed before works for up to 60 seconds more.
+- **A link can open again.** Only its end and a revocation are for good. It is suspended while its role,
+  its creator's rights, its page or its record is missing, or while the portal or a feature is off,
+  and opens again when that is back.
+- **The creator's roles are judged, not their membership.** A removal by the directory writes the
+  membership first and the roles after, in two databases: between the two, and until the next try when
+  it is cut short, the person's links still open. A restore of the tenant by staff gives roles back
+  with the snapshot and revokes no link, so a link that was never revoked opens again, even when its
+  creator is no longer a member (T20D-F5). What bounds both: the link's end (`portal.linkMaxDays`, 90
+  days unless set); a holder of `manageMembers` sees and revokes every link; the next removal, or any
+  way back into the workspace, revokes them.
+- **Words that people wrote are shown.** The name or the id of a member that somebody typed, a workflow
+  wrote or an earlier default left in an ordinary field is shown like any value. So is what the author
+  of a page wrote in its texts and conditions as plain words, and an id that somebody typed into the
+  name of a field or the label of an option.
+- **The ids of other records.** The record's own reference fields show the ids of the records they name.
+  Such an id opens nothing (PL-4), and its time part tells roughly when that record was made.
+- **What the customer ties is theirs to say.** Whoever writes the role decides which other records are
+  tied to the shared one, and so what a stranger reads. The form that makes a link names those types.
+- **Sizes.** `QUERY_LIMIT` tells a holder that a type holds more than 50,000 records.
+- **Floods.** One from a single address holds off links for that address only, everybody behind one
+  shared address included. One from many addresses, above 6,000 requests a minute in a process, holds
+  off that tenant's links while it lasts, never its members or another tenant. `db.concurrent` is one
+  pool with the members, so heavy lists of links can make a member wait or be told `TENANT_BUSY`.
+  The limits count per process and in memory, like those of the portal.
+- **The time of a 404 is not made equal.** It can tell the holder of a real token that its row is live,
+  and nobody else anything. A shut or a moving tenant, and a link over its own limit, say so in their
+  own code (T20D-F3, T20D-F4).
+- **An export of the tenant holds the hashes of its tokens.** A token cannot be worked out from its hash.
+
+Links at 5,000 tenants (`autobuild/COORDINATION.md` section 15). A request of a link reads its row once
+by the unique index on tenant and hash. In a table of 1,000,000 links, 200 in each of 5,000 tenants,
+that read touched 5 pages and took 0.03 ms (590 MB with its indexes). `portal.me` of a link runs 6
+statements in all, one with an unknown token 1, a malformed token none. On the build machine, with the
+database beside it, the middle of 200 requests took 14 ms for `portal.me`, 12 ms for one record, 14 ms
+for a list and 3 ms for an unknown token. A page of 100 links in the members' list took 0.6 to 0.7
+seconds, because each link is judged as a request of it would be; the default page is 50. No request
+works across tenants and there is no job, so nothing can be cut short or run twice. Memory is bounded:
+100,000 rate buckets a process, 500 judgements for each loaded version, one configuration for each page
+of a role. A normal page of the app does nothing for links. The feature `portal.links` switches them off
+for one tenant or for all without a deployment. The limits are `rate.links` (600 a minute for an
+address), `rate.linksTenant` (6,000 a minute), `rate.perLink` (120 a minute), `portal.links` (1,000 live
+links) and `portal.linkMaxDays` (90).

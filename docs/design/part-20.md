@@ -617,7 +617,7 @@ is refused with `{ path: 'roleIds', code: 'portal_role' }`.
   through its branches only. "Each action" includes the named ones; a type that only `all` allows
   gets an entry of its own. An action that did not allow stays `{ allow: false }`. A combined
   condition that grows past the limits of records.md §4.1 is refused and allows nothing
-  (permissions §2.6); in a branch, that branch goes. A branch whose own condition is refused
+  (permissions §2.6). A branch whose condition is refused, alone or once `X` is joined to it,
   refuses the whole rule, as the store does (permissions §3.2).
   Every other type, and `all`: when the `when` of its `read` is not tied to the record, every
   action is `{ allow: false }`. Tied is a node that compares a field with `recordId` (`eq`; `in`
@@ -629,7 +629,9 @@ is refused with `{ path: 'roleIds', code: 'portal_role' }`.
 - `packages/config/src/server/portal-link.ts` (T20D): `loadLinkAccess` gives the whole access of a
   link, or the first fault of `not_portal_role`, `role_cannot_read`, `exceeds_own_rights`,
   `unknown_page`, `page_has_no_record_param`; creating, listing and every link request call it. The
-  policy, in this order: `buildAccessPolicy`, `restrictRecord`, what cannot be reached is closed (a
+  policy, in this order: `buildAccessPolicy`, `restrictRecord`, a type or action whose rule the store
+  refuses in the policy before `restrictRecord` stays refused (narrowing takes parts away, and what
+  is left could compile; the caller gives the question, `ruleAllows`), what cannot be reached is closed (a
   `via` branch that is false as written or leads to no type or to one that admits no row by itself;
   the rule and the type left with nothing), the fields that name members are hidden (`user` and
   `orgUnit` fields; computed and default formulas over them, `owner`, `created_by`, `updated_by` or
@@ -1069,6 +1071,9 @@ check (part 4, part 12), `packages/blocks/src/contract.ts` (one optional member)
 - **4.3 (T20DS04c):** the table left out `portal.records.computed`, which came with T20B.
 - **4.3 (T20DS04d):** `portal.config` was to answer a link as it answers a portal user. A link is told
   what a list allows: its page and the record types it reads, with no member and no id of anything else.
+- **4.5 (T20DS05):** a branch that grew past the limits was to go alone, and nothing was said of a rule
+  the store refuses whole before it is narrowed. A link could then have read through a rule that
+  allows its portal users nothing: such a rule stays refused.
 - **Later, in no track:** passkeys for portal users; uploads and public forms in the portal; a
   record's PDF through a link; a portal user's own language; portal content in the CRM template.
 

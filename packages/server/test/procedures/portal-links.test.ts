@@ -15,7 +15,7 @@ import { PREVIEW_HEADER } from '../../src/context.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import { newPortalToken, portalTokenHash } from '../../src/portal/session.ts';
 import { tenantPortalUrl } from '../../src/procedures/portal-settings.ts';
-import { type TestApp, testApp } from '../../src/testing.ts';
+import { portalApp, type TestApp, testApp } from '../../src/testing.ts';
 import type { UsageItem } from '../../src/usage.ts';
 import { supportSession } from '../device/support.ts';
 import { callAs } from '../isolation/api.ts';
@@ -970,5 +970,106 @@ describe('portalLinks.options', () => {
     }
     const res = await ask('noExport', {});
     expect([res.status, codeOf(res.data)]).toEqual([403, 'FORBIDDEN']);
+  });
+});
+
+describe('T20D attacks 6 and 8: making and listing links', () => {
+  interface Listed {
+    links: { id: string; note: string | null; state: string; suspendedBy: string | null }[];
+    nextCursor: string | null;
+  }
+  const list = async (who: Who, input: Record<string, unknown> = {}) => {
+    const res = await call<Listed>(who, 'portalLinks.list', input);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    return res.data;
+  };
+  const tokenOf = ({ url }: Made) => url.slice(url.indexOf('#') + 1);
+  /** What the link answers at the portal of the workspace, asked of an app of its own. */
+  const opened = async ({ url }: Made) =>
+    (
+      await portalApp()
+        .asLink(tokenOf({ url } as Made), new URL(url).host)
+        .call('portal.me')
+    ).status;
+
+  it('T20D attack 6: a portal switched off while a link is made leaves it suspended, and it opens nothing until the portal is on', async () => {
+    await noLinks();
+    let result: Made | undefined;
+    try {
+      const [res] = await underLock('tenant.user_roles', [() => create('sharer')], () =>
+        setPortal(false),
+      );
+      expect(res?.status, JSON.stringify(res?.data)).toBe(200);
+      result = res?.data as Made;
+      expect((await list('sharer')).links).toMatchObject([
+        { id: result.link.id, state: 'suspended', suspendedBy: 'portal_off' },
+      ]);
+      expect(await opened(result)).toBe(404);
+    } finally {
+      await setPortal(true);
+    }
+    expect((await list('sharer')).links).toMatchObject([{ state: 'active', suspendedBy: null }]);
+    expect(await opened(result as Made)).toBe(200);
+  });
+
+  it('T20D attack 6: markup is text, and 10,000 characters are refused in every field', async () => {
+    await noLinks();
+    const markup = '<img src=x onerror=alert(1)>"\'--';
+    const { link } = await made('sharer', { note: markup });
+    expect(link.note).toBe(markup);
+    expect((await list('sharer')).links.map((l) => l.note)).toEqual([markup]);
+    await refused('sharer', { paramName: markup }, 'paramName', 'page_has_no_record_param');
+    await refused('sharer', { pageId: markup }, 'pageId', 'unknown_page');
+    await refused('sharer', { roleId: markup }, 'roleId', 'not_portal_role');
+    await refused('sharer', { recordId: markup }, 'recordId', 'unknown_record');
+    await refused('sharer', { typeId: markup }, 'recordId', 'unknown_record');
+    const before = await written();
+    const long = 'x'.repeat(10_000);
+    for (const key of [
+      'typeId',
+      'recordId',
+      'roleId',
+      'pageId',
+      'paramName',
+      'note',
+      'expiresAt',
+    ]) {
+      const res = await create('sharer', { [key]: long });
+      expect([400, 422], `${key} ${res.status}`).toContain(res.status);
+      expect(JSON.stringify(res.data).length, key).toBeLessThan(2_000);
+    }
+    expect(await written()).toEqual(before);
+  });
+
+  it('T20D attack 8: 1,000 links are listed by pages of at most 100, in their order', async () => {
+    await noLinks();
+    const { link } = await made('sharer');
+    await rowsOf(
+      `insert into tenant.portal_links
+         (tenant_id, id, token_hash, record_type_id, record_id, role_id, page_id, param_name,
+          expires_at, created_by)
+       select tenant_id, gen_random_uuid(), 'many-' || n, record_type_id, record_id, role_id, page_id,
+              param_name, expires_at, created_by
+         from tenant.portal_links, generate_series(1, 999) n where tenant_id = $1::uuid`,
+      [ws.tenantId],
+    );
+    const ids = (
+      await rowsOf<{ id: string }>(
+        'select id::text as id from tenant.portal_links where tenant_id = $1::uuid order by id desc',
+        [ws.tenantId],
+      )
+    ).map((r) => r.id);
+    expect(ids).toHaveLength(1_000);
+    expect(ids).toContain(link.id);
+    const pageOf = async (cursor?: string) => {
+      const { links, nextCursor } = await list('sharer', { limit: 100, ...(cursor && { cursor }) });
+      expect(links.every((l) => l.state === 'active')).toBe(true);
+      return { ids: links.map((l) => l.id), nextCursor };
+    };
+    // The most one request may cost, and the end of the list.
+    expect(await pageOf()).toEqual({ ids: ids.slice(0, 100), nextCursor: ids[99] });
+    expect(await pageOf(ids[979])).toEqual({ ids: ids.slice(980), nextCursor: null });
+    const more = await call('sharer', 'portalLinks.list', { limit: 101 });
+    expect([400, 422]).toContain(more.status);
   });
 });

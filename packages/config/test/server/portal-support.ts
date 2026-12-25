@@ -1,13 +1,16 @@
 // The configuration the portal tests of the loader share (T20BS04a): the "customer" role of design
 // part 20, 2.11, over three record types, a member role beside it, and small builders.
+import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { OWN_RECORDS } from '@erp/permissions';
+import { createRecordStore } from '@erp/records';
 import {
   applyDraftOps,
   type ConfigDoc,
   type DraftOp,
   getDraft,
   publish,
+  type RuleAllows,
 } from '../../src/server/index.ts';
 import { type Tenant, userActor } from '../contract/helpers.ts';
 
@@ -116,3 +119,13 @@ export async function publishOps(t: Tenant, ...ops: DraftOp[]): Promise<number> 
   const { baseVersion, rev } = await draftOps(t, ...ops);
   return (await publish(t.db, userActor, { baseVersion, expectedRev: rev })).version;
 }
+
+/** `ruleAllows` as the server gives it: a store with that access, which reads no row to answer. */
+export const ruleAllowsIn =
+  (tenantId: string): RuleAllows =>
+  ({ schema, policy }, linkId) => {
+    const actor = { userId: linkId, staffId: null, requestId: 'portal-link' };
+    const db = getTenantDb(tenantId);
+    const store = createRecordStore({ db, schema, policy, actor, actorOrgUnitId: null });
+    return (typeId, action) => store.allows(typeId, action);
+  };

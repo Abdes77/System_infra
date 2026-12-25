@@ -39,6 +39,7 @@ import { memberRoleIdsIn, withDelegation } from '../delegation.ts';
 import { previewAsked } from '../device/mode.ts';
 import { ceilingRefusal, quotaExceededError } from '../limits/quota.ts';
 import { type RequestContext, type TenantContext, tenantContext } from '../middleware/context.ts';
+import { ruleAllowsIn } from '../portal/link.ts';
 import { newPortalToken, portalTokenHash } from '../portal/session.ts';
 import { readPortalSettings } from '../portal/state.ts';
 import { publishedConfig } from '../role-access.ts';
@@ -384,6 +385,7 @@ async function causeOf(
     features: t.features,
     link: { ...link, paramName: r.param_name },
     creatorRoleIds,
+    ruleAllows: ruleAllowsIn(t.db),
   });
   if (!access.ok) return access.fault;
   return (await linkReads(t, access.access, record)) ? null : 'record_gone';
@@ -477,6 +479,7 @@ export const portalLinks = {
       typeId,
       recordId,
       creatorRoleIds: await getUserRoleIds(t.db, t.user.id),
+      ruleAllows: ruleAllowsIn(t.db),
       reads: (access) => linkReads(t, access, { typeId, recordId }),
     });
     return {
@@ -506,6 +509,7 @@ export const portalLinks = {
         features: t.features,
         link: { id, typeId, recordId, roleId, pageId: input.pageId, paramName: input.paramName },
         creatorRoleIds: await getUserRoleIds(t.db, t.user.id),
+        ruleAllows: ruleAllowsIn(t.db),
       });
       if (!access.ok) throw refused(errors, PATH_OF[access.fault], access.fault);
       if (!(await linkReads(t, access.access, { typeId, recordId }))) {

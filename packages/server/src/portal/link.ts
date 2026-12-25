@@ -8,7 +8,7 @@
 //
 // The token is a secret: only its hash leaves this file, into the statement, and nothing here puts
 // either into an error, a log line or the context.
-import { loadLinkAccess } from '@erp/config/server';
+import { loadLinkAccess, type RuleAllows } from '@erp/config/server';
 import { ForbiddenError, type TenantDb } from '@erp/db';
 import { createRecordStore, type RecordRow, type RecordStore } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
@@ -129,6 +129,15 @@ function linkStore(store: RecordStore): RecordStore {
   };
 }
 
+/** What `loadLinkAccess` asks of the store: it compiles the rule and reads nothing. */
+export const ruleAllowsIn =
+  (db: TenantDb): RuleAllows =>
+  ({ schema, policy }, linkId) => {
+    const actor = readOnlyActor({ userId: linkId, staffId: null, requestId: 'portal-link' });
+    const store = createRecordStore({ db, schema, policy, actor, actorOrgUnitId: null });
+    return (typeId, action) => store.allows(typeId, action);
+  };
+
 /**
  * The context of a link request with its access parts, or null when the link shows nothing now: its
  * role, its creator, its page or its record no longer carries it. The store is the link's own
@@ -140,7 +149,13 @@ export async function withLinkAccess(
   { creatorRoleIds, ...link }: PortalLinkRow,
 ): Promise<PortalContext | null> {
   const { tenant, features, db, requestId } = ctx;
-  const found = await loadLinkAccess({ tenantId: tenant.id, features, link, creatorRoleIds });
+  const found = await loadLinkAccess({
+    tenantId: tenant.id,
+    features,
+    link,
+    creatorRoleIds,
+    ruleAllows: ruleAllowsIn(db),
+  });
   if (!found.ok) return null;
   const { config, schema, version } = found.access;
   const policy = effectivePolicy(found.access.policy, schema);
