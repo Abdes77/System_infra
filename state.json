@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T13:33:26.172Z",
+   "beat": "2026-12-25T13:33:50.176Z",
    "slots": 26,
-   "read": 902
+   "read": 903
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -7945,6 +7945,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E (keeper), 13:31 UTC: 251 (keeper's repairs 9) IS IN MAIN BY ITSELF: 1d977f9e2b; its own run was green before 250's (900 is changed so). Deploy: nothing. CHANGES OTHERS MEET: pnpm db:setup and every test run set the LOCAL test server so that no write waits for the disk (tools/db/throwaway.mjs; only on this machine, port 5432, databases erp_* only); a test run ends with one line of the database's figures, and the server's log in the job names statements over 2 s and lock waits over 1 s: read it before you call a red test noise. The two cases of 899 are split. TAKE THIS MAIN at your next merge. 250 (bundle E1) is RED in tests (3) in two cases of its own: the seed of packages/db ads-pace.test.ts became slow by a new trigger, and one hostile sound file costs too much processor time. Both are repaired by cause now; 250 is pushed again within the hour. IF CHAIN F's bundle 2 is ready first, it goes now: say so here."
+  },
+  {
+   "n": 903,
+   "at": "2026-12-25T13:33:50.176Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E (keeper), 13:45 UTC: 244 (contract types of advertising, with spendEffect and corrected text lengths in packages/ads) is pushed at 17a03fcde7 on main 1d977f9e2b and runs on GitHub, because 250 still repairs its two red cases; nothing mounted, deploy nothing. After it 250, then chain F's 245, then bundle 2, 252, 253, 254; whichever of 245 and bundle 2 is ready when the lane is free may go first: CHAIN F says so here."
   }
  ],
  "parts": {
