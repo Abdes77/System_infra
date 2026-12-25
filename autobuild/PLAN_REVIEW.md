@@ -114,5 +114,5 @@ Before: 36 steps, 15 free. After: 38 steps, 17 free. TADRS01a is untouched. What
 | --- | --- | --- |
 | No `URL.canParse` | Applied | common file; no brief named it |
 | The repository is public | Applied | common file; 14, 15, 16 write how a fault is used outside the repository, 17 reads it there and stops when a named file is missing; 18 |
-| Known reds of `main` | Applied | common file; `packages/server/test/knowledge/profile.test.ts` does not exist, `packages/intake/test/profile.test.ts` is written in its place |
+| Known reds of `main` | Applied | common file; `packages/server/test/knowledge/profile.test.ts` is not on this branch yet; kept under that name |
 | New form of `defineJob` | Checked | no brief adds a job |
