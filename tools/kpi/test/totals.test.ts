@@ -41,6 +41,8 @@ import {
   clean,
   lagPart,
   PARTS,
+  type Question,
+  questions,
   rollupDefs,
   SIZES,
   togetherPart,
@@ -68,7 +70,7 @@ const good = (): Record<string, Record<string, unknown>> => {
     together: { seconds: { A: 700, B: 710, C: 720 }, records: RECORDS },
     answers: {
       records: RECORDS,
-      shapes: ['one', 'two', 'three'].map((name) => ({ name, ms: times(200, 20) })),
+      shapes: ['one', 'two', 'three', 'four'].map((name) => ({ name, ms: times(200, 20) })),
     },
     'lag.steady': { records: RECORDS, paced: times(300, 16_000), burst: [], rebuilds: 0 },
     'lag.rebuild': { records: RECORDS, paced: times(100, 18_000), burst: [], rebuilds: 1 },
@@ -209,7 +211,7 @@ describe('a complete run', () => {
       const io = outside();
       io.parts.answers = {
         records: RECORDS,
-        shapes: ['one', 'two', 'three'].map((name) => ({ name, ms: times(200, 151) })),
+        shapes: ['one', 'two', 'three', 'four'].map((name) => ({ name, ms: times(200, 151) })),
       };
       io.hash = () => args;
       expect(await run(args, io)).toBe(code);
@@ -425,6 +427,15 @@ describe('the readings', () => {
     expect(answersReading(answers(slow(11)))).toMatchObject({ value: 900, pass: false });
   });
 
+  it('two-keys-shape: a reading wants all four questions, and the slowest of them is the reading', () => {
+    const { answers: all } = good() as { answers: { shapes: { name: string; ms: number[] }[] } };
+    all.shapes[3] = { name: 'four', ms: times(200, 151) };
+    expect(answersReading({ answers: all })).toMatchObject({ value: 151, pass: false });
+    expect(answersReading({ answers: all }).said).toContain('four p95 151 ms');
+    all.shapes.pop();
+    expect(() => answersReading({ answers: all })).toThrow('3 of 4 questions were asked');
+  });
+
   it('less than the full sample is no reading', () => {
     expect(() => answersReading(answers(times(199, 1)))).toThrow('199 of 200');
     expect(() => answersReading(answers([...times(199, 1), Number.NaN]))).toThrow(NotMeasured);
@@ -587,7 +598,24 @@ describe('a small run on the test database', () => {
 
   const rollups = () => getTenantDb(state.bigTenantId).read((tx) => storedRollups(tx));
 
-  it('builds, answers, times saves during a rebuild and after a burst, compares, and is cleaned away', async () => {
+  it('two-keys-shape: the list has four questions; the lag still asks the second, the new one is last', () => {
+    const asked = questions(state);
+    expect(asked).toHaveLength(4);
+    expect(asked[1]?.name).toBe('sum of price by status');
+    const { status, assignee, price } = state.fields;
+    expect(asked[3]).toEqual({
+      name: 'sum by two keys',
+      reads: 'all',
+      query: {
+        typeId: state.typeId,
+        groupBy: { field: status },
+        thenBy: { field: assignee },
+        measures: [{ fn: 'sum', field: price }],
+      },
+    });
+  });
+
+  it('two-keys-shape: a small run builds, answers, times saves during a rebuild and after a burst, compares, and is cleaned away', async () => {
     const sizes = { warmup: 1, calls: 3, whileBuilt: 2, burst: 6, afterBurst: 2, everyMs: 200 };
     const { schema } = scratch;
     const done = await withBench(state, { schema, sizes }, async (bench: Bench) => ({
@@ -606,7 +634,9 @@ describe('a small run on the test database', () => {
     expect(Object.keys(done.together.seconds).sort()).toEqual(['A', 'B', 'C']);
     // Each call came from stored totals and equals the live answer, else the part throws.
     expect(done.answers.records).toBe(RECORDS_HERE);
-    expect(done.answers.shapes.map((s) => s.ms.length)).toEqual([3, 3, 3]);
+    expect(done.answers.shapes.map((s) => s.ms.length)).toEqual([3, 3, 3, 3]);
+    expect(done.answers.shapes.at(-1)?.name).toBe('sum by two keys');
+    for (const ms of done.answers.shapes.at(-1)?.ms ?? []) expect(ms).toBeGreaterThan(0);
     expect(done.rebuild).toMatchObject({ records: RECORDS_HERE });
     expect(done.rebuild.paced).toHaveLength(2);
     expect(done.rebuild.rebuilds).toBeGreaterThanOrEqual(1);
@@ -672,6 +702,29 @@ describe('a small run on the test database', () => {
       ]),
     );
     expect(left).toEqual([]);
+  }, 180_000);
+
+  it('two-keys-live: an answer without `computedAt` gives no reading', async () => {
+    const sizes = { warmup: 1, calls: 3, everyMs: 200 };
+    const two = questions(state).at(-1) as Question;
+    // `category` is a dimension of no rollup: the same question is answered, but on the records.
+    const live: Question = {
+      ...two,
+      query: { ...two.query, thenBy: { field: state.fields.category } },
+    };
+    const { schema } = scratch;
+    try {
+      await withBench(state, { schema, sizes }, async (bench: Bench) => {
+        await expect(answersPart(bench, [], [live])).rejects.toThrow(
+          /^"sum by two keys": call 1 was computed on the records \(.+\), 0 of 3 calls timed$/,
+        );
+        // The question itself has its reading from the same rollups.
+        const { shapes } = await answersPart(bench, [], [two]);
+        expect(shapes.map((s) => s.ms.length)).toEqual([3]);
+      });
+    } finally {
+      await clean(state, schema);
+    }
   }, 180_000);
 
   it('the worker ends with the process that started it, killed as hard as can be', async () => {

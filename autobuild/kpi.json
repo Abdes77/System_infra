@@ -12,10 +12,10 @@
     "detail": "24026 of 24026 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 15725)"
   },
   "K3": {
-    "value": 50.6,
+    "value": 43.8,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 50.6 ms, grouped total 821.5 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 50.6 ms; page 21 p95 48.3 ms; count and money sum by status 821.5 ms; count by month 617.6 ms; pages found by walk1 231)"
+    "detail": "list p95 43.8 ms, grouped total 683.8 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 43.8 ms; page 21 p95 43 ms; count and money sum by status 683.8 ms; count by month 484.7 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
@@ -337,16 +337,16 @@
     "detail": "TS9BS17 2026-12-24T03:05:31.536Z: 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live)"
   },
   "TS9B-KT4": {
-    "value": 416.6,
+    "value": 367.2,
     "target": "<= 1200 s for each rollup",
     "pass": true,
-    "detail": "TS9BS17 2026-12-24T02:45:18.020Z: slowest build 416.6 s; each of 2,000,000 records, one after the other: A 299.7 s (52,800 rows, 0.0264 per member; batch 138.3 ms, job at work 99 %); B 289.4 s (400 rows, 0.0002 per member; batch 141.8 ms, job at work 99 %); C 416.6 s (110,000 rows, 0.055 per member; batch 203 ms, job at work 98 %)"
+    "detail": "TS9CS08 2026-12-25T12:12:41.662Z: slowest build 367.2 s; each of 2,000,000 records, one after the other: A 259.1 s (52,800 rows, 0.0264 per member; batch 128.3 ms, job at work 99 %); B 253 s (400 rows, 0.0002 per member; batch 108.8 ms, job at work 86 %); C 367.2 s (110,000 rows, 0.055 per member; batch 170.5 ms, job at work 93 %)"
   },
   "TS9B-KT1": {
-    "value": 44.47,
-    "target": "p95 <= 150 ms for each of 3 questions",
+    "value": 38.91,
+    "target": "p95 <= 150 ms for each of 4 questions",
     "pass": true,
-    "detail": "TS9BS17 2026-12-24T02:45:41.174Z: worst p95 44.47 ms; 200 calls of each question over 2,000,000 records, all from stored totals and equal to the live answer: count by month over 12 months p95 26.23 ms; sum of price by status p95 10.63 ms; own records: sum of price by month p95 44.47 ms"
+    "detail": "TS9CS08 2026-12-25T12:13:04.948Z: worst p95 38.91 ms; 200 calls of each question over 2,000,000 records, all from stored totals and equal to the live answer: count by month over 12 months p95 15.91 ms; sum of price by status p95 9.09 ms; own records: sum of price by month p95 38.91 ms; sum by two keys p95 21.14 ms"
   },
   "TS9B-KT3": {
     "value": 16.185,

@@ -151,7 +151,7 @@ export interface Question {
   query: TotalsQuery;
 }
 
-/** The three questions of TS9B-KT1. */
+/** The four questions of TS9B-KT1. The lag part asks the second: a new one goes to the end. */
 export function questions(state: PerfState): Question[] {
   const { fields: f, typeId } = state;
   const year: Expr = {
@@ -186,6 +186,16 @@ export function questions(state: PerfState): Question[] {
       query: {
         typeId,
         groupBy: { field: f.day, period: 'month' },
+        measures: [{ fn: 'sum', field: f.price }],
+      },
+    },
+    {
+      name: 'sum by two keys',
+      reads: 'all',
+      query: {
+        typeId,
+        groupBy: { field: f.status },
+        thenBy: { field: f.assignee },
         measures: [{ fn: 'sum', field: f.price }],
       },
     },
@@ -563,17 +573,18 @@ export interface Answered {
   ms: number[];
 }
 
-/** `--answers`: every question asked `calls` times, one after the other. */
+/** `--answers`: every question asked `calls` times, one after the other; a test gives its own. */
 export async function answersPart(
   bench: Bench,
   tables: readonly string[] = [],
+  asked: readonly Question[] = questions(bench.state),
 ): Promise<{ records: number; shapes: Answered[] }> {
   const { state, sizes } = bench;
   const live = await ensureLive(bench, ANSWERING);
   // The live answers below read every record: from memory, as K3 does.
   if (tables.length > 0) await warmDataSet(tables, state.bigTenantId);
   const shapes: Answered[] = [];
-  for (const { name, reads, query } of questions(state)) {
+  for (const { name, reads, query } of asked) {
     const stored = storeOf(state, reads, true);
     const ms: number[] = [];
     let last: TotalsResult | undefined;
