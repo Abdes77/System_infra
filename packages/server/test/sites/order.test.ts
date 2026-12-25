@@ -1,14 +1,38 @@
 // The one order (TWS1S08a1, packages/server/src/sites/app.ts and serve.ts; autobuild/SPEC.md
 // Q45.106, Q45.116): the routes of the app are listed, and each one and a page are asked with every
 // "off" there is. Whoever adds a route to the app adds it to `ROUTES` here: a route of the app that
-// is not in the list is a red test. The switch belongs to every tenant and other files run at the
+// is not in the list is a red test. The routes every site has (TWS1S08a2, routes.ts) are in it with
+// files and a door of the test, and are the ones of `BASE_SITE_ROUTES`. The switch belongs to every tenant and other files run at the
 // same time, so it is never changed: `platformApi` is wrapped, and its answer replaced.
 import { newId } from '@erp/db/id';
-import { purgeTenant } from '@erp/db/testing';
+import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { siteCss } from '@erp/site';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  contentHash,
+  pictureAddress,
+  scriptAddress,
+  styleAddress,
+} from '../../src/sites/addresses.ts';
 import { createSiteApp, type SiteAppDeps } from '../../src/sites/app.ts';
+import { PREVIEW_PATH } from '../../src/sites/preview.ts';
+import { BASE_SITE_ROUTES, siteRoutes } from '../../src/sites/routes.ts';
 import type { LiveSite, OpenSite, SiteRoute } from '../../src/sites/serve.ts';
-import { ask, example, headersOf, type Online, onlineSite, stillClock } from './serve-support.ts';
+import { useLocalStore } from '../files/support.ts';
+import {
+  addPicture,
+  ask,
+  example,
+  headersOf,
+  linkTo,
+  madeAssets,
+  type Online,
+  onlineSite,
+  openDoorDeps,
+  stillClock,
+  ticketFor,
+  withPicture,
+} from './serve-support.ts';
 import {
   decisionStatement,
   platformSql,
@@ -49,8 +73,19 @@ const madeUp = (route: Omit<SiteRoute, 'handle'>): SiteRoute => ({
   },
 });
 
+/** What the addresses of the real routes name; set once the site is there. */
+const names = { picture: '', token: '', style: '' };
+const REAL: Readonly<Record<string, () => string>> = {
+  '/_s/style/:file': () => styleAddress(site.versionId, names.style),
+  '/_s/style/fonts/:file': () => '/_s/style/fonts/manrope-wght.woff2',
+  '/_s/script/:file': () => scriptAddress(contentHash('script()')),
+  '/_s/i/:id/:file': () => pictureAddress(names.picture, 480),
+  '/_s/ticket': () => ticketFor(site.versionId),
+  '/_s/preview/:token/*': () => `${PREVIEW_PATH}${names.token}/kontakt`,
+};
+
 /** Every route of the app, with an address it answers. */
-const ROUTES: readonly { route: SiteRoute; address: string }[] = [
+const ROUTES: readonly { route: SiteRoute; address: string; real?: true }[] = [
   {
     route: madeUp({ method: 'GET', path: '/_s/made/:id', needs: 'live', feature: null }),
     address: '/_s/made/seven',
@@ -63,14 +98,37 @@ const ROUTES: readonly { route: SiteRoute; address: string }[] = [
     route: madeUp({ method: 'GET', path: '/_s/look/*', needs: 'open', feature: null }),
     address: '/_s/look/at/this',
   },
+  ...siteRoutes({ assets: () => madeAssets(), door: openDoorDeps() }).map((route) => ({
+    route,
+    real: true as const,
+    get address() {
+      return REAL[route.path]?.() ?? '';
+    },
+  })),
 ];
-const PAGE = { route: null, address: '/legal' };
+const PAGE = { route: null, address: '/kontakt' };
+/** What passes the order as a page does. */
+const PAGES = [
+  PAGE,
+  { route: null, address: '/robots.txt' },
+  { route: null, address: '/sitemap.xml' },
+];
 const newApp = (over: Partial<SiteAppDeps> = {}) =>
   createSiteApp({ routes: ROUTES.map(({ route }) => route), now: stillClock().now, ...over });
 
 let site: Online;
 beforeAll(async () => {
-  site = await onlineSite(example('consultancy'));
+  useLocalStore();
+  const t = await createTestTenant();
+  await setFeatures(t.tenantId, { 'sites.core': true, 'sites.domains': true });
+  const siteId = newId();
+  // The picture first: a version cannot be changed, and its preview shows only what it names.
+  names.picture = newId();
+  const doc = withPicture(names.picture);
+  site = await onlineSite(doc, { t, siteId });
+  await addPicture(t, siteId, 'order', [480], names.picture);
+  names.style = contentHash(siteCss(doc.design));
+  names.token = await linkTo(t, site.versionId);
   await setFeatures(site.t.tenantId, { [PART]: true });
 });
 beforeEach(() => {
@@ -110,15 +168,35 @@ describe('the routes of the app', () => {
   it('are the ones of the list, and beside them only the stages and the pages', () => {
     const own = ROUTES.map(({ route }) => `${route.method} ${route.path}`);
     const all = newApp().routes.map((r) => `${r.method} ${r.path}`);
-    // The headers and the end, what is left of `/_s/`, the pages.
-    expect(all.sort()).toEqual([...own, 'ALL /*', 'ALL /_s/*', 'GET /*', 'ALL /*'].sort());
+    // The headers and the end, what is left of `/_s/`, the search engines', the pages.
+    const rest = ['ALL /*', 'ALL /_s/*', 'GET /robots.txt', 'GET /sitemap.xml', 'GET /*', 'ALL /*'];
+    expect(all.sort()).toEqual([...own, ...rest].sort());
+  });
+
+  it('that every site has are in the list, each with what it needs of the order', () => {
+    const listed = ROUTES.filter(({ real }) => real).map(({ route }) => route);
+    const said = ({ method, path, needs, feature, limit }: SiteRoute) => ({
+      method,
+      path,
+      needs,
+      feature,
+      limit,
+    });
+    expect(BASE_SITE_ROUTES.map(said)).toEqual(listed.map(said));
+    expect(BASE_SITE_ROUTES.map(({ path }) => path).sort()).toEqual(Object.keys(REAL).sort());
+    // Only a private preview is shown of a site visitors do not see.
+    const open = BASE_SITE_ROUTES.filter(({ needs }) => needs === 'open');
+    expect(open.map(({ path }) => path)).toEqual(['/_s/preview/:token/*']);
   });
 
   it('answer when nothing is off, with the site of the host and what the path holds', async () => {
     const app = newApp();
     for (const one of ROUTES) {
       const answer = await asks(app, site.host, one);
-      expect([answer.status, await answer.text()], one.address).toEqual([200, 'made up']);
+      const text = await answer.text();
+      expect(answer.status, one.address).toBe(200);
+      if (one.real) continue;
+      expect(text, one.address).toBe('made up');
       expect(seen.at(-1), one.address).toMatchObject({
         path: one.route.path,
         site: { tenantId: site.t.tenantId, siteId: site.siteId, host: site.host },
@@ -126,7 +204,9 @@ describe('the routes of the app', () => {
     }
     expect(seen[0]?.params).toEqual({ id: 'seven' });
     expect(seen[0]?.site).toMatchObject({ status: 'live', versionId: site.versionId });
-    expect((await asks(app, site.host, PAGE)).status).toBe(200);
+    for (const page of PAGES) {
+      expect((await asks(app, site.host, page)).status, page.address).toBe(200);
+    }
   });
 
   it('given twice, or beside `/_s/`, are a TypeError when the app starts', () => {
@@ -223,7 +303,7 @@ describe('every "off" is the same plain 404', () => {
     try {
       await off();
       const app = newApp();
-      for (const one of [...ROUTES, PAGE]) {
+      for (const one of [...ROUTES, ...PAGES]) {
         const answer = await asks(app, site.host, one);
         if (previews && one.route?.needs === 'open') {
           expect(answer.status, one.address).toBe(200);
@@ -231,8 +311,10 @@ describe('every "off" is the same plain 404', () => {
         }
         await isPlain404(answer, one.address);
       }
-      const head = await ask(app, `https://${site.host}/legal`, { method: 'HEAD' });
-      expect([head.status, await head.text()]).toEqual([404, '']);
+      for (const { address } of [...ROUTES.filter((one) => one.route.needs === 'live'), ...PAGES]) {
+        const head = await ask(app, `https://${site.host}${address}`, { method: 'HEAD' });
+        expect([head.status, await head.text()], address).toEqual([404, '']);
+      }
       // No route saw a request that was refused.
       expect(seen.map(({ path }) => path)).toEqual(previews ? ['/_s/look/*'] : []);
     } finally {
@@ -250,7 +332,7 @@ describe('every "off" is the same plain 404', () => {
         if (one.route.feature === PART) await isPlain404(answer, one.address);
         else expect(answer.status, one.address).toBe(200);
       }
-      expect(seen).toHaveLength(2);
+      expect(seen.map(({ path }) => path)).toEqual(['/_s/made/:id', '/_s/look/*']);
     } finally {
       await setFeatures(site.t.tenantId, { [PART]: true });
     }
@@ -258,7 +340,7 @@ describe('every "off" is the same plain 404', () => {
 
   it('a host nobody has, an unknown path and another method', async () => {
     const app = newApp();
-    for (const one of [...ROUTES, PAGE]) {
+    for (const one of [...ROUTES, ...PAGES]) {
       await isPlain404(await asks(app, `nobody.${site.host}`, one), one.address);
       const other = one.route?.method === 'POST' ? 'GET' : 'POST';
       for (const method of [other, 'PUT', 'DELETE', 'OPTIONS', 'PATCH']) {
@@ -282,9 +364,9 @@ describe('every "off" is the same plain 404', () => {
       forwarded: `host=${site.host}`,
       'x-forwarded-host': site.host,
       'x-tenant': site.t.tenantId,
-      'x-original-url': '/legal',
+      'x-original-url': PAGE.address,
     };
-    const other = `https://nobody.${site.host}/legal?__tenant=${site.t.tenantId}`;
+    const other = `https://nobody.${site.host}${PAGE.address}?__tenant=${site.t.tenantId}`;
     await isPlain404(await ask(app, other, { headers: sent }), 'sent names');
   });
 });
@@ -295,7 +377,7 @@ describe('an error is never an "off"', () => {
     const app = newApp({ reportError: (error) => void reported.push(String(error)) });
     db.down = true;
     try {
-      for (const one of [...ROUTES, PAGE]) {
+      for (const one of [...ROUTES, ...PAGES]) {
         const answer = await asks(app, site.host, one);
         expect([answer.status, await answer.text()], one.address).toEqual([500, '500']);
         expect(answer.headers.get('cache-control')).toBe('no-store');
@@ -304,7 +386,7 @@ describe('an error is never an "off"', () => {
     } finally {
       db.down = false;
     }
-    expect(reported).toEqual(Array(4).fill('Error: no answer'));
+    expect(reported).toEqual(Array(ROUTES.length + PAGES.length).fill('Error: no answer'));
     expect(seen).toEqual([]);
     // Not kept: the next one is answered.
     expect((await asks(app, site.host, PAGE)).status).toBe(200);

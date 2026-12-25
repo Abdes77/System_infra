@@ -99,6 +99,22 @@ export function holdsAlready(request: Request, etag: string): boolean {
 }
 
 /**
+ * An answer a browser keeps under `etag`, or 304 when it holds that one already. `headers` say how
+ * long it is kept, and what it is.
+ */
+export function keptAnswer(
+  request: Request,
+  etag: string,
+  body: string | Uint8Array<ArrayBuffer>,
+  headers: Readonly<Record<string, string>>,
+): Response {
+  const all = new Headers({ ...headers, ETag: etag });
+  if (!holdsAlready(request, etag)) return new Response(body, { headers: all });
+  all.delete('Content-Type');
+  return new Response(null, { status: 304, headers: all });
+}
+
+/**
  * The answer as it leaves the app, with the headers every one carries. Its own content policy and
  * its own words on keeping stay; without any it is `no-store`. An answer the network keeps goes to
  * everybody and so never sets a cookie. `secretAddress`: the address itself opens something (a

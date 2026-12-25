@@ -5,13 +5,15 @@
 // sent (`x-tenant`, `__tenant`), which counts for nothing here. What a visit led to (step S05) is
 // written, withdrawn, erased and forgotten in its own tenant only. Every function of the store and
 // every private link (step S07), called in A with B's ids, finds nothing and changes nothing of B.
-// The site app (step S08a1), one process with one memory for all, never gives a byte of the other.
+// The site app (step S08a1), one process with one memory for all, never gives a byte of the other;
+// nor do its files, tickets, maps and private links (step S08a2).
 // Tenants of this file only.
 import { FEATURE_KEYS } from '@erp/config';
 import { getTenantDb, platformApi, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import { siteCss } from '@erp/site';
 import { EXAMPLE_SITES } from '@erp/site/examples';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -23,6 +25,9 @@ import {
 import type { SafePicture } from '../../src/images/safe.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { hostnameOf, previewAllowed, previewTenantOf } from '../../src/middleware/host.ts';
+import { contentHash, pictureAddress, styleAddress } from '../../src/sites/addresses.ts';
+import { doorKeys } from '../../src/sites/door/keys.ts';
+import { readTicket } from '../../src/sites/door/ticket.ts';
 import {
   addSiteImage,
   dropStoredPicture,
@@ -45,6 +50,7 @@ import {
   type LiveSite,
   makePreview,
   openPreview,
+  PREVIEW_PATH,
   passEveryLook,
   pauseSite,
   recordSiteOutcome,
@@ -63,10 +69,21 @@ import {
   withdrawApproval,
 } from '../../src/sites/index.ts';
 import { SITES_FORGET_JOB } from '../../src/sites/jobs.ts';
+import { siteRoutes } from '../../src/sites/routes.ts';
 import { fakeVisitors } from '../../src/sites/testing.ts';
 import { bytesOf, useLocalStore } from '../files/support.ts';
 import { inChange, outcome, outcomeById, outcomesOf } from '../sites/seams-support.ts';
-import { ask, headersOf, putVersion } from '../sites/serve-support.ts';
+import {
+  addPicture,
+  ask,
+  headersOf,
+  linkTo,
+  madeAssets,
+  openDoorDeps,
+  putVersion,
+  ticketFor,
+  withPicture,
+} from '../sites/serve-support.ts';
 import { docOf, emptySite, person, rowsOf, save, staff } from '../sites/store-support.ts';
 import {
   decisionStatement,
@@ -703,6 +720,69 @@ describe('K1: the site app answers each host with its own site only (S08a1)', ()
       const elsewhere = host === first.host ? second.host : first.host;
       const headers = { 'if-none-match': etag };
       expect((await ask(app, `https://${elsewhere}/legal`, { headers })).status).toBe(200);
+    }
+  });
+
+  it("the files, tickets, maps and private links of sites alike: never the other's (S08a2)", async () => {
+    // Alike but for the tenant: the ids of site, version and picture, and the design.
+    const ids = { siteId: newId(), versionId: newId(), picture: newId() };
+    useLocalStore();
+    const sideOf = async (s: Side, name: string) => {
+      const { t } = s;
+      const doc = { ...withPicture(ids.picture), name };
+      await tenantSql(t, 'client', [siteStatement(t.tenantId, ids.siteId)]);
+      await putVersion(t, ids.siteId, doc, { versionId: ids.versionId });
+      await addPicture(t, ids.siteId, name, [480], ids.picture);
+      const host = free(`k2${name.slice(0, 1).toLowerCase()}`);
+      await nameSite(t.tenantId, ids.siteId, host);
+      return { host, name, tenantId: t.tenantId, token: await linkTo(t, ids.versionId) };
+    };
+    const [first, second] = [await sideOf(a, 'Alpha Example'), await sideOf(b, 'Beta Example')];
+    const app = createSiteApp({
+      routes: siteRoutes({ assets: () => madeAssets(), door: openDoorDeps() }),
+    });
+    const design = withPicture(ids.picture).design;
+    const style = styleAddress(ids.versionId, contentHash(siteCss(design)));
+    const picture = pictureAddress(ids.picture, 480);
+    const tickets: { host: string; ticket: string }[] = [];
+    await Promise.all(
+      Array.from({ length: 20 }, async (_, n) => {
+        const [mine, other] = n % 2 === 0 ? [first, second] : [second, first];
+        const get = async (path: string, status = 200) => {
+          const answer = await ask(app, `https://${mine.host}${path}`, {
+            headers: { 'x-forwarded-host': other.host, 'x-tenant': other.tenantId },
+          });
+          const text = await answer.text();
+          expect(answer.status, path).toBe(status);
+          const all = `${text} ${JSON.stringify(headersOf(answer))}`;
+          for (const word of [other.name, other.host, other.tenantId, other.token]) {
+            expect(all.includes(word), `${path}: ${word}`).toBe(false);
+          }
+          return text;
+        };
+        expect(await get(picture)).toBe(`${mine.name} 480`);
+        expect(await get(style)).toBe(siteCss(design));
+        expect(await get('/robots.txt')).toContain(mine.host);
+        expect(await get('/sitemap.xml')).toContain(`https://${mine.host}/kontakt`);
+        tickets.push({ host: mine.host, ...JSON.parse(await get(ticketFor(ids.versionId))) });
+        const link = `${PREVIEW_PATH}${mine.token}`;
+        expect(await get(link)).toContain(mine.name);
+        expect(await get(`${link}${picture}`)).toBe(`${mine.name} 480`);
+        for (const below of ['', '/kontakt', picture, style]) {
+          await get(`${PREVIEW_PATH}${other.token}${below}`, 404);
+        }
+      }),
+    );
+    // A ticket opens its own site only, though both have the same id.
+    const { env } = openDoorDeps();
+    const keys = doorKeys(env);
+    expect(tickets).toHaveLength(20);
+    for (const { host, ticket } of tickets) {
+      for (const side of [first, second]) {
+        const at = { tenantId: side.tenantId, siteId: ids.siteId, host: side.host };
+        const read = keys && readTicket(keys, at, 'made', ticket, Date.now());
+        expect(read !== null, `${host} at ${side.host}`).toBe(host === side.host);
+      }
     }
   });
 });

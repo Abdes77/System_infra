@@ -1,7 +1,8 @@
 // The server of the tenants' websites (track TWS1, docs/design/part-45.md 5; autobuild/SPEC.md
 // Q45.106 to Q45.108, Q45.116), a Hono app of its own that knows neither a workspace nor a session:
 //   the headers of every answer (headers.ts), the routes under `/_s/`, each through `aroundSite`,
-//   the pages through `aroundPage` (pages.ts), and for everything else the plain 404.
+//   `robots.txt`, `sitemap.xml` (search.ts) and the pages (pages.ts) through `aroundPage`, and for
+//   everything else the plain 404.
 // The hostname decides the site, and nothing else in a request does. Every deliberate "off" is that
 // 404; an error of ours is a 5xx that nobody keeps, so that the network goes on showing what it has.
 import { isDbUnavailable, TenantBusyError } from '@erp/db';
@@ -15,11 +16,13 @@ import {
   TENANT_MOVING_RETRY_SECONDS,
 } from '../middleware/hosting.ts';
 import { reportError as defaultReporter, type ErrorReporter } from '../middleware/report.ts';
-import { scriptHash } from './addresses.ts';
+import { NO_SCRIPT } from './addresses.ts';
+import { type SiteAssets, siteAssets } from './assets.ts';
 import { notFound, plainAnswer, sealAnswer } from './headers.ts';
 import { siteHostResolver } from './host.ts';
 import { type SitePart, sitePages } from './pages.ts';
 import { PREVIEW_PATH } from './preview.ts';
+import { robotsAnswer, sitemapAnswer } from './search.ts';
 import { aroundPage, aroundSite, createSiteGate, type SiteRoute } from './serve.ts';
 
 export interface SiteAppDeps {
@@ -27,6 +30,8 @@ export interface SiteAppDeps {
   routes: readonly SiteRoute[];
   /** What is read of the parts; default `PARTS`. Only tests give another. */
   parts?: readonly SitePart[];
+  /** The script and the fonts; default: those of this build. Only tests give others. */
+  assets?: SiteAssets;
   /** The clock of everything that is kept. */
   now?: () => number;
   /** Told of every error of ours; default: Sentry when `SENTRY_DSN` is set. */
@@ -145,9 +150,12 @@ export function createSiteApp(deps: SiteAppDeps): SiteApp {
   }
   app.all('/_s/*', () => notFound());
 
+  app.get('/robots.txt', aroundPage(gate, robotsAnswer));
+  app.get('/sitemap.xml', aroundPage(gate, sitemapAnswer));
+
   const pages = sitePages({
     parts: deps.parts ?? PARTS,
-    script: scriptHash(),
+    script: (deps.assets ?? siteAssets()).script?.hash ?? NO_SCRIPT,
     report: (error) => void report(error, null),
     ...(now === undefined ? {} : { now }),
   });

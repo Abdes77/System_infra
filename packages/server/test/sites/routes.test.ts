@@ -1,0 +1,480 @@
+// The addresses every website has under `/_s/` (TWS1S08a2, packages/server/src/sites/routes.ts and
+// assets.ts; autobuild/SPEC.md Q45.106, Q45.107, Q45.110): each line of the table of the brief,
+// asked right, wrong and for another site; a path that climbs; the script and the fonts missing; the
+// door's ticket. The files are made-up ones in a folder of the test; that the two places of the real
+// ones are read is a case of its own. Tenants of this file only.
+import { readFileSync } from 'node:fs';
+import { newId } from '@erp/db/id';
+import { purgeTenant } from '@erp/db/testing';
+import { SITE_FONTS, siteCss } from '@erp/site';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  contentHash,
+  ownFileAt,
+  pictureAddress,
+  scriptAddress,
+  styleAddress,
+} from '../../src/sites/addresses.ts';
+import { createSiteApp } from '../../src/sites/app.ts';
+import { SITE_ASSET_FILES, type SiteAssets, siteAssets } from '../../src/sites/assets.ts';
+import type { DoorDeps } from '../../src/sites/door/index.ts';
+import { BASE_SITE_ROUTES, siteRoutes, TICKET_LIMIT } from '../../src/sites/routes.ts';
+import type { SiteRoute } from '../../src/sites/serve.ts';
+import { useLocalStore } from '../files/support.ts';
+import {
+  addPicture,
+  ask,
+  example,
+  headersOf,
+  madeAssets,
+  type Online,
+  onlineSite,
+  openDoorDeps,
+  ownName,
+  putVersion,
+  SITES,
+  stillClock,
+  ticketFor,
+  withPicture,
+} from './serve-support.ts';
+import {
+  decisionStatement,
+  nameSite,
+  platformSql,
+  removeSiteNames,
+  setStatus,
+  tenantSql,
+} from './support.ts';
+
+const YEAR = 'public, max-age=31536000, immutable';
+const TENANTS = 'max-age=60, stale-if-error=600';
+
+let site: Online;
+/** Another site of the same tenant, and one of another tenant. */
+let sister: Online;
+let other: Online;
+const pictures = {} as Record<'site' | 'sister' | 'other', string>;
+beforeAll(async () => {
+  vi.stubEnv('SITES_DOMAIN', SITES);
+  useLocalStore();
+  site = await onlineSite(withPicture(newId()));
+  sister = await onlineSite(example('restaurant'), { t: site.t });
+  other = await onlineSite(example('consultancy'));
+  pictures.site = await addPicture(site.t, site.siteId, 'site');
+  pictures.sister = await addPicture(site.t, sister.siteId, 'sister');
+  pictures.other = await addPicture(other.t, other.siteId, 'other');
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await removeSiteNames();
+  for (const one of [site, other]) await purgeTenant(one.t.tenantId);
+});
+
+const appWith = (assets: SiteAssets = madeAssets(), door: DoorDeps = openDoorDeps()) =>
+  createSiteApp({
+    routes: siteRoutes({ assets: () => assets, door }),
+    assets,
+    now: stillClock().now,
+    reportError: (error) => {
+      throw error;
+    },
+  });
+type App = ReturnType<typeof appWith>;
+const get = (app: App, path: string, host = site.host, init: RequestInit = {}) =>
+  ask(app, `https://${host}${path}`, init);
+
+async function isPlain404(app: App, path: string, host = site.host): Promise<void> {
+  const answer = await get(app, path, host);
+  expect([answer.status, await answer.text()], path).toEqual([404, '404']);
+  expect(answer.headers.get('vercel-cdn-cache-control'), path).toBe('max-age=60');
+}
+
+const styleOf = (doc: ReturnType<typeof example>, versionId: string): string =>
+  styleAddress(versionId, contentHash(siteCss(doc.design)));
+
+describe('the style', () => {
+  const doc = example('craftsman');
+
+  it('of the live version, as the page names it: a year in browsers, a minute in the network', async () => {
+    const app = appWith();
+    const html = await (await get(app, '/')).text();
+    const named = html.match(/<link rel="stylesheet" href="([^"]+)"/)?.[1] ?? '';
+    expect(named).toBe(styleOf(doc, site.versionId));
+    const answer = await get(app, named);
+    expect([answer.status, await answer.text()]).toEqual([200, siteCss(doc.design)]);
+    const { etag = '', ...headers } = headersOf(answer);
+    expect(headers).toMatchObject({
+      'cache-control': YEAR,
+      'vercel-cdn-cache-control': TENANTS,
+      'content-type': 'text/css; charset=utf-8',
+      'x-content-type-options': 'nosniff',
+    });
+    const head = await get(app, named, site.host, { method: 'HEAD' });
+    expect([head.status, await head.text(), headersOf(head)]).toEqual([200, '', headersOf(answer)]);
+    const held = await get(app, named, site.host, { headers: { 'if-none-match': etag } });
+    expect([held.status, await held.text(), held.headers.get('cache-control')]).toEqual([
+      304,
+      '',
+      YEAR,
+    ]);
+  });
+
+  it('of another version only while it has a yes and does not wait for staff', async () => {
+    const app = appWith();
+    const { t, siteId } = site;
+    const agreed = await putVersion(t, siteId, example('restaurant'), { number: 2, live: false });
+    const open = await putVersion(t, siteId, example('restaurant'), { number: 3, yes: false });
+    const agreedStyle = styleOf(example('restaurant'), agreed.versionId);
+    expect((await get(app, agreedStyle)).status).toBe(200);
+    await isPlain404(app, styleOf(example('restaurant'), open.versionId));
+    const flags = [t.tenantId, newId(), siteId, agreed.versionId];
+    await tenantSql(t, 'migrator', [
+      [
+        `insert into tenant.site_flags (tenant_id, id, site_id, version_id, codes, source)
+         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, array['fake_bank'], 'nightly')`,
+        flags,
+      ],
+    ]);
+    await isPlain404(app, agreedStyle);
+    await tenantSql(t, 'migrator', [
+      ['delete from tenant.site_flags where tenant_id = $1::uuid', [t.tenantId]],
+    ]);
+    expect((await get(app, agreedStyle)).status).toBe(200);
+    await tenantSql(t, 'migrator', [
+      decisionStatement(t.tenantId, siteId, agreed.versionId, newId(), 'withdrawn'),
+    ]);
+    await isPlain404(app, agreedStyle);
+  });
+
+  it('of another site or tenant, with another hash or under another name: the plain 404', async () => {
+    const app = appWith();
+    const right = styleOf(doc, site.versionId);
+    await isPlain404(app, styleOf(example('restaurant'), sister.versionId));
+    await isPlain404(app, styleOf(example('consultancy'), other.versionId));
+    await isPlain404(app, right, other.host);
+    for (const wrong of [
+      styleAddress(site.versionId, '0'.repeat(16)),
+      styleAddress(newId(), contentHash(siteCss(doc.design))),
+      right.toUpperCase().replace('/_S/STYLE', '/_s/style'),
+      `${right}x`,
+      `${right}/`,
+      right.replace('.css', ''),
+      `/_s/style/${site.versionId}.css`,
+      '/_s/style/',
+      '/_s/style/%00.css',
+    ]) {
+      await isPlain404(app, wrong);
+    }
+  });
+});
+
+describe('the pictures', () => {
+  it('in the nearest width there is: a year in browsers, a minute in the network', async () => {
+    const app = appWith();
+    for (const [asked, given] of [
+      [1, 480],
+      [480, 480],
+      [481, 960],
+      [1920, 960],
+    ] as const) {
+      const answer = await get(app, pictureAddress(pictures.site, asked));
+      expect([answer.status, await answer.text()], `${asked}`).toEqual([200, `site ${given}`]);
+      expect(headersOf(answer)).toMatchObject({
+        'cache-control': YEAR,
+        'vercel-cdn-cache-control': TENANTS,
+        'content-type': 'image/webp',
+      });
+      const etag = answer.headers.get('etag') ?? '';
+      expect(etag).toMatch(/^"[0-9a-f]{64}-\d+"$/);
+      const held = await get(app, pictureAddress(pictures.site, asked), site.host, {
+        headers: { 'if-none-match': `W/${etag}` },
+      });
+      expect(held.status).toBe(304);
+    }
+  });
+
+  it('of another site, of another tenant, of nobody, under another name: the plain 404', async () => {
+    const app = appWith();
+    for (const id of [pictures.sister, pictures.other, newId()]) {
+      await isPlain404(app, pictureAddress(id, 480));
+    }
+    await isPlain404(app, pictureAddress(pictures.site, 480), sister.host);
+    await isPlain404(app, pictureAddress(pictures.site, 480), other.host);
+    expect((await get(app, pictureAddress(pictures.sister, 480), sister.host)).status).toBe(200);
+    for (const file of ['0', '1921', '9999', '480.5', '0480', '-1', '1e2', '', ' 480', '%2B480']) {
+      await isPlain404(app, `/_s/i/${pictures.site}/${file}.webp`);
+    }
+    for (const path of ['480', '480.png', '480.webp/', '480.webp%0A', '480.webp/x']) {
+      await isPlain404(app, `/_s/i/${pictures.site}/${path}`);
+    }
+    await isPlain404(app, `/_s/i/${pictures.site.toUpperCase()}/480.webp`);
+  });
+
+  it('without an object store: an error nobody keeps, never a 404', async () => {
+    vi.stubEnv('APP_ENV', 'production');
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      const reported: unknown[] = [];
+      const app = createSiteApp({
+        routes: BASE_SITE_ROUTES,
+        reportError: (error) => void reported.push(error),
+      });
+      const answer = await get(app, pictureAddress(pictures.site, 480));
+      expect([answer.status, answer.headers.get('cache-control')]).toEqual([500, 'no-store']);
+      expect(answer.headers.has('vercel-cdn-cache-control')).toBe(false);
+      expect(reported.map(String)).toEqual(['SitePictureError: site pictures: store_missing']);
+    } finally {
+      vi.stubEnv('APP_ENV', 'test');
+      vi.stubEnv('NODE_ENV', 'test');
+    }
+  });
+});
+
+describe('the script and the fonts, the same for every site', () => {
+  it('under the names a page and a style sheet give them: an hour in the network', async () => {
+    const assets = madeAssets('one()');
+    const app = appWith(assets);
+    const html = await (await get(app, '/')).text();
+    expect(html).toContain(`<script src="${scriptAddress(contentHash('one()'))}"`);
+    const files = [
+      [scriptAddress(contentHash('one()')), 'one()', 'text/javascript; charset=utf-8'],
+      ['/_s/style/fonts/manrope-wght.woff2', 'manrope', 'font/woff2'],
+      ['/_s/style/fonts/alexandria-arabic-wght.woff2', 'alexandria', 'font/woff2'],
+    ] as const;
+    for (const host of [site.host, sister.host, other.host]) {
+      for (const [path, text, type] of files) {
+        const answer = await get(app, path, host);
+        expect([answer.status, await answer.text()], path).toEqual([200, text]);
+        expect(headersOf(answer), path).toMatchObject({
+          'cache-control': YEAR,
+          'vercel-cdn-cache-control': 'max-age=3600',
+          'content-type': type,
+        });
+      }
+    }
+    // The style sheet names its fonts beside itself.
+    const css = siteCss({ ...example('craftsman').design, font: 'manrope' });
+    const named = css.match(/url\("([^"]+)"\)/)?.[1] ?? '';
+    const beside = new URL(named, `https://${site.host}${styleOf(example('craftsman'), newId())}`);
+    expect((await get(app, beside.pathname)).status).toBe(200);
+  });
+
+  it("the script's old name gives today's, for a minute only", async () => {
+    const app = appWith(madeAssets('new()'));
+    for (const hash of [contentHash('old()'), 'none']) {
+      const answer = await get(app, scriptAddress(hash));
+      expect([answer.status, await answer.text()], hash).toEqual([200, 'new()']);
+      expect(answer.headers.get('cache-control'), hash).toBe('public, max-age=0, must-revalidate');
+      expect(answer.headers.get('vercel-cdn-cache-control'), hash).toBe('max-age=60');
+    }
+    for (const wrong of ['0', 'x'.repeat(16), `${'0'.repeat(16)}0`, 'site', '..', '']) {
+      await isPlain404(app, scriptAddress(wrong));
+    }
+  });
+
+  it('only the files of the list, by no path', async () => {
+    const app = appWith();
+    for (const path of [
+      '/_s/style/fonts/secret.txt',
+      '/_s/style/fonts/OFL-Manrope.txt',
+      '/_s/style/fonts/../secret.txt',
+      '/_s/style/fonts/..%2Fsecret.txt',
+      '/_s/style/fonts/..%2F..%2Fpackage.json',
+      '/_s/style/fonts/%2e%2e%2fsecret.txt',
+      '/_s/style/fonts/%252e%252e%252fsecret.txt',
+      '/_s/style/fonts/..%5Csecret.txt',
+      '/_s/style/fonts//etc/passwd',
+      '/_s/style/fonts/%2Fetc%2Fpasswd',
+      '/_s/style/fonts/__proto__',
+      '/_s/style/fonts/constructor',
+      '/_s/style/fonts/',
+      '/_s/style/fonts',
+      '/_s/script/..%2Fsite.js',
+      '/_s/script/site.js',
+      '/_s/i/..%2F..%2Fsite/480.webp',
+      '/_s/i/../../site.js',
+      `/_s/i/${pictures.site}%2F480.webp`,
+      '/_s/style/%2e%2e/%2e%2e/etc/passwd',
+    ]) {
+      await isPlain404(app, path);
+    }
+  });
+
+  it('missing: the site is served without them, and `siteAssets` says which', async () => {
+    const without = madeAssets('', ['site.js', 'fonts/manrope-wght.woff2']);
+    expect(without.missing).toEqual(['site.js', 'fonts/manrope-wght.woff2']);
+    const app = appWith(without);
+    const page = await get(app, '/');
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('<script src="/_s/script/none.js"');
+    expect((await get(app, styleOf(example('craftsman'), site.versionId))).status).toBe(200);
+    await isPlain404(app, '/_s/script/none.js');
+    await isPlain404(app, scriptAddress(contentHash('')));
+    await isPlain404(app, '/_s/style/fonts/manrope-wght.woff2');
+    const there = await get(app, '/_s/style/fonts/alexandria-arabic-wght.woff2');
+    expect(there.status).toBe(200);
+  });
+
+  it('of this build: the fonts and, once built, the script of the repository', async () => {
+    const root = new URL('../../../../', import.meta.url);
+    const found = siteAssets();
+    // The script is not in git: it is there when `pnpm build:site-script` ran.
+    const [script, ...fonts] = SITE_ASSET_FILES;
+    expect(fonts).toEqual(SITE_FONTS);
+    expect(found.missing.filter((file) => file !== script?.file)).toEqual([]);
+    expect(found.script === null).toBe(found.missing.includes('site.js'));
+    const app = createSiteApp({ routes: BASE_SITE_ROUTES, now: stillClock().now });
+    for (const { file, source } of fonts) {
+      const answer = await get(app, `/_s/style/${file}`);
+      const bytes = Buffer.from(await answer.arrayBuffer());
+      expect(bytes.equals(readFileSync(new URL(source, root))), file).toBe(true);
+    }
+  });
+});
+
+describe('the ticket', () => {
+  it('for an endpoint that has a line: 200, a ticket of this site, kept by nobody', async () => {
+    const app = appWith();
+    const answer = await get(app, ticketFor(site.versionId));
+    expect(answer.status).toBe(200);
+    expect(headersOf(answer)).toMatchObject({
+      'cache-control': 'no-store',
+      'content-type': 'application/json',
+    });
+    expect(answer.headers.has('vercel-cdn-cache-control')).toBe(false);
+    const { ticket } = (await answer.json()) as { ticket: string };
+    const said = JSON.parse(
+      Buffer.from(ticket.split('.')[1] ?? '', 'base64url').toString('utf8'),
+    ) as unknown[];
+    expect(said).toEqual(expect.arrayContaining(['made', site.versionId, 'home', 'form']));
+  });
+
+  it('without a line for it, with the real list, malformed: 400; without the key: 403', async () => {
+    const code = async (app: App, path: string) => {
+      const answer = await get(app, path);
+      expect(answer.headers.get('cache-control')).toBe('no-store');
+      return [answer.status, await answer.json()];
+    };
+    const bad = [400, { code: 'bad_request' }];
+    const { env } = openDoorDeps();
+    expect(await code(appWith(), ticketFor(site.versionId, 'contact'))).toEqual(bad);
+    expect(await code(appWith(), '/_s/ticket')).toEqual(bad);
+    expect(await code(appWith(), ticketFor('x'))).toEqual(bad);
+    expect(await code(appWith(undefined, { env }), ticketFor(site.versionId))).toEqual(bad);
+    const closed = appWith(undefined, openDoorDeps({ env: {} as NodeJS.ProcessEnv }));
+    expect(await code(closed, ticketFor(site.versionId))).toEqual([403, { code: 'door_closed' }]);
+    // The route of the product, with the environment of the process.
+    vi.stubEnv('SITES_SIGNING_KEY', '');
+    const real = createSiteApp({ routes: BASE_SITE_ROUTES, now: stillClock().now });
+    expect(await code(real, ticketFor(site.versionId))).toEqual([403, { code: 'door_closed' }]);
+    vi.stubEnv('SITES_SIGNING_KEY', env?.SITES_SIGNING_KEY);
+    expect(await code(real, ticketFor(site.versionId))).toEqual(bad);
+  });
+
+  it('100 from one address, each another; above the limit 429, for that address alone', async () => {
+    const app = appWith();
+    const from = (address: string | null) =>
+      get(app, ticketFor(site.versionId), site.host, {
+        headers: address === null ? {} : { 'x-forwarded-for': address },
+      });
+    const answers = await Promise.all(Array.from({ length: 100 }, () => from('192.0.2.7')));
+    expect(answers.map(({ status }) => status)).toEqual(Array(100).fill(200));
+    const tickets = await Promise.all(answers.map(async (a) => JSON.stringify(await a.json())));
+    expect(new Set(tickets).size).toBe(100);
+    for (let n = 100; n < TICKET_LIMIT.max; n += 1) await from('192.0.2.7');
+    const refused = await from('192.0.2.7');
+    expect([refused.status, await refused.text()]).toEqual([429, '429']);
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect((await from('192.0.2.8')).status).toBe(200);
+    // One subscriber holds a whole /64; who sends no address counts as one.
+    for (let n = 0; n < TICKET_LIMIT.max; n += 1) await from(`2001:db8::${n.toString(16)}`);
+    expect((await from('2001:db8::ffff')).status).toBe(429);
+    for (let n = 0; n < TICKET_LIMIT.max; n += 1) await from(null);
+    expect((await from(null)).status).toBe(429);
+  });
+});
+
+describe('an "off"', () => {
+  it('that comes while a file is fetched: the gate is asked once more before it may be kept', async () => {
+    const { t } = site;
+    const made = await onlineSite(example('craftsman'), { t });
+    const { clock, now } = stillClock();
+    const assets = madeAssets();
+    let takes = 0;
+    const slow: SiteAssets = {
+      ...assets,
+      fonts: {
+        get: (file: string) => {
+          clock.now += takes;
+          return assets.fonts.get(file);
+        },
+      } as unknown as SiteAssets['fonts'],
+    };
+    const app = createSiteApp({ routes: siteRoutes({ assets: () => slow }), now });
+    const path = '/_s/style/fonts/manrope-wght.woff2';
+    expect((await get(app, path, made.host)).status).toBe(200);
+    await setStatus(t, made.siteId, 'paused');
+    // The gate still has the status from before; the file takes long, and by then it has the new one.
+    expect((await get(app, path, made.host)).status).toBe(200);
+    takes = 60_000;
+    await isPlain404(app, path, made.host);
+  });
+
+  it('a site that gets another main address meanwhile: a `GET` is made again, a `POST` never', async () => {
+    for (const [method, times] of [
+      ['GET', 2],
+      ['POST', 1],
+    ] as const) {
+      const made = await onlineSite(example('craftsman'), { t: site.t });
+      const { clock, now } = stillClock();
+      let asked = 0;
+      const route: SiteRoute = {
+        method,
+        path: '/_s/made',
+        needs: 'live',
+        feature: null,
+        async handle() {
+          asked += 1;
+          if (asked === 1) {
+            await nameSite(made.t.tenantId, made.siteId, ownName(), 'custom');
+            clock.now += 60_000;
+          }
+          return new Response(`${asked}`, {
+            headers: { 'vercel-cdn-cache-control': 'max-age=60' },
+          });
+        },
+      };
+      const app = createSiteApp({ routes: [route], now });
+      const answer = await get(app, '/_s/made', made.host, { method });
+      expect([await answer.text(), asked], method).toEqual([`${times}`, times]);
+    }
+  });
+
+  it('a name the site no longer has shows none of it', async () => {
+    const made = await onlineSite(example('craftsman'), { t: site.t });
+    const id = await addPicture(made.t, made.siteId, 'made');
+    const { clock, now } = stillClock();
+    const app = createSiteApp({ routes: siteRoutes({ assets: () => madeAssets() }), now });
+    const paths = [
+      pictureAddress(id, 480),
+      styleOf(example('craftsman'), made.versionId),
+      ticketFor(made.versionId),
+    ];
+    expect((await get(app, paths[0] ?? '', made.host)).status).toBe(200);
+    await platformSql('delete from platform.site_domains where hostname = $1', [made.host]);
+    clock.now += 30_000;
+    for (const path of paths) await isPlain404(app, path, made.host);
+  });
+});
+
+describe('ownFileAt', () => {
+  it('reads the addresses that are made, and nothing else', () => {
+    const id = newId();
+    const hash = contentHash('x');
+    expect(ownFileAt(styleAddress(id, hash))).toEqual({ kind: 'style', versionId: id, hash });
+    expect(ownFileAt(scriptAddress(hash))).toEqual({ kind: 'script', hash });
+    expect(ownFileAt(pictureAddress(id, 480))).toEqual({ kind: 'picture', id, width: 480 });
+    expect(ownFileAt('/_s/ticket')).toBeNull();
+    expect(ownFileAt(`x${scriptAddress(hash)}`)).toBeNull();
+  });
+});

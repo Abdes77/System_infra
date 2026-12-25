@@ -4,13 +4,13 @@
 
 Branch `claude/final-build-tws1`. Written again at every closed step; this file and the branch are enough to go on.
 
-## Where it stands (25 December 2026, 03:25 UTC)
+## Where it stands (25 December 2026, 04:56 UTC)
 
-Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, S05, S06, S07, S08a1, 9 of 18. The last full run, on the tree with main 2e056ed73: exit 0 in 3,796 s. S08a1's review also read the merge. Under way: S08a2 (build); without a commit "TWS1S08a2: ..." on the branch it is not finished and not reviewed.
+Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, S05, S06, S07, S08a1, 9 of 18. S08a2 is built, with a full verify that ended with exit 0 in 3,694 s; it is NOT reviewed until a commit "TWS1S08a2: review" is on the branch. Next: that review, then S08b.
 
 ## What comes next
 
-1. S08a2, then S08b, then S09, and on to S13b (`node autobuild/ab.mjs next` prints the prompt). What each prompt must say besides, the `Deploy:` line, the HUMAN_TODO lines and the notes for other tracks: `NOTES.md` beside this file; for every agent: `FACTS.md`. Work in progress, if any: `wip.patch` here, made on the commit named in it.
+1. The review of S08a2, then S08b, then S09, and on to S13b (`node autobuild/ab.mjs next` prints the prompt). What each prompt must say besides, the `Deploy:` line, the HUMAN_TODO lines and the notes for other tracks: `NOTES.md` beside this file; for every agent: `FACTS.md`. Work in progress, if any: `wip.patch` here, made on the commit named in it.
 2. **TWS1 cannot land before TWS18**: its head 18d94bb5c is merged here, and there S13c, S13b, S14 to S16 are still open (S14: second review of the door). Chain A is away until 29 December 2026, 16:00 UTC. Never push to `claude/final-build-tws18`.
 3. S13b's check `report.mjs --extras` is red on main itself (rows of `docs/BUILD_REPORT.md`): main has to repair it; the check stays as it is.
 

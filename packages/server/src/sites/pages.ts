@@ -11,6 +11,7 @@ import { getTenantDb } from '@erp/db';
 import {
   type PartDef,
   renderPage,
+  type SiteBase,
   type SiteDoc,
   type SitePage,
   type SiteSection,
@@ -18,10 +19,11 @@ import {
 } from '@erp/site';
 import type { Context } from 'hono';
 import { contentHash, findPage, pagePath, siteBase, siteOrigin } from './addresses.ts';
-import { contentPolicy, holdsAlready, KEPT_HEADERS, notFound, sentOn } from './headers.ts';
+import { contentPolicy, KEPT_HEADERS, keptAnswer, notFound, sentOn } from './headers.ts';
+import type { SiteRef } from './host.ts';
 import { type SiteLoader, siteLoader } from './loaders.ts';
 import { pickerSet, pickVersion } from './pick.ts';
-import { type LiveSite, siteMode } from './serve.ts';
+import { type LiveSite, type ShownSite, siteMode } from './serve.ts';
 import { WAITS_FOR_STAFF } from './store.ts';
 import { visitorOf } from './visitor.ts';
 
@@ -105,7 +107,10 @@ interface KeptDoc {
   style: string;
 }
 
-interface MadePage {
+/** The type of a page's answer. */
+export const HTML_TYPE = 'text/html; charset=utf-8';
+
+export interface MadePage {
   html: Uint8Array<ArrayBuffer>;
   etag: string;
   policy: string;
@@ -114,7 +119,7 @@ interface MadePage {
 }
 
 /** The document of a version of this site, or null. Its content never changes. */
-async function readDoc(site: LiveSite, versionId: string): Promise<SiteDoc | null> {
+export async function readDoc(site: SiteRef, versionId: string): Promise<SiteDoc | null> {
   const [row] = await getTenantDb(site.tenantId).read((tx) =>
     tx.query<{ doc: SiteDoc }>(
       `select v.doc from tenant.site_versions v
@@ -129,7 +134,7 @@ async function readDoc(site: LiveSite, versionId: string): Promise<SiteDoc | nul
  * Whether visitors may see a version that is not the live one: a person said yes to exactly its
  * content, for whatever purpose, has not taken it back since, and it does not wait for staff.
  */
-async function mayBeShown(site: LiveSite, versionId: string): Promise<boolean> {
+export async function mayBeShown(site: SiteRef, versionId: string): Promise<boolean> {
   const rows = await getTenantDb(site.tenantId).read((tx) =>
     tx.query(
       `select 1 from tenant.site_versions v
@@ -153,7 +158,7 @@ async function mayBeShown(site: LiveSite, versionId: string): Promise<boolean> {
 async function loaded(
   key: string,
   loader: SiteLoader,
-  site: LiveSite,
+  site: ShownSite,
   section: SiteSection,
   language: string,
 ): Promise<unknown> {
@@ -172,12 +177,84 @@ async function loaded(
   }
 }
 
+/** What a page is made with, whoever sees it. */
+export interface PageMaking {
+  parts: ReadonlyMap<string, SitePart>;
+  /** Told of a loader that failed; the page is shown without its value. */
+  report: (error: unknown) => void;
+}
+
+/** The sections whose part is switched on. */
+const shownOf = (
+  { parts }: PageMaking,
+  page: SitePage,
+  features: ReadonlySet<string>,
+): SiteSection[] =>
+  page.sections.filter(({ part }) => {
+    const feature = parts.get(part)?.feature ?? null;
+    return feature === null || features.has(feature);
+  });
+
+/** The loaders the parts of these sections name; null: nobody registered it. */
+const wantedOf = ({ parts }: PageMaking, sections: readonly SiteSection[]) =>
+  sections.flatMap((section) =>
+    (parts.get(section.part)?.data ?? []).map((key) => ({ section, key, loader: siteLoader(key) })),
+  );
+
+/**
+ * Makes the page `there` of `doc`, for visitors and for private previews alike; it keeps nothing.
+ * `site` is what its loaders are told, `base` the addresses it names.
+ */
+export async function makePage(
+  making: PageMaking,
+  site: ShownSite,
+  doc: SiteDoc,
+  there: { page: SitePage; language: string },
+  base: SiteBase,
+): Promise<MadePage> {
+  const { language } = there;
+  const sections = shownOf(making, there.page, site.features);
+  const data: Record<string, Record<string, unknown>> = {};
+  for (const section of sections) data[section.id] = {};
+  let whole = true;
+  await Promise.all(
+    wantedOf(making, sections).map(async ({ section, key, loader }) => {
+      if (loader === null) {
+        whole = false;
+        return;
+      }
+      try {
+        const value = await loaded(key, loader, site, section, language);
+        (data[section.id] as Record<string, unknown>)[key] = value;
+      } catch (error) {
+        whole = false;
+        making.report(error);
+      }
+    }),
+  );
+  // Last, so that no loader can say it.
+  for (const values of Object.values(data)) values[SITE_MODE_KEY] = siteMode(site);
+  // On every page of the document: the frame links to pages by what stands on them.
+  const pages = doc.pages.map((page) => ({
+    ...page,
+    sections: shownOf(making, page, site.features),
+  }));
+  const pageKey = there.page.key;
+  const text = renderPage({ doc: { ...doc, pages }, pageKey, language, data, base });
+  const html = new TextEncoder().encode(text);
+  return {
+    html,
+    etag: `"${createHash('sha256').update(html).digest('hex').slice(0, 32)}"`,
+    policy: contentPolicy(sections.map((section) => section.part)),
+    whole,
+  };
+}
+
 export interface SitePagesDeps {
   parts: readonly SitePart[];
   /** The hash of the browser script. */
   script: string;
-  /** Told of a loader that failed; the page is shown without its value. */
-  report: (error: unknown) => void;
+  report: PageMaking['report'];
   now?: () => number;
   maxBytes?: number;
 }
@@ -191,7 +268,10 @@ export function sitePages(deps: SitePagesDeps): (c: Context, site: LiveSite) => 
   );
   const docOnce = onceAtATime<KeptDoc | null>();
   const pageOnce = onceAtATime<MadePage>();
-  const parts = new Map(deps.parts.map((part) => [part.key, part]));
+  const making: PageMaking = {
+    parts: new Map(deps.parts.map((part) => [part.key, part])),
+    report: deps.report,
+  };
 
   async function document(site: LiveSite, versionId: string): Promise<KeptDoc | null> {
     const key = JSON.stringify(['doc', site.tenantId, site.siteId, versionId]);
@@ -223,13 +303,6 @@ export function sitePages(deps: SitePagesDeps): (c: Context, site: LiveSite) => 
     return { ...live, versionId: site.versionId, keep, there };
   }
 
-  /** The sections whose part is switched on. */
-  const shownOf = (page: SitePage, features: ReadonlySet<string>): SiteSection[] =>
-    page.sections.filter(({ part }) => {
-      const feature = parts.get(part)?.feature ?? null;
-      return feature === null || features.has(feature);
-    });
-
   type Chosen = NonNullable<Awaited<ReturnType<typeof choose>>>;
   type There = NonNullable<Chosen['there']>;
 
@@ -239,56 +312,12 @@ export function sitePages(deps: SitePagesDeps): (c: Context, site: LiveSite) => 
     chosen: Chosen,
     there: There,
   ): Promise<{ page: MadePage; keep: boolean }> {
-    const { language } = there;
-    const sections = shownOf(there.page, site.features);
-    const wanted = sections.flatMap((section) =>
-      (parts.get(section.part)?.data ?? []).map((key) => ({
-        section,
-        key,
-        loader: siteLoader(key),
-      })),
-    );
+    const wanted = wantedOf(making, shownOf(making, there.page, site.features));
     // A loader gets the site by its main address: the page is one for all its addresses.
     const asked: LiveSite = { ...site, host: site.mainHost, versionId: chosen.versionId };
-
-    const make = async (): Promise<MadePage> => {
-      const data: Record<string, Record<string, unknown>> = {};
-      for (const section of sections) data[section.id] = {};
-      let whole = true;
-      await Promise.all(
-        wanted.map(async ({ section, key, loader }) => {
-          if (loader === null) {
-            whole = false;
-            return;
-          }
-          try {
-            const value = await loaded(key, loader, asked, section, language);
-            (data[section.id] as Record<string, unknown>)[key] = value;
-          } catch (error) {
-            whole = false;
-            deps.report(error);
-          }
-        }),
-      );
-      // On every page of the document: the frame links to pages by what stands on them.
-      const pages = chosen.doc.pages.map((page) => ({
-        ...page,
-        sections: shownOf(page, site.features),
-      }));
-      const doc = { ...chosen.doc, pages };
-      // Last, so that no loader can say it.
-      for (const values of Object.values(data)) values[SITE_MODE_KEY] = siteMode(site);
-      const base = siteBase(asked, doc, { style: chosen.style, script: deps.script });
-      const pageKey = there.page.key;
-      const text = renderPage({ doc, pageKey, language, data, base });
-      const html = new TextEncoder().encode(text);
-      return {
-        html,
-        etag: `"${createHash('sha256').update(html).digest('hex').slice(0, 32)}"`,
-        policy: contentPolicy(sections.map((section) => section.part)),
-        whole,
-      };
-    };
+    const hashes = { style: chosen.style, script: deps.script };
+    const make = (): Promise<MadePage> =>
+      makePage(making, asked, chosen.doc, there, siteBase(asked, chosen.doc, hashes));
 
     if (!chosen.keep || wanted.some(({ loader }) => loader?.live)) {
       return { page: await make(), keep: false };
@@ -299,7 +328,7 @@ export function sitePages(deps: SitePagesDeps): (c: Context, site: LiveSite) => 
       site.siteId,
       chosen.versionId,
       there.page.key,
-      language,
+      there.language,
       siteMode(site),
       site.mainHost,
       deps.parts
@@ -341,12 +370,8 @@ export function sitePages(deps: SitePagesDeps): (c: Context, site: LiveSite) => 
 
     const { page, keep } = await pageOf(site, chosen, there);
     const policy = { 'Content-Security-Policy': page.policy };
-    const headers = { ...policy, 'Content-Type': 'text/html; charset=utf-8' };
+    const headers = { ...policy, 'Content-Type': HTML_TYPE };
     if (!keep) return new Response(page.html, { headers });
-    const kept = { ...KEPT_HEADERS, ETag: page.etag };
-    if (holdsAlready(request, page.etag)) {
-      return new Response(null, { status: 304, headers: { ...policy, ...kept } });
-    }
-    return new Response(page.html, { headers: { ...headers, ...kept } });
+    return keptAnswer(request, page.etag, page.html, { ...headers, ...KEPT_HEADERS });
   };
 }

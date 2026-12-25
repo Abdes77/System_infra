@@ -3,10 +3,18 @@
 // other; `ETag` and 304; the one source a part may add; no cookie. A private link carries its
 // token in the address: no log line, no report of an error, no header holds it, and a browser is
 // told never to name such an address to the next page.
+import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
+import { siteCss } from '@erp/site';
 import { EXAMPLE_SITES } from '@erp/site/examples';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { newPortalToken } from '../../src/portal/session.ts';
+import {
+  contentHash,
+  pictureAddress,
+  scriptAddress,
+  styleAddress,
+} from '../../src/sites/addresses.ts';
 import { createSiteApp } from '../../src/sites/app.ts';
 import {
   contentPolicy,
@@ -17,16 +25,24 @@ import {
   sealAnswer,
 } from '../../src/sites/headers.ts';
 import { PREVIEW_PATH } from '../../src/sites/preview.ts';
+import { siteRoutes } from '../../src/sites/routes.ts';
 import type { SiteRoute } from '../../src/sites/serve.ts';
+import { useLocalStore } from '../files/support.ts';
 import {
+  addPicture,
   ask,
   example,
   headersOf,
+  linkTo,
+  madeAssets,
   type Online,
   onlineSite,
+  openDoorDeps,
   ownName,
   SITES,
   stillClock,
+  ticketFor,
+  withPicture,
 } from './serve-support.ts';
 import { nameSite, removeSiteNames } from './support.ts';
 
@@ -209,6 +225,146 @@ describe('every kind of answer, word for word', () => {
       'cache-control': 'no-store',
       'x-request-id': reported[0]?.info.requestId,
     });
+  });
+});
+
+describe('the addresses every site has (S08a2), word for word', () => {
+  const YEAR = { 'cache-control': 'public, max-age=31536000, immutable' };
+  const TENANTS = { ...YEAR, 'vercel-cdn-cache-control': 'max-age=60, stale-if-error=600' };
+  const OURS = { ...YEAR, 'vercel-cdn-cache-control': 'max-age=3600' };
+  const PAGE = {
+    'cache-control': 'public, max-age=0, must-revalidate',
+    'vercel-cdn-cache-control': 'max-age=60, stale-if-error=600',
+  };
+  const PRIVATE = {
+    ...ALWAYS,
+    'referrer-policy': 'no-referrer',
+    'cache-control': 'no-store',
+    'x-robots-tag': 'noindex, nofollow',
+  };
+  const type = (value: string) => ({ 'content-type': value });
+  let one: Online;
+  let picture: string;
+  let link: string;
+  let token: string;
+  let files: Record<'style' | 'font' | 'script' | 'picture', string>;
+  const everySite = (reported: unknown[] = []) =>
+    newApp(siteRoutes({ assets: () => madeAssets(), door: openDoorDeps() }), reported);
+
+  beforeAll(async () => {
+    useLocalStore();
+    const siteId = newId();
+    picture = newId();
+    const doc = withPicture(picture);
+    one = await onlineSite(doc, { t: site.t, siteId });
+    await addPicture(site.t, siteId, 'one', [480], picture);
+    token = await linkTo(site.t, one.versionId);
+    link = `${PREVIEW_PATH}${token}`;
+    files = {
+      style: styleAddress(one.versionId, contentHash(siteCss(doc.design))),
+      font: '/_s/style/fonts/manrope-wght.woff2',
+      script: scriptAddress(contentHash('script()')),
+      picture: pictureAddress(picture, 480),
+    };
+  });
+
+  it('style and pictures, script and fonts, the ticket, robots.txt and sitemap.xml', async () => {
+    const app = everySite();
+    const kept: [string, Record<string, string>][] = [
+      [files.style, { ...TENANTS, ...type('text/css; charset=utf-8') }],
+      [files.picture, { ...TENANTS, ...type('image/webp') }],
+      [files.font, { ...OURS, ...type('font/woff2') }],
+      [files.script, { ...OURS, ...type('text/javascript; charset=utf-8') }],
+      [scriptAddress('0'.repeat(16)), { ...MINUTE, ...type('text/javascript; charset=utf-8') }],
+      ['/robots.txt', { ...PAGE, ...PLAIN }],
+      ['/sitemap.xml', { ...PAGE, ...type('application/xml; charset=utf-8') }],
+    ];
+    for (const [path, own] of kept) {
+      const answer = await ask(app, `https://${one.host}${path}`);
+      const { etag = '', ...headers } = headersOf(answer);
+      expect([answer.status, headers], path).toEqual([200, { ...ALWAYS, ...own }]);
+      expect(etag, path).toMatch(/^"[0-9a-f-]+"$/);
+      const init = { headers: { 'if-none-match': etag } };
+      const held = await ask(app, `https://${one.host}${path}`, init);
+      const { 'content-type': _type, ...rest } = { ...ALWAYS, ...own, etag };
+      expect([held.status, headersOf(held)], path).toEqual([304, rest]);
+    }
+    const ticket = await ask(app, `https://${one.host}${ticketFor(one.versionId)}`);
+    expect([ticket.status, headersOf(ticket)]).toEqual([
+      200,
+      { ...ALWAYS, 'cache-control': 'no-store', ...type('application/json') },
+    ]);
+  });
+
+  it('a private link and all that lies below it', async () => {
+    const app = everySite();
+    for (const [path, own] of [
+      ['', HTML],
+      ['/kontakt/', HTML],
+      [files.style, type('text/css; charset=utf-8')],
+      [files.picture, type('image/webp')],
+      [files.font, type('font/woff2')],
+      [files.script, type('text/javascript; charset=utf-8')],
+    ] as const) {
+      // A tag that is sent changes nothing: the answer has none.
+      const init = { headers: { 'if-none-match': '*' } };
+      const answer = await ask(app, `https://${one.host}${link}${path}`, init);
+      expect([answer.status, headersOf(answer)], path).toEqual([200, { ...PRIVATE, ...own }]);
+    }
+  });
+
+  it('its token is in no log line, no report and no header, whatever the real route answers', async () => {
+    const lines: unknown[] = [];
+    for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+      vi.spyOn(console, level).mockImplementation((...line) => void lines.push(line));
+    }
+    for (const out of [process.stdout, process.stderr]) {
+      vi.spyOn(out, 'write').mockImplementation((chunk) => lines.push(chunk) > 0);
+    }
+    const reported: { error: Error }[] = [];
+    const app = everySite(reported);
+    const letter = token.search(/[A-Za-z]/);
+    const rest = token.slice(letter + 1);
+    const code = token.charCodeAt(letter).toString(16);
+    const encoded = `${PREVIEW_PATH}${token.slice(0, letter)}%${code}${rest}`;
+    const answers: [string, Response][] = [];
+    const all = async (paths: readonly string[]) => {
+      for (const host of [one.host, moved.host, moved.own, `nobody.${SITES}`]) {
+        for (const path of paths) {
+          for (const method of ['GET', 'HEAD', 'POST']) {
+            answers.push([
+              `${method} ${path}`,
+              await ask(app, `https://${host}${path}`, { method }),
+            ]);
+          }
+        }
+      }
+    };
+    const below = ['', '/', '/kontakt', '/kontakt/', '/nothing', '//x', ...Object.values(files)];
+    await all([link, encoded, `${link}.`, `${link}%20`].flatMap((l) => below.map((b) => l + b)));
+    // Without an object store the picture is an error of ours, which is reported.
+    vi.stubEnv('APP_ENV', 'production');
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      await all([`${link}${files.picture}`, `${encoded}${files.picture}`]);
+    } finally {
+      useLocalStore();
+      vi.restoreAllMocks();
+    }
+    expect(new Set(answers.map(([, { status }]) => status))).toEqual(new Set([200, 404, 500]));
+    for (const [name, answer] of answers) {
+      expect(JSON.stringify(headersOf(answer)), name).not.toContain(rest);
+      expect(answer.headers.get('referrer-policy'), name).toBe('no-referrer');
+      expect(answer.headers.has('location'), name).toBe(false);
+      if (answer.status !== 200) expect(await answer.text(), name).not.toContain(rest);
+    }
+    expect(reported.map(({ error }) => error.message)).toEqual(
+      Array(4).fill('site pictures: store_missing'),
+    );
+    const told = reported.flatMap(({ error }) =>
+      Object.getOwnPropertyNames(error).map((key) => Reflect.get(error, key)),
+    );
+    expect(JSON.stringify([lines, told])).not.toContain(rest);
   });
 });
 

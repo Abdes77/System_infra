@@ -51,6 +51,11 @@ export interface LiveSite extends OpenSite {
   sha256: string;
 }
 
+/** A site with the version shown to whoever asks: the live one, or that of a private preview. */
+export interface ShownSite extends OpenSite {
+  versionId: string;
+}
+
 /** `why` is for logs and tests, never for the visitor. */
 export type GateAnswer<S> =
   | { answer: 'unknown' }
@@ -230,35 +235,36 @@ export function siteMode(site: OpenSite): 'open' | 'presentation' {
 /** What answers a request once the order let it through. */
 type Answers<S> = (c: Context, site: S) => Promise<Response>;
 
-/** The one order: a request the gate refuses gets the plain 404, and `answer` never sees it. */
+/**
+ * The one order: a request the gate refuses gets the plain 404, and `answer` never sees it.
+ *
+ * The network keeps an answer for its 60 s from the end, but the gate was asked before it was made,
+ * which may wait for the database, a loader or the object store: a name taken away would be shown
+ * for longer than the host's 30 s and those 60 s. So the gate is asked once more, out of its memory
+ * unless that ran out meanwhile, before an answer the network may keep. It keeps none to a `POST`,
+ * which is done once.
+ */
 const inOrder =
-  <S>(ask: (hostname: string) => Promise<GateAnswer<S>>, answer: Answers<S>) =>
+  <S extends OpenSite>(ask: (hostname: string) => Promise<GateAnswer<S>>, answer: Answers<S>) =>
   async (c: Context): Promise<Response> => {
-    const got = await ask(hostnameOf(c.req.raw));
-    return got.answer === 'open' ? answer(c, got.site) : notFound();
+    const hostname = hostnameOf(c.req.raw);
+    const got = await ask(hostname);
+    if (got.answer !== 'open') return notFound();
+    const { tenantId, siteId, mainHost } = got.site;
+    const first = await answer(c, got.site);
+    if (!first.headers.has(NETWORK_CACHE) || c.req.raw.method === 'POST') return first;
+    const again = await ask(hostname);
+    if (again.answer !== 'open') return notFound();
+    const now = again.site;
+    const same = tenantId === now.tenantId && siteId === now.siteId && mainHost === now.mainHost;
+    return same ? first : answer(c, now);
   };
 
-/**
- * The order around the pages of the sites. The network keeps a page for its 60 s from the answer, but
- * the gate was asked before the page was made, which may wait for the database and its loaders: a
- * name taken away would be shown for longer than the host's 30 s and those 60 s. So the gate is asked
- * once more, out of its memory unless that ran out meanwhile, before an answer the network may keep.
- */
+/** The order around the pages of the sites, and around what the network keeps as one. */
 export const aroundPage = (
   gate: SiteGate,
   page: Answers<LiveSite>,
-): ((c: Context) => Promise<Response>) => {
-  const live = (hostname: string) => gate.live(hostname);
-  return inOrder(live, async (c, site) => {
-    const answer = await page(c, site);
-    if (!answer.headers.has(NETWORK_CACHE)) return answer;
-    const again = await live(hostnameOf(c.req.raw));
-    if (again.answer !== 'open') return notFound();
-    const { tenantId, siteId, mainHost } = again.site;
-    const same = tenantId === site.tenantId && siteId === site.siteId && mainHost === site.mainHost;
-    return same ? answer : page(c, again.site);
-  });
-};
+): ((c: Context) => Promise<Response>) => inOrder((hostname) => gate.live(hostname), page);
 
 /** An address of ours on every site. */
 export interface SiteRoute {

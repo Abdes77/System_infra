@@ -5,19 +5,12 @@
 // watched, never replaced. Loaders and the picker stay registered, so this file runs in a module
 // context of its own. Tenants of this file only.
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
 import { PARTS, renderPage, type SiteDoc, type SiteSection } from '@erp/site';
 import { afterAll, afterEach, beforeAll, describe, expect, expectTypeOf, it, vi } from 'vitest';
-import {
-  contentHash,
-  findPage,
-  pagePath,
-  scriptHash,
-  siteOrigin,
-} from '../../src/sites/addresses.ts';
+import { findPage, pagePath, siteOrigin } from '../../src/sites/addresses.ts';
 import { createSiteApp } from '../../src/sites/app.ts';
 import { registerSiteLoader, type SiteSectionRef } from '../../src/sites/loaders.ts';
 import { SITE_LOADER_WAIT_MS, type SitePart } from '../../src/sites/pages.ts';
@@ -422,13 +415,6 @@ describe('the version of a page', () => {
 });
 
 describe('the pieces around it', () => {
-  it('the name of the script holds its hash; without the file it is `none`', () => {
-    const here = pathToFileURL(import.meta.filename);
-    const missing = new URL('./no-such-file.js', here);
-    expect(scriptHash([missing, here])).toBe(contentHash(readFileSync(here)));
-    expect(scriptHash([missing])).toBe('none');
-  });
-
   it('types: a loader gets the section as @erp/site has it, and the cases stay in src', () => {
     expectTypeOf<SiteSectionRef>().toEqualTypeOf<SiteSection>();
     // Vitest does not typecheck: `pnpm typecheck` reads the cases in src.

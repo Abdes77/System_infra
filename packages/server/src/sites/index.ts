@@ -1,10 +1,12 @@
 // @erp/server/sites: the tenants' websites (track TWS1, docs/design/part-45.md). Which site a
-// hostname means, whether it may be shown, the server of its pages (`app.ts`), its names
+// hostname means, whether it may be shown, the server of its pages (`app.ts`) and of the addresses
+// under `/_s/` every site has (`routes.ts`, with the files of `assets.ts`), its names
 // (`domains.ts`), its pictures (`images.ts`), the one way to change it (`store.ts`), private links
 // to a version (`preview.ts`), and the seams other tracks use (`outcomes.ts`, `visitor.ts`,
 // `pick.ts`, `loaders.ts`, `erase.ts`), all set in `register.ts`. It loads nothing of the member
 // path (`auth/`, `billing/`, `procedures/`).
 export { createSiteApp, type SiteApp, type SiteAppDeps } from './app.ts';
+export { SITE_ASSET_FILES, type SiteAssets, siteAssets } from './assets.ts';
 export {
   claimSiteSubdomain,
   releaseSiteSubdomain,
@@ -64,12 +66,14 @@ export {
   previewUrl,
 } from './preview.ts';
 export { registerSites, siteSeamKeys } from './register.ts';
+export { BASE_SITE_ROUTES, ticketRoute } from './routes.ts';
 export {
   aroundSite,
   createSiteGate,
   type GateAnswer,
   type LiveSite,
   type OpenSite,
+  type ShownSite,
   SITE_POINTER_TTL_MS,
   SITE_RUNTIME_TTL_MS,
   SITE_SWITCH_TTL_MS,

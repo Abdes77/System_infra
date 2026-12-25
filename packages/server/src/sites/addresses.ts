@@ -2,7 +2,6 @@
 // Q45.107), and the way back from an address to a page. What lies under `/_s/` is served by the
 // routes of the same app.
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import type { SiteBase, SiteDoc, SitePage } from '@erp/site';
 
 /** `https`; on a local stack (`localhost`) `http` with the port of `SITES_DOMAIN`. */
@@ -28,21 +27,34 @@ export const pictureAddress = (id: string, width: number): string =>
 export const contentHash = (content: string | Uint8Array): string =>
   createHash('sha256').update(content).digest('hex').slice(0, 16);
 
-/** The browser script: beside the bundle of a hosted function, else as the build wrote it. */
-const SCRIPT_FILES = ['./site/site.js', '../../../site/dist/site.js'].map(
-  (path) => new URL(path, import.meta.url),
-);
+/** A file under `/_s/` that belongs to a page. */
+export type OwnFile =
+  | { kind: 'style'; versionId: string; hash: string }
+  | { kind: 'script'; hash: string }
+  | { kind: 'font'; file: string }
+  | { kind: 'picture'; id: string; width: number };
 
-/** The hash of the browser script; `none` while it was not built: a page works without it. */
-export function scriptHash(files: readonly URL[] = SCRIPT_FILES): string {
-  for (const file of files) {
-    try {
-      return contentHash(readFileSync(file));
-    } catch {
-      // Not there: the next one.
-    }
-  }
-  return 'none';
+/** The name of the script on a page that was made while the script was not built. */
+export const NO_SCRIPT = 'none';
+
+const ID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+const HASH = '[0-9a-f]{16}';
+const STYLE = new RegExp(`^/_s/style/(${ID})-(${HASH})\\.css$`);
+const SCRIPT = new RegExp(`^/_s/script/(${HASH}|${NO_SCRIPT})\\.js$`);
+const FONT = /^\/_s\/style\/fonts\/([a-z0-9-]+\.woff2)$/;
+const PICTURE = new RegExp(`^/_s/i/(${ID})/([1-9][0-9]{0,3})\\.webp$`);
+
+/** The file an address of the four above means, or null; the fonts lie beside the style sheet. */
+export function ownFileAt(path: string): OwnFile | null {
+  const [, versionId, styleHash] = STYLE.exec(path) ?? [];
+  if (versionId && styleHash) return { kind: 'style', versionId, hash: styleHash };
+  const [, hash] = SCRIPT.exec(path) ?? [];
+  if (hash) return { kind: 'script', hash };
+  const [, file] = FONT.exec(path) ?? [];
+  if (file) return { kind: 'font', file };
+  const [, id, width] = PICTURE.exec(path) ?? [];
+  if (id && width) return { kind: 'picture', id, width: Number(width) };
+  return null;
 }
 
 /** The path of a page: the site's first language has no prefix, another one its own in lower case. */
