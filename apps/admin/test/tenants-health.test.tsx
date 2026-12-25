@@ -290,6 +290,14 @@ describe('health in the list', () => {
     expect(document.activeElement).toBe(list);
   });
 
+  it('has the title that takes the focus when nothing else on the page can', async () => {
+    const { host } = await open('/tenants');
+    const title = host.querySelector<HTMLElement>('[data-slot="page-title"]');
+    expect(title?.textContent).toBe(tx('tenants'));
+    // The test's DOM gives any element the focus, a browser only one with this.
+    expect(title?.getAttribute('tabindex')).toBe('-1');
+  });
+
   it('leaves the focus at "Next page" while there is one', async () => {
     const { host } = await open('/tenants');
     await click(button(host, tx('tenantsList.nextPage')));

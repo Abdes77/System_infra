@@ -531,7 +531,7 @@ describe('the start', () => {
     await tick('restoreRun.start.removed');
     expect(part('membersMayReturn')?.textContent).toBe(said('membersMayReturn'));
     expect(part('membersMayReturn')?.textContent).toBe(
-      `Members then, not nowWhoever still has an account gets their access back. A deleted or erased account does not come back.${former}`,
+      `Members then, not nowWhoever still has an account and was not erased gets their access back. An erased person or a deleted account never comes back.${former}`,
     );
     expect(part('membersNotRestored')).toBeNull();
     expect(part('membersRestored')).toBeNull();
@@ -539,6 +539,16 @@ describe('the start', () => {
     expect(dialog().textContent).toContain(tx('restoreRun.start.removedHelp'));
     await tick('restoreRun.start.removed');
     expect(part('membersNotRestored')?.textContent).toBe(said('membersNotRestored'));
+  });
+
+  it('says of one person who is gone that an erased one does not come back', async () => {
+    // An erased person may still have an account: the account alone promises nothing.
+    await open(answersOf(preview({ report: { access: { membersNotRestored: ['erased'] } } })));
+    await askStart();
+    await tick('restoreRun.start.removed');
+    expect(dialog().querySelector('[data-access="membersMayReturn"] p')?.textContent).toBe(
+      'If this person still has an account and was not erased, they get their access back. An erased person or a deleted account never comes back.',
+    );
   });
 
   it('says of a finished restore exactly who got their access back', async () => {
