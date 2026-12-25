@@ -2,6 +2,7 @@
 // takes and which schedules exist. Pure bookkeeping: nothing here touches the database.
 import type { Actor, Change, Json, OutboxHandler, TenantDb } from '@erp/db';
 import type { WorkQueueName } from '@erp/db/queue';
+import { DEFAULT_JOB_ACCOUNT, JOB_ACCOUNTS, type JobAccount } from './account.ts';
 import type { JobErrorReporter } from './report.ts';
 
 /** The queues a job may name: the work queues of `@erp/db/queue` (never `dead`). */
@@ -40,6 +41,11 @@ export interface JobDef {
   queue: QueueName;
   /** A feature key; `@erp/jobs` may import `@erp/db` only, so it is a plain string here. */
   feature: string;
+  /**
+   * What the job does for an account that is not open (`account.ts`): named at `defineJob`, or
+   * for the job's name in the list given to `nameJobAccounts`; neither is `waits`.
+   */
+  account?: JobAccount;
   handler(ctx: JobContext): Promise<JobResult>;
 }
 
@@ -70,6 +76,7 @@ const schedules = new Map<string, ScheduleDef>();
 // topic (exact, or `<prefix>.*`) -> jobs in registration order
 const subscriptions = new Map<string, JobDef[]>();
 const outboxEntries = new Map<string, OutboxHandler>();
+const namedAccounts = new Map<string, JobAccount>();
 let scrub: ((text: string) => string) | undefined;
 let reporter: JobErrorReporter | undefined;
 let afterRunHook: ((tenantId: string) => void | Promise<void>) | undefined;
@@ -80,6 +87,32 @@ export function clearRegistry(): void {
   schedules.clear();
   subscriptions.clear();
   outboxEntries.clear();
+  // `namedAccounts` stays: it is said about names, not about what is registered now.
+}
+
+/**
+ * Names the `account` of jobs by their name, for a process that keeps one list of all its jobs
+ * (the server's `jobs/accounts.ts`). A job that names its own at `defineJob` keeps it.
+ */
+export function nameJobAccounts(list: Readonly<Record<string, JobAccount>>): void {
+  for (const [name, account] of Object.entries(list)) {
+    if (!JOB_ACCOUNTS.includes(account)) {
+      throw new Error(`job "${name}": unknown account "${String(account)}"`);
+    }
+    namedAccounts.set(name, account);
+  }
+}
+
+/** The `account` a job named, at `defineJob` or in a list; undefined when it named none. */
+export function namedAccountOf(job: Pick<JobDef, 'name' | 'account'>): JobAccount | undefined {
+  // A handler of the old outbox (`on.<topic>`) is the platform's own notice (security, domains).
+  if (job.name.startsWith(OUTBOX_PREFIX)) return 'records';
+  return job.account ?? namedAccounts.get(job.name);
+}
+
+/** What a job does for an account that is not open: what it named, else `waits`. */
+export function accountOf(job: Pick<JobDef, 'name' | 'account'>): JobAccount {
+  return namedAccountOf(job) ?? DEFAULT_JOB_ACCOUNT;
 }
 
 /**
@@ -132,6 +165,9 @@ function add(def: JobDef, internal: boolean): JobDef {
     throw new Error(`job "${name}": a feature key is required`);
   }
   if (typeof def.handler !== 'function') throw new Error(`job "${name}": a handler is required`);
+  if (def.account !== undefined && !JOB_ACCOUNTS.includes(def.account)) {
+    throw new Error(`job "${name}": unknown account "${String(def.account)}"`);
+  }
   const staffName = name.startsWith(STAFF_PREFIX);
   if (staffName && def.queue !== 'staff') {
     throw new Error(`job "${name}": a name starting with "staff." belongs on queue "staff"`);
@@ -144,6 +180,7 @@ function add(def: JobDef, internal: boolean): JobDef {
     name,
     queue: def.queue,
     feature: def.feature,
+    ...(def.account === undefined ? {} : { account: def.account }),
     handler: def.handler,
   };
   jobs.set(name, registered);
@@ -155,6 +192,7 @@ export function defineJob(def: {
   name: string;
   queue: QueueName;
   feature: string;
+  account?: JobAccount;
   handler(ctx: JobContext): Promise<JobResult>;
 }): JobDef {
   return add(def, false);

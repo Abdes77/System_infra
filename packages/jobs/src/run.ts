@@ -43,7 +43,9 @@ import {
   type QueueJobData,
   SETTLE_JOB,
 } from '@erp/db/queue';
+import { ACCOUNT_WAIT_SECONDS, accountDecision, accountOpen, jobFeatures } from './account.ts';
 import {
+  accountOf,
   configuredAfterRun,
   configuredReporter,
   type JobContext,
@@ -346,10 +348,28 @@ async function decide(
       createdAt: new Date(row.created_at),
     };
   }
-  // `admin.core` is no tenant's feature: staff jobs are not checked.
-  if (def.queue !== 'staff' && !runtime.features.includes(def.feature)) {
-    if (ref) await markEventDone(db, ref, def.name, names, doneOptions(hold, since));
-    return { kind: 'skipped' };
+  // `admin.core` is no tenant's feature and staff work for a tenant in every billing stage:
+  // staff jobs are not checked.
+  if (def.queue !== 'staff') {
+    // An account that does not pay (`account.ts`): read now, never from a cache.
+    const billing = await platformApi(role).billing_state(tenantId);
+    const open = accountOpen({ status: runtime.status, stage: billing.stage });
+    const decision = accountDecision(accountOf(def), open, ref === null);
+    if (decision === 'wait') {
+      // Neither done nor failed: the same event comes again, on the other of two keys (the key
+      // of this run is still taken), so one job waits per event however long the account is shut.
+      return {
+        kind: 'again',
+        afterSeconds: ACCOUNT_WAIT_SECONDS,
+        n: (data.n % 2) + 1,
+        data,
+        def,
+      };
+    }
+    if (decision === 'skip' || !jobFeatures(runtime.features, billing).includes(def.feature)) {
+      if (ref) await markEventDone(db, ref, def.name, names, doneOptions(hold, since));
+      return { kind: 'skipped' };
+    }
   }
   const result = await runHandler(
     fetched,

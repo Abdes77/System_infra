@@ -1,6 +1,16 @@
 // @erp/jobs: background work behind a small interface (docs/design/part-02.md section 10).
 // Imports `@erp/db` only.
 
+export {
+  ACCOUNT_WAIT_SECONDS,
+  type AccountState,
+  accountDecision,
+  accountOpen,
+  DEFAULT_JOB_ACCOUNT,
+  JOB_ACCOUNTS,
+  type JobAccount,
+  jobFeatures,
+} from './account.ts';
 export { type ConsumeDeadOptions, consumeDead } from './dead.ts';
 export {
   buildsOverlap,
@@ -20,6 +30,7 @@ export {
 export { cancelJob, enqueueJob, jobEvent } from './enqueue.ts';
 export { type RebuildOptions, type RebuildResult, rebuildPointers } from './rebuild.ts';
 export {
+  accountOf,
   configureJobs,
   defineJob,
   defineSchedule,
@@ -27,6 +38,8 @@ export {
   type JobDef,
   type JobResult,
   jobByName,
+  namedAccountOf,
+  nameJobAccounts,
   onEvent,
   type QueueName,
   registeredJobs,

@@ -6,7 +6,8 @@
 // keeps a second job away while an earlier run for that tenant still waits or runs.
 import { platformApi } from '@erp/db';
 import type { Queue, QueueJobData, QueueSchedule } from '@erp/db/queue';
-import { registeredSchedules, type ScheduleDef } from './registry.ts';
+import { accountDecision, accountOpen, jobFeatures } from './account.ts';
+import { accountOf, registeredSchedules, type ScheduleDef } from './registry.ts';
 
 /** How often a worker claims its due schedules (milliseconds). */
 export const SCHEDULE_EVERY_MS = 10_000;
@@ -68,10 +69,14 @@ export async function syncSchedules(queue: Queue, options: ScheduleOptions = {})
   await queue.syncSchedules(defs);
 }
 
-/** An active tenant of the queue's database and the features it has now. */
+/**
+ * An active tenant of the queue's database, the features a job of it may count on now and whether
+ * its account is open (`account.ts`).
+ */
 interface ScheduledTenant {
   id: string;
   features: readonly string[];
+  open: boolean;
 }
 
 /**
@@ -93,7 +98,12 @@ async function tenantsOf(
       if (only && !only.has(id)) continue;
       const runtime = await api.tenant_runtime(id);
       if (runtime && runtime.status === 'active' && runtime.databaseId === databaseId) {
-        out.push({ id, features: runtime.features });
+        const billing = await api.billing_state(id);
+        out.push({
+          id,
+          features: jobFeatures(runtime.features, billing),
+          open: accountOpen({ status: runtime.status, stage: billing.stage }),
+        });
       }
     }
     if (ids.length < TENANT_PAGE) return out;
@@ -108,7 +118,11 @@ async function tenantsOf(
  * drain with skipped jobs).
  */
 function wouldRun(job: ScheduleDef['job'], tenant: ScheduledTenant): boolean {
-  return job.queue === 'staff' || tenant.features.includes(job.feature);
+  if (job.queue === 'staff') return true;
+  // An account that is not open: only a job that `records` is queued, so nothing is queued hour
+  // after hour for a company that stays shut for years.
+  if (accountDecision(accountOf(job), tenant.open, true) !== 'run') return false;
+  return tenant.features.includes(job.feature);
 }
 
 /**
