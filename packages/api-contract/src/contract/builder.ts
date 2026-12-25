@@ -57,6 +57,11 @@ export const builder = {
   versions: procedure({ ...reader, effect: 'read' }).output(
     z.object({ versions: z.array(versionInfoSchema) }),
   ),
+  /**
+   * Publishes an earlier version again. Refuses with `VALIDATION` what `publish` refuses of roles
+   * and workflows, and `feature_off` at `objects.<id>` for each object of which it would take away
+   * or change parts that a feature the workspace does not have governs.
+   */
   rollback: procedure({ ...publisher, effect: 'change' })
     .input(z.object({ toVersion: z.number().int(), note: z.string().optional() }))
     .output(versionInfoSchema),
