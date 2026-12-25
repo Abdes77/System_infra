@@ -2692,6 +2692,13 @@ added later: that change sends the event that makes the row, gives the seats and
 Without it the subscription changes nothing here, and the workspace has no seats of it. Use the
 workspace's own Stripe customer or a new one; one that belongs to another workspace is refused, with
 a line in the log.
+Check the id before you save it. The id of another workspace that runs on no subscription gives that
+workspace the row at once, with its seats, plan and clock, and correcting the metadata does not move
+the row. Then: end that subscription at Stripe, void its open invoices (refund a paid one), and make a
+new one with the right id, for the right workspace's own Stripe customer or a new one, not for the
+customer of the mistake: it may now belong to the wrong workspace. Ask a developer to look at the wrong
+workspace: its plan, its Stripe customer (the payment page would open that one), and its trial, whose
+end date no longer counts once a subscription has a row.
 
 ## The events the Stripe endpoint must send
 
