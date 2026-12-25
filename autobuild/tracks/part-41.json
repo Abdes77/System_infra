@@ -99,7 +99,7 @@
     "TADK",
     "TADH"
    ],
-   "steps_estimate": 58,
+   "steps_estimate": 67,
    "branch": "claude/final-build-tads",
    "priority": 5
   },
@@ -110,7 +110,7 @@
    "needs": [
     "TADS"
    ],
-   "steps_estimate": 33,
+   "steps_estimate": 58,
    "branch": "claude/final-build-tadm",
    "priority": 5
   },
@@ -122,7 +122,7 @@
     "TADN",
     "TADS"
    ],
-   "steps_estimate": 16,
+   "steps_estimate": 32,
    "branch": "claude/final-build-tadp",
    "priority": 5
   },
@@ -134,8 +134,31 @@
     "TADW",
     "TADS"
    ],
-   "steps_estimate": 18,
+   "steps_estimate": 38,
    "branch": "claude/final-build-tada",
+   "priority": 5
+  },
+  {
+   "id": "TADR",
+   "part": 41,
+   "name": "Bindings: shared ground",
+   "needs": [
+    "TADS",
+    "TADM"
+   ],
+   "steps_estimate": 19,
+   "branch": "claude/final-build-tadr",
+   "priority": 5
+  },
+  {
+   "id": "TADQ",
+   "part": 41,
+   "name": "Google Business Profile: facts for plans",
+   "needs": [
+    "TADS"
+   ],
+   "steps_estimate": 15,
+   "branch": "claude/final-build-tadq",
    "priority": 5
   },
   {
@@ -144,9 +167,10 @@
    "name": "Binding: Google Ads",
    "needs": [
     "TADM",
-    "TADG"
+    "TADG",
+    "TADR"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 19,
    "branch": "claude/final-build-tadg2",
    "priority": 5
   },
@@ -156,9 +180,10 @@
    "name": "Binding: Meta",
    "needs": [
     "TADM",
-    "TADF"
+    "TADF",
+    "TADR"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 30,
    "branch": "claude/final-build-tadf2",
    "priority": 5
   },
@@ -168,9 +193,10 @@
    "name": "Binding: Microsoft Advertising",
    "needs": [
     "TADM",
-    "TADB"
+    "TADB",
+    "TADR"
    ],
-   "steps_estimate": 8,
+   "steps_estimate": 23,
    "branch": "claude/final-build-tadb2",
    "priority": 5
   },
@@ -180,9 +206,10 @@
    "name": "Binding: TikTok",
    "needs": [
     "TADM",
-    "TADT"
+    "TADT",
+    "TADR"
    ],
-   "steps_estimate": 8,
+   "steps_estimate": 25,
    "branch": "claude/final-build-tadt2",
    "priority": 5
   },
@@ -192,9 +219,10 @@
    "name": "Binding: LinkedIn",
    "needs": [
     "TADM",
-    "TADL"
+    "TADL",
+    "TADR"
    ],
-   "steps_estimate": 8,
+   "steps_estimate": 22,
    "branch": "claude/final-build-tadl2",
    "priority": 5
   },
@@ -205,7 +233,7 @@
    "needs": [
     "TADS"
    ],
-   "steps_estimate": 20,
+   "steps_estimate": 40,
    "branch": "claude/final-build-tadi",
    "priority": 5
   },
@@ -216,7 +244,7 @@
    "needs": [
     "TADI"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 32,
    "branch": "claude/final-build-tadc",
    "priority": 5
   },
@@ -226,10 +254,12 @@
    "name": "Text tests and learning",
    "needs": [
     "TAB2",
-    "TADC",
-    "TADP"
+    "TAB3",
+    "TADA",
+    "TADP",
+    "TADC"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 13,
    "branch": "claude/final-build-tadx",
    "priority": 5
   },
@@ -240,7 +270,7 @@
    "needs": [
     "TADM"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 20,
    "branch": "claude/final-build-tado",
    "priority": 5
   },
@@ -251,7 +281,7 @@
    "needs": [
     "TADS"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 17,
    "branch": "claude/final-build-tadv",
    "priority": 5
   },
@@ -264,6 +294,73 @@
    "branch": "claude/final-build-tadz",
    "priority": 5,
    "owner_answer": "question C14 (docs/OPEN_QUESTIONS.md)"
+  },
+  {
+   "id": "TADU1",
+   "part": 41,
+   "name": "Advertising screens for the customer",
+   "needs": [
+    "TADS",
+    "TADY",
+    "TADM",
+    "TUI01"
+   ],
+   "steps_estimate": 17,
+   "branch": "claude/final-build-tadu1",
+   "priority": 5
+  },
+  {
+   "id": "TADU2",
+   "part": 41,
+   "name": "Advertising screens for staff",
+   "needs": [
+    "TADO",
+    "TADY"
+   ],
+   "steps_estimate": 19,
+   "branch": "claude/final-build-tadu2",
+   "priority": 5
+  },
+  {
+   "id": "TADU3",
+   "part": 41,
+   "name": "Advertising screens for the customer, second part: forms, a lead's origin, Business Profile",
+   "needs": [
+    "TADU1",
+    "TADI",
+    "TADQ"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tadu3",
+   "priority": 5
+  },
+  {
+   "id": "TADU4",
+   "part": 41,
+   "name": "Advertising screens for staff: rules and planner",
+   "needs": [
+    "TADU2",
+    "TADP",
+    "TADA",
+    "TADQ"
+   ],
+   "steps_estimate": 15,
+   "branch": "claude/final-build-tadu4",
+   "priority": 5
+  },
+  {
+   "id": "TADU5",
+   "part": 41,
+   "name": "Advertising screens for staff: leads, results, tests",
+   "needs": [
+    "TADU2",
+    "TADI",
+    "TADC",
+    "TADX"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tadu5",
+   "priority": 5
   }
  ]
 }

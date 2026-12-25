@@ -1,0 +1,31 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/best-practices/understand-api-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The waiting time comes from the header `retry-after`, whole seconds. The status and its name are in the table of the page; the message is invented and no page shows this body.",
+  "context": {},
+  "input": null,
+  "status": 503,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "retry-after": "120"
+  },
+  "body": {
+    "error": {
+      "code": 503,
+      "message": "The service is currently unavailable.",
+      "status": "UNAVAILABLE"
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "transient",
+      "code": "UNAVAILABLE",
+      "message": "The service is currently unavailable.",
+      "retryAfterMs": 120000,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

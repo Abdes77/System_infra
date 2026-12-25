@@ -275,7 +275,7 @@ describe('tenant jobs', () => {
     const platformSql = (text: string, params: unknown[]) =>
       withConn('migrator', 'platform', (conn) => conn.query(text, params));
     // A is overdue since an hour, its owner responsible for payment; B holds an unsent notice of
-    // its own (the table is no part of the fingerprint, so it is read by name below).
+    // its own, read by name below and taken away again before B is compared as a whole.
     const [wasA] = await platformSql(
       `select billing_user_id::text as billing_user_id, past_due_since
          from platform.tenant_billing where tenant_id = $1::uuid`,
@@ -302,6 +302,11 @@ describe('tenant jobs', () => {
           where tenant_id = $1::uuid order by key`,
         [tenantB],
       );
+    const dropNoticeOfB = () =>
+      platformSql('delete from platform.billing_notices where tenant_id = $1::uuid and key = $2', [
+        tenantB,
+        keyB,
+      ]);
     const wasB = await noticeOfB();
     const started = Date.now();
     try {
@@ -343,6 +348,7 @@ describe('tenant jobs', () => {
       expect(await readFakeInboxSince(w.b.memberEmail, started)).toEqual([]);
       expect(await readFakeInboxSince(`owner.${c.sentinel}@example.test`, started)).toEqual([]);
       expect(await noticeOfB()).toEqual(wasB);
+      await dropNoticeOfB();
       await expectBAndCUnchanged();
     } finally {
       await platformSql(
@@ -350,10 +356,7 @@ describe('tenant jobs', () => {
           where tenant_id = $1::uuid`,
         [tenantA, wasA?.billing_user_id ?? null, wasA?.past_due_since ?? null],
       );
-      await platformSql(
-        'delete from platform.billing_notices where tenant_id = $1::uuid and key = $2',
-        [tenantB, keyB],
-      );
+      await dropNoticeOfB();
     }
   }, 120_000);
 

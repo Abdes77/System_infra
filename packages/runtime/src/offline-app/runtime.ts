@@ -55,6 +55,11 @@ export interface OfflineWrites {
 
 /** Offline use, as `RuntimeDataProvider` gets it. */
 export interface OfflineRuntime {
+  /**
+   * Whose it is. The provider reads and writes through it only while its own `me` names them: a
+   * sign-in in another tab is known there before the app takes this away.
+   */
+  owner?: { tenant: { id: string }; user: { id: string } };
   connection: Connection;
   /** The changes waiting in the queue (`pendingView` of its items); the same object while they are. */
   pending(): PendingView;

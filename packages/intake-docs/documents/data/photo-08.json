@@ -1,0 +1,20 @@
+{
+  "id": "photo-08",
+  "group": "photo",
+  "language": "sv",
+  "format": "image",
+  "features": ["a landscape: nothing to read"],
+  "style": {},
+  "picture": {
+    "as": "jpeg",
+    "width": 1600,
+    "height": 1100,
+    "drawing": "landscape",
+    "ink": 10,
+    "paper": 248,
+    "noise": 4,
+    "blur": 0.5,
+    "quality": 66
+  },
+  "content": []
+}

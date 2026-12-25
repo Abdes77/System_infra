@@ -1,0 +1,64 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/reporting/paging",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The last page has no token. A row of a group that began on the page before is given as it is: adding up is the caller's work.",
+  "context": {},
+  "input": {
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": {
+      "$cursor": {
+        "stage": "search_term",
+        "token": "ExamplePageToken0002"
+      }
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00218"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "metrics": {
+          "costMicros": "300000",
+          "clicks": "1",
+          "conversions": 0
+        },
+        "searchTermView": {
+          "resourceName": "customers/1234567890/searchTermViews/111~222~cm9vZiByZXBhaXIgbmVhciBtZQ",
+          "searchTerm": "roof repair near me"
+        }
+      }
+    ],
+    "fieldMask": "searchTermView.searchTerm,campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,adGroup.id,metrics.costMicros,metrics.clicks,metrics.conversions"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "term": "roof repair near me",
+          "campaignId": "111~777~S",
+          "adGroupId": "222",
+          "spendMinor": 30,
+          "clicks": 1,
+          "leads": 0
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

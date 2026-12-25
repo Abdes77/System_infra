@@ -1,0 +1,22 @@
+{
+  "operation": "setTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addcampaigncriterions?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "There is nothing to send. A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "campaignId": "9000000301",
+    "targeting": {
+      "places": [],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "hasPlace": true
+  },
+  "code": "no_place",
+  "field": "targeting.places"
+}

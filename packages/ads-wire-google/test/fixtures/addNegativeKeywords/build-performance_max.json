@@ -1,0 +1,35 @@
+{
+  "page": "https://developers.google.com/google-ads/api/performance-max/create-campaign-criteria",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Performance Max takes excluded words on the campaign.",
+  "context": {},
+  "input": {
+    "campaignId": "112~778~P",
+    "texts": ["jobs"]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/campaignCriteria:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "operations": [
+        {
+          "create": {
+            "campaign": "customers/1234567890/campaigns/112",
+            "negative": true,
+            "keyword": {
+              "text": "jobs",
+              "matchType": "PHRASE"
+            }
+          }
+        }
+      ],
+      "partialFailure": true
+    }
+  }
+}

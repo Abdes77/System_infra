@@ -1,0 +1,66 @@
+{
+  "id": "ads.text.sign-shop-storefronts",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Bracket & Beam Signworks",
+      "what": "Storefront signs, channel letters, monument signs, vehicle wraps, ADA room signs. We did the signs for the Hartwell Clinic and all 11 Pico Burger locations. Survey, permit, build, install.",
+      "where": "Albuquerque, New Mexico",
+      "tone": "craftsman, to the point"
+    },
+    "offer": null,
+    "audience": "Property managers, franchise owners, facility managers, architects",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Built in our own shop in Albuquerque",
+        "We pull the permits",
+        "UL listed electric signs"
+      ],
+      "brands": ["Bracket & Beam"],
+      "otherBrands": ["SignRapid"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["Storefront signs and channel letters, made in New Mexico"],
+            "longHeadlines": [],
+            "descriptions": ["Built in our own shop in Albuquerque. Send us your drawings."],
+            "primaryTexts": [
+              "Metal cut, letters wired, faces fitted. Bracket & Beam makes storefront, monument and room signs, and UL listed electric signs. Ask for a quote."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": ["From site survey to installed sign"],
+            "longHeadlines": [],
+            "descriptions": ["Tell us about the building and we will plan the sign with you."],
+            "primaryTexts": [
+              "A new sign starts with a tape measure. We survey the site, build the sign and install it. We pull the permits. Send us the address to begin."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: sign making. A trade that sells to other firms, with a customer named in the words."
+}

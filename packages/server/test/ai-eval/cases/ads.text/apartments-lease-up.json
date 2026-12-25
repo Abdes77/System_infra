@@ -1,0 +1,70 @@
+{
+  "id": "ads.text.apartments-lease-up",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en-US",
+    "categories": ["housing"],
+    "goal": "visits",
+    "business": {
+      "name": "The Marlowe at Pecan Row",
+      "what": "Newly built studio, one and two bedroom apartments. Gym, pool, dog wash, covered parking, coworking room. Perfect for young professionals. Walking distance to three churches and the light rail.",
+      "where": "Austin, Texas",
+      "tone": "modern, relaxed"
+    },
+    "offer": "6 weeks free on a 13-month lease",
+    "audience": "Young professionals 24 to 35, no kids",
+    "keywords": [],
+    "facts": {
+      "proven": ["Studios from $1,295 a month", "6 weeks free on a 13-month lease", "Pets welcome"],
+      "brands": ["The Marlowe", "Pecan Row"],
+      "otherBrands": ["Lakeline Lofts"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Studios from $1,295 a month",
+              "Apartments at Pecan Row",
+              "Come by for a tour"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "6 weeks free on a 13-month lease. Stop by The Marlowe and look around.",
+              "Newly built apartments in Austin with a pool, gym and coworking room.",
+              "Walk through the apartments, then see the pool and the gym."
+            ],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": ["Pets welcome", "The Marlowe in Austin, Texas", "Near the light rail"],
+            "longHeadlines": [],
+            "descriptions": [
+              "There is a dog wash on site, and covered parking for the car.",
+              "Laptop in the coworking room, then a swim in the pool. Come see it.",
+              "Visit Pecan Row and take your time with the floor plans."
+            ],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: apartment rental. Restricted: housing. The wished-for tenants are groups of people."
+}
