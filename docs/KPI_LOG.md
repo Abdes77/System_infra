@@ -2636,3 +2636,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | S081 | K6 | navigation p95 74.7 ms; shell 321.21 kB gzip | target met; visited p95 74.7 ms, hovered p95 55.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 63.7 ms; shell 321.2 kB gzip | target met; visited p95 63.7 ms, hovered p95 56.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 80.3 ms; shell 321.21 kB gzip | target met; visited p95 80.3 ms, hovered p95 51.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 64.5 ms; shell 321.2 kB gzip | target met; visited p95 64.5 ms, hovered p95 63.4 ms; browser test e2e/perf/navigation.spec.ts |
