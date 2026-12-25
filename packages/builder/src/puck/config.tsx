@@ -20,6 +20,7 @@ import {
   newAction,
   SettingsForm,
 } from '../forms/index.ts';
+import { offeredIn } from '../print/registry.ts';
 import { CHILDREN_PROP, SLOT_PREFIX, slotOfProp, slotProp, slotsByType } from './convert.ts';
 import { useVisualEnv } from './env.tsx';
 
@@ -204,7 +205,7 @@ export function puckConfig({
         : { v: 1, settings: {} },
       render: (props: Props) => <BlockView props={props} type={type} />,
     };
-    if (def && features.includes(def.feature)) offered.push(type);
+    if (def && features.includes(def.feature) && offeredIn(def, page.root.type)) offered.push(type);
   }
   return {
     // The page's own title, parameters and roles are edited outside the canvas (page settings).

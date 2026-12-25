@@ -4,7 +4,15 @@
   "started_at": "2026-12-23T22:11:03Z",
   "runner": "01LiNex34wxAy6eFYn7gPsbR",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI10S09",
+    "phase": "build",
+    "attempt": 2,
+    "base": "a0f381aa7bd0b1fd47bef1447aad4fd16ada4c39",
+    "issued": false,
+    "issued_at": "2026-12-25T09:19:39Z",
+    "idle": 0
+  },
   "steps": {
     "TUI10S01": {
       "status": "done",
@@ -76,7 +84,7 @@
     },
     "TUI10S09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TUI10S10": {
       "status": "todo",
@@ -190,8 +198,16 @@
     "TUI10S19",
     "TUI10S20"
   ],
-  "watchdog": "trig_01PwxpKtt89eDXmccA6KeZVX",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T22:11:06Z",
-  "taken_over_at": "2026-12-25T06:44:01Z",
-  "reason": "the account stops; merge of main next"
+  "taken_over_at": "2026-12-25T09:21:47Z",
+  "last_failure": {
+    "id": "TUI10S09",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: packages/runtime/src/render/OpenPageProvider.tsx (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 42f39acd23fa3e7afd923d8339daf1d34b954a43 (git show 42f39acd23fa3e7afd923d8339daf1d34b954a43:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-25T09:19:39Z"
+  },
+  "reason": "size check of S09, ruled by the chain session"
 }

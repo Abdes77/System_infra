@@ -285,8 +285,15 @@ export async function buildPrint(input: BuildPrintInput): Promise<BuiltPrint> {
 
   const features =
     access.features ?? (await platformApi().tenant_runtime(tenantId))?.features ?? [];
-  const walk: PrintWalk = { registry: printRegistry(), features, scope };
   const email = input.root === 'email.document' ? (settings as EmailSettings) : null;
+  // The inner blocks carry `print.templates`; in an e-mail they belong to `print.emails` (design
+  // part 10, section 7: a company with e-mails alone designs e-mail templates, body and all).
+  const walk: PrintWalk = {
+    registry: printRegistry(),
+    features:
+      email && features.includes('print.emails') ? [...features, 'print.templates'] : features,
+    scope,
+  };
   const needs = email
     ? unique([
         ...collectNeeds(page.root, { ...walk, scope: emailScope(email, scope) }),

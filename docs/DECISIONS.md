@@ -12721,3 +12721,8 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 - TUI10S08: `outputsEntry` answers a list of one item or none, so the shell's user menu takes it in one line.
 - TUI10S08: the attach dialog preselects the first record type and the first writable attachment field; "Kept until" of an attached file reads "With the record".
 - TUI10S08: the list is keyed by the user id in the app's query client, the one the route's loader reads into; `retryOnMount` is off so a failed first read is shown once and asked again by "Try again".
+- TUI10S09: "New page" names the page itself (`<type> (print)`, `<type> (e-mail)`, `E-mail`), in English as the pages made for a record type are; it asks only the record type, the title is changed in the page settings.
+- TUI10S09: after "Create" the focus goes to the new page's heading (on a phone the editor is far below the page list); after "Cancel" or Escape back to "New page".
+- TUI10S09: the canvas's record types and fields are those of the draft the builder was given (as its pickers offer), with every action allowed there: the canvas reads no record and runs no action.
+- TUI10S09: a block without a record type of its own picks its fields from the template root's type (`TypeScopeProvider` around the panel); without it an inner print block offered no field.
+- TUI10S09: the block renderer of the open page's PDF is loaded when a page is printed (`import()` in `OpenPageProvider.tsx`), to take room in the first load from part 10's own code.

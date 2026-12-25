@@ -10,11 +10,13 @@ import { createUsePuck, Puck } from '@puckeditor/core';
 import '@puckeditor/core/no-external.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBuilder } from '../context.tsx';
+import { TypeScopeProvider } from '../forms/context.tsx';
 import { lookupsOf } from '../page-editor/lookups.ts';
+import { templateTypeOf } from '../print/registry.ts';
 import { limitsOf } from '../source.ts';
 import { puckConfig, slotSignature } from './config.tsx';
 import { fromPuck, toPuck } from './convert.ts';
-import { DesignRuntime, VisualEnvProvider } from './env.tsx';
+import { DesignRuntime, designRecordTypes, VisualEnvProvider } from './env.tsx';
 import { canonical, saveVisual, textWrapper } from './save.ts';
 
 const usePuckSelector = createUsePuck();
@@ -54,6 +56,18 @@ function Canvas({ pageId }: { pageId: string }) {
 
   const signature = body ? slotSignature(body, registry) : '';
   const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
+  // Made again only when a record type or a field changes, not with every edit of the page.
+  const typesSignature = useMemo(
+    () =>
+      JSON.stringify(store.objects.filter((o) => o.kind === 'record_type' || o.kind === 'field')),
+    [store.objects],
+  );
+  const objectsRef = useRef(store.objects);
+  objectsRef.current = store.objects;
+  const recordTypes = useMemo(
+    () => (typesSignature === '' ? [] : designRecordTypes(objectsRef.current)),
+    [typesSignature],
+  );
   const config = useMemo(() => {
     const current = bodyRef.current;
     if (!current) return null;
@@ -124,17 +138,19 @@ function Canvas({ pageId }: { pageId: string }) {
         </p>
       ) : null}
       <VisualEnvProvider value={{ lookups, registry }}>
-        <DesignRuntime features={features} pageId={pageId}>
-          <Puck
-            key={`${generation}:${signature}`}
-            config={config}
-            data={data}
-            onChange={onChange}
-            overrides={overrides}
-            iframe={{ enabled: false }}
-            headerTitle={text(body.title, i18n.language)}
-            height="75vh"
-          />
+        <DesignRuntime features={features} pageId={pageId} recordTypes={recordTypes}>
+          <TypeScopeProvider value={templateTypeOf(body.root)}>
+            <Puck
+              key={`${generation}:${signature}`}
+              config={config}
+              data={data}
+              onChange={onChange}
+              overrides={overrides}
+              iframe={{ enabled: false }}
+              headerTitle={text(body.title, i18n.language)}
+              height="75vh"
+            />
+          </TypeScopeProvider>
         </DesignRuntime>
       </VisualEnvProvider>
     </div>

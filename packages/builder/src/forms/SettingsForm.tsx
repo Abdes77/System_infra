@@ -448,8 +448,10 @@ export function SettingsForm({
   const schema = useMemo(() => settingsJsonSchema(def) as Schema, [def]);
   const errors = useMemo(() => errorMap(def.settings.safeParse(value).error), [def, value]);
   const types = useMemo(() => ({ ...STANDARD_FIELD_TYPES, ...fieldTypes }), [fieldTypes]);
+  // A block without a record type of its own picks from the one around it (a template's).
+  const outer = useTypeScope();
   const fields = (
-    <TypeScopeProvider value={typeof value.typeId === 'string' ? value.typeId : undefined}>
+    <TypeScopeProvider value={typeof value.typeId === 'string' ? value.typeId : outer}>
       {propertiesOf(schema).map((p) => (
         <Node
           key={p.name}

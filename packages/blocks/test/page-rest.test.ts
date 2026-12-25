@@ -33,7 +33,11 @@ const SHOWS: Record<string, 'layout' | 'content'> = {
   // Its number stands above the blocks under it.
   figure: 'content',
   form: 'content',
+  // The inbox and the meetings show their own rows, or say there are none.
+  inboxConversation: 'content',
+  inboxLeads: 'content',
   list: 'content',
+  meetings: 'content',
   'print.button': 'content',
   'print.document': 'content',
   tabs: 'layout',
@@ -46,6 +50,9 @@ const ONE_WAY: Record<string, string | null> = {
   calendar: null,
   detail: null,
   form: null,
+  // A row or a change of conversation is told to the page; the block shows its own rows without it.
+  inboxConversation: null,
+  inboxLeads: null,
   list: null,
 };
 /**

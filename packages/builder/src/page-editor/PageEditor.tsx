@@ -8,9 +8,12 @@ import { text, useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useBuilder } from '../context.tsx';
+import { TypeScopeProvider } from '../forms/context.tsx';
 import { emptySettings } from '../forms/index.ts';
+import { offeredIn, templateTypeOf } from '../print/registry.ts';
 import { rolesOf } from '../roles-editor/model.ts';
 import { limitsOf } from '../source.ts';
+import { NewPage } from '../starters/index.ts';
 import { AddBlock } from './AddBlock.tsx';
 import { BlockPanel } from './BlockPanel.tsx';
 import { BlockTreeView } from './BlockTreeView.tsx';
@@ -71,9 +74,10 @@ export function PageEditor() {
       ),
     [store.pages, i18n.language],
   );
+  const rootType = page?.body.root.type;
   const defs = useMemo(
-    () => registry.list().filter((d) => features.includes(d.feature)),
-    [registry, features],
+    () => registry.list().filter((d) => features.includes(d.feature) && offeredIn(d, rootType)),
+    [registry, features, rootType],
   );
   const defOf = (type: string) => registry.get(type);
 
@@ -198,6 +202,7 @@ export function PageEditor() {
     <div data-slot="page-editor" className="grid gap-4 md:grid-cols-[14rem_1fr]">
       <nav aria-label={t('pages.list')} data-slot="page-list" className="flex flex-col gap-1">
         <h2 className="m-0 text-base font-medium">{t('pages.list')}</h2>
+        <NewPage />
         {pages.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('pages.none')}</p>
         ) : (
@@ -225,7 +230,8 @@ export function PageEditor() {
         <p className="text-sm text-muted-foreground">{t('pages.choose')}</p>
       ) : (
         <div data-slot="page-work" className="flex min-w-0 flex-col gap-4">
-          <h2 className="m-0 text-lg font-semibold">
+          {/* "New page" moves the focus here once it has made one. */}
+          <h2 data-slot="page-heading" tabIndex={-1} className="m-0 text-lg font-semibold">
             {text(body.title, i18n.language) || t('pages.untitled')}
           </h2>
           {notice ? (
@@ -306,16 +312,19 @@ export function PageEditor() {
                 />
               </section>
 
-              <BlockPanel
-                node={selected}
-                def={defOf(selected.type)}
-                lookups={lookups}
-                onSettings={(value, valid) => setSettings(selected, value, valid)}
-                onAction={(event, action) => setAction(selected, event, action)}
-                roles={roles}
-                maxRoles={limits.rolesPerItem}
-                onRoles={(list) => setNodeRoles(selected, list)}
-              />
+              {/* An inner block of a template picks its fields from the root's record type. */}
+              <TypeScopeProvider value={templateTypeOf(root)}>
+                <BlockPanel
+                  node={selected}
+                  def={defOf(selected.type)}
+                  lookups={lookups}
+                  onSettings={(value, valid) => setSettings(selected, value, valid)}
+                  onAction={(event, action) => setAction(selected, event, action)}
+                  roles={roles}
+                  maxRoles={limits.rolesPerItem}
+                  onRoles={(list) => setNodeRoles(selected, list)}
+                />
+              </TypeScopeProvider>
             </>
           )}
 

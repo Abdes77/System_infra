@@ -1427,6 +1427,28 @@
       "iconTooLarge": "The app icon made from this image is larger than 512 kB. Use a simpler image, for example one with fewer colours or details.",
       "unreadable": "The image could not be read.",
       "uploadFailed": "The upload failed and nothing was changed. {{detail}}"
+    },
+    "starters": {
+      "new": "New page",
+      "type": "Record type",
+      "typeOptional": "Record type (optional)",
+      "chooseType": "Choose a record type.",
+      "noTypes": "There is no record type yet. Add one under Data first.",
+      "create": "Create",
+      "cancel": "Cancel",
+      "print": {
+        "menu": "Print template",
+        "about": "A document to print or save as PDF, for one record.",
+        "title": "{{name}} (print)",
+        "titleNone": "Print template"
+      },
+      "email": {
+        "menu": "E-mail template",
+        "about": "An e-mail about one record, or about none.",
+        "title": "{{name}} (e-mail)",
+        "titleNone": "E-mail",
+        "body": "Write your message here."
+      }
     }
   },
   "billing": {

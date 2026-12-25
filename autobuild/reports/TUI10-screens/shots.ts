@@ -100,4 +100,13 @@ export const shots: Record<string, Shot> = {
       await page.waitForTimeout(500);
     },
   },
+  // The builder's page list with the menu "New page" open; nothing is added.
+  'builder-new-page': {
+    user: 'admin@gallery.test',
+    open: async (page, host) => {
+      await page.goto(`http://${host}/builder`);
+      await page.getByRole('button', { name: 'New page', exact: true }).click();
+      await expect(page.getByRole('menuitem', { name: 'Print template' })).toBeVisible();
+    },
+  },
 };

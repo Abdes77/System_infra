@@ -10,6 +10,7 @@ import { holdsAny, canPublish as mayPublish } from './access.ts';
 import { BuilderProvider } from './context.tsx';
 import { FormulaToolsProvider } from './formulas/tools.tsx';
 import { Preview, type PreviewApi, type PreviewApiFor } from './preview/Preview.tsx';
+import { builderRegistry } from './print/registry.ts';
 import { rolesOf } from './roles-editor/model.ts';
 import { type BuilderSection, defaultSections } from './sections.ts';
 import { type BuilderApi, type DraftSource, tenantSource } from './source.ts';
@@ -45,6 +46,8 @@ export function Builder({
   const own = useMemo(() => source ?? tenantSource(api), [source, api]);
   const store = useDraftStore(own);
   const [features, setFeatures] = useState<readonly string[]>([]);
+  // The given blocks and the inner blocks of a template, for the editors and the preview.
+  const blocks = useMemo(() => builderRegistry(registry, features), [registry, features]);
   const [pageId, setPageId] = useState<string | null>(null);
   const [newBlockType, setNewBlockType] = useState('');
   const [sectionKey, setSectionKey] = useState(sections[0]?.key ?? '');
@@ -106,7 +109,7 @@ export function Builder({
         store,
         api,
         source: own,
-        registry,
+        registry: blocks,
         features,
         pageId,
         setPageId,
@@ -203,7 +206,7 @@ export function Builder({
               api={previewApi}
               apiFor={previewApiFor}
               canGoLive={publishes}
-              registry={registry}
+              registry={blocks}
               pageId={pageId}
               rev={state.rev}
               features={features}
