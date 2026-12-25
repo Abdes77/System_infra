@@ -1,0 +1,505 @@
+// Counts the work a synchronous function does, so that a test can prove how it grows with its input
+// without a clock. The code under test is not changed and reports nothing itself: a step that forgot
+// to report would be missed exactly when it matters. Three things are counted:
+//
+// 1. Its own code: V8 counts how often each function and each block (so each turn of a loop) of the
+//    scripts under `packages/<name>/src` ran (precise coverage, over `node:inspector`).
+// 2. Its regular expressions: each match is done again by a small backtracking matcher that counts
+//    every step, those of failed tries too. It must find what the engine found; an expression it
+//    does not know is an error here, never a zero.
+// 3. The built-in methods of strings and arrays: the characters or entries they run over.
+//
+// The methods are wrapped only while the function runs. The counts are the same on every machine
+// and beside every load. Not seen: the inside of other built-ins (`Map`, `JSON`, `Object`), and
+// string concatenation, which V8 does without copying.
+import { Session } from 'node:inspector';
+import { setFlagsFromString } from 'node:v8';
+
+export class WorkLimitError extends Error {}
+
+// ---------- the matcher ----------
+
+type Step =
+  /** One character for which `test` holds, forwards. */
+  | { op: 'char'; test: (char: string) => boolean }
+  /** Try `first`; `second` when that fails. */
+  | { op: 'split'; first: number; second: number }
+  | { op: 'jump'; to: number }
+  | { op: 'start' | 'end' | 'boundary' | 'match' }
+  /** One character before (`-1`) or after (`1`) the place, not taken. */
+  | { op: 'look'; side: -1 | 1; negative: boolean; test: (char: string) => boolean };
+
+const programs = new Map<string, Step[]>();
+
+/** `re` as steps; throws for a part of the language that is not here. */
+function compile(re: RegExp): Step[] {
+  const id = String(re);
+  const known = programs.get(id);
+  if (known) return known;
+  const { source } = re;
+  const flags = re.flags.replace(/[gyd]/g, '');
+  if (flags.replace(/[iu]/g, '') !== '') throw new Error(`work: flags of ${id} are not known`);
+  const steps: Step[] = [];
+  let at = 0;
+  const unknown = (): never => {
+    throw new Error(`work: ${id} has a part the counter does not know, at ${at}`);
+  };
+  const peek = (value: string) => source.startsWith(value, at);
+  const take = (value: string): boolean => {
+    if (!peek(value)) return false;
+    at += value.length;
+    return true;
+  };
+  /** The source of one character's expression: a class, an escape, `.` or the character itself. */
+  const single = (): ((char: string) => boolean) => {
+    const from = at;
+    if (take('[')) {
+      while (at < source.length && !peek(']')) at += peek('\\') ? 2 : 1;
+      at += 1;
+    } else if (take('\\')) {
+      if (/[1-9kbB]/.test(source[at] as string)) unknown();
+      const long = /^(?:[pP]\{[^}]*\}|u\{[^}]*\}|u[\da-fA-F]{4}|x[\da-fA-F]{2}|.)/.exec(
+        source.slice(at),
+      );
+      at += long ? long[0].length : unknown();
+    } else {
+      if (/[)*+?{|^$]/.test(source[at] as string)) unknown();
+      at += 1;
+    }
+    const one = new RegExp(`^(?:${source.slice(from, at)})$`, flags);
+    const seen = new Map<string, boolean>();
+    return (char) => {
+      let is = seen.get(char);
+      if (is === undefined) {
+        is = one.test(char);
+        seen.set(char, is);
+      }
+      return is;
+    };
+  };
+  /** Puts a copy of `part` at the end, its targets moved along. */
+  const paste = (part: Step[]) => {
+    const base = steps.length;
+    for (const step of part) {
+      if (step.op === 'split') {
+        steps.push({ op: 'split', first: step.first + base, second: step.second + base });
+      } else if (step.op === 'jump') steps.push({ op: 'jump', to: step.to + base });
+      else steps.push(step);
+    }
+  };
+  /** What `build` appends, taken off again, with targets counted from its own start. */
+  const cut = (build: () => void): Step[] => {
+    const base = steps.length;
+    build();
+    return steps.splice(base).map((step) => {
+      if (step.op === 'split')
+        return { op: 'split', first: step.first - base, second: step.second - base };
+      return step.op === 'jump' ? { op: 'jump', to: step.to - base } : step;
+    });
+  };
+  const atom = (): boolean => {
+    if (take('^')) steps.push({ op: 'start' });
+    else if (take('$')) steps.push({ op: 'end' });
+    else if (take('\\b')) steps.push({ op: 'boundary' });
+    else if (peek('(?=') || peek('(?!') || peek('(?<=') || peek('(?<!')) {
+      const side = peek('(?<') ? -1 : 1;
+      at += side === -1 ? 3 : 2;
+      const negative = take('!') || !take('=');
+      steps.push({ op: 'look', side, negative, test: single() });
+      if (!take(')')) unknown();
+    } else if (take('(')) {
+      if (!take('?:') && peek('?')) unknown();
+      choice();
+      if (!take(')')) unknown();
+      return true;
+    } else {
+      steps.push({ op: 'char', test: single() });
+      return true;
+    }
+    return false;
+  };
+  const sequence = () => {
+    while (at < source.length && !peek('|') && !peek(')')) {
+      let repeats = false;
+      const part = cut(() => {
+        repeats = atom();
+      });
+      const count = /^(?:([*+?])|\{(\d+)(?:(,)(\d*))?\})(\?)?/.exec(source.slice(at));
+      if (!count) {
+        paste(part);
+        continue;
+      }
+      if (!repeats) unknown();
+      at += count[0].length;
+      const lazy = count[5] !== undefined;
+      const least = count[1] ? (count[1] === '+' ? 1 : 0) : Number(count[2]);
+      const most = count[1]
+        ? count[1] === '?'
+          ? 1
+          : Infinity
+        : count[3]
+          ? Number(count[4] || Infinity)
+          : least;
+      const either = (on: number, off: number): Step =>
+        lazy ? { op: 'split', first: off, second: on } : { op: 'split', first: on, second: off };
+      for (let i = 0; i < least; i += 1) paste(part);
+      if (most === Infinity) {
+        const head = steps.length;
+        steps.push(either(head + 1, head + part.length + 2));
+        paste(part);
+        steps.push({ op: 'jump', to: head });
+      } else {
+        const out = steps.length + (most - least) * (part.length + 1);
+        for (let i = least; i < most; i += 1) {
+          steps.push(either(steps.length + 1, out));
+          paste(part);
+        }
+      }
+    }
+  };
+  function choice(): void {
+    const parts = [cut(sequence)];
+    while (take('|')) parts.push(cut(sequence));
+    const total = parts.reduce((sum, part) => sum + part.length + 2, 0) - 2;
+    const out = steps.length + total;
+    parts.forEach((part, i) => {
+      const last = i === parts.length - 1;
+      if (!last) {
+        const here = steps.length;
+        steps.push({ op: 'split', first: here + 1, second: here + part.length + 2 });
+      }
+      paste(part);
+      if (!last) steps.push({ op: 'jump', to: out });
+    });
+  }
+  choice();
+  if (at < source.length) unknown();
+  steps.push({ op: 'match' });
+  programs.set(id, steps);
+  return steps;
+}
+
+const isWord = (char: string | undefined) => char !== undefined && /\w/.test(char);
+
+/** The first match of `re` in `text` from `from` on, each step told to `spend`. */
+function matchOf(
+  re: RegExp,
+  text: string,
+  from: number,
+  spend: (steps: number) => void,
+): { index: number; end: number } | null {
+  const steps = compile(re);
+  const wide = re.unicode;
+  const next = (i: number): string =>
+    wide ? String.fromCodePoint(text.codePointAt(i) as number) : (text[i] as string);
+  const before = (i: number): string => {
+    const pair = wide && i > 1 ? String.fromCodePoint(text.codePointAt(i - 2) as number) : '';
+    return pair.length === 2 ? pair : (text[i - 1] as string);
+  };
+  /** Where a match that starts at `start` ends; -1 for none. */
+  const tryAt = (start: number): number => {
+    const waiting: number[] = [0, start];
+    while (waiting.length > 0) {
+      let at = waiting.pop() as number;
+      let pc = waiting.pop() as number;
+      for (let on = true; on; ) {
+        spend(1);
+        const step = steps[pc] as Step;
+        pc += 1;
+        switch (step.op) {
+          case 'char': {
+            const char = at < text.length ? next(at) : '';
+            on = char !== '' && step.test(char);
+            at += char.length;
+            break;
+          }
+          case 'split':
+            waiting.push(step.second, at);
+            pc = step.first;
+            break;
+          case 'jump':
+            pc = step.to;
+            break;
+          case 'start':
+            on = at === 0;
+            break;
+          case 'end':
+            on = at === text.length;
+            break;
+          case 'boundary':
+            on = isWord(text[at - 1]) !== isWord(text[at]);
+            break;
+          case 'look': {
+            const there = step.side === -1 ? at > 0 : at < text.length;
+            const holds = there && step.test(step.side === -1 ? before(at) : next(at));
+            on = holds !== step.negative;
+            break;
+          }
+          case 'match':
+            return at;
+        }
+      }
+    }
+    return -1;
+  };
+  for (let start = from; start <= text.length; start += 1) {
+    const end = tryAt(start);
+    if (end >= 0) return { index: start, end };
+    if (re.sticky) break;
+  }
+  return null;
+}
+
+// ---------- the built-in methods ----------
+
+// biome-ignore lint/suspicious/noExplicitAny: any built-in method, called as it came
+type Method = (this: any, ...args: any[]) => any;
+
+/** The characters a search runs over: up to what it finds, or to the end. */
+const searched = (text: string, args: unknown[], found: number, from: number): number =>
+  (found < 0 ? Math.max(text.length - from, 0) : Math.abs(found - from)) +
+  String(args[0] ?? '').length;
+
+/** What one call costs; any method not named here runs over the whole string. */
+const STRING_COST: Record<string, (text: string, args: unknown[], result: unknown) => number> = {
+  at: () => 1,
+  charAt: () => 1,
+  charCodeAt: () => 1,
+  codePointAt: () => 1,
+  slice: (_text, _args, result) => (result as string).length + 1,
+  substring: (_text, _args, result) => (result as string).length + 1,
+  substr: (_text, _args, result) => (result as string).length + 1,
+  repeat: (_text, _args, result) => (result as string).length + 1,
+  startsWith: (_text, args) => String(args[0]).length,
+  endsWith: (_text, args) => String(args[0]).length,
+  indexOf: (text, args, result) => searched(text, args, result as number, Number(args[1] ?? 0)),
+  lastIndexOf: (text, args, result) =>
+    searched(text, args, result as number, Math.min(Number(args[1] ?? text.length), text.length)),
+};
+const ARRAY_COST: Record<string, (list: unknown[], args: unknown[], result: unknown) => number> = {
+  at: () => 1,
+  push: (_list, args) => args.length,
+  pop: () => 1,
+  slice: (_list, _args, result) => (result as unknown[]).length + 1,
+};
+/** Methods of a string that take an expression and run it over the whole of it. */
+const EXPRESSION_METHODS = ['match', 'matchAll', 'replace', 'replaceAll', 'search', 'split'];
+
+export interface Counted<T> {
+  result: T;
+  /** Characters of the packages' own source that ran, each as often as it ran. */
+  code: number;
+  /** Steps of the matcher. */
+  matching: number;
+  /** Characters and entries the built-in methods ran over. */
+  builtIn: number;
+}
+
+interface Range {
+  startOffset: number;
+  endOffset: number;
+  count: number;
+}
+interface Script {
+  url: string;
+  functions: { functionName: string; isBlockCoverage: boolean; ranges: Range[] }[];
+}
+
+const FLAGS = ['compilation-cache', 'turbofan', 'maglev'];
+const COUNTED = /\/packages\/[^/]+\/src\//;
+
+export class WorkCounter {
+  readonly #session = new Session();
+
+  /**
+   * Call it before `vi.resetModules()` and the import of the code to count: V8 counts the blocks of
+   * what it compiles from now on, and without its cache it compiles again what is loaded already.
+   * The optimizing compilers are off meanwhile: V8 does not count the calls of optimized code, and a
+   * function without a call loses the counts of its blocks too.
+   */
+  start(): void {
+    for (const flag of FLAGS) setFlagsFromString(`--no-${flag}`);
+    this.#session.connect();
+    this.#post('Profiler.enable');
+    this.#post('Profiler.startPreciseCoverage', { callCount: true, detailed: true });
+  }
+
+  stop(): void {
+    this.#post('Profiler.stopPreciseCoverage');
+    this.#session.disconnect();
+    // `maglev` stays off: Node 22 has it off by itself, and V8 does not say what it was.
+    for (const flag of FLAGS) if (flag !== 'maglev') setFlagsFromString(`--${flag}`);
+  }
+
+  /** The answer is there when `post` returns: the inspector of the own thread is synchronous. */
+  #post(method: string, params: object = {}): unknown {
+    let answer: unknown;
+    let failed: Error | null = new Error(`work: no answer to ${method}`);
+    this.#session.post(method, params, (error, result) => {
+      failed = error;
+      answer = result;
+    });
+    if (failed) throw failed;
+    return answer;
+  }
+
+  /**
+   * How many characters of the packages' own source ran since the last call. Not the sum of the
+   * counts: V8 joins a block to the one around it when both ran equally often.
+   */
+  #codeRun(): number {
+    const { result } = this.#post('Profiler.takePreciseCoverage') as { result: Script[] };
+    let run = 0;
+    for (const { url, functions } of result) {
+      if (!COUNTED.test(url)) continue;
+      for (const { functionName, isBlockCoverage, ranges } of functions) {
+        if (!isBlockCoverage && ranges.some(({ count }) => count > 0) && functionName !== '') {
+          throw new Error(`work: ${functionName} was compiled before the counter started`);
+        }
+        // The ranges of a function come nested: the first holds the others, each its own parts.
+        const around: Range[] = [];
+        for (const range of ranges) {
+          const { startOffset, endOffset, count } = range;
+          while (around.length > 0 && (around.at(-1) as Range).endOffset <= startOffset)
+            around.pop();
+          run += (count - (around.at(-1)?.count ?? 0)) * (endOffset - startOffset);
+          around.push(range);
+        }
+      }
+    }
+    return run;
+  }
+
+  /**
+   * Runs `work` once. Past `limit` steps outside its own code it is stopped with a
+   * `WorkLimitError`, so that an expression that backtracks without end fails instead of hanging.
+   */
+  count<T>(work: () => T, limit: number): Counted<T> {
+    let matching = 0;
+    let builtIn = 0;
+    // True while the counter itself or the inside of a built-in runs.
+    let inside = false;
+    const guard = () => {
+      if (matching + builtIn > limit) throw new WorkLimitError(`more than ${limit} steps`);
+    };
+    const spend = (steps: number) => {
+      matching += steps;
+      guard();
+    };
+    const native = RegExp.prototype.exec;
+    /** Counts one search of `re`, as the engine is about to do it. */
+    const countSearch = (re: RegExp, text: string, from: number) => {
+      const mine = matchOf(re, text, from, spend);
+      const probe = new RegExp(
+        re.source,
+        `${re.flags.replace(/[gy]/g, '')}${re.sticky ? 'y' : 'g'}`,
+      );
+      probe.lastIndex = from;
+      const real = native.call(probe, text);
+      const same = real ? mine?.index === real.index && mine.end === probe.lastIndex : !mine;
+      if (!same) throw new Error(`work: the counter and the engine disagree on ${re}`);
+      return mine;
+    };
+    const countAll = (re: RegExp, text: string, once: boolean) => {
+      for (let from = 0; from <= text.length; ) {
+        const found = countSearch(re, text, from);
+        if (!found || once) return;
+        from = found.end === found.index ? found.end + 1 : found.end;
+      }
+    };
+    /** Runs the counter's own part of a call without counting it. */
+    const aside = <R>(part: () => R): R => {
+      inside = true;
+      try {
+        return part();
+      } finally {
+        inside = false;
+      }
+    };
+    /** Functions handed to a built-in are the code under test again. */
+    const handedOver = (args: unknown[]) =>
+      args.map((arg) =>
+        typeof arg === 'function'
+          ? function (this: unknown, ...given: unknown[]) {
+              inside = false;
+              try {
+                return (arg as Method).apply(this, given);
+              } finally {
+                inside = true;
+              }
+            }
+          : arg,
+      );
+    const undo: (() => void)[] = [];
+    const wrap = (
+      home: object,
+      name: string | symbol,
+      cost: (self: never, args: unknown[], result: unknown) => number,
+      ahead?: (self: never, args: unknown[]) => void,
+    ) => {
+      const was = Object.getOwnPropertyDescriptor(home, name) as PropertyDescriptor;
+      const method = was.value as Method;
+      const counted: Method = function (...args) {
+        if (inside) return method.apply(this, args);
+        return aside(() => {
+          ahead?.(this as never, args);
+          const result = method.apply(this, handedOver(args));
+          builtIn += cost(this as never, args, result);
+          guard();
+          return result;
+        });
+      };
+      undo.push(() => Object.defineProperty(home, name, was));
+      Object.defineProperty(home, name, { ...was, value: counted });
+    };
+    const methodsOf = (home: object): string[] =>
+      Object.getOwnPropertyNames(home).filter(
+        (name) =>
+          name !== 'constructor' &&
+          typeof Object.getOwnPropertyDescriptor(home, name)?.value === 'function',
+      );
+
+    // Forgets what ran before.
+    this.#post('Profiler.takePreciseCoverage');
+    let result: T;
+    try {
+      const names = methodsOf(String.prototype);
+      const listNames = methodsOf(Array.prototype);
+      for (const name of names) {
+        if (['toString', 'valueOf'].includes(name)) continue;
+        const cost = STRING_COST[name] ?? ((text: string) => String(text).length + 1);
+        const expression = EXPRESSION_METHODS.includes(name);
+        wrap(String.prototype, name, cost as never, (self: never, args) => {
+          const [re] = args;
+          if (!expression || !(re instanceof RegExp)) return;
+          const once = name === 'search' || (!re.global && ['match', 'replace'].includes(name));
+          countAll(re, String(self), once);
+        });
+      }
+      for (const name of listNames) {
+        const cost = ARRAY_COST[name] ?? ((list: unknown[]) => list.length + 1);
+        wrap(Array.prototype, name, cost as never);
+      }
+      const whole = (self: { length: number }) => self.length + 1;
+      wrap(String.prototype, Symbol.iterator, whole as never);
+      wrap(Array.prototype, Symbol.iterator, whole as never);
+      for (const name of ['exec', 'test']) {
+        wrap(
+          RegExp.prototype,
+          name,
+          () => 1,
+          (self: never, args) => {
+            const re = self as RegExp;
+            countSearch(re, String(args[0]), re.global || re.sticky ? re.lastIndex : 0);
+          },
+        );
+      }
+      result = work();
+    } finally {
+      inside = true;
+      for (const back of undo.reverse()) back();
+    }
+    const code = this.#codeRun();
+    return { result, code, matching, builtIn };
+  }
+}

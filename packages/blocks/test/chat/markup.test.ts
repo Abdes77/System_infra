@@ -1,13 +1,14 @@
 // The text of an assistant answer (step T13DS07; design part 13, 2.25 and 5.2 case 6): a little
 // structure, and everything else as inert text. No node holds an address, whatever the text is,
 // and hostile runs of markers parse in linear time.
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type AnswerBlock,
   type AnswerInline,
   parseAnswerText,
 } from '../../src/blocks/chat/markup.ts';
 import { parseMarkdown } from '../../src/blocks/text/markdown.ts';
+import { type Counted, WorkCounter } from './work.ts';
 
 const text = (value: string): AnswerInline => ({ kind: 'text', text: value });
 const bold = (...children: AnswerInline[]): AnswerInline => ({ kind: 'bold', children });
@@ -192,25 +193,30 @@ describe('answer text: hostile input stays text', () => {
   });
 });
 
-/**
- * The quickest of five timings of ten parses, in milliseconds of this process's own processor time:
- * the clock on the wall also counts what other programs do meanwhile.
- */
-function timeOf(source: string): number {
-  let best = Number.POSITIVE_INFINITY;
-  for (let run = 0; run < 5; run += 1) {
-    const start = process.cpuUsage();
-    for (let i = 0; i < 10; i += 1) parseAnswerText(source);
-    const { user, system } = process.cpuUsage(start);
-    best = Math.min(best, (user + system) / 1_000);
-  }
-  return best;
-}
-
 const fill = (unit: string, length: number) =>
   unit.repeat(Math.ceil(length / unit.length)).slice(0, length);
 
+// The proof is the work, counted (`work.ts`), not the time: a reading of the clock, or of the
+// processor's time, says as much of the machine and of what else runs on it as of the parser, and
+// this test was red on GitHub's machines twice with a parser that is linear. The counts are the same
+// at every run. Each kind has a bound of its own, so that none hides in the sum of the others.
+type Work = Omit<Counted<unknown>, 'result'>;
+const KINDS_OF_WORK = ['code', 'matching', 'builtIn'] as const;
+/** At most this much per character of the text; the most today is 308, 27 and 6.4. */
+const MOST_PER_CHAR: Work = { code: 400, matching: 40, builtIn: 10 };
+/** How much more work a character may be in a longer text; today it is never more. */
+const GROWTH = 1.05;
+
 describe('answer text: linear time', () => {
+  const counter = new WorkCounter();
+  let counted: typeof parseAnswerText;
+  beforeAll(async () => {
+    counter.start();
+    vi.resetModules();
+    ({ parseAnswerText: counted } = await import('../../src/blocks/chat/markup.ts'));
+  });
+  afterAll(() => counter.stop());
+
   it.each([
     ['asterisks', (n: number) => fill('*', n)],
     ['double asterisks before a letter', (n: number) => fill('**a ', n)],
@@ -229,23 +235,34 @@ describe('answer text: linear time', () => {
       'a line separator after a long gap',
       (n: number) => `# a${' '.repeat(n / 2)}${fill('a', n / 2)}\u2028b`,
     ],
+    [
+      'a line separator after a heading of spaces',
+      (n: number) => `#${' '.repeat(n / 2)}${fill('a', n / 2)}\u2028b`,
+    ],
   ])('%s', (_name, build) => {
-    const texts = [build(8_000), build(16_000), build(64_000)];
-    let [short, long, longest] = [Infinity, Infinity, Infinity];
-    // Below 2 ms the clock and the machine's noise decide, not the parser; a quadratic parser takes
-    // far longer than 8 ms here. Twice the text: at most four times the time. Quadratic growth is
-    // also about four times per doubling, so that bound alone can miss it. Eight times the text: 8
-    // times the time when linear, 64 times when quadratic.
-    const linear = () => long <= 4 * Math.max(short, 2) && longest <= 24 * Math.max(short, 2);
-    // The shortest of up to three readings of each, in turns: another program that runs during one
-    // reading slows that one only, a parser that is not linear is slow in all three.
-    for (let turn = 0; turn === 0 || (turn < 3 && !linear()); turn++) {
-      const [a = 0, b = 0, c = 0] = texts.map(timeOf);
-      [short, long, longest] = [Math.min(short, a), Math.min(long, b), Math.min(longest, c)];
+    let shortest: Work | undefined;
+    for (const length of [8_000, 16_000, 64_000]) {
+      const source = build(length);
+      const { result, ...work } = counter.count(() => counted(source), 1_000 * length);
+      // The counted run is the parse a user gets.
+      expect(result).toEqual(parseAnswerText(source));
+      const perChar = {
+        code: work.code / source.length,
+        matching: work.matching / source.length,
+        builtIn: work.builtIn / source.length,
+      };
+      shortest ??= perChar;
+      // Checked length by length: a parser that is not linear is not asked for the longest text.
+      for (const kind of KINDS_OF_WORK) {
+        expect(perChar[kind], `${kind}, ${length}`).toBeLessThanOrEqual(MOST_PER_CHAR[kind]);
+        expect(perChar[kind], `${kind}, ${length}`).toBeLessThanOrEqual(GROWTH * shortest[kind]);
+      }
     }
-    expect(long).toBeLessThanOrEqual(4 * Math.max(short, 2));
-    expect(long).toBeLessThan(2_000);
-    expect(longest).toBeLessThanOrEqual(24 * Math.max(short, 2));
+    // A tripwire only, some hundred times what a parse takes: for a cost the counter does not see.
+    const source = build(64_000);
+    const start = performance.now();
+    parseAnswerText(source);
+    expect(performance.now() - start).toBeLessThan(2_000);
   });
 });
 
