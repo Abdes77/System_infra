@@ -1,20 +1,17 @@
 # Hand-over of track T12H (chain F)
 
-Written 25 December 2026, 04:22 UTC. Pull request 221 (draft). Check-in trig_01ASCpkdMoH1kVLoAZGyJw7S.
+Written 25 December 2026, 05:38 UTC. Pull request 221 (draft). Check-in trig_01ASCpkdMoH1kVLoAZGyJw7S.
 
-- **Done and reviewed:** T12HS01 (commit 02f3460ce). The plan has 27 steps after four rounds.
-- **T12HS01 is closed:** GitHub run 51714164774 on 02f3460ce, all jobs green (the line is in `autobuild/GITHUB_VERIFY.md`).
-- **In work:** T12HS01b is built (9cb8469bc, pushed); its review (fable, high) started 04:20. When
-  `autobuild/reports/T12HS01b.review.md` is there: next point. Without a report: `node autobuild/ab.mjs next` says what to do.
-- **Before the last gate of T12HS01b** (the one after its review): `node autobuild/ab.mjs pause "plan change"`, then the
-  gate, so that no next step is issued. Then `python3 autobuild/handoff/T12H/next/apply.py autobuild`,
-  delete the folder `next`, `node autobuild/ab.mjs validate`, `replan`, `resume`, `next`. It adds T12HS01c (four gaps a second
-  reading of T12HS01 found) and corrects the briefs of T12HS02a, T12HS02b and T12HS03 (a reading before the build).
-- **In the same pause, first: merge `origin/main`** (f4948a84c or later). Since it moved, pull request 221 conflicts in
-  `autobuild/FINDINGS.md`, `docs/DECISIONS.md` (keep both sides' lines) and `tools/contract-frozen.json` (both sides' hashes;
-  `tenancy.md` is merged by git, so its hash is computed anew, with a CONTRACT line); GitHub runs nothing until then. Then
-  `pnpm install`, `pnpm db:migrate` on dev, `test`, `split` (main brings tenant files 1500 to 1502), the step's tests,
-  and one full verify on that commit closes T12HS01b.
+- **Done and reviewed:** T12HS01 (02f3460ce, closed by GitHub run 51714164774) and T12HS01b (b8f872385; review: no
+  changes needed). The plan has 28 steps: T12HS01c is new, the briefs of T12HS02a, T12HS02b and T12HS03 are corrected.
+- **Merged:** `origin/main` 8bd90d915 at b9a8332b2 (local, not pushed). On that tree: frozen, typecheck, lint, check and
+  the migrations of dev, `test`, `split` exit 0; 418 tests of T12HS01b's areas passed.
+- **T12HS01b is NOT closed yet.** The reviewer's full verify was green, but on 3233eabf8 with an uncommitted
+  `autobuild/state.json`, not on the step's commit in a clean tree. Open: one full `pnpm verify` on the head of this branch in
+  a clean tree, exit code into a file, nothing else running; then the line of T12HS01b in `autobuild/GITHUB_VERIFY.md`
+  (`| T12HS01b | <commit> | local | success | yes | 8bd90d91576d6b1c0914e3473337d44aed0d6497 |`).
+- **The run is paused** (on purpose). Then: `node autobuild/ab.mjs resume` and `next`, which issues T12HS01c. Its gate asks
+  for T12HS01b's line.
 - **Pushing:** this session pushes only `claude/final-build-t12h`; the gate does it by itself. A GitHub run which that
   starts and which only waits is cancelled (order 675).
 - **Closing a step (orders 675 and 684, 25 December 02:45):** a local full `pnpm verify` with exit 0 on the step's
