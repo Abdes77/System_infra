@@ -9,8 +9,8 @@
     "phase": "build",
     "attempt": 1,
     "base": "aecf52e6bb908a76b167f8d0cc5e9332e51618de",
-    "issued": false,
-    "issued_at": "2026-12-24T18:57:00Z"
+    "issued": true,
+    "issued_at": "2026-12-25T01:58:40Z"
   },
   "steps": {
     "TWS11S01a": {
@@ -207,7 +207,7 @@
     "TWS11S11a",
     "TWS11S11b"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
   "runner_started_at": "2026-12-23T16:59:53Z",
   "taken_over_at": "2026-12-25T01:58:38Z"
 }
