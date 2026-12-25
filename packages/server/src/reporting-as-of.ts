@@ -19,10 +19,11 @@ export interface TrackedDb {
   /** Transactions began, and none of them on the reporting copy. */
   databaseOnly: () => boolean;
   /**
-   * Gives the handle up: from now on it opens no transaction, a run that begins (the rerun on the
-   * database itself too) ends before its first statement, and a running one at its next `tx.query`.
-   * The statement that runs now is not cancelled. The promise resolves, and never rejects, once
-   * every read still under way has ended; null when there is none.
+   * Gives the handle up: from now on it takes no read. A read that waits for its transaction (a
+   * place, a connection, the rerun on the database itself) still begins it, and ends before its first
+   * statement of its own; a running one ends at its next `tx.query`. The statement that runs now is
+   * not cancelled, and what is read through another handle goes on. The promise resolves, and never
+   * rejects, once every read still under way has ended; null when there is none.
    */
   giveUp: () => Promise<void> | null;
 }
@@ -42,9 +43,12 @@ const earlier = (a: Date | null, b: Date | undefined): Date | null =>
  * `db` (a reporting handle) as a handle that reads as `db` does and remembers when and where. With
  * `own`, the same tenant's handle of the database itself, a handle whose first transactions began
  * there and not on the copy (`databaseOnly`) reads there to its end: a copy that comes back
- * meanwhile is not asked any more.
+ * meanwhile is not asked any more. Throws when `own` is a handle of another tenant.
  */
 export function trackingAsOf(db: TenantDb, own?: TenantDb): TrackedDb {
+  if (own && own.tenantId !== db.tenantId) {
+    throw new Error('trackingAsOf: the handle of the database itself is of another tenant');
+  }
   let earliest: Date | null = null;
   let began = false;
   let beganOnCopy = false;

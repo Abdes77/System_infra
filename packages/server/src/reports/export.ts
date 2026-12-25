@@ -14,9 +14,12 @@
 // file: when it says "still being prepared", or its part of the time (`REPORT_COPY_SHARE`) ends, the
 // document is built again, whole, on the database itself; a build of the copy that is only slow goes
 // on beside it, and the first of the two that gives a whole document is the file (`firstWhole`).
-// Nothing of one build reaches the file of the other. Reads of a copy that were given up may still
-// hold a connection and a place of the tenant's cap: until they have ended, the tenant's next export
-// in this process asks no copy.
+// Nothing of one build reaches the file of the other, and both are builds of one instant. Reads of a
+// copy that were given up may still hold a connection and a place of the tenant's cap: until they
+// have ended, the tenant's next export in this process asks no copy.
+// A build that met a refusal of that cap (`TenantBusyError`) gives no document, whoever holds the
+// places and with or without a copy: the loader would show the refused list as an empty table. When
+// no other build gives one, the export fails with that error, which the job tries again.
 // For a tenant with `totals.rollups` both stores may answer totals from stored totals
 // (permissions.md §5.2), and a block that got one says "Figures as of".
 // Everything else (the output row, the access, images) is read, and everything is written, on
@@ -85,7 +88,7 @@ export class ReportExportError extends Error {
 
 export interface ExportReportInput {
   outputId: string;
-  /** The instant of the build (the scope's `now` and `today`); default now. */
+  /** The instant of every build (the scope's `now` and `today`); default the start of the export. */
   now?: Date | undefined;
   /** The time the export may take; default `REPORT_EXPORT_MS`. */
   deadlineMs?: number | undefined;
@@ -145,14 +148,11 @@ interface Noticed {
 /**
  * `store` as a store of the same reads that remembers what the loader takes for an empty block
  * (`whyEmpty` of `print/load.ts`): a refusal "still being prepared", when `preparing()` says it is
- * the copy's, and a `TenantBusyError`, when `crowded()` says that reads of a copy (of the other
- * build, or given up) may hold the tenant's places. The document is not used then, and the later reads are refused at once, which leaves the time and
- * the places to the other build. An export writes nothing through a store.
+ * the copy's, and every `TenantBusyError`. The document is not used then, and the later reads are
+ * refused at once, which leaves the time and the places to others. An export writes nothing
+ * through a store.
  */
-function noticing(
-  store: RecordStore,
-  { preparing, crowded }: { preparing: () => boolean; crowded: () => boolean },
-): Noticed {
+function noticing(store: RecordStore, preparing: () => boolean): Noticed {
   let refusal: { error: unknown } | null = null;
   let busy: TenantBusyError | null = null;
   let stopped = false;
@@ -161,7 +161,7 @@ function noticing(
     async (...args: A): Promise<R> => {
       if (stopped) throw new Error('the build was given up');
       if (refusal && preparing()) throw refusal.error;
-      if (busy && crowded()) throw busy;
+      if (busy) throw busy;
       try {
         return await read(...args);
       } catch (error) {
@@ -181,7 +181,7 @@ function noticing(
       computed: noticed(store.computed),
     },
     refused: () => refusal !== null && preparing(),
-    busy: () => (crowded() ? busy : null),
+    busy: () => busy,
     stop: () => {
       stopped = true;
     },
@@ -209,23 +209,32 @@ function begin(build: () => Promise<BuiltPrint>): Building {
   return { ended, end: () => end };
 }
 
-/** The document of a build that ended, or its error thrown. */
-function resultOf(end: Ended): BuiltPrint {
-  if (end.built === null) throw end.error;
-  return end.built;
+/**
+ * The refusal of the tenant's cap that a build met: through its store, or as the error it ended
+ * with (the names of companies are read without the store).
+ */
+function busyOf(end: Ended | null, reads: Noticed): TenantBusyError | null {
+  const busy = reads.busy();
+  if (busy) return busy;
+  return end?.built === null && end.error instanceof TenantBusyError ? end.error : null;
 }
 
-/** The word of the build on the database itself: a refusal of the cap comes before its document. */
-function lastWord(end: Ended, reads: Noticed): BuiltPrint {
-  const busy = reads.busy();
+/** The document of a build that ended, or its error thrown; a refusal of the cap comes first. */
+function resultOf(end: Ended, reads: Noticed): BuiltPrint {
+  const busy = busyOf(end, reads);
   if (busy) throw busy;
-  return resultOf(end);
+  if (end.built === null) throw end.error;
+  return end.built;
 }
 
 /** Per tenant, the exports of this process with a read of the copy given up and not yet ended. */
 const readsGivenUp = new Map<string, number>();
 
-/** Gives `copy` up, and keeps the tenant in `readsGivenUp` until its last read has ended. */
+/**
+ * Gives `copy` up, and keeps the tenant in `readsGivenUp` until its last read of records has ended.
+ * What the build reads on the database itself without a store (people, names of companies) is not
+ * given up: that ends at the build's next look at the deadline.
+ */
 function giveUp(tenantId: string, copy: TrackedDb): void {
   const ended = copy.giveUp();
   if (!ended) return;
@@ -260,8 +269,6 @@ interface TwoBuilds {
   onDatabase: Noticed;
   buildOnCopy: () => Promise<BuiltPrint>;
   buildOnDatabase: () => Promise<BuiltPrint>;
-  /** Tells the stores that both builds may read from now on. */
-  bothRun: () => void;
   /** When the part of the copy ends, and the export's deadline (ms since the epoch). */
   partEnds: number;
   deadline: number;
@@ -269,10 +276,12 @@ interface TwoBuilds {
 
 /**
  * The document of an export that may read a copy. The build on the copy runs alone until its part
- * ends; an error of its own before that is the export's. When it was refused, or has not ended by
+ * ends; an error of its own before that is the export's, and so is a refusal of the tenant's cap:
+ * a second build would ask for the same places. When the copy refused, or the build has not ended by
  * then, the second build runs on the database itself, and the first of the two that gives a whole
- * document wins. The second has the last word: its error is the export's, unless the copy gives its
- * document by the deadline. What is still under way at the end is given up.
+ * document wins. When neither does, a refusal of the cap that either met is the export's error, for
+ * the export to be tried again; else the second has the last word. What is still under way at the
+ * end is given up.
  */
 async function firstWhole(builds: TwoBuilds): Promise<BuiltPrint> {
   const { copy, onCopy, onDatabase, deadline } = builds;
@@ -286,9 +295,8 @@ async function firstWhole(builds: TwoBuilds): Promise<BuiltPrint> {
     await Promise.race([first.ended, until(builds.partEnds)]);
     if (!first.end() && (await withoutCopy(copy, builds.databaseId))) await first.ended;
     const alone = first.end();
-    if (alone && !onCopy.refused()) return resultOf(alone);
+    if (alone && (busyOf(alone, onCopy) || !onCopy.refused())) return resultOf(alone, onCopy);
 
-    builds.bothRun();
     const second = begin(builds.buildOnDatabase);
     const ofCopy = (): BuiltPrint | null => {
       const end = first.end();
@@ -304,7 +312,9 @@ async function firstWhole(builds: TwoBuilds): Promise<BuiltPrint> {
     if (!first.end()) await Promise.race([first.ended, until(deadline)]);
     const late = ofCopy();
     if (late) return late;
-    return lastWord(last, onDatabase);
+    const busy = busyOf(first.end(), onCopy);
+    if (busy) throw busy;
+    return resultOf(last, onDatabase);
   } finally {
     for (const timer of timers) clearTimeout(timer);
     onCopy.stop();
@@ -337,6 +347,8 @@ export async function exportReport(
     throw new ReportExportError('report_feature_off');
   }
   const { features } = runtime;
+  // One for both builds: around midnight two of their own could cover two different days.
+  const now = input.now ?? new Date(startedAt);
 
   // As the row's person only: their roles now, their store.
   const requestId = newId();
@@ -362,18 +374,17 @@ export async function exportReport(
       root: 'report',
       format,
       deadline,
-      now: input.now,
+      now,
       dataAsOf,
     });
   const buildWithCopy = (): Promise<BuiltPrint> => {
     const copy = trackingAsOf(getTenantDb(tenantId, undefined, { copy: 'reporting' }), db);
-    let both = false;
-    const onCopy = noticing(exportAccess(copy.db, found.access, actor, options).store, {
+    const onCopy = noticing(
+      exportAccess(copy.db, found.access, actor, options).store,
       // When every read ran on the database itself (no usable copy), its refusal is the last word.
-      preparing: () => !copy.databaseOnly(),
-      crowded: () => both,
-    });
-    const onDatabase = noticing(exporting.store, { preparing: () => false, crowded: () => both });
+      () => !copy.databaseOnly(),
+    );
+    const onDatabase = noticing(exporting.store, () => false);
     return firstWhole({
       tenantId,
       databaseId: runtime.databaseId,
@@ -382,19 +393,16 @@ export async function exportReport(
       onDatabase,
       buildOnCopy: () => build(onCopy.store, copy.dataAsOf),
       buildOnDatabase: () => build(onDatabase.store),
-      bothRun: () => {
-        both = true;
-      },
       partEnds: startedAt + timeMs * REPORT_COPY_SHARE,
       deadline,
     });
   };
   // While a read given up may still hold a connection and a place: once, on the database itself.
   const buildWithoutCopy = async (): Promise<BuiltPrint> => {
-    const reads = noticing(exporting.store, { preparing: () => false, crowded: () => true });
+    const reads = noticing(exporting.store, () => false);
     const only = begin(() => build(reads.store));
     await only.ended;
-    return lastWord(only.end() as Ended, reads);
+    return resultOf(only.end() as Ended, reads);
   };
   const built: BuiltPrint = await inLimits(() =>
     readsGivenUp.has(tenantId) ? buildWithoutCopy() : buildWithCopy(),

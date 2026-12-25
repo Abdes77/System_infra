@@ -14,11 +14,20 @@
 // TS9CS05c: a copy that is slow, hung or late with a refusal never costs an export its file: the
 // document is built on the database itself beside the copy's (the last block of this file, on
 // `LIST_PAGE`). The seam holds a chosen read until the test lets it go (`holding`).
+//
+// TS9CS05e: a refusal by the tenant's work limit gives no file with an empty table, whoever holds the
+// places (`copy-cap-other:`), and both builds of one export cover one moment (`one-now:`).
 import { inflateSync } from 'node:zlib';
 import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
 import type * as DbModule from '@erp/db';
-import { setTenantWorkLimit, TenantBusyError, type TenantDb, type TenantReadTx } from '@erp/db';
+import {
+  getTenantDb,
+  setTenantWorkLimit,
+  TenantBusyError,
+  type TenantDb,
+  type TenantReadTx,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   endReportingPools,
@@ -46,8 +55,10 @@ import { readFakePdfs } from '../../src/adapters/pdf.ts';
 import { TOTALS_ROLLUPS_FEATURE } from '../../src/context.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { exportAccess } from '../../src/print/access.ts';
+import type * as BuildModule from '../../src/print/build.ts';
 import { type BuildNotice, buildPrint } from '../../src/print/build.ts';
 import { type OutputFormat, readOutput } from '../../src/print/outputs.ts';
+import { trackingAsOf } from '../../src/reporting-as-of.ts';
 import { exportReport } from '../../src/reports/export.ts';
 import { testApp } from '../../src/testing.ts';
 import { accessOf, dealField, grantFeatures, type PrintWorkspace } from '../print/support.ts';
@@ -119,6 +130,8 @@ const seam = vi.hoisted(() => ({
   holds: [] as Hold[],
   /** The reads asked, for `HoldSpec.nth`: of the reporting handle, and of the stores by handle. */
   asked: { handle: 0, copy: 0, own: 0 },
+  /** The instant each build was given, in the order they began; undefined when it took its own. */
+  nows: [] as (Date | undefined)[],
   /** The statements that a reporting handle was given, wherever they ran. */
   statements: 0,
   /** When the export under test began (ms since the epoch). */
@@ -268,6 +281,15 @@ vi.mock('@erp/records', async (importOriginal) => {
       return { ...store, ...Object.fromEntries(READS.map((name) => [name, wrap(name)])) };
     },
   };
+});
+
+vi.mock('../../src/print/build.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof BuildModule>();
+  const buildPrint: typeof real.buildPrint = (input) => {
+    seam.nows.push(input.now);
+    return real.buildPrint(input);
+  };
+  return { ...real, buildPrint };
 });
 
 /** This run's `application_name` of the stand-in: a transaction with it ran on the copy. */
@@ -464,8 +486,16 @@ interface File {
 }
 type Asked = ReportRequest & { format: OutputFormat };
 
-/** The export of a new output of `userId`; the seam then holds what it did. */
-async function exported(userId: string, request: Asked, deadlineMs?: number): Promise<File> {
+/**
+ * The export of a new output of `userId`; the seam then holds what it did. With `now` null the
+ * export is given no instant.
+ */
+async function exported(
+  userId: string,
+  request: Asked,
+  deadlineMs?: number,
+  now: Date | null = NOW,
+): Promise<File> {
   const row = await requestReport(ws, userId, request);
   const before = readFakePdfs().length;
   seam.runs = [];
@@ -473,9 +503,10 @@ async function exported(userId: string, request: Asked, deadlineMs?: number): Pr
   seam.totals = [];
   seam.writes = [];
   seam.asked = { handle: 0, copy: 0, own: 0 };
+  seam.nows = [];
   seam.statements = 0;
   seam.startedAt = Date.now();
-  const result = await exportReport(ws.db, { outputId: row.id, now: NOW, deadlineMs });
+  const result = await exportReport(ws.db, { outputId: row.id, now: now ?? undefined, deadlineMs });
   if (request.format === 'pdf') {
     const [made] = readFakePdfs().slice(before);
     return { raw: made?.html ?? '', sheets: [], notices: result.notices };
@@ -1255,20 +1286,79 @@ describe('a report export and a copy that is slow, hung or late: xlsx', () => {
       const file = await holding(
         [
           { on: 'copy', at: 'inside', nth: last },
-          { on: 'own', at: 'inside', nth: 1 },
+          { on: 'own', at: 'inside', nth: last },
         ],
         async (read, second) => {
-          void read.arrived
-            .then(() => untilExportAt(EXPORT_MS - 50))
-            .then(() => read.letGo(new FieldNotReadyError(NAME)));
-          // The database itself needs more than the 50 ms the refusal leaves.
-          void second.arrived.then(() => later(200)).then(() => second.letGo());
-          const made = await exported(admin(), main, EXPORT_MS);
-          expect(read.taken).toBe(true);
-          return made;
+          let ended = false;
+          const making = exported(admin(), main, EXPORT_MS).finally(() => {
+            ended = true;
+          });
+          // Awaited below; an early failure is no unhandled rejection meanwhile.
+          making.catch(() => {});
+          await read.arrived;
+          await untilExportAt(EXPORT_MS - 50);
+          // The second build is at its last read when the refusal comes: begun only now, it would
+          // have had 50 ms for all of them.
+          expect(second.taken).toBe(true);
+          expect(ended).toBe(false);
+          // The export's clock stands at 50 ms before its deadline from here on, so that a loaded
+          // machine does not take from the second build what is left of its time.
+          const clock = vi.spyOn(Date, 'now').mockReturnValue(seam.startedAt + EXPORT_MS - 50);
+          try {
+            read.letGo(new FieldNotReadyError(NAME));
+            await read.settled;
+            // The build of the copy ends on its refusal, and that ends no export.
+            await later(50);
+            expect(ended).toBe(false);
+            second.letGo();
+            return await making;
+          } finally {
+            clock.mockRestore();
+          }
         },
       );
       expect(seam.runs.some((r) => r.source === 'reporting' && r.ok)).toBe(true);
+      expectTheSame(file, plain);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'copy-refused-late: the copy says "still being prepared" at its last read about half way, while the second build is held: the file of the database itself, no line',
+    async () => {
+      const plain = await todays(admin(), asked);
+      withCopy();
+      await exported(admin(), asked);
+      const last = seam.runs.length;
+      expect(last).toBeGreaterThan(1);
+      const { FieldNotReadyError } = await import('@erp/records');
+      const file = await holding(
+        [
+          { on: 'copy', at: 'inside', nth: last },
+          { on: 'own', at: 'inside', nth: 1 },
+        ],
+        async (read, second) => {
+          let ended = false;
+          const making = exported(admin(), asked, EXPORT_MS).finally(() => {
+            ended = true;
+          });
+          making.catch(() => {});
+          await Promise.all([read.arrived, second.arrived]);
+          await untilExportAt(EXPORT_MS / 2);
+          read.letGo(new FieldNotReadyError(NAME));
+          await read.settled;
+          // The build of the copy has ended on its refusal; the export waits for the second one.
+          await later(200);
+          expect(ended).toBe(false);
+          expect(Date.now() - seam.startedAt).toBeLessThan(EXPORT_MS);
+          second.letGo();
+          return making;
+        },
+      );
+      // Every read of the copy before the refused one gave its result.
+      expect(seam.runs).toHaveLength(last - 1);
+      for (const run of seam.runs) expect(run).toMatchObject({ source: 'reporting', ok: true });
+      expect(seam.own).toEqual(expect.arrayContaining(['list', 'totals']));
       expectTheSame(file, plain);
     },
     CASE_MS,
@@ -1460,6 +1550,114 @@ describe('a report export and a copy that is slow, hung or late: xlsx', () => {
     },
     CASE_MS,
   );
+
+  it(
+    'copy-cap: the list of the copy is refused and the second build ends at the deadline without a document: the export fails with TenantBusyError, which is tried again',
+    async () => {
+      withCopy();
+      await withOnePlace(() =>
+        holding(
+          [
+            { on: 'copy', at: 'before', nth: 1 },
+            { on: 'own', at: 'inside', nth: 1 },
+          ],
+          async (read, second) => {
+            void second.arrived
+              .then(() => read.letGo())
+              .then(() => untilExportAt(EXPORT_MS + 100))
+              .then(() => second.letGo());
+            await expect(exported(admin(), asked, EXPORT_MS)).rejects.toBeInstanceOf(
+              TenantBusyError,
+            );
+            expect(second.taken).toBe(true);
+            expect(seam.runs).toEqual([]);
+          },
+        ),
+      );
+    },
+    CASE_MS,
+  );
+
+  /** A read of the tenant that belongs to no export and keeps its place until it is let go. */
+  async function otherRead(): Promise<{ letGo: () => void; ended: Promise<void> }> {
+    const inside = latch<void>();
+    const gate = latch<void>();
+    const ended = ws.db.read(async () => {
+      inside.open();
+      await gate.promise;
+    });
+    await Promise.race([inside.promise, ended]);
+    return { letGo: () => gate.open(), ended };
+  }
+
+  it.each([
+    ['on the copy', withCopy, 'reporting'],
+    ['without a copy', withoutCopy, 'main'],
+  ] as const)(
+    'copy-cap-other: %s: another read of the tenant keeps its one place while the list of the export is asked: the export fails with TenantBusyError, built once, never a file with an empty table',
+    async (_where, copy, source) => {
+      const listOnly: Asked = { format: 'xlsx', pageId: LIST_ONLY_PAGE };
+      const plain = await todays(admin(), listOnly);
+      expect(textOf(plain)).toContain(`${MARK} Alpha`);
+      copy();
+      await withOnePlace(() =>
+        holding([{ on: 'copy', at: 'before', nth: 1 }], async (read) => {
+          let other: Awaited<ReturnType<typeof otherRead>> | undefined;
+          try {
+            const making = exported(admin(), listOnly, EXPORT_MS);
+            making.catch(() => {});
+            // The export has read its output row and its person; now it asks its list.
+            await read.arrived;
+            other = await otherRead();
+            read.letGo();
+            await expect(making).rejects.toBeInstanceOf(TenantBusyError);
+            // Refused before the part of the copy ended: no second build, nothing asked again.
+            expect(Date.now() - seam.startedAt).toBeLessThan(EXPORT_MS / 3);
+            expect(seam.asked).toEqual({ handle: 1, copy: 1, own: 0 });
+            expect(seam.runs).toEqual([]);
+            expect(seam.own).toEqual([]);
+          } finally {
+            other?.letGo();
+            await other?.ended;
+          }
+        }),
+      );
+      // The place is free again: the next try gives the file.
+      const file = await exported(admin(), listOnly, EXPORT_MS);
+      expect(new Set(seam.runs.map((r) => r.source))).toEqual(new Set([source]));
+      expect(textOf(file)).toContain(`${MARK} Alpha`);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'one-now: without an instant of its own the export gives both builds the same one, that of its start',
+    async () => {
+      withCopy();
+      await holding([{ on: 'copy', at: 'inside', nth: 1 }], async (read) => {
+        const from = Date.now();
+        await exported(admin(), asked, EXPORT_MS, null);
+        expect(read.taken).toBe(true);
+        // The build on the copy, and the one on the database itself when its part had ended.
+        expect(seam.own).toEqual(expect.arrayContaining(['list', 'totals']));
+        expect(seam.nows).toHaveLength(2);
+        const [first, second] = seam.nows.map((now) => now?.getTime());
+        expect(first).toBeDefined();
+        expect(second).toBe(first);
+        // Taken when the export started, not when a build did.
+        const at = first as number;
+        expect(at).toBeGreaterThanOrEqual(from);
+        expect(at).toBeLessThan(from + EXPORT_MS / 3);
+      });
+    },
+    CASE_MS,
+  );
+
+  it('own-tenant: a tracked handle of one tenant takes no handle of another tenant for the database itself', () => {
+    const copy = getTenantDb(ws.tenantId, undefined, { copy: 'reporting' });
+    expect(() => trackingAsOf(copy, getTenantDb(newId()))).toThrow('of another tenant');
+    expect(trackingAsOf(copy, ws.db).db.tenantId).toBe(ws.tenantId);
+  });
 
   it('copy-own-error: an unexpected error of the totals on the copy is the error of the export; the database itself is not asked', async () => {
     withCopy();
