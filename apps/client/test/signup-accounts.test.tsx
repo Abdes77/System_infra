@@ -18,6 +18,8 @@ const fake = vi.hoisted(() => ({
   next: 'u-a',
   /** What a call of somebody signed out is refused with. */
   refusal: 'UNAUTHENTICATED',
+  /** Who has a session the API refuses all the same: they must sign in again. */
+  again: null as string | null,
   /** What `signup.status` and `signup.start` answer, by user; without one, "not found". */
   status: {} as Record<string, unknown>,
   start: {} as Record<string, unknown>,
@@ -42,7 +44,9 @@ vi.mock('@orpc/client/fetch', () => ({
     async answer(name: string) {
       const { user } = fake;
       await fake.held;
-      if (!user) throw Object.assign(new Error('no'), { code: fake.refusal });
+      if (!user || user === fake.again) {
+        throw Object.assign(new Error('no'), { code: fake.refusal });
+      }
       const answer =
         name === 'tenants.mine'
           ? { tenants: [{ id: `t-${user}`, name: `Workspace of ${user}`, host: `${user}.test` }] }
@@ -95,6 +99,7 @@ beforeEach(() => {
     user: null,
     next: 'u-a',
     refusal: 'UNAUTHENTICATED',
+    again: null,
     status: {},
     start: {},
     held: null,
@@ -274,6 +279,22 @@ describe('two users of one browser: what was fetched for one is not shown to the
       expect(assign).not.toHaveBeenCalled();
     },
   );
+
+  it('/signup/done: a session that is there but must sign in again, and another one signs in', async () => {
+    fake.user = 'u-a';
+    fake.status['u-a'] = refusedTrial;
+    const { host } = await openApp(DONE, words.trialRefused);
+    fake.again = 'u-a';
+    fake.refusal = 'SIGNIN_REQUIRED';
+    await lookAgain();
+    expect(host.textContent).toContain(words.signInToGoOn);
+    const go = hold();
+    const paymentSeen = watch(host, words.continueToPayment);
+    await signIn(host, 'u-b');
+    await go();
+    await until(host, words.notYours);
+    expect(paymentSeen()).toBe(false);
+  });
 
   /** The picker of A, whose session then ends on `path`; the app is not loaded again. */
   async function fromPickerTo(path: '/signup' | '/signup/done', first: string | undefined) {
@@ -481,6 +502,98 @@ describe('"Signed in as"', () => {
     await settle();
     expect(paymentSeen()).toBe(false);
     expect(host.textContent).toContain(words.signInToGoOn);
+  });
+
+  it("/signup/done: another tab signed another one in: the new address never stands above the other one's payment page", async () => {
+    fake.user = 'u-a';
+    fake.status['u-a'] = refusedTrial;
+    const { host } = await openApp(DONE, words.trialRefused);
+    await until(host, signedInAs('u-a'));
+    // The session answers, the question about the signup does not yet.
+    const go = hold();
+    fake.user = 'u-b';
+    await lookAgain();
+    await until(host, signedInAs('u-b'));
+    expect(buttonOf(host, words.continueToPayment)).toBeUndefined();
+    expect(host.textContent).not.toContain(words.trialRefused);
+    await go();
+    await until(host, words.notYours);
+    // The one who may pay is back: the payment page is too.
+    fake.user = 'u-a';
+    await lookAgain();
+    await until(host, words.trialRefused);
+    await until(host, signedInAs('u-a'));
+  });
+
+  it('/signup/done: an answer for the one before that comes after another one was found is not shown', async () => {
+    fake.user = 'u-a';
+    fake.status['u-a'] = refusedTrial;
+    const { host } = await openApp(DONE, words.trialRefused);
+    await until(host, signedInAs('u-a'));
+    // Only this question waits.
+    const go = hold();
+    await lookAgain();
+    fake.held = null;
+    fake.user = 'u-b';
+    await lookAgain();
+    await until(host, words.notYours);
+    await until(host, signedInAs('u-b'));
+    const paymentSeen = watch(host, words.continueToPayment);
+    await go();
+    await settle();
+    expect(paymentSeen()).toBe(false);
+    expect(host.textContent).toContain(words.notYours);
+  });
+
+  it('/signup/done: a late answer about the session before does not bring its address back', async () => {
+    fake.user = 'u-a';
+    fake.status['u-a'] = refusedTrial;
+    const { host } = await openApp(DONE, words.trialRefused);
+    await until(host, signedInAs('u-a'));
+    const answered = globalThis.fetch;
+    let go = () => {};
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const answer = await answered(url, init);
+      if (url === '/api/auth/get-session') await new Promise<void>((resolve) => (go = resolve));
+      return answer;
+    });
+    await lookAgain();
+    vi.stubGlobal('fetch', answered);
+    fake.user = 'u-b';
+    await lookAgain();
+    await until(host, signedInAs('u-b'));
+    const before = watch(host, signedInAs('u-a'));
+    go();
+    await settle();
+    expect(before()).toBe(false);
+    expect(host.textContent).toContain(signedInAs('u-b'));
+  });
+
+  it("/signup/done: the page the browser's back button brings back is not the one before's", async () => {
+    fake.user = 'u-a';
+    fake.status['u-a'] = refusedTrial;
+    const { host } = await openApp(DONE, words.trialRefused);
+    await until(host, signedInAs('u-a'));
+    fake.user = 'u-b';
+    await act(async () => {
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    });
+    await until(host, words.notYours);
+    expect(host.textContent).toContain(signedInAs('u-b'));
+    expect(buttonOf(host, words.continueToPayment)).toBeUndefined();
+  });
+
+  it('/signup/done: beside another window the payment of the one before is not said to the next', async () => {
+    fake.user = 'u-a';
+    fake.status['u-a'] = { ...refusedTrial, checkoutUrl: undefined, payment: 'processing' };
+    const { host } = await openApp(DONE, words.paymentProcessing);
+    await until(host, signedInAs('u-a'));
+    // Nobody looks at this tab again: it was visible all the time and asks by itself.
+    fake.user = 'u-b';
+    await until(host, words.notYours);
+    await until(host, signedInAs('u-b'));
+    expect(host.textContent).not.toContain(words.paymentProcessing);
+    expect(host.textContent).not.toContain(addressOf('u-a'));
   });
 
   it('/signup: before the payment button of the form and of the terms', async () => {

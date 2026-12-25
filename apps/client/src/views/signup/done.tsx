@@ -101,7 +101,13 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
     document.addEventListener('visibilitychange', look);
     return () => document.removeEventListener('visibilitychange', look);
   });
-  const email = useSessionEmail(signedOut, notYours);
+  // Also asked when a question of the page itself is answered "not yours" while an answer to the one
+  // before still stands: in a window that stays in sight nobody comes back to the tab.
+  const email = useSessionEmail(signedOut, errorCode(status.error) === 'NOT_FOUND', () => {
+    // What is here, and what is on its way, was for the one before.
+    turn.current += 1;
+    void client.resetQueries({ queryKey: ['signup', signupId] });
+  });
   function leave() {
     turn.current += 1;
     setSignedOut(true);

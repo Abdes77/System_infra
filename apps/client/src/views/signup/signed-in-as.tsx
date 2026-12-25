@@ -3,7 +3,7 @@
 // session alone, never from an answer about the signup: a signup id says nothing about its owner.
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { signOut } from '../../api';
 import { sessionAccount } from './who';
 
@@ -77,9 +77,21 @@ export function SignedInAs({
 /**
  * The address of the session, asked again when `asked` changes and when the tab is looked at again
  * or restored; no answer changes nothing. Nothing while `signedOut`, nor of the one before after it.
+ * `onOther` runs in the tick in which the session turns out to be another one's than the last time,
+ * so that nothing of the one before is drawn beside the new address.
  */
-export function useSessionEmail(signedOut: boolean, asked: unknown): string | null {
+export function useSessionEmail(
+  signedOut: boolean,
+  asked: unknown,
+  onOther: () => void,
+): string | null {
   const [email, setEmail] = useState<string | null>(null);
+  /** Whose session it was at the last answer; `undefined` before one. */
+  const last = useRef<string | null>(undefined);
+  const other = useRef(onOther);
+  useEffect(() => {
+    other.current = onOther;
+  });
   useEffect(() => {
     if (signedOut) setEmail(null);
   }, [signedOut]);
@@ -91,7 +103,12 @@ export function useSessionEmail(signedOut: boolean, asked: unknown): string | nu
       question += 1;
       const mine = question;
       const account = await sessionAccount();
-      if (mine === question && account !== undefined) setEmail(account?.email ?? null);
+      if (mine !== question || account === undefined) return;
+      const id = account?.id ?? null;
+      const changed = last.current !== undefined && last.current !== id;
+      last.current = id;
+      if (changed) other.current();
+      setEmail(account?.email ?? null);
     };
     const look = () => {
       if (document.visibilityState === 'visible') void ask();
