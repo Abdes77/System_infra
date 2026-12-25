@@ -482,6 +482,71 @@
       ]
     },
     {
+      "id": "TPO10S07b",
+      "title": "The Facebook sending: versions, ends, other ids",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Above the table of section 13 on purpose: seven repairs of one state machine that must hold together. A state believed too early puts a second Reel on a customer's public page, one believed too late never ends, and the caller's side of each answer has to be kept in mind.",
+      "depends_on": [
+        "TPO10S07"
+      ],
+      "covers": [
+        "Q58.1003",
+        "Q58.1004"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S07b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO10S07b.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo10-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/posts-wire-meta/test/recorded.test.ts",
+        "packages/posts-wire-meta/test/recorded/run.ts",
+        "packages/posts-wire-meta/test/recorded/run.test.ts",
+        "packages/posts-wire-meta/test/recorded/keys.ts"
+      ]
+    },
+    {
       "id": "TPO10S08",
       "title": "Look, change, delete; the two wires exist",
       "milestone": "M4",
@@ -491,7 +556,7 @@
       "why": "Left above the table of section 13 on purpose, as in the spec's outline: what a look says decides whether a post is published a second time on a customer's public page, and it needs all of design section 6 in mind.",
       "depends_on": [
         "TPO10S05",
-        "TPO10S07"
+        "TPO10S07b"
       ],
       "covers": [
         "Q58.1005",

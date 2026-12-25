@@ -66,7 +66,7 @@ Sending, tokens, the Page's token (TPO1), stories, shopping tags, personal profi
 
 ## Step outline
 
-The steps of `autobuild/plan.json` (the first outline had twelve; why it changed: `autobuild/PLAN_REVIEW.md`). There is no TPO10S06 and no TPO10S16: they were merged into S05 and S15. Model and effort follow `autobuild/COORDINATION.md` section 13; S07 and S08 are left above its table on purpose. A review is done by an agent that did not see the work.
+The steps of `autobuild/plan.json` (the first outline had twelve; why it changed: `autobuild/PLAN_REVIEW.md`). There is no TPO10S06 and no TPO10S16: they were merged into S05 and S15. Model and effort follow `autobuild/COORDINATION.md` section 13; S07, S07b, S08 and S08b are left above its table on purpose. A review is done by an agent that did not see the work.
 
 | Step | Title | Kind | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- |
@@ -77,6 +77,7 @@ The steps of `autobuild/plan.json` (the first outline had twelve; why it changed
 | TPO10S04 | Accounts, permissions, the day's limit, and whose account a request names | build | Sonnet, medium | Opus, high | Q58.1002, Q58.1009 |
 | TPO10S05 | Facebook: text, link, pictures, Reel | build | Sonnet, medium | Opus, high | Q58.1003 |
 | TPO10S07 | Instagram: container, row, Reel, publishing | build | Opus, high | Opus, high | Q58.1004 |
+| TPO10S07b | The Facebook sending: versions, ends, other ids | build | Opus, high | Opus, high | Q58.1003, Q58.1004 |
 | TPO10S08 | Look, change, delete; the two wires exist | build | Opus, high | Opus, high | Q58.1005, Q58.1006 |
 | TPO10S08b | The account guard: headers, values, names | build | Opus, high | Fable, high | Q58.1002, Q58.1009 |
 | TPO10S09 | Notices about comments | build | Sonnet, medium | Opus, high | Q58.1007 |

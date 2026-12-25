@@ -143,3 +143,11 @@ Meta's pages for S07 and S08 were opened again and eight ways to lose a post wer
 | All 379 shared cases pass with a look that says `draft_gone` for a post on its way, and with a second post on another account; `pretended.test.ts` reached its least number by them alone | S14: the caller in a file of its own, `caller.test.ts`, at least 60; `standing` over all accounts; two more planted faults |
 | "Seen twice" at minutes 1 and 5: a sending that acts after 5.5 minutes stands twice | S14: 5 minutes between the two looks, as design section 6 has it |
 | S15 gathered no `For TPO…` line of a review and cut long ones; no command read its table of requirements | S15 and `docs` of the checks |
+
+| Second reading of S05: seven gaps, each proved again on the committed code | New step S07b, opus at high; the Reel repair moves there from S08 |
+| Same simulation of 20,000 sendings with lost, late and contradicting answers: 851 with two Reels on the committed code, 0 on a prototype of S07b | S07b: histories as a test |
+| A post of words alone, answered 100/33, would be sent again for ever as well | S07b, rule 2 |
+| An upload whose answer was lost was repeated without a question; Meta's page has the state for it | S07b asks first; no question for the live check, the counts of S13 and S15 stay |
+| 100/33 at a second `media_publish`, after a person sent again: 65 of 20,000 simulated sendings stood twice, 0 when it is `unclear` (whether Meta answers so is on the live list) | S07b, rule 8, at both networks; S14: a history and a planted fault |
+| TPO9S11: `fields.read` has the account | S11: its order of rows; S12: the line for TPO9 is gone; S14: `fieldsSaid`, and optional cases must be there |
+| A Reel's upload that never completes: the wire cannot count | S07b: a line `For TPO2:` |

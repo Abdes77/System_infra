@@ -17,7 +17,7 @@ As `TPO10-COMMON.md` section 4, with step `TPO10S08b`.
 
 ## Owns
 
-`packages/posts-wire-meta/src/{account-of,accounts,errors,request}.ts`; `src/facebook/{reel,look}.ts` and `src/instagram/{post,look}.ts` (only where a list for `fields` is taken from); `test/{account-of,accounts,errors}.test.ts`; `test/{facebook,instagram}/post.test.ts` (only the request of the stand-in `look`); `test/recorded/granted/**`; the line on `is_transient` of `docs/research/posting-meta.md`; `docs/DECISIONS.md`.
+`packages/posts-wire-meta/src/{account-of,accounts,errors,request}.ts`; `src/facebook/{reel,look}.ts` and `src/instagram/{post,look}.ts` (only where a list for `fields` is taken from); `test/{account-of,accounts,errors}.test.ts`; `test/facebook/post.test.ts` (only the request of the stand-in `look`); `test/recorded/granted/**`; the line on `is_transient` of `docs/research/posting-meta.md`; `docs/DECISIONS.md`.
 
 ## Do not change
 
@@ -49,7 +49,7 @@ As `TPO10-COMMON.md` section 4, with step `TPO10S08b`.
 
 `errorOf` (`src/errors.ts`): `is_transient: true` turns `sign_in` into `unclear`, `unknown` too, as `refused` and `not_found` already: one passing failure would sign a customer out of every channel. `later` stays. This wins over rule 3 of TPO10S03; correct the line of the research page.
 
-**Old tests that change, none looser** (each with its reason in `docs/DECISIONS.md`): the helpers of `test/account-of.test.ts` send `content-type` with a body; its row with `subscribed_fields` in the query has it in the body, as TPO10S11 writes it; `/me`, `/me/feed` and `POST /me/accounts` are a `TypeError` and no longer null; 190 with `is_transient` is `unclear`; the stand-in `look` of the two `post.test.ts` asks for the list of the real look, not for `fields=id`.
+**Old tests that change, none looser** (each with its reason in `docs/DECISIONS.md`): the helpers of `test/account-of.test.ts` send `content-type` with a body; its row with `subscribed_fields` in the query has it in the body, as TPO10S11 writes it; `/me`, `/me/feed` and `POST /me/accounts` are a `TypeError` and no longer null; 190 with `is_transient` is `unclear`; the stand-in `look` of `test/facebook/post.test.ts` asks for the list of the real look, not for `fields=id` (Instagram's asks for the container's list already).
 
 ## Done when
 

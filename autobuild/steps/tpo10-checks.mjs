@@ -43,6 +43,7 @@ const TESTS = {
   TPO10S04: { 'accounts.test.ts': 15, 'account-of.test.ts': 30 },
   TPO10S05: { 'facebook/post.test.ts': 20, 'facebook/reel.test.ts': 25 },
   TPO10S07: { 'instagram/post.test.ts': 35 },
+  TPO10S07b: { 'facebook/post.test.ts': 62, 'facebook/reel.test.ts': 125 },
   TPO10S08: { 'facebook/look.test.ts': 25, 'instagram/look.test.ts': 15, 'change.test.ts': 15 },
   TPO10S08b: { 'account-of.test.ts': 150, 'accounts.test.ts': 18 },
   TPO10S09: { 'notices.test.ts': 40 },
@@ -51,7 +52,7 @@ const TESTS = {
   TPO10S12: { 'whole.test.ts': 40, 'broken.test.ts': 10 },
   TPO10S14: { 'pretended.test.ts': 300, 'caller.test.ts': 60 },
 };
-const ORDER = ['TPO10S02', 'TPO10S03', 'TPO10S04', 'TPO10S05', 'TPO10S07', 'TPO10S08', 'TPO10S08b', 'TPO10S09', 'TPO10S10', 'TPO10S11', 'TPO10S12', 'TPO10S14'];
+const ORDER = ['TPO10S02', 'TPO10S03', 'TPO10S04', 'TPO10S05', 'TPO10S07', 'TPO10S07b', 'TPO10S08', 'TPO10S08b', 'TPO10S09', 'TPO10S10', 'TPO10S11', 'TPO10S12', 'TPO10S14'];
 
 /** Codes the research page must have a row for: those TPO10S03 names. */
 const CODES = ['1', '1/2853006', '2', '3', '4', '4/2207051', '9/2207042', '10', '17', '24/2207006', '24/2207008', '25/2207050', '32', '100', '100/33', '100/2207040', '102', '190', '190/2069032', '200', '200/2069030', '200/2069031', '200/2069033', '324', '341', '352', '368', '382', '389', '459', '463', '464', '467', '506', '613', '803', '1705', '2500', '3001', '6000', '6001', '9004/2207052', '9007/2207027', '36000', '36001', '36003', '36004', '80001', '80002', '1363040', '1363127', '1363128', '1363129', '1609005', '-1', '-1/2207073', '-2/2207020'];
