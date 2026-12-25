@@ -1040,7 +1040,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs commands and records what they print (facts gathering, sonnet), every reading repeated by the gate; the full pnpm verify is its own check, outside the accept suite that stops at 1,000 s; an opus review at high compares the readings with the output.",
+      "why": "Runs commands and records what they print (facts gathering, sonnet), every reading repeated by the gate; the full pnpm verify is measured by the builder's and the reviewer's own runs to their end (report line), because it takes about 3,500 s on the merged main and no limit is raised (CHAIN_C.md differences 5 and 8); an opus review at high compares the readings with the output.",
       "depends_on": [
         "TEVL2S07b"
       ],
@@ -1052,10 +1052,6 @@
         "FIX-OWNKEY"
       ],
       "checks": [
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; S=$(date +%s); pnpm verify; R=$?; echo \"pnpm verify exit $R in $(( $(date +%s) - S )) s\"; exit $R",
-          "timeout_s": 2400
-        },
         {
           "cmd": "pnpm accept:run --only test:e2e,check:selftest --strict",
           "timeout_s": 4000

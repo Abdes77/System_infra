@@ -55,7 +55,7 @@ track go into the report under `FINDINGS:`. A fault in this track's code is **no
 
 ## Done when
 
-- the full `pnpm verify` exited 0 (the report's `Verify:` line; the gate runs it again)
+- the full `pnpm verify` exited 0 (the report's `Verify:` line; the reviewer runs it once more to its end, the gate does not)
 - `pnpm accept:run --only test:e2e,check:selftest --strict` exited 0
 - KE3 under 60 s with 45 scenarios; both reports of KE4 have every field; KEB prints nothing
 - the commands of items 6 and 7 behave as said; the eleven review reports exist
