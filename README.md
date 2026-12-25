@@ -888,7 +888,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - c: last heard from 2026-12-25T04:27Z, orders read 760 of 760; 12 places
 - d: last heard from 2026-12-25T04:33Z, orders read 760 of 760; 15 places
 - e: last heard from 2026-12-25T04:25Z, orders read 758 of 760; 26 places
-- f: last heard from 2026-12-25T04:17Z, orders read 755 of 760; 27 places
+- f: last heard from 2026-12-25T04:33Z, orders read 755 of 760; 27 places
 
 ## Held by the owner
 
