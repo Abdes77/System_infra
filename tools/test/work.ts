@@ -16,6 +16,7 @@
 // and beside every load. Not seen: a built-in that is not wrapped, runs over much and makes
 // nothing, such as `===` of two long strings or a search in a typed array, and `structuredClone`.
 import { Session } from 'node:inspector';
+import { isDeepStrictEqual } from 'node:util';
 import { setFlagsFromString } from 'node:v8';
 
 export class WorkLimitError extends Error {}
@@ -453,19 +454,21 @@ export class WorkCounter {
    * The four counts for a large input, where `count` takes a minute: its matcher runs on V8's slow
    * compiler. Here `work` runs for its code and its memory (a sample every 32 kB, true to about a
    * hundredth), and `same` for the other two with the fast compilers on. `same` must do the same
-   * on a copy of the modules loaded before `start()`: V8 no longer counts what they have optimized.
+   * on a copy of the modules loaded before `start()`, and give the same answer: V8 no longer counts what they have optimized.
    */
-  countLarge<T>(work: () => T, same: () => unknown, limit: number): Counted<T> {
+  countLarge<T>(work: () => T, same: () => T, limit: number): Counted<T> {
     this.#post('Profiler.takePreciseCoverage');
     const result = work();
     const code = this.#codeRun();
     setFlagsFromString('--turbofan');
-    let steps: { matching: number; builtIn: number };
+    let steps: { result: T; matching: number; builtIn: number };
     try {
       steps = this.#stepsOf(same, limit);
     } finally {
       setFlagsFromString('--no-turbofan');
     }
+    if (!isDeepStrictEqual(steps.result, result))
+      throw new Error('work: `same` gave another answer');
     const { matching, builtIn } = steps;
     return { result, code, matching, builtIn, memory: this.#memoryOf(work, 32_768) };
   }

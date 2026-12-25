@@ -4,7 +4,8 @@
 //
 // The work of the largest inputs is counted, not timed (`tools/test/work.ts`: the packages' own code
 // that ran, steps of matching, what built-in methods ran over, memory), so a busy machine does not
-// decide. Each count has room for twice today's figure, which stands beside it.
+// decide. Each count has room for twice today's figure, which stands
+// beside it; the time limits of these cases leave room for the counting and decide nothing.
 import { getEventListeners } from 'node:events';
 import { withConn } from '@erp/db/testing';
 import {
@@ -1092,7 +1093,7 @@ describe('the work of the largest file', () => {
       (parts) => parts.mergeProposal(plan, open, said, targets, [one], options),
     );
     expect(merged.taken).toEqual(names.map((name) => ({ table: 'T', column: name })));
-  }, 30_000);
+  }, 60_000);
 
   const TABLES = 50;
   const COLUMNS = 500;

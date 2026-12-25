@@ -1,6 +1,6 @@
 # Keeper's repairs 8: handover for a stranger
 
-**State: 25 December 2026, 07:15 UTC. IN WORK, no pull request.** Branch `claude/keeper-repairs-8-e`, begun at chain C's `claude/keeper-repairs-7-c` (a9ded14e9), main 9d38f8b31 merged in. Read `autobuild/handoff/KEEPER7/HANDOVER.md` for the six items of repairs 7; all are in this branch. Rulings K8R1 to K8R3: `docs/DECISIONS.md`. Findings K8-F1 to K8-F3: `autobuild/FINDINGS.md`.
+**State: 25 December 2026, 07:15 UTC. IN WORK, no pull request.** Branch `claude/keeper-repairs-8-e`, begun at chain C's `claude/keeper-repairs-7-c` (a9ded14e9), main 9d38f8b31 and then 8a8fd3a7b merged in. Read `autobuild/handoff/KEEPER7/HANDOVER.md` for the six items of repairs 7; all are in this branch. Rulings K8R1 to K8R3: `docs/DECISIONS.md`. Findings K8-F1 to K8-F3: `autobuild/FINDINGS.md`.
 
 ## What is in it
 
@@ -9,8 +9,8 @@
 | merge of main 9d38f8b31 | repairs 2 and 7 repaired the same two cases: joined | 570cec843 | accepted (joins; runtime with three findings, none a regression; record files) |
 | late edits of repairs 7 | d42643fdf, 4b73d29c5 had no review | | accepted |
 | a, `billing-policies.test.ts` (orders 813, 343, 360) | main holds the repair (3106a16e8). With a foreign plan added between the reads the old version is red at that assertion, main's green | none needed | |
-| b, `readers.test.ts` (order 761) | the CSV parser took a stack for each uneven row | d23836a31 | under way |
-| d, `ai-map-request.test.ts`, `ai-map-limits.test.ts` (K7-F6, TLFK-F1) | the clock; counted now | dbbb03a20 | under way |
+| b, `readers.test.ts` (order 761) | the CSV parser took a stack for each uneven row | d23836a31 | accepted |
+| d, `ai-map-request.test.ts`, `ai-map-limits.test.ts` (K7-F6, TLFK-F1) | the clock; counted now | dbbb03a20, d76eba940, and the commit after merge 7a41be623 | first refused in part (too little was counted), repaired, accepted at d76eba940; its two last points are repaired since, not read again |
 | f, TWS9-X1 | mail events route, closed workspace, medium to low | the commit of that title | accepted on the strongest model, no point that blocks; the test then got one status more, not read again |
 
 ## Left, and why
