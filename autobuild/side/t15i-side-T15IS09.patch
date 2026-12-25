@@ -1,17 +1,17 @@
 diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
-index 5fc7a8b2a..af32382da 100644
+index 881c77d22..486095510 100644
 --- a/autobuild/FABLE_OWED.md
 +++ b/autobuild/FABLE_OWED.md
-@@ -506,3 +506,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
- | T15I | T15IS14 | independent review of the roles that may post and pay | `git log --oneline --grep '^T15IS14'` |
+@@ -596,3 +596,4 @@ The reports are `autobuild/archive/TADG/reports/<step>.review.md` after closing.
+ | TADG | TADGS14 | second look at the independent review of the manager account and the account cap (money) | `git log --oneline --grep '^TADGS14'` |
  | T15I | T15IS06 | independent review of posting an invoice: who may, what is written as the system, the gap-free number | `git log --oneline --grep '^T15IS06'` |
  | T15I | T15IS07 | independent review of the proof of gap-free numbers and balanced amounts | `git log --oneline --grep '^T15IS07'` |
 +| T15I | T15IS09 | independent review of credit notes: rights, amounts, the change of the credited invoice | `git log --oneline --grep '^T15IS09'` |
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index eb07430a2..684580d9a 100644
+index d80b4fb7c..f2c11feb2 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -2765,6 +2765,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+@@ -2896,6 +2896,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
  | `finance` (feature `finance.tax`, grant `customize`) | `tax.settings.set`, `tax.registrations.list`, `tax.registrations.create`, `tax.registrations.update`, `tax.registrations.remove`, `vat.history` (`tax.registrations.list` and `vat.history` read, the others change; `CONFLICT` with `reason` `stale_version` or `registration_exists`; design part 15, R1) |
  | `invoicing` (feature `invoicing.core`) | `documents.calculate` (`id`; any member who may read the invoice, read: the figures of a draft with every issue a posting would raise, or the stored figures of a posted document, through the caller's own store; `FORBIDDEN` when a figure or a value behind it is hidden from them; design part 15, 4.6) |
  | `invoicing` (feature `invoicing.core`) | `documents.post` (`id`, `expectedVersion`, `commandId`, `exchangeRate?`, `expectedTotal?`: the total shown; the action `post` of the invoice's type, change: makes a draft a posted document with the next number of its company, or refuses and changes nothing; `CONFLICT` `stale_version`; design part 15, 4.6) |
@@ -227,7 +227,7 @@ index 000000000..33c4c888e
 +  }
 +}
 diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
-index 36a181a7a..1232a9384 100644
+index e0f516e40..ca7616698 100644
 --- a/packages/server/src/invoicing/post.ts
 +++ b/packages/server/src/invoicing/post.ts
 @@ -10,7 +10,13 @@
@@ -622,9 +622,20 @@ index 36a181a7a..1232a9384 100644
    };
  }
  
-@@ -381,12 +638,40 @@ const onlyEmpty = (
-   );
+@@ -389,8 +646,8 @@ const onlyEmpty = (
  };
+ 
+ /**
+- * True when a formula of the row changed a value the amounts were computed from, by the write of the
+- * amounts (a discount that reads `net_amount`): the document would then contradict itself.
++ * The first column the amounts were computed from that a formula of the row changed by the write of
++ * the amounts (a discount that reads `net_amount`): the document would then contradict itself.
+  */
+ function moved(
+   type: RecordTypeDef,
+@@ -407,12 +664,40 @@ function moved(
+   });
+ }
  
 +/**
 + * The operational columns of the invoice `row` after a credit of `total`. It is `reversed` when every
@@ -664,7 +675,7 @@ index 36a181a7a..1232a9384 100644
    system: SystemCtx,
    before: RecordRow,
    now: Date,
-@@ -400,15 +685,25 @@ async function post(
+@@ -426,15 +711,25 @@ async function post(
    const taxesBefore = await childrenOf(types.tax);
    const entity = await holdEntity(tx, loaded.entity);
  
@@ -695,7 +706,7 @@ index 36a181a7a..1232a9384 100644
  
    const { currency, netTotal, taxTotal, total } = computed;
    if (netTotal === null || taxTotal === null || total === null) {
-@@ -420,9 +715,9 @@ async function post(
+@@ -446,9 +741,9 @@ async function post(
    const issueDate = cellsOf(types.invoice, before).text('issue_date') as string;
    await assertPeriodOpen(tx, entity.id, 'sales', issueDate, 'issue_date');
    const { customer: buyer } = loaded;
@@ -707,13 +718,10 @@ index 36a181a7a..1232a9384 100644
        ? dueOn(issueDate, buyer.termsDays ?? settings.paymentTermsDays)
        : null;
  
-@@ -473,7 +768,23 @@ async function post(
+@@ -504,22 +799,32 @@ async function post(
    );
    await fault?.(tx);
  
--  const open = openAmount({ total, credited: 0, paid: 0 });
-+  // A credit note settles on its invoice: counted open here too, the money would stand twice.
-+  const open = note ? 0 : openAmount({ total, credited: 0, paid: 0 });
 +  const buyerFields =
 +    source === null
 +      ? {
@@ -729,28 +737,32 @@ index 36a181a7a..1232a9384 100644
 +        Object.fromEntries(
 +          BUYER.map((column) => [column, cellsOf(types.invoice, source.header).text(column)]),
 +        );
+   const filled = onlyEmpty(types.invoice, before, {
+     currency,
+     due_date: due,
+-    buyer_name: buyer.name,
+-    buyer_vat_number: input.buyer.vatNumber,
+-    buyer_country: input.buyer.country,
+-    buyer_registration_number: buyer.registrationNumber,
+-    buyer_peppol_id: buyer.peppolId,
+-    buyer_address: buyer.address,
+-    buyer_email: buyer.email,
++    ...buyerFields,
+   });
+   // Kept without what the poster was told it has, it would not be the document they posted.
+   if (filled.skipped.length > 0) {
+     throw new ValidationError(filled.skipped.map((path) => ({ path, code: 'formula_conflict' })));
+   }
+-  const open = openAmount({ total, credited: 0, paid: 0 });
++  // A credit note settles on its invoice: counted open here too, the money would stand twice.
++  const open = note ? 0 : openAmount({ total, credited: 0, paid: 0 });
    const header = {
      status: 'posted',
      posted_at: now.toISOString(),
-@@ -500,13 +811,7 @@ async function post(
-     ...onlyEmpty(types.invoice, before, {
-       currency,
-       due_date: due,
--      buyer_name: buyer.name,
--      buyer_vat_number: input.buyer.vatNumber,
--      buyer_country: input.buyer.country,
--      buyer_registration_number: buyer.registrationNumber,
--      buyer_peppol_id: buyer.peppolId,
--      buyer_address: buyer.address,
--      buyer_email: buyer.email,
-+      ...buyerFields,
-     }),
-   };
-   const after = await writeSystemColumns(
-@@ -516,6 +821,20 @@ async function post(
-     { ...valuesByField(types.invoice, header), [numberField]: number },
-     { fillEmpty: true },
+@@ -554,6 +859,20 @@ async function post(
    );
+   const conflict = moved(types.invoice, READ.invoice, before, after);
+   if (conflict !== undefined) throw refused(conflict, 'formula_conflict');
 +  const reduced =
 +    source === null
 +      ? []
@@ -768,7 +780,7 @@ index 36a181a7a..1232a9384 100644
    const { invoice } = types;
    const kind = cellsOf(invoice, before).text('kind') ?? 'invoice';
    return {
-@@ -525,6 +844,7 @@ async function post(
+@@ -563,6 +882,7 @@ async function post(
        ...rowEvents(lines, written),
        ...rowEvents(taxesBefore, taxesAfter),
        ...rowEvents([before], [after]),
@@ -776,7 +788,7 @@ index 36a181a7a..1232a9384 100644
        {
          topic: 'invoicing.document.posted',
          payload: { typeId: invoice.id, id, kind, legalEntityId: entity.id },
-@@ -556,7 +876,13 @@ export async function writePosting(
+@@ -594,7 +914,13 @@ export async function writePosting(
        const schema = await publishedSchemaIn(tx);
        if (!isDeepStrictEqual(invoicingTypes(schema), types)) throw stale();
        const system: SystemCtx = { tx, schema, actor: ctx.actor };
@@ -791,7 +803,7 @@ index 36a181a7a..1232a9384 100644
        if (before === null) throw new InvoicingNotFound();
        const { status, ...row } = before;
        if (status !== 'draft') throw refused('id', 'not_draft');
-@@ -599,21 +925,24 @@ async function forPoster(
+@@ -637,21 +963,24 @@ async function forPoster(
    if (!(error instanceof ValidationError)) return error;
    // As the store applies it: a computed field over a hidden one is hidden too.
    const policy = effectivePolicy(ctx.policy, ctx.schema);
@@ -826,7 +838,7 @@ index 36a181a7a..1232a9384 100644
    }
    if (masked) return refused('id', 'hidden_field');
    // A refusal of the system's write names its field even when the poster may not see it.
-@@ -675,3 +1004,123 @@ export async function postInvoice(
+@@ -713,3 +1042,123 @@ export async function postInvoice(
    }
    return shown();
  }
@@ -2263,10 +2275,10 @@ index 4f88a757a..cb72ead50 100644
      input: (t) => ({ legalEntityId: t.entityId }),
      swap: { entityId: 'entityId' },
 diff --git a/packages/server/test/isolation-inputs/types.ts b/packages/server/test/isolation-inputs/types.ts
-index 09399ce0a..0efc6f373 100644
+index 5ac564ff1..ddb7f6856 100644
 --- a/packages/server/test/isolation-inputs/types.ts
 +++ b/packages/server/test/isolation-inputs/types.ts
-@@ -239,6 +239,11 @@ export interface TenantIds {
+@@ -247,6 +247,11 @@ export interface TenantIds {
     * line's text carry the sentinel. It is calculated once the entity has its country pack.
     */
    invoiceId: string;
@@ -2279,7 +2291,7 @@ index 09399ce0a..0efc6f373 100644
     * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
     * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
 diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
-index b83806cbb..aa5165263 100644
+index 0a9e555e7..e024f43f9 100644
 --- a/packages/server/test/isolation/world.ts
 +++ b/packages/server/test/isolation/world.ts
 @@ -57,7 +57,8 @@ import { recordTablesOf } from '@erp/records/testing';
@@ -2292,7 +2304,7 @@ index b83806cbb..aa5165263 100644
  import { heldConn } from '../../../db/test/held-conn.ts';
  import { tenantRows } from '../../../db/test/tenant-rows.ts';
  import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
-@@ -1190,16 +1191,41 @@ async function buildTenant(
+@@ -1300,16 +1301,41 @@ async function buildTenant(
      if (res.status !== 200) throw new Error(`world: records.create answered ${res.status}`);
      return (res.data as { id: string }).id;
    };
@@ -2344,7 +2356,7 @@ index b83806cbb..aa5165263 100644
  
    // A notification of the owner about the tenant's own record, whose label carries the sentinel.
    const notified = await commitNotify(db, actor, {
-@@ -1592,6 +1618,7 @@ async function buildTenant(
+@@ -1714,6 +1740,7 @@ async function buildTenant(
      entityVersion: entity.version,
      taxRegistrationId,
      invoiceId,
@@ -2352,7 +2364,7 @@ index b83806cbb..aa5165263 100644
      manualRateDay: plan.manualRate.day,
      notificationId,
      pushEndpoint,
-@@ -1687,6 +1714,7 @@ async function buildTenant(
+@@ -1813,6 +1840,7 @@ async function buildTenant(
        ids.entityId,
        ids.taxRegistrationId,
        ids.invoiceId,

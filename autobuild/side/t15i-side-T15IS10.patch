@@ -1,17 +1,17 @@
 diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
-index af32382da..f3e7656d3 100644
+index 486095510..3bdffc0d4 100644
 --- a/autobuild/FABLE_OWED.md
 +++ b/autobuild/FABLE_OWED.md
-@@ -507,3 +507,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
+@@ -597,3 +597,4 @@ The reports are `autobuild/archive/TADG/reports/<step>.review.md` after closing.
  | T15I | T15IS06 | independent review of posting an invoice: who may, what is written as the system, the gap-free number | `git log --oneline --grep '^T15IS06'` |
  | T15I | T15IS07 | independent review of the proof of gap-free numbers and balanced amounts | `git log --oneline --grep '^T15IS07'` |
  | T15I | T15IS09 | independent review of credit notes: rights, amounts, the change of the credited invoice | `git log --oneline --grep '^T15IS09'` |
 +| T15I | T15IS10 | independent review of who may record and void payments, and of the amounts kept | `git log --oneline --grep '^T15IS10'` |
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 684580d9a..66634710e 100644
+index f2c11feb2..0e5a39bcf 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -2766,6 +2766,9 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+@@ -2897,6 +2897,9 @@ Tenant procedures (oRPC, all under `/api/rpc`):
  | `invoicing` (feature `invoicing.core`) | `documents.calculate` (`id`; any member who may read the invoice, read: the figures of a draft with every issue a posting would raise, or the stored figures of a posted document, through the caller's own store; `FORBIDDEN` when a figure or a value behind it is hidden from them; design part 15, 4.6) |
  | `invoicing` (feature `invoicing.core`) | `documents.post` (`id`, `expectedVersion`, `commandId`, `exchangeRate?`, `expectedTotal?`: the total shown; the action `post` of the invoice's type, change: makes a draft a posted document with the next number of its company, or refuses and changes nothing; `CONFLICT` `stale_version`; design part 15, 4.6) |
  | `invoicing` (feature `invoicing.core`) | `documents.credit` (`id`, `commandId`; the actions `post` and `create` of the invoice's type and `create` of its lines, change: makes the draft of a credit note of a posted invoice with all its lines, `FORBIDDEN` when a copied value is hidden from the caller; design part 15, 4.6) |
@@ -22,10 +22,10 @@ index 684580d9a..66634710e 100644
  | `invoicing` (feature `invoicing.core`, grant `customize`) | `settings.set` (`legalEntityId`, `expectedVersion?`, `patch`; change: writes the members sent, `CONFLICT` `stale_version`; design part 15, 4.6) |
  | `money` (feature `money.numbering`, grant `customize`) | `numbering.list`, `numbering.setNext` (`numbering.list` reads, `numbering.setNext` changes; design part 14, 4.6) |
 diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
-index abfafa7eb..1e3033831 100644
+index fa8f4a09e..ab6520af6 100644
 --- a/docs/contracts/permissions.md
 +++ b/docs/contracts/permissions.md
-@@ -87,8 +87,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
+@@ -98,8 +98,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
  
  ## 6. `systemPolicy()` and who may use it
  
@@ -33,9 +33,9 @@ index abfafa7eb..1e3033831 100644
 -- **6.2** `system-importers.allow.json` holds exactly these eleven entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T15IS08 the list also holds `packages/server/src/invoicing/recalc.ts`: the job `invoicing.recalc` reads a draft invoice, its lines, its customer and its products as the system and writes the draft's computed amounts, categories, rates and tax rows; nothing else it reads that way is stored or returned, and the stored values are fields with rules of their own. Since T15IS06 it holds `packages/server/src/invoicing/post.ts`: a member whose role has the action `post` posts a draft they may read; the document, its lines and the version of its customer's record are read as the system, and the computed columns, the number and the empty fields of the draft are written as the system. The customer and the products are read for their values with the poster's own store, a refusal that rests on a value hidden from the poster says only `hidden_field`, and the answer is read with the poster's store.
 +- **6.1** `systemPolicy()` (`@erp/records/system`, records.md §3.5) switches every rule of this document off. Only these files may import that module, by its package name or by a relative path: `packages/server/src/inbox/records.ts`, `packages/server/src/invoicing/payments.ts`, `packages/server/src/invoicing/post.ts`, `packages/server/src/invoicing/recalc.ts`, `packages/server/src/provision.ts`, `packages/server/src/schedule/records.ts`, `packages/server/src/usage-sweep.ts`, `packages/server-admin/src/procedures/export.ts`, `packages/server-admin/src/config/upgrade.ts`, `tools/perf/**`, `tools/seed/**`, `packages/records/src/store/computed.ts`.
 +- **6.2** `system-importers.allow.json` holds exactly these twelve entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T15IS08 the list also holds `packages/server/src/invoicing/recalc.ts`: the job `invoicing.recalc` reads a draft invoice, its lines, its customer and its products as the system and writes the draft's computed amounts, categories, rates and tax rows; nothing else it reads that way is stored or returned, and the stored values are fields with rules of their own. Since T15IS06 it holds `packages/server/src/invoicing/post.ts`: a member whose role has the action `post` posts a draft they may read; the document, its lines and the version of its customer's record are read as the system, and the computed columns, the number and the empty fields of the draft are written as the system. The customer and the products are read for their values with the poster's own store, a refusal that rests on a value hidden from the poster says only `hidden_field`, and the answer is read with the poster's store. Since T15IS10 it holds `packages/server/src/invoicing/payments.ts`: a member whose role has the action `pay` records or voids a payment of an invoice they may read; the invoice is locked and its paid amount, open amount and payment state are written as the system. It uses no `systemPolicy()`; the rule of `pay` is asked of the locked row with the member's own policy, and a refusal that rests on a value hidden from them says only `hidden_field`.
+ - **6.3** `@erp/records/rollup-maintenance` (`packages/records/src/store/rollup/index.ts`, the upkeep of the stored totals of §5.2) also reads records without a policy, and does not import `systemPolicy()`. It gives ids, states, positions and counts of its own work only, never a record value or a total. The check `rollup-importers` (`tools/checks/rollup-importers.json`) names who may import it.
  
  ## 7. Role assignments and their cache (`@erp/permissions/server`)
- 
 diff --git a/packages/api-contract/src/contract/invoicing.ts b/packages/api-contract/src/contract/invoicing.ts
 index 6f1299f16..cf0804c6b 100644
 --- a/packages/api-contract/src/contract/invoicing.ts
@@ -1512,10 +1512,10 @@ index cb72ead50..a3a65185d 100644
      input: (t) => ({ legalEntityId: t.entityId }),
      swap: { entityId: 'entityId' },
 diff --git a/packages/server/test/isolation-inputs/types.ts b/packages/server/test/isolation-inputs/types.ts
-index 0efc6f373..438d08968 100644
+index ddb7f6856..d3056e35b 100644
 --- a/packages/server/test/isolation-inputs/types.ts
 +++ b/packages/server/test/isolation-inputs/types.ts
-@@ -244,6 +244,8 @@ export interface TenantIds {
+@@ -252,6 +252,8 @@ export interface TenantIds {
     * entity has no country pack; the buyer's name and the line's text carry the sentinel.
     */
    postedInvoiceId: string;
@@ -1525,10 +1525,10 @@ index 0efc6f373..438d08968 100644
     * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
     * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
 diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
-index aa5165263..ed1a5f0f9 100644
+index e024f43f9..d419d3059 100644
 --- a/packages/server/test/isolation/world.ts
 +++ b/packages/server/test/isolation/world.ts
-@@ -413,7 +413,10 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
+@@ -426,7 +426,10 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
              ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
              [SCHEDULE_BOOKING_TYPE_ID]: rule,
              ...Object.fromEntries(Object.values(INVOICE_TYPE_IDS).map((id) => [id, rule])),
@@ -1540,7 +1540,7 @@ index aa5165263..ed1a5f0f9 100644
            },
          },
        },
-@@ -1207,6 +1210,7 @@ async function buildTenant(
+@@ -1317,6 +1320,7 @@ async function buildTenant(
    const invoiceId = await draftInvoice();
    // A second one, posted (T15IS09): with SQL, as the entity has no country pack to post it by.
    const postedInvoiceId = await draftInvoice();
@@ -1548,7 +1548,7 @@ index aa5165263..ed1a5f0f9 100644
    await inTenant(
      'admin',
      'tenant',
-@@ -1221,8 +1225,35 @@ async function buildTenant(
+@@ -1331,8 +1335,35 @@ async function buildTenant(
            where invoice_id = $1::uuid`,
          [postedInvoiceId, entity.baseCurrency],
        );
@@ -1584,7 +1584,7 @@ index aa5165263..ed1a5f0f9 100644
      },
      true,
    );
-@@ -1619,6 +1650,7 @@ async function buildTenant(
+@@ -1741,6 +1772,7 @@ async function buildTenant(
      taxRegistrationId,
      invoiceId,
      postedInvoiceId,
@@ -1592,7 +1592,7 @@ index aa5165263..ed1a5f0f9 100644
      manualRateDay: plan.manualRate.day,
      notificationId,
      pushEndpoint,
-@@ -1715,6 +1747,7 @@ async function buildTenant(
+@@ -1841,6 +1873,7 @@ async function buildTenant(
        ids.taxRegistrationId,
        ids.invoiceId,
        ids.postedInvoiceId,
@@ -1601,17 +1601,17 @@ index aa5165263..ed1a5f0f9 100644
        ids.pushEndpoint,
        ids.pushSubscriptionId,
 diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
-index 3ec7fb365..ad979a476 100644
+index 16d141e33..a0a4bd09b 100644
 --- a/tools/contract-frozen.json
 +++ b/tools/contract-frozen.json
 @@ -3,7 +3,7 @@
    "hash": "sha256",
    "files": {
-     "docs/contracts/configuration.md": "5e0adcd400bba0b7b13e76c470abb2e0d15af73770d8baeb35e5caaf6f4d58f1",
--    "docs/contracts/permissions.md": "43b49ad6338e26c4720c19c2b33b0d8f244b8261aa379c82148a253356b8ca84",
-+    "docs/contracts/permissions.md": "30d56553d7812ca6924fcaf682b1a36f94191dcffe117fdefca017431423492f",
-     "docs/contracts/records.md": "c9926991c8beb7c749d90945f9f9afb58a9b67720acf7bce76983254791d1634",
-     "docs/contracts/tenancy.md": "6e2ae8d7d04022cc01025f4e722b374e95b281c6d720f2fe7c832ebab4ad97ce",
+     "docs/contracts/configuration.md": "f314899562d59c97158e1a18b216ade881922bef2a2071643f36eeb5e5e87098",
+-    "docs/contracts/permissions.md": "4e1aa50d4ee00f0607e859f255b1f09536d49369cf22d0961ea346a95c8781c4",
++    "docs/contracts/permissions.md": "c35b4d10603f504a4313c13cef25aca3706ce9c578386a9c6effce9d9e878790",
+     "docs/contracts/records.md": "dc06c123d6538b59d0c8c5b8b7c6e575f9988448430a2bda3b0eedb8fc1b4711",
+     "docs/contracts/tenancy.md": "d6e83e86ced645ce0e3a60b0c84a881916570acae92cc73752414a9eda83a671",
      "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
 @@ -35,8 +35,8 @@
      "packages/permissions/test/contract/policy.test.ts": "1462fd08807d9268a1c40e998a016944c105679d256fe289a73e91d5768f6bf6",

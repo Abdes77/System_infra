@@ -182,3 +182,9 @@ T15D merges main (b069e2035 or newer) after T15DS12, about 02:00 to 03:00 UTC on
 - Tell with the ready message, and to T15N and T15U when 06 is reviewed: callers that show a total send it. T15IS16 and the screens (rows 115 to 118): always send it, load the draft again on `stale_version`, never repeat the posting by themselves.
 - 07: two planted faults turned its test red (reported by the side agent).
 - 06:45 UTC: `expectedTotal` is in the patch of 06 and tested by its author (438/438, 586/586, contract 831/831 on 9874eea6a). 09 compares again under its locks. 06 may be issued after merge 4.
+
+## 25 December 08:20 UTC: merge 4 made (350d17ba0), review running; for merge 5
+- The rehearsal agent's own repeat gives the same tree but for our one DECISIONS line. Its worktree t15i-side-01a and cluster 5436 (stopped) are free for the rehearsal of merge 5 (main 8bd90d915 or later).
+- repeat.sh for merge 5: MERGE_HEAD is main then: look at the rule for T15D's step files and the list of files that stay ours; it stops when there is more than one merge base.
+- resolve.py: keep the general part; renew the rules made for merge 4 (contract hash 6e2ae8d7, tenancy.md 1.4, permissions.md 6, inbox kpi, feature keys). after.py: empty it, then look for silent double repairs, as in isolation/reports.test.ts.
+- autobuild/kpi.json holds T15D's values: measure again at the end.

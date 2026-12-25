@@ -1,8 +1,8 @@
 diff --git a/packages/blocks/src/hooks.ts b/packages/blocks/src/hooks.ts
-index 60337f7f9..dd515e519 100644
+index 238c90786..c7b148c69 100644
 --- a/packages/blocks/src/hooks.ts
 +++ b/packages/blocks/src/hooks.ts
-@@ -497,6 +497,147 @@ export interface PrintRuntime {
+@@ -568,6 +568,147 @@ export interface PrintRuntime {
    };
  }
  
@@ -150,7 +150,7 @@ index 60337f7f9..dd515e519 100644
  /** The value of one page variable an export sends. */
  export type ReportVarValue = string | number | boolean | null;
  /**
-@@ -604,6 +745,8 @@ export interface BlockRuntime {
+@@ -675,6 +816,8 @@ export interface BlockRuntime {
    timeline?: TimelineAccess;
    /** Print templates and files; absent without the feature `print.templates` or its client. */
    print?: PrintRuntime;
@@ -159,7 +159,7 @@ index 60337f7f9..dd515e519 100644
    /** Exports of a report page; absent without the feature `reports.export` or its client. */
    reports?: ReportsRuntime;
    /**
-@@ -709,6 +852,10 @@ export function useMoney(opts?: { rates?: boolean }): MoneyState {
+@@ -780,6 +923,10 @@ export function useMoney(opts?: { rates?: boolean }): MoneyState {
  export function usePrint(): BlockRuntime['print'] | null {
    return useBlockRuntime('usePrint').print ?? null;
  }
@@ -233,10 +233,10 @@ index 000000000..53981f3e6
 +  });
 +});
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index babf4e153..ec8457d60 100644
+index 392bf4a3e..d7ef062ee 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -3265,5 +3265,84 @@
+@@ -3424,5 +3424,84 @@
    },
    "money": {
      "unknownEntity": "⟦Ûñķñöŵñ çöɱþáñý⟧"
@@ -322,10 +322,10 @@ index babf4e153..ec8457d60 100644
    }
  }
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index 4b9f1cdbb..370725822 100644
+index b9f064995..81ae52435 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -3265,5 +3265,84 @@
+@@ -3424,5 +3424,84 @@
    },
    "money": {
      "unknownEntity": "Unknown company"
@@ -423,7 +423,7 @@ index 0d0ef0cc3..3761de622 100644
  
  export type InitOptions = {
 diff --git a/packages/i18n/test/i18n.test.ts b/packages/i18n/test/i18n.test.ts
-index 08048a819..4713c4cd0 100644
+index 78138bfa0..740124223 100644
 --- a/packages/i18n/test/i18n.test.ts
 +++ b/packages/i18n/test/i18n.test.ts
 @@ -41,6 +41,7 @@ describe('catalogs', () => {
@@ -433,12 +433,12 @@ index 08048a819..4713c4cd0 100644
 +      'invoicing',
      ]);
    });
-   it('ar-XB is up to date (run pnpm i18n:test-language)', () => {
+   it('has a text for each refusal of a write on a document, beside `id_taken`', () => {
 diff --git a/packages/runtime/src/data/RuntimeDataProvider.tsx b/packages/runtime/src/data/RuntimeDataProvider.tsx
-index c8abc2350..74bab874a 100644
+index 559244c55..7ea8d0849 100644
 --- a/packages/runtime/src/data/RuntimeDataProvider.tsx
 +++ b/packages/runtime/src/data/RuntimeDataProvider.tsx
-@@ -97,6 +97,12 @@ import {
+@@ -108,6 +108,12 @@ import {
  } from './errors.ts';
  import { startFeed } from './feed.ts';
  import { createFormulasAccess, type FormulasApi } from './formulas.ts';
@@ -451,7 +451,7 @@ index c8abc2350..74bab874a 100644
  import {
    labelsKey,
    listKey,
-@@ -196,6 +202,12 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
+@@ -216,6 +222,12 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
    money?: Pick<ContractRouterClient<TenantContract>['money'], 'context'> & {
      rates?: Pick<ContractRouterClient<TenantContract>['money']['rates'], 'table'>;
    };
@@ -464,16 +464,16 @@ index c8abc2350..74bab874a 100644
    /**
     * The rows of a data source (`dataSources.rows`); with the feature `datasources.core` the
     * runtime offers `dataSources`, a client without it offers none.
-@@ -891,6 +903,8 @@ export function useRecordChanges(): RecordChanges {
-   const settle = (typeId: string) => {
-     markFresh(client, tenantId, typeId);
-     void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
-+    // The figures of an invoice on screen are made of records.
-+    invalidateCalculations(client, tenantId);
-   };
-   const begin = async (typeId: string): Promise<MutationContext> => {
-     await client.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
-@@ -1399,6 +1413,25 @@ function MeGate({
+@@ -897,6 +909,8 @@ function rereadType(client: QueryClient, cache: OwnCache, tenantId: string, type
+   if (!cache.mine()) return;
+   markFresh(client, tenantId, typeId);
+   void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
++  // The figures of an invoice on screen are made of records.
++  invalidateCalculations(client, tenantId);
+ }
+ 
+ /** A write is repeated at most this often, and only when no HTTP answer came. */
+@@ -1524,6 +1538,26 @@ function MeGate({
          : undefined,
      [hasDataSources, api, tenantId, dataSources],
    );
@@ -490,16 +490,17 @@ index c8abc2350..74bab874a 100644
 +            invoicing: api.invoicing,
 +            taxCodes: hasTaxCodes ? api.finance?.tax.codes : undefined,
 +            client,
++            cache,
 +            tenantId,
-+            retry: timelineRetry,
++            retry: writeRetryOf(cache),
 +          })
 +        : undefined,
-+    [hasInvoicing, hasTaxCodes, api, client, tenantId],
++    [hasInvoicing, hasTaxCodes, api, client, cache, tenantId],
 +  );
    const runtime = useMemo<BlockRuntime | null>(
      () =>
        features
-@@ -1412,6 +1445,7 @@ function MeGate({
+@@ -1537,6 +1571,7 @@ function MeGate({
              ...(reporter ? { reports: reporter } : {}),
              ...(formulasAccess ? { formulas: formulasAccess } : {}),
              ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
@@ -507,7 +508,7 @@ index c8abc2350..74bab874a 100644
              ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
              ...(hasChat
                ? {
-@@ -1461,6 +1495,7 @@ function MeGate({
+@@ -1586,6 +1621,7 @@ function MeGate({
        formulasAccess,
        reporter,
        hasMoney,
@@ -516,10 +517,10 @@ index c8abc2350..74bab874a 100644
      ],
    );
 diff --git a/packages/runtime/src/data/index.ts b/packages/runtime/src/data/index.ts
-index ddcffc126..8b751dc91 100644
+index 0a7628962..8f4973068 100644
 --- a/packages/runtime/src/data/index.ts
 +++ b/packages/runtime/src/data/index.ts
-@@ -20,6 +20,7 @@ export {
+@@ -24,6 +24,7 @@ export {
    useFeedSubject,
  } from './feed.ts';
  export { COMPUTED_CHUNK, COMPUTED_STALE_MS, type FormulasApi } from './formulas.ts';
@@ -529,10 +530,10 @@ index ddcffc126..8b751dc91 100644
  export {
 diff --git a/packages/runtime/src/data/invoicing.ts b/packages/runtime/src/data/invoicing.ts
 new file mode 100644
-index 000000000..41e804fe3
+index 000000000..b39a6a481
 --- /dev/null
 +++ b/packages/runtime/src/data/invoicing.ts
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,171 @@
 +// `BlockRuntime.invoicing` (docs/design/part-15.md 4.6): the figures, payments, tax codes and
 +// settings of invoices, and the four changes, from `invoicing.*` and `finance.tax.codes.list` of the
 +// tenant API. The reads are TanStack queries keyed by tenant (`keys.ts`) and never part of the device
@@ -543,7 +544,7 @@ index 000000000..41e804fe3
 +import type { RecordRow } from '@erp/records/model';
 +import type { ContractRouterClient } from '@orpc/contract';
 +import { type QueryClient, type QueryKey, useQuery } from '@tanstack/react-query';
-+import { markFresh, POLL_MS } from './cache.ts';
++import { markFresh, type OwnCache, POLL_MS } from './cache.ts';
 +import { toDataError } from './errors.ts';
 +import {
 +  calculationKey,
@@ -575,6 +576,8 @@ index 000000000..41e804fe3
 +  /** Only with the feature `finance.tax` and its client; without it there are no tax codes. */
 +  taxCodes: TaxCodesApi | undefined;
 +  client: QueryClient;
++  /** The cache of the user the changes are of. */
++  cache: OwnCache;
 +  tenantId: string;
 +  /** When a call without an answer is sent again (the record writes' rule). */
 +  retry: WriteRetry;
@@ -605,13 +608,15 @@ index 000000000..41e804fe3
 +}
 +
 +export function createInvoicingRuntime(options: InvoicingRuntimeOptions): InvoicingRuntime {
-+  const { invoicing, taxCodes, client, tenantId, retry } = options;
++  const { invoicing, taxCodes, client, cache, tenantId, retry } = options;
 +
 +  /**
 +   * A change moves the document, its lines and tax rows, and the invoice it credits. The runtime
 +   * does not know which types those are, so every record on screen is read again.
 +   */
 +  function settle(): void {
++    // An answer that comes after somebody else signed in is not about what they see.
++    if (!cache.mine()) return;
 +    const records: QueryKey = ['records', tenantId];
 +    for (const { queryKey } of client.getQueryCache().findAll({ queryKey: records })) {
 +      if (typeof queryKey[2] === 'string') markFresh(client, tenantId, queryKey[2]);
@@ -733,19 +738,6 @@ index 47373a622..bd1ffd8a6 100644
  // A data source's rows (`dataSources.rows`): `['dataSources', tenantId, dataSourceId, params]`,
  // so a tenant switch never reads the previous tenant's rows. Not under `records`: the device copy
  // never stores them, and the change feed leaves them out (each new read may cost an outside call).
-diff --git a/packages/runtime/src/data/timeline.ts b/packages/runtime/src/data/timeline.ts
-index de6eaf3c9..03d42bb6e 100644
---- a/packages/runtime/src/data/timeline.ts
-+++ b/packages/runtime/src/data/timeline.ts
-@@ -125,7 +125,7 @@ export interface WriteRetry {
-   delay(failureCount: number): number;
- }
- 
--async function withRetry<T>(retry: WriteRetry, call: () => Promise<T>): Promise<T> {
-+export async function withRetry<T>(retry: WriteRetry, call: () => Promise<T>): Promise<T> {
-   for (let failures = 0; ; failures += 1) {
-     try {
-       return await call();
 diff --git a/packages/runtime/test/invoicing/invoicing.test.tsx b/packages/runtime/test/invoicing/invoicing.test.tsx
 new file mode 100644
 index 000000000..6616d892f

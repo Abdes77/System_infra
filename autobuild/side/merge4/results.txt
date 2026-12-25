@@ -85,3 +85,6 @@ lint exit 0 22s (with waiting) |
 check exit 0 86s (with waiting) | 
 frozen exit 0 0s (with waiting) | 
 validate exit 0 0s (with waiting) | 
+reset exit 0 6s (with waiting) | 
+invoicing exit 0 116s (with waiting) |  Test Files 62 passed (62); Tests 9986 passed (9986);
+server2 on this head: stopped at the coordinator's word

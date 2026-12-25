@@ -1,17 +1,17 @@
 diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
-index a5ecaab50..ad28fbfd8 100644
+index 4dbf4eccb..a8af5f338 100644
 --- a/autobuild/FABLE_OWED.md
 +++ b/autobuild/FABLE_OWED.md
-@@ -504,3 +504,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
- - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
- | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
- | T15I | T15IS14 | independent review of the roles that may post and pay | `git log --oneline --grep '^T15IS14'` |
+@@ -594,3 +594,4 @@ The reports are `autobuild/archive/TADG/reports/<step>.review.md` after closing.
+ | TADG | TADGS12b | second look at the independent review of lead forms, leads and the key of a notification | `git log --oneline --grep '^TADGS12b'` |
+ | TADG | TADGS13 | second look at the independent review of results and hashing (personal data) | `git log --oneline --grep '^TADGS13'` |
+ | TADG | TADGS14 | second look at the independent review of the manager account and the account cap (money) | `git log --oneline --grep '^TADGS14'` |
 +| T15I | T15IS06 | independent review of posting an invoice: who may, what is written as the system, the gap-free number | `git log --oneline --grep '^T15IS06'` |
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index d7bbadd4b..eb07430a2 100644
+index d3ab797bf..d80b4fb7c 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -2764,6 +2764,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+@@ -2895,6 +2895,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
  | `finance` (feature `finance.tax`) | `tax.codes.list`, `tax.settings.get`, `vat.check` (any member; the first two read, `vat.check` is a change, because it may ask VIES and stores the answer, so a read-only workspace is refused it; design part 15, R1 and D13) |
  | `finance` (feature `finance.tax`, grant `customize`) | `tax.settings.set`, `tax.registrations.list`, `tax.registrations.create`, `tax.registrations.update`, `tax.registrations.remove`, `vat.history` (`tax.registrations.list` and `vat.history` read, the others change; `CONFLICT` with `reason` `stale_version` or `registration_exists`; design part 15, R1) |
  | `invoicing` (feature `invoicing.core`) | `documents.calculate` (`id`; any member who may read the invoice, read: the figures of a draft with every issue a posting would raise, or the stored figures of a posted document, through the caller's own store; `FORBIDDEN` when a figure or a value behind it is hidden from them; design part 15, 4.6) |
@@ -20,10 +20,10 @@ index d7bbadd4b..eb07430a2 100644
  | `invoicing` (feature `invoicing.core`, grant `customize`) | `settings.set` (`legalEntityId`, `expectedVersion?`, `patch`; change: writes the members sent, `CONFLICT` `stale_version`; design part 15, 4.6) |
  | `money` (feature `money.numbering`, grant `customize`) | `numbering.list`, `numbering.setNext` (`numbering.list` reads, `numbering.setNext` changes; design part 14, 4.6) |
 diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
-index f76adb1cb..abfafa7eb 100644
+index 242f25c15..fa8f4a09e 100644
 --- a/docs/contracts/permissions.md
 +++ b/docs/contracts/permissions.md
-@@ -87,8 +87,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
+@@ -98,8 +98,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
  
  ## 6. `systemPolicy()` and who may use it
  
@@ -31,9 +31,9 @@ index f76adb1cb..abfafa7eb 100644
 -- **6.2** `system-importers.allow.json` holds exactly these ten entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T15IS08 the list also holds `packages/server/src/invoicing/recalc.ts`: the job `invoicing.recalc` reads a draft invoice, its lines, its customer and its products as the system and writes the draft's computed amounts, categories, rates and tax rows; nothing else it reads that way is stored or returned, and the stored values are fields with rules of their own.
 +- **6.1** `systemPolicy()` (`@erp/records/system`, records.md §3.5) switches every rule of this document off. Only these files may import that module, by its package name or by a relative path: `packages/server/src/inbox/records.ts`, `packages/server/src/invoicing/post.ts`, `packages/server/src/invoicing/recalc.ts`, `packages/server/src/provision.ts`, `packages/server/src/schedule/records.ts`, `packages/server/src/usage-sweep.ts`, `packages/server-admin/src/procedures/export.ts`, `packages/server-admin/src/config/upgrade.ts`, `tools/perf/**`, `tools/seed/**`, `packages/records/src/store/computed.ts`.
 +- **6.2** `system-importers.allow.json` holds exactly these eleven entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T15IS08 the list also holds `packages/server/src/invoicing/recalc.ts`: the job `invoicing.recalc` reads a draft invoice, its lines, its customer and its products as the system and writes the draft's computed amounts, categories, rates and tax rows; nothing else it reads that way is stored or returned, and the stored values are fields with rules of their own. Since T15IS06 it holds `packages/server/src/invoicing/post.ts`: a member whose role has the action `post` posts a draft they may read; the document, its lines and the version of its customer's record are read as the system, and the computed columns, the number and the empty fields of the draft are written as the system. The customer and the products are read for their values with the poster's own store, a refusal that rests on a value hidden from the poster says only `hidden_field`, and the answer is read with the poster's store.
+ - **6.3** `@erp/records/rollup-maintenance` (`packages/records/src/store/rollup/index.ts`, the upkeep of the stored totals of §5.2) also reads records without a policy, and does not import `systemPolicy()`. It gives ids, states, positions and counts of its own work only, never a record value or a total. The check `rollup-importers` (`tools/checks/rollup-importers.json`) names who may import it.
  
  ## 7. Role assignments and their cache (`@erp/permissions/server`)
- 
 diff --git a/packages/api-contract/src/contract/invoicing.ts b/packages/api-contract/src/contract/invoicing.ts
 index c54c88732..c712b957f 100644
 --- a/packages/api-contract/src/contract/invoicing.ts
@@ -273,10 +273,10 @@ index a06752fcd..dc1d9c65f 100644
        const input = inputOf(rows, vatValid);
 diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
 new file mode 100644
-index 000000000..36a181a7a
+index 000000000..e0f516e40
 --- /dev/null
 +++ b/packages/server/src/invoicing/post.ts
-@@ -0,0 +1,677 @@
+@@ -0,0 +1,715 @@
 +// Posting an invoice (design part 15, D12 to D16 and 4.6; Q15.65, Q15.70): a draft becomes a legal
 +// document with the next number of its company, or nothing changes. Two functions, one after the
 +// other: `preparePosting` reads what takes a connection of its own (the tax rules, the customer and
@@ -645,20 +645,46 @@ index 000000000..36a181a7a
 +  }
 +}
 +
-+/** `given` without what `row` holds already: a field of a person is filled only when it is empty. */
++/**
++ * The values of `given` for the fields that `row` leaves empty; an empty text counts as empty. One
++ * that a formula leaves empty cannot be filled: `skipped` names it.
++ */
 +const onlyEmpty = (
 +  type: RecordTypeDef,
 +  row: RecordRow,
 +  given: Record<string, FieldValue | null>,
-+): Record<string, FieldValue> => {
++): { values: Record<string, FieldValue>; skipped: string[] } => {
 +  const ids = columns(type);
-+  return Object.fromEntries(
-+    Object.entries(given).filter(
-+      (entry): entry is [string, FieldValue] =>
-+        entry[1] !== null && (row.values[ids[entry[0]] ?? ''] ?? '') === '',
-+    ),
-+  );
++  const computed = new Set(type.fields.filter((f) => f.computed !== undefined).map((f) => f.id));
++  const values: Record<string, FieldValue> = {};
++  const skipped: string[] = [];
++  for (const [column, value] of Object.entries(given)) {
++    const id = ids[column] ?? '';
++    if (value === null || (row.values[id] ?? '') !== '') continue;
++    if (computed.has(id)) skipped.push(column);
++    else values[column] = value;
++  }
++  return { values, skipped };
 +};
++
++/**
++ * True when a formula of the row changed a value the amounts were computed from, by the write of the
++ * amounts (a discount that reads `net_amount`): the document would then contradict itself.
++ */
++function moved(
++  type: RecordTypeDef,
++  read: readonly string[],
++  before: RecordRow,
++  after: RecordRow,
++): string | undefined {
++  const ids = columns(type);
++  const computed = new Set(type.fields.filter((f) => f.computed !== undefined).map((f) => f.id));
++  return read.find((column) => {
++    const id = ids[column] ?? '';
++    const [was, is] = [before.values[id] ?? null, after.values[id] ?? null];
++    return computed.has(id) && !isDeepStrictEqual(was, is);
++  });
++}
 +
 +/** Posts the locked draft `before`, on `tx` alone. */
 +async function post(
@@ -720,11 +746,16 @@ index 000000000..36a181a7a
 +      tax_category: line.category,
 +      tax_rate: Number(line.rate),
 +      posted_tax_code: line.taxCode,
-+      ...onlyEmpty(types.line, row, { tax_code: line.taxCode }),
++      // A formula may leave the code empty: `posted_tax_code` still says which it was.
++      ...onlyEmpty(types.line, row, { tax_code: line.taxCode }).values,
 +    };
 +    return { id: row.id, values: valuesByField(types.line, values) };
 +  });
 +  const written = await writeSystemRows(system, types.line.id, lineWrites, { fillEmpty: true });
++  const lineAfter = new Map(written.map((row) => [row.id, row]));
++  if (lines.some((row) => moved(types.line, READ.line, row, lineAfter.get(row.id) ?? row))) {
++    throw refused('lines', 'formula_conflict');
++  }
 +
 +  const { changed } = await replaceSystemRows(
 +    system,
@@ -752,6 +783,21 @@ index 000000000..36a181a7a
 +  );
 +  await fault?.(tx);
 +
++  const filled = onlyEmpty(types.invoice, before, {
++    currency,
++    due_date: due,
++    buyer_name: buyer.name,
++    buyer_vat_number: input.buyer.vatNumber,
++    buyer_country: input.buyer.country,
++    buyer_registration_number: buyer.registrationNumber,
++    buyer_peppol_id: buyer.peppolId,
++    buyer_address: buyer.address,
++    buyer_email: buyer.email,
++  });
++  // Kept without what the poster was told it has, it would not be the document they posted.
++  if (filled.skipped.length > 0) {
++    throw new ValidationError(filled.skipped.map((path) => ({ path, code: 'formula_conflict' })));
++  }
 +  const open = openAmount({ total, credited: 0, paid: 0 });
 +  const header = {
 +    status: 'posted',
@@ -776,17 +822,7 @@ index 000000000..36a181a7a
 +    credited_amount: money(0),
 +    open_amount: money(open),
 +    payment_state: paymentStateOf(total, open),
-+    ...onlyEmpty(types.invoice, before, {
-+      currency,
-+      due_date: due,
-+      buyer_name: buyer.name,
-+      buyer_vat_number: input.buyer.vatNumber,
-+      buyer_country: input.buyer.country,
-+      buyer_registration_number: buyer.registrationNumber,
-+      buyer_peppol_id: buyer.peppolId,
-+      buyer_address: buyer.address,
-+      buyer_email: buyer.email,
-+    }),
++    ...filled.values,
 +  };
 +  const after = await writeSystemColumns(
 +    system,
@@ -795,6 +831,8 @@ index 000000000..36a181a7a
 +    { ...valuesByField(types.invoice, header), [numberField]: number },
 +    { fillEmpty: true },
 +  );
++  const conflict = moved(types.invoice, READ.invoice, before, after);
++  if (conflict !== undefined) throw refused(conflict, 'formula_conflict');
 +  const { invoice } = types;
 +  const kind = cellsOf(invoice, before).text('kind') ?? 'invoice';
 +  return {
@@ -2967,10 +3005,10 @@ index 164cab213..4f88a757a 100644
      input: (t) => ({ legalEntityId: t.entityId }),
      swap: { entityId: 'entityId' },
 diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
-index 75022fa6b..b83806cbb 100644
+index db1fbff7b..0a9e555e7 100644
 --- a/packages/server/test/isolation/world.ts
 +++ b/packages/server/test/isolation/world.ts
-@@ -412,6 +412,7 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
+@@ -425,6 +425,7 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
              ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
              [SCHEDULE_BOOKING_TYPE_ID]: rule,
              ...Object.fromEntries(Object.values(INVOICE_TYPE_IDS).map((id) => [id, rule])),
@@ -2979,17 +3017,17 @@ index 75022fa6b..b83806cbb 100644
          },
        },
 diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
-index 944a919ff..3ec7fb365 100644
+index 541a7f31a..16d141e33 100644
 --- a/tools/contract-frozen.json
 +++ b/tools/contract-frozen.json
 @@ -3,7 +3,7 @@
    "hash": "sha256",
    "files": {
-     "docs/contracts/configuration.md": "5e0adcd400bba0b7b13e76c470abb2e0d15af73770d8baeb35e5caaf6f4d58f1",
--    "docs/contracts/permissions.md": "5cc52fd32c438de5a7ebf764102119d72b8fedf7a410968f53180d89b1419358",
-+    "docs/contracts/permissions.md": "43b49ad6338e26c4720c19c2b33b0d8f244b8261aa379c82148a253356b8ca84",
-     "docs/contracts/records.md": "c9926991c8beb7c749d90945f9f9afb58a9b67720acf7bce76983254791d1634",
-     "docs/contracts/tenancy.md": "6e2ae8d7d04022cc01025f4e722b374e95b281c6d720f2fe7c832ebab4ad97ce",
+     "docs/contracts/configuration.md": "f314899562d59c97158e1a18b216ade881922bef2a2071643f36eeb5e5e87098",
+-    "docs/contracts/permissions.md": "9b5d089d7f99a4b00909fd3a9d1247623a38a73cf3d76530d9cf5bac4ec84d39",
++    "docs/contracts/permissions.md": "4e1aa50d4ee00f0607e859f255b1f09536d49369cf22d0961ea346a95c8781c4",
+     "docs/contracts/records.md": "dc06c123d6538b59d0c8c5b8b7c6e575f9988448430a2bda3b0eedb8fc1b4711",
+     "docs/contracts/tenancy.md": "d6e83e86ced645ce0e3a60b0c84a881916570acae92cc73752414a9eda83a671",
      "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
 @@ -35,8 +35,8 @@
      "packages/permissions/test/contract/policy.test.ts": "1462fd08807d9268a1c40e998a016944c105679d256fe289a73e91d5768f6bf6",

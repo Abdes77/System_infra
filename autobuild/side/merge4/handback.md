@@ -1,11 +1,11 @@
-# Merge 4 rehearsal: ours 9874eea6a (T15IS08 in it) + T15D e62ebe79c (state of 25 Dec 06:10 UTC)
+# Merge 4 rehearsal: ours c66471da4 (T15IS08 reviewed) + T15D e62ebe79c (state of 25 Dec 08:00 UTC)
 
 Red tests of 06:20 UTC, one line each:
 - intake + seed, 2 red: both "timed out in 5000ms" in packages/intake/test/profile-edge.test.ts at load 16; the file alone: 28 passed.
 - isolation, 1 red: real, reports.test.ts case 3: our extra job run in beforeAll emptied A's queue before main's counted run; after.py takes our 3 lines out; since then green.
 
 Repeat, in a clean checkout standing on our commit (stops on anything it does not know; commits nothing):
-`bash <this folder>/repeat.sh <worktree> <our commit> <T15D commit>` -> tree for these two commits: `c23edb5af730a21b8b734f952ef76a1e62520e36` (`git write-tree`; a line in DECISIONS.md carries the day of the run, so another day gives another tree).
+`bash <this folder>/repeat.sh <worktree> <our commit> <T15D commit>` -> tree for these two commits: `1e8c0d3bf50697baa1bd3008a31cdc0fed10a84c` (`git write-tree`; a line in DECISIONS.md carries the day of the run, so another day gives another tree).
 resolved-against-theirs.patch: every resolved file as a diff to e62ebe79c, in case the script is of no use.
 
 ## Conflicts (24, and 3 more since T15IS08, at the end)
@@ -40,10 +40,18 @@ Three more conflicts, each with a rule in resolve.py: permissions.md section 6 (
 
 On 9874eea6a + e62ebe79c: typecheck, lint, check, frozen, validate 0. packages/intake + tools/seed 3,882 passed, 2 timeouts at load 16, that file alone 28 passed. invoicing group 9,984 passed. permissions/test/contract 831 passed. inbox kpi, assistant-files attacks, totals, jobs 83 passed. isolation 3,950 passed, 1 red = repair (2); after it reports + jobs 78 passed. more 3,410 passed, 1 timeout (ai-map-request), alone 49 passed.
 
+On c66471da4 + e62ebe79c (the commits of the real merge 350d17ba0): typecheck, lint, check, frozen, validate 0; invoicing group 9,986 passed.
+
 ## Not proven
 - No full pnpm verify, no browser suites, no K3/KPI measurement on the merged tree; packages/server as a whole, packages/blocks, apps and the other packages only by typecheck, lint, check.
 - db, records, permissions as a whole, upgrade, restore and tools ran before T15IS08 joined, not again. The stored-totals probe too.
 - 4 tests of tools and db that need port 5432 (default port, text of .env.test) cannot pass on 5436; run them on the main cluster.
-- Whatever T15IS08's review still changes after 9874eea6a.
+- The isolation group on the final head: complete only on 9874eea6a (3,950 passed, the 1 red repaired and green alone); on c66471da4 stopped before its end.
 - `frozen --reviewed`: needs the real commit and autobuild/reports/T15Imerge4.review.md; no independent review of this merge yet.
 - Our tax engine passes no servicePlace and drops `warnings` (T15IS16b): a service to a consumer in another member state gets the seller's rate, main's new default.
+
+## Merge 5 (main 8bd90d915 or later)
+Not tried; from reading resolve.py only.
+1. repeat.sh: MERGE_HEAD is main, so the case for autobuild/steps/T15D* and the ours-list (plan, state, SPEC, PLAN_REVIEW) must be looked at again; more than one merge base stops it.
+2. resolve.py: keep the general part (sections, hunks, three, union, the proof at the end). Drop or renew the rules of this merge: change record of 6e2ae8d7, tenancy.md 1.4, permissions.md 6, the two inbox kpi tests, feature keys. Each asserts its text and stops, it does not guess.
+3. after.py: empty it (its repairs are in 350d17ba0). Then look for silent double fixes as in reports.test.ts, and at our reads that page through the record store.

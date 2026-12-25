@@ -1,8 +1,8 @@
 diff --git a/.env.example b/.env.example
-index f64b005bc..9f61bc64a 100644
+index 323cc4c61..65332fdd3 100644
 --- a/.env.example
 +++ b/.env.example
-@@ -464,6 +464,9 @@ KC1_STRICT=
+@@ -499,6 +499,9 @@ KC1_STRICT=
  # none: tests only: 1 runs the full KW3 body (200 workflow runs per principal kind with injected
  # crashes) of packages/server/test/workflows/exactly-once.test.ts; without it a smoke case runs.
  ERP_KW=
@@ -13,19 +13,19 @@ index f64b005bc..9f61bc64a 100644
  # p95 in packages/server/test/api-keys/latency.test.ts; without it 20 calls of each run, untimed.
  ERP_KC9=
 diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
-index ad28fbfd8..5fc7a8b2a 100644
+index a8af5f338..881c77d22 100644
 --- a/autobuild/FABLE_OWED.md
 +++ b/autobuild/FABLE_OWED.md
-@@ -505,3 +505,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
- | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
- | T15I | T15IS14 | independent review of the roles that may post and pay | `git log --oneline --grep '^T15IS14'` |
+@@ -595,3 +595,4 @@ The reports are `autobuild/archive/TADG/reports/<step>.review.md` after closing.
+ | TADG | TADGS13 | second look at the independent review of results and hashing (personal data) | `git log --oneline --grep '^TADGS13'` |
+ | TADG | TADGS14 | second look at the independent review of the manager account and the account cap (money) | `git log --oneline --grep '^TADGS14'` |
  | T15I | T15IS06 | independent review of posting an invoice: who may, what is written as the system, the gap-free number | `git log --oneline --grep '^T15IS06'` |
 +| T15I | T15IS07 | independent review of the proof of gap-free numbers and balanced amounts | `git log --oneline --grep '^T15IS07'` |
 diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
-index c25c9106b..41439a491 100644
+index aa3027b64..0da23025f 100644
 --- a/docs/KPI_LOG.md
 +++ b/docs/KPI_LOG.md
-@@ -2292,3 +2292,6 @@ fails unless this table has a row for that KPI.
+@@ -2621,3 +2621,6 @@ fails unless this table has a row for that KPI.
  | 2026-12-24 | T15IS02b | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 3325 ms, p95 6967 ms; queue empty after 6 s | target met; pnpm rehearse:upgrade |
  | 2026-12-24 | T15IS02b | K4 | 0 failed of 5175; old session worked; jobs 1552 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 5075 ms, p95 8346 ms; queue empty after 12 s | target met; pnpm rehearse:upgrade |
  | 2026-12-24 | T15I merge 3 | K1 | 0 leaks | 3499 cases; tables 133 of 133, procedures 307 of 307, jobs 65 of 65; at most 329 s with the wait for the lock, on a machine other agents use (the acceptance's mark is 240 s) |

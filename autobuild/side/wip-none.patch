@@ -1,0 +1,200 @@
+diff --git a/autobuild/reports/T15Imerge4.review.md b/autobuild/reports/T15Imerge4.review.md
+new file mode 100644
+index 000000000..0d6a655cd
+--- /dev/null
++++ b/autobuild/reports/T15Imerge4.review.md
+@@ -0,0 +1,3 @@
++STATUS: IN WORK
++
++# Review of merge 4 of track T15I (350d17ba0)
+diff --git a/packages/server/test/invoicing/calculate.test.ts b/packages/server/test/invoicing/calculate.test.ts
+index 3482e3932..ec01aa275 100644
+--- a/packages/server/test/invoicing/calculate.test.ts
++++ b/packages/server/test/invoicing/calculate.test.ts
+@@ -279,6 +279,13 @@ describe('a draft of a Swedish company', () => {
+     const goods = [{ supply: 'goods' }];
+     const abroad = await draft({ customer, legal_entity: oss }, goods);
+     expect((await decided(abroad.id)).lines).toEqual([expect.stringMatching(/ S 19 oss$/)]);
++    // A service is taxed where the seller is, OSS or not, as long as nothing says it is one of the
++    // few taxed at the customer (rule 4 of `@erp/tax`; the line cannot say so before T15IS16b).
++    const mixed = await draft({ customer, legal_entity: oss }, [...goods, { supply: 'services' }]);
++    expect(await decided(mixed.id)).toEqual({
++      lines: [expect.stringMatching(/ S 19 oss$/), 'S25 S 25 domestic'],
++      issues: [],
++    });
+     // The delivery date decides the rate, else the issue date does: Finland's rose on 1 September.
+     const finn = { customer: await company({ country: 'FI' }), legal_entity: oss };
+     const rate = async (header: ValuesPatch) => {
+diff --git a/packages/server/test/invoicing/recalc.test.ts b/packages/server/test/invoicing/recalc.test.ts
+index 23608b1a4..9a71d0cd0 100644
+--- a/packages/server/test/invoicing/recalc.test.ts
++++ b/packages/server/test/invoicing/recalc.test.ts
+@@ -11,6 +11,7 @@ import { ConflictError, type SchemaView } from '@erp/records';
+ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+ import { inTenant } from '../../../db/test/contract/support.ts';
+ import { documentWrite, must, OK, postOutcome } from '../../../db/test/documents/support.ts';
++import { createRegistration } from '../../src/finance/registrations.ts';
+ import { registerServerJobs } from '../../src/index.ts';
+ import { calculateInvoice } from '../../src/invoicing/calculate.ts';
+ import type { InvoicingContext } from '../../src/invoicing/context.ts';
+@@ -286,6 +287,29 @@ describe('the figures of a draft', () => {
+     });
+   });
+ 
++  it('of a consumer abroad: goods under OSS at the buyer`s rate, a service at the seller`s', async () => {
++    const legalEntityId = await to.sweden();
++    await createRegistration(w.ctx, {
++      legalEntityId,
++      country: 'SE',
++      scheme: 'oss',
++      validFrom: '2020-01-01',
++    });
++    const { id } = await draft({ legal_entity: legalEntityId, buyer_country: 'DE' }, [
++      { supply: 'goods' },
++      { supply: 'services', quantity: 2 },
++    ]);
++    await settle();
++    expect(await figures(id)).toEqual([
++      30_000,
++      1_900 + 5_000,
++      36_900,
++      'S 19 10000 1900',
++      'S 25 20000 5000',
++    ]);
++    expect((await lines(id)).map((l) => l.tax_rate)).toEqual([19, 25]);
++  });
++
+   it('are empty while the number of a buyer abroad is unchecked, and VIES is not asked', async () => {
+     const { id } = await draft({ buyer_country: 'DE', buyer_vat_number: 'DE222222228' }, [
+       {},
+diff --git a/packages/server/test/invoicing/stored-totals.test.ts b/packages/server/test/invoicing/stored-totals.test.ts
+new file mode 100644
+index 000000000..6f1204cd6
+--- /dev/null
++++ b/packages/server/test/invoicing/stored-totals.test.ts
+@@ -0,0 +1,102 @@
++// Stored totals (track TS9B, design part 32) over the invoices of a tenant: they follow what the job
++// `invoicing.recalc` writes. Its writes are the system's and emit nothing by themselves; the events
++// the job adds to its change fill the change log the upkeep of the totals reads. Two copies: one over
++// the invoices, one over their tax rows, which the job makes, changes and removes.
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import type { RecordTypeDef } from '@erp/records';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import {
++  buildAll,
++  definition,
++  faults,
++  horizonPast,
++  rowsOf,
++  runPass,
++  SOUND,
++  startRollup,
++} from '../../../records/test/rollup/support.ts';
++import type { InvoicingContext } from '../../src/invoicing/context.ts';
++import { registerServerJobs } from '../../src/index.ts';
++import { INVOICING_RECALC_JOB, registerInvoicingJobs } from '../../src/invoicing/jobs.ts';
++import {
++  type DocumentMaker,
++  documentMaker,
++  fieldId,
++  type InvoicingWorkspace,
++  invoicingWorkspace,
++  memberOf,
++  TYPES,
++  templateRole,
++  vies,
++} from './support.ts';
++
++let w: InvoicingWorkspace;
++let to: DocumentMaker;
++let seller = '';
++let admin: InvoicingContext;
++
++beforeAll(async () => {
++  w = await invoicingWorkspace();
++  admin = await memberOf(w, templateRole('admin'));
++  to = documentMaker(w, admin);
++  seller = await to.sweden();
++  resetJobs();
++  registerInvoicingJobs({ adapter: vies() });
++  // And every other job: one of them deletes the lines and tax rows of a deleted draft.
++  registerServerJobs();
++}, 120_000);
++afterAll(async () => {
++  resetJobs();
++  await closeJobsHarness();
++});
++
++const typeOf = (name: 'invoice' | 'tax') =>
++  admin.schema.types.find((type) => type.id === TYPES[name]) as RecordTypeDef;
++
++/** Runs the jobs, then one pass of the upkeep over `rollup`; what the copy holds. */
++async function followed(rollup: string, type: RecordTypeDef) {
++  const ran = await runJobsUntilIdle({ tenantIds: [w.ws.tenantId] });
++  // Jobs of features the workspace does not have are skipped.
++  expect(ran.filter(({ outcome }) => outcome !== 'done' && outcome !== 'skipped')).toEqual([]);
++  expect(ran.map((run) => run.job)).toContain(INVOICING_RECALC_JOB);
++  await horizonPast(w.ws.db, 30_000);
++  await runPass(w.ws.db, rollup, type);
++  expect(await faults(w.ws.db, rollup)).toEqual(SOUND);
++  return rowsOf(w.ws.db, rollup);
++}
++
++describe('stored totals over invoices', () => {
++  it('follow the figures the job writes on the invoice and on its tax rows', async () => {
++    const [invoice, tax] = [typeOf('invoice'), typeOf('tax')];
++    const total = fieldId('invoice', 'total');
++    const taxable = fieldId('tax', 'taxable');
++    const ofInvoices = await startRollup(w.ws.db, definition(invoice, { measures: [total] }));
++    const ofTaxes = await startRollup(w.ws.db, definition(tax, { measures: [taxable] }));
++    await buildAll(w.ws.db, ofInvoices, invoice);
++    await buildAll(w.ws.db, ofTaxes, tax);
++    const stored = async () => {
++      const ofAll = async (rollup: string, type: RecordTypeDef, field: string) =>
++        (await followed(rollup, type)).map(({ n, v }) => [n, v[field]?.SEK?.[0] ?? null]);
++      return {
++        invoices: await ofAll(ofInvoices, invoice, total),
++        taxes: await ofAll(ofTaxes, tax, taxable),
++      };
++    };
++
++    const { id, lines } = await to.draft({ legal_entity: seller }, [{}, { tax_code: 'E' }]);
++    await to.draft({ legal_entity: seller }, [{ quantity: 2 }]);
++    // 125.00 + 100.00 of the first, 250.00 of the second; the tax rows S and E, then S.
++    expect(await stored()).toEqual({ invoices: [[2, 47_500]], taxes: [[3, 40_000]] });
++
++    await to.change('line', lines[0] as string, { quantity: 3 });
++    expect(await stored()).toEqual({ invoices: [[2, 72_500]], taxes: [[3, 60_000]] });
++
++    // The row of the category E goes with its line.
++    await to.remove('line', lines[1] as string);
++    expect(await stored()).toEqual({ invoices: [[2, 62_500]], taxes: [[2, 50_000]] });
++
++    // A deleted draft takes its lines and tax rows with it.
++    await to.remove('invoice', id);
++    expect(await stored()).toEqual({ invoices: [[1, 25_000]], taxes: [[1, 20_000]] });
++  }, 60_000);
++});
+diff --git a/packages/server/test/invoicing/tax-engine.test.ts b/packages/server/test/invoicing/tax-engine.test.ts
+index 806d29cb4..4a489313a 100644
+--- a/packages/server/test/invoicing/tax-engine.test.ts
++++ b/packages/server/test/invoicing/tax-engine.test.ts
+@@ -135,6 +135,18 @@ describe('tax engine reasons', () => {
+       'O',
+     ],
+   ];
++  // Rule 4 of `@erp/tax`: only goods go to the one-stop shop while no line says its service is one
++  // taxed at the customer.
++  it('tax engine keeps a service to a consumer abroad at the seller`s rate, with OSS too', async () => {
++    const abroad = { seller: oss, buyer: buyer({ country: 'DE' }) };
++    const both = [line('goods'), line('service', { supply: 'services' })];
++    const { lines, taxTotal } = await good(doc(both, abroad));
++    expect(lines.map((l) => [l.taxCode, l.rate, l.reason])).toEqual([
++      ['OSS_DE_STD', '19', 'oss'],
++      ['S25', '25', 'domestic'],
++    ]);
++    expect(taxTotal).toBe(3_800 + 5_000);
++  });
+   it.each(cases)(
+     'tax engine reason %s',
+     async (reason, over, lineOver, taxCode, rate, category) => {
