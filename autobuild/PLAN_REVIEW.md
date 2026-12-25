@@ -119,3 +119,6 @@ its own independent review. S16 runs the full verify on it.
 Cut by a restart of the machine, with two reds of main's own tests before it (one a race proven in the database's log, one at its time limit under load). The step is
 the same; its brief now says what to do after a restart and with these two. No check changed. Main `f4948a84c` is merged first: it repairs a test that left the shared id
 clock in the year 2103 for every later test file of a worker, and the paging of lists sorted by a time (orders 448 and 450).
+
+K1's check of S16 (25 December): the suite with its 240 s limit is replaced by `pnpm kpi:k1 --gate` run to its end, with 0 leaks and full counts asked for, by the
+chain session's ruling under order 327. The suite stays recorded as not met on time. The full verify is not run again: its code is unchanged.
