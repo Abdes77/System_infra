@@ -402,9 +402,9 @@ describe('the guards of a trial (limits against its abuse)', () => {
     await setTrialOffer(tenantId, offer.id);
     const limits = async () => (await platformApi('admin').billing_state(tenantId)).trialLimits;
     expect(await limits()).toEqual({ ...GUARDS, ...own });
-    // The statement of the save before this repair, on the same pool.
+    // What the save stored before this repair, and before the one JSON encoding (packages/db/src/json-types.ts).
     await authDb('admin').query(
-      'update platform.trial_offers set limits = coalesce($2::jsonb, limits) where id = $1::uuid',
+      'update platform.trial_offers set limits = to_jsonb($2::text) where id = $1::uuid',
       [offer.id, JSON.stringify(own)],
     );
     // The staff page shows such an offer with the limits its trial has, and the fault is logged.
