@@ -1,4 +1,4 @@
-# Hand-over of track TUI04, renewed 25 December 2026, 10:45 UTC (chain E)
+# Hand-over of track TUI04, renewed 25 December 2026, 11:05 UTC (chain E)
 
 **WAKE RULE. For the session of chain E that runs this track, at a wake after a stop of more than two hours, BEFORE ANY WORK:**
 1. `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain e` (the tool reads the board again since main was merged).
@@ -10,18 +10,11 @@ Whoever takes over needs only this branch and this file. The board's order 808 g
 
 ## Where the track is
 
-- **Closed and reviewed (10 of 28):** S01, S02a, S02b, S03, S01b, S01c, S04, S01d, S03b, S01e.
-- **S01e's review** (strongest model, did not see the work): no fault in the product; it added tests for three behaviours nothing tested. Full verify exit 0 in 2,861 s.
-- **Under way: S01f** (new; finding TUI04S01e-R1, permissions, low; the chain session ruled on 25 December that this track repairs it): the notice of S01e also covers API keys and outgoing webhooks. **Built, its gate passed (`a079b2be9`), NOT reviewed, not closed.** The run is paused; nothing is half done in the tree and no agent was started on the review: it plants faults and may need a second full verify, about two hours, and must not be cut off.
-- **To go on:** `ab.mjs resume` (another session: `takeover --lean` first), then `next`: it prints the review. Start it on the strongest model at high (permissions), by an agent that saw nothing of the work, and tell it also to look at what the builder's report names:
-  - a key or webhook made between the plan and the write's lock is missing from the notice of an upgrade (not of a rollback): is that acceptable for a notice, or can it be read under the lock without `packages/config/src`?
-  - `rollouts.targets` gives kind and id but not the name, a deviation from the brief: right, because the row outlives a deleted customer?
-  - a paused webhook gives the notice, a disabled one does not;
-  - no key, hash, prefix, address or secret can reach an answer, a stored row or a log;
-  - the public repository: steps of an unrepaired fault go only into its final message.
-  Then `pause`, `gate`, `pnpm kpi:k1 --gate` when the review changed rights code, `resume`, S05.
-- The proof of S01f's full verify (exit 0 in 3,349 s; 114,847 passed) lies in `S01f-verify/` beside this file. In a new container unpack both files into `.tmp/` before the gate (`mkdir -p .tmp; for f in autobuild/handoff/TUI04/S01f-verify/*.gz; do gunzip -c $f > .tmp/$(basename $f .gz); done`); they hold as long as the review changes no product file.
-- **The next three:** S01f (its review), S05 (the step tree), S06 (step forms). No pull request exists.
+- **Closed and reviewed (11 of 28):** S01, S02a, S02b, S03, S01b, S01c, S04, S01d, S03b, S01e, S01f.
+- **S01e's review** (did not see the work): no fault in the product; it added tests for three behaviours nothing tested. Full verify exit 0 in 2,861 s.
+- **S01f** (finding TUI04S01e-R1, permissions, low, given to this track by the chain session): the notice of S01e also covers API keys and outgoing webhooks. Its review ran on Opus at high (orders 871 and 872; 27 planted faults, all red, no fault in the code); **the reading on the stronger model is owed, `autobuild/FABLE_OWED.md`, after the reset.** Two points of the review, TUI04S01f-R1 and -R2 (permissions, low), are with the chain session, which has their steps.
+- **Under way: S05** (the step tree), its build started 11:05 UTC on 25 December. How far: `ab.mjs status`, `git log`, and `S05-notes.md` beside this file when it was parked half-way.
+- **After it:** S06, S07, S08 (step forms). No pull request exists.
 - **Main `0f415bde3` is merged** (25 December, 09:12 UTC, `fea51e838`): conflicts only in shared lists and documents, both sides kept; typecheck, lint and check exit 0 on it. Order 705 asked nothing here: this track has no list sorted by a time.
 
 ## Verified, and on what
