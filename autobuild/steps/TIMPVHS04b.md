@@ -52,6 +52,9 @@ reversed; it also tries the split in two (`{{sec` and `ret:appKey}}`, and every 
 
 **This brief wins over the case list of S01**: the meaning of V03, V04 and V05 is the one written here. `account-cases.ts` is protected in this step; name the difference in
 the report and leave the file (S07 corrects the descriptions).
+- **The scope function first** (`cleanTokenAnswer`, second review of S04a, autobuild/reviews/TIMPVHS04a-second-review.md, F1 and F2; S04a's review has since added a length check, so measure
+  before you change). Each value's forms are built once, before the loop over the scopes: the answer of `cost.mjs` in that review (64 KiB, 2,048 scopes, long non-ASCII tokens) takes
+  under 200 ms, tested. A percent-encoded secret is found character by character (itself or its `%xx`, any case), so `100%ab~cd%2Fefgh` does not keep the secret `ab~cd/efgh`; a test in your own file.
 
 ## Gate note
 

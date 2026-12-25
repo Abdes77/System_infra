@@ -55,6 +55,8 @@ whole truth, add one after it that names this track. No code, test, tool or othe
   leave them as they are and repeat nothing of them.
 - **From the reviews of S03:** docs/ARCHITECTURE.md says `platform.oauth_states` holds one sealed box; there are two now, correct that sentence. Known limit: a state without the
   second box is still taken for fixed hosts (it was for the deploy); docs/HOWTO.md or the track's section says when that can be ended.
+- **From the second review of S04a:** known limit and a line in docs/HOWTO.md for whoever writes the first connector with `client: 'connection'`: the client id is cleaned from every answer, as
+  design 6.2 asks, so a short numeric id also blanks numbers that contain it; that connector's track decides whether the id needs hiding.
 
 ## Gate note
 

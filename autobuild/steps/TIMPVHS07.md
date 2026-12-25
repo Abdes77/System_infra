@@ -54,6 +54,7 @@ check of the resulting host; one choice's `api` host may not be another choice's
 From the second review of S03 (autobuild/reviews/TIMPVHS03-second-review.md, same rule): L1, a refused refresh marks and notifies only when the row still names the
 host and connector that refused; L2, the second sealed box also holds the connection's id and the finish compares it; L4, a row whose host no longer fits is
 refused before a lease is claimed. L4 may not let the job skip or starve other rows. Its list of mutants that would live: a test for each that can be reached.
+From the second review of S04a (autobuild/reviews/TIMPVHS04a-second-review.md): only its mutants that live; F1 and F2 were S04b's.
 
 For M10 use `stopBeforeClaim` (release within 10 s), for a redirect or a wrong content type at the token address a token address of your own, answered by the vendor's `other`.
 

@@ -8,4 +8,4 @@ Track session `session_016RdqYmk1GTFEK8bqcYL78Y`, check-in `trig_01W7mXM3Bh8gxVV
 **At the closing:** `claude/chain-f-repairs-7` changes `connectors/call.ts` too; TIMPVG and TIMPVM add `import_*` operations that need `sources: ['import']`.
 **Nothing deployed, nothing bought, no vendor called.**
 
-**Update, 04:58 UTC:** S04a is closed (a134510cf). The run is PAUSED on purpose before S04b, because of the account's limit. The second independent reading of S04a was still running; its result, if it exists, goes to `autobuild/reviews/TIMPVHS04a-second-review.md`, its low findings to S07's brief ("Repairs already known"), anything higher is repaired before S04b. Then `node autobuild/ab.mjs resume`, `node autobuild/ab.mjs next` (S04b).
+**Update, 05:02 UTC:** S04a is closed; both its reviews are in, and their open points are in the briefs of S04b, S07 and S09. The run is PAUSED on purpose before S04b, only because of the account's limit. Next: `node autobuild/ab.mjs replan`, `resume`, `next` (S04b).

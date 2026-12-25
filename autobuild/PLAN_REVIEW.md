@@ -147,3 +147,7 @@ One reader tried odd vendor answers and races against the steps not yet built: 7
 | 6, low | `secret_unknown` for a client changed right after a refresh | Applied, S04a (K07): `oauth_refresh_busy`, only for account hosts or a client of the connection; others keep today's answer |
 | 7, low | A vendor's cursor with `}}` ends the read | **Applied otherwise:** refused are `{{` and `{secret:`, no longer `}}`. A placeholder cut in two at any place still has one of the two in one part, and JSON text never has them outside its strings, so a cursor passes and still names nothing. One rule for every text, because nobody can tell a cursor from a tenant's text at the call. Replaces the pair of round 2 (N8) |
 | 8 to 12 | A token answer that is no OAuth answer; one that was lost; over 100 scopes; no refresh after a `401`; over 64 KiB | Known limits, one sentence each (S09); nothing is built. For 10 the reader's one line in S04a was refused: new scope |
+
+## After S04a (25 December 2026)
+
+Second review: sound, nothing blocking. F1 (cost of `cleanTokenAnswer`) and F2 (an encoded secret after `%`) are done first in S04b, which owns that function; living mutants go to S07; F3 (a short client id blanks numbers) stays as design 6.2 says and is written down in S09.
