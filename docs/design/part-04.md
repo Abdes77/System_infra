@@ -313,7 +313,10 @@ For a patch override whose template object changes from `c` to `t`, `planUpgrade
 Kept as the tenant's own: a removed node the tenant had changed is added again as a tenant
 node (`add`, with what it held under it in `c` plus the patch), under its old parent after the
 nearest earlier sibling that survives; when the parent is gone too, at the end of the nearest
-ancestor that survives. A removed rule or option is added again whole. When a node's `v`
+ancestor that survives. A removed rule or option is added again whole; a unit of that rule
+staff `drop` takes the narrowest value (a field and a tag `hidden`, `export` refused, an action
+absent), and a node that comes back keeps the tenant's `roles` and `visibleWhen`: the result never
+gives more than the tenant had (F-A3, docs/DECISIONS.md). When a node's `v`
 differs between `c` and `t`, the tenant's settings are kept whole, as `{ v: c.v, all }`: the
 block's own `migrate` brings them forward when it draws, as for any old settings. Anchors that
 are gone move to the nearest earlier sibling that survives. The rewritten entry has

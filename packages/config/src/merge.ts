@@ -14,7 +14,7 @@
 // exact body: a step is changed where it stands, a new one goes after the steps that are there (in
 // id order), and where the common steps stand in another order, or a new step stands before an old
 // one, `diffBody` writes `/steps` whole.
-import { GRANT_KEYS, RULE_ACTIONS } from '@erp/permissions';
+import { EXPORT_ACTION, GRANT_KEYS, RULE_ACTIONS } from '@erp/permissions';
 import {
   BLOCK_TYPE_PATTERN,
   CONFIG_SCHEMA_VERSION,
@@ -1536,8 +1536,9 @@ function takeNodeUnit(node: Obj, unit: Unit, mine: Obj): void {
   }
 }
 
-/** The tenant's nodes in the merged tree (3.4); `kept` are the units that take the tenant's value. */
-function mergeNodes(bodies: Bodies, merged: Obj, kept: Judged[]): void {
+/** The tenant's nodes in the merged tree (3.4); of `units` those that take the tenant's value. */
+function mergeNodes(bodies: Bodies, merged: Obj, units: Judged[]): void {
+  const kept = units.filter((u) => u.take === 'tenant');
   const { from, to, tenant } = bodies.trees;
   const tree = new Tree(own(merged, 'root'));
   const rootId = tree.rootId;
@@ -1583,6 +1584,12 @@ function mergeNodes(bodies: Bodies, merged: Obj, kept: Judged[]): void {
     const node = ownOf((from.get(id) as Entry).node);
     const mine = mineOf(id) as Obj;
     for (const u of byNode.get(id) ?? []) takeNodeUnit(node, u, mine);
+    // Without `roles` or `visibleWhen` a node is there for everyone: one that comes back never
+    // loses the tenant's, not even when staff dropped that unit.
+    for (const part of ['roles', 'visibleWhen'] as const) {
+      const limit = own(mine, part);
+      if (limit !== undefined) write(node, part, limit);
+    }
     tree.create(id, node);
   }
   for (const [id, units] of byNode) {
@@ -1751,6 +1758,52 @@ function mergeOptions(bodies: Bodies, merged: Obj, kept: Judged[]): void {
 }
 
 /**
+ * The value a dropped unit of a type rule gets when the rule comes back for another unit: never
+ * wider than the tenant's, whatever the tenant had. An absent action allows nothing. An absent
+ * field entry is visible and editable, so a field is hidden. An absent tag restricts nothing, so
+ * every tag the tenant's or else the template's rule named is hidden (a map that is not well
+ * formed is kept: it gives nothing). An absent `export` is the role's `read`, so it is refused;
+ * the other named actions allow nothing when absent.
+ */
+function narrowest(bodies: Bodies, ref: PathRef): unknown {
+  if (ref.at === 'ruleField') return 'hidden';
+  if (ref.at !== 'ruleKey') return undefined;
+  if (ref.key === 'actions') return { [EXPORT_ACTION]: { allow: false } };
+  if (ref.key !== 'tags') return undefined;
+  const tags = getPath(bodies.tenant, ref) ?? getPath(bodies.from, ref);
+  if (!isPlain(tags)) return clone(tags);
+  const out: Obj = {};
+  for (const [tag, access] of Object.entries(tags)) {
+    put(out, tag, access === 'readonly' ? 'hidden' : clone(access));
+  }
+  return out;
+}
+
+/**
+ * An absent `export` is the role's `read`. When the named actions of a rule come from the template
+ * without an `export` and `read` is the tenant's, who had an `export` rule of their own, following
+ * that `read` would export more than either side allowed: the template's own `read` is written as
+ * the `export` rule (an export needs `read` as well).
+ */
+function pinExports(bodies: Bodies, merged: Obj, kept: readonly Judged[]): void {
+  const taken = new Set(kept.map((u) => u.unit.name));
+  for (const name of taken) {
+    const ref = parsePath('role', name, false);
+    if (ref?.at !== 'ruleKey' || ref.key !== 'read') continue;
+    const { typeId } = ref;
+    const actions: PathRef = { at: 'ruleKey', typeId, key: 'actions' };
+    if (taken.has(`/rules/${typeId}/actions`)) continue;
+    if (!isPlain(getPath(bodies.to, { at: 'rule', typeId }))) continue;
+    const given = getPath(bodies.to, actions);
+    if (given !== undefined && !isPlain(given)) continue;
+    if (own(given, EXPORT_ACTION) !== undefined) continue;
+    if (own(getPath(bodies.tenant, actions), EXPORT_ACTION) === undefined) continue;
+    const read = getPath(bodies.to, ref) ?? { allow: false };
+    setPath(merged, actions, { ...clone(given ?? {}), [EXPORT_ACTION]: clone(read) });
+  }
+}
+
+/**
  * Rewrites a patch written on `from` so that it applies to `to` (3.4). Every unit the patch
  * touches gets a status (`tenant`, `both`, `gone`), whose value it takes, and its values in
  * `from`, `to` and the tenant's body. Without choices nothing the tenant changed is lost.
@@ -1790,18 +1843,20 @@ export function rebasePatch<K extends ObjectKind>(
       again.set(ref.typeId, holder);
     } else setPath(merged, ref, getPath(bodies.tenant, ref));
   }
-  // A unit of such a rule that staff dropped goes with the template's removal: it never comes
-  // back with its old value, which could be wider than both the tenant's and the template's.
+  // A unit of such a rule that staff dropped goes with the template's removal. The rule stands for
+  // the other units, so the dropped one gets the narrowest value there is: neither its old value
+  // nor its absence, which for a field, a tag and the export means "allowed".
   for (const { unit, take } of units) {
     if (take !== 'drop' || unit.type !== 'path') continue;
     const ref = parsePath(kind, unit.name, false);
     const holder = ref && (ref.at === 'ruleKey' || ref.at === 'ruleField') && again.get(ref.typeId);
-    if (ref && holder) setPath(holder, ref, undefined);
+    if (ref && holder) setPath(holder, ref, narrowest(bodies, ref));
   }
   for (const [typeId, holder] of again) {
     setPath(merged, { at: 'rule', typeId }, getPath(holder, { at: 'rule', typeId }));
   }
-  if (kind === 'page') mergeNodes(bodies, merged, kept);
+  if (kind === 'role') pinExports(bodies, merged, kept);
+  if (kind === 'page') mergeNodes(bodies, merged, units);
   if (kind === 'field') mergeOptions(bodies, merged, kept);
   return {
     patch: diffBody(
