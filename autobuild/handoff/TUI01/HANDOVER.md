@@ -1,3 +1,28 @@
+# TUI01, part B (sign-in and one's own account): hand-over, 25 December 2026, 20:50 UTC. This part is current
+
+Chain F, branch `claude/final-build-tui01-f`, session session_016RdqYhPNveq7C5s6uKTR7F. The account's week ends at about 21:10 UTC; it opens again on Thursday
+31 December 13:00 UTC. The check-in (minute 37) stays on and restarts the work. Another chain that takes over: a copy of the branch, `node autobuild/ab.mjs takeover`.
+
+## Where it stands
+- Plan: 15 steps S10 to S23, reviewed in two rounds (`autobuild/PLAN_REVIEW.md`); shared rules `autobuild/steps/TUI01B-DESIGN.md`, section 7 = duties of the track session.
+- **S10** (tabs tell each other of sign-in and sign-out) is built (ca20c8556), build gate green. Its independent review on Fable was running at 20:50 and had changed files.
+  Look at `autobuild/reports/TUI01S10.review.md`: absent or first line "NOT FINISHED" means the review is still owed and its changes are "WIP, not reviewed".
+- **First load, S11a** (texts of the feature keys out of the shell, 347.96 -> 344.2 kB): stands alone as 695c6cd61 on main c235e15c79, merged here by ba63b2a8a, given to the
+  chain session to land. Reviewed at d9ad4c7e8 (`TUI01S11a.md`, `TUI01S11a.review.md` here); the merges and the three added keys after it are not. No full verify and no browser suite ran on it.
+- Baseline of the tests: `tui01b-baseline.txt` and `.json.gz` here (138,365 tests, 3,123 files, f85fe13866).
+
+## Next
+1. The checkout of ca20c8556 is behind origin by the merge ba63b2a8a: finish S10's review and its gate, then `git fetch && git merge` the branch (docs/DECISIONS.md: keep both sides).
+2. Between S10 and S11: `node autobuild/steps/tui01-checks.mjs shell-now` (the "before" is now about 344.4 kB, not 347.96), commit it. Then plan the budgets anew: S11's MINUS 1.8 kB was
+   needed only while 2.0 kB were left; the late sign-in page is still wanted. Budgets in tui01-checks.mjs (`BUDGET`), the design's section 7, SPEC.md (K6), S11's brief.
+3. The loop goes on with S11. The full verify of group 1 (`tui01-checks.mjs full TUI01S12`) comes after S12's review: 88 minutes on this machine.
+
+## Known
+- The first builder of S11a ran three connector tests against the local `erp_dev`: up to 3 plans `plan<hex>` and 3 tenants `kit<hex>` may lie there. Only this container's own database; harmless.
+- No pull request is open for part B yet: it comes at the closing.
+
+---
+
 # TUI01, part A (the shared shell): hand-over for whoever goes on, 25 December 2026, 13:29 UTC. This part is current
 
 Chain E goes on with this track on `claude/final-build-tui01-c-e` (a copy of chain C's branch, which is not written any more). Its account is back on Thursday 31 December 21:00 UTC.
