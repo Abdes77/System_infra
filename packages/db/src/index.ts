@@ -125,6 +125,9 @@ export {
   updateOutboxRow,
   uuid7Floor,
 } from './logs.ts';
+// TS6DS09 (part 30, 2.21): the region rule of a move, for the staff API and `pnpm db:move`, which
+// may not import `./copy`.
+export { crossRegionRefusal, tenantHasFiles } from './move-rules.ts';
 export { processOutbox } from './outbox.ts';
 export {
   type AuthDb,

@@ -20,7 +20,13 @@ export {
   type ReplayGeneratedCopyOptions,
   replayGenerated,
 } from './generated.ts';
-export { type HookedMove, type MoveHook, type MoveHookContext, moveHooks } from './hooks.ts';
+export {
+  type HookedMove,
+  type MoveHook,
+  type MoveHookContext,
+  moveHooks,
+  registerMoveHook,
+} from './hooks.ts';
 export {
   type HostingRow,
   type HostingState,

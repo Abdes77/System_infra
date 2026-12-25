@@ -70,6 +70,8 @@ const ENTRY_FUNCTIONS = [
   // TS6AS03 (part 30, 2.2): pure functions of sealed database credentials (key ring, AES-256-GCM
   // with node:crypto, the additional data); they reach no database.
   'credentialAad',
+  // TS6DS09 (part 30, 2.21): a pure rule of a move's regions; it reaches no database.
+  'crossRegionRefusal',
   'currentDbRole',
   'currentTenantStorage',
   // T11AS08: the tenant database ids with an admin connection, from the environment and the
@@ -188,6 +190,9 @@ const ENTRY_FUNCTIONS = [
   // TS6AS04a: the ids of the tenant databases the role can reach (environment and registry); it
   // reads the registry and the role's own credentials through platformApi, opens no tenant pool.
   'tenantDatabaseIds',
+  // TS6DS09: one fixed read of the given transaction's tenant (has it stored files); opens
+  // nothing.
+  'tenantHasFiles',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
   'tenantTableIssues',

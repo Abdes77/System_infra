@@ -4,8 +4,13 @@
 // `afterSwitch` when it is served from the target. A throw of the first two refuses the move or
 // gives up its window; one of the last is kept in `stats.hooks` and the hook is called again by the
 // next run, never undone. A run can stop anywhere, so every hook may be called more than once.
+//
+// Another part adds its work with `registerMoveHook`; before those stands the region rule (2.21,
+// "Cross-region"), which keeps a tenant with stored files in its region.
 import type { DatabaseEntry } from '../contract.ts';
+import { crossRegionRefusal, tenantHasFiles } from '../move-rules.ts';
 import type { Move, MoveRefusal } from './move.ts';
+import { readTenant } from './session.ts';
 
 /** The move a hook is called for. */
 export interface HookedMove {
@@ -35,8 +40,52 @@ export interface MoveHook {
 
 export type HookPoint = 'preflight' | 'beforeSwitch' | 'afterSwitch';
 
+/** What the region rule needs besides the context of every hook: a look at the move's source. */
+interface RegionContext extends MoveHookContext {
+  refusal(from: string, to: string): Promise<{ code: string; message: string } | null>;
+}
+
+/** Looked at again in the window, because a file may come during the copy. */
+const keepRegion: HookCall = async ({ from, to }, ctx) => {
+  const refused = await (ctx as RegionContext).refusal(from.region, to.region);
+  if (refused) throw Object.assign(new Error(refused.message), { code: refused.code });
+};
+
+const REGION_RULE: MoveHook = { name: 'region', preflight: keepRegion, beforeSwitch: keepRegion };
+
+const registered: MoveHook[] = [];
+
+/**
+ * Adds a hook to every move that starts its run from now on; the answer removes it again. A second
+ * hook of the same name is a `TypeError`.
+ */
+export function registerMoveHook(hook: MoveHook): () => void {
+  if ([REGION_RULE, ...registered].some(({ name }) => name === hook.name)) {
+    throw new TypeError(`there is a move hook "${hook.name}" already`);
+  }
+  registered.push(hook);
+  let removed = false;
+  return () => {
+    if (removed) return;
+    removed = true;
+    registered.splice(registered.indexOf(hook), 1);
+  };
+}
+
 /** The hooks of every move, in the order they are called. */
-export const moveHooks = (): readonly MoveHook[] => [];
+export const moveHooks = (): readonly MoveHook[] => [REGION_RULE, ...registered];
+
+/** The source is asked for files only when the regions differ. */
+const regionContext = (move: Move, ctx: MoveHookContext): RegionContext => ({
+  ...ctx,
+  async refusal(from, to) {
+    if (from === to) return null;
+    const { tenantId } = move.row;
+    const hasFiles = await move.onSource((lane) => readTenant(lane, tenantId, tenantHasFiles));
+    const handled = move.hooks.some((hook) => hook.crossRegion === true);
+    return crossRegionRefusal({ from, to, hasFiles, handled });
+  },
+});
 
 /** The code a hook gave its error, else `hook_failed`. */
 const codeOfHook = (error: unknown): string => {
@@ -74,8 +123,9 @@ export async function callHooks(
   for (const hook of hooks) {
     const log: MoveHookContext['log'] = (event, detail) =>
       move.log(event, { hook: hook.name, ...detail });
+    const ctx: MoveHookContext = { log, signal: move.signal };
     try {
-      await hook[point]?.(hooked, { log, signal: move.signal });
+      await hook[point]?.(hooked, hook === REGION_RULE ? regionContext(move, ctx) : ctx);
     } catch (error) {
       if (move.signal.aborted) throw move.signal.reason;
       const code = codeOfHook(error);
