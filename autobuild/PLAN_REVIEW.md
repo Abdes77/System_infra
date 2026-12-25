@@ -122,3 +122,6 @@ clock in the year 2103 for every later test file of a worker, and the paging of 
 
 K1's check of S16 (25 December): the suite with its 240 s limit is replaced by `pnpm kpi:k1 --gate` run to its end, with 0 leaks and full counts asked for, by the
 chain session's ruling under order 327. The suite stays recorded as not met on time. The full verify is not run again: its code is unchanged.
+
+The build tool refuses a changed check while a step is in progress, so S16 is closed as blocked and goes on as S16a, S17 as S17a (as TUI17's S20a and S21a). All
+their checks are the same but K1's. Nothing is asked of the owner: the line the tool wrote to `docs/HUMAN_TODO.md` is taken out.

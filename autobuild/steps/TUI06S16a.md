@@ -1,6 +1,6 @@
 Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens.
 
-# TUI06S16 · Acceptance: full verify, own browser specs, accessibility, K1, K2, K6, frozen and e2e gates
+# TUI06S16a · Acceptance: full verify, own browser specs, accessibility, K1, K2, K6, frozen and e2e gates
 
 ## Outcome
 
@@ -34,12 +34,12 @@ No screen is made or changed in this step.
 - `frozen --reviewed` and `e2e-gate --reviewed` exit 0.
 - `.tmp/verify/vitest.json` of that run is still there. The gate then proves the rest: `test:a11y` with 0 serious or critical findings; the shell at most 350 kB and at most 1 kB over the base of main (`autobuild/kpi.json` at the merge-base with `origin/main`; after a merge of main the base moves with it, TUI06S15c point 3).
 - The report has `Browser seconds:` and `Shell gzip:` (copied from TUI06S15c), `Left out: verify` with its reason, and says that the readings of the gate stand in `docs/acceptance/suites.json` and `autobuild/kpi.json`.
-- `docs/DECISIONS.md` has your `- TUI06S16:` line.
+- `docs/DECISIONS.md` has your `- TUI06S16a:` line (a new line; the `- TUI06S16` lines before it stay).
 
 ## Working notes
 
 - First of all, with nothing running: rebuild the LOCAL test database (drop the local `erp_test`, `pnpm db:setup`, `pnpm db:migrate`; orders 165, 166). No full verify across midnight UTC (`sealed-path.test.ts` 5b).
-- One heavy command at a time; stop every server and process **you** started (by its id) before you finish. No git. Under `autobuild/` you write only `autobuild/reports/TUI06S16.md` (first line `STATUS: DONE`) and the readings.
+- One heavy command at a time; stop every server and process **you** started (by its id) before you finish. No git. Under `autobuild/` you write only `autobuild/reports/TUI06S16a.md` (first line `STATUS: DONE`) and the readings.
 - A test that fails once: run its file alone, say so with both outputs, and end BLOCKED. No retry is added, no limit raised.
 - **The `Verify:` line comes only from this step's own run**: its files are named after the step (`verify-<step id>.log`, `.done`), the `.done` file is deleted before the start and read only after
   the log ends with `verify: ok in ... s`. A scratch folder is shared with earlier steps and holds their old files (S03's first report quoted the run of the step before). Never copy a file from there into the tree unless you wrote it in this step. You wait for the end of verify yourself: when you end, it is killed.
@@ -52,6 +52,9 @@ No screen is made or changed in this step.
 - Let a red run go on to its end: vitest prints the error texts only there. If the machine restarts, the run is void: start it again from the rebuilt `erp_test` and say so; that does not count as a run.
 - Stay with the run: wait in the foreground in pieces of at most 9 minutes, do not end your turn while it runs.
 - Main `f4948a84c` was merged before this attempt; `git log --merges -1 --first-parent` names the merge.
+
+- **After the green run of 25 December 2026, 03:50 to 04:40 UTC** (exit 0 in 2959.9 s, 111,457 passed, 63 skipped, on the merge `46734815c`; log `/tmp/claude-0/s/875474170873/scratchpad/verify-TUI06S16a.log`, exit code in `verify-TUI06S16a.done` beside it, report `.tmp/verify/vitest.json`): when nothing under `packages`, `apps`, `tools` or `templates` was committed or changed since, this run is the reading of the step. Confirm that from the files, start no other full run, leave `.tmp/verify/vitest.json` as it is, and write the report with every line this brief asks for.
+- K1's readings, the failed case of main's and the ruling on its check stand in `docs/DECISIONS.md` (the two lines "TUI06S16, K1"): copy them into the report, do not run K1.
 
 ## Out of scope
 
