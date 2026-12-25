@@ -6,3 +6,4 @@
 - T15IS09: `documents.credit` is `FORBIDDEN` when any value or line it would copy is hidden; notes, own fields, the delivery date and the due date of the invoice are not copied. The rule of `create` is asked of the copies as written, the lines together through the list with the action `create`; as in `allows`, the caller must also be able to read them.
 - T15IS09: waiting drafts of credit notes of one invoice are not computed again by the job when another one is posted; `calculate` and the posting always go by what is posted.
 - T15IS09: a credit note of 1,000 lines fits the 5 s of an API transaction since the batch functions: draft 0.69 to 0.73 s, posting 0.96 to 1.17 s, measured on the shared machine.
+- T15IS09: for a credit note `expectedTotal` is compared twice, before the change and under the locks: another credit note posted between the two can change what is left, by a cent of tax for example.

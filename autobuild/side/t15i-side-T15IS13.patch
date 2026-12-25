@@ -1,8 +1,8 @@
 diff --git a/packages/blocks/src/hooks.ts b/packages/blocks/src/hooks.ts
-index 60337f7f9..4e9efdfd3 100644
+index 60337f7f9..dd515e519 100644
 --- a/packages/blocks/src/hooks.ts
 +++ b/packages/blocks/src/hooks.ts
-@@ -497,6 +497,138 @@ export interface PrintRuntime {
+@@ -497,6 +497,147 @@ export interface PrintRuntime {
    };
  }
  
@@ -123,8 +123,17 @@ index 60337f7f9..4e9efdfd3 100644
 +  useSettings(
 +    legalEntityId: string | null,
 +  ): InvoicingRead & { settings: InvoicingSettingsInfo | null };
-+  /** Posts a draft; `exchangeRate` is the company's currency for one unit of the invoice's. */
-+  post(input: { id: string; expectedVersion: number; exchangeRate?: string }): Promise<RecordRow>;
++  /**
++   * Posts a draft; `exchangeRate` is the company's currency for one unit of the invoice's.
++   * `expectedTotal` is the total shown, in minor units: always send it. On `stale_version` load the
++   * draft again and show it before the person may post.
++   */
++  post(input: {
++    id: string;
++    expectedVersion: number;
++    exchangeRate?: string;
++    expectedTotal?: { amount: number; currency: string };
++  }): Promise<RecordRow>;
 +  /** Makes the draft of a credit note of a posted invoice and answers its id. */
 +  credit(input: { id: string }): Promise<{ id: string }>;
 +  recordPayment(input: {
@@ -141,7 +150,7 @@ index 60337f7f9..4e9efdfd3 100644
  /** The value of one page variable an export sends. */
  export type ReportVarValue = string | number | boolean | null;
  /**
-@@ -604,6 +736,8 @@ export interface BlockRuntime {
+@@ -604,6 +745,8 @@ export interface BlockRuntime {
    timeline?: TimelineAccess;
    /** Print templates and files; absent without the feature `print.templates` or its client. */
    print?: PrintRuntime;
@@ -150,7 +159,7 @@ index 60337f7f9..4e9efdfd3 100644
    /** Exports of a report page; absent without the feature `reports.export` or its client. */
    reports?: ReportsRuntime;
    /**
-@@ -709,6 +843,10 @@ export function useMoney(opts?: { rates?: boolean }): MoneyState {
+@@ -709,6 +852,10 @@ export function useMoney(opts?: { rates?: boolean }): MoneyState {
  export function usePrint(): BlockRuntime['print'] | null {
    return useBlockRuntime('usePrint').print ?? null;
  }
@@ -739,10 +748,10 @@ index de6eaf3c9..03d42bb6e 100644
        return await call();
 diff --git a/packages/runtime/test/invoicing/invoicing.test.tsx b/packages/runtime/test/invoicing/invoicing.test.tsx
 new file mode 100644
-index 000000000..82ec478a7
+index 000000000..6616d892f
 --- /dev/null
 +++ b/packages/runtime/test/invoicing/invoicing.test.tsx
-@@ -0,0 +1,515 @@
+@@ -0,0 +1,520 @@
 +// `BlockRuntime.invoicing` (docs/design/part-15.md 4.6): when it is there, what each read and call
 +// sends, one command per intent, what is read again after a change, and a text in the catalog for
 +// every code the server can answer.
@@ -1017,7 +1026,12 @@ index 000000000..82ec478a7
 +    const { api, calls } = withInvoicing();
 +    mounted = await mountRuntime(api, <Probe />);
 +    const commandId = expect.stringMatching(UUID);
-+    const draft = { id: 'inv', expectedVersion: 1, exchangeRate: '11.5' };
++    const draft = {
++      id: 'inv',
++      expectedVersion: 1,
++      exchangeRate: '11.5',
++      expectedTotal: { amount: 12_500, currency: 'EUR' },
++    };
 +    expect((await settle(() => invoicing().post(draft))).value).toMatchObject({ version: 2 });
 +    expect(sent(calls.post)).toEqual([{ ...draft, commandId }]);
 +    expect((await settle(() => invoicing().credit({ id: 'inv' }))).value).toEqual({ id: 'note' });

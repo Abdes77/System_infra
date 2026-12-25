@@ -61,3 +61,8 @@ frozen exit 0 0s (with waiting) |
 validate exit 0 0s (with waiting) | 
 reset exit 0 6s (with waiting) | 
 intake exit 1 150s (with waiting) |  Test Files 1 failed | 69 passed (70); Tests 2 failed | 3882 passed (3884);
+invoicing exit 0 156s (with waiting) |  Test Files 62 passed (62); Tests 9984 passed (9984);
+contract exit 0 21s (with waiting) |  Test Files 6 passed (6); Tests 831 passed (831);
+ASKED END
+t08-jobs exit 0 82s (with waiting) |  Test Files 7 passed (7); Tests 83 passed (83);
+server2 exit 1 563s (with waiting) |  Test Files 1 failed | 75 passed (76); Tests 1 failed | 3950 passed (3951);

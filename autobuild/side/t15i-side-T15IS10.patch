@@ -8,12 +8,12 @@ index af32382da..f3e7656d3 100644
  | T15I | T15IS09 | independent review of credit notes: rights, amounts, the change of the credited invoice | `git log --oneline --grep '^T15IS09'` |
 +| T15I | T15IS10 | independent review of who may record and void payments, and of the amounts kept | `git log --oneline --grep '^T15IS10'` |
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 359372688..ca4664d1d 100644
+index 684580d9a..66634710e 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -2766,6 +2766,9 @@ Tenant procedures (oRPC, all under `/api/rpc`):
  | `invoicing` (feature `invoicing.core`) | `documents.calculate` (`id`; any member who may read the invoice, read: the figures of a draft with every issue a posting would raise, or the stored figures of a posted document, through the caller's own store; `FORBIDDEN` when a figure or a value behind it is hidden from them; design part 15, 4.6) |
- | `invoicing` (feature `invoicing.core`) | `documents.post` (`id`, `expectedVersion`, `commandId`, `exchangeRate?`; the action `post` of the invoice's type, change: makes a draft a posted document with the next number of its company, or refuses and changes nothing; `CONFLICT` `stale_version`; design part 15, 4.6) |
+ | `invoicing` (feature `invoicing.core`) | `documents.post` (`id`, `expectedVersion`, `commandId`, `exchangeRate?`, `expectedTotal?`: the total shown; the action `post` of the invoice's type, change: makes a draft a posted document with the next number of its company, or refuses and changes nothing; `CONFLICT` `stale_version`; design part 15, 4.6) |
  | `invoicing` (feature `invoicing.core`) | `documents.credit` (`id`, `commandId`; the actions `post` and `create` of the invoice's type and `create` of its lines, change: makes the draft of a credit note of a posted invoice with all its lines, `FORBIDDEN` when a copied value is hidden from the caller; design part 15, 4.6) |
 +| `invoicing` (feature `invoicing.core`) | `payments.list` (`documentId`; any member who may read the invoice, read: its payments, the newest day first, voided ones too; `FORBIDDEN` when its paid amount is hidden from them; design part 15, 4.6) |
 +| `invoicing` (feature `invoicing.core`) | `payments.record` (`documentId`, `paidOn`, `amount`, `method`, `reference?`, `note?`, `commandId`; the action `pay` of the invoice's type, change: adds a payment, or with a negative amount a refund, and writes the paid and open amounts of the invoice; design part 15, 4.6) |
@@ -37,7 +37,7 @@ index abfafa7eb..1e3033831 100644
  ## 7. Role assignments and their cache (`@erp/permissions/server`)
  
 diff --git a/packages/api-contract/src/contract/invoicing.ts b/packages/api-contract/src/contract/invoicing.ts
-index 7c6dc8faf..ab4acdb74 100644
+index 6f1299f16..cf0804c6b 100644
 --- a/packages/api-contract/src/contract/invoicing.ts
 +++ b/packages/api-contract/src/contract/invoicing.ts
 @@ -8,6 +8,11 @@ import {
@@ -52,7 +52,7 @@ index 7c6dc8faf..ab4acdb74 100644
    invoicingPostInputSchema,
    invoicingSettingsGetInputSchema,
    invoicingSettingsSchema,
-@@ -49,6 +54,33 @@ export const invoicing = {
+@@ -51,6 +56,33 @@ export const invoicing = {
        .input(invoicingCreditInputSchema)
        .output(invoicingCreditOutputSchema),
    },
@@ -87,10 +87,10 @@ index 7c6dc8faf..ab4acdb74 100644
      /** The defaults at `version` 0 while the entity has none saved. */
      get: procedure({ ...core, effect: 'read' })
 diff --git a/packages/api-contract/src/schemas/invoicing.ts b/packages/api-contract/src/schemas/invoicing.ts
-index ce3aa1bb7..dcf7096da 100644
+index 14e0fa31f..bb62288db 100644
 --- a/packages/api-contract/src/schemas/invoicing.ts
 +++ b/packages/api-contract/src/schemas/invoicing.ts
-@@ -127,6 +127,46 @@ export const invoicingCreditInputSchema = z.strictObject({
+@@ -131,6 +131,46 @@ export const invoicingCreditInputSchema = z.strictObject({
  /** The draft that was made. */
  export const invoicingCreditOutputSchema = z.object({ id: z.string() });
  

@@ -13,6 +13,8 @@
 
 - **Events for every row (T15D's head a36d9255c, read, not run on it):** yes. The draft emits `record.created` for the head and each copied line; posting emits for its lines, tax rows, head and the head of the credited invoice, whose lines are not written. `expectEventPerVersion` compares, for the head, each line and each tax row, deleted ones too, every version of the history with its `record.*` event. Tests in `credit.test.ts`: after the draft, and after the posting for both documents. The copied head carries no number, which the new refusal of a number on a draft asks. `checkWrite` and `setRecordOwner` are not called; no write to a posted document goes past the system writes.
 
+- **`expectedTotal` (T15IS06) holds for a credit note too, and is compared a second time under the locks:** what the note credits is read anew there, and another credit note posted since can move the last cent of tax. Tests: "is held to the total the poster was shown, as an invoice is" and "is held to that total also when another credit note is posted between" (4.16 becomes 4.17).
+
 Results on this tree, through the lock:
 - on f0f58effb: typecheck, lint 0; `invoicing` with `packages/api-contract` 467 passed, one skipped (KINV1's measured run), with the new test "lines left out by a rule are posted with the others, never without them". Isolation files and billing matrix 590 of 590; `check` 0. 1,000 lines with the 5 s limit on, load about 3: draft 0.77 to 0.94 s, its recalculation 1.05 to 1.39 s, posting 1.18 to 1.24 s; the invoice itself 0.94 to 1.20 s. Not run: K1, K2, the full verify.
 

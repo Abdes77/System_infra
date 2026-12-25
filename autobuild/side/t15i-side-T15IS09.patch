@@ -8,19 +8,19 @@ index 5fc7a8b2a..af32382da 100644
  | T15I | T15IS07 | independent review of the proof of gap-free numbers and balanced amounts | `git log --oneline --grep '^T15IS07'` |
 +| T15I | T15IS09 | independent review of credit notes: rights, amounts, the change of the credited invoice | `git log --oneline --grep '^T15IS09'` |
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index ff9b261de..359372688 100644
+index eb07430a2..684580d9a 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -2765,6 +2765,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
  | `finance` (feature `finance.tax`, grant `customize`) | `tax.settings.set`, `tax.registrations.list`, `tax.registrations.create`, `tax.registrations.update`, `tax.registrations.remove`, `vat.history` (`tax.registrations.list` and `vat.history` read, the others change; `CONFLICT` with `reason` `stale_version` or `registration_exists`; design part 15, R1) |
  | `invoicing` (feature `invoicing.core`) | `documents.calculate` (`id`; any member who may read the invoice, read: the figures of a draft with every issue a posting would raise, or the stored figures of a posted document, through the caller's own store; `FORBIDDEN` when a figure or a value behind it is hidden from them; design part 15, 4.6) |
- | `invoicing` (feature `invoicing.core`) | `documents.post` (`id`, `expectedVersion`, `commandId`, `exchangeRate?`; the action `post` of the invoice's type, change: makes a draft a posted document with the next number of its company, or refuses and changes nothing; `CONFLICT` `stale_version`; design part 15, 4.6) |
+ | `invoicing` (feature `invoicing.core`) | `documents.post` (`id`, `expectedVersion`, `commandId`, `exchangeRate?`, `expectedTotal?`: the total shown; the action `post` of the invoice's type, change: makes a draft a posted document with the next number of its company, or refuses and changes nothing; `CONFLICT` `stale_version`; design part 15, 4.6) |
 +| `invoicing` (feature `invoicing.core`) | `documents.credit` (`id`, `commandId`; the actions `post` and `create` of the invoice's type and `create` of its lines, change: makes the draft of a credit note of a posted invoice with all its lines, `FORBIDDEN` when a copied value is hidden from the caller; design part 15, 4.6) |
  | `invoicing` (feature `invoicing.core`) | `settings.get` (`legalEntityId`; any member, read: the invoicing settings of a legal entity, bank accounts included, the defaults at `version` 0 until the first save; design part 15, 4.6) |
  | `invoicing` (feature `invoicing.core`, grant `customize`) | `settings.set` (`legalEntityId`, `expectedVersion?`, `patch`; change: writes the members sent, `CONFLICT` `stale_version`; design part 15, 4.6) |
  | `money` (feature `money.numbering`, grant `customize`) | `numbering.list`, `numbering.setNext` (`numbering.list` reads, `numbering.setNext` changes; design part 14, 4.6) |
 diff --git a/packages/api-contract/src/contract/invoicing.ts b/packages/api-contract/src/contract/invoicing.ts
-index 4aa4d81d5..7c6dc8faf 100644
+index c712b957f..6f1299f16 100644
 --- a/packages/api-contract/src/contract/invoicing.ts
 +++ b/packages/api-contract/src/contract/invoicing.ts
 @@ -6,6 +6,8 @@ import { procedure } from '../meta.ts';
@@ -32,7 +32,7 @@ index 4aa4d81d5..7c6dc8faf 100644
    invoicingPostInputSchema,
    invoicingSettingsGetInputSchema,
    invoicingSettingsSchema,
-@@ -36,6 +38,16 @@ export const invoicing = {
+@@ -38,6 +40,16 @@ export const invoicing = {
      post: procedure({ ...core, effect: 'change' })
        .input(invoicingPostInputSchema)
        .output(recordRowSchema),
@@ -50,11 +50,11 @@ index 4aa4d81d5..7c6dc8faf 100644
    settings: {
      /** The defaults at `version` 0 while the entity has none saved. */
 diff --git a/packages/api-contract/src/schemas/invoicing.ts b/packages/api-contract/src/schemas/invoicing.ts
-index 500696c7d..ce3aa1bb7 100644
+index 013675cfc..14e0fa31f 100644
 --- a/packages/api-contract/src/schemas/invoicing.ts
 +++ b/packages/api-contract/src/schemas/invoicing.ts
-@@ -120,6 +120,13 @@ export const invoicingPostInputSchema = z.strictObject({
-   exchangeRate: z.string().max(30).optional(),
+@@ -124,6 +124,13 @@ export const invoicingPostInputSchema = z.strictObject({
+   expectedTotal: z.strictObject({ amount: z.number(), currency: z.string().max(10) }).optional(),
  });
  
 +export const invoicingCreditInputSchema = z.strictObject({
@@ -227,7 +227,7 @@ index 000000000..33c4c888e
 +  }
 +}
 diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
-index f7ad8a986..f5b741687 100644
+index 5b2554e45..2b5ae2628 100644
 --- a/packages/server/src/invoicing/post.ts
 +++ b/packages/server/src/invoicing/post.ts
 @@ -10,7 +10,13 @@
@@ -304,7 +304,7 @@ index f7ad8a986..f5b741687 100644
    taxRow,
    taxRowKey,
    valuesByField,
-@@ -194,7 +214,7 @@ async function unstoredIssues(
+@@ -199,7 +219,7 @@ async function unstoredIssues(
        : []),
    ];
    const at = cellsOf(types.invoice, header);
@@ -313,7 +313,7 @@ index f7ad8a986..f5b741687 100644
  
    /** The refusal at the path of each record of `asked` whose value of `key` is not in its row. */
    const beside = async (
-@@ -252,6 +272,9 @@ function headerIssues(types: InvoicingTypes, header: RecordRow): Issue[] {
+@@ -257,6 +277,9 @@ function headerIssues(types: InvoicingTypes, header: RecordRow): Issue[] {
    ];
  }
  
@@ -323,7 +323,7 @@ index f7ad8a986..f5b741687 100644
  /** Every issue of a computed document, those of its header first. */
  function issuesOf(
    types: InvoicingTypes,
-@@ -262,11 +285,223 @@ function issuesOf(
+@@ -267,11 +290,223 @@ function issuesOf(
    const name = cellsOf(types.invoice, header).text('buyer_name') ?? loaded.customer.name;
    return [
      ...headerIssues(types, header),
@@ -548,7 +548,7 @@ index f7ad8a986..f5b741687 100644
  // ---------- before the change ----------
  
  /** What a posting read of a draft before its change. */
-@@ -274,6 +509,8 @@ export interface PreparedPosting {
+@@ -279,9 +514,12 @@ export interface PreparedPosting {
    document: InvoiceDocument;
    /** The customer's record as the system read it with the document: what `customerOn` answers. */
    customer: unknown;
@@ -557,8 +557,12 @@ index f7ad8a986..f5b741687 100644
    loaded: LoadedInvoice;
    settings: InvoicingSettings;
    exchangeRate: string;
-@@ -308,6 +545,16 @@ async function rateOf(
-   return rate;
++  expectedTotal: PostInput['expectedTotal'];
+ }
+ 
+ const readerAs = (ctx: InvoicingContext): ReadAs => ({
+@@ -322,6 +560,16 @@ function assertExpected(
+   if (expected.amount !== total || expected.currency !== currency) throw stale();
  }
  
 +/** The rate the credited invoice was posted with, which its credit notes keep. */
@@ -574,7 +578,7 @@ index f7ad8a986..f5b741687 100644
  /**
   * Reads everything a posting needs that takes a connection of its own, and refuses what can be
   * refused now; it claims and writes nothing. Null for a document that is no draft: the change then
-@@ -321,11 +568,14 @@ export async function preparePosting(
+@@ -335,11 +583,14 @@ export async function preparePosting(
    deps: VatDeps = {},
  ): Promise<PreparedPosting | null> {
    const as = readerAs(ctx);
@@ -592,21 +596,26 @@ index f7ad8a986..f5b741687 100644
    const { header, lines } = document;
    const cells = cellsOf(types.invoice, header);
    if (cells.text('status') !== 'draft') return null;
-@@ -350,18 +600,26 @@ export async function preparePosting(
+@@ -373,21 +624,28 @@ export async function preparePosting(
    // Another engine may call a provider, and the change below computes the document once more.
    if (loaded.input.engine?.name !== 'pack') throw refused('legalEntityId', 'tax_engine_missing');
    if (loaded.vatIssue !== undefined) throw refused('buyer_vat_number', loaded.vatIssue);
--  const issues = issuesOf(types, header, loaded, await computeInvoice(loaded.input));
+-  const computed = await computeInvoice(loaded.input);
+-  const issues = issuesOf(types, header, loaded, computed);
 +  const judged = await computeDocument(types, header, source, entity.baseCurrency, (credited) => ({
 +    ...loaded.input,
 +    ...(credited === undefined ? {} : { credited }),
 +  }));
 +  const issues = judged === null ? [] : issuesOf(types, header, loaded, judged.computed);
    if (issues.length > 0) throw new ValidationError(issues);
+-  // The change computes from the same rows or refuses, so it needs no second comparison.
+-  assertExpected(expectedTotal, computed);
++  if (judged !== null) assertExpected(expectedTotal, judged.computed);
    return {
      document,
      customer,
 +    credits: source?.header.id ?? null,
++    expectedTotal,
      loaded,
      settings: await invoicingSettingsOf(ctx.db, entity.id),
 -    exchangeRate: await rateOf(ctx, sentRate, {
@@ -625,7 +634,7 @@ index f7ad8a986..f5b741687 100644
    };
  }
  
-@@ -444,12 +702,40 @@ const onlyEmpty = (
+@@ -470,12 +728,40 @@ const onlyEmpty = (
    );
  };
  
@@ -663,11 +672,11 @@ index f7ad8a986..f5b741687 100644
    ctx: InvoicingContext,
    types: InvoicingTypes,
 -  { document, customer, loaded, settings, exchangeRate }: PreparedPosting,
-+  { document, customer, credits, loaded, settings, exchangeRate }: PreparedPosting,
++  { document, customer, credits, loaded, settings, exchangeRate, expectedTotal }: PreparedPosting,
    system: SystemCtx,
    before: RecordRow,
    now: Date,
-@@ -463,13 +749,21 @@ async function post(
+@@ -489,15 +775,25 @@ async function post(
    const taxesBefore = await childrenOf(types.tax);
    const entity = await holdEntity(tx, loaded.entity);
  
@@ -693,8 +702,12 @@ index f7ad8a986..f5b741687 100644
 +  const { input, computed } = judged;
    const issues = issuesOf(types, before, loaded, computed);
    if (issues.length > 0) throw new ValidationError(issues);
++  // Again: another credit note posted since the reading can change what is left for this one.
++  assertExpected(expectedTotal, computed);
  
-@@ -483,9 +777,9 @@ async function post(
+   const { currency, netTotal, taxTotal, total } = computed;
+   if (netTotal === null || taxTotal === null || total === null) {
+@@ -509,9 +805,9 @@ async function post(
    const issueDate = cellsOf(types.invoice, before).text('issue_date') as string;
    await assertPeriodOpen(tx, entity.id, 'sales', issueDate, 'issue_date');
    const { customer: buyer } = loaded;
@@ -706,7 +719,7 @@ index f7ad8a986..f5b741687 100644
        ? dueOn(issueDate, buyer.termsDays ?? settings.paymentTermsDays)
        : null;
  
-@@ -536,7 +830,23 @@ async function post(
+@@ -562,7 +858,23 @@ async function post(
    );
    await fault?.(tx);
  
@@ -731,7 +744,7 @@ index f7ad8a986..f5b741687 100644
    const header = {
      status: 'posted',
      posted_at: now.toISOString(),
-@@ -563,13 +873,7 @@ async function post(
+@@ -589,13 +901,7 @@ async function post(
      ...onlyEmpty(types.invoice, before, {
        currency,
        due_date: due,
@@ -746,7 +759,7 @@ index f7ad8a986..f5b741687 100644
      }),
    };
    const after = await writeSystemColumns(
-@@ -579,6 +883,20 @@ async function post(
+@@ -605,6 +911,20 @@ async function post(
      { ...valuesByField(types.invoice, header), [numberField]: number },
      { fillEmpty: true },
    );
@@ -767,7 +780,7 @@ index f7ad8a986..f5b741687 100644
    const { invoice } = types;
    const kind = cellsOf(invoice, before).text('kind') ?? 'invoice';
    return {
-@@ -588,6 +906,7 @@ async function post(
+@@ -614,6 +934,7 @@ async function post(
        ...rowEvents(lines, written),
        ...rowEvents(taxesBefore, taxesAfter),
        ...rowEvents([before], [after]),
@@ -775,7 +788,7 @@ index f7ad8a986..f5b741687 100644
        {
          topic: 'invoicing.document.posted',
          payload: { typeId: invoice.id, id, kind, legalEntityId: entity.id },
-@@ -619,7 +938,13 @@ export async function writePosting(
+@@ -645,7 +966,13 @@ export async function writePosting(
        const schema = await publishedSchemaIn(tx);
        if (!isDeepStrictEqual(invoicingTypes(schema), types)) throw stale();
        const system: SystemCtx = { tx, schema, actor: ctx.actor };
@@ -790,7 +803,7 @@ index f7ad8a986..f5b741687 100644
        if (before === null) throw new InvoicingNotFound();
        const { status, ...row } = before;
        if (status !== 'draft') throw refused('id', 'not_draft');
-@@ -662,21 +987,24 @@ async function forPoster(
+@@ -688,21 +1015,24 @@ async function forPoster(
    if (!(error instanceof ValidationError)) return error;
    // As the store applies it: a computed field over a hidden one is hidden too.
    const policy = effectivePolicy(ctx.policy, ctx.schema);
@@ -825,7 +838,7 @@ index f7ad8a986..f5b741687 100644
    }
    if (masked) return refused('id', 'hidden_field');
    // A refusal of the system's write names its field even when the poster may not see it.
-@@ -738,3 +1066,123 @@ export async function postInvoice(
+@@ -764,3 +1094,123 @@ export async function postInvoice(
    }
    return shown();
  }
@@ -1077,10 +1090,10 @@ index cb11128a7..1fea6202c 100644
    settings: {
 diff --git a/packages/server/test/invoicing/credit.test.ts b/packages/server/test/invoicing/credit.test.ts
 new file mode 100644
-index 000000000..f24ec265d
+index 000000000..af8c1ece6
 --- /dev/null
 +++ b/packages/server/test/invoicing/credit.test.ts
-@@ -0,0 +1,1102 @@
+@@ -0,0 +1,1164 @@
 +// Credit notes (step T15IS09; design part 15, 4.6; Q15.66): the draft made of a posted invoice, what
 +// posting it says and costs the invoice, sums to the last cent in both currencies, who may do and
 +// learn what, and credits at the same time as other work. Every posting goes through `post` of
@@ -1097,9 +1110,9 @@ index 000000000..f24ec265d
 +import { createRegistration } from '../../src/finance/registrations.ts';
 +import { checkVatNumber } from '../../src/finance/vat.ts';
 +import { type CalculatedInvoice, calculateInvoice } from '../../src/invoicing/calculate.ts';
-+import type { InvoicingContext } from '../../src/invoicing/context.ts';
++import { type InvoicingContext, requireInvoicingTypes } from '../../src/invoicing/context.ts';
 +import { creditInvoice } from '../../src/invoicing/credit.ts';
-+import { usePostingFaultForTests } from '../../src/invoicing/post.ts';
++import { preparePosting, usePostingFaultForTests, writePosting } from '../../src/invoicing/post.ts';
 +import { recalcInvoices } from '../../src/invoicing/recalc.ts';
 +import { applyPack, usePackRegistryForTests } from '../../src/packs/index.ts';
 +import { testApp } from '../../src/testing.ts';
@@ -1128,6 +1141,7 @@ index 000000000..f24ec265d
 +  storedRows,
 +  TYPES,
 +  templateRole,
++  valuesOf,
 +  vies,
 +} from './support.ts';
 +
@@ -2060,6 +2074,67 @@ index 000000000..f24ec265d
 +    const less = adminWithout({ line: ['unit_price'], invoice: ['total', 'credited_amount'] });
 +    await posted(note, {}, undefined, await memberOf(w, less));
 +    await expectSettled(id, [note]);
++  });
++
++  it('is held to the total the poster was shown, as an invoice is', async () => {
++    const id = await sale({}, [{ quantity: 3 }]);
++    const note = await credit(id);
++    const { version } = await invoice(note);
++    const other = await memberOf(w, templateRole('finance'));
++    const line = String((await linesOf(note))[0]?.id);
++    const row = await other.store.get(TYPES.line, line);
++    await other.store.update(TYPES.line, line, {
++      expectedVersion: row?.version ?? 0,
++      values: valuesOf('line', { quantity: 2 }),
++    });
++    const seen = { commandId: newId(), expectedVersion: Number(version) };
++    for (const expectedTotal of [SEK(37_500), EUR(25_000)]) {
++      expect(await refusedPost(note, id, admin, { ...seen, expectedTotal })).toEqual({
++        conflict: 'stale_version',
++      });
++    }
++    const blind = await memberOf(w, adminWithout({ invoice: ['total'] }));
++    const answers = [];
++    for (const amount of [25_000, 1]) {
++      answers.push(await refusedPost(note, id, blind, { ...seen, expectedTotal: SEK(amount) }));
++    }
++    expect(answers[0]).toEqual([expect.objectContaining({ code: 'hidden_field' })]);
++    expect(answers[1]).toEqual(answers[0]);
++    const input = { ...seen, expectedTotal: SEK(25_000) };
++    const first = await posted(note, input);
++    expect(first.total).toBe(25_000);
++    const again = await post(admin, { id: note, ...input });
++    expect([again.refused, again.row?.version]).toEqual([null, first.version]);
++    await expectSettled(id, [note]);
++    // Without it the lines are taken as they are stored.
++    await posted(await part(id, [{ quantity: 1 }]));
++  });
++
++  it('is held to that total also when another credit note is posted between', async () => {
++    // A third of 9.99 has 0.83 of its 2.50 tax; the last one takes the 0.84 that are left.
++    const id = await sale({}, [{ quantity: 3, unit_price: SEK(333) }]);
++    const [first, second, last] = [
++      await part(id, [{ quantity: 1 }]),
++      await part(id, [{ quantity: 1 }]),
++      await part(id, [{ quantity: 1 }]),
++    ];
++    await posted(first);
++    const types = requireInvoicingTypes(admin.schema);
++    const input = {
++      id: last,
++      commandId: newId(),
++      expectedVersion: Number((await invoice(last)).version),
++      expectedTotal: SEK(416),
++    };
++    const prepared = await preparePosting(admin, types, input, null);
++    await posted(second);
++    const before = await invoice(last);
++    const late = () => writePosting(admin, types, input, prepared, new Date());
++    expect(refusal(await errorOf(late))).toEqual({ conflict: 'stale_version' });
++    expect(await invoice(last)).toEqual(before);
++    // The refusal kept nothing, the command included.
++    expect(await posted(last, { ...input, expectedTotal: SEK(417) })).toMatchObject({ total: 417 });
++    await expectSettled(id, [first, second, last]);
 +  });
 +
 +  it('lines left out by a rule are posted with the others, never without them', async () => {

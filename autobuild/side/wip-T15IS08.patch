@@ -83,7 +83,7 @@ index 8934cf167..a06752fcd 100644
      const row = rows.get(id);
      if (row === undefined || hidden.has(field.id)) return HIDDEN;
 diff --git a/packages/server/src/invoicing/recalc.ts b/packages/server/src/invoicing/recalc.ts
-index 46ec6d2fe..7d3b4ebbe 100644
+index 46ec6d2fe..ee13cebbd 100644
 --- a/packages/server/src/invoicing/recalc.ts
 +++ b/packages/server/src/invoicing/recalc.ts
 @@ -2,14 +2,15 @@
@@ -133,7 +133,7 @@ index 46ec6d2fe..7d3b4ebbe 100644
 -  if (own && own.fields.length > 0 && own.fields.every((field) => system.has(field))) return [];
 +  const computed = new Set(type.fields.filter((f) => f.computed !== undefined).map((f) => f.id));
 +  if (
-+    own?.fields.some((field) => system.has(field)) &&
++    own && own.fields.length > 0 &&
 +    own.fields.every((field) => system.has(field) || computed.has(field))
 +  ) {
 +    return [];
@@ -256,7 +256,7 @@ index 000000000..330651a64
 +  return issues;
 +}
 diff --git a/packages/server/test/invoicing/recalc.test.ts b/packages/server/test/invoicing/recalc.test.ts
-index 92ad046ae..b5fa57373 100644
+index 92ad046ae..7c190cae6 100644
 --- a/packages/server/test/invoicing/recalc.test.ts
 +++ b/packages/server/test/invoicing/recalc.test.ts
 @@ -2,6 +2,7 @@
@@ -275,21 +275,24 @@ index 92ad046ae..b5fa57373 100644
  import {
    checked,
    type DocumentMaker,
-@@ -40,6 +42,7 @@ import {
+@@ -38,8 +40,10 @@ import {
+   storedInvoice,
+   storedRows,
    TYPES,
++  type TypeName,
    templateRole,
    untilWaiting,
 +  valuesOf,
    vies,
    whileHeld,
  } from './support.ts';
-@@ -806,3 +809,105 @@ describe('writes at the same time', () => {
+@@ -806,3 +810,142 @@ describe('writes at the same time', () => {
      await expectEventPerVersion(tenantId, id);
    }, 60_000);
  });
 +
 +describe('a formula of the tenant on a value of the money', () => {
-+  const onTemplate = (key: string, type: 'line' | 'product', computed: JsonObject) => {
++  const onTemplate = (key: string, type: TypeName, computed: JsonObject) => {
 +    const field = objectOf('field', key, TYPES[type]);
 +    const { defaultValue: _none, required: _any, ...body } = field.body as JsonObject;
 +    const base = { layer: w.ws.pin.templateId, rev: field.rev };
@@ -331,7 +334,8 @@ index 92ad046ae..b5fa57373 100644
 +      expect(await storedRows(tenant, 'rt_invoice_tax', id)).toHaveLength(said.breakdown.length);
 +      return { total, issues: said.issues };
 +    };
-+    return { member, maker, tenant, run, figuresNow, seller: await maker.sweden() };
++    const { db } = own.ws;
++    return { member, maker, db, tenant, run, figuresNow, seller: await maker.sweden() };
 +  }
 +
 +  it('that reads the figure it leads to: the job writes once and does not start itself again', async () => {
@@ -353,6 +357,29 @@ index 92ad046ae..b5fa57373 100644
 +      const other = net === 10_000 ? 5_000 : 10_000;
 +      expect(await stood()).toEqual({ versions: [header + 2, line + 1], net: other });
 +    }
++    // A version of formulas alone is not one of the system, which always writes a figure too.
++    const [line] = await storedRows(own.tenant, 'rt_invoice_line', id);
++    const at = [own.tenant, line?.id, Number(line?.version) + 1];
++    await sql(
++      own.tenant,
++      `update tenant.rt_invoice_line set quantity = 3, version = $3::int
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      at,
++      true,
++    );
++    await sql(
++      own.tenant,
++      `insert into tenant.record_versions (tenant_id, type_id, record_id, version, action, changes)
++       values ($1::uuid, $4::uuid, $2::uuid, $3::int, 'update', jsonb_build_object($5::text, '[0, 50]'::jsonb))`,
++      [...at, TYPES.line, fieldId('line', 'discount_percent')],
++      true,
++    );
++    const event = { typeId: TYPES.line, id: String(line?.id), version: at[2] as number };
++    const ctx = delivery('record.updated', event, own.db);
++    const commit: JobContext['commit'] = (change) => commitChange(own.db, change);
++    await recalcInvoices({ ...ctx, tenantId: own.tenant, commit }, { adapter });
++    expect([30_000, 15_000]).toContain((await stood()).net);
++    await own.run();
 +    await expectEventPerVersion(own.tenant, id);
 +  }, 60_000);
 +
@@ -387,14 +414,27 @@ index 92ad046ae..b5fa57373 100644
 +      await own.maker.change('line', asks.lines[0] as string, { tax_code: null });
 +      expect(await own.figuresNow(asks.id)).toEqual(issue(`lines.${asks.lines[0]}`, code));
 +    }
++
++    // The customer's country, asked while the invoice names none; and the invoice's own.
++    const shown = { formula: 'IF(YEAR(TODAY()) > 2000, "SE", "NO")' };
++    const buyers = await owned([onTemplate('country', 'company', shown)]);
++    const header = { legal_entity: buyers.seller, customer: await buyers.maker.company() };
++    const bought = await buyers.maker.draft(header);
++    const buyer = issue('buyer_country', 'value_not_stored');
++    expect(await buyers.figuresNow(bought.id)).toEqual(buyer);
++    await buyers.maker.change('invoice', bought.id, { buyer_country: 'SE' });
++    expect(await buyers.figuresNow(bought.id)).toEqual({ total: 12_500, issues: [] });
++    const own = await owned([onTemplate('buyer_country', 'invoice', shown)]);
++    const sold = await own.maker.draft({ legal_entity: own.seller });
++    expect(await own.figuresNow(sold.id)).toEqual(buyer);
 +  }, 120_000);
 +});
 diff --git a/packages/server/test/invoicing/zzprobe.test.ts b/packages/server/test/invoicing/zzprobe.test.ts
 new file mode 100644
-index 000000000..a05f16b66
+index 000000000..0b4408d1b
 --- /dev/null
 +++ b/packages/server/test/invoicing/zzprobe.test.ts
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,157 @@
 +import { appendFileSync } from 'node:fs';
 +import { type ConfigObject } from '@erp/config';
 +import { type JsonObject } from '@erp/db';
@@ -537,3 +577,18 @@ index 000000000..a05f16b66
 +  await measure('recalc off', () => registerInvoicingJobs({ adapter })).finally(() => overrideFeatures(o.id, { 'invoicing.core': true }));
 +  await measure('all jobs', () => registerServerJobs());
 +}, 300_000);
++
++it('NOOP run by number of lines', async () => {
++  const o = await on(plain);
++  const seller = await o.to.sweden();
++  for (const n of [1, 100, 1000]) {
++    const { id } = await o.to.draft({ legal_entity: seller }, []);
++    await sql(o.id, `insert into tenant.rt_invoice_line (tenant_id, id, type_id, invoice_id, position, description, quantity, unit_price, unit_price_currency)
++      select $1::uuid, gen_random_uuid(), $2::uuid, $3::uuid, n, 'Line', 1, 100, 'SEK' from generate_series(1, $4::int) n`, [o.id, TYPES.line, id, n], true);
++    const { commitChange } = await import('@erp/db');
++    const run = () => recalcInvoices({ job: 'x', tenantId: o.id, attempt: 1, lastAttempt: false, signal: new AbortController().signal, db: plain.ws.db, actor: { userId: null, staffId: null, requestId: 'x' }, event: { id: newId(), topic: 'job.x', payload: { typeId: TYPES.invoice, id }, createdAt: new Date() }, idempotencyKey: `x:${newId()}`, commit: (c) => commitChange(plain.ws.db, c) } as JobContext, { adapter });
++    const times: string[] = [];
++    for (let i = 0; i < 5; i += 1) { const t = performance.now(); await run(); times.push((performance.now() - t).toFixed(0)); }
++    say('PROBE noop', String(n), 'lines ms (first writes):', times.join(' '));
++  }
++}, 120_000);
