@@ -36,6 +36,13 @@ nothing else changes.
 
 After this step closes, the same reviewer reads the difference since its reviewed commit (S07 included) and writes the last lines of its file. That is not your work.
 
+**Rulings for the three findings** (no `must` among them; the proof still comes first):
+
+- F1: the allowance for a state without the second box ends for **every** connector: `targetFits` answers false for `null`. The same for a second box that names no connection (S07 left it good for fixed hosts): every member is there and fits, or the state is refused. O04's case `none` then expects `oauth_state_invalid` for fixed hosts too, and O12 gets the review's sequence. That is stricter, so it is no
+  weakened case. A sign-in opened before a deploy and finished after it ends once in `oauth_state_invalid` and is started again: accepted, and named in the DECISIONS line. If a test of `main` finishes a state without the box, do not change that test: `STATUS: BLOCKED` with its name.
+- F2: with `platformSecrets` every entry of `hosts.fixed` is a full name (`isExactHost`); a case in V03. Connectors without `platformSecrets` keep their wildcards.
+- F3: S07's repair; look that a value ending in `%` and one ending in `&` are both refused, and name the test.
+
 ## Gate note
 
 The gate runs this step's own checks and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.

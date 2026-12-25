@@ -197,3 +197,7 @@ An independent reader tried to break the repair (autobuild/reviews/TIMPVHS04c-de
 Sound; four low findings (autobuild/reviews/TIMPVHS04c-second-review.md). F1 (the time bound is not true for a value that holds an encoded form of its own beginning), F2 (`response_bytes` gives the length of an echoed form) and F3 (typed text straight before a placeholder) are work of S07, each with a test; F4 is a known limit. No case id, requirement or check changed.
 
 **F8 of TIMPVD** (a 429 for a page that is too dear is waited for, not made smaller): it holds, `codeOfCall` turns every 429 into `rate_limited`. The rule S06 already had for `result.detail` repairs it; S06 gets a test through the whole slice, red first. No case id changed (P06).
+
+## The independent review of the whole (25 December 2026)
+
+Commit 2f14158076, on Fable: no `must`, three `should` (autobuild/reviews/TIMPVH-fable-review.md). F1, the allowance for a sign-in state from before the change has no end: ended for every connector in S07b; the cost is one repeated sign-in for whoever is signing in during a deploy. F2, `platformSecrets` beside a wildcard host: refused in S07b. F3 is S07's already. S09 no longer writes the allowance down as a limit to be ended later.
