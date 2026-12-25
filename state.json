@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T01:34:42.654Z",
+   "beat": "2026-12-25T01:35:19.085Z",
    "slots": 26,
    "read": 583
   },
@@ -590,6 +590,11 @@
    "at": "2026-12-25T00:54:59.284Z",
    "session": "session_01LiNex4G8vra4gAcnGafEcB",
    "branch": "claude/final-build-tadq"
+  },
+  "TADS": {
+   "chain": "e",
+   "at": "2026-12-25T01:35:19.085Z",
+   "branch": "claude/final-build-tads-e"
   }
  },
  "holds": {
@@ -5424,11 +5429,6 @@
   }
  },
  "handed": {
-  "TADS": {
-   "from": "c",
-   "branch": "claude/final-build-tads-c",
-   "at": "2026-12-25T01:26:59.683Z"
-  },
   "TADM": {
    "from": "c",
    "branch": "claude/final-build-tadm-c",
