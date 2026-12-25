@@ -153,6 +153,9 @@ describe('answers', () => {
     expect(at('2026-03-02T10:30:00Z')).toBe(12);
     expect(at('2026-03-02T10:29:59.999Z')).toBe(13);
     expect(at('2026-03-02T10:29:59Z')).toBe(14);
+    world.inclusive();
+    expect(at('2026-03-02T10:30:00Z')).toBe(13);
+    expect(at('2026-03-02T10:30:00.001Z')).toBe(12);
 
     const made = rowsOf(world, 'jobs', 'jobNumber');
     expect(made.slice(0, 3).map((j) => j.jobNumber)).toEqual([1001, 1002, 1003]);
@@ -224,6 +227,19 @@ describe('refusals', () => {
     expect(ask(world, list('jobs', 'id'), { first: 5, after: cursor }).errors).toEqual(invalid);
   });
 
+  it('gives cursors with every sign of base64, for lists and for lines', () => {
+    const world = jobberWorld();
+    const top = ask(world, LINES, { first: 20 }).data.quotes;
+    const nested = top.nodes[19].lineItems.pageInfo.endCursor;
+    for (const cursor of [top.pageInfo.endCursor, nested]) {
+      expect(cursor).toMatch(/^[A-Za-z0-9+/]+=*$/);
+      expect(cursor).toContain('+');
+      expect(cursor).toContain('/');
+    }
+    const one = ask(jobberWorld(), list('jobs', 'id'), { first: 1 }).data.jobs.pageInfo.endCursor;
+    expect(one).toMatch(/=$/);
+  });
+
   it('hides in the two wordings, without a code', () => {
     const world = jobberWorld();
     world.hide('User', 'nulls');
@@ -240,12 +256,45 @@ describe('refusals', () => {
     expect('data' in nothing).toBe(false);
   });
 
+  it('hides the account and the definitions of custom fields', () => {
+    const team = DEFINITIONS('TEAM', 'TEXT');
+    const world = jobberWorld();
+    world.hide('Account', 'nulls');
+    world.hide('CustomFieldConfiguration', 'nulls');
+    const account = ask(world, ACCOUNT);
+    expect(account.data).toEqual({ account: null });
+    expect(account.errors).toEqual([
+      { message: 'An object of type Account was hidden due to permissions' },
+    ]);
+    const nulls = ask(world, team, { first: 50 });
+    expect(nulls.data.customFieldConfigurations.nodes).toEqual([null]);
+    expect(nulls.errors).toEqual([
+      { message: 'An object of type CustomFieldConfiguration was hidden due to permissions' },
+    ]);
+    world.hide('CustomFieldConfiguration', 'nothing');
+    const nothing = ask(world, team, { first: 50 });
+    expect('data' in nothing).toBe(false);
+    expect(nothing.errors).toEqual([
+      {
+        message:
+          'The field customFieldConfigurations on an object of type Query was hidden due to permissions',
+      },
+    ]);
+  });
+
   it('can say nothing about hidden users', () => {
     const world = jobberWorld();
     world.hide('User', 'silent');
     const answer = ask(world, VISITS, { first: 50 });
     expect(answer.errors).toBeUndefined();
-    for (const visit of answer.data.visits.nodes) expect(visit.assignedUsers.nodes).toEqual([]);
+    for (const visit of answer.data.visits.nodes) {
+      expect(visit.assignedUsers).toEqual({ nodes: [], pageInfo: { hasNextPage: false } });
+    }
+    // Nothing comes that was not asked for.
+    const bare = list('visits', 'assignedUsers(first: 10) { totalCount }');
+    expect(ask(world, bare, { first: 1 }).data.visits.nodes).toEqual([
+      { assignedUsers: { totalCount: 0 } },
+    ]);
   });
 });
 
@@ -364,6 +413,14 @@ describe('data', () => {
       'tags(first: 20) { nodes { label } pageInfo { hasNextPage } }',
     );
     expect(tags.filter((c) => c.tags?.pageInfo.hasNextPage).length).toBe(1);
+    // A list that was cut is a standard column, so its notice names it; a sum has no column.
+    const named = jobberFake.notices.filter((n) => n.column !== undefined);
+    expect(named.map((n) => [n.code, n.object, n.column])).toEqual([
+      ['list_cut', 'clients', 'tags'],
+      ['unknown_choice', 'requests', 'requestStatus'],
+      ['list_cut', 'visits', 'assignedUsers'],
+      ['list_cut', 'invoices', 'jobs'],
+    ]);
     const statuses = rowsOf(world, 'requests', 'requestStatus').map((r) => r.requestStatus);
     expect(statuses.filter((s) => s === 'waiting_for_tide').length).toBe(1);
   });
@@ -380,6 +437,10 @@ describe('data', () => {
 
   it('has the custom values and their definitions', () => {
     const rows = rowsOf(jobberWorld(), 'clients', `name ${CUSTOM}`);
+    // Lists that hold nothing, beside a client that has none at all.
+    const mails = rowsOf(jobberWorld(), 'clients', 'emails { address } phones { number }');
+    expect(mails[51]).toEqual({ emails: null, phones: null });
+    expect(mails[52]).toEqual({ emails: [], phones: [] });
     expect(rows[62].customFields).toEqual([{ __typename: 'CustomFieldRating' }]);
     expect(rows[50].customFields.length).toBe(11);
     expect(rows[50].customFields[5]).toEqual({

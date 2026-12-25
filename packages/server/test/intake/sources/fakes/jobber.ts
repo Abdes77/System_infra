@@ -275,6 +275,9 @@ const SPECIAL: Record<number, Row> = {
     firstName: null,
     lastName: null,
     name: 'Fyrens Bygg',
+    // Lists that are there and hold nothing; the client before has none at all.
+    emails: [],
+    phones: [],
   },
   53: { firstName: 'Saga', lastName: null, name: 'Saga' },
   54: {
@@ -549,7 +552,9 @@ export type HiddenType =
   | 'Invoice'
   | 'User'
   | 'Note'
-  | 'LineItem';
+  | 'LineItem'
+  | 'Account'
+  | 'CustomFieldConfiguration';
 
 /** The keys of an answer under which objects of a type stand. */
 const HOLDS: Record<HiddenType, readonly string[]> = {
@@ -563,6 +568,8 @@ const HOLDS: Record<HiddenType, readonly string[]> = {
   User: ['users', 'assignedUsers'],
   Note: ['notes'],
   LineItem: ['lineItems'],
+  Account: ['account'],
+  CustomFieldConfiguration: ['customFieldConfigurations'],
 };
 
 export interface JobberWorld extends FakeWorld {
@@ -576,6 +583,8 @@ export interface JobberWorld extends FakeWorld {
   repeatLine(quoteId: string): void;
   shift(): void;
   oldVersion(): void;
+  /** From now on `updatedAt: { after }` takes the very moment too; only one source says it does not. */
+  inclusive(): void;
 }
 
 /** Where a row stands in its list: `rank` is its time when sorted, else 0; `seq` its making. */
@@ -661,9 +670,16 @@ export function jobberWorld(): JobberWorld {
   let added = 0;
   let shifted = false;
   let old = false;
+  let inclusive = false;
   let pool: { available: number; maximum: number } | null = null;
   const hidden = new Map<HiddenType, 'nulls' | 'nothing' | 'silent'>();
   const repeats = new Set<string>();
+
+  /** Plain base64 with a `+` and a `/` in it, often with padding: no source gives the form (F29). */
+  const newCursor = (): string => {
+    cursorNo += 1;
+    return Buffer.from(`>>>???:${cursorNo}`).toString('base64');
+  };
 
   /** One page of `rows`; `list` names the list, its filter and its order, and binds the cursor. */
   function connection(rows: Row[], list: string, args: Args, direction: Direction) {
@@ -695,8 +711,7 @@ export function jobberWorld(): JobberWorld {
     }
     const nodes = sorted.slice(from, from + size);
     const mint = (row: Row, given: number): string => {
-      cursorNo += 1;
-      const made = Buffer.from(`cursor:${cursorNo}`).toString('base64url');
+      const made = newCursor();
       cursors.set(made, { list, last: place(row), given });
       return made;
     };
@@ -725,8 +740,7 @@ export function jobberWorld(): JobberWorld {
     const kept = page.nodes.slice(0, size - 1);
     if (kept.length === page.nodes.length) return { ...page, nodes: [first, ...kept] };
     // The page was full: what gives way for the repeated line comes with the next page.
-    cursorNo += 1;
-    const made = Buffer.from(`cursor:${cursorNo}`).toString('base64url');
+    const made = newCursor();
     const before = cursors.get(args.after as string);
     const last = kept.at(-1);
     cursors.set(made, {
@@ -776,7 +790,11 @@ export function jobberWorld(): JobberWorld {
       if (after === undefined || Object.keys(others).length > 0) {
         throw new GraphQLError('Unsupported filter');
       }
-      rows = rows.filter((row) => Date.parse(row.updatedAt as string) > Date.parse(after));
+      const from = Date.parse(after);
+      rows = rows.filter((row) => {
+        const at = Date.parse(row.updatedAt as string);
+        return inclusive ? at >= from : at > from;
+      });
     }
     if (filter?.status !== undefined) rows = rows.filter((row) => row.status === filter.status);
     let direction: Direction = null;
@@ -829,7 +847,15 @@ export function jobberWorld(): JobberWorld {
         if (!HOLDS[type].includes(key) || next === null) continue;
         if (how === 'silent') {
           if (key === 'assignedUsers' && isObject(next)) {
-            next = { ...next, nodes: [], pageInfo: { hasNextPage: false } };
+            // Only what was asked for: a document without `pageInfo` must not get one here.
+            next = {
+              ...next,
+              ...('nodes' in next && { nodes: [] }),
+              ...('totalCount' in next && { totalCount: 0 }),
+              ...(isObject(next.pageInfo) && {
+                pageInfo: { ...next.pageInfo, hasNextPage: false },
+              }),
+            };
           }
           continue;
         }
@@ -1000,6 +1026,9 @@ export function jobberWorld(): JobberWorld {
     },
     oldVersion() {
       old = true;
+    },
+    inclusive() {
+      inclusive = true;
     },
   };
 }
@@ -1263,7 +1292,16 @@ const CLIENTS: FakeObject = {
       tags: null,
       'Gate code': null,
     },
-    52: { isCompany: 'true', companyName: 'Fyrens Bygg', firstName: null, name: 'Fyrens Bygg' },
+    52: {
+      isCompany: 'true',
+      companyName: 'Fyrens Bygg',
+      firstName: null,
+      name: 'Fyrens Bygg',
+      emails: null,
+      emails_all: null,
+      phones: null,
+      phones_all: null,
+    },
     53: { firstName: 'Saga', lastName: null, name: 'Saga' },
     54: { emails: 'new@example.com' },
     55: { phones: '+46 70 174 06 11' },
@@ -1706,7 +1744,7 @@ export const jobberFake: SourceFake = {
     role: i === 0 ? 'owner' : i === 1 ? 'admin' : null,
   })),
   notices: [
-    { code: 'list_cut', object: 'clients', count: 1 },
+    { code: 'list_cut', object: 'clients', column: 'tags', count: 1 },
     { code: 'custom_value_not_read', object: 'clients', count: 2 },
     { code: 'custom_value_unplaced', object: 'clients', count: 2 },
     { code: 'unknown_choice', object: 'requests', column: 'requestStatus', count: 1 },
@@ -1717,10 +1755,10 @@ export const jobberFake: SourceFake = {
     { code: 'lines_not_read', object: 'jobs', count: 7 },
     { code: 'notes_not_read', object: 'visits', count: 3 },
     { code: 'lines_not_read', object: 'visits', count: 5 },
-    { code: 'list_cut', object: 'visits', count: 1 },
+    { code: 'list_cut', object: 'visits', column: 'assignedUsers', count: 1 },
     { code: 'notes_not_read', object: 'invoices', count: 6 },
     { code: 'lines_not_read', object: 'invoices', count: 11 },
-    { code: 'list_cut', object: 'invoices', count: 1 },
+    { code: 'list_cut', object: 'invoices', column: 'jobs', count: 1 },
   ],
   params: {},
   inputs,
