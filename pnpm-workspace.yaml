@@ -44,6 +44,7 @@ catalog:
   "dependency-cruiser": 18.9.0
   "fflate": 0.8.4
   "file-type": 22.3.0
+  "get-east-asian-width": 1.7.0
   "pdfjs-dist": 6.5.438
   "drizzle-kit": 0.31.11
   "fake-indexeddb": 6.2.9
@@ -58,6 +59,8 @@ catalog:
   "image-dimensions": 2.6.0
   "jose": 6.3.0
   "license-checker-rseidelsohn": 5.0.1
+  # Speed and weight of the public pages, measured by tools/kpi/sites (TWS7S12b; Apache-2.0, development only).
+  "lighthouse": 13.9.1
   "postgres": 4.2.0
   "qrcode-generator": 2.0.4
   "react": 19.3.1
@@ -66,6 +69,8 @@ catalog:
   "react-i18next": 18.0.3
   "react-querybuilder": 8.29.0
   "recharts": 3.11.3
+  # Types of the structured data of the public pages (TWS7S07; Apache-2.0, development only).
+  "schema-dts": 2.1.0
   "shadcn": 4.24.1
   "squawk-cli": 2.74.0
   "stripe": 23.2.0
@@ -86,6 +91,7 @@ catalog:
   "cmdk": 1.1.1
   "react-day-picker": 10.0.2
   "@dnd-kit/core": 6.3.1
+  "@duckdb/node-api": 2.0.1-r.1
   "react-hook-form": 7.93.0
   "date-fns": 4.4.0
   "tw-animate-css": 1.4.0
@@ -121,6 +127,11 @@ catalog:
   # What counts as one emoji and which last labels of a host exist, @erp/posts (TPO9S03a; both MIT).
   emoji-regex: 11.0.0
   tlds: 1.261.0
+  # Company sign-on (T12ES01, design part 12 2.16; MIT): the OIDC relying party, the SAML
+  # service provider, and the XML signer of the SAML stand-in tools/idp-mock/saml.mjs (development only).
+  "openid-client": 6.9.1
+  "@node-saml/node-saml": 5.2.0
+  "xml-crypto": 6.4.0
 
 onlyBuiltDependencies:
   - esbuild
@@ -141,10 +152,14 @@ patchedDependencies:
   better-auth@1.7.29: patches/better-auth@1.7.29.patch
   react-email@6.11.19: patches/react-email@6.11.19.patch
 
-# read-excel-file (@erp/intake-files) brings graceful-fs through unzipper-esm. Its release 4.2.12
-# changed its licence to BlueOak-1.0.0, which SPEC section 4 does not allow in production; 4.2.11 is
-# ISC. Development tools keep 4.2.12 (TIMPRS01, docs/DECISIONS.md).
+# xml2js (a dependency of @node-saml/node-saml, T12ES01) takes any sax >= 0.6.0; sax 1.4.3 and later
+# are BlueOak-1.0.0, a licence outside SPEC section 4 for production code. 1.4.1 is the last ISC
+# release and has every feature xml2js uses.
 overrides:
+  "xml2js>sax": 1.4.1
+  # read-excel-file (@erp/intake-files) brings graceful-fs through unzipper-esm. Its release 4.2.12
+  # changed its licence to BlueOak-1.0.0, which SPEC section 4 does not allow in production; 4.2.11 is
+  # ISC. Development tools keep 4.2.12 (TIMPRS01, docs/DECISIONS.md).
   "unzipper-esm>graceful-fs": 4.2.11
 
 # vite-plugin-pwa lists workbox-build as a peer. The service worker of apps/client (src/pwa/sw.ts)

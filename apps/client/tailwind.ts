@@ -1,8 +1,8 @@
 // Tailwind CSS 4 for the build: `@erp/ui/styles.css` imports `tailwindcss`, which has to be
 // compiled against the class names the sources use. The official Vite plugin is not among the
 // pinned packages, so this plugin calls the compiler of `tailwindcss` itself (an MIT package the
-// UI package already depends on) and scans the sources of the UI package, the blocks, the runtime
-// and this app.
+// UI package already depends on) and scans the sources of the UI package, the blocks, the runtime,
+// the builder and this app.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { compile } from 'tailwindcss';
@@ -14,6 +14,7 @@ const sourceDirs = [
   join(uiDir, 'src'),
   join(packagesDir, 'blocks', 'src'),
   join(packagesDir, 'runtime', 'src'),
+  join(packagesDir, 'builder', 'src'),
   join(import.meta.dirname, 'src'),
 ];
 

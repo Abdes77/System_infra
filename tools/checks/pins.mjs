@@ -44,9 +44,13 @@ const allowedMajor = {
   'squawk-cli': '2',
   'dependency-cruiser': '18',
   'license-checker-rseidelsohn': '5',
+  // Speed and weight of the public pages in tools/kpi/sites (TWS7S12b; Apache-2.0, development only).
+  lighthouse: '13',
   '@sentry/node': '11',
   // Parser of dependency-cruiser: it cannot read TypeScript 7 itself (S003, docs/DECISIONS.md).
   '@swc/core': '1',
+  // Wide characters for the text length of an ad (TADWS01, `@erp/ads-text`; MIT).
+  'get-east-asian-width': '1',
   '@puckeditor/core': '0.24',
   ai: '7',
   // The Anthropic provider of `ai` 7 for the AI chat (S096, docs/DECISIONS.md; Apache-2.0).
@@ -122,6 +126,9 @@ const allowedMajor = {
   // MIT-0 and MIT).
   'postal-mime': '4',
   htmlparser2: '12',
+  // Types of the schema.org data of the public pages, packages/site/src/structured.ts (TWS7S07;
+  // Apache-2.0, development only).
+  'schema-dts': '2',
   // robots.txt rules of the knowledge base crawl, packages/knowledge/src/robots.ts only (TKNWS01,
   // design part 37 M1; MIT).
   'robots-parser': '3',
@@ -168,12 +175,28 @@ const allowedMajor = {
   // Types of papaparse and yauzl, which ship none (MIT, development only).
   '@types/papaparse': '5',
   '@types/yauzl': '3',
-  // Property tests of @erp/experiment-rules (TAB7S01; MIT, development only).
+  // Property tests of @erp/experiment-rules (TAB7S01) and generated histories in the tests of
+  // @erp/ads (TADKS01); MIT, development only.
   'fast-check': '5',
   // What counts as one emoji when a post's text is counted, @erp/posts (TPO9S03a; MIT, no dependencies).
   'emoji-regex': '11',
   // The top-level domains that exist, to find an address in a post's text (TPO9S03a; MIT, no dependencies).
   tlds: '1',
+  // The OIDC relying party of company sign-on (T12ES01, design part 12 2.16; MIT).
+  'openid-client': '6',
+  // The SAML service provider of company sign-on (T12ES01, design part 12 2.16; MIT).
+  '@node-saml/node-saml': '5',
+  // Signs the SAML responses of the stand-in tools/idp-mock/saml.mjs (T12ES01; MIT, development only).
+  'xml-crypto': '6',
+  // Reads the open data of places for the monthly import of the finder's catalogue, in tools/ only
+  // (TLFCS01, design part 39 section 1.4; MIT).
+  '@duckdb/node-api': '2',
+};
+
+// A package whose every version carries a suffix, with the one exact form it must match. Every
+// other package keeps x.y.z (docs/DECISIONS.md, "Final build, track TLFC").
+const exactForms = {
+  '@duckdb/node-api': /^\d+\.\d+\.\d+-r\.\d+$/,
 };
 
 const errors = [];
@@ -197,7 +220,8 @@ for (let i = start + 1; i < lines.length; i++) {
   catalog[m[1] ?? m[2]] = m[3];
 }
 for (const [name, ver] of Object.entries(catalog)) {
-  if (!exact.test(ver)) errors.push(`catalog ${name}: "${ver}" is not an exact version`);
+  const form = Object.hasOwn(exactForms, name) ? exactForms[name] : exact;
+  if (!form.test(ver)) errors.push(`catalog ${name}: "${ver}" is not an exact version`);
   const major = allowedMajor[name];
   if (major === undefined) {
     errors.push(`catalog ${name}: not in the SPEC section 4 list`);

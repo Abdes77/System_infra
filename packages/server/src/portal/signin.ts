@@ -27,12 +27,13 @@
 // the hashes in constant time and, on a match, marks the code used, makes the session, makes the
 // user `active` and deletes the user's expired sessions. A wrong code returns `{ ok: false }`
 // from `apply`, so its counted try is committed.
-import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import type { LocalizedText } from '@erp/config';
 import { commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { scrubError } from '../adapters/scrub.ts';
 import { brandingOf } from '../branding.ts';
+import { sameHash } from '../hash.ts';
 import type { TenantInfo } from '../middleware/context.ts';
 import { type PortalCodeEmail, sendPortalCode, withoutSecrets } from './emails.ts';
 import { newPortalToken, portalTokenHash } from './session.ts';
@@ -296,13 +297,6 @@ async function findChallenge(tx: TenantWriteTx, challengeId: string): Promise<st
   );
   if (!row) throw new VerifyRefused();
   return row.portal_user_id;
-}
-
-/** Whether two hex hashes are equal, in time that does not depend on where they differ. */
-function sameHash(stored: string, computed: string): boolean {
-  const a = Buffer.from(stored, 'utf8');
-  const b = Buffer.from(computed, 'utf8');
-  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /** The checks and writes of one counted try (inside `commitChange`). */

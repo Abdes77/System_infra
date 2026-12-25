@@ -1,0 +1,70 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The picture is too small. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "name": "House in spring",
+    "mime": "image/png",
+    "bytes": {
+      "$base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    },
+    "url": null,
+    "uploadUrl": null
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00165"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "imageError": "IMAGE_TOO_SMALL"
+              },
+              "message": "Image is too small.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "image_asset"
+                  },
+                  {
+                    "fieldName": "data"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00165"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "imageError.IMAGE_TOO_SMALL",
+      "message": "Image is too small.",
+      "retryAfterMs": null,
+      "field": "operations[0].create.image_asset.data",
+      "outcome": "not_applied"
+    }
+  }
+}

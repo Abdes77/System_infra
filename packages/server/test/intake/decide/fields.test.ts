@@ -9,7 +9,19 @@ fieldsSuite({ fieldHash, decideField, decideRecord });
 
 describe('Q40.609 odd values', () => {
   const ODD: readonly Stored[] = [
-    ...[null, '', ' ', 'null', '\u0000', '\ud800', '__proto__', 'a\nb', 'x'.repeat(100_000)],
+    ...[
+      null,
+      '',
+      ' ',
+      'null',
+      '\u0000',
+      '\ud800',
+      '\ufffd',
+      '__proto__',
+      'a\nb',
+      'a b',
+      'x'.repeat(100_000),
+    ],
     ...[0, -0, Number.MAX_SAFE_INTEGER, 1e-9, true, false, [], ['']],
     ...[['a', 'b'], ['a,b'], { amount: -0, currency: 'EUR' }, { currency: 'EUR', amount: 1 }],
   ];
