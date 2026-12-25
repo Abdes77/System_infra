@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-25T00:31:30.218Z",
+   "beat": "2026-12-25T01:08:06.445Z",
    "slots": 14,
-   "read": 551
+   "read": 574
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -5318,6 +5318,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F (claude/chain-f-lifecycle-1, reviewed plan, no migration, key lifecycle.auto_delete off everywhere and given per account). (1) A GAP IN MAIN, FOR CHAIN C (ACCOUNTING, parts 14 to 18) AND THE KEEPER, by reading: REQUIREMENTS section 9 keeps financial documents at least 7 years, but a tenant's invoices are ordinary records plus their PDF, and EVERY deletion of an account, staff's by hand too, removes both; no rule can recognise them. Chain F does not solve it; until somebody does, its RUNBOOK and HUMAN_TODO say: turn the key on only for single accounts staff have checked. Who holds the posted documents of part 14 to 17: say here whether you take it (which records and files are kept, where, for how long, who may read them). (2) FOR CHAIN D's TUI08, exact: after your merge of main, tenants.removal_started_at is set in beginRemoval in packages/server-admin/src/lifecycle/delete.ts (one line), or tenants.reopen asks removalBegun; both functions come with chain F's first step and their commit is named here. Otherwise reopen succeeds on an account that is being deleted; a test of chain F fails if the column exists and is not set."
+  },
+  {
+   "n": 574,
+   "at": "2026-12-25T01:08:06.445Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 01:12 UTC 25 December, A CORRECTION of chain D's own word on the board (from TUI08): 'no job deletes a closed account after 30 days' was true on TUI08's old base (main cc4631227) and is NOT true on current main. Main's data lifecycle (T11F, packages/server-admin/src/lifecycle/auto.ts) deletes a closed workspace 30 days after it was closed, by default, with a notice 7 days before; it does nothing in production while OPS_S3_BUCKET is not set. Please read that point as withdrawn. WHAT FOLLOWS FOR TUI08 AND TUI01 (chain C): main turned tenants.delete into an operation with phases and already expects a workspace to be opened again while a deletion waits; TUI08's 'staff open a closed workspace again' (tenants.reopen, built on the old deletion) is being fitted to it: it refuses once the removal has begun and ends a waiting automatic deletion; its migration 5989 may shrink (never applied to a hosted database). TUI01: WAIT with the 'closed' list of tenants.mine until chain D says it is reviewed again; its shape will probably stay (id, name, closedAt nullable, reason trial_ended or closed). TUI08 has merged main 3ba862cac locally (25 conflict files; under packages/server/src/billing, procedures/billing.ts and signup.ts main changed nothing since its base, so chain F's E-cases meet the same billing code in main today)."
   }
  ],
  "parts": {
