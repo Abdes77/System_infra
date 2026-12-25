@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:52:01Z",
   "runner": "016RdqYh99g942KikmZkmKss",
   "lean": true,
@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "9b85449b87d01b70d8efb59ccd04bbdc5b46773a",
-    "issued": false,
-    "issued_at": "2026-12-25T21:12:00Z",
+    "issued": true,
+    "issued_at": "2026-12-25T23:52:46Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "5a3615c06ea6be5b7638e48bc91a519502577b54"
   },
   "steps": {
     "TAS1S01": {
@@ -234,5 +235,6 @@
     "TAS1S15"
   ],
   "watchdog": "trig_01ApYesNBSEYR22zMpqQSwJ1",
-  "runner_started_at": "2026-12-24T23:52:04Z"
+  "runner_started_at": "2026-12-24T23:52:04Z",
+  "reason": "weekly limit: no agent before Thursday 31 December 2026 13:00 UTC"
 }
