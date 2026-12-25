@@ -308,7 +308,8 @@ async function authorizeInState(
     let built: Promise<RequestContext> | undefined;
     ctx = { ...ctx, buildAccess: () => (built ??= access(base)) };
   } else {
-    ctx = await access(ctx);
+    const base = ctx;
+    ctx = { ...(await access(base)), freshAccess: () => access(base) };
   }
 
   if (

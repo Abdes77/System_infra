@@ -252,6 +252,50 @@ describe.each(STORAGES)('repeat-safe writes on %s storage', (storage) => {
     });
   });
 
+  it('beforeWrite runs in the transaction of create, update and remove, with and without a commandId: what it throws leaves nothing', async () => {
+    const row = await mine().create(type.id, { values: { [f('number')]: 1 } });
+    const stop = new Error('stop');
+    let refuse = true;
+    const asked: string[] = [];
+    const guarded = createRecordStore({
+      db,
+      schema: sampleSchema(),
+      policy: policyOf(),
+      actor: { userId: USER, staffId: null, requestId: 'test.commands' },
+      beforeWrite: async (tx) => {
+        asked.push(tx.tenantId);
+        if (refuse) throw stop;
+      },
+    });
+    const before = await recordsOfType();
+    for (const commandId of [undefined, newId()]) {
+      const command = commandId === undefined ? {} : { commandId };
+      const writes = [
+        () => guarded.create(type.id, { values: { [f('number')]: 5 }, ...command }),
+        () =>
+          guarded.update(type.id, row.id, {
+            expectedVersion: 1,
+            values: { [f('number')]: 6 },
+            ...command,
+          }),
+        () => guarded.remove(type.id, row.id, { expectedVersion: 1, ...command }),
+      ];
+      for (const write of writes) expect(await errorOf(write)).toBe(stop);
+      if (commandId !== undefined) expect(await commandRows(commandId)).toEqual([]);
+    }
+    expect(asked).toEqual(Array(6).fill(tenant.tenantId));
+    expect(await recordsOfType()).toEqual(before);
+    expect(await mine().get(type.id, row.id)).toEqual(row);
+
+    // Once it lets the write go, the same command id is free.
+    refuse = false;
+    const commandId = newId();
+    const made = await guarded.create(type.id, { values: { [f('number')]: 5 }, commandId });
+    expect((await commandRows(commandId))[0]).toMatchObject({
+      result: { id: made.id, version: 1 },
+    });
+  });
+
   it('remove sent three times with one commandId deletes once; without it a repeat is NotFoundError', async () => {
     const row = await mine().create(type.id, { values: { [f('text')]: 'Gone' } });
     const commandId = newId();

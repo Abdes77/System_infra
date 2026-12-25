@@ -45,6 +45,7 @@ import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
 import { listTenantMembers } from '../auth/index.ts';
 import { featureIssue, forbiddenOp, portalRoleIssue } from '../config-edit-rules.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { reusedFieldIssues } from '../reused-fields.ts';
 import { publishedConfig } from '../workflows/principal.ts';
 import {
   publishedHolder,
@@ -180,7 +181,10 @@ function managersOf(effective: EffectiveConfig): string[] {
  * lock of role assignments, when a member held a live role granting `manageMembers` before and
  * none holds one after, each such role that lost the grant or was removed is refused.
  *
- * Every issue is reported together (workflows, then roles, then `last_admin`) and refuses the write
+ * Fields (`reusedFieldIssues`), whoever writes: `type_changed` for a field that comes back under the
+ * id of a removed one with another type while records still hold values of the old type.
+ *
+ * Every issue is reported together (workflows, fields, roles, `last_admin`) and refuses the write
  * with VALIDATION; nothing is written.
  */
 export function publishCheck(
@@ -208,6 +212,7 @@ export function publishCheck(
 
     const was = effectiveConfig(before);
     const now = effectiveConfig(after);
+    issues.push(...(await inTransaction((tx) => reusedFieldIssues(tx, was, now))));
     // The staff API (staff without a user) is no tenant principal: not checked (design 2.13).
     if (userId !== null || !staff) {
       let exceeding = roleDelegationIssues({ before: was, after: now, heldRoleIds });

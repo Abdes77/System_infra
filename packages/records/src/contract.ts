@@ -1,7 +1,7 @@
 // Types, tables and error classes of docs/contracts/records.md. The document is the specification;
 // this file is its TypeScript form. Implementing steps may add members, never rename or remove
 // one. Safe for the browser: it imports types only.
-import type { Actor, TenantDb, ValidationIssue } from '@erp/db';
+import type { Actor, TenantDb, TenantWriteTx, ValidationIssue } from '@erp/db';
 
 // ---------- field types (records.md §2) ----------
 
@@ -674,6 +674,13 @@ export interface RecordStoreDeps {
   actor: Actor;
   /** The clock behind the variable `now`; default `() => new Date()`. */
   now?: () => Date;
+  /**
+   * Runs first in the transaction of `create`, `update`, `remove` and the hand-over of a record
+   * (§6.17), not of `recompute`, before anything is locked or claimed; what it throws refuses the
+   * write and reaches the caller, and nothing is written. For a caller that must know, in the write
+   * itself, that what this store was built from still holds (`records.importCsv`).
+   */
+  beforeWrite?: (tx: TenantWriteTx) => Promise<void>;
   /**
    * The creator's primary org unit, for `orgUnitDefault: 'creator'` (§6.8): an id, `null` when
    * the user has none, absent when the caller did not load it (the store then reads it).

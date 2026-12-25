@@ -721,6 +721,15 @@ describe('inbox.send: email', () => {
     expect(held.again.afterSeconds).toBeLessThanOrEqual(3600);
     expect((await outRow(t, id))?.state).toBe('queued');
     expect(fake.sent).toEqual([]);
+    // Its job waits for the limit: until then the sweep, which queues lost messages again five
+    // minutes after `updated_at`, does not take it for one (review G, G12).
+    const [row] = await rows<{ left: number }>(
+      t,
+      `select extract(epoch from (updated_at - now()))::int as left
+         from tenant.inbox_messages where tenant_id = $1::uuid and message_id = $2::uuid`,
+      [id],
+    );
+    expect(Math.abs(Number(row?.left) - held.again.afterSeconds)).toBeLessThan(30);
     const throttle = createEmailSendThrottle();
     expect(
       await throttle.acquire(t.db, { channelId: channel.id, messageId: newId(), author: 'member' }),

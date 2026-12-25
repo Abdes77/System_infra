@@ -452,7 +452,7 @@ async function planCandidate(tenantId: string, target: ConfigLayer): Promise<Out
     if (runtime?.status !== 'active') {
       return row(tenantId, 'skipped', { from_version: from, error_code: 'not_active' });
     }
-    const issues = [...planned.plan.issues, ...planned.workflowIssues];
+    const issues = [...planned.plan.issues, ...planned.workflowIssues, ...planned.fieldIssues];
     if (issues.length > 0) return row(tenantId, 'blocked', { from_version: from, issues });
     return row(tenantId, 'planned', {
       from_version: from,

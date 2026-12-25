@@ -75,7 +75,7 @@ export {
   withReadiness,
   writeComputed,
 } from './store/computed.ts';
-export { countLiveByType, type LiveCount } from './store/counts.ts';
+export { countLiveByType, fieldsWithValues, type LiveCount } from './store/counts.ts';
 export { filterIssue } from './store/filter-check.ts';
 export {
   COUNT_CAP,

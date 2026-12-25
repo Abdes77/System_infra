@@ -479,7 +479,8 @@
           "id_taken": "The id is already used.",
           "forbidden": "You may not save this record.",
           "not_found": "The record was not found.",
-          "conflict": "The record was changed meanwhile."
+          "conflict": "The record was changed meanwhile.",
+          "schema_changed": "The fields or your rights changed while the file was read, and the file no longer fits. This row and the rows after it were not imported; the rows before it were. Check the columns, then import the remaining rows."
         }
       }
     },

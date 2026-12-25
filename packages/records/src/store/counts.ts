@@ -2,8 +2,9 @@
 // 2.17): what the job `records.counts` writes into `tenant.record_counts`. The record table is
 // named through the seam (`jsonRecordTable`), so the count follows the tenant's layout; typed
 // types keep their own tables and are not counted.
-import type { TenantReadTx, TenantWriteTx } from '@erp/db';
-import { jsonRecordTable } from './get.ts';
+import type { SqlRunner, TenantReadTx, TenantWriteTx } from '@erp/db';
+import type { RecordTypeDef } from '../contract.ts';
+import { jsonRecordTable, tableOf } from './get.ts';
 
 /** The live records of one `json` type of the tenant. */
 export interface LiveCount {
@@ -27,4 +28,34 @@ export async function countLiveByType(tx: TenantReadTx | TenantWriteTx): Promise
     [tx.tenantId],
   );
   return rows.map((r) => ({ typeId: r.type_id, count: Number(r.n) }));
+}
+
+/**
+ * Inside a tenant transaction: the ids of `fieldIds` for which some record of `type`, deleted ones
+ * too (they can be restored), holds a value. For a field that is not live, so it reads the stored
+ * custom values by their id; a typed type keeps them in `extra`, the split layout long texts in
+ * `data_long`. Answers no value and no record id.
+ */
+export async function fieldsWithValues(
+  tx: SqlRunner & { readonly tenantId: string },
+  type: RecordTypeDef,
+  fieldIds: readonly string[],
+): Promise<string[]> {
+  if (fieldIds.length === 0) return [];
+  const table = tableOf(type);
+  const stores =
+    type.storage !== 'json'
+      ? ['r.extra']
+      : table === 'tenant.records_v2'
+        ? ['r.data', 'r.data_long']
+        : ['r.data'];
+  const rows = await tx.query(
+    `select f.id from unnest($2::text[]) as f(id)
+      where exists (select 1 from ${table} r
+                     where r.tenant_id = $1::uuid
+                       ${type.storage === 'json' ? 'and r.type_id = $3::uuid' : 'and $3::uuid is not null'}
+                       and (${stores.map((c) => `coalesce(${c} -> f.id, 'null') <> 'null'`).join(' or ')}))`,
+    [tx.tenantId, fieldIds, type.id],
+  );
+  return rows.map((r) => String(r.id)).sort();
 }

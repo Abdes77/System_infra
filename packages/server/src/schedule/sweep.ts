@@ -19,6 +19,9 @@
 //      takes the record's times through `writeHold` (the tenant's lock, the overlap query, the day
 //      count, the hold itself excluded). A refusal (`schedule_slot_taken`, `schedule_day_full`) is
 //      an answer, not an error: the move is skipped and counted.
+//   5. A cancel Calendly sent for a meeting that has no record here (a cancelled `calendly` hold
+//      without a command id, `calendly-events.ts`), older than `CANCEL_KEPT_DAYS`: deleted. It only
+//      stops a `created` event that comes after its cancel, and Calendly sends again for a day.
 // A `held` hold whose record is cancelled is left as it is (rule 2 does not apply, nothing else
 // touches a `held` hold).
 //
@@ -48,6 +51,8 @@ export const SWEEP_BATCH = 500;
 export const HELD_AFTER_SECONDS = 600;
 /** A `confirmed` hold the run looked at is read again after this age. */
 export const RECHECK_AFTER_SECONDS = 300;
+/** How long a cancel Calendly sent for a meeting without a record is remembered. */
+export const CANCEL_KEPT_DAYS = 7;
 /** The event of a run that acted: counts. */
 export const SCHEDULE_HOLDS_SWEPT = 'schedule.holds.swept';
 const AGAIN_AFTER_SECONDS = 1;
@@ -75,6 +80,10 @@ export interface HoldsSweepOutcome {
   /** How many holds were looked at and left as they are. */
   checked: number;
 }
+
+/** Rule 5: the condition of a remembered cancel that is past its days (`$DAYS`). */
+const PAST_CANCEL = `state = 'cancelled' and source = 'calendly' and command_id is null
+        and updated_at <= now() - make_interval(days => $DAYS::int)`;
 
 interface Move {
   hold: HoldCandidate;
@@ -122,9 +131,18 @@ export async function sweepHolds(ctx: JobContext): Promise<JobResult> {
       [ctx.tenantId, typeId, HELD_AFTER_SECONDS, RECHECK_AFTER_SECONDS, SWEEP_BATCH + 1],
     ),
   );
-  const more = found.length > SWEEP_BATCH;
   const holds: HoldCandidate[] = found.slice(0, SWEEP_BATCH);
-  if (holds.length === 0) return undefined;
+  const past = await ctx.db.read((tx) =>
+    tx.query<{ booking_id: string }>(
+      `select booking_id from tenant.schedule_holds
+        where tenant_id = $1::uuid and ${PAST_CANCEL.replace('$DAYS', '$2')}
+        order by updated_at, booking_id limit $3`,
+      [tx.tenantId, CANCEL_KEPT_DAYS, SWEEP_BATCH + 1],
+    ),
+  );
+  const forget = past.slice(0, SWEEP_BATCH).map((r) => r.booking_id);
+  const more = found.length > SWEEP_BATCH || past.length > SWEEP_BATCH;
+  if (holds.length === 0 && forget.length === 0) return undefined;
 
   // The records of the holds, by the holds' booking ids only.
   const byId = new Map<string, RecordRow>();
@@ -168,7 +186,8 @@ export async function sweepHolds(ctx: JobContext): Promise<JobResult> {
     }
   }
 
-  const planned = del.length + confirm.length + cancel.length + moves.length + check.length;
+  const planned =
+    del.length + confirm.length + cancel.length + moves.length + check.length + forget.length;
   if (planned === 0) return more ? { again: { afterSeconds: AGAIN_AFTER_SECONDS } } : undefined;
 
   const { rules } = await readScheduleSettings(ctx.db);
@@ -192,6 +211,13 @@ export async function sweepHolds(ctx: JobContext): Promise<JobResult> {
             and updated_at <= now() - make_interval(secs => $3)
           returning booking_id`,
         [tx.tenantId, del, HELD_AFTER_SECONDS],
+      );
+      const forgotten = await tx.query<{ booking_id: string }>(
+        `delete from tenant.schedule_holds
+          where tenant_id = $1::uuid and booking_id = any($2::uuid[])
+            and ${PAST_CANCEL.replace('$DAYS', '$3')}
+          returning booking_id`,
+        [tx.tenantId, forget, CANCEL_KEPT_DAYS],
       );
       const confirmed = await tx.query<{ booking_id: string }>(
         `update tenant.schedule_holds set state = 'confirmed', updated_at = now()
@@ -243,7 +269,7 @@ export async function sweepHolds(ctx: JobContext): Promise<JobResult> {
         [tx.tenantId, [...check, ...skipped]],
       );
       return {
-        deleted: ids(deleted),
+        deleted: [...ids(deleted), ...ids(forgotten)],
         confirmed: ids(confirmed),
         cancelled: ids(cancelled),
         moved,
