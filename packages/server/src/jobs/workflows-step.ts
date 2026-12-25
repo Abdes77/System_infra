@@ -40,6 +40,7 @@ import { RunFailure } from '../workflows/errors.ts';
 import { bindEvaluator, stepEvaluator } from '../workflows/plans.ts';
 import { principalFor } from '../workflows/principal.ts';
 import {
+  ACCOUNT_WAITED_VAR,
   RUN_COLUMNS,
   RUN_ENDED,
   type RunRow,
@@ -163,7 +164,10 @@ async function record(
   }
 }
 
-/** A run paused for the account longer than this does not send by itself when it goes on. */
+/**
+ * A run paused for the account longer than this sends nothing by itself when it goes on: neither
+ * the step it paused at nor a step after it.
+ */
 export const ACCOUNT_WAIT_LIMIT_MS = 24 * 3_600_000;
 /** The step types that send to people or to an outside system. */
 export const SENDING_STEP_TYPES: ReadonlySet<string> = new Set([
@@ -171,6 +175,38 @@ export const SENDING_STEP_TYPES: ReadonlySet<string> = new Set([
   'notify',
   'callConnector',
 ]);
+
+/**
+ * The run goes on after a pause longer than `ACCOUNT_WAIT_LIMIT_MS`: it remembers the wait in its
+ * `vars` (`ACCOUNT_WAITED_VAR`) until a person retries it (`retryRun` forgets it). A change of its
+ * own before the step runs, once; the step's end moves the run on (`advanceRun`), so a step that
+ * is tried again still finds the run `paused` since the same time.
+ */
+async function resumeAfterLongWait(
+  ctx: JobContext,
+  run: RunRow,
+  stepRun: StepRunRow,
+): Promise<void> {
+  if (run.vars[ACCOUNT_WAITED_VAR] === true) return;
+  await commitChange(ctx.db, {
+    actor: stepActor(run, stepRun),
+    action: 'workflow.run.resume',
+    object: { kind: 'workflow_run', id: run.id },
+    authorize: noCheck,
+    validate: noCheck,
+    async apply(tx) {
+      await tx.query(
+        `update tenant.workflow_runs
+            set vars = vars || jsonb_build_object($3::text, true)
+          where tenant_id = $1::uuid and id = $2::uuid and finished_at is null`,
+        [tx.tenantId, run.id, ACCOUNT_WAITED_VAR],
+      );
+      return { runId: run.id, stepRunId: stepRun.id };
+    },
+    audit: (r) => r,
+    events: (r) => [{ topic: 'workflow.run.resume', payload: r }],
+  });
+}
 
 /** The run is `paused` (a change of its own, so the event stays open for the next attempt). */
 async function pause(ctx: JobContext, run: RunRow, stepRun: StepRunRow): Promise<void> {
@@ -273,16 +309,17 @@ async function runStep(ctx: JobContext): Promise<JobResult> {
       return { again: { afterSeconds: PAUSE_SECONDS } };
     }
     // The account is open again. What the run would have sent more than a day ago is not sent
-    // late by itself (review R5, MUST 2): the run ends `failed`, `account_waited`, named in its
-    // history, and a person retries it (`workflows.retry`) or leaves it. `updated_at` is the
-    // time of the pause: nothing writes the run while it is paused.
-    if (
-      run.status === 'paused' &&
-      SENDING_STEP_TYPES.has(step.type) &&
-      Date.now() - run.updatedAt.getTime() > ACCOUNT_WAIT_LIMIT_MS
-    ) {
+    // late by itself (review R5, MUST 2 and SHOULD A): judged where the run goes on, whatever that
+    // step is, and kept on the run, so that it stops before the first step that sends, this one or
+    // a later one. It ends `failed`, `account_waited`, named in its history, and a person retries
+    // it (`workflows.retry`) or leaves it. `updated_at` is the time of the pause: nothing moves
+    // it while the run is paused.
+    const waitedNow =
+      run.status === 'paused' && Date.now() - run.updatedAt.getTime() > ACCOUNT_WAIT_LIMIT_MS;
+    if (SENDING_STEP_TYPES.has(step.type) && (waitedNow || run.vars[ACCOUNT_WAITED_VAR] === true)) {
       return fail('account_waited');
     }
+    if (waitedNow) await resumeAfterLongWait(ctx, run, stepRun);
     if (!featuresOn) return fail('feature_off');
     if (run.stepsDone >= STEP_LIMIT) return fail('step_limit');
     const principal = await principalFor(ctx.db, run, stepRun.id);

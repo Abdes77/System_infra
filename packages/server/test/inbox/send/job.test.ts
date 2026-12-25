@@ -45,7 +45,9 @@ import {
   sendHooks,
 } from '../../../src/inbox/send/job.ts';
 import { optionsAsText, textToHtml } from '../../../src/inbox/send/prepare.ts';
+import { endUnsent } from '../../../src/inbox/send/unsent.ts';
 import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
+import { sweepInbox } from '../../../src/inbox/sweep.ts';
 import { CUSTOMER, IMAP_HOST, INBOX, MAIL_PASSWORD, SMTP_HOST } from '../email/fixtures.ts';
 import { createFakeMailTransport, type FakeMailTransport } from '../email/mail-server.ts';
 import {
@@ -535,6 +537,138 @@ describe('inbox.send: exactly once per part', () => {
       `KINB3 ${JSON.stringify({ replies: REPLIES, parts: total, runs, attempts: transport.attempts, sentTwice: keys.length - new Set(keys).size, lost: total - new Set(keys).size })}`,
     );
   }, 600_000);
+});
+
+describe('inbox.send: dropped for an account that is not open (review R5, SHOULD B)', () => {
+  /** What the runner calls for a dropped event (`dropped` of `@erp/jobs`). */
+  const drop = (t: InboxTenant, messageId: string) => {
+    const { job, tenantId, db, actor, event, signal } = sendContext(t, messageId);
+    return endUnsent({
+      job,
+      tenantId,
+      db,
+      actor,
+      ...(event ? { event } : {}),
+      code: 'account_not_open',
+      signal,
+    });
+  };
+  /** A run that dies after the part `last` was stored, and the sweep that queues the row again. */
+  async function diedAfter(last: number, text: string) {
+    const t = await fresh();
+    const { conversationId } = await conversation(t);
+    const id = await reply(t, conversationId, text);
+    sendHooks.afterPart = (part) => {
+      if (part === last) throw new Crash();
+    };
+    await expect(send(t, id)).rejects.toThrow(Crash);
+    sendHooks.afterPart = null;
+    expect((await outRow(t, id))?.state).toBe('sending');
+    return { t, id, conversationId };
+  }
+  const sweep = async (t: InboxTenant, id: string) => {
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_messages set updated_at = now() - interval '16 minutes'
+          where tenant_id = $1::uuid and message_id = $2::uuid`,
+        [tx.tenantId, id],
+      ),
+    );
+    await sweepInbox(jobContext(t, newId()));
+    expect((await outRow(t, id))?.state).toBe('queued');
+  };
+
+  it.each([
+    ['one part', 0, 'We can come tomorrow at 9.'],
+    ['three parts', 2, threeParts('D')],
+  ])(
+    'a message of %s that went out in full before the run died ends sent',
+    async (_, last, text) => {
+      const { t, id, conversationId } = await diedAfter(last, text);
+      await sweep(t, id);
+      await drop(t, id);
+      const parts = await partsOf(t, id);
+      expect(parts).toHaveLength(last + 1);
+      const row = await outRow(t, id);
+      expect(row).toMatchObject({
+        state: 'sent',
+        error_code: null,
+        external_id: parts[0]?.external_id,
+      });
+      expect(row?.sent_at).not.toBeNull();
+      expect(await outboxTopics(t, INBOX_MESSAGE_SENT)).toEqual([
+        { messageId: id, conversationId, parts: last + 1 },
+      ]);
+      expect(await outboxTopics(t, INBOX_MESSAGE_FAILED)).toEqual([]);
+      const { store } = await inboxRecords(t.tenantId);
+      const conv = await store.get(t.bindings.inbox_conversation.typeId, conversationId);
+      expect(
+        String(fieldValue(t, 'inbox_conversation', conv ?? undefined, 'last_message_preview')),
+      ).toContain(text.slice(0, 10));
+      // The same event again changes nothing.
+      await drop(t, id);
+      expect((await outRow(t, id))?.state).toBe('sent');
+      expect(transport.deliveries).toHaveLength(last + 1);
+    },
+  );
+
+  it('a message of which some parts went out ends failed as cut off, not as never sent; a retry sends the rest only', async () => {
+    const { t, id, conversationId } = await diedAfter(0, threeParts('E'));
+    await sweep(t, id);
+    await drop(t, id);
+    expect(await outRow(t, id)).toMatchObject({
+      state: 'failed',
+      error_code: 'inbox_send_cut_off',
+    });
+    expect(await outboxTopics(t, INBOX_MESSAGE_FAILED)).toEqual([
+      { messageId: id, conversationId, code: 'inbox_send_cut_off' },
+    ]);
+    expect(await outboxTopics(t, INBOX_MESSAGE_SENT)).toEqual([]);
+    // What `inbox.messages.retry` does to the row.
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_messages set state = 'queued', error_code = null, failed_at = null
+          where tenant_id = $1::uuid and message_id = $2::uuid`,
+        [tx.tenantId, id],
+      ),
+    );
+    await send(t, id);
+    expect((await outRow(t, id))?.state).toBe('sent');
+    expect(transport.deliveries.map((d) => d.idempotencyKey)).toEqual(
+      [0, 1, 2].map((p) => `inbox.send:${id}:${p}`),
+    );
+  }, 30_000);
+
+  it('a message no part of which went out ends failed, account_not_active', async () => {
+    const t = await fresh();
+    const { conversationId } = await conversation(t);
+    const id = await reply(t, conversationId, 'Never sent');
+    await drop(t, id);
+    expect(await outRow(t, id)).toMatchObject({
+      state: 'failed',
+      error_code: 'account_not_active',
+    });
+    expect(transport.attempts).toBe(0);
+  }, 30_000);
+
+  it('a message being sent is left to its run', async () => {
+    for (const last of [0, 2]) {
+      const { t, id } = await diedAfter(last, threeParts('F'));
+      await drop(t, id);
+      expect(await outRow(t, id)).toMatchObject({ state: 'sending', error_code: null });
+    }
+    // Claimed, and no part out yet.
+    const t = await fresh();
+    const { conversationId } = await conversation(t);
+    const id = await reply(t, conversationId, 'On its way');
+    sendHooks.beforeWithhold = () => {
+      throw new Crash();
+    };
+    await expect(send(t, id)).rejects.toThrow(Crash);
+    sendHooks.beforeWithhold = null;
+    await drop(t, id);
+    expect(await outRow(t, id)).toMatchObject({ state: 'sending', error_code: null });
+  }, 30_000);
 });
 
 describe('inbox.send: the gates', () => {

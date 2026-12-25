@@ -25,10 +25,12 @@ import {
   configureJobs,
   defineJob,
   enqueueJob,
+  FAILED_HOOK_MS,
   type JobContext,
   type JobResult,
   onEvent,
   RUN_LIMIT_MS,
+  runFailedHook,
   runJob,
 } from '../src/index.ts';
 import { resetJobs } from '../src/testing.ts';
@@ -925,6 +927,37 @@ describe('runJob', () => {
     expect((await jobRow(first.id))?.output).toMatchObject({ code: 'jobtest_away' });
     expect(logged.filter((l) => l.startsWith('job.failed_hook '))).toHaveLength(1);
     expect(logged.join('\n')).not.toContain('example.com');
+  });
+
+  it('failed: a hook that never answers is given up after 5 seconds, its signal aborted, with a log line', async () => {
+    let signal: AbortSignal | undefined;
+    const job = defineJob({
+      name: jobName(),
+      queue: 'interactive',
+      feature: 'core',
+      async handler() {},
+      failed(ctx) {
+        signal = ctx.signal;
+        return new Promise<void>(() => {});
+      },
+    });
+    expect(FAILED_HOOK_MS).toBe(5_000);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let ended = false;
+      const failed = { id: newId(), job: job.name, tenantId: a.tenantId, ref: null, code: 'x' };
+      const running = runFailedHook(failed, 'client').then(() => {
+        ended = true;
+      });
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect([ended, signal?.aborted]).toEqual([false, false]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect([ended, signal?.aborted]).toEqual([true, true]);
+      await running;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(logged.filter((l) => l.startsWith('job.failed_hook '))).toHaveLength(1);
   });
 
   it('@settle sets processed_at for its ids in its tenant only', async () => {
