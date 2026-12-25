@@ -627,3 +627,5 @@ The reports are `autobuild/archive/TADG/reports/<step>.review.md` after closing.
 | T15K | merge 6 | independent review of the merge of main 3ba862cac (done on Opus) | 1519ac313; `autobuild/archive/T15K/reports/T15Kmerge6.review.md` |
 | T15K | merge 7 | independent review of the merge of main fccd63fb6 (done on Opus) | b4bc49393; `autobuild/archive/T15K/reports/T15Kmerge7.review.md` |
 | T15K | merge 8 | independent review of the merge of main f4948a84c (done on Opus) | c9743483d; `autobuild/archive/T15K/reports/T15Kmerge8.review.md` |
+- Keeper repairs 2: independent review of K1's comparison of tenant B and of the reasons for the tables left out (tenant isolation, required on Fable; ran on opus high) — commits: c00f09778, 0e90a8013, report `autobuild/reports/keeper-repairs-2.review.md`
+- Keeper repairs 2: independent review of the cuts to K1, K2 and the selftest (tenant isolation, required on Fable; ran on opus high) — commits: b8cdba558, 23b8b06e9, same report
