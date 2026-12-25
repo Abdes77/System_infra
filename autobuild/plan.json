@@ -29,14 +29,14 @@
       "name": "Serious findings of the accessibility scan",
       "target": "0, in both reading directions",
       "how": "pnpm test:a11y",
-      "step": "TIP14S05"
+      "step": "TIP14S05b"
     },
     {
       "id": "K6",
       "name": "Feel after first load",
       "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
       "how": "K6_STEP=TIP14S05 pnpm accept:run --only kpi:k6 --strict",
-      "step": "TIP14S05"
+      "step": "TIP14S05b"
     }
   ],
   "milestones": [
@@ -292,7 +292,61 @@
       ]
     },
     {
-      "id": "TIP14S05",
+      "id": "TIP14S05a",
+      "title": "The browser test takes away the record it makes",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It failed once, in the acceptance step (COORDINATION.md section 13): a record left behind by one browser test turned two tests of main red.",
+      "depends_on": [
+        "TIP14S04"
+      ],
+      "covers": [
+        "Q48.1403"
+      ],
+      "checks": [
+        {
+          "cmd": "grep -Eq '^Browser: exit 0' autobuild/reports/TIP14S05a.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/a11y/client.spec.ts e2e/skeleton.spec.ts e2e/smoke.spec.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages",
+        "apps",
+        "templates",
+        "tools",
+        "e2e/skeleton.spec.ts",
+        "e2e/smoke.spec.ts",
+        "e2e/helpers.ts",
+        "e2e/ui.ts",
+        "e2e/a11y/scan.ts",
+        "playwright.config.ts"
+      ]
+    },
+    {
+      "id": "TIP14S05b",
       "title": "Acceptance and documents",
       "milestone": "M2",
       "kind": "accept",
@@ -303,7 +357,8 @@
         "TIP14S01",
         "TIP14S02",
         "TIP14S03",
-        "TIP14S04"
+        "TIP14S04",
+        "TIP14S05a"
       ],
       "covers": [
         "Q48.1401",
@@ -312,7 +367,7 @@
       ],
       "checks": [
         {
-          "cmd": "for l in 'Main:' 'Verify: exit 0' 'Finding for the keeper:' 'For the chain session:'; do grep -Eq \"^[*-]* *$l\" autobuild/reports/TIP14S05.md || { echo \"the report has no line $l\"; exit 1; }; done",
+          "cmd": "for l in 'Main:' 'Verify: exit 0' 'Finding for the keeper:' 'For the chain session:'; do grep -Eq \"^[*-]* *$l\" autobuild/reports/TIP14S05b.md || { echo \"the report has no line $l\"; exit 1; }; done",
           "timeout_s": 30
         },
         {
@@ -324,7 +379,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "node -e \"const {execSync:x}=require('child_process');const fs=require('fs');const t=a=>1000*Number(x('git log -1 --format=%ct '+a).toString());const last=Math.max(t('-- packages apps e2e templates'),t('--merges --first-parent'));const bad=m=>{console.error(m);process.exit(1)};const e=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8')).find(r=>r.id==='kpi:k2');if(!e||Date.parse(e.at)<last)bad('kpi:k2 was not run on this code');if(e.result!=='pass'){const L='.tmp/tip14s05-k2.log';if(!fs.existsSync(L)||fs.statSync(L).mtimeMs<last||fs.readFileSync(L,'utf8').trim().split('\\n').pop()!=='exit 0')bad('kpi:k2: no complete run that passed');if(!/^[*-]* *K2: missed on time, complete run passed/m.test(fs.readFileSync('autobuild/reports/TIP14S05.md','utf8')))bad('the report does not say that kpi:k2 missed its time')}\"",
+          "cmd": "node -e \"const {execSync:x}=require('child_process');const fs=require('fs');const t=a=>1000*Number(x('git log -1 --format=%ct '+a).toString());const last=Math.max(t('-- packages apps e2e templates'),t('--merges --first-parent'));const bad=m=>{console.error(m);process.exit(1)};const e=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8')).find(r=>r.id==='kpi:k2');if(!e||Date.parse(e.at)<last)bad('kpi:k2 was not run on this code');if(e.result!=='pass'){const L='.tmp/tip14s05-k2.log';if(!fs.existsSync(L)||fs.statSync(L).mtimeMs<last||fs.readFileSync(L,'utf8').trim().split('\\n').pop()!=='exit 0')bad('kpi:k2: no complete run that passed');if(!/^[*-]* *K2: missed on time, complete run passed/m.test(fs.readFileSync('autobuild/reports/TIP14S05b.md','utf8')))bad('the report does not say that kpi:k2 missed its time')}\"",
           "timeout_s": 60
         },
         {
@@ -340,7 +395,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "for k in KTIP14A KTIP14B K6; do grep -Eq \"^\\| [0-9-]+ \\| TIP14S05 \\| $k \\|\" docs/KPI_LOG.md || { echo \"docs/KPI_LOG.md has no row of TIP14S05 for $k\"; exit 1; }; done",
+          "cmd": "for k in KTIP14A KTIP14B K6; do grep -Eq \"^\\| [0-9-]+ \\| TIP14S05b \\| $k \\|\" docs/KPI_LOG.md || { echo \"docs/KPI_LOG.md has no row of TIP14S05b for $k\"; exit 1; }; done",
           "timeout_s": 30
         },
         {
