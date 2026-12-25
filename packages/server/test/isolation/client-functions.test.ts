@@ -485,9 +485,9 @@ describe('the client role’s function surface (CF-1)', () => {
       'finder_database_id',
       'finder_removal_add',
       'finder_removal_take_back',
+      'meter_limits_changed',
       'revenue_of',
       'revenue_workspaces_of',
-      'meter_limits_changed',
       'signup_create_staff',
     ]);
   });

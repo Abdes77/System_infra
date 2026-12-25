@@ -119,7 +119,13 @@ describe.each([
       subscription: paid.subscriptionId,
       price: metered.id,
     });
-    expect(rig.mock.state.events.slice(events)).toEqual([
+    // The stand-in also keeps the event itself (TAB2); what was sent is compared here.
+    const sent = rig.mock.state.events.slice(events) as {
+      id: string;
+      type: string;
+      status: number;
+    }[];
+    expect(sent.map(({ id, type, status: answer }) => ({ id, type, status: answer }))).toEqual([
       { id: expect.any(String), type: 'customer.subscription.updated', status: 200 },
     ]);
     const sub = await stripeSub();
