@@ -36,10 +36,15 @@
 //        newest first, `limit` 10 (at most 100), `has_more`; an unknown `customer` answers 404
 //        `resource_missing`. Every invoice is kept, those of "Pay" and renewals too.
 //   GET  /v1/invoices/:id   one invoice as it is now; an unknown id 404 `resource_missing`.
-//   A failed renewal leaves its invoice `open` and `attempted`. A paid renewal (or trial end) also
-//   pays every invoice of the subscription that was still open, without an event of its own: the
-//   customer has then paid what was owed. `payInvoice(id)` (no route) pays one invoice alone and
-//   sends its `invoice.paid`; the subscription's status is left as it is.
+//   A failed renewal leaves its invoice `open` and `attempted`, and it stays so until it is paid
+//   itself: a later paid renewal pays its own invoice only, as at Stripe ("Other outstanding
+//   invoices don't prevent the subscription from becoming `active`", status resolution by the
+//   most recent invoice, the default; docs.stripe.com/billing/subscriptions/overview, read on
+//   25 December 2026).
+//   POST /mock/invoices/:id/pay   (`payInvoice(id)`) the customer pays one open invoice, or
+//        Stripe's retry of it succeeds: `invoice.paid`; when it is the subscription's most recent
+//        invoice and the subscription was `past_due` or `unpaid`, the subscription becomes
+//        `active` (customer.subscription.updated). Another invoice leaves the status as it is.
 //   POST /v1/customers/:id/balance_transactions (amount, currency, description, metadata[...])
 //   GET  /v1/customers/:id/balance_transactions?limit=&starting_after=   newest first
 //        moves `customer.balance` (negative = credit); the first sets `customer.currency`, another
@@ -1005,19 +1010,22 @@ export async function startStripeMock(options = {}) {
     });
   }
 
-  /** Every invoice of the subscription that is still open becomes paid; no event is sent. */
-  function settleOpen(sub) {
-    for (const invoice of state.invoices.values()) {
-      if (invoice.status !== 'open') continue;
-      if (invoice.parent?.subscription_details?.subscription === sub.id) markPaid(invoice);
-    }
-  }
-
-  /** Pays one invoice alone and sends its `invoice.paid`; the subscription stays as it is. */
+  /**
+   * Pays one invoice and sends its `invoice.paid`. Stripe's default: the subscription's status
+   * follows its most recent invoice, so paying that one makes a `past_due` or `unpaid`
+   * subscription `active`; paying an older one changes no status.
+   */
   async function payInvoice(invoiceId) {
     const invoice = invoiceOf(invoiceId);
+    if (invoice.status !== 'open') throw badRequest('Invoice is not open.', 'id');
     markPaid(invoice);
+    const sub = state.subscriptions.get(invoice.parent?.subscription_details?.subscription);
+    const recovers =
+      sub && sub.latest_invoice === invoice.id && ['past_due', 'unpaid'].includes(sub.status);
+    const previous = recovers ? { status: sub.status } : null;
+    if (recovers) sub.status = 'active';
     await send('invoice.paid', invoice);
+    if (previous) await send('customer.subscription.updated', sub, previous);
     return invoice;
   }
 
@@ -1025,7 +1033,6 @@ export async function startStripeMock(options = {}) {
   async function renew(subId, outcome) {
     const sub = subscriptionOf(subId);
     const failed = outcome === 'failed';
-    if (!failed) settleOpen(sub);
     const invoice = invoiceFor(sub, failed ? 'invoice.payment_failed' : 'invoice.paid');
     addPending(sub, invoice);
     useBalance(invoice);
@@ -1383,6 +1390,11 @@ export async function startStripeMock(options = {}) {
     if (path === '/mock/prices') {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
       return json(res, 200, addPrice(body ? JSON.parse(body) : {}));
+    }
+    m = path.match(/^\/mock\/invoices\/([^/]+)\/pay$/);
+    if (m) {
+      if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
+      return json(res, 200, await payInvoice(m[1]));
     }
     if (path === '/mock/invoices') {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });

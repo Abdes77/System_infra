@@ -1175,11 +1175,12 @@ describe('the seat limit', () => {
 
   it('a renewal that fails and is then paid moves the clock through the stand-in', async () => {
     const { tenantId, sub } = await paidSignup();
-    await rig.mock.renew(sub, 'failed');
+    const failed = await rig.mock.renew(sub, 'failed');
     expect(await pastDueOf(tenantId)).not.toBeNull();
     expect((await subscriptionsOf(tenantId))[0]?.status).toBe('past_due');
     expect(await seatsOf(tenantId)).toBe(3);
-    await rig.mock.renew(sub, 'paid');
+    // Stripe's retry of the failed invoice succeeds (a later paid renewal would leave it open).
+    await rig.mock.payInvoice(failed.id);
     expect(await pastDueOf(tenantId)).toBeNull();
     expect((await subscriptionsOf(tenantId))[0]?.status).toBe('active');
   });
