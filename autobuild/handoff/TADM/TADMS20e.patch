@@ -1,3 +1,20 @@
+diff --git a/autobuild/FINDINGS.md b/autobuild/FINDINGS.md
+index eaca206839..d1fea42a1d 100644
+--- a/autobuild/FINDINGS.md
++++ b/autobuild/FINDINGS.md
+@@ -521,3 +521,12 @@ that touches the code named, which repairs the cause with a test and never loose
+ - TADM-F38, TADMS07c (repaired in `main`, not of this track): the second full verify was red in `packages/records/test/rollup/store-answer.test.ts`, "memory-separate" (5 s; alone 47 of 47 pass). The repair of `main` (9bd16328a) is taken in.
+ - TADM-F39, TADMS05d (tests outside the track): two tests passed their limit of 5 s in `pnpm test packages/db`, once each, while another run of the same lane went beside it: `packages/db/test/migrate/migrate.test.ts`, "builds an index concurrently while a second runner waits, and both end without an error" (5,044 ms), and `packages/db/test/migrate/online.test.ts`, "loads the step files of packages/db/online in order" (5,184 ms). Each file passes alone (17 of 17, 10 of 10). The folder was run four times: two runs red by these, two green, the last with 4,373 of 4,373.
+ - TADM-F34, TADMS05d (mended): the repair built and reviewed with TADMS07c joined with TADMS05d.
++- TADM-F40, TADMS20e (open, holds a customer's money, never sends more; for TADMS27): two deposits **in** of one amount within minutes can take each other's entries, and the last entry then stands as `outside`: three count for two. It is not mended by matching, because the same step could hide money put in by hand. `deposits.settle` takes only an `outside` row that is no transfer, so staff cannot end this case today.
++- TADM-F41, TADMS20e (note): a credit that staff settled as no transfer counts in no row. While a deposit in silence is still on its way, "at most" of `leftMinor` is then too low by the credit. No money of ours or the customer's is concerned.
++- TADM-F42, TADMS20e (note, holds back a part of the monthly limit, never sends more): when a TikTok credit still lies in the account at the turn of the month while spending is not in the figures yet, the base of the month is too low by as much as the credit hides. That part of the new month's limit is lost until 7 days before the next month (2 of 30 in the history of seed 3000016).
++- TADM-F43, TADMS20e review (open, money, must; for TADMS20d before it is built, shown by TADMS27): staff may call money in `failed` and money back `done` only when the count of entries allows it; `twin_open` must also hold while a twin has taken the entry; `done` for money back needs an entry no row holds. Staff who answer by the row's own entry: too much sent in 12 of 3,000 histories of the reviewer's model. Replaces the builder's first finding.
++- TADM-F44, TADMS20e review (open, money; for TADMS20d and TADMS21): `listReadAt` of a write-off is the start of the last read of 35 days; with the daily look too much was sent in 10 of 3,000 histories.
++- TADM-F45, TADMS20e review (open, money; for TADMS18d and TADMS20d): "suspended since" is kept and passed as `closedUnreadSince` and, at the first reading that succeeds, as `unreadSince`; the spending for that day is the one through the last settled day.
++- TADM-F46, TADMS20e review (open, money, low; for TADMS19b): a loss written off blind on one account is believed by a claim for another until the first is read again.
++- TADM-F47, TADMS20e review (open, holds a customer's money for ever, never sends more; for TADMS20d and TADMS27): no word of staff ends an `outside` transfer that is really the entry of a row of ours, nor a deposit whose entry proves no tax (it is also left out of the gap); and what TikTok keeps of money back stays put in although point 36 counts it as our cost.
++- TADM-F48, TADMS20e review (note): when TikTok gives tax back while spending is not reported, the limit for reversing still takes that spending for a loss that stands, for a day at most; a transfer by hand that is taxed otherwise than ours and equals a deposit in doubt frees its tax.
 diff --git a/autobuild/reports/TADMS20e.md b/autobuild/reports/TADMS20e.md
 new file mode 100644
 index 0000000000..8db6d65703
@@ -146,125 +163,26 @@ index 0000000000..8db6d65703
 +- TADMS20e (open, holds a customer's money, never sends more; for TADMS27): two deposits **in** of one amount within minutes can take each other's entries, and the last entry then stands as `outside`: three count for two. It is not mended by matching, because the same step could hide money put in by hand. `deposits.settle` takes only an `outside` row that is no transfer, so staff cannot end this case today.
 +- TADMS20e (note): a credit that staff settled as no transfer counts in no row. While a deposit in silence is still on its way, "at most" of `leftMinor` is then too low by the credit. No money of ours or the customer's is concerned.
 +- TADMS20e (note, holds back a part of the monthly limit, never sends more): when a TikTok credit still lies in the account at the turn of the month while spending is not in the figures yet, the base of the month is too low by as much as the credit hides. That part of the new month's limit is lost until 7 days before the next month (2 of 30 in the history of seed 3000016).
-diff --git a/autobuild/reports/TADMS20e.review.md b/autobuild/reports/TADMS20e.review.md
-new file mode 100644
-index 0000000000..ffa9d82b57
---- /dev/null
-+++ b/autobuild/reports/TADMS20e.review.md
-@@ -0,0 +1,113 @@
-+# TADMS20e · Review
-+
-+Two ways were left in which more reached a customer's accounts than the customer had paid. Both are mended in the rules, each with a
-+test that was red first. A third weakness held a customer's money for ever and is mended too. Four more need a later step and are
-+written down with the step that must hold them; **the brief of TADMS20d must be corrected before it is built** (`For the next steps`).
-+The step's checks pass on the tree as I leave it. No full `pnpm verify` was run, as the rules say.
-+
-+Changed after the full run: packages/server/src/advertising/managed/deposit-gap.ts, packages/server/src/advertising/managed/deposit-loss.ts, packages/server/src/advertising/managed/deposit-match.ts, packages/server/test/advertising/managed/deposit-amount.test.ts, packages/server/test/advertising/managed/deposit-gap.test.ts, packages/server/test/advertising/managed/deposit-loss.test.ts, packages/server/test/advertising/managed/deposit-match.test.ts, packages/server/test/advertising/managed/model/books.ts, packages/server/test/advertising/managed/model/model.test.ts, packages/server/test/advertising/managed/model/rules.ts, packages/server/test/advertising/managed/model/world.ts (the review was made in lane 2 before the join, so no full run exists yet; the one full run covers all of it)
-+
-+Frozen contract files: none changed. Nothing was copied, no package was added, `THIRD_PARTY.md` needs no row.
-+
-+## Found and mended
-+
-+1. **Must, money: a loss written off while an account could not be read was sent again when it could be read.** Paid 100, in 100, the
-+   account is suspended, staff write off the 100, it is lifted, 20 are spent and no figure shows it yet. `lossToReverse` took back 80:
-+   by `lossRoom` the 20 looked like a loss that stands. The job then sent 20 more: 120 at the account for 100 paid. The builder's own
-+   named history `lossBehindDoubt` passed through exactly this state (it asserted that 20 are sent, and paid 20 more afterwards), and the
-+   random model could not see it, because it excused a loss as far as the *known* figures left money unexplained. In my own model this
-+   was 67 of 3,000 histories. **Repair:** `lossToReverse(a, balanceMinor, unreadSince)`: at the first reading that succeeds, all that
-+   was written off since the balance could not be read is taken back (Q41.1243: "a reading that succeeds afterwards … reverses the
-+   loss"); what TikTok really kept is proven anew by a dated reading a week later. Red first: `written off while the balance could not
-+   be read: the first reading that succeeds takes all of it back` (`expected 80 to be 100`) and, in the model, `what was written off of a
-+   suspended account is not sent again when it is lifted` (`expected 120 to be 100`). The model's bound now excuses a loss only as far
-+   as the money is gone by the true spending; planted fault `blind_loss_stands`, found by its named test (120). `lossBehindDoubt` is
-+   written anew (tax written off, a deposit in silence, TikTok gives the tax back: 109 paid, 109 out; with `loss_behind_doubt` 118).
-+2. **Must, money: an entry "proved" tax inside a deposit that had none.** The builder's rule held the proof back only while another
-+   deposit *without an entry* had asked for just the amount that arrived. In 14 (silent, arrives late), 16 and 18, with 2 on top of the
-+   first two: the entry of the 14 goes to the 16, the entry of the 16 to the 18 and "proves" 2 of tax there: 46 count where 48 lie, and
-+   2 are sent again. A second form needs no chain (16, 14 with tax, 14, 14 silent: 56 for 58). **Repair** in `provenNet`
-+   (`matchTransfers`): the entry proves tax inside its row only when no deposit that asked for just what arrived was sent by then, or
-+   when each of them, whenever sent, holds an entry that can only be one of theirs (its amount without tax, or tax inside it that was
-+   proven the same way): then they are as many as their entries and this one is left over. Proof by counting, in the comment. Red
-+   first: `money in: an entry proves no tax inside a deposit while a row that asked for what arrived holds another entry` (net 16
-+   instead of null) and the new property `never less counts as put in than arrived, whatever is listed first` (3,000 histories; failed
-+   after 196: `expected 56 to be greater than or equal to 58`). Two expectations of the builder's test of this rule changed with it
-+   ("the other one has its entry" now names what that entry must be).
-+3. **Should, the customer's money held for ever:** `gapReading` wanted every deposit in to have ended *before* the instant an account
-+   became unreadable. A deposit that was on its way then, or an entry the list found afterwards, made that day useless for ever, so
-+   what TikTok keeps of a closed account could never be written off. **Repair:** for that day a deposit has only to have ended; its
-+   balance counts as 0 whatever arrived. A reading of a balance is judged as before. Red first: `of a closed account is held up by a
-+   deposit that was on its way only until that has ended` (`expected day 2027-03-11 to equal 2027-03-12`).
-+4. **Low:** an entry known by its id, with less arrived than asked and something else taken than asked (18 asked; 16 and 17), was
-+   taken as tax inside. It proves nothing now and the deposit counts whole. Test `money in: an entry known by its id with other amounts
-+   than the deposit proves no tax inside it`. Honest note: my first title broke the file, so the red run did not hold this test; it was
-+   shown red afterwards by taking the line out again (planted fault F22).
-+5. **Low:** `autoWriteOff` let losses below 0 make room (gap 13 of 100 spent, standing -5: written off). They count as 0. Red first:
-+   `is written off by the job only up to 12 % of the spending, all or nothing` (`expected [12, 13, 0] to equal [12, 0, 0]`).
-+6. **Missing test:** nothing held "an entry with a net amount of 0 or of the wrong sign proves nothing" (planted, no test failed). Added:
-+   `an entry that says that nothing arrived proves no tax: money in counts with the higher amount`.
-+
-+## The six questions
-+
-+(a) Own model: about 420 lines, written from Q41.1240 to Q41.1243 and contract section 6, points 14, 30, 31, 36, without the builder's `books.ts`, `world.ts` or `random.ts`: one tenant with 1 to 3 TikTok accounts, 45 days over a month's turn and 30 quiet days; tax inside, on top, mixed, kept of money back and out of the balance; figures up to a day late; transfers refused, lost, up to 5 days late, never done, listed up to 5 days late and up to 9 minutes early; equal amounts in both directions and by hand; refunds; suspensions with and without a lift; staff who write off and who settle. One count: after every claim of a deposit in, spent + balance + on its way over all accounts is not above the money received. **Builder's rules: 67 of 3,000** (seeds 1 to 3000, all through point 1). **Final rules: 0 of 3,000 on the same seeds and 0 of 21,000 more** (seven batches of 3,000 from 200001, 300001, 400001, 700001, 800001, 910001, 930001), once a lift that no reading has seen is excused; without that excuse 5 of 12,000 (see `For the next steps`, TADMS19b). With transfers by hand 1 of 6,000 is left, by 1 unit: a transfer by hand taxed otherwise than ours, which nobody can tell from tax inside our deposit. It is not in the repository (it lies outside the checkout); point 2 was too rare for it and was found by reasoning and then by the new property test.
-+(b) Attacks: `gapReading`: one millisecond and one second around 7 and 5 days, a deposit ended at the very instant, instants without zone (throws), a closed day with five kinds of deposit ended later (point 3). `gapMinor`: a deposit sent at the instant of the reading (not in), 1 ms before (in), a `ready` row back (taken off), net above asked, an entry without net (left out), amounts beyond the safe integers and fractions (throw). `autoWriteOff`: 12 % exactly, spending below 0, gap below 0, losses below 0 (point 5). `leftMinor`: read at the instant the last deposit ended (no proof), 1 ms later, a balance above what was put in, money back in doubt, an instant that cannot be read. `correctLosses` (`lossToReverse`): points 1 and its twelve cases. `matchTransfers` and `netMinor`: signs that disagree, net 0, the same id twice, an id with other amounts (point 4), chains of amounts (point 2). 22 faults were planted in the source, one at a time; a named test failed for each (list below).
-+(c) Assumptions of the model: three are required of the real code and no brief demands them. **The read of 35 days before a write-off is required:** with the daily look as `listReadAt` my model sent too much in 10 of 3,000 histories, with the last long look in 0 of the same 3,000; so TADMS20d `writeOff` must pass `transfers_long_read_at` (never `transfers_read_at`) and answer `too_early` without one that began 5 days after the reading, and TADMS21 makes the long read when a gap waits. **The corrected case of staff is required, and it is wider than the report says:** see (f). **"Suspended since"** as `closedUnreadSince` is the builder's choice; TADMS18d's brief says a suspended account gives no reading at all, and then timeline 4 cannot be written off: TADMS18d must keep the instant and hand it to TADMS20d, which passes it to `gapReading` and, at the first reading that succeeds, to `lossToReverse`. Also assumed and to be held by TADMS18d: `ended_at` of an `outside` row is when the list found it, not the entry's time, and `ended_at` is set again when a row called failed is found.
-+(d) money.json: the changed result of `moved-more-in-less-back` is right by contract section 6, points 30, 31 (a) and 36: 100 asked, 119 taken, 100 arrived is 100 put in, and the 19 are ours, where Q41.1240's older sentence ("the higher") charged the customer for our tax; the arithmetic of the new figures holds (putIn 55, free 45, month 445, in 40, held 0) and the given state is unchanged but for the two new members. One thing in it is not right yet and is not the builder's doing: of the 50 that left the account only 45 came back, the row counts 45 as returned (the brief: "the smallest of the three"), so 5 stay put in although point 36 counts the same 5 as our cost; see (e). The five added states agree with the contract's table.
-+(e) Price for an honest customer: money can be held for ever in four cases, of which the report names one. (1) What TikTok keeps of money back stays put in and no rule ever frees it (`gapMinor` takes money back off with the higher amount): in my model the cause of most money still held after 30 quiet days (176 of 3,000 histories). Whether TikTok ever does this is not known; the chain session should decide by point 30, the strict side stands meanwhile. (2) A deposit whose entry proves no tax counts whole **and is left out of `In`**, so no gap of that account is written off while it stands; it stands until staff settle the other deposit, and for ever when that one is `done`. With point 2 this is more frequent where one account is taxed in two ways: 51 of 3,000 in my model, which mixes them in a fifth of its histories, against 1 of 3,000 before; with one way of taxing it is as before. (3) Two deposits in counted as three: for ever, as the report says. (4) Point 3 above, mended. Longer than the report says: after point 1, what a suspended account kept waits at least 7 more days after the lift and, above 12 % of the spending, for staff a second time. The report's "5 days, with the weekly look 12" for money taken back by hand holds.
-+(f) The two open points: **both belong to TADMS20d (`settleDeposit`), not to TADMS27, which only passes the refusal on; and the first may not wait beyond 20d.** Nothing can settle a deposit before 20d exists, so no money is at risk today; but 20d as briefed lets it happen: `twin_open` refuses `failed` only while a twin has *no* transaction id, and the dangerous twin is the one that has taken this deposit's entry. And the mirror is not in the report at all: **`done` for money back**. A person who looks at TikTok's page sees the entry of that very minute and says `done`; when another row holds that entry, one return counts twice. With staff who answer by the row's own entry my model sent too much in 12 of 3,000 histories without any suspension (20 of 3,000 on seeds 1 to 3000). Rule for 20d: money in may be called `failed`, and money back `done`, only when the count allows it: for `failed`, a read of 35 days began at least 10 days (5 to move, 5 to be listed) after the youngest deposit of that account, direction and amount was sent; `done` for money back only by naming an entry that no row of ours holds, or an `outside` row that is then given to it. The second point (three for two) is closed by the same word: `settleDeposit` gives an `outside` row that is a transfer to a named row of ours without an entry, once that row's own entry can no longer come; the same exit ends case (2) of (e). It only holds money, so it may wait for 20d and the screen, but 20d must have it: after TADMS27 there is no other way out.
-+
-+## Planted faults (each taken out again; the source was compared afterwards)
-+
-+| Rule | Fault | Test that failed |
-+| --- | --- | --- |
-+| `gapReading` | 6 days are enough | `none when it is a second younger than 7 days`, `J a reading of 6 days` |
-+| `gapReading` | any list read counts | `none when the list began a second before the 5 days` |
-+| `gapReading` | a deposit that ended after the reading | `none when a deposit in ended after it` and 21 more |
-+| `gapReading` | an open deposit does not hold up a closed account | `of a closed account is held up by a deposit that was on its way only until that has ended` |
-+| `gapMinor` | money back in doubt not taken off | `E money back in doubt` |
-+| `gapMinor` | money in silence counts | `money in silence is no loss`, `C money in silence`, the seeded histories |
-+| `gapMinor` | losses that stand forgotten | `D written off before` |
-+| `gapMinor` | a balance below 0 counts | `takes off spending, a balance above 0 and the losses that stand, and is never below 0` |
-+| `autoWriteOff` | writes off in part; 13 % | `I closed and not readable`; `is written off by the job only up to 12 % …` |
-+| `leftMinor` | the balance without proof | `what is left is what was seen` and 22 more |
-+| `lossToReverse` | a blind loss stands | the two tests of point 1 |
-+| `lossRoom` | money in doubt counts | `is taken back also while money in is in doubt` |
-+| `putIn` | tax on top is the customer's | `tax on top does not touch the customer`, `tax-on-top-is-ours` |
-+| `putIn` | a net amount of 0 is believed | the test of point 6 |
-+| `putIn` | money back with the larger amount | `never more counts as returned than came back, whatever is listed first` |
-+| `provenNet` | every entry proves; only a row without entry waits; who was sent later is not asked; an id with other amounts | the tests of points 2 and 4 |
-+| `matchTransfers` | money back to the letter of Q41.1242 | `proves the done row that has none, so that two movements never count as three` |
-+
-+## For the next steps
-+
-+- **TADMS20d, brief to correct before it is built:** (1) `net_minor` is `netMinor` of the pair, not "the entry's `deltaMinor`" as the brief says. (2) `settleDeposit` as in (f). (3) `writeOff` takes `listReadAt` from `transfers_long_read_at`. (4) `correctLosses` takes `unreadSince` and passes it to `lossToReverse` in the transaction of the first reading that succeeds. (5) For the day an account became unreadable, pass the spending through the last settled day, not through that day: an account lifted and suspended again between two readings has spent since.
-+- **TADMS18d:** keep "suspended since" beside `unreadable_since`, cleared only after `correctLosses` has had it; `ended_at` of an `outside` row is `now`.
-+- **TADMS19b (money in), low:** a loss written off blind on one account is believed by a claim for another account until the first account is read again. Lifted at noon, spent, and a claim elsewhere before its next reading: 5 of 12,000 in my model, by 1 to 111 units. Read every account of the tenant that has such a loss before the claim.
-+- **TADMS21:** the long read before the job's write-off, or the job writes off up to a week late.
-+- **TADMS27:** shows the refusals of (f) and the word that gives an `outside` entry to a row.
-+- **Contract section 7** (the plan's owner): `lossToReverse` has a third argument, `matchTransfers` answers `netMinor`, `gapReading` judges the closed day as in point 3.
-+
-+Not done: the builder's 140,000 histories were not run again with the stricter bound (5,000 were, twice: 0 in every count); the lock of the machine was held by full runs of other steps for about three of my hours. Not verified: how TikTok really taxes a transfer, and whether it keeps anything of money back; both stay as the research note leaves them.
-+
-+Lines for docs/DECISIONS.md:
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index bd7dbe14bc..002cf129d9 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -12196,3 +12196,15 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - TADMS05d: `ads_invoice_lines.why` is checked for the form of its codes and not against the list, as `reason` of a request is; `counted_minor` and `unexplained_minor` may be below 0, a named fee may not be above what was invoiced.
+ - TADMS05d (coordinator): `ads_invoice_lines.accepted_note` holds the note of staff who accept a line's tax rate, because free text of staff never goes into an audit row (contract section 4); it may be missing, and stands only where somebody accepted the line.
+ - TADMS05d: `ManagedAdsPlatform` is written out in `packages/db/src/contract.ts` and not derived from `AdsPlatformKey`, so that a platform added there does not become a managed one unseen.
++- TADMS20e: `matchTransfers` deviates from the letter of Q41.1242 for money back. Old sentence: "else by amount and direction, among the rows without an id that were sent at most 10 minutes after the entry's time: first those that are `sending`, `unknown` or `done`, the one sent nearest to it", and "No row: `outside`". New rule, for money back only: done rows come first, and among them the one of the amount without tax; when a row that already has an entry would fit, the entry goes to a done row without one that it can belong to by the amounts, whenever that was sent; only then to an open or failed row, or to `outside`. Reason: two transfers of one amount can take each other's entries, and then two returns counted as three and the third was sent again (paid 20, 22 out). No time window is wider, and money in keeps the old rule.
++- TADMS20e: `lossRoom`, the limit for reversing a loss, counts money in only when it is done; a deposit in doubt hid that the money of a loss lay there again.
++- TADMS20e: before anything is written off the list is read from 35 days back; the daily look of 48 hours misses entries that are listed later than that.
++- TADMS20e: in `gapMinor` money back that was sent at the very instant of the reading counts as gone (contract section 7 says before it): the balance may lack it already.
++- TADMS20e: an entry whose net amount is 0 or has the wrong sign proves no tax; money in then counts with the higher of what was asked for and what was taken.
++- TADMS20e: a suspended account's balance of 0 is no dated reading; what it keeps is written off by staff only and only while it is suspended.
++- TADMS20e: the random model checks the two bounds of contract section 6, point 36, at each claim of a deposit in, with the losses that stand then and only as far as the money was really gone; tax on top is excused only in the bound of what leaves our Business Center.
 +- TADMS20e (review): `lossToReverse` takes `unreadSince`: the first reading that succeeds takes back all that was written off since the balance could not be read (Q41.1243, "reverses the loss"); by the limit alone, spending that no figure shows yet stood as a loss and its money was sent again (100 paid, 120 at the account).
 +- TADMS20e (review): replaces the builder's line on `net_minor`: `matchTransfers` answers `netMinor` null unless no deposit that asked for just the amount that arrived was sent by then, or each of them holds an entry that can only be one of theirs; "another one without an entry" was too weak (14, 16, 18 with tax on top: 46 counted for 48).
 +- TADMS20e (review): `gapReading` deviates from contract section 7, condition 3, for the day an account became unreadable: a deposit in sent before it has only to have ended, not to have ended before it; else what TikTok keeps of a closed account could never be written off.
 +- TADMS20e (review): an entry known by its id with less arrived than asked and another amount taken than asked proves no tax; `autoWriteOff` counts losses below 0 as 0.
 +- TADMS20e (review): the random model excuses a loss in both bounds only as far as the money is gone by the true spending, not by the known figures.
-+
-+Lines for autobuild/FINDINGS.md:
-+- TADMS20e review (open, money, must; for TADMS20d before it is built, shown by TADMS27): staff may call money in `failed` and money back `done` only when the count of entries allows it; `twin_open` must also hold while a twin has taken the entry; `done` for money back needs an entry no row holds. Staff who answer by the row's own entry: too much sent in 12 of 3,000 histories of the reviewer's model. Replaces the builder's first finding.
-+- TADMS20e review (open, money; for TADMS20d and TADMS21): `listReadAt` of a write-off is the start of the last read of 35 days; with the daily look too much was sent in 10 of 3,000 histories.
-+- TADMS20e review (open, money; for TADMS18d and TADMS20d): "suspended since" is kept and passed as `closedUnreadSince` and, at the first reading that succeeds, as `unreadSince`; the spending for that day is the one through the last settled day.
-+- TADMS20e review (open, money, low; for TADMS19b): a loss written off blind on one account is believed by a claim for another until the first is read again.
-+- TADMS20e review (open, holds a customer's money for ever, never sends more; for TADMS20d and TADMS27): no word of staff ends an `outside` transfer that is really the entry of a row of ours, nor a deposit whose entry proves no tax (it is also left out of the gap); and what TikTok keeps of money back stays put in although point 36 counts it as our cost.
-+- TADMS20e review (note): when TikTok gives tax back while spending is not reported, the limit for reversing still takes that spending for a loss that stands, for a day at most; a transfer by hand that is taxed otherwise than ours and equals a deposit in doubt frees its tax.
-+
-+Ran: the seven paths of the brief before any change (256 passed) and at the end (264 passed, exit 0); `MANAGED_MODEL_RUNS=5000` on the model twice, the second time on the final tree (649 passed; `5000 histories: over 0, out 0, starved 0, loss_stands 0, unseen 0, over_month 0, left 0`; every drawn fault found); `autobuild/steps/phases.sh` (typecheck, lint, check: exit 0 each); `tadm-checks` `needs tadh`, `apart`, `contract`, `scope TADMS20e` (ok each); four red runs before their repairs (outputs above); `biome check --write` on the files I changed; 22 planted faults, one test run of the seven paths each; my own model in 20 batches of 3,000 histories with seeds of their own (builder's and final rules; three ways of reading the list; three kinds of staff; with and without transfers by hand, suspensions and larger amounts) and 12 single histories replayed step by step; 30 direct calls of the rules with boundary values. Every Node run through `lane.sh run 2`. Nothing ran after the last change of a file but this report.
-+Read: the brief; contract sections 1 to 4, 6 (points 10, 14, 17, 29, 30, 31, 36), 7 (deposit-amount, deposit-gap, deposit-match, deposit-loss, deposit-store, deposit-settle) and 8; Q41.1202, Q41.1240 to Q41.1243, Q41.1282; the builder's report; `git diff HEAD` of the four source files and of every test and model file, and `deposit-gap.ts` and its test whole; `look-times.ts`; the model (`books.ts`, `world.ts`, `platform.ts`, `random.ts`, `rules.ts`, `timeline.ts`, `model.test.ts`) whole; `money.json` old against new, state by state; `attacks/money-4.json`; the research note "Sign and tax" and the note `manager.readBalance`; the briefs of TADMS18d and TADMS20d and the lines on money in TADMS19b, 20c, 21, 23b, 27; TADM-F7, F20, F21. Callers of the changed functions: none outside the four files and the tests (no job or procedure is built yet).
-+
-+After the builder's correction: right by Q41.1240 ("a balance below 0 counts as 0"), and it loosens nothing that is real. The one changed line is `given()` in `world.ts`: with a balance of -1 it said 35 were given where 36 were spent, less than the spending itself, while the same function's callers already counted the balance as 0; the funds side of `starved` is unchanged by it, only the month's room, and only by the size of the debt. No rule changed (`deposit-amount.ts` is byte for byte as I left it).
-+Planted, 5,000 histories each, taken out again and both files compared: the model as it was before: the new named test is red, as the builder says; a rule that counts a debt as money lying there: `starved` in 6 tests; a rule that never counts the next month: `starved` in 42 tests and the named test (the 8 do not go in); a rule that holds back exactly the debt in the month once the balance is below 0, the very place of the correction: `starved` in 3 batches. The model on the clean tree: 44 passed.
-+What the history also shows and the correction does not touch: 2 units wait 23 days because TikTok's credit hid 2 of unreported spending at the month's turn, so the base is 2 too low. `starved` has never counted that (the model grants the rule the spending that no figure had at the turn, since TADMS20b); it holds money, ends by itself 7 days before the month's end and sends nothing. It is the other side of TADM-F20 and belongs with it to TADMS19a and 19b.
 diff --git a/packages/server/src/advertising/managed/deposit-amount.ts b/packages/server/src/advertising/managed/deposit-amount.ts
 index a6947d491e..339c343f93 100644
 --- a/packages/server/src/advertising/managed/deposit-amount.ts
