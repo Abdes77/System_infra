@@ -98,5 +98,6 @@ for p in ['packages/api-contract/src/contract/index.ts','packages/server/src/pro
 p='packages/server/test/finance/procedures.test.ts'
 sub(p,[("    if (path[0] !== 'finance') return;\n","    // `finance.periods.*` is T15D's (finance/periods.test.ts).\n    if (path[0] !== 'finance' || path[1] === 'periods') return;\n")])
 sub('packages/server/src/procedures/finance.ts',[("// checked the feature, `finance.periods` or `finance.tax` (else NOT_FOUND), and, for the admin procedures, the grant `customize` (else\n","// checked the feature, `finance.periods` or `finance.tax` (else NOT_FOUND), and, for the admin\n// procedures, the grant `customize` (else\n")])
+sub('packages/db/test/tenant-tables.test.ts',[('toHaveLength(65)','toHaveLength(66)'),('toHaveLength(63)','toHaveLength(64)')])
 left=subprocess.run(['git','grep','-lE','^(<<<<<<<|>>>>>>>)','--','.',':!autobuild/archive'],capture_output=True,text=True).stdout
 print('left:',left or 'none')
