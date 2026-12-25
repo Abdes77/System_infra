@@ -834,6 +834,8 @@ export function registerIntakeSweepJob(options: IntakeSweepOptions = {}): void {
   const job = defineJob({
     name: SWEEP_JOB,
     queue: 'bulk',
+    // Deletes what is no longer needed, in every stage; its part 1 asks the stage and lets runs wait.
+    account: 'records',
     feature: 'core',
     handler: (ctx) => runIntakeSweep(ctx, options),
   });

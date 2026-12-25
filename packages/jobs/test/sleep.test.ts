@@ -674,8 +674,11 @@ function standIn(now: () => number): (id: string) => Partial<Queue> {
           if (!schedules.has(name)) schedules.set(name, { due: now(), every: everySeconds * 1000 });
         }
       },
-      async claimSchedules(names) {
+      async dueSchedules(names) {
         passes.set(id, (passes.get(id) ?? 0) + 1);
+        return names.filter((name) => (schedules.get(name)?.due ?? Infinity) <= now());
+      },
+      async claimSchedules(names) {
         const due = names.filter((name) => (schedules.get(name)?.due ?? Infinity) <= now());
         for (const name of due) {
           const schedule = schedules.get(name);
@@ -719,8 +722,9 @@ describe('the rule on a queue without work', () => {
     for (let i = 0; i < n; i += step) {
       clock += step * MINUTE;
       const from = new Map(passes);
-      // A look may have been under way, and one that sleeps looks at nothing.
-      const had = (id: string) => (passes.get(id) ?? 0) >= (from.get(id) ?? 0) + 2;
+      // A look may have been under way, the claim of the last one may still come (it asks what is due
+      // first), and one that sleeps looks at nothing.
+      const had = (id: string) => (passes.get(id) ?? 0) >= (from.get(id) ?? 0) + 3;
       await until('the schedules were looked at', () =>
         ['d1', 'd2'].every((id) => had(id) || slept(id) > reasons(id).length),
       );
@@ -734,6 +738,8 @@ describe('the rule on a queue without work', () => {
     const began = clock;
     await start(all);
     await bothOpen();
+    // The tenants are read before the claim: the clock waits for the first one.
+    await until('both claimed', () => waited('d1').length + waited('d2').length === 2);
     await minutes(70);
     const everyTen = Array.from({ length: 8 }, (_, i) => began + i * 10 * MINUTE);
     expect([waited('d1'), waited('d2')]).toEqual([everyTen, everyTen]);

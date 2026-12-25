@@ -134,6 +134,12 @@ export interface AttachmentAccess {
   policy: AccessPolicy;
 }
 
+/**
+ * `scan_detail` of a `failed` file the scanner said it can never judge (a password-protected file,
+ * for example). It stays with its record and keeps its bytes; it is never served.
+ */
+export const UNCHECKABLE_DETAIL = 'cannot be scanned';
+
 /** A file row held by one field of one record. */
 export interface HeldFile {
   id: string;
@@ -144,10 +150,12 @@ export interface HeldFile {
   createdAt: string;
   /** The bytes were removed (`deleted_at` set). */
   deleted: boolean;
+  /** Stored, but the scanner cannot judge it (`UNCHECKABLE_DETAIL`). */
+  uncheckable: boolean;
 }
 
-/** Why a file the caller may reach gets no link: not scanned yet, or never servable. */
-export type DownloadRefusal = 'file_not_ready' | 'file_blocked';
+/** Why a file the caller may reach gets no link: not scanned yet, impossible to check, or refused. */
+export type DownloadRefusal = 'file_not_ready' | 'file_not_checkable' | 'file_blocked';
 export type DownloadCheck = { file: HeldFile } | { refused: DownloadRefusal };
 
 interface Visible {
@@ -198,6 +206,7 @@ type HeldRow = {
   status: string;
   created_at: Date | string;
   deleted_at: Date | string | null;
+  scan_detail: string | null;
 };
 
 /** The rows of `ids` claimed by exactly the field of the record, in the order of `ids`. */
@@ -205,7 +214,8 @@ async function heldFiles(db: TenantDb, seen: Visible, ids: readonly string[]): P
   if (ids.length === 0) return [];
   const rows = await db.read((tx) =>
     tx.query<HeldRow>(
-      `select id::text as id, name, size, content_type, status, created_at, deleted_at
+      `select id::text as id, name, size, content_type, status, created_at, deleted_at,
+              scan_detail
          from tenant.file_objects
         where tenant_id = $1::uuid and id = any($2::uuid[]) and kind = 'attachment'
           and type_id = $3::uuid and record_id = $4::uuid and field_id = $5::uuid`,
@@ -225,6 +235,8 @@ async function heldFiles(db: TenantDb, seen: Visible, ids: readonly string[]): P
         status: r.status,
         createdAt: new Date(r.created_at).toISOString(),
         deleted: r.deleted_at !== null,
+        uncheckable:
+          r.status === 'failed' && r.deleted_at === null && r.scan_detail === UNCHECKABLE_DETAIL,
       },
     ];
   });
@@ -248,7 +260,8 @@ export async function attachedFiles(
 /**
  * Whether file `fileId` of attachment field `fieldId` of a record may be given a link: the file
  * as `attachedFiles` reaches it (`NotFoundError` when it does not), and only a `clean` file whose
- * bytes are stored. A file still `scanning` is `file_not_ready`; any other file is `file_blocked`.
+ * bytes are stored. A file still `scanning` is `file_not_ready`, one the scanner
+ * cannot judge `file_not_checkable`; any other file is `file_blocked`.
  */
 export async function fileForDownload(
   access: AttachmentAccess,
@@ -261,6 +274,7 @@ export async function fileForDownload(
   if (!file) throw new NotFoundError('unknown file');
   if (file.deleted) return { refused: 'file_blocked' };
   if (file.status === 'scanning') return { refused: 'file_not_ready' };
+  if (file.uncheckable) return { refused: 'file_not_checkable' };
   if (file.status !== 'clean') return { refused: 'file_blocked' };
   return { file };
 }

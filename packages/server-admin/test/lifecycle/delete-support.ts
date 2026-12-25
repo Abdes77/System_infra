@@ -130,13 +130,18 @@ export async function storeTenantFile(
   return id;
 }
 
-/** The one process that waits for a lock `pid` holds, once there is one. */
+/**
+ * The one process that waits for a lock `pid` holds, once there is one. Not one that waits for its
+ * virtual transaction: an index built concurrently by another file does so for every open one. Read
+ * from `pg_locks`, which every role sees whole (`wait_event` of another role's session is null).
+ */
 export const waiterFor = (pid: number): Promise<number> =>
   vi.waitFor(
     async () => {
       const rows = await withConn('migrator', 'platform', (c) =>
         c.query<{ pid: number }>(
-          'select pid from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
+          `select pid from pg_locks
+          where not granted and locktype <> 'virtualxid' and $1::int = any(pg_blocking_pids(pid))`,
           [pid],
         ),
       );

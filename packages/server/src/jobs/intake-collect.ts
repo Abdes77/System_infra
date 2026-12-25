@@ -71,6 +71,8 @@ export function registerIntakeCollectJob(options: IntakeCollectOptions = {}): vo
   defineJob({
     name: COLLECT_JOB,
     queue: 'bulk',
+    // Starts nothing for an account that is not open; a slice under way asks the stage itself (`workOnRun`).
+    account: 'waits',
     feature: 'intake.core',
     handler: (ctx) => runIntakeCollect(ctx, options),
   });

@@ -5,7 +5,7 @@
 // start of the signup to the dashboard, and from the click on "Pay" to the first answer of
 // `signup.status` that offers the hand-off (the provisioning).
 import { expect, type Page, test } from '@playwright/test';
-import { tenantHost, unique } from './helpers';
+import { expectToday, tenantHost, unique } from './helpers';
 import { emailedCode } from './ui';
 
 const APP = 'app.localhost:3000';
@@ -61,7 +61,7 @@ test('a visitor signs up, pays and arrives in a working CRM', async ({ page }) =
   await expect(page).toHaveURL(new RegExp(`^http://${subdomain}\\.ws\\.localhost:3000/`), {
     timeout: 45_000,
   });
-  await expect(page.getByRole('heading', { name: `Welcome to ${company}` })).toBeVisible();
+  await expectToday(page, host, company);
   const dashboard = page.getByRole('link', { name: 'Dashboard' });
   await expect(dashboard).toBeVisible();
   await dashboard.click();

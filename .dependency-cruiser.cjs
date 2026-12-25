@@ -28,6 +28,7 @@ const folders = [
   'packages/db',
   'packages/egress',
   'packages/einvoice',
+  'packages/finder',
   'packages/experiment-rules',
   'packages/formula',
   'packages/i18n',
@@ -40,6 +41,8 @@ const folders = [
   'packages/ledger',
   'packages/money',
   'packages/permissions',
+  'packages/posts-wire-google',
+  'packages/posts',
   'packages/print',
   'packages/purchasing',
   'packages/records',
@@ -55,6 +58,7 @@ const folders = [
   'packages/stock',
   'packages/tax',
   'packages/ui',
+  'packages/units',
   'packages/workflow',
 ];
 
@@ -95,6 +99,7 @@ const allowed = {
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
+  'packages/finder': [],
   // The currency check of the price norms (TKNW2S03), in `src/playbooks/` only.
   'packages/knowledge': [T('money')],
   'packages/formula': [],
@@ -108,6 +113,8 @@ const allowed = {
   'packages/script-sandbox': [],
   // Pure stock valuation (T16V): imports nothing; T16C lets server and blocks import it.
   'packages/stock': [],
+  // Pure rules and types of a unit (TIP9S01): imports nothing; server reads it.
+  'packages/units': [],
   'packages/ads-wire-linkedin': [],
   // Reads customer files, Node only (part 40, TIMPR): imports no folder; TIMPS lets server
   // import it.
@@ -124,6 +131,10 @@ const allowed = {
   // workspace imports: it is allowed below records, and below config, which records may not reach.
   'packages/records': [T('db'), T('formula'), T('money'), T('workflow')],
   'packages/regions': [T('db', { subs: idOnly })],
+  // Requests to Google Business Profile for a post (TPO12): pure, only the contract of posts.
+  'packages/posts-wire-google': [T('posts')],
+  // Posts on channels (TPO9): pure types, rules and wires' contract; imports no folder.
+  'packages/posts': [],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
     T('records', { subs: ['expr', 'model', 'formula'] }),
@@ -217,12 +228,16 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('ads-wire-linkedin'),
     T('ads-text'),
     // Import of files (part 40, TIMPS1): reading customer files; understanding tables is below.
     T('intake-files'),
     T('experiments'),
+    T('experiment-rules'),
+    T('ads-signals'),
     T('site'),
     T('intake'),
+    T('units'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -308,10 +323,16 @@ for (const f of folders) {
   if (f === 'packages/stock') continue;
   // @erp/intake-docs reads documents and imports no workspace package (Q40.400).
   if (f === 'packages/intake-docs') continue;
+  // @erp/units imports nothing at all either (TIP9S01).
+  if (f === 'packages/units') continue;
   // @erp/intake-files imports no workspace package either (part 40, 14.2).
   if (f === 'packages/intake-files') continue;
   // @erp/intake imports @erp/money and nothing else of the workspace (Q40.1).
   if (f === 'packages/intake') continue;
+  // @erp/posts-wire-google imports @erp/posts and nothing else of the workspace (TPO12).
+  if (f === 'packages/posts-wire-google') continue;
+  // @erp/posts imports no workspace package (TPO9).
+  if (f === 'packages/posts') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
@@ -486,6 +507,24 @@ forbidden.push({
   comment: 'packages/workflow/src is browser code (design part 8, 4.2a): no Node built-in',
   severity: 'error',
   from: { path: '^packages/workflow/src/' },
+  to: { dependencyTypes: ['core'] },
+});
+
+// The wire for Google Business Profile is as pure as the posts package (TPO12): no Node built-in.
+forbidden.push({
+  name: 'posts-wire-google-core',
+  comment: 'packages/posts-wire-google/src is pure (TPO12): no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/posts-wire-google/src/' },
+  to: { dependencyTypes: ['core'] },
+});
+
+// The posts package runs in the browser too (design part 58, 7.1): no Node built-in.
+forbidden.push({
+  name: 'posts-core',
+  comment: 'packages/posts/src is browser code (design part 58, 7.1): no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/posts/src/' },
   to: { dependencyTypes: ['core'] },
 });
 

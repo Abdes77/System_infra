@@ -42,7 +42,9 @@ import { taxSettingsIn, writeTaxSettings } from '../../../server/src/finance/tax
 import { removeSchedule } from '../../../server/src/import-schedules/store.ts';
 import { removeProject } from '../../../server/src/intake/store.ts';
 import { runIntakeSweep } from '../../../server/src/jobs/intake-sweep.ts';
+import { KnowledgeConflictError } from '../../../server/src/knowledge/errors.ts';
 import { resetOverride } from '../../../server/src/knowledge/playbooks.ts';
+import { readProfile, saveProfile } from '../../../server/src/knowledge/profile.ts';
 import { removeSource } from '../../../server/src/knowledge/sources.ts';
 import {
   readScheduleSettings,
@@ -123,7 +125,12 @@ async function restoreTo(tenant: RestoreTestTenant, at: Date): Promise<Record<st
   );
   await runToEnd(dry.runId);
   const real = await requestRun(
-    { previewRunId: dry.runId, confirmSubdomain: tenant.subdomain, confirmAccessChanges: true },
+    {
+      previewRunId: dry.runId,
+      confirmSubdomain: tenant.subdomain,
+      confirmAccessChanges: true,
+      confirmDeleted: true,
+    },
     staff.actor(),
     { source: kit.source },
   );
@@ -669,7 +676,23 @@ describe('a save with a version read before a tenant restore', () => {
           [s.tenantId, entityId],
         ),
       );
+      // The company's profile: one row a tenant, saved with the version the client read.
+      const profile = (legalName: string, expectedVersion: number | null) =>
+        saveProfile(
+          db,
+          settingsActor(),
+          { legalName: { value: legalName, from: 'person' } },
+          { expectedVersion },
+        );
+      expect((await profile('made after the point', null)).version).toBe(1);
       const given = await restoreTo(s, point);
+      // The profile says nothing, above the version held; neither that one nor "none" saves.
+      expect(await readProfile(db)).toEqual({ version: 2, profile: {} });
+      expect(given.knowledge_profile).toBe(2);
+      for (const old of [1, null]) {
+        await expect(profile('stale', old)).rejects.toBeInstanceOf(KnowledgeConflictError);
+      }
+      expect((await profile('set again', 2)).version).toBe(3);
       // Of no pack, so the entity reads its own pack's defaults; the next save counts on.
       const left = await tax();
       expect(left).toMatchObject({ packId: 'zz', defaultSalesCode: null, version: 2 });

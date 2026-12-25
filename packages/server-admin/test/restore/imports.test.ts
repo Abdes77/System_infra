@@ -4,8 +4,8 @@
 // holds `queued` or `running` would skip the rows whose commands were claimed after the point: the
 // swap fails it (`finished_at`, the error `restored`) and deletes its chunks. A finished import is
 // untouched, and another tenant's running import is never seen. One capture (tag
-// `admin-restore-imports`), one dry run and one real run of A, with no replay hook
-// registered but the engine's own `intake.stop`.
+// `admin-restore-imports`), one dry run and one real run of A, with no replay hook but
+// the product's own `intake.stop` and `knowledge.audience`.
 import { type JsonObject, TENANT_TABLES } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
@@ -162,7 +162,7 @@ describe('a tenant restore and the imports of the restore point', () => {
   it(
     'with no hook registered but `intake.stop`: a running or queued import ends failed without chunks; a done one is untouched',
     async () => {
-      expect(restoreReplays().map((hook) => hook.name)).toEqual(['intake.stop']);
+      expect(restoreReplays().map((h) => h.name)).toEqual(['intake.stop', 'knowledge.audience']);
       const dry = await requestRun(
         { tenantId: a.tenantId, at: at.toISOString(), reason: REASON },
         staff.actor(),
@@ -207,7 +207,10 @@ describe('a tenant restore and the imports of the restore point', () => {
         'config.republish',
         IMPORTS_STOP,
         TOTALS_REBUILD,
+        'notifications.sent.keep',
+        'inbox.takeover.keep',
         'intake.stop',
+        'knowledge.audience',
       ]);
       expect(detail?.imports).toEqual({ stopped: 2 });
 

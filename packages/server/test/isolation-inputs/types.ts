@@ -201,6 +201,11 @@ export interface TenantIds {
   portalRecordId: string;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
+  /**
+   * A kept voice recording of the owner (`tenant.voice_recordings`, TAS3S05) with its file row and
+   * its sound. Each tenant has a second one past its day, which the sweep would remove.
+   */
+  voiceRecordingId: string;
   /** A `running` CSV import of the owner into `sharedTypeId`, with one chunk (`tenant.imports`). */
   importId: string;
   /**
@@ -249,6 +254,16 @@ export interface TenantIds {
   scheduleSettingsVersion: number;
   /** A `calendly` connection of this tenant alone, its token sealed; no link made with it. */
   scheduleCalendlyConnectionId: string;
+  /**
+   * The payment account of the tenant (`platform.payment_accounts`, TWS9S02), state `ready`:
+   * `k1acct_<the tenant id without dashes>`.
+   */
+  paymentAccountId: string;
+  /**
+   * A payment of the tenant that was paid ten days ago (`tenant.payments`, TWS9S07), on
+   * `paymentAccountId`, its reference holding the sentinel; the stand-in for Stripe does not know it.
+   */
+  paymentId: string;
   /** A `google_calendar` connection of this tenant alone, not signed in and not linked. */
   scheduleCalendarConnectionId: string;
   /** The id of a calendar of the tenant's Google account; it carries the sentinel. */

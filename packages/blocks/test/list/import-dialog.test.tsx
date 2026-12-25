@@ -674,6 +674,9 @@ describe('import dialog: a job', () => {
     ['match_not_indexed', 1, null, 'because it is not indexed'],
     ['duplicate_column', 1, 'x_title', 'The column x_title is listed twice.'],
     ['unknown_column', 1, 'gone', 'The column gone is not known.'],
+    // The server names no column that the importer may not see any more.
+    ['duplicate_column', 1, null, 'A column of the file is listed twice.'],
+    ['unknown_column', 1, null, 'A column of the file is not known, or you may no longer see it.'],
   ])(
     'shows %s (row %i) as the reason of the whole import',
     async (message, row, field, sentence) => {

@@ -6,6 +6,7 @@
 import type { TenantContract } from '@erp/api-contract';
 import { DEFAULT_DESIGN_PACK_KEY, isDesignPackKey } from '@erp/config/design';
 import {
+  endOwnWork,
   followOwner,
   leaveTo,
   onOtherUser,
@@ -79,6 +80,13 @@ function errorData(error: unknown): Record<string, unknown> {
   const data = (error as { data?: unknown } | null)?.data;
   return typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {};
 }
+
+/**
+ * True for the refusal of a session without the second factor it needs (`SIGNIN_REQUIRED`): the
+ * second-factor page, or a new sign-in, is the way on.
+ */
+export const needsSecondFactor = (error: unknown): boolean =>
+  errorCode(error) === 'SIGNIN_REQUIRED' && errorData(error).reason === 'second-factor';
 
 /** The refusal of a limit (rate, busy, quota) an API error stands for; `undefined` for any other. */
 export function limitsRefusalOf(error: unknown): LimitsRefusal | undefined {
@@ -278,8 +286,10 @@ async function bounded<T>(work: Promise<T>): Promise<T | undefined> {
 }
 
 // A refused session: the copy was sealed under it and is of no use to anyone now. Unsent changes
-// stay, sealed, for the same user's next sign-in.
+// stay, sealed, for the same user's next sign-in. What a screen of that session still does is given
+// up: the next to sign in here may be somebody else.
 onAppEvent('unauthenticated', () => {
+  endOwnWork();
   void bounded(wipeOnUnauthenticated());
 });
 
@@ -388,9 +398,23 @@ export async function sendCode(email: string): Promise<boolean> {
   return (await post('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' })).ok;
 }
 
-/** Signs in with the emailed code; false when the code was refused. */
-export async function verifyCode(email: string, otp: string): Promise<boolean> {
-  return (await post('/api/auth/sign-in/email-otp', { email, otp })).ok;
+/**
+ * Signs in with the emailed code. `challenge`: the person has an authenticator, there is no session
+ * yet (`toChallenge` of next-path.ts). The answer holds the raw session token of a finished
+ * sign-in: nothing of it is kept but whether it is a challenge.
+ */
+export async function signInWithCode(
+  email: string,
+  otp: string,
+): Promise<'refused' | 'challenge' | 'session'> {
+  const res = await post('/api/auth/sign-in/email-otp', { email, otp });
+  if (!res.ok) return 'refused';
+  try {
+    const { twoFactorRedirect } = await res.json();
+    return twoFactorRedirect === true ? 'challenge' : 'session';
+  } catch {
+    return 'refused';
+  }
 }
 
 /**
@@ -410,6 +434,8 @@ export async function signOut({ before }: { before?: () => Promise<void> } = {})
   const limit = setTimeout(() => late.abort(), SIGN_OUT_LIMIT_MS);
   try {
     await post('/api/auth/sign-out', {}, late.signal);
+    // Not without an answer: the user stays on the page then, perhaps still signed in.
+    endOwnWork();
   } finally {
     clearTimeout(limit);
     queryClient.clear();

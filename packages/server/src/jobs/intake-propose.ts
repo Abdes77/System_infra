@@ -205,6 +205,8 @@ export function registerIntakeProposeJob(options: IntakeProposeOptions = {}): vo
   defineJob({
     name: PROPOSE_JOB,
     queue: 'bulk',
+    // Starts nothing for an account that is not open; a slice under way asks the stage itself (`workOnRun`).
+    account: 'waits',
     feature: 'intake.core',
     handler: (ctx) => runIntakePropose(ctx, options),
   });

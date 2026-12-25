@@ -8,8 +8,8 @@
 // or answer (the forms of `needles.ts`).
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { grantTenantFeature, withConn } from '@erp/db/testing';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   boxOwner,
   ConnectionInputError,
@@ -38,6 +38,21 @@ import { openTokens } from '../../src/connectors/oauth/store.ts';
 import { type SeededTenant, seedTenant } from '../../src/testing.ts';
 import { formsOf, foundIn, type Needle } from './needles.ts';
 import { defineFakeOAuthConnector } from './oauth-fake.ts';
+
+/** The administrators for one case, instead of the real ones: more than one `notify` takes. */
+const crowd = vi.hoisted(() => ({ userIds: null as string[] | null }));
+vi.mock('../../src/tenant-admins.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/tenant-admins.ts')>();
+  return {
+    ...real,
+    tenantAdmins: async (...args: Parameters<typeof real.tenantAdmins>) =>
+      crowd.userIds?.map((userId) => ({ userId, email: `${userId}@example.test`, name: '' })) ??
+      real.tenantAdmins(...args),
+  };
+});
+afterEach(() => {
+  crowd.userIds = null;
+});
 
 const HOST = 'api.store-vendor.example.com';
 const run = newId().replaceAll('-', '').slice(-12);
@@ -673,6 +688,36 @@ describe('the refresh lease', () => {
       refreshFailedCode: null,
     });
   });
+});
+
+describe('the notice of a failed refresh', () => {
+  it('reaches every administrator of a workspace that has more than 200, once each', async () => {
+    for (const key of ['notifications.inbox', 'connectors.core', 'connectors.oauth']) {
+      await grantTenantFeature(tenant.tenantId, key, true);
+    }
+    const id = await keyedConnection();
+    await storeTokens(db, actor, {
+      connectionId: id,
+      flow: 'code',
+      tokens: tokensOf(),
+      kind: 'connect',
+    });
+    const lease = (await claimRefreshLease(db, actor, id, keyed)) as string;
+    crowd.userIds = Array.from({ length: 401 }, () => newId());
+    expect(await markRefreshFailed(db, actor, id, 'oauth_invalid_grant', lease)).toEqual({
+      turned: true,
+    });
+    const told = await db.read((tx) =>
+      tx.query<{ user_id: string }>(
+        `select user_id::text as user_id from tenant.notifications
+          where tenant_id = $1::uuid and kind = 'connections.oauth.failed'
+            and subject->>'connectionId' = $2`,
+        [tenant.tenantId, id],
+      ),
+    );
+    expect(told.map((n) => n.user_id).sort()).toEqual([...crowd.userIds].sort());
+    expect((await readOAuthStatus(db, id))?.refreshFailedCode).toBe('oauth_invalid_grant');
+  }, 30_000);
 });
 
 describe('another tenant', () => {

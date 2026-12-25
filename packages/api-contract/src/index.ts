@@ -9,6 +9,7 @@ export {
   isFeatureKey,
 } from '@erp/config';
 export { ORG_UNIT_KINDS } from '@erp/permissions';
+export { advertising, advertisingErrors } from './contract/advertising/core.ts';
 export {
   AI_BUILDER_DESCRIPTION_MAX,
   AI_BUILDER_OPS_MAX,
@@ -45,6 +46,7 @@ export {
 } from './contract/import-schedules.ts';
 export { contract, type TenantContract } from './contract/index.ts';
 export { INTAKE_PLAN_OBJECTS_MAX, type IntakePlanIssue } from './contract/intake/plan.ts';
+export { type MeShell, shellSchema } from './contract/me.ts';
 export {
   PORTAL_USER_NAME_MAX,
   PORTAL_USER_STATUSES,
@@ -52,6 +54,8 @@ export {
   type PortalUserRow,
   portalUserRowSchema,
 } from './contract/portal-users.ts';
+export { shellModuleSchema } from './contract/shell.ts';
+export type { SigninPolicyPart } from './contract/signin.ts';
 export * from './errors.ts';
 export {
   type ContractJson,

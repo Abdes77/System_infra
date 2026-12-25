@@ -12,6 +12,7 @@ export const READINESS_CODES = [
   'jobs-dead',
   'configuration-missing',
   'client-address-missing',
+  'mail-missing',
 ] as const;
 export type ReadinessCode = (typeof READINESS_CODES)[number];
 
@@ -28,6 +29,11 @@ export interface ReadinessFacts {
   missingConfiguration: readonly string[];
   /** A sign-in request without a client address is being counted: all such share one count; null when unknown. */
   signInWithoutAddress: boolean | null;
+  /**
+   * Names of the settings (never values) without which no emailed sign-in code reaches anybody; []
+   * when complete; null where this process signs nobody in by such a code.
+   */
+  missingMailSettings: readonly string[] | null;
 }
 
 export interface ReadinessLimits {
@@ -58,6 +64,9 @@ export function readinessVerdict(
   if (facts.deadJobs !== null && facts.deadJobs > limits.deadJobs) failing.add('jobs-dead');
   if (facts.missingConfiguration.length > 0) failing.add('configuration-missing');
   if (facts.signInWithoutAddress === true) failing.add('client-address-missing');
+  if (facts.missingMailSettings !== null && facts.missingMailSettings.length > 0) {
+    failing.add('mail-missing');
+  }
   const codes = READINESS_CODES.filter((code) => failing.has(code));
   return { ready: codes.length === 0, codes };
 }

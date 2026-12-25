@@ -32,6 +32,7 @@ export {
   detachFiles,
   fileForDownload,
   type HeldFile,
+  UNCHECKABLE_DETAIL,
 } from './store/attachments.ts';
 export {
   type AuditDetailInput,
@@ -74,7 +75,7 @@ export {
   withReadiness,
   writeComputed,
 } from './store/computed.ts';
-export { countLiveByType, type LiveCount } from './store/counts.ts';
+export { countLiveByType, fieldsWithValues, type LiveCount } from './store/counts.ts';
 export { filterIssue } from './store/filter-check.ts';
 export {
   COUNT_CAP,
@@ -90,8 +91,11 @@ export {
   type AuditBackfillPage,
   backfillVersionsFromAudit,
   type CommandWrite,
+  carryDeletes,
   commandIdOf,
+  type DeleteRow,
   hasAuditAfter,
+  lastDeletes,
   typesWrittenByOthers,
   versionActorOf,
   versionOfCommand,
@@ -135,7 +139,7 @@ export {
 } from './store/numbering.ts';
 export { checkOrgUnitValues, fillDefaultOrgUnit } from './store/org-units.ts';
 export { type SetOwnerInput, setRecordOwner } from './store/owner.ts';
-export { checkWrite, type DryWrite, mayWrite } from './store/rights.ts';
+export { checkWrite, type DryWrite, holdReadable, mayWrite } from './store/rights.ts';
 export {
   matchesQuery,
   QUERY_WORDS_MAX,

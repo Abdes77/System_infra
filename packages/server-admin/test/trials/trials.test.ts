@@ -4,6 +4,7 @@
 // the audit rows, and the permissions. Plans and offers made here have unique keys and are removed.
 
 import type { TrialOffer } from '@erp/api-contract-admin';
+import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import { removeTestRows } from '../plans/support.ts';
@@ -390,6 +391,66 @@ describe('trials.extend', () => {
     await setTrialEnd(tenantId, -1);
     await addSubscription(tenantId, 'incomplete_expired');
     expect((await extend(tenantId)).status).toBe(200);
+  });
+
+  it('at once with a changed limit of the same tenant, both noted by the AI meter: neither ends as the victim of a deadlock (T06DR03)', async () => {
+    // The meter (migration 0670) notes a tenant that is billed beyond its allowance at each change of
+    // its limits and of its trial, under one lock for all tenants that is held to the end of the
+    // transaction. So `trials.extend` takes it last. Since every staff change locks the tenant first
+    // (src/tenant-lock.ts) the two go one after the other; lock-order.test.ts has a pass beside them.
+    const tenantId = await newTenant();
+    const planKey = testKey('t6m');
+    plans.push(planKey);
+    await sql(
+      `insert into platform.plans (key, name, limits)
+       values ($1, 'Billed beyond', '{"ai.overage": 1, "ai.tokens_month": 100}')`,
+      [planKey],
+    );
+    await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [tenantId, planKey]);
+    await setTrialEnd(tenantId, 5);
+    await sql('insert into platform.tenant_overrides (tenant_id) values ($1::uuid)', [tenantId]);
+    /** The backend that waits for a lock one of `pids` holds, and is none of `not` (at most 10 s). */
+    const waitsFor = (pids: number[], not: number[] = []): Promise<number> =>
+      withConn('migrator', 'platform', async (c) => {
+        for (let i = 0; i < 500; i += 1) {
+          const [row] = await c.query<{ pid: number }>(
+            `select a.pid from pg_stat_activity a
+              where pg_blocking_pids(a.pid) && $1::int4[] and a.pid <> all ($2::int4[]) limit 1`,
+            [pids, not],
+          );
+          if (row) return Number(row.pid);
+          await new Promise((r) => setTimeout(r, 20));
+        }
+        throw new Error('no statement came to wait for the lock');
+      });
+    const [limit, extended] = await withConn('migrator', 'platform', async (holder) => {
+      await holder.query('begin');
+      const [me] = await holder.query<{ pid: number }>('select pg_backend_pid() as pid');
+      const pid = Number(me?.pid);
+      await holder.query(
+        'select 1 from platform.tenant_overrides where tenant_id = $1::uuid for update',
+        [tenantId],
+      );
+      // First in the queue for the row: it gets it when the holder ends, and then asks for the meter's lock.
+      const limiting = call('overrides.setLimit', { tenantId, key: 'ai.tokens_month', value: 500 });
+      const first = await waitsFor([pid]);
+      const extending = extend(tenantId);
+      await waitsFor([pid, first], [first]);
+      await holder.query('commit');
+      return Promise.all([limiting, extending]);
+    });
+    expect(limit.status, JSON.stringify(limit.data)).toBe(200);
+    expect(extended.status, JSON.stringify(extended.data)).toBe(200);
+    // Both changes are there.
+    expect(extended.data).toMatchObject({ billing: { billingState: 'trialing' } });
+    const [row] = await sql<{ limits: unknown; override_reason: string | null }>(
+      'select limits, override_reason from platform.tenant_overrides where tenant_id = $1::uuid',
+      [tenantId],
+    );
+    expect(row).toEqual({
+      limits: { 'ai.tokens_month': 500 },
+      override_reason: 'Waiting for their purchase order',
+    });
   });
 
   it('refuses a time that is not in the future, a bad time, and a missing or long reason', async () => {

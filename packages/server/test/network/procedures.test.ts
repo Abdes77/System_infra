@@ -1,6 +1,6 @@
 // `signin.networkGet` and `signin.networkSet` (Q12.68 to Q12.70; step T12FS05): saving and
 // reading the allow-list, every refusal (nothing written), that no save locks the caller out, who
-// may save, the way out while the feature is switched off, and a form opened on a list that has
+// may save, what stays open while the plan does not hold the feature (J-3), and a form opened on a list that has
 // since been replaced.
 import { grantTenantFeature, withConn } from '@erp/db/testing';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -135,7 +135,8 @@ describe('signin.networkGet and signin.networkSet', () => {
     expect(outputOf(await api.get())).toEqual({
       cidrs: [],
       version: 0,
-      active: true,
+      active: false,
+      editable: true,
       address: inside,
     });
 
@@ -149,7 +150,12 @@ describe('signin.networkGet and signin.networkSet', () => {
     expect(first.version).toBeLessThanOrEqual(1_000_000_000);
     const admin = w.members.admin.userId;
     expect(await rowOf(w)).toEqual({ cidrs: list, version: first.version, updated_by: admin });
-    expect(outputOf(await api.get())).toEqual({ ...first, active: true, address: inside });
+    expect(outputOf(await api.get())).toEqual({
+      ...first,
+      active: true,
+      editable: true,
+      address: inside,
+    });
 
     const second = outputOf<Saved>(await api.set([range], first.version));
     expect(second).toEqual({ cidrs: [range], version: first.version + 1 });
@@ -346,44 +352,103 @@ describe('signin.networkGet and signin.networkSet', () => {
     expect(await written(w)).toEqual({ audit: [], events: [] });
   });
 
-  it('T12F save 5: the key off and a kept list: read, corrected and emptied', async () => {
+  it('J-3: the key off and a kept list: it holds, is read and emptied, and is no longer edited', async () => {
     const w = await workspace();
-    // The admin's address has changed: the kept list holds only the old one.
-    await setNetworkPolicy(w.tenantId, ['203.0.113.0/24']);
-    expect(await on(testApp(), w).get()).toMatchObject({ status: 403 });
-    /** Staff switch the key: a new app reads the tenant's features anew. */
+    await setNetworkPolicy(w.tenantId, [range]);
+    /** Staff or the plan take the key: a new app reads the tenant's features anew. */
     const switched = async (held: boolean) => {
       await overrideFeatures(w.tenantId, { [KEY]: held });
       return on(testApp(), w);
     };
 
-    let api = await switched(false);
+    const api = await switched(false);
     const kept = outputOf<Saved>(await api.get());
     expect(kept).toEqual({
-      cidrs: ['203.0.113.0/24'],
+      cidrs: [range],
       version: expect.any(Number),
-      active: false,
+      active: true,
+      editable: false,
       address: inside,
     });
-    // A list that would lock out is refused also while it is not applied.
-    expect(refusalOf(await api.set(['198.51.100.0/24'], kept.version))).toEqual(
-      invalid(['cidrs', 'would_lock_out']),
-    );
-    const corrected = outputOf<Saved>(await api.set([range], kept.version));
-    expect(corrected).toEqual({ cidrs: [range], version: kept.version + 1 });
-
-    api = await switched(true);
-    expect(outputOf(await api.get())).toEqual({ ...corrected, active: true, address: inside });
-    expect(await api.me(outside)).toMatchObject({ status: 403, code: 'NETWORK_NOT_ALLOWED' });
-    expect((await api.me(inside)).status).toBe(200);
-
-    api = await switched(false);
-    expect(outputOf(await api.set([], corrected.version))).toEqual({ cidrs: [], version: 0 });
+    const locked = invalid(['cidrs', 'editing_locked']);
+    expect(refusalOf(await api.set([range, '10.0.0.0/8'], kept.version))).toEqual(locked);
+    expect(refusalOf(await api.set(['nonsense'], kept.version))).toEqual(locked);
+    expect(await rowOf(w)).toMatchObject({ cidrs: [range], version: kept.version });
+    // Emptying needs the grant, a fresh sign-in and the version, as with the key.
+    expect(refusalOf(await api.set([], kept.version + 1))).toEqual(conflict);
+    expect((await api.set([], kept.version, w.members.sales.session)).status).toBe(403);
+    expect(outputOf(await api.set([], kept.version))).toEqual({ cidrs: [], version: 0 });
     expect(await storedNetworkPolicy(w.tenantId)).toBeNull();
     // Nothing is kept now, so without the key there is nothing to read.
     expect(await api.get()).toMatchObject({ status: 404, code: 'NOT_FOUND' });
-    api = await switched(true);
-    expect((await api.me(outside)).status).toBe(200);
+    const back = await switched(true);
+    expect((await back.me(outside)).status).toBe(200);
+    expect(outputOf(await back.get())).toMatchObject({ active: false, editable: true });
+  });
+
+  it('J-3: a support session empties a list, with a reason the workspace reads, and saves none', async () => {
+    for (const held of [true, false]) {
+      const w = await workspace();
+      await setNetworkPolicy(w.tenantId, [range]);
+      await overrideFeatures(w.tenantId, { [KEY]: held });
+      const fresh = testApp();
+      const support = await supportSession(fresh, w);
+      const as = (cidrs: string[], version: number, reason?: string) =>
+        callFrom(
+          fresh,
+          w.host,
+          'signin.networkSet',
+          { session: support, from: outside },
+          { cidrs, version, ...(reason === undefined ? {} : { reason }) },
+        );
+      // From outside the list: support is exempt from it.
+      const kept = outputOf<Saved>(await on(fresh, w).get(support, outside));
+      expect((await as([range, '10.0.0.0/8'], kept.version, 'Office moved')).code).toBe(
+        'FORBIDDEN',
+      );
+      for (const reason of [undefined, ' ']) {
+        expect(refusalOf(await as([], kept.version, reason))).toEqual(
+          invalid(['reason', 'required']),
+        );
+      }
+      expect(await rowOf(w)).toMatchObject({ cidrs: [range] });
+      expect(outputOf(await as([], kept.version, ' Office moved '))).toEqual({
+        cidrs: [],
+        version: 0,
+      });
+      expect((await on(fresh, w).me(outside)).status).toBe(200);
+      const [row] = await tenantRows(
+        w,
+        `select actor_staff_id::text as staff, detail from tenant.audit_log
+          where tenant_id = $1::uuid and action = 'signin.network_set'`,
+      );
+      expect(row).toEqual({
+        staff: expect.any(String),
+        detail: { old: [range], new: [], reason: 'Office moved' },
+      });
+    }
+  });
+
+  it('J-3: a read-only or shut workspace may empty its list and saves none', async () => {
+    const w = await workspace();
+    const overdue = (days: number | null) =>
+      sql(
+        `insert into platform.tenant_billing (tenant_id, past_due_since, updated_at)
+         values ($1::uuid, now() - make_interval(days => $2::int), now())
+         on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
+        [w.tenantId, days],
+      );
+    for (const [days, code] of [
+      [15, 'TENANT_READ_ONLY'],
+      [31, 'TENANT_LOCKED'],
+    ] as const) {
+      await setNetworkPolicy(w.tenantId, [range]);
+      await overdue(days);
+      const api = on(testApp(), w);
+      const kept = outputOf<Saved>(await api.get());
+      expect((await api.set([range, '10.0.0.0/8'], kept.version)).code).toBe(code);
+      expect(outputOf(await api.set([], kept.version))).toEqual({ cidrs: [], version: 0 });
+    }
   });
 
   it('T12F save 6: a form opened on a list that was emptied and replaced overwrites nothing', async () => {
