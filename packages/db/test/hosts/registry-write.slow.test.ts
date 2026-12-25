@@ -440,6 +440,25 @@ describe('every way into service passes the gate', () => {
   );
 
   it(
+    'remembers no passed gate for credentials it did not look at, when the change only closes by then',
+    async () => {
+      await prepare('disabled');
+      // Opened by somebody else meanwhile, and another client credential stored since.
+      const gate = await during(async () => {
+        await put('active');
+        await store('client', wrongUrl());
+      }, 'admin');
+      await store('admin', gate.url);
+      const closed = await set('--state', 'draining');
+      await gate.close();
+      expect(closed).toMatchObject({ code: 0, err: [] });
+      expect(await row()).toMatchObject({ state: 'draining' });
+      expect(await checked()).toBe(false);
+    },
+    CASE_MS,
+  );
+
+  it(
     'holds no lock on the row while it logs in, so no sign-up waits for it',
     async () => {
       await prepare('active');
@@ -510,6 +529,18 @@ describe('what the gate asks a stored credential', () => {
           `the client credential of ${ID} must have sslmode=verify-full, because its server is not this machine`,
         );
       }
+    },
+    CASE_MS,
+  );
+
+  it(
+    'refuses a stored credential that is no URL for the check but one of two servers for the driver',
+    async () => {
+      const url = platformUrlFor('client', scratch);
+      const server = `${url.hostname}:${url.port || '5432'}`;
+      await store('client', urlOf('client').replace(/@[^/]+/, `@${server},${server}`));
+      await store('admin', urlOf('admin'));
+      await expectRefused(`the client credential of ${ID} could not be checked`);
     },
     CASE_MS,
   );

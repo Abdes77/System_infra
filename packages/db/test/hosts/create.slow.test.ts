@@ -713,6 +713,30 @@ it(
 );
 
 it(
+  'ends without opening a database that was given up just before it is opened',
+  async () => {
+    const id = s.id();
+    const run = refusal(
+      s.create(
+        { id },
+        {
+          onStage: async (stage) => {
+            if (stage !== 'safe') return;
+            await s.sql`update platform.databases set state = 'disabled' where id = ${id}`;
+          },
+        },
+      ),
+    );
+    expect((await run).message).toBe(`the state of database ${id} was changed during the run`);
+    expect(await s.row(id)).toMatchObject({ state: 'disabled', accepts_new: false });
+    expect(await s.sql`select 1 from platform.database_checks where database_id = ${id}`).toEqual(
+      [],
+    );
+  },
+  CASE_MS,
+);
+
+it(
   'ends before "safe" in a checkout older than the databases of the platform',
   async () => {
     const [peer, id] = [s.id(), s.id()];

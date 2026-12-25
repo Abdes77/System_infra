@@ -498,7 +498,7 @@ describe('platform.databases_state_guard (migrations 3002 and 3012)', () => {
   );
 });
 
-describe('what erp_admin may do with platform.databases (migrations 3011 to 3013)', () => {
+describe('what erp_admin may do with platform.databases (migrations 3011 to 3014)', () => {
   const admin = (() => {
     let sql: Sql | undefined;
     return () => {
@@ -617,6 +617,34 @@ describe('what erp_admin may do with platform.databases (migrations 3011 to 3013
         await check(db);
         await as(state);
         expect(await checks()).toHaveLength(0);
+      }
+    },
+    CASE_TIMEOUT_MS,
+  );
+
+  it(
+    'DATABASE_NOT_CHECKED also after erp_admin itself set the database to preparing or retired and to disabled',
+    async () => {
+      const db = id('ar');
+      await addDatabases([{ id: db, region: id('ar'), state: 'disabled', acceptsNew: false }]);
+      const change = (set: string) =>
+        refusal(admin().unsafe(`update platform.databases set ${set} where id = $1`, [db]));
+      const opening = [`state = 'active'`, `state = 'draining'`, 'accepts_new = true'];
+      for (const state of ['preparing', 'retired']) {
+        await check(db);
+        // Between the two states the operator may have removed the database at its host.
+        expect(await change(`state = '${state}'`), state).toBe('accepted');
+        for (const set of [`state = 'disabled'`, ...opening]) {
+          expect(await change(set), `${state}: ${set}`).toBe('DATABASE_NOT_CHECKED');
+        }
+        // The owner takes it out, and what the gate left ends with that.
+        expect(await refusal(setState(owner(), db, 'disabled')), state).toBe('accepted');
+        for (const set of opening) {
+          expect(await change(set), `${state}, disabled: ${set}`).toBe('DATABASE_NOT_CHECKED');
+        }
+        // One that never had it is given up as ever.
+        await setState(owner(), db, state);
+        expect(await change(`state = 'disabled'`), state).toBe('accepted');
       }
     },
     CASE_TIMEOUT_MS,

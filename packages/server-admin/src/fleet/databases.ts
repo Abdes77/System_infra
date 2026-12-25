@@ -24,7 +24,8 @@ export async function servedDatabaseIds(db: AuthDb = authDb('admin')): Promise<s
 /**
  * Asks each of `ids` on its own: one that refuses its connection must not take the rule from the
  * others. It is named in the log, and its open alerts stay (`ctx.notReached`); the hourly isolation
- * check, which connects to every served database, raises the alert `isolation_defect` for it.
+ * check, which connects to every served database as `erp_admin`, raises the alert `isolation_defect`
+ * for one that does not answer that role. One whose dispatch URL alone fails has the log line only.
  * Answers whether every database was asked.
  */
 export async function askEach(

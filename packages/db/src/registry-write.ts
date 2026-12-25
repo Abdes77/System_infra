@@ -358,8 +358,10 @@ async function checkLogin(
 ): Promise<boolean> {
   const credential = `the ${role} credential of ${id}`;
   const unchecked = `${credential} could not be checked`;
+  // The driver takes a list of servers that is no URL here, so nothing could be said about it.
+  if (!URL.canParse(url)) throw new DatabasesError(unchecked);
   // Before anything is sent to a server whose certificate nobody would check.
-  if (URL.canParse(url) && credentialUrlProblem(url) === NOT_VERIFIED) refuseUrl(url, credential);
+  if (credentialUrlProblem(url) === NOT_VERIFIED) refuseUrl(url, credential);
   if (isAppRole(role)) {
     try {
       await assertSafeDbRoleAt(role, [url]);
@@ -572,8 +574,10 @@ export async function setDatabase(
       }
       await tx.unsafe(`update platform.databases set ${sets.join(', ')} where id = $1`, params);
       // A row that stays `preparing` can still be given up: it is not checked before it is opened.
+      // Nor is one whose credentials are others by now, when the change only closes it by then.
       const state = args.state ?? now.state;
-      if (looked && state !== 'preparing' && state !== 'retired') {
+      const same = now.credentials === before.credentials;
+      if (looked && same && state !== 'preparing' && state !== 'retired') {
         await tx.unsafe(
           `insert into platform.database_checks (database_id) values ($1)
            on conflict (database_id) do update set checked_at = now()`,
