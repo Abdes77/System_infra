@@ -12,7 +12,7 @@ Everything TAB6 built before the merge of the needs works together on `main`, wa
 
 ## Owns
 
-- packages/server/test/experiments/text-seams.test.ts (new); docs/THREAT_MODEL.md (its one row); repairs in every file that TAB6S01a to S09a made or changed, with a case beside each; autobuild/reports/{TAB6S02,TAB6S05a}.fable.md; docs/DECISIONS.md
+- packages/server/test/experiments/text-seams.test.ts (new); docs/THREAT_MODEL.md (its one row); repairs in every file that TAB6S01a to S09a made or changed, with a case beside each; autobuild/reports/{TAB6S02,TAB6S05a}.fable.md (TAB6S02's is there already); docs/DECISIONS.md
 
 ## Do not change
 
@@ -26,6 +26,9 @@ Everything TAB6 built before the merge of the needs works together on `main`, wa
 4. Look at the diff of the milestone as a whole (`git diff <commit before TAB6S01a> -- packages apps e2e tools`): two ways of doing one thing, code nobody calls and nobody will, a text without a catalog key.
 5. **Amounts of money that still get through** (review of TAB6S03a): `49 usd` and `usd 49` (lower-case codes beside a number), and currency words in Arabic (`49 دولار`, `يورو`, `ريال`, `درهم`, `جنيه`), which matter once Arabic texts are proposed. Refuse them, in text-rules.test.ts one case each; the codes that are also common words (`all`, `try`, `top` and their like) stay allowed in lower case, as TAB6S01a's cases say. Names of currencies come from `Intl.DisplayNames` where that is shorter than a list. Nothing else of the check grows.
 6. **docs/THREAT_MODEL.md**: a CF-8 row for `platform_api.texts_in_use` (review of TAB6S02). The missing rows of TAB1's four `experiment…` functions are not TAB6's: write them under `Settled details:` as a finding for the chain session.
+7. **Two tests of TAB6S02** (its reading, autobuild/reports/TAB6S02.fable.md, SHOULD 1 and 2; copy that file to .tmp/fable/TAB6S02.md if it is missing there):
+   - `packages/server/test/isolation/text-versions.test.ts`, the case that `erp_client` touches neither table: all its statements are refused at the schema, so add the catalog line (`has_table_privilege` and `has_any_column_privilege` of `erp_client` on both tables: none).
+   - `packages/db/test/text-tables.test.ts` and `text-versions.test.ts`, where a whole answer of `texts_in_use()` is compared: compare only the groups of this run and do not update pointer rows the test did not make, so that another run's committed pointer cannot turn them red. Order and left-out rows stay proved.
 
 ## Done when
 
