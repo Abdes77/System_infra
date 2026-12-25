@@ -202,7 +202,7 @@ describe('while something else of the tenant is being written', () => {
   );
 
   it(
-    'the sign-in rows of a restored tenant wait, and are planned on what is there then',
+    'the sign-in rows of a restored tenant wait for its row',
     async () => {
       const db = authDb('admin');
       const point = await readAccessPoint(db, t.tenantId);
@@ -212,19 +212,20 @@ describe('while something else of the tenant is being written', () => {
         user,
         `p.${user}@restore-one.test`,
       ]);
-      const asked = await askedDuring(
-        t.tenantId,
+      await sql(
         `insert into auth.member (id, organization_id, user_id, role, created_at)
          values ($1::uuid, $2::uuid, $3::uuid, 'member', now())`,
         [newId(), t.tenantId, user],
-        () =>
-          applyAccessPoint(db, {
-            tenantId: t.tenantId,
-            at,
-            point,
-            restoreRemovedAccess: false,
-            excludedUsers: new Set(),
-          }),
+      );
+      // Only the tenant's row is held: a member written there would hold the organization's too.
+      const asked = await askedDuring(t.tenantId, 'select 1 as one', [], () =>
+        applyAccessPoint(db, {
+          tenantId: t.tenantId,
+          at,
+          point,
+          restoreRemovedAccess: false,
+          excludedUsers: new Set(),
+        }),
       );
       expect(asked.first).toBe('waits');
       expect(asked.answer.plan.remove.map((m) => m.userId)).toEqual([user]);
