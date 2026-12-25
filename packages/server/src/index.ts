@@ -25,7 +25,19 @@ export {
   cancelSubscription,
   createStripeClient,
   customerOfTenant,
+  EVENT_STRIPE_MS,
+  idOf as stripeIdOf,
+  putChargeRefunds,
+  putDisputeRevenue,
+  putInvoiceRevenue,
+  REVENUE_BATCH,
+  REVENUE_EVENTS,
+  type RevenueDeps,
+  type RevenueResult,
+  revenueOfEvent,
   stripeClient,
+  subscriptionOfInvoice,
+  usesStripeMock,
 } from './billing/index.ts';
 export { brandingOf, type TenantBranding } from './branding.ts';
 export {
@@ -58,6 +70,7 @@ export {
 } from './domain.ts';
 export { JOB_MESSAGE_WITHHELD, registerServerJobs, withholdJobMessage } from './jobs/index.ts';
 export { TOTALS_SYNC_JOB } from './jobs/totals-sync.ts';
+export { keepStricterAfterRestore, knowledgeInForce } from './knowledge/restore.ts';
 export type {
   AppEnv,
   HostInfo,
@@ -135,6 +148,8 @@ export {
   SettingNotFoundError,
 } from './settings-module/index.ts';
 export { publishedConfigOf } from './usage-sweep.ts';
+export { VOICE_RECORDING_KIND } from './voice/recordings.ts';
+export { ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS } from './voice/settings.ts';
 export {
   DEFAULT_WORKFLOW_LIMITS,
   WORKFLOW_LIMIT_KEYS,
@@ -167,3 +182,23 @@ export {
 
 /** The Stripe client of the product (`@erp/server-admin` uses this type: it has no `stripe` dependency). */
 export type StripeClient = ReturnType<typeof stripeClient>;
+export {
+  BOOLEAN_PAIRS,
+  type BooleanPair,
+  bodyBytes,
+  DATE_FORMATS,
+  DATE_TIME_FORMATS,
+  type DateFormat,
+  type DateTimeFormat,
+  type HeaderIssue,
+  headerIssue,
+  headerSchema,
+  type LearnedBody,
+  type LearnedField,
+  type LearnedIssue,
+  type LearnedTable,
+  type LearnedTransform,
+  learnedBodySchema,
+  readLearnedBody,
+  unfamiliarHeaders,
+} from './intake/learned/format.ts';

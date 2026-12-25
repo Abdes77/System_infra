@@ -20,7 +20,8 @@
 import { commitChange, platformApi, type TenantWriteTx } from '@erp/db';
 import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { textDir } from '@erp/print';
-import { canSendEmail, sendEmail } from '../adapters/email.ts';
+import { sendEmail } from '../adapters/email.ts';
+import { canSendEmail } from '../adapters/email-provider.ts';
 import { sendPush } from '../adapters/push.ts';
 import { notificationMessage } from '../emails/index.ts';
 import { NOTIFICATIONS_DELIVER_JOB } from '../notifications/notify.ts';

@@ -542,7 +542,6 @@ Planned on Opus at high; the commits are filled in at closing.
 ## TIMPA
 
 | TIMPA | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPA/PLAN_REVIEW.md` |
-| part 45 | design review | review of the design of a new part before it is built (`autobuild/COORDINATION.md` section 13, Fable point 4): `docs/design/part-45.md`, the 18 specs `autobuild/specs/TWS*`, first of all the repairs listed in the review page, which nobody has reviewed again, `autobuild/tracks/part-45.json`. Done on Opus at high effort by an agent that did not see the work (`docs/design/part-45-review.md`); the Fable review is owed and arranged by chain D's session | branch `claude/part-45-design` |
 - TLFC (part 39, the catalogue of businesses): combined independent review of isolation and permissions, steps TLFCS05, 06, 07 and 15 and the import's store (was fable high, ran on opus high, verdict pass: `autobuild/reviews/TLFC-isolation-permissions.md`) — commits: 1d96aa28, d3c9f381, 0199d42b, 90cd0a9e, their review commits c3e49fcc, 52b2f64b, e7fd25e5, 3713892a, and the commit `TLFC: independent review of isolation and permissions`
 - TLFC repair (part 39): the database role `erp_finder_import`, the removal list and its staff procedures (TLFCS21), and the check of the import's bucket key (TLFCS22) (was fable high, ran on opus high, verdict pass: `autobuild/archive/TLFC/reports/TLFCS21.review.md`, `TLFCS22.review.md`) — commit: `TLFCS21, TLFCS22: the import with little power, a checked index, removals`
 - TLFC second repair (part 39): TLFCS23, bounds and grants of migration 3902, clause 1.10 of `docs/contracts/tenancy.md`, the seven questions about the import's bucket key (was fable high, ran on opus high, verdict pass: `autobuild/archive/TLFC/reports/TLFCS23.review.md`) — commits: `TLFCS23: built, not yet reviewed` and `TLFCS23: the independent review and its repairs`
@@ -569,18 +568,22 @@ Planned on Opus at high; the commits are filled in at closing.
 - TADH TADH-merge-main: review of the merge of `main`, with the repair of migration 4100's scan (was owed to Fable, ran on opus high) — commits: 2d45ccf3b
 - TADH TADH-merge-main-2: independent review of the merge of `main` 21abb65dc, with the repair of the first hop of a sign-in (`routes/oauth-callback.ts`: 503 or 429 while the tenant's database refuses) and the second look at that repair (was owed to Fable, ran on opus high) — commits: f5c4e8d62 and the commit "TADH: review of the second merge of main"
 - TADH TADH-merge-main-3: independent review of the second merge of `main` 0f71ee659 (was owed to Fable, ran on opus high) — commits: b57175db7
+| TUI17 | TUI17S01 | independent review of inbox.conversations.replyOptions and its rights done on Opus at high; Fable second look owed | 5c13fe7ae, a92529d4f, 50d358352 |
 - TADW TADWS10b review: independent review of the AI task ads.text, website text and CRM data as untrusted input, no tool that writes (design part 41, 10.1); was fable high, ran on opus high (autobuild/CHAIN_C.md difference 4) — commits: b48bb269e, 6c9f2dca6
 
 ## Track TADB: Microsoft wire
 
-Each ran on Opus at high.
+Each ran on Opus at high. Open: 0. The four reviews on Fable of 25 December 2026 have 11 low findings in all
+and planted 176 faults, of which 166 turned a test red; the findings are repaired
+(`autobuild/archive/TADB/reports/TADB-followup.md`). The two other lines are closed by `autobuild/COORDINATION.md`, section 13.
 
-- TADB plan review: completeness and architecture critic of the plan; commits 1bd5b6f16 (the plan).
-- TADB TADBS04: independent review of requests: credentials in a request, the account check; commits 6fb0e69e9, cfeb773fb.
-- TADB TADBS06b: independent review of creating, money; commits 4b0a6c152, 05bc1e520.
-- TADB TADBS07b: independent review of keywords and changes, money; commits c77d4c221, 7269a42a3.
-- TADB TADBS08: independent review of places and phone, money and places; commits 6eebe2cb5, 5c06ad178.
-- TADB TADBS11: independent review of goals, results and hashing, personal data; commits e36168e61, f671faa84.
+- TADB plan review: completeness and architecture critic of the plan; commits 1bd5b6f16 (the plan); done on Opus, sufficient by the rule of 22 December 2026.
+- TADB TADBS04: independent review of requests: credentials in a request, the account check; commits 6fb0e69e9, cfeb773fb; reviewed on Fable at high on 25 December 2026 at commit b335ddd8a: sound with findings, no high, no medium.
+- TADB TADBS06b: independent review of creating, money; commits 4b0a6c152, 05bc1e520; reviewed on Fable at high on 25 December 2026 at commit b335ddd8a: sound with findings, no high, no medium.
+- TADB TADBS07b: independent review of keywords and changes, money; commits c77d4c221, 7269a42a3; reviewed on Fable at high on 25 December 2026 at commit b335ddd8a: sound with findings, no high, no medium.
+- TADB TADBS08: independent review of places and phone, money and places; commits 6eebe2cb5, 5c06ad178; reviewed on Fable at high on 25 December 2026 at commit b335ddd8a: sound with findings, no high, no medium.
+- TADB TADBS11: independent review of goals, results and hashing, personal data; commits e36168e61, f671faa84; done on Opus, sufficient by the rule of 22 December 2026.
+- TADB follow-up: independent review of the money parts of the follow-up (currency, outcomes, places); reviewed on Fable at high on 25 December 2026 before the last commit of the follow-up: sound with findings, no high, no medium, seven low, 62 planted faults; repaired in that last commit.
 
 ## Track TADG: Google Ads wire
 
@@ -590,14 +593,14 @@ The reports are `autobuild/archive/TADG/reports/<step>.review.md` after closing.
 
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
-| TADG | plan review | completeness and architecture critic of the plan (to run on Opus at high) | `autobuild/archive/TADG/PLAN_REVIEW.md` after closing |
-| TADG | TADGS04a | second look at the independent review of ids, query text and amounts (what may stand in an address, a resource name or a query) | `git log --oneline --grep '^TADGS04a'` |
-| TADG | TADGS04b | second look at the independent review of the request frame and `accountOf` (credentials in a request, isolation between accounts) | `git log --oneline --grep '^TADGS04b'` |
-| TADG | TADGS07 | second look at the independent review of `createCampaign` (money) | `git log --oneline --grep '^TADGS07'` |
-| TADG | TADGS10 | second look at the independent review of budget, status, bid and keyword changes (money) | `git log --oneline --grep '^TADGS10'` |
-| TADG | TADGS12b | second look at the independent review of lead forms, leads and the key of a notification | `git log --oneline --grep '^TADGS12b'` |
-| TADG | TADGS13 | second look at the independent review of results and hashing (personal data) | `git log --oneline --grep '^TADGS13'` |
-| TADG | TADGS14 | second look at the independent review of the manager account and the account cap (money) | `git log --oneline --grep '^TADGS14'` |
+| TADG | plan review | completeness and architecture critic of the plan (to run on Opus at high) | `autobuild/archive/TADG/PLAN_REVIEW.md` after closing; done on Opus, sufficient by the rule of 22 December 2026 |
+| TADG | TADGS04a | second look at the independent review of ids, query text and amounts (what may stand in an address, a resource name or a query) | `git log --oneline --grep '^TADGS04a'`; done on Fable at high on 24 December 2026: `autobuild/archive/TADG/reports/fable-isolation.review.md` |
+| TADG | TADGS04b | second look at the independent review of the request frame and `accountOf` (credentials in a request, isolation between accounts) | `git log --oneline --grep '^TADGS04b'`; done on Fable at high on 24 December 2026: `autobuild/archive/TADG/reports/fable-isolation.review.md` |
+| TADG | TADGS07 | second look at the independent review of `createCampaign` (money) | `git log --oneline --grep '^TADGS07'`; done on Fable at high on 24 December 2026: `autobuild/archive/TADG/reports/fable-money.review.md` |
+| TADG | TADGS10 | second look at the independent review of budget, status, bid and keyword changes (money) | `git log --oneline --grep '^TADGS10'`; done on Fable at high on 24 December 2026: `autobuild/archive/TADG/reports/fable-money.review.md` |
+| TADG | TADGS12b | second look at the independent review of lead forms, leads and the key of a notification | `git log --oneline --grep '^TADGS12b'`; done on Opus, sufficient by the rule of 22 December 2026 |
+| TADG | TADGS13 | second look at the independent review of results and hashing (personal data) | `git log --oneline --grep '^TADGS13'`; done on Opus, sufficient by the rule of 22 December 2026 |
+| TADG | TADGS14 | second look at the independent review of the manager account and the account cap (money) | `git log --oneline --grep '^TADGS14'`; done on Fable at high on 24 December 2026: `autobuild/archive/TADG/reports/fable-money.review.md` |
 - TADK TADKS13: independent review of the watchdog (money): what can be spent between two looks and until a pause works, at each platform, over midnight and over the end of a month (was fable high, ran on opus high) — commits: c9a576529, and the review commit (git log --grep '^TADKS13')
 - TADK TADKS13A: independent review of the totals (money): can any month of any set of zones still end over the total by a change the guard allowed, and can the watchdog miss one; three results at a month end by hand (was fable high, ran on opus high) — commits: 9d207b816, and the review commit (git log --grep '^TADKS13A')
 - TADK TADKS13B: independent review that no answer and no test changed (money): own inputs, the code before the step against the code after it (was fable high, ran on opus high) — commits: 74ff0ae72, and the review commit (git log --grep '^TADKS13B')
@@ -612,3 +615,53 @@ The reports are `autobuild/archive/TADG/reports/<step>.review.md` after closing.
 - TADK TADKS17B: independent review of the measurement and of every mended function (money): can the command say "0" when something was not run (was fable high, ran on opus high) — commits: b4a38edee, and the review commit (git log --grep '^TADKS17B')
 - TADK TADKS18: the independent proof itself (design 10.1) and the review of every function mended in it (money) (was fable high, ran on opus high) — commits: 3473d654d, and the review commit (git log --grep '^TADKS18')
 - TADK TADKS18, second review: the money lines the first review changed itself (`item.ts`, `spend.ts`, `guard.ts` of `packages/ads`), read by a reviewer that saw neither the step nor its review (the plan named fable high for the review of TADKS18, ran on opus high) — commits: e46e6c659, 7b676ef01; report: autobuild/archive/TADK/reports/TADKS18-second.review.md
+
+## Track T15K: tax setup
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| T15K | T15KS02 | independent review of the three tax tables, the revoked UPDATE and DELETE of `tenant.tax_vat_checks` and the frozen clause tenancy.md §1.4 (tenant isolation; done on Opus at high) | 9fc379815, 8ec364d04 |
+| T15K | T15KS03a | independent review of the tax settings and the pack applier `tax` (money; done on Opus at high) | 0a437b8c8, 25191ed38 |
+| T15K | T15KS04 | independent review of the tax registrations, done twice (order 231; `autobuild/archive/T15K/reports/T15KS04.second-review.md`; done on Opus at high) | 4aa072144, e416371b2 |
+| T15K | T15KS05 | independent review of the VAT checks: evidence, cap, the call outside a transaction, done twice; the second found that a newer `invalid` check was passed over, repaired (`autobuild/archive/T15K/reports/T15KS05.second-review.md`; done on Opus at high) | 5cc2dfd3a, f3273a351, 544462225 |
+| T15K | T15KS06 | independent review of the nine `finance.*` procedures, their isolation inputs and K1 cases (isolation and permissions; done on Opus at high) | 3f714a17b, 95cbc4aae |
+| T15K | merge 5 | independent review of the merge of main b069e2035 with the frozen clause tenancy.md §1.4 (tenant isolation; done on Opus) | d2001516e, 25e9849a2; `autobuild/archive/T15K/reports/T15Kmerge5.review.md` |
+| T15K | merge 6 | independent review of the merge of main 3ba862cac (done on Opus) | 1519ac313; `autobuild/archive/T15K/reports/T15Kmerge6.review.md` |
+| T15K | merge 7 | independent review of the merge of main fccd63fb6 (done on Opus) | b4bc49393; `autobuild/archive/T15K/reports/T15Kmerge7.review.md` |
+| T15K | merge 8 | independent review of the merge of main f4948a84c (done on Opus) | c9743483d; `autobuild/archive/T15K/reports/T15Kmerge8.review.md` |
+
+## Track TIMPL1
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TIMPL1 | TIMPL1S06 | independent review of tenant isolation and permissions of the shelf of learned profiles: definer functions, publishing, what staff see (done on Opus at high) | `git log --oneline --grep '^TIMPL1S06'` |
+| part 45 | design review | review of the design of a new part before it is built (`autobuild/COORDINATION.md` section 13, Fable point 4): `docs/design/part-45.md`, the 18 specs `autobuild/specs/TWS*`, first of all the repairs listed in the review page, which nobody has reviewed again, `autobuild/tracks/part-45.json`. Done on Opus at high effort by an agent that did not see the work (`docs/design/part-45-review.md`); the Fable review is owed and arranged by chain D's session | branch `claude/part-45-design` |
+- TIMPU1 plan review: completeness and architecture critic of the plan (was fable high, runs on opus high; autobuild/CHAIN_C.md difference 4) — commits: cfdc8ce46; done on Opus, sufficient by the rule of 22 December 2026
+- TIMPU1S12 the independent look at `@erp/intake-docs` as the sender of a hostile document, by an agent that did not see the work (was fable high, runs on opus high, build and review; autobuild/SPEC.md of TIMPU1, "Independent review") — commits: cd4e3880a, 4bf6a5830; done on Opus, sufficient by the rule of 22 December 2026
+- Keeper repairs 2: independent review of K1's comparison of tenant B and of the reasons for the tables left out (tenant isolation, required on Fable; ran on opus high) — commits: c00f09778, 0e90a8013, report `autobuild/reports/keeper-repairs-2.review.md`
+- Keeper repairs 2: independent review of the cuts to K1, K2 and the selftest (tenant isolation, required on Fable; ran on opus high) — commits: b8cdba558, 23b8b06e9, same report
+
+## Track T20C: portal fair use
+
+**Closed on 24 December 2026.** T20CS01, T20CS02 and T20CS03 (the sign-in repair d40810833 included) were read
+on Fable at high together with the merge of main dcf8366bc, by an agent that did not see the work: approved
+(`autobuild/archive/T20C/reports/T20C-merge-main.review.md`). The plan review is closed as done on Opus,
+sufficient by the rule of 22 December 2026 (`autobuild/COORDINATION.md` section 13). On 25 December a second agent
+on Fable read `limits/quota.ts`, `fair-use.ts`, `procedures/limits.ts`, `tools/kpi/limits-child.ts`, the ceiling's use and
+every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge with main 9d38f8b31 at d08fa217b: safe to push, no MUST
+(`autobuild/archive/T20C/reports/T20C-merge-main.review.md`).
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| T20C | T20CS01 | independent review of the portal's request charging (tenant bucket, subject keys, sign-in routes) done on Opus at high; Fable second look done | git log --oneline --grep '^T20CS01' |
+| T20C | T20CS02 | independent review of the ceiling on portal users (count, lock, refusal, limits.status) done on Opus at high; Fable second look done | git log --oneline --grep '^T20CS02' |
+| T20C | T20CS03 | security review of the portal's fair use (throttles by spelling, subject keys, refusals, ceiling) done on Opus at high; Fable second look done; it includes the sign-in repair d40810833, made in the step's review | git log --oneline --grep '^T20CS03' |
+| T20C | plan review | the plan review of the track (completeness and architecture, and the replan of 23 December) done on Opus at high; closed on Opus, sufficient by the rule of 22 December 2026 (`autobuild/archive/T20C/PLAN_REVIEW.md`) | 611b22ce2, ffec05027, 999e89c03 |
+| TWS18 | merge of main | independent review of the merge of main 25691b4a5 (rights of the `door_*` functions, `withinLimit` in place of `answerWithin`, clause 1.7 of docs/contracts/tenancy.md), done on Opus at high because the account's usage was at 74 to 77 %; the door itself was reviewed on Fable (TWS18S14, S14b) | first parent of 1e87863c1; autobuild/archive/TWS18/reports/TWS18mergeMain.review.md |
+| keeper's repairs 10 | K10R1 (sign-in) | independent review done on Opus on 25 December 2026, accepted with low findings; one test added after it, not read again; Fable second look owed | faec684c5 and the commit after it |
+| keeper's repairs 10 | K10R2 (permissions) | independent review done on Opus on 25 December 2026, accepted with one low finding, repaired after it and not read again; Fable second look owed | 2c0005e23 and the second commit after it |
+| keeper's repairs 11 | K11R1 (sign-in), K11R2 (permissions) | independent review of both done on Opus on 25 December 2026, accepted; its two display findings repaired after it and read by a second such agent; Fable second look owed | git log --oneline --grep '^K11R' |
+- TUI06 TUI06S07: review of client-side memory by tenant and user: the running import in the runtime's query client, its emptying and late answers, and its hand-over to the next user (TUI06S15d) (ran on opus high) — commits: 827f18c56, 5397f6ded, e80e13077, 8b083fd5d; `packages/runtime/src/data/import-jobs.ts`, `use-import-jobs.ts`; done on 25 December 2026: SOUND, `autobuild/archive/TUI06/reports/TUI06S07.isolation.review.md`
+- TUI06 last merge: second look at the isolation review of the merged browser memory (main's refusal rule and the running imports; `isOutsideFailure`), done on opus high because the week's usage was over 70 percent (order 886) — `autobuild/archive/TUI06/reports/TUI06MERGE2.review.md`, `packages/runtime/src/data/{cache.ts,errors.ts,RuntimeDataProvider.tsx}`
+- Bundle E1 last merge: second look at the review of the merge 6d93e2130 (tenant deletion with main's point of no return, quotas, isolation, permissions), done at high effort by an agent that did not see the work, because the week's usage was over 70 percent (order 886) — verdict and repairs in `autobuild/handoff/BUNDLE_E1/BUNDLE.md`
+- TUI01 part A, last merges of main (pull requests 244, 246 to 248, 251, 254): the review of permissions and sign-in ran on opus high because the account's Fable usage of the week was over 70 percent (order 886) — `autobuild/archive/TUI01A/reports/TUI01-merge3.review.md`; look at `packages/server/src/procedures/{money,import-schedules,builder,members,me,billing}.ts`, `apps/client/src/{router.tsx,api.ts,own-api.ts,gate.ts,screens}`.

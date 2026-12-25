@@ -54,4 +54,27 @@ describe('the grants of the registry functions', () => {
       expect(r.holders, r.fn).toEqual([]);
     }
   });
+
+  // TS6CS07: the `dispatch` credential is for the processes that run the queue, which connect as
+  // these two; no other login role needs it, and erp_dispatch holds nothing on platform_api (§1.8).
+  it('dispatch_endpoint: erp_client and erp_admin may execute it, no other login role and not PUBLIC', async () => {
+    const fn = 'platform_api.dispatch_endpoint(text)';
+    const [roles, [row]] = await withConn('migrator', 'platform', async (c) => [
+      await c.query<{ role: string }>(
+        `select r.rolname::text as role from pg_roles r
+          where r.rolname like 'erp\\_%' and r.rolcanlogin and not r.rolsuper
+            and has_function_privilege(r.oid, $1::regprocedure, 'EXECUTE')
+          order by 1`,
+        [fn],
+      ),
+      await c.query<{ acl: string | null }>(
+        'select proacl::text as acl from pg_proc where oid = $1::regprocedure',
+        [fn],
+      ),
+    ]);
+    // The migrator owns the function.
+    expect(roles.map((r) => r.role)).toEqual(['erp_admin', 'erp_client', 'erp_migrator']);
+    expect(row?.acl ?? null).not.toBeNull();
+    expect(row?.acl ?? '').not.toMatch(/[{,]=/);
+  });
 });

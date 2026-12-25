@@ -28,7 +28,7 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 
 ## Differences
 
-1. **The chain session** is `session_01LiNex1M42LrVkP4TRdz6q8`. Wherever `autobuild/CHAIN_C.md`
+1. **The chain session** is `session_01LiNex3EWvEKm6pVDSwp3dq`. Wherever `autobuild/CHAIN_C.md`
    says "the chain session", read this one. Send nothing to chain B's or chain C's session, to
    the `chain_session` of `autobuild/tracks.json`, or to any other session.
 2. **Your branch.** It is `claude/final-build-<track id in lower case>`. If the checkout is on
@@ -46,8 +46,14 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
    first step names, for each thing the track needs, the code of this repository or the package
    it uses (`autobuild/specs/part-41/platform-reuse.md`, design section 13), and a builder who
    finds a fitting piece later uses it and says so in its report.
-6. **No screen** (builder rule 16): a screen a track would need goes to
-   `autobuild/UI_DEFERRED.md`.
+6. **Screens** (changed 25 December 2026; the sentence that stood here, "no screen, it goes to
+   `autobuild/UI_DEFERRED.md`", was out of date since 23 December and was wrongly given to four tracks
+   that night). Builder rule 16 and `docs/REQUIREMENTS.md` section 23 are the rule: screens are built
+   now and no row goes into `autobuild/UI_DEFERRED.md`. In part 41 the screens have tracks of their
+   own, TADU1 to TADU5 (`autobuild/specs/TADU1` to `TADU5`), the one home of every advertising
+   screen; a server track builds no screen, keeps each procedure complete for one (one call returns
+   what the screen shows) and writes what a screen must show of its own under "For the screens" in
+   its report.
 7. **No call to an advertising platform, and nothing that spends money.** No test, tool or step
    calls a platform's API, creates an account or an app with a platform, or uses a real
    credential. A builder reads the vendor's documentation (WebFetch, WebSearch) before writing a
@@ -104,9 +110,9 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   builds the other steps after that track is in `main` (difference 13). The number of places is
   what `beat --slots` tells the board.
 - **Check-in.** A scheduled task fires into the chain session every hour, at minute 34
-  (`trig_01HxSGMczmViWjpL1Cracf84`); it is never switched off (order 10). A second one fires a
+  (`trig_012BBdtBFUAieFb1DrfPxHKT`); it is never switched off (order 10). A second one fires a
   few minutes after the account's weekly reset, Thursday 21:00 UTC
-  (`trig_01MzvUEKrPD8J5mro8GgXpuA`). On a check-in, first the commands of
+  (`trig_01XCxgehTu3GkbrahpsabYYT`). On a check-in, first the commands of
   `autobuild/COORDINATION.md`, section 8, and what that section says to do after them:
 
   ```
@@ -177,7 +183,22 @@ between tracks, is in `autobuild/specs/part-41/NOTES.md`, section 8.
   in its name; what the redesign leaves out of the owner's request of 16 December is put to him
   as question C24, with the default built.
 
-## Where chain E is on 24 December 2026, after the reset
+## Where chain E is
+
+**25 December 2026, 13:45 UTC (it replaces what the lines below say where they differ).** The chain
+session is new since 11:16 UTC (order 878: Opus, medium). Chain E is keeper of `main` until its
+account stands at 95 percent, then chain F (order 844); the board says when. In `main` today from
+chain E: 246, 248, 247 (TUI06) and 251. In the lane: 250 (bundle E1: T06D, TAS3, TWS5, TAB2, TADG's
+and TADB's repairs, TADL2's first half, TPO9, TLFK), 244 (contract types), 252 (TWS18), 253 (TWS9,
+right after it) and 254 (keeper's repairs 10 and 11). Building: TADS (needed by nine tracks), TADM,
+TADR, TADQ, TAB3, TSI1, TINB4, TS6D, TS10B, TUI01 (closing), TUI02, TUI04, TUI09, TUI10, TUI16,
+TUI19. Waiting for TADS and TADM: TADP, TADF2, TADT2, TADL2, TADO, TADI, TADG2, TADB2, TADV. After
+TWS9 comes its follow-up TWS9-F1. Reviews owed on Fable stand in `autobuild/FABLE_OWED.md` and are
+done after the weekly reset (31 December, 21:00 UTC). Who builds what is on the board, not here.
+
+### On 24 December 2026, after the reset
+
+**Added 25 December 2026, 01:45 UTC (it replaces what the lines below say of the bundle, TADR, TADQ, TADS and TADM).** The bundle (pull request 128: TADB, TADG, TADW, TLFR and the records) IS IN `main` (2e056ed73, 00:54 UTC); TADK (chain C, 219) followed (fccd63fb6). Chain C's account runs out today and it PASSED TADS, TADM and TADI to chain E (order 584): TADS runs on `claude/final-build-tads-e` (session_01LiNewzsregN9UaHT8MzNgx, from 17 of 68) and TADM, early, on `claude/final-build-tadm-e` (session_01LiNex3z1pj1x9mF5AnACX7, from 19 of 64); TADI (`claude/final-build-tadi-c` a36c5e17c, 13 of 40) is claimed at the next free place; TADY stays chain C's unless it falls silent before its pull request. Started early after the bundle: TADR (session_01LiNex1XBibiRR4LcrD1CsJ, `claude/final-build-tadr`) and TADQ (session_01LiNex4G8vra4gAcnGafEcB, `claude/final-build-tadq`). The follow-ups of TADG (pushed on `claude/final-build-tadg`, full verify running) and TADB (being built) come as one pull request each; TADG2 and TADB2 start after them. In the lane: 138 (T20C) and 220 (TS6C), both waiting for the keeper's table of the acceptance budget. Chain F takes the portal's lock-out (C-3) after 138. The second account stood at 30 percent at 01:24 UTC, about 6 points an hour.
 
 **Added 25 December 2026, 00:30 UTC (the lines below it are of 23:15 UTC and older where they differ).** The bundle is pull request 128 on this branch: TADB (132), TADG (124), TADW (139), TLFR (135) and these records, joined by `--no-ff` merges; green on GitHub at 852f05343 on `main` b069e2035, then `main` 3ba862cac (pull request 216) merged in. Pull request 220 is TS6C (ready by its session; waits for the keeper's table of the acceptance budget, order 463, as 138 does). T06D's pull request 212 is out of the lane while it repairs three billing faults. Owed after the bundle is in `main`: the follow-ups of TADG and TADB (the currency repair first; TADB's two slow file tests as a commit of their own), then TADG2 and TADB2; TADR and TADQ are claimed and started; TADO and TLFK are told. A fourth account, chain F, builds since 24 December 23:12 UTC and takes the rest of chain A's and chain B's tracks (order 464); it waits for TAB2 (head 15774e4fd), TAB3, TINB4, TPO9 and TS6D. The night's decisions are in `docs/DECISIONS.md` (four lines of 25 December) and the working notes in `autobuild/specs/part-41/NOTES.md`.
 

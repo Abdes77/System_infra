@@ -15,7 +15,8 @@
 import type { Json } from '@erp/db';
 import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { textDir } from '@erp/print';
-import { canSendEmail, sendEmail } from '../adapters/email.ts';
+import { sendEmail } from '../adapters/email.ts';
+import { canSendEmail } from '../adapters/email-provider.ts';
 import { digestMessage } from '../emails/index.ts';
 import { recipientAccess } from '../notifications/recipient.ts';
 import { type RenderRow, renderMany } from '../notifications/render.ts';

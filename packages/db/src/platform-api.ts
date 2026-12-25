@@ -28,9 +28,13 @@ import type {
   HandoffProof,
   HandoffStaff,
   HandoffTicket,
+  IntakeProfileOffer,
   Json,
   JsonObject,
   ListedDomain,
+  MeterClaim,
+  MeterDue,
+  MeterMetric,
   OAuthState,
   PaymentAccountRow,
   PlatformApi,
@@ -38,6 +42,8 @@ import type {
   PublicPlan,
   RecordTypeMoveReport,
   RecordTypeMoveRequests,
+  RevenueEntry,
+  RevenueWorkspace,
   Row,
   ScriptConnection,
   SigninSession,
@@ -83,6 +89,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
+  'INVALID_METER',
   'NO_DATABASE',
   'DATABASE_IN_USE',
   'DATABASE_NOT_ACTIVE',
@@ -95,6 +102,9 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_RANGE',
   'ADS_PACE_INPUT',
   'ADS_MANAGER_INPUT',
+  'TOO_MANY_OFFERS',
+  'INVALID_OFFER',
+  'SHELF_BUSY',
 ]);
 
 /**
@@ -190,6 +200,9 @@ async function changingHosts<T>(call: () => Promise<T>): Promise<T> {
 
 /** How long `pingDb` waits for an answer, in milliseconds. */
 export const PING_LIMIT_MS = 5000;
+
+/** How long `database_touch` waits for an answer, in milliseconds. */
+export const TOUCH_LIMIT_MS = 5000;
 
 /**
  * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
@@ -546,6 +559,70 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async billing_notice_sent(tenantId, key) {
       await rows('select platform_api.billing_notice_sent($1::uuid, $2::text)', [tenantId, key]);
     },
+    async meter_open() {
+      await rows('select platform_api.meter_open()', []);
+    },
+    async meter_due(limit, after = null) {
+      const list = await rows(
+        `select tenant_id, metric, month::text as month, used::text as used,
+                allowance::text as allowance, owed::text as owed, reported::text as reported,
+                pending::text as pending, plan_key, live, item_known, customer_id, subscription_id
+           from platform_api.meter_due($1::int, $2::uuid)`,
+        [limit, after],
+      );
+      return list.map(
+        (r): MeterDue => ({
+          tenantId: r.tenant_id as string,
+          metric: r.metric as MeterMetric,
+          month: r.month as string,
+          used: Number(r.used),
+          allowance: r.allowance === null ? null : Number(r.allowance),
+          owed: Number(r.owed),
+          reported: Number(r.reported),
+          pending: r.pending === null ? null : Number(r.pending),
+          planKey: r.plan_key as string,
+          live: r.live as boolean,
+          itemKnown: r.item_known as boolean,
+          customerId: r.customer_id as string,
+          subscriptionId: r.subscription_id as string,
+        }),
+      );
+    },
+    async meter_subscribed(tenantId) {
+      const r = await first('select platform_api.meter_subscribed($1::uuid) as subscribed', [
+        tenantId,
+      ]);
+      return r?.subscribed === true;
+    },
+    async meter_item_noted(tenantId, metric, month, itemFor) {
+      await rows(
+        'select platform_api.meter_item_noted($1::uuid, $2::text, $3::text::date, $4::text)',
+        [tenantId, metric, month, itemFor],
+      );
+    },
+    async meter_claim(tenantId, metric, month, total, customerId) {
+      const r = await first(
+        `select reported::text as reported, pending::text as pending, customer_id, stale,
+                other_customer
+           from platform_api.meter_claim($1::uuid, $2::text, $3::text::date, $4::text::int8, $5::text)`,
+        [tenantId, metric, month, total, customerId],
+      );
+      if (!r) return null;
+      const claim: MeterClaim = {
+        reported: Number(r.reported),
+        pending: r.pending === null ? null : Number(r.pending),
+        customerId: r.customer_id as string | null,
+        stale: r.stale as boolean,
+        otherCustomer: r.other_customer as boolean,
+      };
+      return claim;
+    },
+    async meter_reported(tenantId, metric, month, reported) {
+      await rows(
+        'select platform_api.meter_reported($1::uuid, $2::text, $3::text::date, $4::text::int8)',
+        [tenantId, metric, month, reported],
+      );
+    },
     async template_version(templateId, version) {
       const r = await first('select * from platform_api.template_version($1::uuid, $2::int)', [
         templateId,
@@ -624,6 +701,56 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async billing_event_once(eventId) {
       const r = await first('select platform_api.billing_event_once($1::text) as first', [eventId]);
       return (r as Row).first as boolean;
+    },
+    async revenue_put(entries) {
+      const batch = entries.map((e) => ({
+        source: e.source,
+        source_id: e.sourceId,
+        line: e.line,
+        invoice: e.invoice,
+        subscription: e.subscription,
+        amount_minor: e.amountMinor,
+        currency: e.currency,
+        paid_at: e.paidAt,
+        period_from: e.periodFrom,
+        period_to: e.periodTo,
+      }));
+      const r = (await first('select * from platform_api.revenue_put($1::text::jsonb)', [
+        jsonText(batch),
+      ])) as Row;
+      return { added: r.added as number, unknown: r.unknown as number };
+    },
+    async revenue_of(userIds, tenantIds) {
+      const result = await rows('select * from platform_api.revenue_of($1::uuid[], $2::uuid[])', [
+        [...userIds],
+        [...tenantIds],
+      ]);
+      return result.map((r): RevenueEntry => {
+        const signedUpAt = r.signed_up_at as Date | null;
+        return {
+          source: r.source as RevenueEntry['source'],
+          tenantId: r.tenant_id as string | null,
+          userId: r.user_id as string | null,
+          signedUpAt: signedUpAt === null ? null : iso(signedUpAt),
+          // A bigint arrives as text; `revenue_put` lets in only what a number holds exactly.
+          amountMinor: Number(r.amount_minor),
+          currency: r.currency as string,
+          paidAt: iso(r.paid_at as Date),
+          periodFrom: iso(r.period_from as Date),
+          periodTo: iso(r.period_to as Date),
+        };
+      });
+    },
+    async revenue_workspaces_of(userIds) {
+      const result = await rows('select * from platform_api.revenue_workspaces_of($1::uuid[])', [
+        [...userIds],
+      ]);
+      return result.map(
+        (r): RevenueWorkspace => ({
+          userId: r.user_id as string,
+          signedUpAt: iso(r.signed_up_at as Date),
+        }),
+      );
     },
     async handoff_create(userId, tenantId) {
       const r = (await first('select * from platform_api.handoff_create($1::uuid, $2::uuid)', [
@@ -883,6 +1010,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         after,
         limit,
       ]);
+      return result.map((r) => Object.values(r)[0] as string);
+    },
+    async database_tenants(databaseId, after, limit) {
+      const result = await rows(
+        'select * from platform_api.database_tenants($1::text, $2::uuid, $3::int)',
+        [databaseId, after, limit],
+      );
       return result.map((r) => Object.values(r)[0] as string);
     },
     async job_cursor_get(name) {
@@ -1171,26 +1305,6 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return (r as Row).stored as boolean;
     },
-    async door_count(key, seconds, limitMs) {
-      const [r] = await rows(
-        'select d.count, d.expires_at from platform_api.door_count($1::text, $2::int) d',
-        [key, seconds],
-        limitMs,
-      );
-      return r ? { count: r.count as number, expiresAt: r.expires_at as Date } : null;
-    },
-    async door_use(ticketId, until, limitMs) {
-      const [r] = await rows(
-        'select platform_api.door_use($1::uuid, $2::timestamptz) as first',
-        [ticketId, iso(until)],
-        limitMs,
-      );
-      return (r as Row).first as boolean;
-    },
-    async door_clean(limit) {
-      const r = await first('select platform_api.door_clean($1::int) as deleted', [limit]);
-      return (r as Row).deleted as number;
-    },
     async databases_list() {
       const result = await rows('select * from platform_api.databases_list()');
       return result.map((r) => ({
@@ -1205,6 +1319,15 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     },
     async database_endpoint(databaseId) {
       const r = await first('select platform_api.database_endpoint($1::text) as sealed', [
+        databaseId,
+      ]);
+      return (r?.sealed as string | null | undefined) ?? null;
+    },
+    async database_touch(databaseId) {
+      await rows('select platform_api.database_touch($1::text)', [databaseId], TOUCH_LIMIT_MS);
+    },
+    async dispatch_endpoint(databaseId) {
+      const r = await first('select platform_api.dispatch_endpoint($1::text) as sealed', [
         databaseId,
       ]);
       return (r?.sealed as string | null | undefined) ?? null;
@@ -1344,6 +1467,34 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return (r as Row).wrote as boolean;
     },
+    async door_count(key, seconds, limitMs) {
+      const [r] = await rows(
+        'select d.count, d.expires_at from platform_api.door_count($1::text, $2::int) d',
+        [key, seconds],
+        limitMs,
+      );
+      return r ? { count: r.count as number, expiresAt: r.expires_at as Date } : null;
+    },
+    async door_count_all(counters, limitMs) {
+      const counted = await rows(
+        'select d.count, d.expires_at from platform_api.door_count_all($1::text::jsonb) d order by d.place',
+        [jsonText(counters.map(({ key, seconds, max }) => [key, seconds, max]))],
+        limitMs,
+      );
+      return counted.map((r) => ({ count: r.count as number, expiresAt: r.expires_at as Date }));
+    },
+    async door_use(ticketId, until, limitMs) {
+      const [r] = await rows(
+        'select platform_api.door_use($1::uuid, $2::timestamptz) as first',
+        [ticketId, iso(until)],
+        limitMs,
+      );
+      return (r as Row).first as boolean;
+    },
+    async door_clean(limit) {
+      const r = await first('select platform_api.door_clean($1::int) as deleted', [limit]);
+      return (r as Row).deleted as number;
+    },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);
       if (!r) return null;
@@ -1477,6 +1628,47 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async finder_removed(ids) {
       const r = await first('select platform_api.finder_removed($1::text[]) as removed', [ids]);
       return (r as Row).removed as string[];
+    },
+    async intake_profile_offer(tenantId, offerId, offeredBy, signatures, body, unfamiliar) {
+      await rows(
+        `select platform_api.intake_profile_offer($1::uuid, $2::uuid, $3::uuid, ${textArray(4)},
+                                                  $5::text::jsonb, ${textArray(6)})`,
+        [tenantId, offerId, offeredBy, jsonText(signatures), jsonText(body), jsonText(unfamiliar)],
+      );
+    },
+    async intake_profile_offers_of(tenantId) {
+      const result = await rows('select * from platform_api.intake_profile_offers_of($1::uuid)', [
+        tenantId,
+      ]);
+      return result.map((r) => ({
+        id: r.id as string,
+        state: r.state as IntakeProfileOffer['state'],
+        offeredBy: r.offered_by as string,
+        offeredAt: r.offered_at as Date,
+        reviewedAt: r.reviewed_at as Date | null,
+        reason: r.reason as IntakeProfileOffer['reason'],
+        profileName: r.profile_name as string | null,
+        body: r.body as Json | null,
+      }));
+    },
+    async intake_profile_withdraw(tenantId, offerId) {
+      await rows('select platform_api.intake_profile_withdraw($1::uuid, $2::uuid)', [
+        tenantId,
+        offerId,
+      ]);
+    },
+    async intake_profiles_by_signature(signatures) {
+      const result = await rows(
+        `select * from platform_api.intake_profiles_by_signature(${textArray(1)})`,
+        [jsonText(signatures)],
+      );
+      return result.map((r) => ({
+        id: r.id as string,
+        name: r.name as string,
+        version: r.version as number,
+        signatures: r.signatures as string[],
+        body: r.body as Json,
+      }));
     },
   };
 }

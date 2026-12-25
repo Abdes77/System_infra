@@ -50,7 +50,8 @@ export function isFormPost(request: Request): boolean {
 function hostOf(text: string, withPort: boolean): string | null {
   let url: URL;
   try {
-    // Not `URL.canParse`: in a process that has run for long it refuses hosts with a letter such as ü.
+    // Not `URL.canParse`: in Node 22 it answers false for good for a text with an umlaut, after
+    // some thousand calls in one process.
     url = new URL(text);
   } catch {
     return null;

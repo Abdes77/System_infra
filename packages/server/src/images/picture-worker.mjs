@@ -1,8 +1,8 @@
 // The thread of safe.ts: one job, one answer, then the parent ends it. `decode` turns the bytes of
 // a foreign file into pixels, `make` turns pixels into WebP files; they run in separate threads, so
 // the first gives its memory back and the second never sees the foreign file. Plain JavaScript,
-// because a thread of a hosted function has no TypeScript. It gets bytes and numbers only.
-import { existsSync, readFileSync } from 'node:fs';
+// because a thread of a hosted function has no TypeScript. It gets bytes, numbers
+// and compiled codecs (wasm.ts) only, and reads no file.
 import { parentPort, workerData } from 'node:worker_threads';
 import { crc32 } from 'node:zlib';
 
@@ -32,13 +32,6 @@ globalThis.ImageData = class ImageData {
     this.height = height;
   }
 };
-
-/** A compiled `.wasm` file: beside this file in a hosted function, else from its package. */
-function wasm(path) {
-  const beside = new URL(`./${path.slice(path.lastIndexOf('/') + 1)}`, import.meta.url);
-  const url = existsSync(beside) ? beside : new URL(import.meta.resolve(`@jsquash/${path}`));
-  return new WebAssembly.Module(readFileSync(url));
-}
 
 const KEPT = new Set(
   (
@@ -133,7 +126,7 @@ function rebuiltPng(file) {
 async function decoded({ kind, file }) {
   if (kind === 'png') {
     const { init, decode } = await import('@jsquash/png/decode.js');
-    await init(wasm('png/codec/pkg/squoosh_png_bg.wasm'));
+    await init(job.codecs.png);
     const rebuilt = rebuiltPng(file);
     release(file);
     lockDown();
@@ -144,8 +137,7 @@ async function decoded({ kind, file }) {
     kind === 'jpeg'
       ? await import('@jsquash/jpeg/decode.js')
       : await import('@jsquash/webp/decode.js');
-  const path = kind === 'jpeg' ? 'jpeg/codec/dec/mozjpeg_dec.wasm' : 'webp/codec/dec/webp_dec.wasm';
-  await codec.init(wasm(path));
+  await codec.init(job.codecs[kind]);
   lockDown();
   return codec.default(file);
 }
@@ -303,9 +295,9 @@ const ALPHA = 48;
 
 async function makeJob() {
   const { init, default: encode } = await import('@jsquash/webp/encode.js');
-  await init(wasm('webp/codec/enc/webp_enc_simd.wasm'));
+  await init(job.codecs.encode);
   const { default: resize, initResize } = await import('@jsquash/resize');
-  await initResize(wasm('resize/lib/resize/pkg/squoosh_resize_bg.wasm'));
+  await initResize(job.codecs.resize);
   lockDown();
   const room = job.room;
   // Memory of WebAssembly is never given back while the thread lives.

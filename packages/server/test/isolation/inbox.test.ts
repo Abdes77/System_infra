@@ -55,6 +55,9 @@
 //  17  a widget visitor whose lead holds other channels' conversations still lists only the
 //      session's own conversation.
 //
+// TUI17S01 adds the cases of `inbox.conversations.replyOptions`, titled `TUI17 attack <n>: …`, at
+// the end of this file.
+//
 // The member of A holds `x_inbox_partial`, a role this file publishes in A: it reads leads whose
 // latest message came on the test channel, conversations that are `open` and inbound messages,
 // and writes nothing. The spare user of A holds the CRM template's `viewer`.
@@ -3107,5 +3110,99 @@ describe('the AI replies of the inbox across tenants and leads (TINB3, QINB.51)'
       [leads.x.conversationId],
     );
     expect(thread?.ai_paused_reason).toBe('member');
+  });
+});
+
+describe('what a member can answer with, across tenants (TUI17, QU17.1)', () => {
+  const PROCEDURE = 'inbox.conversations.replyOptions';
+
+  it("TUI17 attack 1: replyOptions with B's conversation, or one of A the member may not read, is NOT_FOUND and says nothing of it", async () => {
+    const { a, b } = w;
+    const beforeB = await fingerprint(b);
+    const cases: [TestSession, string, string][] = [
+      [a.owner, 'owner', b.ids.inboxConversationId],
+      [member, 'member', b.ids.inboxConversationId],
+      [viewer, 'viewer', b.ids.inboxConversationId],
+      [member, 'member', made.closedConversationId],
+      // Ids that are no conversation of A: a lead of A, B's channel.
+      [a.owner, 'owner', a.ids.inboxLeadId],
+      [a.owner, 'owner', b.ids.inboxWaChannelId],
+    ];
+    for (const [who, label, id] of cases) {
+      const res = await call(who, a.ids.host, PROCEDURE, { id });
+      expect(res.status, `${label} ${id}: ${res.raw}`).toBe(404);
+      expect(codeOf(res), `${label} ${id}`).toBe('NOT_FOUND');
+      expect(leaksOf(res.data, b, [id])).toEqual([]);
+    }
+    expect(changed(beforeB, await fingerprint(b))).toEqual([]);
+    // Control: each reads what they may, and B's owner their own.
+    for (const res of [
+      await asMember(PROCEDURE, { id: a.ids.inboxConversationId }),
+      await asOwner(a, PROCEDURE, { id: made.closedConversationId }),
+      await asOwner(b, PROCEDURE, { id: b.ids.inboxConversationId }),
+    ]) {
+      expect(res.status, res.raw).toBe(200);
+    }
+  });
+
+  it("TUI17 attack 2: another channel's and another tenant's templates never appear, nor any template to a member who may not send", async () => {
+    const { a, b } = w;
+    const wa = await channelRow(a.ids.tenantId, a.ids.inboxWaChannelId);
+    const { messageId } = await stageInbound(
+      a.db,
+      { id: wa.id, kind: 'whatsapp' },
+      { ...testMessage({ from: `k1-reply-${run}` }), channel: 'whatsapp' },
+      { requestId: 'k1-reply-options' },
+    );
+    await ingestStaged(
+      jobContext({ tenantId: a.ids.tenantId, db: a.db } as InboxTenant, messageId),
+    );
+    const [stored] = await rowsIn(
+      a.ids.tenantId,
+      `select conversation_id::text as id from tenant.inbox_messages
+        where tenant_id = $1::uuid and message_id = $2::uuid`,
+      [messageId],
+    );
+    const id = String(stored?.id);
+    const second = await addChannel(
+      { tenantId: a.ids.tenantId, db: a.db } as InboxTenant,
+      'whatsapp',
+    );
+    const template = (db: TenantDb, channelId: string, name: string) =>
+      inChange(db, (tx) =>
+        tx.query(
+          `insert into tenant.inbox_wa_templates
+             (tenant_id, channel_id, name, language, status, category, components, external_id)
+           values ($1::uuid, $2::uuid, $3, 'en_US', 'approved', 'UTILITY',
+                   jsonb_build_array(jsonb_build_object('type', 'BODY', 'text', $3::text)), $4)`,
+          [tx.tenantId, channelId, name, `${name}-meta-id`],
+        ),
+      );
+    const own = `k1_reply_own_${run}`;
+    await template(a.db, wa.id, own);
+    await template(a.db, second.id, `k1_reply_second_${run}`);
+    await template(b.db, b.ids.inboxWaChannelId, `k1_reply_b_${b.sentinel}`);
+    // A row of B that names A's very channel: the tenant must part them, not the channel id.
+    await template(b.db, wa.id, `k1_reply_b_on_a_${b.sentinel}`);
+
+    const res = await asOwner(a, PROCEDURE, { id });
+    expect(res.status, res.raw).toBe(200);
+    const options = res.data as { maySend: boolean; templates: { name: string }[] };
+    expect(options.maySend).toBe(true);
+    const names = options.templates.map((x) => x.name);
+    expect(names).toContain(own);
+    expect(names.filter((name) => name.startsWith('k1_reply_'))).toEqual([own]);
+    expect(leaksOf(res.data, b)).toEqual([]);
+    for (const hidden of [wa.id, second.id, wa.external_id, `${own}-meta-id`, 'UTILITY']) {
+      expect(res.raw, hidden).not.toContain(hidden);
+    }
+
+    // Both read the conversation and may not write messages.
+    for (const who of [member, viewer]) {
+      const refused = await call(who, a.ids.host, PROCEDURE, { id });
+      expect(refused.status, refused.raw).toBe(200);
+      expect(refused.data).toMatchObject({ maySend: false, templates: [], templatesCut: false });
+      expect(refused.raw).not.toContain('k1_reply_');
+    }
   });
 });

@@ -46,6 +46,8 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.portal_domains': { treatment: 'keep', reason: 'portal names: DNS, certificates and the hosting project are outside facts' },
   'platform.tenant_billing': { treatment: 'keep', reason: 'billing state; Stripe is the truth for money' },
   'platform.billing_notices': { treatment: 'keep', reason: 'records the outside world: billing reminders already claimed or mailed are never mailed again' },
+  'platform.revenue_entries': { treatment: 'keep', reason: 'what a tenant paid is a record of the outside world; Stripe is the truth for money' },
+  'platform.meter_reports': { treatment: 'keep', reason: 'records the outside world: use already reported to Stripe, or under way, is never reported again' },
   'platform.tenant_overrides': { treatment: 'keep', reason: 'staff decisions with their own audit' },
   'platform.tenant_restore_runs': { treatment: 'keep', reason: 'the restore runs themselves: the record of what was restored' },
   'platform.tenant_operations': { treatment: 'keep', reason: 'deletions and exports already run or queued are a record of work done outside the tenant data; a restore must not rewind them' },
@@ -79,6 +81,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.rollout_targets': { treatment: 'keep', reason: 'what a rollout planned and applied is history a tenant restore does not rewind' },
   'platform.ads_pace_tenants': { treatment: 'keep', reason: 'counts requests already sent to an advertising platform in the last hour; a restore cannot unsend them' },
   'platform.ads_alarms': { treatment: 'keep', reason: 'counts of what happened at an advertising platform, behind the staff alarm; a restore must not silence it' },
+  'platform.intake_profile_offers': { treatment: 'keep', reason: 'a withdrawal must survive a restore, and offers record what the workspace agreed to share' },
 };
 
 /** A table of the catalog outside schema `tenant`; `namesTenant` when it has one of the columns. */

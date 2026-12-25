@@ -1,7 +1,8 @@
 // The child of KWS9 (./kws9.mjs): `node --import tsx tools/kpi/sites/kws9-child.ts <json>` with
-// `{ run, sendings, addressTrust }`, its environment pointed at the measurement's own database. It
-// makes the tenants, runs every group and prints `KWS9_RESULT <json>`: how many of each group were
-// sent, what each was answered and what the database holds of them.
+// `{ run, sendings, limits, parts }`, its environment pointed at the measurement's own database. It
+// makes the tenants, runs the people and every group of `parts` ((a) to (c)) and prints
+// `KWS9_HOUR <json>`: how many of each group were sent, what each was answered and what the
+// database holds of them.
 import { newId } from '../../../packages/db/src/id.ts';
 import { createTestTenant } from '../../../packages/db/src/testing.ts';
 import type { DoorRule, SiteRef } from '../../../packages/server/src/sites/door/index.ts';
@@ -9,24 +10,27 @@ import { KEY, newPlace } from '../../../packages/server/test/sites/door/support.
 import { hourFrom, newClock } from './kws9-clock.mjs';
 import { newEndpoint, storedRows } from './kws9-door.ts';
 import { type Hour, runHour, straightRequest } from './kws9-hour.ts';
-import { countStored, KWS9_RULE, planOf, STRAIGHT } from './kws9-plan.mjs';
+import { countStored, planOf, STRAIGHT } from './kws9-plan.mjs';
 import { runBrowsers, runSolver, startChromium } from './kws9-robots.ts';
 
 const started = Date.now();
 const say = (line: string) =>
   console.log(`${line} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
 
-const { run, sendings, addressTrust } = JSON.parse(process.argv[2] ?? '{}') as {
+const { run, sendings, limits, parts } = JSON.parse(process.argv[2] ?? '{}') as {
   run: string;
   sendings: number;
-  addressTrust: number;
+  limits: Omit<DoorRule, 'name' | 'usedBy'>;
+  parts: string;
 };
-const plan = planOf({ sendings });
-const rule: DoorRule = { ...KWS9_RULE, name: `kws9-${run}`, addressTrust };
+const plan = planOf({ sendings, parts });
+const rule: DoorRule = { ...limits, name: `kws9-${run}`, usedBy: 'caller' };
 const env = { SITES_SIGNING_KEY: KEY } as NodeJS.ProcessEnv;
+/** The measurement's own endpoint is none of `DOOR_RULES`; its claim is in `command_log`. */
+const lists = { rules: [rule], keeps: { [rule.name]: 'command_log' } };
 const place = newPlace();
 
-const browser = await startChromium();
+const browser = plan.browsers.length > 0 ? await startChromium() : 'not asked for';
 const stop = async (code: number): Promise<never> => {
   if (typeof browser !== 'string') await browser.close();
   process.exit(code);
@@ -39,11 +43,12 @@ try {
   const today = Date.now();
   const start = hourFrom(today);
   const clock = newClock({ start });
-  const deps = { env, now: clock.now };
+  const deps = { env, ...lists, now: clock.now };
   const hour: Hour = {
     clock,
     deps,
     site,
+    rule,
     otherSite: { ...site, siteId: newId() },
     otherTenant: { ...site, tenantId: stranger.tenantId },
     place,
@@ -61,7 +66,7 @@ try {
   }
 
   // Real time, but on the day of the simulated hour; at the second site of the tenant.
-  const real = { env, now: () => Date.now() + (start - today) };
+  const real = { env, ...lists, now: () => Date.now() + (start - today) };
   const second = { ...site, siteId: newId() };
   const inHour = async () => {
     const done = await runHour(hour, plan);
@@ -69,6 +74,7 @@ try {
     // The program that solves takes the place of the hour beside the browsers.
     const solver = await runSolver({
       site: second,
+      door: rule.name,
       place,
       deps: real,
       endpoint: newEndpoint(second, rule, real),
@@ -87,6 +93,7 @@ try {
             const at = { ...second, host };
             return { site: at, endpoint: newEndpoint(at, rule, real) };
           },
+          door: rule.name,
           place,
           deps: real,
           senders: plan.browsers,
@@ -104,7 +111,7 @@ try {
     noBrowser: typeof browser === 'string' ? browser : null,
     seconds: Math.round((Date.now() - started) / 1000),
   };
-  console.log(`KWS9_RESULT ${JSON.stringify(result)}`);
+  console.log(`KWS9_HOUR ${JSON.stringify(result)}`);
   await stop(0);
 } catch (error) {
   console.error(`kws9-child: ${error instanceof Error ? error.stack : error}`);

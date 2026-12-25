@@ -201,6 +201,11 @@ export interface TenantIds {
   portalRecordId: string;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
+  /**
+   * A kept voice recording of the owner (`tenant.voice_recordings`, TAS3S05) with its file row and
+   * its sound. Each tenant has a second one past its day, which the sweep would remove.
+   */
+  voiceRecordingId: string;
   /** A `running` CSV import of the owner into `sharedTypeId`, with one chunk (`tenant.imports`). */
   importId: string;
   /**
@@ -248,6 +253,11 @@ export interface TenantIds {
   /** Read again before every call: the `version` of `entityId`. */
   entityVersion: number;
   /**
+   * A Swedish `vat` registration of `entityId` (`tenant.tax_registrations`), version 1, seeded with
+   * plain SQL (the entity has no country pack yet); its VAT number is the sentinel.
+   */
+  taxRegistrationId: string;
+  /**
    * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
    */
@@ -288,6 +298,8 @@ export interface TenantIds {
   webhookDeliveryId: string;
   /** A second endpoint of the tenant, `paused`, with one `held` delivery about `recordId`. */
   webhookPausedEndpointId: string;
+  /** An open offer of the tenant to the shelf of learned import profiles; its text is the sentinel. */
+  intakeOfferId: string;
 }
 export type IdKind = keyof TenantIds;
 

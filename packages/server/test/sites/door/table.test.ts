@@ -20,13 +20,16 @@ import {
   type DoorRule,
   DoorUnavailable,
   openDoor,
+  type SiteRef,
   ticketAnswer,
 } from '../../../src/sites/door/index.ts';
+import { countMarks } from '../../../src/sites/door/table.ts';
 import {
   challenged,
   confirmed,
   env,
   KEY,
+  lists,
   newPlace,
   newRule,
   newSite,
@@ -38,7 +41,7 @@ import {
 const AUTH_SECRET = 'tests-only-secret-of-the-client-app-0123456789';
 /** The client app: it has no `SITES_SIGNING_KEY` (D20). */
 const clientApp = { AUTH_SECRET } as NodeJS.ProcessEnv;
-const deps: DoorDeps = { env };
+const deps: DoorDeps = { env, ...lists };
 const minute = { window: 60, max: 3 };
 
 const scratch = scratchDatabases('erp_doortable_');
@@ -186,11 +189,144 @@ describe('countDoor', () => {
   });
 });
 
+// Lane and site are counted in one statement (`door_count_all`; TWS18S13c).
+describe('a sending that is let through', () => {
+  const ticketFor = async (site: SiteRef, rule: DoorRule) => {
+    const early = { ...deps, now: () => Date.now() - 5_000 };
+    return confirmed(await openDoor(sending(site, { place: newPlace() }), site, rule, early));
+  };
+
+  it('is decided and counted as when each counter is asked by itself', async () => {
+    const limits = { perAddress: { window: 600, max: 3 }, perSite: { window: 600, max: 7 } };
+    for (const over of [
+      { ...limits, addressTrust: 1, proofAfter: 2 },
+      { ...limits, proofAfter: 2 },
+      { ...limits, proofAfter: 0 },
+      // Above what the table counts to: a limit that is never reached, and no error.
+      { ...limits, perSite: { window: 600, max: 2 ** 40 }, proofAfter: 5 },
+    ]) {
+      const played = [];
+      for (const how of [deps, { ...deps, count: countMarks(env) }]) {
+        await owner`truncate platform.door_marks`;
+        const [site, rule] = [newSite(), newRule(over)];
+        const seen = [];
+        // Three addresses and two networks of one /56, five times each: over every limit there is.
+        for (let i = 0; i < 25; i += 1) {
+          const ip = [
+            '203.0.113.1',
+            '203.0.113.2',
+            '203.0.113.3',
+            '2001:db8:1:1::1',
+            '2001:db8:1:2::1',
+          ][i % 5] as string;
+          const ticket = await ticketFor(site, rule);
+          const result = await openDoor(sending(site, { ticket, ip }), site, rule, how);
+          seen.push(result.ok ? (result.suspect ? 'suspect' : 'trusted') : result.code);
+        }
+        const rows = await marks();
+        played.push({ seen, counts: rows.map(({ count }) => count).sort((a, b) => a - b) });
+      }
+      expect(played[0]).toEqual(played[1]);
+      expect(played[0]?.seen).toContain('suspect');
+      expect(played[0]?.seen).toContain('too_many');
+    }
+  });
+
+  it('by any rule the door takes is counted: what the table would refuse is a TypeError (TWS18-F12)', async () => {
+    const site = newSite();
+    const [first, ...above] = [
+      2_147_483_647,
+      2_147_483_648,
+      1_999_999_999_999_999,
+      2_000_000_000_000_000,
+      Number.MAX_SAFE_INTEGER,
+    ];
+    const open = async (max: number | undefined, ip: string): Promise<string> => {
+      const name = `t-${newId()}`;
+      const ticket = await ticketFor(site, newRule({ name }));
+      const rule = newRule({
+        name,
+        perAddress: { window: 600, max: max as number },
+        perSite: { window: 600, max: Number.MAX_SAFE_INTEGER },
+      });
+      const result = await caught(openDoor(sending(site, { ticket, ip }), site, rule, deps));
+      if (result instanceof Error) return result.name;
+      return JSON.stringify(result).includes('"ok":true') ? 'through' : JSON.stringify(result);
+    };
+    // The networks of an IPv6 sender have the largest multiples of `perAddress.max`.
+    for (const ip of ['203.0.113.1', '2001:db8:1:2::1']) {
+      expect(await open(first, ip), ip).toBe('through');
+      for (const max of above) expect(await open(max, ip), `${ip} ${max}`).toBe('TypeError');
+    }
+  });
+
+  it('from one IPv6 line is counted at the site to half of its number and the part of the line (TWS18-F10)', async () => {
+    const site = newSite();
+    const rule = newRule({ perSite: { window: 600, max: 40 }, proofAfter: 0 });
+    const early = { ...deps, now: () => Date.now() - 5_000 };
+    let through = 0;
+    for (let i = 0; i < 60; i += 1) {
+      const asked = await openDoor(sending(site, { place: newPlace() }), site, rule, early);
+      const over = { ticket: confirmed(asked), ip: `2001:db8:5:${Math.floor(i / 10)}::1` };
+      if ((await openDoor(sending(site, over), site, rule, deps)).ok) through += 1;
+    }
+    // Nobody is refused. Six networks in two lanes of 10; the site to 21, then with the line, which
+    // has a quarter of 40: its counter to 11, that of its /48 to 10, the site to 31 of 40.
+    expect(through).toBe(60);
+    const counts = (await marks()).map((row) => row.count).sort((a, b) => a - b);
+    expect(counts).toEqual([...Array.from({ length: 13 }, () => 10), 11, 31]);
+  });
+
+  it('and cannot be counted at the site is DoorUnavailable, and its address is not counted either', async () => {
+    const [site, rule] = [newSite(), newRule({ proofAfter: 0 })];
+    const open = async (ip: string) =>
+      openDoor(sending(site, { ticket: await ticketFor(site, rule), ip }), site, rule, deps);
+    for (const ip of ['203.0.113.1', '203.0.113.2']) {
+      expect(await open(ip)).toMatchObject({ ok: true, suspect: true });
+    }
+    // Two rows of each address, and the site's.
+    const before = await marks();
+    expect(before.map(({ count }) => count).sort()).toEqual([1, 1, 1, 1, 2]);
+    await db.connect('migrator').begin(async (tx) => {
+      await tx`select 1 from platform.door_marks where count = 2 for update`;
+      expect(await caught(open('203.0.113.3'))).toBeInstanceOf(DoorUnavailable);
+      await pollUntil(async () => (await running()) === 0, 1_000);
+    });
+    expect(await marks()).toEqual(before);
+    expect(await open('203.0.113.3')).toMatchObject({ ok: true });
+    expect((await marks()).map(({ count }) => count).sort()).toEqual([1, 1, 1, 1, 1, 1, 3]);
+  }, 20_000);
+
+  it('is not let through when the table answers too few counts', async () => {
+    const [site, rule] = [newSite(), newRule({ proofAfter: 0 })];
+    const [row] = await owner`select pg_get_functiondef(
+      'platform_api.door_count_all(jsonb)'::regprocedure) as text`;
+    const all = String(row?.text);
+    try {
+      for (const early of [
+        'begin\n  return;',
+        "begin\n  p_counters := jsonb_set(p_counters, '{1,2}', '0');",
+      ]) {
+        const spoiled = all.replace(/^begin$/m, early);
+        expect(spoiled).not.toBe(all);
+        await owner.unsafe(spoiled);
+        const ticket = await ticketFor(site, rule);
+        expect(
+          await caught(openDoor(sending(site, { ticket }), site, rule, deps)),
+          early,
+        ).toBeInstanceOf(DoorUnavailable);
+      }
+    } finally {
+      await owner.unsafe(all);
+    }
+  });
+});
+
 describe('the table slow or away', () => {
   const site = newSite();
   const ip = '203.0.113.77';
   const open = (rule: DoorRule = newRule(), from = ip): Promise<DoorResult> =>
-    openDoor(sending(site, { ticket: ticketOf(site, deps), ip: from }), site, rule, deps);
+    openDoor(sending(site, { ticket: ticketOf(site, rule, deps), ip: from }), site, rule, deps);
   /** `DoorUnavailable`, with nothing in it that names a sender, a host or a key. */
   const isUnavailable = (error: unknown): void => {
     expect(error).toBeInstanceOf(DoorUnavailable);
@@ -223,7 +359,7 @@ describe('the table slow or away', () => {
       await pollUntil(async () => (await running()) === 0, 1_000);
       // What needs no table goes on.
       const { versionId: version, pageKey: page, sectionId: section } = newPlace();
-      const asked = `https://${site.host}/_s/ticket?${new URLSearchParams({ version, page, section })}`;
+      const asked = `https://${site.host}/_s/ticket?${new URLSearchParams({ for: newRule().name, version, page, section })}`;
       expect(ticketAnswer(new Request(asked), site, deps).status).toBe(200);
       const first = sending(site, { place: newPlace() });
       expect(await openDoor(first, site, newRule(), deps)).toMatchObject({ code: 'confirm' });
@@ -244,6 +380,32 @@ describe('the table slow or away', () => {
     expect(all).toBeLessThan(2_000);
     await owner.unsafe(original);
     await works();
+  }, 20_000);
+
+  it('that notes a ticket too slowly is DoorUnavailable in the same 1.5 s, and the ticket still opens', async () => {
+    const rule = newRule({ usedBy: 'door' });
+    const ticket = ticketOf(site, rule, deps);
+    const send = () => openDoor(sending(site, { ticket, ip }), site, rule, deps);
+    const [row] = await owner`select pg_get_functiondef(
+      'platform_api.door_use(uuid, timestamptz)'::regprocedure) as text`;
+    const use = String(row?.text);
+    try {
+      await owner.unsafe(use.replace(/^begin$/m, 'begin\n  perform pg_sleep(5);'));
+      // The counts before it have used a second of the time.
+      await spoil('perform pg_sleep(0.17);');
+      const [error, ms] = await timed(() => caught(send()));
+      isUnavailable(error);
+      expect(ms).toBeGreaterThan(1_300);
+      expect(ms).toBeLessThan(2_000);
+    } finally {
+      await owner.unsafe(use);
+      await owner.unsafe(original);
+    }
+    const id = async () => (await marks()).filter(({ key }) => /^[0-9a-f-]{36}$/.test(key)).length;
+    expect(await id()).toBe(0);
+    expect(await send()).toMatchObject({ ok: true });
+    expect(await id()).toBe(1);
+    expect(await send()).toMatchObject({ code: 'confirm', repeat: true });
   }, 20_000);
 
   it('that fails is DoorUnavailable at once and says nothing of the failure but its kind', async () => {
@@ -367,8 +529,8 @@ describe('the table of the sign-in', () => {
     const plain = async () =>
       confirmed(await openDoor(sending(site, { place: newPlace() }), site, rule, early));
     for (const ip of ['203.0.113.1', '2001:db8:1:2::1', '2001:db8:1:3::1']) {
-      await open({ ip, ticket: ticketOf(site, deps) });
-      const ticket = ticketOf(site, deps);
+      await open({ ip, ticket: ticketOf(site, rule, deps) });
+      const ticket = ticketOf(site, rule, deps);
       const proof = await proofOf(challenged(await open({ ip, ticket })));
       await open({ ip, ticket, proof });
       await open({ ip, ticket, proof });

@@ -20,6 +20,17 @@ export const KWS9_RULE = {
   addressTrust: 2,
 };
 
+/**
+ * The rule of TWS8's form, word for word (Q45.811), for a trial (`--rule form`): 200 people alone
+ * use up the 30, so most of those without script are suspect whatever the robots do.
+ */
+export const FORM_RULE = {
+  perAddress: { window: 3600, max: 10 },
+  perSite: { window: 3600, max: 2000 },
+  proofAfter: 30,
+};
+export const RULES = { kws9: KWS9_RULE, form: FORM_RULE };
+
 /** How each of the 200 people sends; the numbers add up to 180 with script and 20 without. */
 export const PEOPLE = {
   script: { simple: 140, old: 10, repeat: 10, double: 10, correction: 10 },
@@ -46,14 +57,18 @@ export const STRAIGHT = [
 /** Sendings of one address: (b) 10,000 from 50, (c) 1,000 from 25, the solving one 500 from 10. */
 export const PER_ADDRESS = { programs: 200, browsers: 40, solver: 50 };
 
-/** The sizes of a run in which (a) and (b) send `sendings` each; 10,000 is the measurement. */
-export function sizesOf(sendings = 10_000) {
+/**
+ * The sizes of a run in which (a) and (b) send `sendings` each; 10,000 is the measurement. A group
+ * that is not among `parts` sends nothing.
+ */
+export function sizesOf(sendings = 10_000, parts = 'abc') {
   const addresses = (count, each) => Math.max(1, Math.floor(count / each));
-  const browsers = Math.round(sendings / 10);
-  const solver = Math.round(sendings / 20);
+  const of = (part, count) => (parts.includes(part) ? count : 0);
+  const browsers = of('c', Math.round(sendings / 10));
+  const solver = of('c', Math.round(sendings / 20));
   return {
-    straight: sendings,
-    programs: sendings,
+    straight: of('a', sendings),
+    programs: of('b', sendings),
     programAddresses: addresses(sendings, PER_ADDRESS.programs),
     browsers,
     browserAddresses: addresses(browsers, PER_ADDRESS.browsers),
@@ -90,10 +105,13 @@ export const addressOf = (net, index) => `10.${net}.${index >> 8}.${index & 255}
 /** The addresses of each group; nobody shares one with another group but the office. */
 const NET = { people: 1, offices: 2, straight: 3, programs: 4, browsers: 5, solver: 6 };
 
-/** Everything the simulated hour holds, and the addresses of the two groups in real time. */
-export function planOf({ seed = SEED, sendings = 10_000 } = {}) {
+/**
+ * Everything the simulated hour holds, and the addresses of the two groups in real time. The people
+ * always come; the robots of `parts` with them, and the office with those of (b).
+ */
+export function planOf({ seed = SEED, sendings = 10_000, parts = 'abc' } = {}) {
   const random = randomOf(seed);
-  const sizes = sizesOf(sendings);
+  const sizes = sizesOf(sendings, parts);
   const between = (from, to) => Math.round(from + random() * (to - from));
   const arrival = (from = 0) => between(from, LAST_ARRIVAL);
   const person = (id, script, kind, address, office, from = 0) => ({
@@ -162,12 +180,12 @@ export function planOf({ seed = SEED, sendings = 10_000 } = {}) {
   }));
 
   // They come when the robot at their address has long used up its trust: they take none from it.
-  const office = Array.from({ length: OFFICE_SIZE }, (_, i) =>
+  const office = Array.from({ length: sizes.programs > 0 ? OFFICE_SIZE : 0 }, (_, i) =>
     person(`o${i}`, i > 0, 'simple', addressOf(NET.programs, 0), 0, HOUR / 2),
   );
 
   const inRealTime = (letter, net, count, addresses) =>
-    Array.from({ length: addresses }, (_, i) => ({
+    Array.from({ length: count > 0 ? addresses : 0 }, (_, i) => ({
       who: `${letter}${i}`,
       address: addressOf(net, i),
       count: Math.floor(count / addresses) + (i < count % addresses ? 1 : 0),
@@ -211,7 +229,11 @@ export function countStored(plan, rows) {
   const group = (letter) => rows.filter((row) => row.who.startsWith(letter));
   const programs = group('b');
   return {
-    people: peopleIn(plan.people),
+    people: {
+      ...peopleIn(plan.people),
+      /** Of those without script. */
+      plainSuspect: peopleIn(plan.people.filter(({ script }) => !script)).suspect,
+    },
     office: peopleIn(plan.office),
     straight: { stored: group('a').length },
     programs: {

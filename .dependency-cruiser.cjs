@@ -28,9 +28,11 @@ const folders = [
   'packages/db',
   'packages/egress',
   'packages/einvoice',
+  'packages/finder',
   'packages/experiment-rules',
   'packages/formula',
   'packages/i18n',
+  'packages/intake-docs',
   'packages/intake-files',
   'packages/inbox-widget-client',
   'packages/intake',
@@ -39,6 +41,7 @@ const folders = [
   'packages/ledger',
   'packages/money',
   'packages/permissions',
+  'packages/posts',
   'packages/print',
   'packages/purchasing',
   'packages/records',
@@ -70,7 +73,7 @@ const p = (n) => `packages/${n}`;
 const exprModel = ['expr', 'model'];
 const idOnly = ['id'];
 // Browser code reaches the formula package only through entries without the parser (design 2.12).
-const browserFormula = { subs: ['index', 'eval', 'print'] };
+const browserFormula = { subs: ['index', 'eval', 'print', 'dates'] };
 // target folder -> { subs: only these subpaths, fromSub: only files under this subpath may import }
 const any = {};
 const T = (name, opts = any) => [p(name), opts];
@@ -94,10 +97,13 @@ const allowed = {
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
+  'packages/finder': [],
   // The currency check of the price norms (TKNW2S03), in `src/playbooks/` only.
   'packages/knowledge': [T('money')],
   'packages/formula': [],
   'packages/i18n': [],
+  // Server-only reading of documents (TIMPU1): imports no workspace package.
+  'packages/intake-docs': [],
   'packages/money': [],
   'packages/purchasing': [],
   'packages/script-sdk': [],
@@ -121,6 +127,8 @@ const allowed = {
   // workspace imports: it is allowed below records, and below config, which records may not reach.
   'packages/records': [T('db'), T('formula'), T('money'), T('workflow')],
   'packages/regions': [T('db', { subs: idOnly })],
+  // Posts on channels (TPO9): pure types, rules and wires' contract; imports no folder.
+  'packages/posts': [],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
     T('records', { subs: ['expr', 'model', 'formula'] }),
@@ -211,8 +219,11 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('ads-wire-linkedin'),
     T('ads-text'),
     T('experiments'),
+    T('experiment-rules'),
+    T('ads-signals'),
     T('site'),
     T('intake'),
   ],
@@ -265,6 +276,7 @@ const serverOnly = [
   'packages/script-sandbox',
   'packages/ai-evals',
   'packages/regions',
+  'packages/intake-docs',
   'packages/site',
   'packages/intake-files',
 ];
@@ -297,10 +309,14 @@ for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
   // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
   if (f === 'packages/stock') continue;
+  // @erp/intake-docs reads documents and imports no workspace package (Q40.400).
+  if (f === 'packages/intake-docs') continue;
   // @erp/intake-files imports no workspace package either (part 40, 14.2).
   if (f === 'packages/intake-files') continue;
   // @erp/intake imports @erp/money and nothing else of the workspace (Q40.1).
   if (f === 'packages/intake') continue;
+  // @erp/posts imports no workspace package (TPO9).
+  if (f === 'packages/posts') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
@@ -475,6 +491,15 @@ forbidden.push({
   comment: 'packages/workflow/src is browser code (design part 8, 4.2a): no Node built-in',
   severity: 'error',
   from: { path: '^packages/workflow/src/' },
+  to: { dependencyTypes: ['core'] },
+});
+
+// The posts package runs in the browser too (design part 58, 7.1): no Node built-in.
+forbidden.push({
+  name: 'posts-core',
+  comment: 'packages/posts/src is browser code (design part 58, 7.1): no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/posts/src/' },
   to: { dependencyTypes: ['core'] },
 });
 

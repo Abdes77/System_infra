@@ -598,6 +598,12 @@ export const ALONE_FILES: Record<string, string> = {
   // file takes about 37 s alone.
   'packages/jobs/test/tenant-drain.test.ts':
     'a speed measurement pushed over its target by a full run',
+  // A measurement of speed (Q40.614: deciding 100,000 import rows under 2 s of CPU time, best of
+  // three runs), pure CPU: 1,448 to 1,727 ms alone, 1,422 ms in a full `pnpm verify` on four
+  // CPUs. Alone for the room to its target, which a slower or busier machine would use up
+  // (docs/DECISIONS.md, TIMPD1S04).
+  'packages/server/test/intake/decide/speed.test.ts':
+    'a speed measurement close to its target, kept from the load of a full run',
   // Eight pictures of up to 40 million pixels, each in a process of its own whose memory (at most
   // 512 MB) and time (under 10 s) are measured (TWS18S03): 2.7 to 6.0 s a test alone, the slowest
   // ("progressive JPEG, turned") 9.0 to 9.6 s beside the whole suite, 0 of 5 under 5 s
@@ -609,12 +615,6 @@ export const ALONE_FILES: Record<string, string> = {
   // suite, green but 0 of 5 under 5 s (`under-load.mjs --runs 5`).
   'packages/server/test/images/hostile.test.ts':
     'measures time and memory with four processes at once, over 5 s a test',
-  // A measurement of speed (Q40.614: deciding 100,000 import rows under 2 s of CPU time, best of
-  // three runs), pure CPU: 1,448 to 1,727 ms alone, 1,422 ms in a full `pnpm verify` on four
-  // CPUs. Alone for the room to its target, which a slower or busier machine would use up
-  // (docs/DECISIONS.md, TIMPD1S04).
-  'packages/server/test/intake/decide/speed.test.ts':
-    'a speed measurement close to its target, kept from the load of a full run',
 };
 const aloneGlobs = Object.keys(ALONE_FILES).map(literalGlob);
 

@@ -16,9 +16,9 @@
 // build` merges the vercel.json routes and crons with this output itself (docs/DECISIONS.md,
 // TDEPS01), so writing them here too would apply them twice. Plain Node, no tsx.
 //
-// A function that uses `safePicture` (TWS18S03c) also gets `picture-worker.mjs`, the thread of
-// packages/server/src/images/safe.ts bundled beside `index.mjs`, and the `.wasm` files it reads:
-// the hosted function has no node_modules to find them in.
+// What a function needs besides its bundle is in `FUNCTION_FILES`, asked for by a module in that
+// bundle: a function that uses `safePicture` also gets `picture-worker.mjs`, the code of its
+// threads, and its codecs `wasm/<name>.wasm`. A hosted function has no node_modules to find them in.
 import {
   copyFileSync,
   cpSync,
@@ -52,17 +52,25 @@ export const CRON_MODES = Object.freeze(['', 'external']);
  */
 export const FUNCTION_EXTERNALS = Object.freeze([]);
 
-// The module whose presence in a bundle means the function works on pictures, and its thread.
-const PICTURE_MODULE = join(repoRoot, 'packages/server/src/images/safe.ts');
-const PICTURE_WORKER = join(dirname(PICTURE_MODULE), 'picture-worker.mjs');
-
-/** The compiled codecs the picture thread reads, as files of the `@jsquash` packages. */
-export const PICTURE_WASM = Object.freeze([
-  'png/codec/pkg/squoosh_png_bg.wasm',
-  'jpeg/codec/dec/mozjpeg_dec.wasm',
-  'webp/codec/dec/webp_dec.wasm',
-  'webp/codec/enc/webp_enc_simd.wasm',
-  'resize/lib/resize/pkg/squoosh_resize_bg.wasm',
+/**
+ * What a function gets besides its bundle, each with the module whose presence in the bundle asks
+ * for it; an app needs no line here. `threads` are scripts beside that module, bundled into
+ * `<name>.mjs` beside `index.mjs`; `wasm` are files of that module's packages, copied to
+ * `wasm/<name>.wasm`.
+ */
+export const FUNCTION_FILES = Object.freeze([
+  {
+    module: 'packages/server/src/images/safe.ts',
+    threads: ['picture-worker.mjs'],
+    // The files of packages/server/src/images/wasm.ts.
+    wasm: [
+      '@jsquash/png/codec/pkg/squoosh_png_bg.wasm',
+      '@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm',
+      '@jsquash/webp/codec/dec/webp_dec.wasm',
+      '@jsquash/webp/codec/enc/webp_enc_simd.wasm',
+      '@jsquash/resize/lib/resize/pkg/squoosh_resize_bg.wasm',
+    ],
+  },
 ]);
 
 /**
@@ -146,31 +154,38 @@ const write = (file, text) => {
 };
 
 /**
- * Writes the picture thread and its `.wasm` files into the function folder, under the names the
- * thread looks for beside itself. The bundle leaves nothing external.
+ * Writes what one entry of `FUNCTION_FILES` asks for into the function folder. The bundle of a
+ * thread leaves nothing external.
  */
-async function writePictureThread(root, funcDir) {
-  const worker = join(funcDir, 'picture-worker.mjs');
-  const { warnings } = await build({
-    absWorkingDir: root,
-    entryPoints: [PICTURE_WORKER],
-    outfile: worker,
-    bundle: true,
-    platform: 'node',
-    target: 'node22',
-    format: 'esm',
-    ignoreAnnotations: true,
-    banner: { js: BANNER },
-    logLevel: 'silent',
-  });
-  // The packages are dependencies of @erp/server: resolved from where the thread is written.
-  const { resolve: find } = createRequire(PICTURE_WORKER);
-  const wasm = PICTURE_WASM.map((path) => {
-    const to = join(funcDir, basename(path));
-    copyFileSync(find(`@jsquash/${path}`), to);
-    return to;
-  });
-  return { worker, wasm, warnings };
+async function writeFunctionFiles(root, funcDir, { module, threads, wasm }) {
+  const from = join(repoRoot, module);
+  const written = { threads: [], wasm: [], warnings: [] };
+  for (const name of threads) {
+    const outfile = join(funcDir, name);
+    const { warnings } = await build({
+      absWorkingDir: root,
+      entryPoints: [join(dirname(from), name)],
+      outfile,
+      bundle: true,
+      platform: 'node',
+      target: 'node22',
+      format: 'esm',
+      ignoreAnnotations: true,
+      banner: { js: BANNER },
+      logLevel: 'silent',
+    });
+    written.threads.push(outfile);
+    written.warnings.push(...warnings);
+  }
+  // The packages are dependencies of the module's own package: resolved from there.
+  const { resolve: find } = createRequire(from);
+  mkdirSync(join(funcDir, 'wasm'), { recursive: true });
+  for (const path of wasm) {
+    const to = join(funcDir, 'wasm', basename(path));
+    copyFileSync(find(path), to);
+    written.wasm.push(to);
+  }
+  return written;
 }
 
 /**
@@ -227,11 +242,12 @@ export async function buildFunctions({
 
   const files = { function: outfile, vcConfig };
   // Inputs are named relative to `absWorkingDir`.
-  if (Object.keys(result.metafile.inputs).some((i) => resolve(root, i) === PICTURE_MODULE)) {
-    const thread = await writePictureThread(root, funcDir);
-    files.pictureWorker = thread.worker;
-    files.pictureWasm = thread.wasm;
-    result.warnings.push(...thread.warnings);
+  const inputs = new Set(Object.keys(result.metafile.inputs).map((i) => resolve(root, i)));
+  for (const entry of FUNCTION_FILES.filter((e) => inputs.has(join(repoRoot, e.module)))) {
+    const { threads, wasm, warnings } = await writeFunctionFiles(root, funcDir, entry);
+    files.threads = [...(files.threads ?? []), ...threads];
+    files.wasm = [...(files.wasm ?? []), ...wasm];
+    result.warnings.push(...warnings);
   }
   if (!functionsOnly) {
     if (!apiOnly) {

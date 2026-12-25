@@ -21,6 +21,7 @@ import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { files } from './files.ts';
+import { finance } from './finance.ts';
 import { formulas } from './formulas.ts';
 import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
@@ -44,11 +45,13 @@ import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
 import { screens } from './screens.ts';
 import { settings } from './settings.ts';
+import { shell } from './shell.ts';
 import { signin } from './signin.ts';
 import { signinCompany } from './signin-sso.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { voice } from './voice.ts';
 import { webhooks } from './webhooks.ts';
 import { workflowHooks } from './workflow-hooks.ts';
 import { workflows } from './workflows.ts';
@@ -63,6 +66,7 @@ export const contract = {
   records,
   members,
   money,
+  finance,
   org,
   payments,
   access,
@@ -104,10 +108,12 @@ export const contract = {
   apiKeys,
   reports,
   settings,
+  shell,
   changes,
   portalSettings,
   portalUsers,
   portalDomains,
+  voice,
   billing,
 };
 export type TenantContract = typeof contract;

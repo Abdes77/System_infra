@@ -1,6 +1,6 @@
 // The sum a browser solves above the threshold (Q45.1801): made, signed and checked by altcha-lib.
 // The door keeps no memory of challenges: a challenge names the ticket it was made for inside its
-// signature, and a ticket belongs to one site and is stored once, so a proof is worth one sending.
+// signature, and a ticket opens one endpoint of one site once, so a proof is worth one sending.
 // The sum costs a program a fraction of a second too; what holds a program that solves is the
 // limit of the lane (./counters.ts).
 import { type Challenge, createChallenge, randomInt, verifySolution } from 'altcha-lib';

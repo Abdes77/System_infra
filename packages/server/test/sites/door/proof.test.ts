@@ -41,9 +41,9 @@ const s = newStandNow();
 const send = (over: Sending, deps: DoorDeps = s.deps, rule: DoorRule = strict, at = site) =>
   openDoor(sending(at, over), at, rule, deps);
 /** A ticket, the challenge the door gave for it and its proof. */
-async function solved(deps: DoorDeps = s.deps, at: SiteRef = site) {
-  const ticket = ticketOf(at, deps);
-  const challenge = challenged(await send({ ticket }, deps, strict, at));
+async function solved(deps: DoorDeps = s.deps, at: SiteRef = site, rule: DoorRule = strict) {
+  const ticket = ticketOf(at, rule, deps);
+  const challenge = challenged(await send({ ticket }, deps, rule, at));
   return { ticket, challenge, proof: await proofOf(challenge) };
 }
 const read = (proof: string) => JSON.parse(Buffer.from(proof, 'base64').toString());
@@ -85,7 +85,7 @@ describe('a challenge', () => {
     const rule = newRule({ addressTrust: 1, perAddress: { window: 600, max: 2 } });
     const seen: DoorResult[] = [];
     for (let i = 0; i < 3; i += 1)
-      seen.push(await send({ ticket: ticketOf(site, s.deps) }, s.deps, rule));
+      seen.push(await send({ ticket: ticketOf(site, rule, s.deps) }, s.deps, rule));
     seen.push(await send({ place: newPlace() }, s.deps, rule));
     seen.push(await send({ ticket: 'x' }, s.deps, rule));
     seen.push(await send({ headers: { origin: 'https://evil.test' } }, s.deps, rule));
@@ -132,7 +132,7 @@ describe('a proof', () => {
     const own = newStandNow();
     const rule = newRule({ addressTrust: 1, perAddress: { window: 600, max: 3 } });
     const one = async () => {
-      const ticket = ticketOf(site, own.deps);
+      const ticket = ticketOf(site, rule, own.deps);
       const first = await send({ ticket }, own.deps, rule);
       if (first.ok || first.code !== 'proof_needed') return first;
       return send({ ticket, proof: await proofOf(challenged(first)) }, own.deps, rule);
@@ -142,7 +142,7 @@ describe('a proof', () => {
     expect(await one()).toEqual(full);
     // Known now: the next browser is not made to solve for nothing, and nothing is written.
     const before = own.counts.writes.length;
-    expect(await send({ ticket: ticketOf(site, own.deps) }, own.deps, rule)).toEqual(full);
+    expect(await send({ ticket: ticketOf(site, rule, own.deps) }, own.deps, rule)).toEqual(full);
     expect(own.counts.writes).toHaveLength(before);
   });
 
@@ -152,13 +152,13 @@ describe('a proof', () => {
     let refused = 0;
     let writes = 0;
     for (let i = 0; i < 203; i += 1) {
-      const result = await send({ ticket: ticketOf(site, own.deps) }, own.deps, rule);
+      const result = await send({ ticket: ticketOf(site, rule, own.deps) }, own.deps, rule);
       if (!result.ok) refused += 1;
       if (i === 3) writes = own.counts.writes.length;
     }
     expect(refused).toBe(200);
     expect(own.counts.writes).toHaveLength(writes);
-    const { ticket, proof } = await solved(own.deps);
+    const { ticket, proof } = await solved(own.deps, site, rule);
     expect(await send({ ticket, proof }, own.deps, rule)).toMatchObject({
       ok: true,
       suspect: false,
@@ -168,13 +168,13 @@ describe('a proof', () => {
   it('is asked of an address 50 x perAddress.max times in a window, then too_many (TWS18-F1)', async () => {
     const own = newStandNow();
     const rule = newRule({ proofAfter: 0, perAddress: { window: 600, max: 5 } });
-    const solving = ticketOf(site, own.deps);
+    const solving = ticketOf(site, rule, own.deps);
     const proof = await proofOf(challenged(await send({ ticket: solving }, own.deps, rule)));
-    const ticket = ticketOf(site, own.deps);
+    const ticket = ticketOf(site, rule, own.deps);
     const seen: Record<string, number> = {};
     // One ticket again and again, at two sites, never solved.
     const other = newSite();
-    const there = ticketOf(other, own.deps);
+    const there = ticketOf(other, rule, own.deps);
     for (let i = 0; i < 600; i += 1) {
       const result = await (i % 2
         ? send({ ticket: there }, own.deps, rule, other)

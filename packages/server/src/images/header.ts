@@ -13,7 +13,9 @@ export type PictureError =
   | 'picture_memory'
   | 'picture_broken'
   | 'picture_time'
-  | 'picture_busy';
+  | 'picture_busy'
+  /** This server lacks a file that pictures need: not worth another try. */
+  | 'picture_unavailable';
 
 export type PictureKind = 'jpeg' | 'png' | 'webp';
 

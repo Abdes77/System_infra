@@ -1,7 +1,8 @@
 // KWS9 (./kws9.mjs): a robot that uses the page's own script and solves the sums. It runs in the
 // pages of a real Chromium, bundled, and in Node; each of its sendings has a ticket of its own.
-import { doorClient } from '../../../packages/server/src/sites/door/browser/ticket.ts';
+
 import type { TicketPlace } from '../../../packages/server/src/sites/door/index.ts';
+import { doorClient } from '../../../packages/site/src/client/ticket.ts';
 
 /** What became of each sending, and how long each sum took in milliseconds. */
 export interface RobotResult {
@@ -12,16 +13,19 @@ export interface RobotResult {
 export async function sendAll(options: {
   who: string;
   count: number;
+  /** The name of the endpoint's rule. */
+  door: string;
   place: TicketPlace;
   fetch: typeof fetch;
   now?: () => number;
 }): Promise<RobotResult> {
-  const { who, count, place, fetch: request, now } = options;
+  const { who, count, door, place, fetch: request, now } = options;
   const sums: number[] = [];
   const clients = Array.from({ length: count }, () => {
     let asked: number | undefined;
     const client = doorClient({
       action: '/_s/form',
+      door,
       place,
       ...(now ? { now } : {}),
       fetch: async (input, init) => {

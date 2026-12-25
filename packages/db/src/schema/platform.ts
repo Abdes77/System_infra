@@ -14,6 +14,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgSchema,
   primaryKey,
   smallint,
@@ -198,6 +199,61 @@ export const signups = platformSchema.table('signups', {
   tenantId: uuid('tenant_id').references(() => tenants.id),
   createdAt: at('created_at').notNull().defaultNow(),
 });
+
+/**
+ * What each company paid (migration 4312), one row per paid invoice line, refund and dispute:
+ * written only through `platform_api.revenue_put`. No foreign key: the rows outlive the company,
+ * `tenantId` is null once it is deleted.
+ */
+export const revenueEntries = platformSchema.table(
+  'revenue_entries',
+  {
+    source: text('source', {
+      enum: ['invoice', 'refund', 'refund_failed', 'dispute', 'dispute_won'],
+    }).notNull(),
+    sourceId: text('source_id').notNull(),
+    line: text('line').notNull(),
+    tenantId: uuid('tenant_id'),
+    userId: uuid('user_id'),
+    signedUpAt: at('signed_up_at'),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    currency: text('currency').notNull(),
+    paidAt: at('paid_at').notNull(),
+    periodFrom: at('period_from').notNull(),
+    periodTo: at('period_to').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.source, t.sourceId, t.line] }),
+    index('revenue_entries_user_idx').on(t.userId).where(sql`${t.userId} is not null`),
+    index('revenue_entries_tenant_idx').on(t.tenantId).where(sql`${t.tenantId} is not null`),
+    index('revenue_entries_paid_idx').on(t.paidAt).where(sql`${t.userId} is not null`),
+    check(
+      'revenue_entries_source_check',
+      sql`${t.source} in ('invoice', 'refund', 'refund_failed', 'dispute', 'dispute_won')`,
+    ),
+    check('revenue_entries_source_id_check', sql`char_length(${t.sourceId}) between 1 and 255`),
+    check('revenue_entries_line_check', sql`char_length(${t.line}) between 1 and 255`),
+    check('revenue_entries_amount_check', sql`${t.amountMinor} <> 0`),
+    check('revenue_entries_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('revenue_entries_period_check', sql`${t.periodTo} >= ${t.periodFrom}`),
+  ],
+);
+
+/**
+ * When the people of deleted signups signed up (migration 4314); `people` of each moment count
+ * nowhere else. Written and read by staff processes only. It holds no id, name or address, but is
+ * not anonymous in the strict sense: with staff rights on the database a row can be joined to the
+ * deletion's certificate and audit row by the transaction number (`xmin`) the database keeps beside
+ * each row. Rows older than 180 days are cleared, except the newest of them, which stays.
+ */
+export const deletedSignups = platformSchema.table(
+  'deleted_signups',
+  {
+    signedUpAt: at('signed_up_at').primaryKey(),
+    people: integer('people').notNull(),
+  },
+  (t) => [check('deleted_signups_people_check', sql`${t.people} >= 0`)],
+);
 
 export const funnelEvents = platformSchema.table(
   'funnel_events',
@@ -801,8 +857,8 @@ export const paymentAccounts = platformSchema.table(
 );
 
 /**
- * The counters of strangers and the used tickets of the public sites' door (track TWS18, migration
- * 4578): a key is a counter's hash or a ticket's id, so a row names no person and no tenant. No
+ * The counters of strangers and the used tickets of the public sites' door (track TWS18, migrations
+ * 4578 and 4579): a key is a counter's hash or a ticket's id, so a row names no person and no tenant. No
  * role holds a privilege on it: erp_client reaches it only through `platform_api.door_*`.
  */
 export const doorMarks = platformSchema.table(
@@ -951,6 +1007,38 @@ export const experimentEvents = platformSchema.table(
   ],
 );
 
+/** The figures of a test per goal, stage, version and source; `sum` and `squares` are exact. */
+export const experimentTotals = platformSchema.table(
+  'experiment_totals',
+  {
+    testId: uuid('test_id').notNull(),
+    goal: text('goal').notNull(),
+    stage: integer('stage').notNull(),
+    version: text('version').notNull(),
+    source: text('source').notNull(),
+    n: bigint('n', { mode: 'number' }).notNull(),
+    sum: numeric('sum').notNull(),
+    squares: numeric('squares').notNull(),
+    hits: bigint('hits', { mode: 'number' }).notNull(),
+    seq: bigint('seq', { mode: 'number' }).notNull().default(0),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.testId, t.goal, t.stage, t.version, t.source] }),
+    check('experiment_totals_goal_len', sql`char_length(${t.goal}) between 1 and 80`),
+    check('experiment_totals_stage_check', sql`${t.stage} >= 1`),
+    check('experiment_totals_version_check', sql`${t.version} in ('a', 'b', 'c', 'd')`),
+    check('experiment_totals_source_len', sql`char_length(${t.source}) between 1 and 60`),
+    check('experiment_totals_n_check', sql`${t.n} >= 0`),
+    check('experiment_totals_hits_check', sql`${t.hits} between 0 and greatest(${t.n}, 0)`),
+    check('experiment_totals_sum_check', sql`${t.sum} >= 0`),
+    check('experiment_totals_squares_check', sql`${t.squares} >= 0`),
+    check('experiment_totals_sum_finite', sql`${t.sum} < 'Infinity'::numeric`),
+    check('experiment_totals_squares_finite', sql`${t.squares} < 'Infinity'::numeric`),
+    check('experiment_totals_seq_check', sql`${t.seq} >= 0`),
+  ],
+);
+
 /** Where testing is switched off: scope `all`, `kind:<kind>` or `tenant:<id>`. */
 export const experimentSwitches = platformSchema.table(
   'experiment_switches',
@@ -1055,6 +1143,39 @@ export const adsPaceTenants = platformSchema.table(
 );
 
 /**
+ * A learned import profile (track TIMPL1, migration 4030): made by staff from offers, it names no
+ * workspace; read by erp_client only through `platform_api.intake_profiles_by_signature`.
+ */
+export const intakeProfiles = platformSchema.table(
+  'intake_profiles',
+  {
+    id: uuid('id').primaryKey(),
+    name: text('name').notNull(),
+    version: integer('version').notNull().default(1),
+    state: text('state').notNull(),
+    signatures: text('signatures').array().notNull(),
+    body: jsonb('body'),
+    publishedBy: uuid('published_by'),
+    publishedAt: at('published_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('intake_profiles_name_check', sql`char_length(${t.name}) between 1 and 80`),
+    check('intake_profiles_version_check', sql`${t.version} >= 1`),
+    check('intake_profiles_state_check', sql`${t.state} in ('published', 'retired', 'withdrawn')`),
+    check('intake_profiles_signatures_check', sql`platform.intake_signatures_ok(${t.signatures})`),
+    check('intake_profiles_body_gone', sql`(${t.body} is null) = (${t.state} = 'withdrawn')`),
+    check(
+      'intake_profiles_body_check',
+      sql`jsonb_typeof(${t.body}) = 'object' and octet_length(${t.body}::text) <= 65536`,
+    ),
+    index('intake_profiles_signatures_idx')
+      .using('gin', t.signatures)
+      .where(sql`${t.state} = 'published'`),
+  ],
+);
+
+/**
  * The stop of an account at an advertising platform, or of the whole platform (account `*`), over
  * all processes (migration 4100): reached by erp_client only through `platform_api.ads_hold_*`.
  */
@@ -1141,5 +1262,65 @@ export const adsManagers = platformSchema.table(
       'ads_managers_last_error_check',
       sql`${t.lastError} in ('inbox_mismatch', 'inbox_unreadable', 'sign_in_again', 'bad_shape', 'secrets_unavailable')`,
     ),
+  ],
+);
+
+/**
+ * A workspace's offer to that shelf (migration 4030); a row without `offered_by` is a withdrawal
+ * that came before its offer. Reached by erp_client only through `platform_api.intake_profile_*`.
+ */
+export const intakeProfileOffers = platformSchema.table(
+  'intake_profile_offers',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    offeredBy: uuid('offered_by'),
+    offeredAt: at('offered_at').notNull().defaultNow(),
+    state: text('state').notNull(),
+    signatures: text('signatures').array().notNull(),
+    body: jsonb('body'),
+    unfamiliar: text('unfamiliar').array().notNull().default(sql`'{}'`),
+    profileId: uuid('profile_id'),
+    reviewedBy: uuid('reviewed_by'),
+    reviewedAt: at('reviewed_at'),
+    reason: text('reason'),
+  },
+  (t) => [
+    check(
+      'intake_profile_offers_state_check',
+      sql`${t.state} in ('offered', 'published', 'rejected', 'withdrawn')`,
+    ),
+    check(
+      'intake_profile_offers_signatures_check',
+      sql`case when ${t.offeredBy} is null
+            then ${t.state} = 'withdrawn' and cardinality(${t.signatures}) = 0
+            else platform.intake_signatures_ok(${t.signatures}) end`,
+    ),
+    check(
+      'intake_profile_offers_body_gone',
+      sql`(${t.body} is null) = (${t.state} in ('rejected', 'withdrawn'))`,
+    ),
+    check(
+      'intake_profile_offers_body_check',
+      sql`jsonb_typeof(${t.body}) = 'object' and octet_length(${t.body}::text) <= 65536`,
+    ),
+    check(
+      'intake_profile_offers_unfamiliar_check',
+      sql`platform.intake_headers_ok(${t.unfamiliar})
+            and (${t.body} is not null or cardinality(${t.unfamiliar}) = 0)`,
+    ),
+    check(
+      'intake_profile_offers_reason_check',
+      sql`${t.reason} in ('not_a_known_system', 'looks_like_data', 'duplicate', 'wrong_mapping')`,
+    ),
+    index('intake_profile_offers_tenant_idx').on(t.tenantId, t.offeredAt),
+    index('intake_profile_offers_profile_idx')
+      .on(t.profileId)
+      .where(sql`${t.profileId} is not null`),
+    index('intake_profile_offers_state_idx')
+      .on(t.state, t.offeredAt, t.id)
+      .where(sql`${t.offeredBy} is not null`),
   ],
 );

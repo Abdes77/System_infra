@@ -20,6 +20,7 @@ import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { files } from './files.ts';
+import { finance } from './finance.ts';
 import { formulas } from './formulas.ts';
 import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
@@ -46,12 +47,14 @@ import { schedule } from './schedule.ts';
 import { screens } from './screens.ts';
 import { searchProcedures } from './search.ts';
 import { settings } from './settings.ts';
+import { shell } from './shell.ts';
 import { signin } from './signin.ts';
 import { signinNetwork } from './signin-network.ts';
 import { signinCompany } from './signin-sso.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { voice } from './voice.ts';
 import { webhooks } from './webhooks.ts';
 import { workflowHooks } from './workflow-hooks.ts';
 import { workflows } from './workflows.ts';
@@ -94,6 +97,7 @@ export const procedures = {
   records: { ...records, ...csvProcedures, ...searchProcedures, ...uniqueProcedures },
   members,
   money,
+  finance,
   org,
   payments,
   people,
@@ -104,12 +108,14 @@ export const procedures = {
   publicApi,
   reports,
   settings,
+  shell,
   notifications,
   push,
   signin: { ...signin, ...signinNetwork, ...signinCompany },
   signup,
   staffAccess,
   tenants,
+  voice,
   workflows,
   workflowHooks,
   webhooks,

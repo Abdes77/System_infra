@@ -5,27 +5,31 @@ import { describe, expect, it } from 'vitest';
 import { askAgain, doorState, makeTicket, ticketPlace } from '../../../src/sites/door/index.ts';
 import { doorKeys } from '../../../src/sites/door/keys.ts';
 import { readTicket } from '../../../src/sites/door/ticket.ts';
-import { env, KEY, NOON, newPlace, newSite } from './support.ts';
+import { env, KEY, lists, NOON, newPlace, newRule, newSite } from './support.ts';
 
 const keysOf = (from: NodeJS.ProcessEnv = env) => {
   const keys = doorKeys(from);
   if (keys === null) throw new Error('no keys');
   return keys;
 };
-const at = (ms: number) => ({ env, now: () => ms });
+const at = (ms: number) => ({ env, ...lists, now: () => ms });
 const site = newSite();
 const place = newPlace();
-const make = (ms = NOON): string => makeTicket(site, place, at(ms)) ?? '';
+const door = newRule().name;
+const make = (ms = NOON): string => makeTicket(site, place, door, at(ms)) ?? '';
 const read = (text: string | undefined, ms = NOON + 5_000, from = site) =>
-  readTicket(keysOf(), from, text, ms);
+  readTicket(keysOf(), from, door, text, ms);
 
 describe('a ticket', () => {
   it('names its kind, an own id, its time and its place, and nothing secret', () => {
     const ticket = make();
-    expect(ticket).toMatch(/^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/);
+    expect(ticket).toMatch(/^v2\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/);
+    const id = read(ticket)?.id;
     expect(read(ticket)).toEqual({
       kind: 'script',
       id: expect.any(String),
+      command: id,
+      door,
       issuedAt: NOON,
       place,
       young: false,
@@ -39,11 +43,12 @@ describe('a ticket', () => {
   });
 
   it('is at most 1,024 characters for the longest place, and a longer one is not read', () => {
+    const longDoor = newRule({ name: 'd'.repeat(40) }).name;
     const long = { ...place, pageKey: 'p'.repeat(80), sectionId: 's'.repeat(80) };
-    const ticket = makeTicket(site, long, at(NOON)) ?? '';
+    const ticket = makeTicket(site, long, longDoor, at(NOON)) ?? '';
     expect(ticket.length).toBeLessThanOrEqual(1024);
-    expect(read(ticket)?.place).toEqual(long);
-    expect(read(`v1.${'a'.repeat(1024)}.${'a'.repeat(43)}`)).toBeNull();
+    expect(readTicket(keysOf(), site, longDoor, ticket, NOON + 5_000)?.place).toEqual(long);
+    expect(read(`v2.${'a'.repeat(1024)}.${'a'.repeat(43)}`)).toBeNull();
   });
 
   it('holds from 2 seconds to 24 hours', () => {
@@ -63,7 +68,7 @@ describe('a ticket', () => {
     const swapped = { ...site, tenantId: site.siteId, siteId: site.tenantId };
     expect(read(ticket, undefined, swapped)).toBeNull();
     const later = keysOf({ SITES_SIGNING_KEY: `${KEY}-next` } as NodeJS.ProcessEnv);
-    expect(readTicket(later, site, ticket, NOON + 5_000)).toBeNull();
+    expect(readTicket(later, site, door, ticket, NOON + 5_000)).toBeNull();
   });
 
   it('is refused with any character changed, parts of another ticket or parts missing', () => {
@@ -75,7 +80,7 @@ describe('a ticket', () => {
     const [a, b] = [ticket.split('.'), make(NOON - 60_000).split('.')];
     expect(read([a[0], b[1], a[2]].join('.'))).toBeNull();
     expect(read([a[0], a[1], b[2]].join('.'))).toBeNull();
-    for (const text of [undefined, '', '.', '..', 'v1..', `${ticket}.x`, `${ticket}=`]) {
+    for (const text of [undefined, '', '.', '..', 'v2..', `${ticket}.x`, `${ticket}=`]) {
       expect(read(text), String(text)).toBeNull();
     }
     expect(read(ticket)).not.toBeNull();
@@ -98,7 +103,7 @@ describe('a place', () => {
     ];
     for (const values of bad) {
       expect(ticketPlace(values), JSON.stringify(values)).toBeNull();
-      expect(() => makeTicket(site, values as never, at(NOON))).toThrow(TypeError);
+      expect(() => makeTicket(site, values as never, door, at(NOON))).toThrow(TypeError);
     }
   });
 });
@@ -115,11 +120,14 @@ describe('the key', () => {
   it.each(states)('%s', (_name, key, state) => {
     const from = { SITES_SIGNING_KEY: key } as NodeJS.ProcessEnv;
     expect(doorState(from)).toBe(state);
-    const ticket = makeTicket(site, place, { env: from });
+    const ticket = makeTicket(site, place, door, { env: from, ...lists });
     expect(ticket === null).toBe(state === 'door_closed');
     const ticketAgain = askAgain(
       site,
-      { ticket: { ...place, id: newId(), digest: '0'.repeat(32) }, body: { a: ['1'] } },
+      {
+        ticket: { ...place, id: newId(), command: newId(), door, digest: '0'.repeat(32) },
+        body: { a: ['1'] },
+      },
       { env: from },
     );
     expect(ticketAgain).toMatchObject({ code: 'confirm', body: { a: ['1'] } });
