@@ -220,6 +220,8 @@ describe('readJson, the short way and the long one', () => {
     '1e-400',
     '30E-1',
     '900719925474099.3e1',
+    // 15 digits before the power, the most the short pattern has to see.
+    '123456789012345e-400',
   ])('%s, wherever a number can stand', (one) => {
     for (const written of [
       one,

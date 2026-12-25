@@ -2,7 +2,7 @@
   "page": "https://developers.facebook.com/docs/graph-api/reference/page/feed",
   "read": "2026-12-25",
   "confirmed": false,
-  "note": "No page shows this list of fields with its two expansions: the page's sample with the other fields put in.",
+  "note": "No page shows this list of fields with its expansions: the page's sample with the other fields put in.",
   "answer": {
     "status": 200,
     "headers": {},
