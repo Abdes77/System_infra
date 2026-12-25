@@ -1,0 +1,1140 @@
+From 9f5da735e0ac0edc8490488640410546719b9237 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 20:42:19 +0000
+Subject: [PATCH] WIP, not reviewed: TPO1S14 build
+
+---
+ docs/ARCHITECTURE.md                          |   2 +-
+ docs/DECISIONS.md                             |   3 +
+ .../server/src/connectors/oauth/callback.ts   |  59 +-
+ packages/server/src/connectors/oauth/start.ts |  36 +-
+ packages/server/src/routes/oauth-callback.ts  |  25 +-
+ .../test/connectors/oauth-return.test.ts      | 819 ++++++++++++++++++
+ 6 files changed, 923 insertions(+), 21 deletions(-)
+ create mode 100644 packages/server/test/connectors/oauth-return.test.ts
+
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 1e1642fc5b..a3be8aa6f4 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -7491,7 +7491,7 @@ A connector with an `oauth` member (`ConnectorDef.oauth`, `packages/server/src/c
+ 
+ 1. Start: `connections.oauth.start` makes a one-time state and a PKCE verifier (S256), stores the state hash and the sealed verifier through `platform_api.oauth_state_put` (10 minutes), and answers the vendor's authorize URL. The redirect URL is always `https://<platformAppHost()>/api/connections/oauth/callback`, built from the environment only.
+ 2. The vendor sends the browser to the callback on the app host. The route reads the state with `oauth_state_peek` (nothing consumed) and forwards the browser to `/api/connections/oauth/finish` on the tenant's own host. A bad or unknown state answers `400` with `{"code":"oauth_state_invalid"}`.
+-3. Finish, on the tenant host under the starter's session: `oauth_state_take` consumes the state once (only for the session's tenant, user and connection), the code is exchanged at the vendor's token URL through the egress gate, and the tokens are stored. The browser returns to `/settings/connections?oauth=ok` or `?oauth=failed&code=<code>`.
++3. Finish, on the tenant host under the starter's session: `oauth_state_take` consumes the state once (only for the session's tenant, user and connection), the code is exchanged at the vendor's token URL through the egress gate, and the tokens are stored. The browser returns to `/settings/connections?oauth=ok` or `?oauth=failed&code=<code>`. A flow that the server's own code started with `back: 'post_channels'` returns to `/settings/post-channels` with the same parameters: the key is sealed in the state's box, `OAUTH_BACK_PATHS` (`oauth/start.ts`) turns it into a constant, and no procedure takes one (TPO1S14, Q58.112).
+ 4. Tokens live in the connection's secret box (`oauthAccessToken`, `oauthRefreshToken`), sealed as the other secrets. They are never in a record, an audit row, the outbox, a log, an answer, a job payload or a notification; `tenant.integration_oauth` holds only expiry, scopes, times, the last failure code and the lease. Only the refresh and revoke code opens them (`openTokens` is not exported).
+ 5. Refresh: `callConnector` refreshes a token that runs out within 60 seconds before the call; the job `connections.oauth.refresh` refreshes every token that runs out within the hour. Client-credentials connections get their token the same way, with no person. Start, finish, refresh, the job and every `callConnector` of an OAuth connector apply one feature rule, `oauthFlowUsable` (`registry.ts`): `connectors.core`, `connectors.oauth` and the connector's own feature; with `connectors.core` off nothing is refreshed and the vendor is not called (chain review S2). Revoke on `connections.remove` needs only the procedure's own `connectors.core`: it is not gated on `connectors.oauth`, so a tenant that lost that feature can still end its grants at the vendor.
+ 6. Revoke: removing the connection calls the connector's `revokeUrl` (RFC 7009) when it has one, then deletes the tokens with the connection.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 60e19af8b2..a6bf71e5b0 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -15163,3 +15163,6 @@ The corrections of the payment events after their required review (R14c), decide
+ - CONTRACT 2026-12-25 | file: `docs/contracts/tenancy.md` | sha256: ef8ba1f3dd1c31702ed442d3b89ae7ff073946b67e16b31123dc125ceae1b4b6 | merge of: 0478e3a0a9c7d94a3f6393bce92b83f6bf76edbd10fcd007e57fec2ce1e7f233, 9017299c4ad9a0f9b2cecea52aaee2fc85f6aec2529f917af0b3353c92b77b86
+ - TPO1, merge of main 44bf6a0d12: the one sender cleans our app's secret from an answer in every form main's `clientSecretValues` gives (as it is, form-encoded, in a `basic` header), for advertising and for posting: `appSecretOf` of `connectors/send/secrets.ts` is `appSecretsOf` and answers a list, and so does the one of `advertising/transport/connected.ts`. Changed test: the name in the list of `test/connectors/send/hooks.test.ts`, which holds that the door does not hand it out. The wait a vendor asks for stays with `connectors/send/pacing.ts`; `retryAfterSeconds` of `callConnector` is for an operation of a connector, and the three connectors of posting have none.
+ - TPO1 (25 December 2026): the connector that signs in for posts on a Google Business Profile is `google_social`, no longer `google_business` (TPO1S05); where a line above names it among our three connectors, read the new key. The parked track TADQ has a connector `google_business` in a file of the same name, with other hosts, another feature and no revocation, and one registry holds a key once; it was never released, so no connection has the old key. `google_business` stays the name of the network (`packages/posts`, migrations 5800 to 5806, `posts.google_business`) and of the vendor of pacing, and `OAUTH_GOOGLE_BUSINESS_ID` and `_SECRET` stay for both connectors, which use one project at Google. In `social-golden.json` only the key of the entry changed, no recorded request.
++- TPO1S14: the way back `connections` is the default and is written nowhere, neither in the sealed box nor in the outcome of the finish, although Q58.112 names it as a key: two unchanged tests compare both exactly (`connections-oauth.test.ts`, `oauth-golden.json`), and a state of the release before then has the form of a default one. `startOAuthFlow` refuses the word `connections` like any other text that is no key; who wants the default leaves `back` out.
++- TPO1S14: the closed table of key and page (`OAUTH_BACK_PATHS`) stands once, in `connectors/oauth/start.ts`, which `callback.ts` already imports; the start checks against it and the finish reads the constant from it. The outcome carries the page, not the key, and gets it in one place, after everything that can refuse, so that a later refusal cannot forget it.
++- TPO1S14: a box sealed with a key of 2,000 characters cannot be stored: `oauth_states_box_check` holds a box to 2,048 bytes. The test holds that refusal, and that a key of 1,000 characters, which fits, goes to `/settings/connections`.
+diff --git a/packages/server/src/connectors/oauth/callback.ts b/packages/server/src/connectors/oauth/callback.ts
+index 816d1695eb..73271255b3 100644
+--- a/packages/server/src/connectors/oauth/callback.ts
++++ b/packages/server/src/connectors/oauth/callback.ts
+@@ -13,6 +13,10 @@
+ //    (`oauth_state_take`, once), exchanges the code through the gate with no transaction open and
+ //    seals the tokens into the connection (`storeTokens`).
+ //
++// Where the browser goes in the end (Q58.112): `/settings/connections`, or the page whose key the
++// start sealed into the box (`OAUTH_BACK_PATHS`). Every outcome of a state whose box opened holds
++// that page, whatever happened; nothing of the request has a say in it.
++//
+ // A vendor that names its code `auth_code` (`codeParam` of the connector's dialect) may send a
+ // `code` with another value beside it: for its connector `auth_code` alone counts, for every other
+ // connector `auth_code` is ignored (Q41.403).
+@@ -42,13 +46,13 @@ import {
+ } from './flow.ts';
+ import { isVerifierShape } from './pkce.ts';
+ import { OAUTH_FINISH_PATH, oauthRedirectUri } from './redirect.ts';
+-import { oauthStateOwner } from './start.ts';
++import { isOAuthBackKey, OAUTH_BACK_PATHS, type OAuthBackKey, oauthStateOwner } from './start.ts';
+ import { isStateShape, stateHash } from './state.ts';
+ import { storeTokens } from './store.ts';
+ 
+ /** The grant of `connections.*`, read from the published configuration. */
+ const GRANT = 'config.edit.workflows';
+-/** The page the finish sends the browser back to, on the tenant's host. */
++/** The page the finish sends the browser back to on the tenant's host, unless the start named one. */
+ export const OAUTH_SETTINGS_PATH = '/settings/connections';
+ /** The longest code taken from a vendor. */
+ export const MAX_CODE_LENGTH = 2048;
+@@ -129,6 +133,15 @@ function openStateBox(tenantId: string, hash: string, box: unknown): Record<stri
+   }
+ }
+ 
++/**
++ * The page the opened box names, or undefined for the default: no box, no key (every state of the
++ * connections page and of before Q58.112) or a key that is not in the table.
++ */
++function backOf(box: Record<string, string> | null): OAuthBackPath | undefined {
++  if (box === null || !Object.hasOwn(box, 'back')) return undefined;
++  return isOAuthBackKey(box.back) ? OAUTH_BACK_PATHS[box.back] : undefined;
++}
++
+ /** The tenant's registered host, `<subdomain>.<tenantDomain()>`; null when it cannot be built. */
+ async function registeredHost(tenantId: string): Promise<string | null> {
+   const domain = tenantDomain();
+@@ -180,13 +193,17 @@ export async function oauthForward(query: OAuthQuery): Promise<string | null> {
+ 
+ /**
+  * The outcome of a finish: `invalid` is the `400` and `network` the `403` of a session outside the
+- * workspace's network allow-list (nothing consumed by either); else where to send back.
++ * workspace's network allow-list (nothing consumed by either); the others are sent back, to `back`
++ * when they have it, else to `OAUTH_SETTINGS_PATH`.
+  */
+ export type FinishOutcome =
+   | { kind: 'invalid' }
+   | { kind: 'network' }
+-  | { kind: 'ok' }
+-  | { kind: 'failed'; code: string };
++  | { kind: 'ok'; back?: OAuthBackPath }
++  | { kind: 'failed'; code: string; back?: OAuthBackPath };
++
++/** A page of the closed table, as a constant: no text of a box or a request is ever one. */
++export type OAuthBackPath = (typeof OAUTH_BACK_PATHS)[OAuthBackKey];
+ 
+ export interface FinishInput {
+   request: Request;
+@@ -254,7 +271,8 @@ async function finisherOf(
+ /**
+  * Hop 2, the finish on the tenant's host. Before the state is taken, a refusal leaves it alone (it
+  * runs out after 10 minutes); from the take on the state is spent and every outcome is `ok` or a
+- * failure code. The tenant is the state row's, and it must be the host's.
++ * failure code. The tenant is the state row's, and it must be the host's. Every outcome that is sent
++ * back gets the page its box names, here and nowhere else, so that no refusal can forget it.
+  */
+ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome> {
+   const tenant = input.host.tenant;
+@@ -263,15 +281,36 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
+   const hash = stateHash(query.state);
+   const row = await platformApi().oauth_state_peek(hash);
+   if (row === null || row.tenantId !== tenant.id) return { kind: 'invalid' };
+-  const peekedBox = openStateBox(row.tenantId, hash, row.codeVerifierBox);
++  const box = openStateBox(row.tenantId, hash, row.codeVerifierBox);
++  const { tenantId, connectionId } = row;
++  const outcome = await finishState(input, { hash, tenantId, connectionId, box });
++  const back = backOf(box);
++  if (back === undefined || outcome.kind === 'invalid' || outcome.kind === 'network') {
++    return outcome;
++  }
++  return { ...outcome, back };
++}
++
++/** The state of a finish as it was found before the take, its box opened (null: it does not open). */
++interface FoundState {
++  hash: string;
++  tenantId: string;
++  connectionId: string;
++  box: Record<string, string> | null;
++}
++
++/** The finish of a state of the host's own tenant, without the page it is sent back to. */
++async function finishState(input: FinishInput, found: FoundState): Promise<FinishOutcome> {
++  const { query } = input;
++  const { hash, tenantId } = found;
+ 
+   // 1. The starter's own session, the workspace, the features and the grant: else nothing taken.
+-  const finisher = await finisherOf(input, tenant.id, row.connectionId, peekedBox);
++  const finisher = await finisherOf(input, tenantId, found.connectionId, found.box);
+   if (!finisher.ok) return finisher.refusal;
+ 
+   // 2. The take: once, whoever else is finishing the same state at this moment.
+   const taken = await platformApi().oauth_state_take(hash);
+-  if (taken === null || taken.tenantId !== tenant.id || taken.connectionId !== row.connectionId) {
++  if (taken === null || taken.tenantId !== tenantId || taken.connectionId !== found.connectionId) {
+     return failed('oauth_state_invalid');
+   }
+   const box = openStateBox(taken.tenantId, hash, taken.codeVerifierBox);
+@@ -283,7 +322,7 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
+     return failed(FORWARDED_ERROR.test(query.error) ? query.error : 'oauth_vendor_error');
+   }
+   // The connection as it is now; its connector says under which name the code came.
+-  const db = getTenantDb(tenant.id);
++  const db = getTenantDb(tenantId);
+   const connection = await readConnection(db, taken.connectionId);
+   const { code } = codeOf(query, connection?.connector);
+   if (!codeOk(code)) return failed('oauth_bad_code');
+diff --git a/packages/server/src/connectors/oauth/start.ts b/packages/server/src/connectors/oauth/start.ts
+index 6b04ffa905..9e6b2426b8 100644
+--- a/packages/server/src/connectors/oauth/start.ts
++++ b/packages/server/src/connectors/oauth/start.ts
+@@ -9,6 +9,11 @@
+ // The answer is the vendor's authorize URL and nothing else; the verifier and the state hash
+ // appear in no answer, audit row, event or error. The redirect URI comes from the environment
+ // (`oauthRedirectUri`), never from the request.
++//
++// Where the finish sends the browser back to (Q58.112): a caller of this function on the server may
++// name a key of `OAUTH_BACK_PATHS`, never an address. The key is a member of the sealed box and of
++// nothing else; no procedure takes one. Without a key the way back is the page of the connections,
++// and the box says nothing about it.
+ import { type Actor, commitChange, PlatformApiError, platformApi, type TenantDb } from '@erp/db';
+ import { getConnector, oauthFlowUsable } from '../registry.ts';
+ import { SecretsUnavailableError, sealSecrets } from '../secret-box.ts';
+@@ -23,6 +28,20 @@ import { challengeOf, newVerifier } from './pkce.ts';
+ import { oauthRedirectUri } from './redirect.ts';
+ import { newState, stateHash } from './state.ts';
+ 
++/**
++ * The pages a sign-in may come back to besides `/settings/connections`, by the key a caller names.
++ * The table is closed: a key that is no own member of it is no key.
++ */
++export const OAUTH_BACK_PATHS = Object.freeze({
++  post_channels: '/settings/post-channels',
++} as const);
++export type OAuthBackKey = keyof typeof OAUTH_BACK_PATHS;
++
++/** Whether a value is a key of the table (nothing a plain object inherits is one). */
++export function isOAuthBackKey(value: unknown): value is OAuthBackKey {
++  return Object.hasOwn(OAUTH_BACK_PATHS, value as string);
++}
++
+ export interface StartOAuthFlowInput {
+   /** The person who starts the flow; the finish must come from their session. */
+   userId: string;
+@@ -31,6 +50,11 @@ export interface StartOAuthFlowInput {
+   host?: string;
+   /** The tenant's feature keys that are on. */
+   features: readonly string[];
++  /**
++   * The page the finish sends the browser back to; left out: the page of the connections. A key the
++   * server's own code names, never a value of a request.
++   */
++  back?: OAuthBackKey;
+ }
+ 
+ /** The owner a state's box is sealed for: the state's own hash. */
+@@ -54,7 +78,7 @@ export async function startOAuthFlow(
+   actor: Actor,
+   input: StartOAuthFlowInput,
+ ): Promise<{ url: string }> {
+-  const { userId, connectionId, host, features } = input;
++  const { userId, connectionId, host, features, back } = input;
+   if (typeof userId !== 'string' || userId === '') {
+     throw new TypeError('startOAuthFlow: no user starts the flow');
+   }
+@@ -62,6 +86,9 @@ export async function startOAuthFlow(
+     throw new TypeError('startOAuthFlow: the host is not a host name');
+   }
+   if (!Array.isArray(features)) throw new TypeError('startOAuthFlow: no feature list');
++  if (back !== undefined && !isOAuthBackKey(back)) {
++    throw new TypeError('startOAuthFlow: not a key of a page to come back to');
++  }
+   const connection = await readConnection(db, connectionId);
+   if (connection === null) throw new ConnectionNotFoundError();
+   const def = getConnector(connection.connector);
+@@ -80,7 +107,12 @@ export async function startOAuthFlow(
+   const state = newState();
+   const verifier = newVerifier();
+   const hash = stateHash(state);
+-  const sealed: Record<string, string> = { verifier, userId, ...(host ? { host } : {}) };
++  const sealed: Record<string, string> = {
++    verifier,
++    userId,
++    ...(host ? { host } : {}),
++    ...(back ? { back } : {}),
++  };
+   let box: ReturnType<typeof sealSecrets>;
+   try {
+     box = sealSecrets(db.tenantId, oauthStateOwner(hash), sealed);
+diff --git a/packages/server/src/routes/oauth-callback.ts b/packages/server/src/routes/oauth-callback.ts
+index e5f4d4846a..64c8ff3c29 100644
+--- a/packages/server/src/routes/oauth-callback.ts
++++ b/packages/server/src/routes/oauth-callback.ts
+@@ -6,10 +6,11 @@
+ //   that state's tenant host; any other request is `400 {"code":"oauth_state_invalid"}`.
+ // - `GET /api/connections/oauth/finish` (`OAUTH_FINISH_PATH`): only on a workspace's own host
+ //   (its hostname alone names the tenant), never on the app host even under a preview tenant (else
+-//   `404`). The starter's session finishes the
+-//   flow; the browser goes back to `/settings/connections?oauth=ok` or
+-//   `?oauth=failed&code=<code>` on this host. From outside the workspace's network allow-list the
+-//   session finishes nothing: `403 NETWORK_NOT_ALLOWED`, the state left for a try from inside.
++//   `404`). The starter's session finishes the flow; the browser goes back to
++//   `/settings/connections?oauth=ok` or `?oauth=failed&code=<code>` on this host, or with the same
++//   parameters to the page whose key the start sealed into the state's box (`OAUTH_BACK_PATHS`,
++//   Q58.112). From outside the workspace's network allow-list the session finishes nothing:
++//   `403 NETWORK_NOT_ALLOWED`, the state left for a try from inside.
+ //
+ // Every answer of both is `cache-control: no-store` and `referrer-policy: no-referrer` (as the
+ // hand-off redemption) and echoes nothing of the request but, on the forward, the state and code
+@@ -20,6 +21,7 @@ import { scrubError } from '../adapters/scrub.ts';
+ import {
+   finishOAuthFlow,
+   OAUTH_SETTINGS_PATH,
++  type OAuthBackPath,
+   oauthForward,
+   readOAuthQuery,
+ } from '../connectors/oauth/callback.ts';
+@@ -65,12 +67,18 @@ const invalidState = (): Response =>
+ 
+ const redirect = (location: string): Response => answer(302, { location }, null);
+ 
+-/** Back to the connections page of this host: `oauth=ok`, or `oauth=failed&code=<code>`. */
+-function backToSettings(code: string | null): Response {
++/**
++ * Back to a settings page of this host: `oauth=ok`, or `oauth=failed&code=<code>`. The page is the
++ * connections' unless the outcome holds another.
++ */
++function backToSettings(
++  code: string | null,
++  page: typeof OAUTH_SETTINGS_PATH | OAuthBackPath = OAUTH_SETTINGS_PATH,
++): Response {
+   const params = new URLSearchParams();
+   params.set('oauth', code === null ? 'ok' : 'failed');
+   if (code !== null) params.set('code', code);
+-  return redirect(`${OAUTH_SETTINGS_PATH}?${params.toString()}`);
++  return redirect(`${page}?${params.toString()}`);
+ }
+ 
+ export const oauthCallbackRoute: RouteModule = {
+@@ -123,9 +131,10 @@ export const oauthCallbackRoute: RouteModule = {
+         });
+         if (outcome.kind === 'invalid') return invalidState();
+         if (outcome.kind === 'network') return privately(fail(c, 'NETWORK_NOT_ALLOWED'));
+-        return backToSettings(outcome.kind === 'ok' ? null : outcome.code);
++        return backToSettings(outcome.kind === 'ok' ? null : outcome.code, outcome.back);
+       } catch (error) {
+         console.error(`oauth finish: ${scrubError(error)}`);
++        // Whatever threw, the box may not have been read: the default page.
+         return backToSettings('oauth_error');
+       }
+     });
+diff --git a/packages/server/test/connectors/oauth-return.test.ts b/packages/server/test/connectors/oauth-return.test.ts
+new file mode 100644
+index 0000000000..4f1992acc8
+--- /dev/null
++++ b/packages/server/test/connectors/oauth-return.test.ts
+@@ -0,0 +1,819 @@
++// Where a sign-in comes back to (autobuild/SPEC.md Q58.112, step TPO1S14): a flow that the server's
++// own code starts with `back: 'post_channels'` ends on `/settings/post-channels` whatever happened on
++// the way, every other flow on `/settings/connections`, and nobody can choose another address: not
++// with the query, a header, the input of a procedure or the box of another state.
++//
++// Whole flows through both routes (`testApp()`). The gate is a stand-in that answers a token or
++// throws what a case asks for; the exchange itself is proven in `../isolation/oauth.test.ts` and the
++// files of the connectors. `hop` checks what every answer of both hops must carry, `finish` what every
++// final address must not hold; the tables compare the whole `Location`.
++import { type Actor, PlatformApiError, platformApi, TenantBusyError } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { grantTenantFeature, withConn } from '@erp/db/testing';
++import { EgressError, type EgressErrorCode, type EgressResponse } from '@erp/egress';
++import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import {
++  type ConnectorDef,
++  createConnection,
++  defineConnector,
++  getConnector,
++  newState,
++  newVerifier,
++  OAUTH_CALLBACK_PATH,
++  OAUTH_FINISH_PATH,
++  oauthStateOwner,
++  openSecrets,
++  type SecretBox,
++  sealSecrets,
++  startOAuthFlow,
++  stateHash,
++} from '../../src/connectors/index.ts';
++import type { StartOAuthFlowInput } from '../../src/connectors/oauth/start.ts';
++import { platformAppHost } from '../../src/domain.ts';
++import { connectCalendar } from '../../src/schedule/calendars/link.ts';
++import { type TestSession, testApp } from '../../src/testing.ts';
++import { randomNetwork, setNetworkPolicy } from '../network/support.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { answer, crmWorkspace, type RoleName, type Workspace } from '../procedures/support.ts';
++import { defineFakeOAuthConnector } from './oauth-fake.ts';
++
++const POSTS = '/settings/post-channels';
++const CONNECTIONS = '/settings/connections';
++const ok = (page: string) => `${page}?oauth=ok`;
++const failed = (page: string, code: string) => `${page}?oauth=failed&code=${code}`;
++const INVALID = { status: 400, location: null, body: '{"code":"oauth_state_invalid"}' };
++/** The members of a box as it was before this step, and as every default flow still has it. */
++const TODAY = ['host', 'userId', 'verifier'];
++
++const code = defineFakeOAuthConnector({
++  key: 'tpo1s14_code',
++  host: 'id.tpo1s14.example.test',
++  flow: 'code',
++});
++const cc = defineFakeOAuthConnector({
++  key: 'tpo1s14_cc',
++  host: 'cc.tpo1s14.example.test',
++  flow: 'client_credentials',
++});
++/** A code connector with a feature of its own, which a case can turn off. */
++const OWN_FEATURE = 'connectors.slack';
++const own: ConnectorDef =
++  getConnector('tpo1s14_own') ??
++  defineConnector({ ...code, key: 'tpo1s14_own', feature: OWN_FEATURE });
++const calendar = getConnector('google_calendar') as ConnectorDef;
++const ads = getConnector('google_ads') as ConnectorDef;
++const DEFS = [code, cc, own, calendar, ads];
++const FEATURES = ['connectors.core', 'connectors.oauth', OWN_FEATURE];
++
++const app = testApp();
++const appHost = platformAppHost();
++let ws: Workspace;
++let other: Workspace;
++
++/** What the vendor's token endpoint does in a case, and how often it was asked. */
++const TOKEN = { access_token: 'tpo1s14-access', token_type: 'Bearer', expires_in: 3600 };
++const reply = (status: number, body: unknown): EgressResponse => ({
++  status,
++  headers: { 'content-type': 'application/json' },
++  body: Buffer.from(JSON.stringify(body), 'utf8'),
++  address: '203.0.113.1',
++  ms: 1,
++  call: { method: 'POST', host: 'id.tpo1s14.example.test', path: '/token' },
++});
++let vendor: () => EgressResponse | Promise<EgressResponse>;
++let exchanges = 0;
++
++const platform = (sql: string, params: unknown[] = []) =>
++  withConn('migrator', 'platform', (c) => c.query(sql, params));
++const inTenant = (sql: string, params: unknown[] = []) =>
++  withConn('migrator', 'tenant', async (c) => {
++    await c.query('begin');
++    await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
++    const rows = await c.query(sql, [ws.tenantId, ...params]);
++    await c.query('commit');
++    return rows;
++  });
++
++beforeAll(async () => {
++  for (const def of DEFS) {
++    vi.stubEnv(def.oauth?.clientIdEnv ?? '', 'tpo1s14-client');
++    vi.stubEnv(def.oauth?.clientSecretEnv ?? '', 'tpo1s14-client-secret');
++  }
++  setEgressForTests({
++    check: () => ({ ok: true, host: 'id.tpo1s14.example.test' }),
++    request: async () => {
++      exchanges += 1;
++      return vendor();
++    },
++  });
++  ws = await crmWorkspace();
++  other = await crmWorkspace();
++  for (const w of [ws, other]) {
++    await overrideFeatures(w.tenantId, {
++      ...Object.fromEntries(FEATURES.map((key) => [key, true])),
++      [calendar.feature]: true,
++      [ads.feature]: true,
++    });
++  }
++}, 120_000);
++
++const reset = () => {
++  vendor = () => reply(200, TOKEN);
++  exchanges = 0;
++};
++reset();
++afterEach(async () => {
++  reset();
++  vi.restoreAllMocks();
++  await platform('delete from platform.oauth_states where tenant_id = any($1::uuid[])', [
++    [ws.tenantId, other.tenantId],
++  ]);
++});
++afterAll(() => {
++  setEgressForTests(null);
++  vi.unstubAllEnvs();
++});
++
++// ---------- a flow ----------
++
++const actorOf = (w: Workspace, role: RoleName = 'admin'): Actor => ({
++  userId: w.members[role].userId,
++  staffId: null,
++  requestId: 'tpo1s14',
++});
++
++async function connectionOf(def: ConnectorDef = code, w: Workspace = ws): Promise<string> {
++  const id = newId();
++  await createConnection(
++    w.db,
++    actorOf(w),
++    { id, key: `r_${id.slice(-10)}`, name: 'Return', connector: def.key, settings: {} },
++    { features: [...FEATURES, def.feature] },
++  );
++  return id;
++}
++
++interface Flow {
++  state: string;
++  connectionId: string;
++  /** The vendor's address the browser was sent to; empty for a planted state. */
++  url: string;
++}
++interface FlowOptions {
++  w?: Workspace;
++  def?: ConnectorDef;
++  /** Who starts it. */
++  role?: RoleName;
++  back?: StartOAuthFlowInput['back'];
++}
++
++/** A flow started as the server's own code starts one; `post_channels` unless said. */
++async function begin(options: FlowOptions = {}): Promise<Flow> {
++  const { w = ws, def = code, role = 'admin' } = options;
++  const back = 'back' in options ? options.back : 'post_channels';
++  const connectionId = await connectionOf(def, w);
++  const { url } = await startOAuthFlow(w.db, actorOf(w, role), {
++    userId: w.members[role].userId,
++    connectionId,
++    host: w.host,
++    features: [...FEATURES, def.feature],
++    ...(back === undefined ? {} : { back }),
++  });
++  return { state: new URL(url).searchParams.get('state') ?? '', connectionId, url };
++}
++
++/** A state stored with a box of these values, sealed as the start seals one. */
++async function plant(values: Record<string, string>, def: ConnectorDef = code): Promise<Flow> {
++  const connectionId = await connectionOf(def);
++  const state = newState();
++  const hash = stateHash(state);
++  await platformApi().oauth_state_put(
++    hash,
++    ws.tenantId,
++    connectionId,
++    sealSecrets(ws.tenantId, oauthStateOwner(hash), values),
++  );
++  return { state, connectionId, url: '' };
++}
++/** The box of a flow of the administrator, as the release before this step sealed it. */
++const oldBox = () => ({
++  verifier: newVerifier(),
++  userId: ws.members.admin.userId,
++  host: ws.host,
++});
++
++async function storedBox(state: string): Promise<SecretBox> {
++  const [row] = await platform(
++    'select code_verifier_box from platform.oauth_states where state_hash = $1',
++    [stateHash(state)],
++  );
++  return row?.code_verifier_box as SecretBox;
++}
++const openBox = async (state: string, tenantId = ws.tenantId) =>
++  openSecrets(tenantId, oauthStateOwner(stateHash(state)), await storedBox(state));
++const stateLeft = async (state: string) =>
++  (await platformApi().oauth_state_peek(stateHash(state))) !== null;
++
++// ---------- the two hops ----------
++
++type Params = Record<string, string> | [string, string][];
++interface Hop {
++  status: number;
++  location: string | null;
++  body: string;
++}
++/** One request of the browser; every answer of both hops is private. */
++async function hop(
++  host: string,
++  path: string,
++  params: Params,
++  session: TestSession | null,
++  headers: Record<string, string> = {},
++): Promise<Hop> {
++  const res = await app.fetch(
++    new Request(`https://${host}${path}?${new URLSearchParams(params)}`, {
++      headers: { ...(session ? { cookie: session.cookie } : {}), ...headers },
++      redirect: 'manual',
++    }),
++  );
++  expect(res.headers.get('cache-control')).toBe('no-store');
++  expect(res.headers.get('referrer-policy')).toBe('no-referrer');
++  return { status: res.status, location: res.headers.get('location'), body: await res.text() };
++}
++
++const CODE = 'tpo1s14-authorization-code';
++const forward = (params: Params, headers?: Record<string, string>) =>
++  hop(appHost, OAUTH_CALLBACK_PATH, params, null, headers);
++
++interface FinishOptions {
++  w?: Workspace;
++  /** Whose session; null: none. */
++  as?: RoleName | null;
++  /** What the browser brings beside the state. */
++  bring?: Params;
++  headers?: Record<string, string>;
++}
++/** Hop 2; the address it ends on holds `oauth` and `code` and nothing of the flow. */
++async function finish(flow: Flow, options: FinishOptions = {}): Promise<Hop> {
++  const { w = ws, as = 'admin', bring = { code: CODE }, headers } = options;
++  const params: [string, string][] = [
++    ['state', flow.state],
++    ...(Array.isArray(bring) ? bring : Object.entries(bring)),
++  ];
++  const session = as === null ? null : w.members[as].session;
++  const done = await hop(w.host, OAUTH_FINISH_PATH, params, session, headers);
++  if (done.location !== null) {
++    expect(done.status).toBe(302);
++    expect(done.body).toBe('');
++    const keys = [...new URL(done.location, `https://${w.host}`).searchParams.keys()];
++    expect(keys).toEqual(done.location.includes('oauth=ok') ? ['oauth'] : ['oauth', 'code']);
++    for (const secret of [flow.state, flow.connectionId, CODE]) {
++      expect(done.location).not.toContain(secret);
++    }
++  }
++  return done;
++}
++/** Both hops, as the browser goes: the callback with these, then the address it answers. */
++async function both(flow: Flow, bring: Params = { code: CODE }): Promise<Hop> {
++  const first = await forward([
++    ['state', flow.state],
++    ...(Array.isArray(bring) ? bring : Object.entries(bring)),
++  ]);
++  const to = new URL(first.location ?? '');
++  expect(`${to.origin}${to.pathname}`).toBe(`https://${ws.host}${OAUTH_FINISH_PATH}`);
++  expect(
++    [...to.searchParams.keys()].filter((k) => !['state', 'code', 'error'].includes(k)),
++  ).toEqual([]);
++  return finish(flow, { bring: [...to.searchParams].filter(([name]) => name !== 'state') });
++}
++
++const features = (on: boolean, ...keys: string[]) =>
++  overrideFeatures(ws.tenantId, Object.fromEntries(keys.map((key) => [key, on])));
++/** Runs with features of the workspace off. */
++async function without<T>(keys: string[], run: () => Promise<T>): Promise<T> {
++  await features(false, ...keys);
++  try {
++    return await run();
++  } finally {
++    await features(true, ...keys);
++  }
++}
++/** Runs while the workspace has not paid for so many days. */
++async function overdue<T>(days: number, run: () => Promise<T>): Promise<T> {
++  const set = (since: string | null) =>
++    platform(
++      `insert into platform.tenant_billing (tenant_id, past_due_since, updated_at)
++       values ($1::uuid, $2::timestamptz, now())
++       on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
++      [ws.tenantId, since],
++    );
++  await set(new Date(Date.now() - days * 86_400_000).toISOString());
++  try {
++    return await run();
++  } finally {
++    await set(null);
++  }
++}
++
++// ---------- the tests ----------
++
++describe('started with post_channels', () => {
++  it('ends on the page of the channels; the key is in the sealed box and nowhere else', async () => {
++    const flow = await begin();
++    const box = await openBox(flow.state);
++    expect(Object.keys(box).sort()).toEqual(['back', ...TODAY]);
++    expect(box.back).toBe('post_channels');
++    // What the reader of the release before takes from a box is what it takes from its own.
++    expect(box).toMatchObject({ userId: ws.members.admin.userId, host: ws.host });
++    expect(box.verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
++
++    const first = await forward({ state: flow.state, code: CODE });
++    expect(first.location).toBe(
++      `https://${ws.host}${OAUTH_FINISH_PATH}?${new URLSearchParams({ state: flow.state, code: CODE })}`,
++    );
++    const stored = JSON.stringify(await storedBox(flow.state));
++    expect(await both(flow)).toEqual({ status: 302, location: ok(POSTS), body: '' });
++    expect(await stateLeft(flow.state)).toBe(false);
++    expect(exchanges).toBe(1);
++
++    const audit = await inTenant(
++      `select x::text as t from tenant.audit_log x
++        where x.tenant_id = $1::uuid and x.object_kind = 'connection' and x.object_id = $2`,
++      [flow.connectionId],
++    );
++    const events = await inTenant(
++      `select x::text as t from tenant.outbox x
++        where x.tenant_id = $1::uuid and x.payload->>'connectionId' = $2`,
++      [flow.connectionId],
++    );
++    // The start and the connect are in both.
++    expect(audit.map((r) => r.t).join()).toContain('connection.oauth.start');
++    expect(events.map((r) => r.t).join()).toContain('connection.oauth.started');
++    const places = { url: flow.url, forward: first.location, stored, audit, events };
++    expect(JSON.stringify(places)).not.toMatch(/post.channels/);
++  });
++
++  describe('a refusal before the state is taken: the same page, the state still there', () => {
++    const refusals: [string, string, (flow: Flow) => Promise<Hop>, FlowOptions?][] = [
++      ['no session', 'oauth_not_signed_in', (f) => finish(f, { as: null })],
++      ['another member', 'oauth_wrong_user', (f) => finish(f, { as: 'sales' })],
++      ['no grant', 'oauth_no_grant', (f) => finish(f, { as: 'viewer' }), { role: 'viewer' }],
++      ...['connectors.oauth', 'connectors.core'].map(
++        (key): [string, string, (flow: Flow) => Promise<Hop>] => [
++          `${key} off`,
++          'connector_off',
++          (f) => without([key], () => finish(f)),
++        ],
++      ),
++      [
++        'the connector off',
++        'connector_off',
++        (f) => without([OWN_FEATURE], () => finish(f)),
++        { def: own },
++      ],
++      ...[20, 40].map((days): [string, string, (flow: Flow) => Promise<Hop>] => [
++        `the workspace locked, ${days} days overdue`,
++        'tenant_locked',
++        (f) => overdue(days, () => finish(f)),
++      ]),
++    ];
++    it.each(refusals)('%s: %s', async (_name, refusal, run, options) => {
++      const flow = await begin(options);
++      expect((await run(flow)).location).toBe(failed(POSTS, refusal));
++      expect(await stateLeft(flow.state)).toBe(true);
++      expect(exchanges).toBe(0);
++      if (options?.role !== undefined) return;
++      // The starter still ends it, on the same page.
++      expect((await finish(flow)).location).toBe(ok(POSTS));
++    });
++
++    it('a box that opens without a verifier or a user', async () => {
++      const { verifier, userId, host } = oldBox();
++      for (const box of [
++        { userId, host },
++        { verifier, host },
++        { verifier: 'x', userId, host },
++      ]) {
++        const flow = await plant({ ...box, back: 'post_channels' });
++        expect((await finish(flow)).location).toBe(failed(POSTS, 'secrets_unavailable'));
++        expect(await stateLeft(flow.state)).toBe(true);
++      }
++    });
++  });
++
++  describe('a failure after the state is taken: the same page, the state spent', () => {
++    const disable = (f: Flow) =>
++      inTenant(
++        `update tenant.integration_connections set status = 'disabled'
++          where tenant_id = $1::uuid and id = $2::uuid`,
++        [f.connectionId],
++      );
++    const remove = (f: Flow) =>
++      inTenant(
++        `delete from tenant.integration_connections where tenant_id = $1::uuid and id = $2::uuid`,
++        [f.connectionId],
++      );
++    const spoil = (f: Flow) =>
++      inTenant(
++        `update tenant.integration_connections set secret_box = $3::jsonb
++          where tenant_id = $1::uuid and id = $2::uuid`,
++        [f.connectionId, JSON.stringify(sealSecrets(ws.tenantId, 'another owner', { a: 'b' }))],
++      );
++    /** What the vendor's endpoint does while the exchange runs. */
++    const meanwhile = (run: (f: Flow) => Promise<unknown>) => (f: Flow) => {
++      vendor = async () => {
++        await run(f);
++        return reply(200, TOKEN);
++      };
++    };
++    const answers = (status: number, body: unknown) => () => {
++      vendor = () => reply(status, body);
++    };
++
++    const failures: [
++      name: string,
++      code: string,
++      exchanged: 0 | 1,
++      bring?: Params,
++      prepare?: (f: Flow) => unknown,
++    ][] = [
++      ['a vendor error', 'oauth_access_denied', 0, { error: 'access_denied' }],
++      ['a vendor error that is no code', 'oauth_vendor_error', 0, { error: '<b>//evil.example' }],
++      ['no code', 'oauth_bad_code', 0, {}],
++      ['a code too long', 'oauth_bad_code', 0, { code: 'k'.repeat(2049) }],
++      ['a code with a control character', 'oauth_bad_code', 0, { code: 'a\u0007b' }],
++      ['the connection gone', 'connection_missing', 0, undefined, remove],
++      ['the connection disabled', 'connection_disabled', 0, undefined, disable],
++      ['the connection gone meanwhile', 'connection_missing', 1, undefined, meanwhile(remove)],
++      [
++        'the token refused',
++        'oauth_invalid_grant',
++        1,
++        undefined,
++        answers(400, { error: 'invalid_grant' }),
++      ],
++      [
++        'a refusal in no words of ours',
++        'oauth_vendor_error',
++        1,
++        undefined,
++        answers(400, { error: '//evil.example' }),
++      ],
++      ['no answer that can be read', 'oauth_bad_answer', 1, undefined, answers(502, 'down')],
++      ["the connection's box does not open", 'secrets_unavailable', 1, undefined, spoil],
++    ];
++    it.each(failures)('%s: %s', async (_name, failure, exchanged, bring, prepare) => {
++      const flow = await begin();
++      await prepare?.(flow);
++      expect((await both(flow, bring)).location).toBe(failed(POSTS, failure));
++      expect(await stateLeft(flow.state)).toBe(false);
++      expect(exchanges).toBe(exchanged);
++    });
++
++    it('a vendor error given to the finish itself, in its own words', async () => {
++      const flow = await begin();
++      const done = await finish(flow, { bring: { error: 'https://evil.example/' } });
++      expect(done.location).toBe(failed(POSTS, 'oauth_vendor_error'));
++      expect(await stateLeft(flow.state)).toBe(false);
++    });
++
++    it.each(['clientIdEnv', 'clientSecretEnv'] as const)('not configured: %s', async (name) => {
++      const variable = code.oauth?.[name] as string;
++      const flow = await begin();
++      const value = process.env[variable];
++      vi.stubEnv(variable, '');
++      try {
++        expect((await finish(flow)).location).toBe(failed(POSTS, 'oauth_not_configured'));
++      } finally {
++        vi.stubEnv(variable, value);
++      }
++      expect(await stateLeft(flow.state)).toBe(false);
++    });
++
++    it('a connector without this kind of sign-in: oauth_off', async () => {
++      const flow = await plant({ ...oldBox(), back: 'post_channels' }, cc);
++      expect((await finish(flow)).location).toBe(failed(POSTS, 'oauth_off'));
++      expect(await stateLeft(flow.state)).toBe(false);
++    });
++
++    // A code the gate learns later does not compile here until it is named.
++    const GATE_CODES: Record<EgressErrorCode, true> = {
++      scheme: true,
++      credentials_in_url: true,
++      ip_literal: true,
++      port: true,
++      host_not_allowed: true,
++      host_blocked: true,
++      self_host: true,
++      dns_failed: true,
++      address_not_public: true,
++      header_not_allowed: true,
++      secret_unknown: true,
++      body_too_large: true,
++      response_too_large: true,
++      timeout: true,
++      connect_failed: true,
++      tls: true,
++      too_many_redirects: true,
++    };
++    it.each(Object.keys(GATE_CODES) as EgressErrorCode[])('the gate says %s', async (gate) => {
++      const flow = await begin();
++      vendor = () => Promise.reject(new EgressError(gate));
++      expect((await finish(flow)).location).toBe(failed(POSTS, gate));
++      expect(await stateLeft(flow.state)).toBe(false);
++    });
++  });
++
++  it('two finishes at the same moment: both to the page, one exchange', async () => {
++    const flow = await begin();
++    // Both have looked the state up and wait to take it, behind a lock of its row.
++    const done = await withConn('migrator', 'platform', async (c) => {
++      await c.query('begin');
++      const [me] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
++      await c.query('select 1 from platform.oauth_states where state_hash = $1 for update', [
++        stateHash(flow.state),
++      ]);
++      const running = Promise.all([finish(flow), finish(flow)]);
++      try {
++        await expect
++          .poll(
++            async () => {
++              const [row] = await platform(
++                `with recursive waiting as (
++                   select a.pid from pg_stat_activity a where $1::int = any(pg_blocking_pids(a.pid))
++                   union
++                   select a.pid from pg_stat_activity a
++                     join waiting w on w.pid = any(pg_blocking_pids(a.pid)))
++                 select count(*)::int as n from waiting`,
++                [me?.pid],
++              );
++              return row?.n;
++            },
++            { timeout: 10_000, interval: 20 },
++          )
++          .toBe(2);
++      } finally {
++        await c.query('commit');
++      }
++      return running;
++    });
++    expect(done.map((d) => d.location).sort()).toEqual([
++      failed(POSTS, 'oauth_state_invalid'),
++      ok(POSTS),
++    ]);
++    expect(exchanges).toBe(1);
++    // A third one finds nothing.
++    expect(await finish(flow)).toEqual(INVALID);
++  }, 30_000);
++});
++
++describe('what is not sent back stays as it was', () => {
++  it('400: a state unknown, twice, spent, too old, or of another workspace', async () => {
++    const flow = await begin();
++    const unknown = { ...flow, state: newState() };
++    expect(await forward({ state: unknown.state, code: CODE })).toEqual(INVALID);
++    expect(await finish(unknown)).toEqual(INVALID);
++    expect(await finish(flow, { bring: [['state', flow.state]] })).toEqual(INVALID);
++    expect(await finish(flow, { w: other })).toEqual(INVALID);
++    expect(await stateLeft(flow.state)).toBe(true);
++    expect((await finish(flow)).location).toBe(ok(POSTS));
++    expect(await finish(flow)).toEqual(INVALID);
++
++    const old = await begin();
++    await platform(
++      `update platform.oauth_states set created_at = now() - interval '11 minutes'
++        where state_hash = $1`,
++      [stateHash(old.state)],
++    );
++    expect(await forward({ state: old.state, code: CODE })).toEqual(INVALID);
++    expect(await finish(old)).toEqual(INVALID);
++  });
++
++  it('403 from outside the network of the workspace; from inside it ends on the page', async () => {
++    const w = await crmWorkspace();
++    await overrideFeatures(w.tenantId, Object.fromEntries(FEATURES.map((key) => [key, true])));
++    await grantTenantFeature(w.tenantId, 'signin.network');
++    const flow = await begin({ w });
++    const net = randomNetwork();
++    await setNetworkPolicy(w.tenantId, [net.range]);
++    const refused = await finish(flow, { w, headers: { 'x-forwarded-for': net.outside } });
++    expect(refused).toMatchObject({ status: 403, location: null });
++    expect(JSON.parse(refused.body)).toMatchObject({ json: { code: 'NETWORK_NOT_ALLOWED' } });
++    expect(await stateLeft(flow.state)).toBe(true);
++    const inside = await finish(flow, { w, headers: { 'x-forwarded-for': net.inside } });
++    expect(inside.location).toBe(ok(POSTS));
++  }, 60_000);
++});
++
++describe('everything else ends on the page of the connections', () => {
++  it.each([
++    ['an error', () => new Error('the vendor said tpo1s14')],
++    ['a save held up by a restore', () => new TenantBusyError()],
++    ['a refusal of the platform', () => new PlatformApiError('INTERNAL' as never)],
++  ])('a throw inside the finish: %s', async (_name, thrown) => {
++    vi.spyOn(console, 'error').mockImplementation(() => {});
++    const flow = await begin();
++    vendor = () => Promise.reject(thrown());
++    expect((await finish(flow)).location).toBe(failed(CONNECTIONS, 'oauth_error'));
++  });
++
++  const NO_KEYS = [
++    '__proto__',
++    'constructor',
++    'toString',
++    'hasOwnProperty',
++    'POST_CHANNELS',
++    ' post_channels',
++    'post_channels\n',
++    'connections',
++    POSTS,
++    '/evil',
++    '//evil.example',
++    'https://evil.example/',
++    '',
++    'p'.repeat(1000),
++  ];
++  it.each(NO_KEYS.map((key) => [JSON.stringify(key).slice(0, 40), key]))(
++    'a box sealed with the key %s, after a success and after a refusal',
++    async (_name, back) => {
++      const flow = await plant({ ...oldBox(), back });
++      expect((await finish(flow, { as: null })).location).toBe(
++        failed(CONNECTIONS, 'oauth_not_signed_in'),
++      );
++      expect((await finish(flow)).location).toBe(ok(CONNECTIONS));
++    },
++  );
++
++  it('a key of 2,000 characters is in no box: the table of the states does not take one', async () => {
++    const planted = plant({ ...oldBox(), back: 'p'.repeat(2000) });
++    await expect(planted).rejects.toThrow('oauth_states_box_check');
++  });
++
++  it('a box whose key stands under another name', async () => {
++    const flow = await plant(
++      Object.fromEntries([
++        ...Object.entries(oldBox()),
++        ['__proto__', 'post_channels'],
++        ['Back', 'post_channels'],
++        ['return', 'post_channels'],
++      ]),
++    );
++    expect((await finish(flow)).location).toBe(ok(CONNECTIONS));
++  });
++
++  it('a state of the release before: its box without a key finishes and fails as it did', async () => {
++    const done = await plant(oldBox());
++    expect((await both(done)).location).toBe(ok(CONNECTIONS));
++    const refused = await plant(oldBox());
++    expect((await both(refused, { error: 'access_denied' })).location).toBe(
++      failed(CONNECTIONS, 'oauth_access_denied'),
++    );
++  });
++
++  it('a start without the key makes that same box', async () => {
++    const flow = await begin({ back: undefined });
++    expect(Object.keys(await openBox(flow.state)).sort()).toEqual(TODAY);
++    expect((await both(flow)).location).toBe(ok(CONNECTIONS));
++  });
++
++  it('a box that does not open: none, damaged, of another state, of another workspace', async () => {
++    const mine = await begin();
++    const theirs = await begin({ w: other });
++    const box = await storedBox(mine.state);
++    for (const copied of [
++      { v: 1 },
++      { ...box, tag: Buffer.alloc(16).toString('base64') },
++      box,
++      await storedBox(theirs.state),
++    ]) {
++      const flow = await begin({ back: undefined });
++      await platform(
++        'update platform.oauth_states set code_verifier_box = $2::jsonb where state_hash = $1',
++        [stateHash(flow.state), JSON.stringify(copied)],
++      );
++      expect((await both(flow)).location).toBe(failed(CONNECTIONS, 'secrets_unavailable'));
++    }
++    expect(exchanges).toBe(0);
++    // The flow the box was copied from still ends on its own page.
++    expect((await finish(mine)).location).toBe(ok(POSTS));
++  });
++
++  it('a box of post_channels under a row moved to another workspace: 400 or its own page', async () => {
++    const flow = await begin();
++    await platform('update platform.oauth_states set tenant_id = $2::uuid where state_hash = $1', [
++      stateHash(flow.state),
++      other.tenantId,
++    ]);
++    expect(await finish(flow)).toEqual(INVALID);
++    expect((await finish(flow, { w: other })).location).toBe(
++      failed(CONNECTIONS, 'secrets_unavailable'),
++    );
++  });
++});
++
++describe('nobody chooses the page', () => {
++  const NOISE: [string, string][] = [
++    'back',
++    'return',
++    'return_to',
++    'redirect_uri',
++    'next',
++    'host',
++  ].flatMap((name): [string, string][] => [
++    [name, 'post_channels'],
++    [name, '//evil.example/x'],
++  ]);
++  const HEADERS = {
++    'x-forwarded-host': 'evil.example',
++    'x-original-host': 'evil.example',
++    forwarded: 'host=evil.example;proto=https',
++    referer: `https://evil.example${POSTS}`,
++    origin: 'https://evil.example',
++  };
++
++  it.each([
++    ['post_channels', POSTS],
++    [undefined, CONNECTIONS],
++  ] as const)('the query and the headers of both hops, flow %s', async (back, page) => {
++    const flow = await begin({ back });
++    const params: [string, string][] = [['state', flow.state], ['code', CODE], ...NOISE];
++    const first = await forward(params, HEADERS);
++    expect(first.location).toBe(
++      `https://${ws.host}${OAUTH_FINISH_PATH}?${new URLSearchParams({ state: flow.state, code: CODE })}`,
++    );
++    const bring: [string, string][] = [['code', CODE], ...NOISE];
++    const refused = await finish(flow, { as: null, bring, headers: HEADERS });
++    expect(refused.location).toBe(failed(page, 'oauth_not_signed_in'));
++    expect((await finish(flow, { bring, headers: HEADERS })).location).toBe(ok(page));
++  });
++
++  // A list that holds the key reads as the key when it is made text.
++  const NO_VALUES = [
++    'connections',
++    '__proto__',
++    'constructor',
++    'toString',
++    'POST_CHANNELS',
++    POSTS,
++    '//evil.example',
++    '',
++    null,
++    0,
++    true,
++    {},
++    ['post_channels'],
++  ].map((value) => ({ value }));
++  it.each(NO_VALUES)('startOAuthFlow takes no other value: $value', async ({ value: back }) => {
++    const connectionId = await connectionOf();
++    const input = {
++      userId: ws.members.admin.userId,
++      connectionId,
++      host: ws.host,
++      features: FEATURES,
++      back,
++    } as StartOAuthFlowInput;
++    await expect(startOAuthFlow(ws.db, actorOf(ws), input)).rejects.toThrow(TypeError);
++    const states = await platform(
++      'select 1 from platform.oauth_states where tenant_id = $1::uuid and connection_id = $2::uuid',
++      [ws.tenantId, connectionId],
++    );
++    expect(states).toEqual([]);
++  });
++
++  /** The final page of a flow whose vendor's address a procedure or a caller answered. */
++  async function endOf(url: string, connectionId: string): Promise<string | null> {
++    const state = new URL(url).searchParams.get('state') ?? '';
++    expect(Object.keys(await openBox(state)).sort()).toEqual(TODAY);
++    return (await both({ state, connectionId, url })).location;
++  }
++  const start = async (procedure: string, input: unknown) => {
++    const res = await answer<{ url: string }>(
++      app.as(ws.members.admin.session, ws.host).call(procedure, input),
++    );
++    expect(res.status, JSON.stringify(res.data)).toBe(200);
++    return res.data.url;
++  };
++
++  it.each(['post_channels', '//evil.example'])(
++    'connections.oauth.start ignores a member back: %s; an advertising sign-in is as it was',
++    async (back) => {
++      for (const def of [code, ads]) {
++        const connectionId = await connectionOf(def);
++        const url = await start('connections.oauth.start', { connectionId, back, return: back });
++        expect(await endOf(url, connectionId), def.key).toBe(ok(CONNECTIONS));
++      }
++    },
++  );
++
++  it('a calendar is linked as it was', async () => {
++    const connectionId = await connectionOf(calendar);
++    const { url } = await connectCalendar(ws.db, actorOf(ws), {
++      connectionId,
++      userId: ws.members.admin.userId,
++      host: ws.host,
++      features: [...FEATURES, calendar.feature],
++    });
++    expect(await endOf(url, connectionId)).toBe(ok(CONNECTIONS));
++  });
++});
+
+base-commit: 2c4bcc8dad3d9b23631de576991cf13208ee67a8
+-- 
+2.43.0
+
