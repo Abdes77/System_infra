@@ -48,9 +48,53 @@ describe('what a word may be', () => {
     ['a brand of two words', 'the blue river shop', false],
     ['its words apart', 'blue shop river', true],
     ['a brand written with ss', 'strasse shoes', false],
+    ['a brand with a space of no width in it', 'al\u200bpen shoes', false],
+    ['a sign that turns the direction', 'free \u202eshoes', false],
+    ['a brand without its apostrophe', 'annas shoes', false],
+    ['a brand with its apostrophe', 'anna\u2019s shoes', false],
+    ['a brand with an apostrophe it does not have', "blue river's shop", false],
+    ['a brand that holds a soft hyphen', 'nordland shoes', false],
+    ['a brand with the Turkish capital i', 'ipek shoes', false],
+    ['a brand without its last letter', 'anna shoes', true],
+    ['a part of a brand, which would shut the brand out', 'river', false],
+    ['signs alone', '!!', false],
   ])('%s', (_, text, taken) => {
-    const input = monday(wasted(text), {}, ['Alpen', 'Blue River', 'Straße', '!']);
+    const names = ['Alpen', 'Blue River', 'Straße', '!', "Anna's", 'Nord\u00adland', 'İpek'];
+    const input = monday(wasted(text), {}, names);
     expect(planTerms(input)).toHaveLength(taken ? 1 : 0);
+  });
+
+  it.each([
+    ['Straße', 'strasse'],
+    ['İpek', 'ipek'],
+    ['free\u200b shoes', 'free shoes'],
+  ])('is never the keyword %s in another writing', (keyword, text) => {
+    const campaigns = [
+      { id: 'c1', groups: [{ id: 'g1', keywords: [{ id: 'k1', text: keyword }] }] },
+    ];
+    expect(planTerms(monday(wasted(text), { campaigns }))).toEqual([]);
+    expect(blocked(planTerms(monday(wasted(text))))).toEqual([text]);
+  });
+
+  it('is no part of a keyword of its campaign: the platform shuts out all that holds the word', () => {
+    const keywords = [{ id: 'k1', active: false, text: 'Buy Red-Shoes online' }];
+    const campaigns = [{ id: 'c1', groups: [{ id: 'g1', keywords }] }];
+    const words = wasted('shoes', 'red shoes', 'red online', 'red', 'shoe', 'buy red shoes now');
+    expect(blocked(planTerms(monday(words, { campaigns })))).toEqual([
+      'buy red shoes now',
+      'red online',
+      'shoe',
+    ]);
+  });
+
+  it('is no part of a word of its campaign that brought a lead', () => {
+    const campaigns: CampaignPatch[] = [{ id: 'c1' }, { id: 'c2' }];
+    const rows: Rows = [
+      ...wasted('free shoes', 'free hats'),
+      { text: 'Free shoes near me', spendMinor: 100, leads: 0.2 },
+      { campaignId: 'c2', text: 'free hats near me', spendMinor: 100, leads: 1 },
+    ];
+    expect(blocked(planTerms(monday(rows, { campaigns })))).toEqual(['free hats']);
   });
 
   it('is one word however its accent is written', () => {
@@ -96,6 +140,37 @@ describe('what a word may be', () => {
     expect(at(199)).toEqual(['change', 'full']);
     expect(at(200)).toEqual(['full']);
   });
+
+  it('is the 201st also when the places of the day are used up', () => {
+    const rows: Rows = [
+      { text: 'free shoes', spendMinor: 60_000 },
+      { campaignId: 'c2', text: 'free hats', spendMinor: 45_000 },
+    ];
+    const campaigns: CampaignPatch[] = [{ id: 'c1' }, { id: 'c2', blockedTerms: 200 }];
+    const rules = { block_wasteful_terms: { params: { maxPerDay: 1 } } };
+    expect(outcomes(monday(rows, { campaigns, rules }))).toEqual([
+      `${termId('c1', 'free shoes')} change -`,
+      'c2 full -',
+    ]);
+  });
+
+  it('is judged only in a campaign as old as the rule of the tenant asks', () => {
+    const at = (since: string) =>
+      planTerms(
+        monday(wasted('free shoes'), {
+          campaigns: [{ id: 'c1', since }],
+          rules: { block_wasteful_terms: { params: { minAgeDays: 20 } } },
+        }),
+      );
+    expect(at('2026-05-13')).toEqual([]);
+    expect(at('2026-05-12')).toHaveLength(1);
+  });
+
+  it('is not blocked when only one of its rows has a line break', () => {
+    const rows = wasted('free\nshoes', 'free shoes');
+    expect(planTerms(monday(rows))).toEqual([]);
+    expect(planTerms(monday([...rows].reverse()))).toEqual([]);
+  });
 });
 
 describe('when the rule says nothing', () => {
@@ -123,7 +198,7 @@ describe('when the rule says nothing', () => {
         block_wasteful_terms: {
           when: {
             v: 1 as const,
-            root: { op: 'gt' as const, left: { var: `vars.${name}` }, right: { value } },
+            root: { op: 'gt' as const, left: { var: `vars.${name}` as const }, right: { value } },
           },
         },
       },
@@ -132,6 +207,8 @@ describe('when the rule says nothing', () => {
     const small: Rows = [{ text: 'free shoes', spendMinor: 1999 }];
     expect(planTerms(monday(small, when('spendMinor', 0)))).toEqual([]);
     expect(planTerms(monday(rows, when('spendMinor', 0)))).toHaveLength(1);
+    const lead: Rows = [{ text: 'free shoes', spendMinor: 45_000, leads: 0.2 }];
+    expect(planTerms(monday(lead, when('spendMinor', 0)))).toEqual([]);
   });
 });
 

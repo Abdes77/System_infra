@@ -13,7 +13,9 @@ const MOST_BLOCKED = 200;
 const MOST_CHARACTERS = 80;
 const MOST_WORDS = 10;
 /** A word with one of these is never blocked: it would reach the platform, a log or a screen. */
-const CONTROL = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u;
+const CONTROL = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
+/** What nobody sees, as a soft hyphen or a space of no width, and the apostrophes people leave out. */
+const LEFT_OUT = /[\p{Cf}\p{Default_Ignorable_Code_Point}'\u2019\u02bc]/gu;
 
 /** All rows of one word in one campaign together, without its text. */
 export type TermSum = Omit<TermRow, 'text'> & { termId: string };
@@ -145,23 +147,37 @@ export function wastefulTerms(input: DayInput, sums: readonly TermSum[]): string
     .sort(byText);
 }
 
-/** The words of a name or a search, whatever the case; punctuation parts words. */
+/**
+ * The words of a name or a search between single spaces: whatever the case, `ß` as `ss`, both letters i
+ * of Turkish as one; punctuation parts words.
+ */
 const wordsOf = (text: string): string => {
-  const folded = text.normalize('NFC').toUpperCase().toLowerCase().normalize('NFC');
+  const large = text.normalize('NFC').toUpperCase();
+  const folded = large
+    .toLowerCase()
+    .replace(/i\u0307/g, 'i')
+    .normalize('NFC');
   return ` ${(folded.match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).join(' ')} `;
 };
 
-/** Whether this word of this campaign may be shut out at all, whatever it cost. */
-function mayBlock(text: string, campaign: DayCampaign, brands: readonly string[]): boolean {
-  if (text === '' || [...text].length > MOST_CHARACTERS) return false;
-  if (text.split(' ').length > MOST_WORDS) return false;
-  const words = wordsOf(text);
-  if (brands.map(wordsOf).some((brand) => brand.trim() !== '' && words.includes(brand))) {
-    return false;
-  }
-  return !campaign.groups.some((group) =>
-    group.keywords.some((keyword) => compared(keyword.text) === text),
-  );
+/** The words as written, and with `Anna's` as `Annas`. */
+type Forms = readonly [string, string];
+const formsOf = (text: string): Forms => [wordsOf(text), wordsOf(text.replace(LEFT_OUT, ''))];
+
+/** Whether the words of `inner` stand in `outer`, whole and side by side. */
+const holds = (outer: Forms, inner: Forms): boolean =>
+  inner.some((words, i) => words.trim() !== '' && outer[i]?.includes(words));
+
+/**
+ * Whether this word may be shut out at all, whatever it cost. The platforms take a blocked word as a
+ * phrase: every search that holds it is shut out too. So it stands in nothing the campaign must `keep`.
+ */
+function mayBlock(text: string, brands: readonly Forms[], keep: readonly Forms[]): boolean {
+  if ([...text].length > MOST_CHARACTERS || text.split(' ').length > MOST_WORDS) return false;
+  const forms = formsOf(text);
+  // Signs alone cannot be compared with a name.
+  if (forms[0].trim() === '') return false;
+  return !brands.some((brand) => holds(forms, brand)) && !keep.some((kept) => holds(kept, forms));
 }
 
 /**
@@ -187,13 +203,28 @@ export function planTerms(input: DayInput): DayDecision[] {
 
   const { wasteful, refused } = judge(input, [...words.values()]);
   wasteful.sort((a, b) => a.vars.probability - b.vars.probability || byText(a.termId, b.termId));
+  const brands = terms.brands.map(formsOf);
+  const kept = new Map<string, Forms[]>();
+  /** Brands, the keywords of the campaign whatever their status, and its words that brought a lead. */
+  const keptBy = (campaign: DayCampaign): Forms[] => {
+    let keep = kept.get(campaign.id);
+    if (!keep) {
+      const texts = campaign.groups.flatMap((group) => group.keywords.map(({ text }) => text));
+      for (const word of words.values()) {
+        if (word.campaignId === campaign.id && word.leads !== 0) texts.push(word.text);
+      }
+      keep = [...brands, ...texts.map(formsOf)];
+      kept.set(campaign.id, keep);
+    }
+    return keep;
+  };
   let places = paramsOf(rule).own.maxPerDay as number;
   const blocked = new Map<string, number>();
   const full = new Set<string>();
   const changes: DayDecision[] = [];
   for (const { campaign, termId: id, vars } of wasteful) {
     const { text, control } = words.get(id) as { text: string; control: boolean };
-    if (control || !mayBlock(text, campaign, terms.brands)) continue;
+    if (control || !mayBlock(text, brands, keptBy(campaign))) continue;
     const now = blocked.get(campaign.id) ?? 0;
     if (campaign.blockedTerms + now >= MOST_BLOCKED) {
       full.add(campaign.id);
