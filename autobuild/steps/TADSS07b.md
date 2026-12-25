@@ -105,6 +105,7 @@ kernel.
 - **`leads.subscription`, optional** (TADF2, 25 December 2026; Meta alone has it today): a pure function of the binding. TADI reads the Page's subscribed fields with the Page's token and hands the answer over, with the instant of that reading; the binding answers one of `{ kind: 'nothing' }`,
   `{ kind: 'subscribe'; input: { identityId: string; seen: readonly string[] }; readAt: string }` (the caller sends `subscribeLeads` with it within 60 seconds of `readAt`, else it reads again) or `{ kind: 'need'; code: 'lead_subscription' }`. An unclear reading is never `subscribe`: a bare
   `subscribeLeads({ identityId })` would write `leadgen` alone over the Page's other fields. Take the exact type of `seen` from the wire in `main` when the step is built; it differs until TADF2S04h is there: say so in the report. A platform without such a subscription leaves the member out.
+- **Decision lines to write into docs/DECISIONS.md** (contract section 16): the `Decision line:` of autobuild/reports/TADSS25a.md **and** the one of TADSS25a.review.md, then those of 02d and 02c with their reviews.
 
 ## Done when
 

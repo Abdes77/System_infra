@@ -83,6 +83,7 @@ right it needs, and nothing by an API key.
 - `advertising/index.ts` also exports what the waiting tracks need since the replan: `registerLeadTasks`, `platformFees`, `registerOurPlace`, `chargeRefusal` (TADY's monthly charge), and for the
   bindings `dearestRatePpm`, `mostWithFee` and the types of binding.ts. `runnerBasis` is not exported: the basis `runner` stays ours.
 - **From 25a:** `results` answers `advertisingResultsAnswerSchema`; refusals are of `advertisingErrors`; `total_changed` and `DAYS_NOT_KEPT` carry their figure in `message`.
+- **From the review of 25a:** the null of an unknown fee is passed on, never `?? 0`; a total worked out from the rows by day for another view keeps the rule over both. A case without the money port belongs to its five states.
 
 ## Done when
 

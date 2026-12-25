@@ -62,6 +62,7 @@ a lower one is in force at once.
   guard decides on it.)
 - The tenant's ceiling and the budget hold no fee of a platform (contract section 11).
 - **From 25a:** `notKnown` as in Deviations 1 to 3 of `autobuild/reports/TADSS25a.md`: a null amount is always named there; `paymentUrl` may be null without a line only when nothing is left to pay.
+- **From the review of 25a:** `kind` `none` goes with four zeros and `chargedBy` null; `chargeMinor` null without `heldBy` needs a line for `payment_page` or an address; with connected accounts alone and no port `feePercent` is null and so `now` is named although nothing is charged: the screen goes by `kind`.
 
 ## Done when
 

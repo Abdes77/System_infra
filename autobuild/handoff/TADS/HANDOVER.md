@@ -4,7 +4,7 @@ For the session that goes on from this branch (`claude/final-build-tads-e`). Kep
 
 - **State:** `node autobuild/ab.mjs status`. Take over with `node autobuild/ab.mjs takeover`, then `lean on`, then
   `autobuild/ORCHESTRATOR.md`, "Start". The session's check-in belongs to the old session: make a new one.
-- **Plan:** 77 steps. What was decided and why: `autobuild/PLAN_REVIEW.md`, "Replan of 25 December 2026" and the rounds after it.
+- **Plan:** 77 steps, 19 closed (25a the last). What was decided and why: `autobuild/PLAN_REVIEW.md`, "Replan of 25 December 2026" and the rounds after it.
   The rules every step reads: `autobuild/steps/TADS-contract.md` (11 fees, 12 caps, keys and pauses for money, 13 what lowers,
   14 quote, charge, start, 15 what the bindings must give).
 - **A `build` action that names `fable` is started on `opus`, `high`** (contract section 2). Reviews on `fable` stay on `fable` while the

@@ -688,3 +688,5 @@ Paths without a folder are below `packages/server/src/advertising/`. `index.ts` 
 | | `advertising.results`: the form in `api-contract/src/schemas/advertising.ts` is built; the handler, mounted | done; 25c |
 | | `packages/server-admin/src/advertising/switch.ts` `platformSwitch(tx, input)`, `platformSwitchOverview`, and `tools/ads/platform-switch.mjs`: TADV adds its four commands to the closed list. Its migration is **4193** (4192 is TADR's), which replaces the 4192 of its Q41.2030 | done (19b) |
 | TADU1, TADU2 | the forms and unmounted contracts; the handlers | **25a**; 25c, 26a, 26b |
+
+**Asked of TADV and the screens by the review of 25a (25 December 2026):** TADV's public report (Q41.2010) writes `feeMinor: number`: it must be `number | null`, and its rows carry `known`. TADU1 shows a null fee as not known, in the row and in the total.
