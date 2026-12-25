@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:50:12Z",
   "runner": "016RdqYhFBKGiX7RGvJWHoBL",
   "lean": true,
-  "current": {
-    "id": "TIMPVDS03c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "f4de310f3ec6b3eb887bda218fba1729e2107c30",
-    "issued": false,
-    "issued_at": "2026-12-25T04:52:30Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVDS01a": {
       "status": "done",
@@ -56,8 +47,12 @@
       "review": "applied"
     },
     "TIMPVDS03c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:46:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVDS04": {
       "status": "todo",
@@ -89,5 +84,6 @@
     "TIMPVDS05b"
   ],
   "watchdog": "trig_01JcC1wA4X3VL8hvNGxs1o2y",
-  "runner_started_at": "2026-12-24T23:50:16Z"
+  "runner_started_at": "2026-12-24T23:50:16Z",
+  "reason": "between two steps"
 }

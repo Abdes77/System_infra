@@ -170,8 +170,9 @@ function tallyOf(rows: readonly Seen[], { before, began }: Course): Tally {
  * The calls of the present cursor, made and left. A page gives as many rows as the ones after the first
  * did on average; the first one asks for fewer, so it says nothing.
  */
-function callsOf({ expected, calls, first, now }: Course, limit: number): number {
-  const left = Math.max(0, (expected ?? 0) - now.rows);
+function callsOf({ expected, calls, first, done, now }: Course, limit: number): number {
+  // The rows of the finished groups were handed on too.
+  const left = Math.max(0, (expected ?? 0) - done.rows - now.rows);
   const since = now.rows - first;
   const [rows, pages] = calls > 1 && since > 0 ? [since, calls - 1] : [limit, 1];
   return calls + Math.ceil((left * pages) / rows);

@@ -903,7 +903,9 @@ describe('refused beforehand', () => {
     expect(deaths).toBe(2);
     expect([endOf(d), d.askedAfterEnd]).toEqual(['too_large', 0]);
     expect(starts()).toEqual({ '': 1, a: 1, b: 2 });
-    expect(d.notices).toEqual([notice('board_too_long', board.id, expect.any(Number) as never)]);
+    // 10 calls gave 92 rows of the group. The 300 of the group before are not left either: 808 rows
+    // of the 1,200 are 81 more calls.
+    expect(d.notices).toEqual([notice('board_too_long', board.id, 91)]);
     // The rows of the groups before stay.
     expect(board.rows.a?.every((id) => d.rows.has(id))).toBe(true);
   });
