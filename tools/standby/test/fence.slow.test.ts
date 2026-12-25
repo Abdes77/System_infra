@@ -70,6 +70,21 @@ describe('the fence', () => {
     expect(await openApplicationRoles(migrator as never)).toEqual([]);
   }, 60_000);
 
+  it('ends the session of a role that was dropped', async () => {
+    const migrator = connect(c.url('erp', 'migrator'));
+    await c.query(
+      'postgres',
+      `create role x_dropped login password 'probe'; grant connect on database erp to public;`,
+    );
+    const session = connect(urlOf('x_dropped'));
+    expect(await write(session, 'dropped before')).toBe('written');
+    await c.query('postgres', 'drop role x_dropped');
+    await migrator.begin((tx) => fenceDatabase(tx as never, 'the probe'));
+    expect(await endApplicationBackends(migrator as never, 'the probe', 10_000)).toBe(1);
+    expect(await write(session, 'dropped after')).toMatch(/^refused/);
+    expect(await migrator`select who from probe.t where who = 'dropped after'`).toHaveLength(0);
+  }, 60_000);
+
   it('names a later role that keeps a way in', async () => {
     const migrator = connect(c.url('erp', 'migrator'));
     await c.query('postgres', 'grant erp_backup to x_later');

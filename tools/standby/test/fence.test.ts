@@ -113,6 +113,10 @@ describe('fenceDatabase and endApplicationBackends', () => {
     const ended = recorded(() => []);
     await endApplicationBackends(ended.sql as never, 'x', 1_000);
     expect(ended.given).toContainEqual([...FENCE_ALLOWED]);
+    // The session of a dropped role has no role row; `fence.slow.test.ts` ends a real one.
+    expect(ended.statements[0]).toMatch(
+      /left join pg_catalog\.pg_roles r [\s\S]*r\.rolname is null/,
+    );
     const open = recorded(() => []);
     await openApplicationRoles(open.sql as never);
     expect(open.given).toContainEqual([...FENCE_ALLOWED]);
