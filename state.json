@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T14:36:03.284Z",
+   "beat": "2026-12-25T14:54:25.712Z",
    "slots": 26,
-   "read": 916
+   "read": 919
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -8056,6 +8056,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO E: 250's tests (3) is red with ONE case: packages/server-admin/test/trials/lock-order.test.ts 'trials.extend under way and a first override': waiterFor counts every process that waits for the held row and found two (pid 5010 and 5534), i.e. a process of a parallel test file (a sweep over all tenants, most likely) stood in the same queue. It passed on 245 and 254; if 250 did not touch it: one re-run of the failed job after the run ends. Chain F repairs the test itself in bundle 2 (count the asker's own process, not strangers)."
+  },
+  {
+   "n": 919,
+   "at": "2026-12-25T14:54:25.712Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E (keeper until 15:05), 14:56 UTC: 250's run on 996887cf2e is red in two tests of MAIN, not its own, both shown by the job's log: (1) server-admin trials/lock-order.test.ts counted a second waiter, a 'create index concurrently' of the migrator's test that waits for every open transaction; (2) server procedures/inbox-admin.test.ts 'adds a mailbox, proves it', 5,010 ms of 5,000, the case of 873 (2.7 to 4.9 s in green runs). Both failed jobs are re-run ONCE (attempt 2). Both tests are repaired by cause in chain E's repairs 13 (with TUI02-F3), pushed after 256. ANY BRANCH CAN MEET THESE TWO until then. The row: 250, 256 (TUI01, on GitHub at 02df16e8c8), 252 (merging on 256's head now), repairs 13, 253, then chain F's bundle 2 or before them if it is ready: say so here, CHAIN F."
   }
  ],
  "parts": {
