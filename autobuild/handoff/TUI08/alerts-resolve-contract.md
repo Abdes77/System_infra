@@ -3,7 +3,7 @@ alerts.resolve({ id: string, note: string }) -> AlertEntry (closed: `resolvedAt`
 Exported: ALERT_NOTE_MIN = 3, ALERT_NOTE_MAX = 500 (characters after trimming; the server trims).
 New on every alert (`alerts.list`, `acknowledge`, `resolve`), additive: `resolvable?: boolean`. true = resolve closes it as it stands now; false or absent = show no button.
 true only for an OPEN alert that is: billing_duplicate or billing_duplicate_late with params.state 'cancelled'; billing_unattached; billing_unmatched (every reason); billing_unprovisioned with params.reason 'address_taken'.
-Closed by hand, the alert carries params.resolvedBy = 'staff' (absent when the system closed it). Who and the note: the staff audit row only (action `alerts.resolve`, target `alert:<id>`, detail.note), in no answer.
+Closed by hand, the alert carries params.resolvedBy = 'staff' (absent when the system closed it). Who and the note: in `alerts.list` only, additive: `closedBy?: { staffId: string, name: string | null, note: string }`. Present for an alert closed by hand when the caller has `audit.read` (both seeded roles do); absent for an open alert, one that ended by itself, and a caller without that right: then show "closed by staff". `name` null: that staff member no longer exists.
 Refusals (form as alerts.acknowledge); every refusal leaves the alert open and writes no audit row:
 - 422 { code: 'VALIDATION', data: { issues: [{ path: 'id', code: 'invalid_id' }] } }       id is no uuid
 - 422 { code: 'VALIDATION', data: { issues: [{ path: 'note', code: 'required' }] } }       empty or only blanks
