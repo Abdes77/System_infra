@@ -7323,5 +7323,5 @@ Open:
   run by hand.
 - **The suites `kpi:k1` and `kpi:k2`** stay `missed` and `fail` (timed out) in `suites.json`; no limit changed and no case
   is skipped.
-- Staff limits of the two new counters are not built by this track (TUI08).
-- Connecting an outside account was not tried with a real vendor.
+- The staff app does not offer the limits `datasources.calls_month` and `imports.schedules` by name; that is TUI08's.
+- Connecting an outside account was not tried with a real vendor (`docs/HUMAN_TODO.md`, 11.TUI06-1).

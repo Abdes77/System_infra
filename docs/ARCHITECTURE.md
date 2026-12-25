@@ -11583,8 +11583,8 @@ come, or whose user or page is gone by then, sends nothing (`IMPORT_NOT_STARTED`
 offered to a holder of `config.publish`; it saves the draft first and then asks the preview client once per click.
 
 **The imports page** (`views/settings/imports.tsx` and `imports/`): the schedules, an opened row with why it stopped, run
-now, pause, resume, take over, delete and the last five runs ("Show errors" for the owner only), and a drawer to add or
-edit one with a preview. `imports/reasons.ts` gives every code of the server a text and a next step;
+now, pause, resume, take over, delete and the last five runs ("Show errors" for the owner only, with `records.csv`), and a
+drawer to add or edit one with a preview. `imports/reasons.ts` gives every code of the server a text and a next step;
 `apps/client/test/import-reasons.test.ts` reads the server's sources, so that a new code is noticed.
 
 **Connected accounts** (`views/settings/oauth-accounts.tsx`, on the Connections page): the state of a sign-in and
@@ -11600,6 +11600,7 @@ printed.
 not bring its modules into the first load. `tools/bundle/test/blocks-side-effects.test.ts`, with
 `tools/bundle/test/import-effects.ts`, keeps that true.
 
-**Also.** `TABLE_HEAD_CLASS` (`packages/blocks/src/tableHead.ts`) is the one class of a table's head on these screens. A
-hand-entered rate set again without a note keeps its note (`setRate`, `packages/server/src/money/manual-rates.ts`); an
-empty note sent on purpose clears it, and a new rate without one has an empty note.
+**Also.** `TABLE_HEAD_CLASS` (`packages/blocks/src/tableHead.ts`) is the one class of a table's head on the screens this
+track made; the older table of the Connections page has plain heads. A hand-entered rate set again without a note keeps
+its note (`setRate`, `packages/server/src/money/manual-rates.ts`); an empty note sent on purpose clears it, and a new rate
+without one has an empty note.
