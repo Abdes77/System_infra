@@ -8,18 +8,19 @@ The speaker uses TADR's types and check where these do as much, and a test prove
 
 ## Read
 
-- `autobuild/steps/TADF2-common.md`; `docs/DECISIONS.md`, "TADF2: names that differ from the specs"; the points 1 and 7 of `Checked:` in `autobuild/reports/TADF2S05a.md`
+- `autobuild/steps/TADF2-common.md`; `docs/DECISIONS.md`, "TADF2: names that differ from the specs"; the points 1, 7 and 12 of `Checked:` in `autobuild/reports/TADF2S05a.md`
 - `node autobuild/steps/tadf2-checks.mjs req Q41.1503 Q41.1504 Q41.1552.3`
 - `packages/server/test/advertising/platforms/shared/{speaker,speaker-check}.ts`; `packages/server/test/advertising/platforms/meta/{speaker/types.ts,speaker-check.ts,speaker.test.ts,unheard.json}`; the signatures of `packages/server/src/advertising/transport/{accounts,reach}.ts`
 
 ## Owns
 
-- `PT/speaker.ts`, `PT/speaker/*.ts`, `PT/speaker-check.ts`, `PT/speaker*.test.ts`, `PT/unheard.json`, `PT/merged.test.ts`; `PT/fixtures.ts` (repairs only)
+- `PT/*.test.ts` (only what a newer fast-check or type asks for), `PT/speaker.ts`, `PT/speaker/*.ts`, `PT/speaker-check.ts`, `PT/speaker*.test.ts`, `PT/unheard.json`, `PT/merged.test.ts`; `PT/fixtures.ts` (repairs only)
 
 ## Settled
 
-- `PT/speaker/types.ts` becomes an import of TADR's types. What TADR's check cannot do (`HEARD_AS`, names for one fixture, `look`, `refusalOf`) stays local and is named. No rule of the local check is lost.
-- `PT/merged.test.ts` runs `checkAccount` and `staysInAccount` over every build fixture of the 27, the four and the two of `metaAds`, managed and connected. `listAccounts` and `listIdentities` go through discovery, the four through the manager's calls. The path `page_backed_instagram_accounts` is refused.
+- `PT/speaker/types.ts` becomes an import of TADR's types. What TADR's check cannot do (`HEARD_AS`, names for one fixture, `look`, `refusalOf`) stays local and is named. No rule of the local check is lost. `lookOf` answers the same owner for every id, so this check proves no account (review of TADF2S03b); `findByMarker` that compares no marker is not seen by it either: both belong to TADF2S12 and TADF2S13.
+- What fast-check 5 and the merged types ask of our tests, as `TADF2S05a` names it.
+- `PT/merged.test.ts` runs `checkAccount` and `staysInAccount` over every build fixture of the 27, the four, the three of `metaAds`, managed and connected. `listAccounts` and `listIdentities` go through discovery, the four through the manager's calls. The path `page_backed_instagram_accounts` is refused.
 
 ## Done when
 

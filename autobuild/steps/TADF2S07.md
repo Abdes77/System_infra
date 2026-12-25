@@ -38,6 +38,7 @@ At Meta no managed campaign starts without a working limit on its account, only 
 - **What is cancelled.** A newer cap cancels older ones that were not sent; one older than 24 hours is cancelled, **with the alarm `cap_failed`**, because 17/1885172 (class `quota`) is only ever tried again by the core and never ends as `failed` by the binding. Never cancelled: one in `sending` or `unknown`, and one whose journal holds the step `cap`: its looks
   back, up to 15 minutes, must end. The new one waits for it.
 - The cases (test names with their expected state) are written before the code. A pause, a lower budget and a nearer end day never wait for a cap.
+- `shareLeft` is taken as the core gives it, with the location fee held back (TADF2S05a, point 10); nothing is reckoned here. What TADF2S05a, point 15 gives this step of TADK's points stands in its corrected brief: a limit that is refused as a cut becomes a pause; a start sent later than 60 minutes after its verdict is judged anew, the wait for a limit included.
 - The rows are locked in the core's order; no request while a transaction is open.
 
 ## Done when

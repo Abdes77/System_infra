@@ -1,6 +1,9 @@
 # TADF2S05a · [after TADR] Compare with what was merged, and correct the plan
 
-First step after the pause: `origin/main` holds TADS, TADM, TADH, TADK and TADR and is merged into this branch. Documents only.
+First step after the pause: `origin/main` holds TADS, TADM, TADH, TADK and TADR and is merged into this branch (by the chain session, before this step). Documents only.
+
+**Before you compare** (main has moved by thousands of commits): `pnpm install --frozen-lockfile` before any `pnpm check`; `git fetch --unshallow origin main` before `frozen --reviewed`; one test run migrates the database `erp_test`, so nothing else runs beside it. fast-check is at 5 now: `fc.assert` is awaited, look
+through `PT` for one that is not; look whether the types of `json-types` still fit the wire's and our tests. What our code needs is named for TADF2S05b.
 
 ## Outcome
 
@@ -8,12 +11,15 @@ Everything the later steps rely on was looked up in the merged code, each differ
 
 ## Read
 
-- `autobuild/steps/TADF2-common.md`; of the reports only the labels `For TADR:` (`autobuild/reports/TADF2S04b.md`) and `Free half:` (`autobuild/reports/TADF2S04d.md`)
+- `autobuild/steps/TADF2-common.md`; of the reports only the labels `For TADR:` (`autobuild/reports/TADF2S04b.md`), `Free half:` (`autobuild/reports/TADF2S04d.md`) and `Provides:` (`autobuild/reports/TADF2S04f.md`)
 - `autobuild/PLAN_NOTES.md`, "Does not fit", "Departs from the spec" and "Asks of other tracks"
 - `node autobuild/steps/tadf2-checks.mjs req Q41.1519 Q41.1545 Q41.1546.3 Q41.1548`; the spec's table "Lines this track adds to lists another track keeps"
 - `docs/DECISIONS.md`: only the sections "names that differ from the specs" of TADS, TADM and TADR (`grep -n`)
 - below `packages/server/src/advertising/` the exported signatures and head comments (`grep -n "^export"`), not whole files, of: `binding.ts`, `core/{steps,facts,send,apply,outcome,owned,objects}.ts`, `changes/{claim,order,record,read-back,outside}.ts`, `plans/{launch,end-days}.ts`,
   `limits/*.ts`, `sync/{structure,figures}.ts`, `managed/settings.ts`, `platforms/*.ts`; and `packages/server/test/advertising/{sim/meta.ts,platforms/shared/*.ts}`
+
+- `autobuild/archive/TADK/reports/TADKS19.md`, "Ready message" (when it is not in `main`: `git show origin/claude/final-build-tadk-c:autobuild/archive/TADK/reports/TADKS19.md`); the board's orders 484, 494, 502, 508, 510, 515, 517 and 529 (`git show origin/claude/coord:state.json`, member `orders`)
+- `packages/server/src/advertising/transport/reach.ts`
 
 ## Owns
 
@@ -31,13 +37,23 @@ Everything the later steps rely on was looked up in the merged code, each differ
 8. **`order.json` against the core**: each member of `facts`, each step with `from: 'core'` and each `after`. A case that is wrong is not changed here: it is listed, with the clause.
 9. **Where S07 works**: the place that ends a start after a failed check, the place that cancels old changes, `shareLeft`, `pauseCampaign` and the causes it takes, the table in `watch/resume.ts` that says what ends a pause, and which of the spec's lines `main` holds already. Where a note of a change for staff is written (Q41.1550, 5; Q41.1546, 6).
 
+10. **The location fee** (money; departure 9). Meta adds it after delivery, outside budget and spending limit, by the country in which an ad is **shown** (https://www.facebook.com/business/help/1238737454289085): Austria 5 %, France, Italy and Spain 3 %, Türkiye 5 % and from 1 January 2027 2.5 %, United Kingdom 2 %. TADS takes the table of rates (order 517): one dated table per
+   platform. Does it use `readSpendByCountry` and `splitByCountry` of the wire, with `unassignedMinor` at the dearest rate? Do `shareLeft` and the funds **hold back the highest fee of the plan's countries**, and does the day's spending given to `bookSpend` hold the fee? With managed rows in the United States only the danger is small, not gone: people elsewhere can be reached. **Missing: BLOCKED.** The binding reckons nothing itself. When the table is there, say so to the chain session: only it lifts the rule of the United States.
+   Tax on top (order 502, b): what do the funds hold back, or who bears it? The default in force (chain session, 25 December 2026, until the owner answers): prepaid money bears no surcharge and no platform tax, they are our cost. Say whether the merged code follows it; not BLOCKED for this alone.
+11. **The rule of the United States** (`P/us-only.ts`): where `facts` holds the places of the plan for `create_campaign`, `create_ad_group` and a start; whether places that `findTargets` found are in `facts` before the next step is asked for, and in which form; whether any other kind of change can set places by now.
+12. **The door.** Each of the 37 kinds of request against `transport/reach.ts`: `META_PATH`, the types of `/search`, `fields`, and the query `breakdowns` of `readSpendByCountry`. What the rule refuses besides `page_backed_instagram_accounts` is reported to the chain session; an entry to add is **a step of its own under the door's review**, never an edit on the way. Does `owned` answer by **kind and id** (order 510)?
+13. **An account in a currency nobody knows** (TADF2S04e): the wire reads it with `cap: null`. Is it refused when it is connected or made, and does `WireContext.currencyDigits` always come from `@erp/money`?
+14. **The asks of TADS** in `autobuild/PLAN_NOTES.md` (1 to 7, 13 to 15): each looked up in the merged code (they stood in the briefs of `claude/final-build-tads-c`; a brief is no code).
+15. **TADK's points for callers**, "Ready message": 8 (an amount that rounds to 0 in Meta's unit, an ad with a form **and** a phone: `checkPlan` lets both pass; which code does the binding give before anything is sent?), 19 (a cut that is refused becomes a pause), 20 (`watchSpend` asked once more, with the raise in `inFlight`, before a raise is sent), 21 (a change sent again after a lost answer is told to `itemAfter` once), 24
+   (a raise reaches Meta within 60 minutes of its verdict: our looks of up to 15 minutes and a start that waits for a limit count into that), 10 and 23 (the last 28 days, and the first day of the platform's week). Who does each: TADS, S07 or S09a, or nobody.
+
 ## Done when
 
 - `docs/DECISIONS.md` has the heading "TADF2: names that differ from the specs" with one line for each difference, or the line that there is none
 - `node autobuild/steps/tadf2-checks.mjs needs`, `untouched`, `scope TADF2S05a` and `T` pass
-- the report has `Checked:` (points 1 to 9, each with file and line), `Missing behaviour:` ("none", or what, whose, and which steps wait) and **ends with `Plan changes needed:`**: the cases to correct, then every step from TADF2S05b on by its id, with "as written" or the exact correction of its brief, owned files, commands and size
+- the report has `Checked:` (points 1 to 15, each with file and line), `Missing behaviour:` ("none", or what, whose, and which steps wait) and **ends with `Plan changes needed:`**: the cases to correct, then every step from TADF2S05b on by its id, with "as written" or the exact correction of its brief, owned files, commands and size
 
-`STATUS: BLOCKED`, after all other points are done, when one of these is missing: a behaviour of Q41.1519, `shareLeftMinor` when the change is sent, `spentMinor` from the account's own figures, the end day from the ad sets. They are TADS's to build.
+`STATUS: BLOCKED`, after all other points are done, when one of these is missing: a behaviour of Q41.1519, `shareLeftMinor` when the change is sent, `spentMinor` from the account's own figures, the end day from the ad sets, **the location fee held back** (point 10). They are TADS's to build.
 
 ## Out of scope
 
@@ -45,4 +61,4 @@ Everything the later steps rely on was looked up in the merged code, each differ
 
 ## Review
 
-By an agent that did not see the work: look up six of the names and all of points 2 and 3 yourself.
+By an agent that did not see the work: look up six of the names and all of points 2, 3 and 10 yourself.

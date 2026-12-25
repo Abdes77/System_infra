@@ -23,6 +23,10 @@ KAD27 passes for Meta: with every attack case of S01b no request reaches another
 
 - Every case runs under one manager and under one sign-in where it says so. `objectIds` is compared with the ids the speaker heard, for every step of every case; each id left out in turn sends nothing.
 - The faults `dsa_swapped`, `dsa_of_other_tenant` and `wrong_page_token` are planted here, by `faultyBinding` of S12.
+- **Figures of a campaign of B inside A's own account** (left open by TADF2S01b): the row came in the answer for A's account, so its money counts for A's account; its id is tied to no object of B, shown to nobody as B's, and the structure of A is read again (Q41.1171). A case proves each of the three.
+- What the wire hands on and the core must catch (report of TADF2S01b): another account in `getAccount`, `readFigures` and `createAccount`; an ad set of another campaign in `listObjects`; a lead of another form in `listLeads`. The wire refuses another account in `readSpendByCountry` and `readDsaDefaults` itself.
+- `getAccount.account_in_request_through_business` is not stopped by the door: the comparison of `fields` with `fields.json` finds it (review of TADF2S01b). Two ids of A in swapped places are `owned`'s by kind and id (board order 510), as S05a found it.
+- **Places of a managed row, as an attack:** another country, one among many, a circle elsewhere written as US, a found place of another country, a start of a campaign from before the rule. Nothing leaves; the connected account next to it is not touched.
 - Datasets become known only from an answer of `listConversions` or `createConversion` for that account; `P` exports no way to note one.
 
 ## Done when

@@ -4,7 +4,7 @@ Brief to be corrected from TADF2S05a.
 
 ## Outcome
 
-An ad set shown in Europe is made only after both names stand in the account and were read back; no bid of unknown meaning leaves; and no state of any change makes a raising request come early.
+An ad set shown in Europe (of a connected account, and of a managed one once the rule of the United States is lifted) is made only after both names stand in the account and were read back; no bid of unknown meaning leaves; and no state of any change makes a raising request come early.
 
 ## Read
 
@@ -20,10 +20,11 @@ An ad set shown in Europe is made only after both names stand in the account and
 
 ## Do not change
 
-- `PT/cases/**`; `P/cap.ts`, `P/countries.ts`, `P/names.ts`, `P/fresh.ts`, `P/person.ts`, `P/pages.ts`.
+- `PT/cases/**`; `P/cap.ts`, `P/countries.ts`, `P/names.ts`, `P/fresh.ts`, `P/person.ts`, `P/pages.ts`, `P/us-only.ts`.
 
 ## Settled
 
+- **A managed row outside the United States is refused before any request**, the reads of the names included: `refusePlanned` first (S08), `refuseFound` after `findTargets` and directly before `createAdGroup`. The rules of payor and beneficiary are built in full for both kinds of account: the 25 managed cases with `facts.managedPlaces` `any` run with that argument, all others with the default.
 - `dsa_read:1`, `dsa_set` (`raises: false`), `dsa_check`; `dsa_read:<n>` again when the last read is no longer fresh (`isFresh`, 60 seconds). A `dsa_set` whose answer was lost is read back as what it was, not read anew: by the rule S05a found (its point 3). The journal keeps only `{ state }`; the names live in the closures of `keep` and `expect`, built from `facts`.
 - The end day of a new ad set comes from `P/end-days.ts` (S09a). With `end_day_unknown` nothing is sent, the reads of the names included; `order.json` has `create_ad_group.end_day_none_there` and `.end_day_one_missing` for it.
 - A bid with an amount in `create_campaign`, `create_ad_group` or `set_bid` is refused before anything of the change is sent, so no campaign is left behind without its ad sets. `nextStep` takes the points of `live.json` as an argument with the file as default.
@@ -46,4 +47,4 @@ An ad set shown in Europe is made only after both names stand in the account and
 
 ## Review
 
-By an agent that did not see the work. Make the binding overwrite a name a person wrote, and make it send a bid with an amount.
+By an agent that did not see the work. Get an ad set of a managed account shown outside the United States. Make the binding overwrite a name a person wrote, and make it send a bid with an amount.

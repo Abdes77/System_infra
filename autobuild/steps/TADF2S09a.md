@@ -20,12 +20,15 @@ Brief to be corrected from TADF2S05a.
 
 ## Do not change
 
-- `PT/cases/**`; `P/cap.ts`, `P/countries.ts`, `P/names.ts`, `P/fresh.ts`, `P/person.ts`, `P/pages.ts`.
+- `PT/cases/**`; `P/cap.ts`, `P/countries.ts`, `P/names.ts`, `P/fresh.ts`, `P/person.ts`, `P/pages.ts`, `P/us-only.ts`.
 
 ## Settled
 
+- **Places of a managed row** (board orders 484, 517 and 529): `refusePlanned` stays the first question, as S08 put it. New: `refuseFound` over the places **as the wire gets them**, after `findTargets` and directly before `createCampaign`; `place_not_allowed` when Meta's own place data names another country. No change that only lowers, ends or pauses is ever held by it. The cases
+  `create_campaign.managed_*` and `set_status.start_managed_abroad` say it; a list of the kinds of change that carry places, compared with the kernel's type, fails when a new kind appears.
+- What `checkPlan` lets pass and the wire would throw on (an amount that rounds to 0 in TWD, CRC, BHD or JOD; an ad with a form and a phone) is refused with a code before anything is sent; which code: `TADF2S05a`, point 15.
 - This step's kinds: `create_campaign`, `create_ad`, `create_lead_form`, `set_status` (without the check of the limit), `set_budget`, `set_end_day`, and the refusals of keywords. `create_ad_group`, `set_bid` (S09b) and `set_account_cap` (S10) stay
-  with `defaultStep`, as S08 left them; nothing is live meanwhile, and `OPEN` names their cases.
+  with `defaultStep`, as S08 left them; nothing is live meanwhile, and `OPEN` names their cases. The place rule holds for them already.
 - One entry for each ad set, by our id; no position. `P/end-days.ts` also gives the end day of a new ad set for S09b: the earliest known one of its neighbours in the mirror, or the change's own when that is earlier or there is no neighbour. `end_day_unknown` when no day is known at all, **and when there are neighbours and none of them has a day, also if the change names one**: then nobody can say how long the campaign runs. Days are compared as text.
 - `check_end_days` (Q41.1546, 4) is this step's; `check_cap` is S10's. Its `keep` holds the ids of the ad sets without an end or with a later one, so that staff see which (Q41.1546, 6).
 - The note of a change for staff, where S05a says it is written: `businessName` is not sent, `sales` runs as `visits` (Q41.1550, 5).

@@ -74,4 +74,13 @@ Round 1, 23 December 2026: three independent critics (money and completeness, st
 
 ## Warnings of `validate`
 
-- "milestone M1 has 11 steps but no integrate step": answered in `autobuild/PLAN_NOTES.md`.
+- "milestone M1 has 13 steps but no integrate step": answered in `autobuild/PLAN_NOTES.md`.
+
+## Replan of 25 December 2026
+
+Drafted in a separate worktree while S04a was reviewed. No fresh critic has read it yet. S01a to S04a are done; their briefs are not edited.
+
+- **New steps:** TADF2S04e (currencies; the links in capitals of TADK-F4; the fixture that shows a dropped page of `listConversions`; TADF2-9), TADF2S04f (spending by country). Both before TADF2S04b.
+- **New rule:** managed rows in the United States only: `P/us-only.ts` and the frozen cases in S04c, called in S08, S09a and S09b, attacked in S12, S13 and S17, reviewed in S19. S04c writes the new cases of `order.json` and the code; the plan fixed the cases and their ends, so the builder chooses neither.
+- **From the reports of S01b to S04a:** a dropped page of `listConversions`, `dayBegins` (S04b); `marker_not_compared` (S12); figures of B's campaign inside A's account, the answers the wire hands on (S13); Meta's own unit in the generated accounts (S04d); a name nobody can read (S04c); the owner of an id (S05b, S13). The points "For TADR" are gathered by S04b, as before.
+- **S05a** has points 10 to 15: the location fee (BLOCKED when missing), the places in `facts`, the door, unknown currencies, the asks of TADS, TADK's points; and what the merge of `main` needs.

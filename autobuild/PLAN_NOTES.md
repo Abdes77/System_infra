@@ -1,11 +1,11 @@
 # TADF2: notes on the plan
 
-Written by the planning agent on 23 December 2026, for the chain session and for TADF2S05a, corrected the same day after review round 1. Paths: `P` and `PT` as in
+Written by the planning agent on 23 December 2026, for the chain session and for TADF2S05a, corrected the same day after review round 1; replanned on 25 December 2026 while S01a to S04a were done (the wire's currencies, spending by country, the United States only). Paths: `P` and `PT` as in
 `autobuild/steps/TADF2-common.md`; `wire` is `packages/ads-wire-meta`.
 
 ## Shape
 
-30 steps, 11 of them free. The spec's outline has 21; the split (after review round 1, `autobuild/PLAN_REVIEW.md`):
+32 steps, 13 of them free. The spec's outline has 21; the split (after review round 1, `autobuild/PLAN_REVIEW.md`):
 
 | Spec | Here | Why |
 | --- | --- | --- |
@@ -13,16 +13,17 @@ Written by the planning agent on 23 December 2026, for the chain session and for
 | S02 | S02a, S02b | the wire's extras; the dependency lines, the Page operations and the `fields` tests, which read `PT/fields.json` in `packages/server` |
 | S03, S04 | S03a, S03b, S04a, S04b | 7 reads and the frame; 11 for changes and media; 9 for figures, leads, results; the manager, the extras, errors, planted faults |
 | part of S08, S09, S10 | S04c, S04d [free] | pulled forward, below |
+| (new) | S04e, S04f [free] | the wire's currencies (board orders 477, 502, 508); spending by country (517, 529); both change the wire package, so they stand before S04b, which speaks all 37 operations |
 | S05 | S05a, S05b | comparing (documents only, then the replan); the speaker's types and the door's test |
 | S09 | S09a, S09b | about twice the size of a step |
 
-**What is free.** S01 to S04 are free, as the spec's writer says: they need the wire in `main` and types quoted in the spec. **Pulled forward:** `P/countries.ts`, `P/names.ts`, `P/fresh.ts`, `P/person.ts` (the table of Q41.1553, 4), `P/pages.ts` and `P/cap.ts`. They take plain values and no planned type, so they
+**What is free.** S01 to S04 are free, as the spec's writer says: they need the wire in `main` and types quoted in the spec. **Pulled forward:** `P/countries.ts`, `P/names.ts`, `P/fresh.ts`, `P/person.ts` (the table of Q41.1553, 4), `P/pages.ts`, `P/us-only.ts` (departure 9) and `P/cap.ts`. They take plain values and no planned type, so they
 stay as they are; each brief says who calls them later. `P/cap.ts` is a step of its own on opus: since the review it holds what is asked, looks over 15 minutes and three rules stricter than the spec.
 **Not pulled forward:** `raising.ts` (its shape is read by TADR's live frame and import test, not yet written; its expected content is frozen in S01c), `live.json` (TADR's `readLive` decides its form), `onError` (its types are TADS's), `nextStep` (needs `defaultStep`).
 
 **Unused code.** `pnpm check` has no check for files without an importer (no orphan rule in `.dependency-cruiser.cjs`, no knip), and a new folder below `packages/server/src` needs no entry in a list. So the pure files may stand without an importer.
 
-**Side by side, only in separate checkouts** (two builders in one tree break each other's `scope`, log and full verify; the tool itself runs steps in list order, and a full `pnpm verify` always has its container alone): S01a, S01b, S01c; after S02b the row S03a to S04b beside S04c and S04d. Later: S06 beside S08; S14 and S15 beside S13;
+**Side by side, only in separate checkouts** (two builders in one tree break each other's `scope`, log and full verify; the tool itself runs steps in list order, and a full `pnpm verify` always has its container alone): S01a, S01b, S01c; after S04a the row S04e, S04f, S04b beside S04c; S04d after S04e. Later: S06 beside S08; S14 and S15 beside S13;
 S16 beside any after S10; S18 beside S19.
 
 **The gate.** `skip_verify` everywhere. `verified` asks for the line `Verify: exit 0` and reads the end of the builder's own log `.tmp/tadf2-verify-<step>.log`, which may not be older than the newest change of code. The acceptance step's gate does not run `pnpm verify`: it takes longer than 1,000 s, and that limit is never raised. It reads the
@@ -36,7 +37,7 @@ record of the builder's run (`fullrun`) from a copy, because every `verify.mjs -
 
 ## Warnings of `validate`
 
-- "milestone M1 has 11 steps but no integrate step": S04b runs the whole speaker and gathers its open points, S04d closes the free half in its report, and S05a, the first step after the pause, is the `integrate` step that corrects the later briefs.
+- "milestone M1 has 13 steps but no integrate step": S04b runs the whole speaker and gathers its open points, S04d closes the free half in its report, and S05a, the first step after the pause, is the `integrate` step that corrects the later briefs.
 
 ## Departs from the spec
 
@@ -54,6 +55,21 @@ record of the builder's run (`fullrun`) from a copy, because every `verify.mjs -
 6. **What is cancelled** (Q41.1548, 7: older ones that were not sent). Not one whose journal holds the step `cap`, because its looks back must end. The cancelling after 24 hours raises `cap_failed`: 17/1885172 is class `quota`, the core repeats it hourly and never asks the binding, so Q41.1548, 5 ("every one that ends `failed`") would stay silent.
 7. **`listLeads` without the Page's token** is answered 190 by the speaker, though Meta's guide does not demand the token there: Q41.1551, 1 wants it, so its absence must show.
 8. **`readDsaDefaults`** takes an answer only with the `id` of its account; the spec names no such check.
+
+9. **Accounts we pay for show ads in the United States only** (a rule of the chain session, board orders 484, 517 and 529; the spec allows every place). Reason: the location fee, below. Creating a campaign or an ad set and starting one is refused with `place_not_allowed` before any request, by the places of the plan and again by Meta's own place data after the search. A circle needs its
+   centre in a coarse box of the 48 states, Alaska or Hawaii and at most 100 km. Connected accounts are not touched. Q41.1547 (payor, beneficiary) is built in full, for connected rows and for the day the rule is lifted: its 25 managed cases of `order.json` run with `managedPlaces` `any`. **Starting** is added here to "create and change": a campaign from before the rule would spend too. One constant
+   (`MANAGED_PLACES`) holds the rule; the binding is not registered without it (S08). It lowers the danger and does not end it: Meta also reaches people elsewhere.
+10. **An unknown currency is never an amount** (orders 477, 502, 508): stricter than Q41.710 as built, where the wire let one pass. S04e.
+
+## The location fee
+
+Source: Meta, "About location fees for ads on Meta technologies", https://www.facebook.com/business/help/1238737454289085, read on 24 and again on 25 December 2026. "Your ad budget or spend cap doesn't cover any location fees"; "the fee is added after your ads are delivered"; 100 dollars of ads shown in Italy are billed as 103. Austria 5 %, France 3 %, Italy 3 %, Spain 3 %,
+Türkiye 5 % through 31 December 2026, then 2.5 %, United Kingdom 2 %. It goes by where the ad is delivered, not by the advertiser's address, and leaving a country out is no guarantee. The list may change.
+
+**Not confirmed, two facts:** (1) whether `amount_spent` and the daily figures hold the fee; (2) how VAT on top is reckoned (on the ads, or on ads and fee). No tool can ask: both show on a bill only. TADF2-9 of `docs/HUMAN_TODO.md` (written by S04e). S16 prints the spending by country beside the account's figures.
+
+**Whose work.** TADS holds one dated table of rates per platform, and `shareLeft` and the funds hold back the highest rate of the plan's countries (orders 494 and 517). Looked for on 25 December 2026 in the briefs and code of `claude/final-build-tads`, `-tads-c`, `-tadm`, `-tady`: nothing yet. S05a ends BLOCKED when it is missing. The binding reckons nothing; the wire gives it
+`metaAds.readSpendByCountry` and `splitByCountry` (S04f), in the shape of TikTok's track (`claude/final-build-tadt2`, 81d2c7e0a, TADT2S02b). Two places are stricter than there: a code ISO leaves free (ZZ, XK) counts as unknown, and `differs` leaves out what rounding explains; both are for the chain session, if the five shall be alike to the letter.
 
 ## Does not fit
 
@@ -90,9 +106,13 @@ Where the spec does not fit the code in `main` (or the contracts of the other tr
 19. **Where B4's faults live.** Twelve faults are named, and no file for them: seven and S13's three are mistakes of the binding (`faultyBinding`, S12), two of the core (`stop_time_believed`, `object_rate_holds_account`), which need a seam in tests. TADR's `--plant` has only the shared ones. An ask of TADR.
 20. **A new ad set beside ad sets without an end day, Q41.1546, 5.** When none of them has one and the change names a day, the spec can be read as `end_day_unknown` or as the day of the change (review of S01a). Settled: `end_day_unknown`, nothing sent. When some have one, the earliest known counts. Cases in S01c, code in S09a (`P/end-days.ts`), used by S09b.
 
+21. **What `checkPlan` lets pass and the wire throws on** (TADK's ready message, point 8): an amount that rounds to 0 in Meta's unit, an ad with a form and a phone. S05a, point 15 settles the code, S09a refuses. An address in capitals: repaired in the wire (S04e, TADK-F4); half a character in an address is TADK's (TADK-F5).
+22. **The door and `breakdowns`.** `transport/reach.ts` in `main` lets `/act_<id>/insights` through and looks at `fields`; I found no rule on `breakdowns`. Read, not run: S05a, point 12, and `merged.test.ts` of S05b run it. An entry, if one is needed, is a step of its own under the door's review.
+23. **Places the core looks up.** The rule of the United States needs the found places in `facts` before the next step is asked for. Whether the merged core gives them: S05a, point 11.
+
 ## Asks of other tracks
 
-For the chain session to pass on; nothing here was sent by this agent. TADS as read at c96fa22df, TADR's spec at f985cb64d.
+For the chain session to pass on; nothing here was sent by this agent. TADS as read at c96fa22df, TADR's spec at f985cb64d. **On 25 December 2026** the asks 1 to 7 stand in the briefs of `claude/final-build-tads-c` (270c4ba64): 1 in TADSS22a (09b, 13b, 16), 2 in TADSS20b, 3 in TADSS08c, 4 in 03b, 10c, 15a and 17 (`open_step`), 5 in 15a, 15c, 18b, 19c, 20b and 24a, 6 in 14b, 7 in 13b, 15b and 23b. S05a looks them up in the code.
 
 **TADS**
 
@@ -104,6 +124,12 @@ For the chain session to pass on; nothing here was sent by this agent. TADS as r
 6. TADSS14b: at Meta the address `https://fb.me/` of an ad with a lead form is no change by a person (point 11).
 7. For the used-up share (departure 4) S07 needs three things as TADS plans them now; none is new work, they should only not change: `shareLeft(tx, { accountId })` callable from the end-days job and from the record (TADSS13b), `pauseCampaign` with a cause `system_<code>` that cancels no open change (TADSS15b), and the table of causes in `watch/resume.ts`, to which a
    later track adds one line with a condition of its own (TADSS23b).
+
+**TADS, new on 25 December 2026** (numbered on after 12)
+
+13. New: the location fee held back, and its table of rates (above; orders 494 and 517).
+14. New: an account in a currency `@erp/money` does not know is refused when it is connected or made; `currencyDigits` comes from `@erp/money` alone.
+15. New: `owned` answers by kind and id (order 510).
 
 **TADR**, before its S02 and S06 freeze the frame (S04b's report brings the final list)
 

@@ -20,7 +20,8 @@ The documents say how the binding works, what is unproven and what staff do; eve
 
 ## Settled
 
-- Lines are added; what other tracks wrote stays. `docs/HUMAN_TODO.md`: TADF2-1 to TADF2-7 beside TADF2-8, in the spec's words.
+- Lines are added; what other tracks wrote stays. `docs/HUMAN_TODO.md`: TADF2-1 to TADF2-7, in the spec's words, beside TADF2-8 and TADF2-9, which stand there.
+- `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md` and `docs/BUILD_REPORT.md` say: accounts we pay for show ads in the United States only, why (Meta's location fee, with its page and the day), who lifts it (the chain session, once the table of rates of TADS is in `main`) and in which one place (`MANAGED_PLACES`); that `readSpendByCountry` exists and is not proven against Meta; and what the wire does with an unknown currency.
 - `docs/RUNBOOK.md`: Meta refuses; a new account and Page (our system user's rights, the monthly reset); the limit failed (`cap_failed`); a legal name is missing; how many tenants the pace carries, with and without bells.
 - `capacity/defaults.ts` gets the number KAD30 measured, never the estimate.
 - **The numbers are run once, by the builder**, each command on its own, before the full verify: `node tools/kpi/ads-bindings.mjs --platform meta --only <KPI> --gate` for KAD26 to KAD31 and KAD43, `--plant all --gate`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k6 --gate`. Each has its reading in `autobuild/kpi.json` and
@@ -30,7 +31,7 @@ The documents say how the binding works, what is unproven and what staff do; eve
 
 ## Done when
 
-- `node autobuild/steps/tadf2-checks.mjs kpis TADF2S21 KAD26 KAD27 KAD28 KAD29 KAD30 KAD31 KAD43 K1 K2 K6` passes; `pnpm test packages/ads-wire-meta` prints both KAD14 lines; the planted faults are all found
+- `node autobuild/steps/tadf2-checks.mjs kpis TADF2S21 KAD26 KAD27 KAD28 KAD29 KAD30 KAD31 KAD43 K1 K2 K6` passes; `pnpm test packages/ads-wire-meta` prints both KAD14 lines (31 of 31, 6 of 6); the planted faults are all found
 - `pnpm check:licences` passes; every copied file has its row (none is expected)
 - each document of Q41.1518 has its section or lines; `git diff` shows no line removed there
 - `node autobuild/steps/tadf2-checks.mjs needs`, `untouched`, `types`, `deleted`, `scope TADF2S21` pass

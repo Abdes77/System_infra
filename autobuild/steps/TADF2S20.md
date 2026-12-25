@@ -13,7 +13,7 @@ Every finding of S18 and S19 is repaired with a test that failed before, or answ
 
 ## Owns
 
-- `P/**`, `PT/**`, `packages/ads-wire-meta/src/dsa.ts`, `packages/ads-wire-meta/src/instagram.ts`, `packages/ads-wire-meta/test/**`
+- `P/**`, `PT/**`, `packages/ads-wire-meta/src/{dsa,instagram,by-country,money,tables,accounts,objects,figures,results,manager}.ts`, `packages/ads-wire-meta/test/**`
 - `packages/server/src/advertising/changes/order.ts`, `packages/server/src/advertising/changes/claim.ts`, `packages/server/src/advertising/plans/launch.ts`, `packages/server/src/advertising/plans/end-days.ts`, `packages/server/src/advertising/plans/share-used.ts`,
   `packages/server/src/advertising/changes/verdict.ts`, `packages/server/src/advertising/watch/resume.ts`,
   `packages/server/src/advertising/core/facts.ts` (only lines this track added), `packages/server/test/advertising/**`
