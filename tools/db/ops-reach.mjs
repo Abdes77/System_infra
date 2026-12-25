@@ -40,8 +40,11 @@ export function parseOpsReachArgs(argv) {
 
 /** What `--check` says of the database of `sql`, one line each; empty when nothing is wrong. */
 export async function checkLines(sql) {
-  const lines = (await reachDifference(sql)).map(formatReachDifference);
-  const reason = await unsafeRoleReason(sql, 'erp_ops', 'ops');
+  const differences = await reachDifference(sql);
+  const lines = differences.map(formatReachDifference);
+  // The check of a role reads one that does not exist as `superuser`: the line above says what is.
+  const missing = differences.some((d) => d.kind === 'role' && d.object === 'erp_ops');
+  const reason = missing ? null : await unsafeRoleReason(sql, 'erp_ops', 'ops');
   if (reason) lines.push(`erp_ops is not a safe role (${reason})`);
   lines.push(...(await plantedDefaults(sql)));
   for (const table of await tablesWithoutPolicy(sql)) {

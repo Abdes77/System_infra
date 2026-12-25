@@ -5,6 +5,8 @@
 // Everything happens in scratch databases, copies of the migrated template; what changes a role
 // itself in a private cluster, because roles belong to the whole server.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { checkLines } from '../../../../tools/db/ops-reach.mjs';
+import { warnsOnGitHub } from '../../src/migrate.ts';
 import {
   formatReachDifference,
   PLATFORM_FUNCTIONS,
@@ -305,6 +307,22 @@ it(
   SCRATCH_TIMEOUT_MS,
 );
 
+it("a warning is the GitHub job's too only for databases whose addresses the environment holds", () => {
+  const urls = {
+    MIGRATOR_PLATFORM_DATABASE_URL: 'postgres://host/platform',
+    MIGRATOR_TENANT_DATABASE_URL: 'postgres://host/tenant',
+  };
+  const job = { GITHUB_ACTIONS: 'true' };
+  expect(warnsOnGitHub(undefined, { ...urls, ...job })).toBe(true);
+  // Outside a job of GitHub.
+  expect(warnsOnGitHub(undefined, urls)).toBe(false);
+  // A named local target, whatever the environment holds.
+  expect(warnsOnGitHub('test', { ...urls, ...job })).toBe(false);
+  // No address at all: the run falls back to the local dev databases, as the two `pnpm db:migrate`
+  // of `.github/workflows/ci.yml` do. They are nobody's news either.
+  expect(warnsOnGitHub(undefined, job)).toBe(false);
+});
+
 describe('on a server of its own', () => {
   let cluster: RoleCluster | undefined;
   const own = () => {
@@ -315,6 +333,17 @@ describe('on a server of its own', () => {
     cluster = await roleCluster();
   }, SCRATCH_TIMEOUT_MS);
   afterAll(() => cluster?.stop(), SCRATCH_TIMEOUT_MS);
+
+  // First: the cluster has no role erp_ops yet, as every hosted database today.
+  it(
+    'without the role the check names that alone, and calls it no superuser',
+    async () => {
+      const env = await own().migrated('norole');
+      expect(await on(tenantUrl(env), checkLines)).toEqual(['the role erp_ops does not exist']);
+      await own().sql('drop database norole');
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
 
   /** The same in the transaction of a file and in the pass: nothing, a warning, the run goes on. */
   const getsNothing = async (name: string, reason: string) => {

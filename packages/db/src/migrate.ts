@@ -669,9 +669,7 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
     retries: options.retries ?? 5,
     retryPauseMs: options.retryPauseMs ?? 500,
     log: options.log ?? ((line) => console.log(line)),
-    // The local databases of a named target are nobody's news.
-    onGitHub:
-      options.target === undefined && (options.env ?? process.env).GITHUB_ACTIONS === 'true',
+    onGitHub: warnsOnGitHub(options.target, options.env),
   };
   // Refuse before any connection is made.
   for (const url of [platformUrl, ...Object.values(tenantUrls)]) assertDirectUrl(url);
@@ -717,6 +715,16 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
 export function targetName(target: string | undefined, env: Env = process.env): string {
   if (target !== undefined) return target;
   return commandEnv(undefined, env) === env ? 'env' : 'dev';
+}
+
+/**
+ * Whether a warning of a run is one of the GitHub job as well: in a job of GitHub, and only when the
+ * addresses come from the environment. The local databases of a named target are nobody's news, and
+ * neither is the local `dev` a job without addresses falls back to (the two `pnpm db:migrate` of
+ * `.github/workflows/ci.yml`).
+ */
+export function warnsOnGitHub(target: string | undefined, env: Env = process.env): boolean {
+  return env.GITHUB_ACTIONS === 'true' && targetName(target, env) === 'env';
 }
 
 /** The state of each tenant database, with its line; a database of several ids has one for each. */
