@@ -1,4 +1,6 @@
-# Hand-over of track TPO11, 25 December 2026, 09:04 UTC
+# Hand-over of track TPO11, 25 December 2026, 10:07 UTC
+
+**Now: S02a is closed (sixth full verify: exit 0). TPO9 31a198e21 and `main` 6dac108cf are merged, the corrected plan of 16 steps is installed. Next: S02b, and from there on the loop of `ab.mjs`, each step closed by `tpo11-checks.mjs prove` and `closed`. What stands below about S02a, the merges and `replan.patch` is history.**
 
 Kept current because the account may stop at its weekly limit (orders 492, 627). Session: session_016RdqYiekRyqCdXyACGjXB7, check-in trig_012a5FLAVjoJsxBMN12ko5vA (minute 44).
 
