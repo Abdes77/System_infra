@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-24T23:54:46Z",
   "runner": "016RdqYiekRyqCdXyACGjXB7",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TPO11S02a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "6a12485624ce9cadbfc3a45b7bfb1e45647278a3",
+    "issued": false,
+    "issued_at": "2026-12-25T00:35:57Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TPO11S01a": {
       "status": "done",
@@ -24,7 +33,7 @@
     },
     "TPO11S02a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TPO11S02b": {
       "status": "todo",
@@ -105,6 +114,5 @@
     "TPO11S13"
   ],
   "watchdog": "trig_012a5FLAVjoJsxBMN12ko5vA",
-  "runner_started_at": "2026-12-24T23:54:49Z",
-  "reason": "align later briefs with the reviewed facts"
+  "runner_started_at": "2026-12-24T23:54:49Z"
 }
