@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T21:42:10Z",
   "runner": "01Mqro99RJ4NbdKnPQqjDDt1",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI04S03b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "8ca7cbb7872b1573ab8f4d399d6ec90da83a8fb2",
+    "issued": false,
+    "issued_at": "2026-12-25T01:56:22Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI04S01": {
       "status": "done",
@@ -137,6 +146,14 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TUI04S03b": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TUI04S01e": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -170,6 +187,5 @@
   ],
   "watchdog": "trig_01AMbYTsBuoXnkFAsvYRnxfo",
   "runner_started_at": "2026-12-23T21:42:22Z",
-  "taken_over_at": "2026-12-24T11:42:30Z",
-  "reason": "S01d closes; then main 3ba862cac is merged and S01e is planned"
+  "taken_over_at": "2026-12-24T11:42:30Z"
 }

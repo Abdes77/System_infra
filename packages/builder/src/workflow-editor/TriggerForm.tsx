@@ -26,7 +26,7 @@ import { ErrorList, selectClass } from '../forms/parts.tsx';
 import { rolesOf } from '../roles-editor/model.ts';
 import { DrawerCheck, DrawerCheckNote } from './DrawerCheck.tsx';
 import { EditorDrawer } from './EditorDrawer.tsx';
-import { FormulaInput } from './inputs/FormulaInput.tsx';
+import { FormulaBodyProvider, FormulaInput } from './inputs/FormulaInput.tsx';
 import { issueText } from './issue-text.ts';
 import { LEGEND, needsRole, type RunAs, RunAsPicker } from './RunAsPicker.tsx';
 import { browserZone, ScheduleFields } from './ScheduleFields.tsx';
@@ -211,6 +211,7 @@ function RecordFields({
 }) {
   const { t } = useTranslation('workflowEditor');
   const problems = useProblems(value);
+  const { body } = useWorkflowEditor();
   const id = useId();
   const eventProblems = problems('on', t('trigger.problem.events'));
 
@@ -280,17 +281,19 @@ function RecordFields({
           <p className="m-0 text-sm text-muted-foreground">{t('trigger.fieldsHint')}</p>
         </div>
       ) : null}
-      <FormulaInput
-        label={t('trigger.when')}
-        hint={t('trigger.whenHint')}
-        path="trigger.when"
-        stepId="trigger"
-        value={value.when?.formula ?? ''}
-        onChange={(formula) => {
-          const { when: _old, ...rest } = value;
-          onChange(formula === '' ? rest : { ...rest, when: { formula } });
-        }}
-      />
+      <FormulaBodyProvider value={{ ...body, trigger: value }}>
+        <FormulaInput
+          label={t('trigger.when')}
+          hint={t('trigger.whenHint')}
+          path="trigger.when"
+          stepId="trigger"
+          value={value.when?.formula ?? ''}
+          onChange={(formula) => {
+            const { when: _old, ...rest } = value;
+            onChange(formula === '' ? rest : { ...rest, when: { formula } });
+          }}
+        />
+      </FormulaBodyProvider>
     </>
   );
 }

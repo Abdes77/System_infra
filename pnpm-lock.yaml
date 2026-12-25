@@ -986,6 +986,9 @@ importers:
       '@erp/db':
         specifier: workspace:*
         version: link:../db
+      '@erp/formula':
+        specifier: workspace:*
+        version: link:../formula
       '@erp/i18n':
         specifier: workspace:*
         version: link:../i18n

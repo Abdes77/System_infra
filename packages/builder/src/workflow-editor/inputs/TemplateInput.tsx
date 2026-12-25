@@ -24,6 +24,7 @@ import {
   workflowNameSchema,
   workflowNamesAt,
   workflowValues,
+  workflowWords,
 } from './names.ts';
 
 export interface TemplateInputProps {
@@ -262,12 +263,7 @@ export function TemplateInput({ stepId, ...props }: TemplateInputProps) {
   };
 
   const offered = () => {
-    const schema = workflowNameSchema(store.objects, (name) => {
-      if (name === 'old') return t('workflowEditor:inputs.names.old');
-      if (name === 'trigger_user') return t('workflowEditor:inputs.names.trigger_user');
-      if (name === 'input') return t('workflowEditor:inputs.names.input');
-      return t(`records:list.system.${name}` as never, { defaultValue: name });
-    });
+    const schema = workflowNameSchema(store.objects, workflowWords(t));
     return workflowValues(workflowNamesAt(body, stepId, schema, i18n.language));
   };
 

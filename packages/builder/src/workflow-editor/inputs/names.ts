@@ -3,7 +3,7 @@
 // environment the check itself reads, with the variables of `scopeAt`; this file only lists what
 // to ask about.
 import { type LiveObject, workflowFormulaEnv } from '@erp/config';
-import { type LocalizedText, text } from '@erp/i18n';
+import { type LocalizedText, text, type useTranslation } from '@erp/i18n';
 import { type RecordTypeDef, type SchemaView, SYSTEM_FIELDS } from '@erp/records/model';
 import { type ScopeEntry, scopeAt, type Trigger } from '@erp/workflow';
 
@@ -26,6 +26,16 @@ export interface WorkflowNameSchema extends SchemaView {
   types: (RecordTypeDef & { fields: NamedField[] })[];
   /** The words of a system name or a variable of the trigger; absent: the name itself. */
   words?: (name: string) => string | undefined;
+}
+
+/** The `words` of `workflowNameSchema` from the catalog: the variables of the trigger and the system names. */
+export function workflowWords(t: ReturnType<typeof useTranslation>['t']) {
+  return (name: string): string => {
+    if (name === 'old') return t('workflowEditor:inputs.names.old');
+    if (name === 'trigger_user') return t('workflowEditor:inputs.names.trigger_user');
+    if (name === 'input') return t('workflowEditor:inputs.names.input');
+    return t(`records:list.system.${name}` as never, { defaultValue: name });
+  };
 }
 
 /** The record types of the draft as `workflowNamesAt` reads them. */

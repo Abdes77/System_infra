@@ -4,6 +4,7 @@ import { treeIssues, type WorkflowBody, workflowBodySchema } from '@erp/workflow
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { byLabel, click, type Mounted, setValue } from '../forms/helpers.tsx';
+import { options, typeFormula } from './formula.ts';
 import {
   ALL_FEATURES,
   button,
@@ -702,5 +703,96 @@ describe('the drawer', () => {
     await open(record, {}, { stage: 'restricted', features: ALL_FEATURES });
     expect(dialog()).toBeNull();
     expect(slot('workflow-edit-trigger')?.getAttribute('aria-disabled')).toBe('true');
+  });
+});
+
+describe('the condition in the formula editor', () => {
+  const record: WorkflowBody['trigger'] = { kind: 'record', typeId: DEAL, on: ['created'] };
+  const area = () => when() as HTMLTextAreaElement;
+  const names = () =>
+    options().map((o) => o.querySelector('.font-mono')?.textContent ?? o.textContent);
+  const listed = () => document.querySelector('[role="listbox"]:not([hidden])');
+  const key = async (name: string) => {
+    await act(async () => {
+      area().dispatchEvent(
+        new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }),
+      );
+    });
+    await settle();
+  };
+  const ready = async () => {
+    await act(() => vi.waitFor(() => expect(when()).toBeTruthy()));
+    area().focus();
+  };
+  const formulas = () => ({
+    check: vi.fn(),
+    functions: vi.fn(),
+    status: vi.fn(),
+    retry: vi.fn(),
+    plans: vi.fn(),
+  });
+
+  it('takes a name and a function by the keyboard', async () => {
+    const source = await open(record);
+    await ready();
+    await typeFormula(area(), 'tit');
+    expect(names()[0]).toContain('title');
+    await key('Enter');
+    expect(area().value).toBe('title');
+    await act(() =>
+      vi.waitFor(async () => {
+        await typeFormula(area(), 'title = LOW');
+        expect(names()[0]).toContain('LOWER');
+      }),
+    );
+    await key('Tab');
+    expect(area().value).toBe('title = LOWER(');
+    await typeFormula(area(), 'title = LOWER("a")');
+    expect((await saved(source)).trigger).toMatchObject({
+      when: { formula: 'title = LOWER("a")' },
+    });
+  });
+
+  it('offers the names of the copy being edited, not of the saved trigger', async () => {
+    await open(record);
+    await ready();
+    await typeFormula(area(), 'ol');
+    expect(names().join()).not.toMatch(/\bold\b/);
+    await click(box('updated'));
+    await typeFormula(area(), 'old');
+    expect(names().join()).toMatch(/\bold\b/);
+  });
+
+  it.each<[string, string[]]>([
+    ['without records.formulas', ALL_FEATURES],
+    ['with it', [...ALL_FEATURES, 'records.formulas']],
+  ])('is drawn %s and asks no formula procedure', async (_name, features) => {
+    const api = formulas();
+    const source = memorySource({
+      workflows: [{ id: ON_DEAL, key: 'a_deal', body: flow('Tell sales', record) }],
+    });
+    const opened = await openWorkflows({ source, features });
+    view = opened.view;
+    await press((await openMenu(opened.host, 'a_deal'))('Open'), 'Enter');
+    await press(slot('workflow-edit-trigger'), 'Enter');
+    await ready();
+    expect(area().getAttribute('dir')).toBe('ltr');
+    await typeFormula(area(), 'tit');
+    expect(names()[0]).toContain('title');
+    for (const call of Object.values(api)) expect(call).not.toHaveBeenCalled();
+  });
+
+  it('closes the list with Escape first, and only then asks about the drawer', async () => {
+    await open(record);
+    await ready();
+    await typeFormula(area(), 'tit');
+    expect(listed()).not.toBeNull();
+    await key('Escape');
+    expect(listed()).toBeNull();
+    expect(slot('drawer-discard')).toBeNull();
+    expect(drawer()).not.toBeNull();
+    expect(focused()).toBe(area());
+    await key('Escape');
+    expect(slot('drawer-discard')).not.toBeNull();
   });
 });

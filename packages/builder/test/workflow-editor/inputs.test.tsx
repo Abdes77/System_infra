@@ -4,11 +4,14 @@ import type { ConfigDoc } from '@erp/config';
 import { dirOf } from '@erp/i18n';
 import type { WorkflowBody, WorkflowIssue } from '@erp/workflow';
 import { act, type ReactNode, useState } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type BuilderContextValue, BuilderProvider } from '../../src/context.tsx';
 import { FormLookupsProvider } from '../../src/forms/index.ts';
 import { AuthorTextInput } from '../../src/workflow-editor/inputs/AuthorTextInput.tsx';
-import { FormulaInput } from '../../src/workflow-editor/inputs/FormulaInput.tsx';
+import {
+  FormulaBodyProvider,
+  FormulaInput,
+} from '../../src/workflow-editor/inputs/FormulaInput.tsx';
 import { TemplateInput } from '../../src/workflow-editor/inputs/TemplateInput.tsx';
 import { workflowIssuePlaces } from '../../src/workflow-editor/issues.ts';
 import {
@@ -17,7 +20,10 @@ import {
 } from '../../src/workflow-editor/use-workflow-check.ts';
 import { WorkflowEditorProvider } from '../../src/workflow-editor/WorkflowEditor.tsx';
 import { button, click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
-import { DEAL, flow, layerOf, STEP } from './fixtures.ts';
+// The formula editor is loaded late; loaded here, a test does not wait for its transform.
+import '@erp/ui/formula-editor';
+import { DEAL, flow, layerOf, STEP, STEP_2 } from './fixtures.ts';
+import { options, typeFormula } from './formula.ts';
 import { press, settle } from './helpers.tsx';
 
 let view: Mounted | undefined;
@@ -58,6 +64,13 @@ async function show(check: WorkflowCheck, node: ReactNode) {
       </WorkflowEditorProvider>
     </BuilderProvider>,
   );
+  if (view.host.querySelector('[data-slot="formula-input"]')) {
+    await act(() =>
+      vi.waitFor(() =>
+        expect(view?.host.querySelector('[data-slot="formula-input"] textarea')).toBeTruthy(),
+      ),
+    );
+  }
   return view.host;
 }
 
@@ -90,6 +103,17 @@ function Held({
   });
 }
 
+const UNKNOWN = '"nope" is not a field, relation or variable you can use here.';
+
+/** Every line under the input that says a problem, the editor's and ours, without the place. */
+const messages = (host: ParentNode) =>
+  [
+    ...host.querySelectorAll(
+      '[data-slot="formula-input"] [aria-live] .text-destructive > p:first-child',
+    ),
+    ...host.querySelectorAll('[data-slot="formula-input"] > [data-slot="field-errors"] > li'),
+  ].map((p) => p.textContent);
+
 describe('FormulaInput', () => {
   const path = `steps.${STEP}.until`;
   const input = (
@@ -100,13 +124,14 @@ describe('FormulaInput', () => {
     const host = await show(checkOf([{ path, code: 'unknown_name', from: 0, to: 4 }]), input);
     const area = host.querySelector('textarea') as HTMLTextAreaElement;
     expect(area.getAttribute('aria-invalid')).toBe('true');
-    expect(describedBy(area)).toContain('nope');
+    expect(messages(host)).toEqual([UNKNOWN]);
+    expect(describedBy(area)).toContain(UNKNOWN);
     expect(describedBy(area)).toContain('A date');
     expect(area.getAttribute('dir')).toBe('ltr');
     expect(area.maxLength).toBe(4000);
     await show(checkOf([]), input);
-    expect(area.getAttribute('aria-invalid')).toBeNull();
-    expect(describedBy(area)).toBe('A date');
+    expect(area.getAttribute('aria-invalid')).toBe('false');
+    expect(describedBy(area)).toBe('A date ');
   });
 
   it('keeps what was typed while a check runs and when it failed', async () => {
@@ -123,6 +148,91 @@ describe('FormulaInput', () => {
   });
 });
 
+describe('the problems of a formula', () => {
+  const path = `steps.${STEP}.until`;
+  const general = 'Something in this workflow is not right.';
+  const draw = (
+    <FormulaInput label="Until" required value="nope + 1" path={path} onChange={() => {}} />
+  );
+  const times = (text: string) => (document.body.textContent ?? '').split(text).length - 1;
+  const area = (host: ParentNode) => host.querySelector('textarea') as HTMLTextAreaElement;
+
+  it('says one the editor has words for once', async () => {
+    const host = await show(checkOf([{ path, code: 'unknown_name', from: 0, to: 4 }]), draw);
+    expect(times(UNKNOWN)).toBe(1);
+    expect(messages(host)).toEqual([UNKNOWN]);
+    expect(area(host).required).toBe(true);
+  });
+
+  it.each<[string, WorkflowIssue, string]>([
+    ['a code it does not know', { path, code: 'brand_new', from: 0, to: 4 }, general],
+    ['one without a place', { path, code: 'missing_ref' }, 'Something it names no longer exists.'],
+  ])('says %s in our words, tied to the input', async (_name, issue, words) => {
+    const host = await show(checkOf([issue]), draw);
+    expect(times(words)).toBe(1);
+    expect(times('The formula is not accepted here.')).toBe(0);
+    expect(messages(host)).toEqual([words]);
+    expect(describedBy(area(host))).toContain(words);
+    expect(area(host).getAttribute('aria-invalid')).toBe('true');
+    expect(area(host).required).toBe(true);
+    await show(checkOf([]), draw);
+    expect(describedBy(area(host))).not.toContain(words);
+    expect(area(host).getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('says every problem, each once', async () => {
+    const host = await show(
+      checkOf([
+        { path, code: 'unknown_name', from: 0, to: 4 },
+        { path, code: 'type_mismatch', from: 7, to: 8 },
+        { path, code: 'missing_ref' },
+      ]),
+      draw,
+    );
+    expect(messages(host)).toEqual([
+      UNKNOWN,
+      'This part has a type the formula cannot use here, for example text where a number is needed.',
+      'Something it names no longer exists.',
+    ]);
+    expect(describedBy(area(host))).toContain('Something it names no longer exists.');
+    expect(describedBy(area(host))).toContain(UNKNOWN);
+  });
+});
+
+describe('the names of a place', () => {
+  const made: WorkflowBody = flow(
+    'w',
+    { kind: 'record', typeId: DEAL, on: ['created'] },
+    {
+      start: STEP,
+      steps: [
+        { id: STEP, type: 'createRecord', typeId: DEAL, values: {}, saveAs: 'made', next: STEP_2 },
+        { id: STEP_2, type: 'wait', hours: 1 },
+      ],
+    },
+  );
+
+  it.each<[string, boolean]>([
+    [STEP_2, true],
+    [STEP, false],
+    ['trigger', false],
+  ])('at %s offers the record a step before made: %s', async (stepId, offered) => {
+    function Typed() {
+      const [value, setState] = useState('');
+      return (
+        <FormulaBodyProvider value={made}>
+          <FormulaInput label="Until" value={value} path="p" stepId={stepId} onChange={setState} />
+        </FormulaBodyProvider>
+      );
+    }
+    await show(checkOf([]), <Typed />);
+    await typeFormula(document.querySelector('textarea'), 'mad');
+    // A variable is shown by its name alone, then its kind.
+    const found = options().filter((o) => o.textContent === 'madeVariable');
+    expect(found.length).toBe(offered ? 1 : 0);
+  });
+});
+
 describe('a problem while a newer text is checked', () => {
   const name = '"nope" is not a field, relation or variable you can use here.';
 
@@ -135,7 +245,8 @@ describe('a problem while a newer text is checked', () => {
     const host = await show(check, draw('nope'));
     for (const typed of ['nope', 'titl', '']) {
       await show(check, draw(typed));
-      expect(describedBy(host.querySelector('textarea') as Element)).toBe(name);
+      expect(messages(host)).toEqual([name]);
+      expect(describedBy(host.querySelector('textarea') as Element)).toContain(name);
     }
   });
 
