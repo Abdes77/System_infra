@@ -9,14 +9,15 @@ repaired here: a red command is reported with its output (the KPI table of `auto
 
 Track T11F is in `main` and its archive in this branch since 24 December 2026 (`frozen.mjs --reviewed` reads
 `autobuild/archive/T11F/reports/T11FS01.review.md`). Should that file be missing, stop at once with `STATUS: BLOCKED`;
-do not copy or write it. The suites `copy`, `hosting-move` and `move-kpi` come from TS6DS13c.
+do not copy or write it. The suites `copy`, `hosting-move` and `move-kpi` come from
+TS6DS13c with a command of their own, outside the acceptance run (order 764); the report says "not in the acceptance run yet".
 
 Run each once, in this order, one at a time, and stop every process you started. The gate runs none of them
 again: it reads what they recorded.
 
 1. `pnpm verify`, to its end (about 2,300 s; the suite `verify` with its 1,000 s is not in the list below).
-2. `pnpm accept:run --only
-   copy,hosting-move,move-kpi,hosting,registry,kpi:k1,kpi:k2,kpi:k3,kpi:k4,kpi:k5,kpi:k6,kpi:k7,check:selftest,frozen:reviewed,e2e-gate:reviewed
+2. `pnpm accept:moves`, then `pnpm accept:run --only
+   hosting,registry,kpi:k1,kpi:k2,kpi:k3,kpi:k4,kpi:k5,kpi:k6,kpi:k7,check:selftest,frozen:reviewed,e2e-gate:reviewed
    --strict`. A K3 reading without a ready record index is "not measured".
 3. `pnpm accept:run --only test:e2e,test:a11y --strict`, then `node tools/accept/run.mjs --floor`. No browser
    test was added by this track.
@@ -37,7 +38,7 @@ says it left open for others, for the closing report (the four findings of T11F 
 
 ## Owns
 
-- `docs/acceptance/suites.json`, `autobuild/kpi.json`, `docs/KPI_LOG.md` (all written by the commands)
+- `docs/acceptance/{suites,moves}.json`, `autobuild/kpi.json`, `docs/KPI_LOG.md` (all written by the commands)
 
 ## Do not change
 
@@ -65,7 +66,9 @@ says it left open for others, for the closing report (the four findings of T11F 
   `server/test/billing-stage/states`, `intake/test/plan-size`, `server/test/isolation/resolved-cache` (set-up),
   `export-delete.test.ts` and `isolation/cross-cutting.test.ts` (sign-in cases at 5,000 ms), KINB9,
   `ads-text/test/hardening`, `server/test/knowledge/profile`, `tools/db/prune-test-tenants` (120 s),
-  `server-admin/test/plans/billing-policies`.
+  `server-admin/test/plans/billing-policies`, `server/test/isolation/experiments.test.ts` (TAB1 attack 6),
+  `server/test/assistant-files/readers.test.ts` (2 s), `server-admin/test/restore/import-schedules.test.ts` (A10),
+  `server/test/isolation/schedule.test.ts` (TSCH2 attack 13).
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.

@@ -68,6 +68,8 @@ What a run does with each state it finds: the table in `autobuild/steps/TS6DS07b
   `copy_running` and `window_lock` are tried again. With `wait: false` a runner that meets an abort in the bulk copy may
   end with `next: 'copy'`: the abort is then done by the next run, never read it as "the copy goes on". A cleaning looks
   only at `signal`, not at `sliceMs`.
+- From the review of TS6DS09: pass the list of `moveHooks()` as it is, or none, in `deps.hooks`: the built-in region hook is known by
+  object identity, and a copy of it would end every move with `hook_failed`.
 
 ## Read
 
@@ -124,7 +126,9 @@ What a run does with each state it finds: the table in `autobuild/steps/TS6DS07b
   `server/test/billing-stage/states`, `intake/test/plan-size`, `server/test/isolation/resolved-cache` (set-up),
   `export-delete.test.ts` and `isolation/cross-cutting.test.ts` (sign-in cases at 5,000 ms), KINB9,
   `ads-text/test/hardening`, `server/test/knowledge/profile`, `tools/db/prune-test-tenants` (120 s),
-  `server-admin/test/plans/billing-policies`.
+  `server-admin/test/plans/billing-policies`, `server/test/isolation/experiments.test.ts` (TAB1 attack 6),
+  `server/test/assistant-files/readers.test.ts` (2 s), `server-admin/test/restore/import-schedules.test.ts` (A10),
+  `server/test/isolation/schedule.test.ts` (TSCH2 attack 13).
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.

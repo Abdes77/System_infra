@@ -105,7 +105,9 @@ pattern: `closeConversation` in `ai/conversations.ts`). Refused, it throws the r
   `server/test/billing-stage/states`, `intake/test/plan-size`, `server/test/isolation/resolved-cache` (set-up),
   `export-delete.test.ts` and `isolation/cross-cutting.test.ts` (sign-in cases at 5,000 ms), KINB9,
   `ads-text/test/hardening`, `server/test/knowledge/profile`, `tools/db/prune-test-tenants` (120 s),
-  `server-admin/test/plans/billing-policies`.
+  `server-admin/test/plans/billing-policies`, `server/test/isolation/experiments.test.ts` (TAB1 attack 6),
+  `server/test/assistant-files/readers.test.ts` (2 s), `server-admin/test/restore/import-schedules.test.ts` (A10),
+  `server/test/isolation/schedule.test.ts` (TSCH2 attack 13).
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.

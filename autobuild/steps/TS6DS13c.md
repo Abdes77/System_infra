@@ -1,13 +1,17 @@
-# TS6DS13c · The track's acceptance suites, inside the time budget
+# TS6DS13c · The track's own acceptance suites, outside the full run
 
 Group 2.
 
 ## Outcome
 
-`tools/accept/suites.json` runs what this track must keep true, and the totals stay within their caps (Q30.63,
-Q30.64).
+The suites of this track stand OUTSIDE the acceptance run (order 764, 25 December 2026: the acceptance core is full; no track adds a
+suite to it, no cap is raised, no existing timeout is changed until the owner answers the budget question). They get one
+command and a reading of their own (Q30.63, Q30.64), and the closing report names them "not in the acceptance run yet".
 
-- Three entries, each with `step` and a `timeout` of at least 1.5 times its measured wall time:
+- `pnpm accept:moves [--only <ids>]` (`tools/accept/moves.mjs`, plain Node, built on the exported parts of `tools/accept/run.mjs` where
+  it exports them): runs the three suites one after the other (they share one database), each with a `timeout` of at least
+  1.5 times its measured wall time, exits non-zero when one fails or is cut off, and writes `docs/acceptance/moves.json`
+  with the entry shape of `docs/acceptance/suites.json` (`id`, `result`, `at`, seconds, passed tests):
   - `copy`: `pnpm test packages/db/test/copy tools/db/test/move.test.ts` (step TS6DS08b)
   - `hosting-move`: `pnpm test packages/server/test/hosting packages/server/test/isolation/hosting-move.test.ts
     packages/server-admin/test/moves.test.ts packages/server-admin/test/databases
@@ -15,20 +19,14 @@ Q30.64).
   - `move-kpi`: `pnpm kpi:move --gate --records 100000` (step TS6DS13a). The full size runs once more in the
     track's own acceptance (TS6DS15), not in the suites. After a suite run that wrote the smaller reading, put
     `autobuild/kpi.json` back to the full one (`git checkout -- autobuild/kpi.json`).
-- **Room**: with main 60cd040ec merged the core suites add up to 12,594 s of 12,600 and all of them to 15,849 of
-  16,200 (add them up again), so nearly all the room these entries need must be freed here. The caps are never raised,
-  no suite is dropped and no `minPassed` changes. Lower the timeouts of suites that run far under theirs: run each
-  such suite, keep each new timeout at least 1.5 times its measured time, and never lower `verify` or `test:e2e`. The
-  `S09x` entries are `extras`: they count in the second total only, so the three entries' room under 12,600 comes from
-  core suites (by the last recorded seconds about 950 s are above the factor of 1.5, `records:slow` and
-  `workflow-engine` first).
+- `tools/accept/suites.json` and `docs/acceptance/suites.json` stay as they are.
 - **The tight copy tests, before anything is measured.** The cases of `packages/db/test/copy` that go over every table
   grow with each table another track adds: "copies a tenant with rows in every table while it writes" (`runner.test.ts`)
   took 4,373 ms of its 5,000 in a full run and 2,843 alone, others are near 3.8 s. Split each case that took over 3 s in
   a full verify (`.tmp/verify/vitest.json`) into cases over slices of the tables, as `SLICES` in
   `packages/server/test/isolation/hosting.test.ts` and the shares of `bulk.test.ts` do: the slices together are checked
   to be the whole list, every assertion stays, no limit is raised and no work moves into a hook to hide its time.
-- One line in `docs/DECISIONS.md` per lowered timeout: old, measured, new.
+- One line in `docs/DECISIONS.md`: the suites, their command, why they are outside the run, what the owner's answer decides.
 
 ## Read
 
@@ -38,17 +36,18 @@ Q30.64).
 
 ## Owns
 
-- `packages/db/test/copy/*.test.ts` and `kit.ts` (the split only); `tools/accept/suites.json`,
-  `docs/acceptance/suites.json` (written by the command only), `docs/DECISIONS.md`
-  (lines at the end)
+- `packages/db/test/copy/*.test.ts` and `kit.ts` (the split only); `tools/accept/moves.mjs`
+  and its test in `tools/accept/test/`, `docs/acceptance/moves.json` (written by the command only), `package.json` (the one
+  script), `docs/DECISIONS.md` (lines at the end)
 
 ## Done when
 
-- `pnpm accept:run --only copy,hosting-move,move-kpi --strict` exited 0 (the gate reads the entries it recorded)
-- `pnpm test tools/accept` passes unchanged: both totals within their caps
+- `pnpm accept:moves` exited 0 (the gate reads the entries it recorded); its test shows that a red, a cut off and a missing
+  suite each give a non-zero exit and never `pass`
+- `pnpm test tools/accept` passes unchanged: `git diff` shows no change of `tools/accept/suites.json`
 - `pnpm test packages/db/test/copy` passes; the report names each split case with its time before and after, in a full
   verify at most 4 s each, and shows that no assertion and no table was lost
-- the report has a table: suite, old timeout, measured seconds, new timeout, factor; every factor at least 1.5
+- the report has a table: suite, measured seconds, timeout, factor; every factor at least 1.5
 - typecheck, lint and check pass, and the report has the line `Verify: exit 0`
 
 ## Out of scope
@@ -67,7 +66,9 @@ Q30.64).
   `server/test/billing-stage/states`, `intake/test/plan-size`, `server/test/isolation/resolved-cache` (set-up),
   `export-delete.test.ts` and `isolation/cross-cutting.test.ts` (sign-in cases at 5,000 ms), KINB9,
   `ads-text/test/hardening`, `server/test/knowledge/profile`, `tools/db/prune-test-tenants` (120 s),
-  `server-admin/test/plans/billing-policies`.
+  `server-admin/test/plans/billing-policies`, `server/test/isolation/experiments.test.ts` (TAB1 attack 6),
+  `server/test/assistant-files/readers.test.ts` (2 s), `server-admin/test/restore/import-schedules.test.ts` (A10),
+  `server/test/isolation/schedule.test.ts` (TSCH2 attack 13).
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
