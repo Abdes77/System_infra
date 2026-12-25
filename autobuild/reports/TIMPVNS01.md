@@ -5,11 +5,11 @@ Step TIMPVNS01. Vendor pages read 2026-12-24 as `.md`; no call to `api.notion.co
 ## Done when
 
 - Headings `## What exists`, `## Notion facts`, `## Not stated`, `## Terms`, `## Plan changes needed`: below.
-- `## Notion facts`: 45 rows, each with full address and date.
+- `## Notion facts`: 51 rows, each with full address and date.
 - `## Terms`: names 3.1(c), 3.1(h), 3.1(l), April 2, 2026 and the address.
 - `node tools/verify.mjs --only check`: run before this report was written, exit 0 (all checks passed).
 
-Deviations: none from the brief. Rule 14: nothing generic implemented, no search for code.
+Deviations: the report is about 19 KB, over the "about 15 KB" of the brief, of which 3 KB are the full addresses the gate wants; no fact was dropped for size. Rule 14: nothing generic implemented, no search for code.
 Skipped: none (the live check belongs to TIMPVNS09 and TIMPVNS10).
 
 ## What exists
@@ -24,7 +24,7 @@ Skipped: none (the live check belongs to TIMPVNS09 and TIMPVNS10).
 - `docs/HUMAN_TODO.md`: 12.TIMP-1 (line 1390) covers Notion's terms; **TIMPVN-1 does not exist yet** (TIMPVNS10 writes it).
 - TIMPV1 (runner, kit, Pipedrive) is in `origin/main`. **TIMPVH is not in the code**: `connectors/registry.ts` has no `sources` member on operations (claimed by chain f only).
 - Call gate: `connectors/call.ts` has `readError` (line 121, 253); the runner's `callVendor` (`intake/sources/run.ts:326-350`) passes on code and status only.
-- Other vendor tracks in these files: none merged besides TIMPV1. `origin/claude/final-build-timpvg` adds lines to `types/index.ts`, `sources/index.ts`, `features.ts`, `contract.test.ts`, both `registry.test.ts`, `en.json`, `.env.example`: a later merge keeps both sides.
+- Other vendor tracks in these files: none merged besides TIMPV1. `origin/claude/final-build-timpvg` (Google) and `-timpvm` (Microsoft) add lines to `types/index.ts`, `sources/index.ts`, `features.ts`, `contract.test.ts`, both `registry.test.ts`, `en.json`, `.env.example`: a later merge keeps both sides. timpvg also changes how `call.ts` cleans outputs.
 
 ## Notion facts
 
@@ -45,7 +45,9 @@ Skipped: none (the live check belongs to TIMPVNS09 and TIMPVNS10).
 | `result_type`: `page` or `data_source`; only wikis hold data sources as results. A result may be partial (`{object:"page", id}` only) | https://developers.notion.com/reference/query-a-data-source | 2026-12-24 |
 | Search body: `query`, `sort` (`{timestamp:"last_edited_time",direction}` or `{property:"relevance"}`), `start_cursor`, `page_size`, `filter` (`{property:"object", value:"page"\|"data_source", in_trash?}` or `{in_trash}`); nothing else | https://developers.notion.com/reference/post-search | 2026-12-24 |
 | `page_size` 1 to 100, default 100 ("most list endpoints"); a page may hold fewer although more remain; pass `next_cursor` unchanged; same filters and sort between requests | https://developers.notion.com/reference/pagination | 2026-12-24 |
-| Cursors are opaque strings (not only UUIDs since April 22, 2026); "do not parse, modify, or validate" | https://developers.notion.com/page/changelog | 2026-12-24 |
+| Cursors are opaque strings: "do not parse, modify, or validate"; they "may change in length, format, or structure at any time" and are not to be stored beyond passing them back | https://developers.notion.com/reference/versioning | 2026-12-24 |
+| A query's cursor is a string, not only a UUID, since April 22, 2026 (the schema on reference/post-search still says `format: uuid`) | https://developers.notion.com/page/changelog | 2026-12-24 |
+| Without a sort no order is promised; the same `archive_status` on every page of a query | https://developers.notion.com/reference/query-a-data-source | 2026-12-24 |
 | `sorts:[{timestamp:"created_time"\|"last_edited_time", direction:"ascending"}]` | https://developers.notion.com/reference/sort-data-source-entries | 2026-12-24 |
 | Filter `{timestamp:"created_time", created_time:{on_or_after:…}}`; one operator per condition, else `validation_error`; compared to the millisecond; no zone means UTC. Compound `and`/`or`: "Nesting is supported up to two levels deep" | https://developers.notion.com/reference/filter-data-source-entries | 2026-12-24 |
 | `last_edited_time`, `created_time` are "rounded down to the closest minute" (June 28, 2021) | https://developers.notion.com/guides/resources/historical-changelog | 2026-12-24 |
@@ -61,7 +63,8 @@ Skipped: none (the live check belongs to TIMPVNS09 and TIMPVNS10).
 | In a row a relation holds up to 25 links, `has_more: true` says more; people beyond 25 "may be omitted"; title and rich_text up to 25 mentions (not a length limit) | https://developers.notion.com/reference/page-property-values | 2026-12-24 |
 | A formula over a relation with more than 25 links evaluates only 25; layered rollups may be wrong | https://developers.notion.com/reference/query-a-data-source | 2026-12-24 |
 | `GET /v1/pages/{page}/properties/{property}` (`start_cursor`, `page_size`): a `list` for title, rich_text, people, relation, rollup, else one `property_item`; `next_url` is nested in `property_item` | https://developers.notion.com/reference/property-item-object | 2026-12-24 |
-| A rollup there is `incomplete` until the last page; a calculated one (e.g. sum) returns relation items; `show_unique, unique, median, count_per_group, percent_per_group` give `unsupported` | https://developers.notion.com/reference/property-item-object | 2026-12-24 |
+| There a missing page or property, or no access to the page, is a 404; missing capabilities are a 403 | https://developers.notion.com/reference/retrieve-a-page-property | 2026-12-24 |
+| A rollup there is `incomplete` until the last page; a calculated one (e.g. sum) returns relation items; `show_original` has `type:"array", array:[]`, its values stand in `results`; `show_unique, unique, median, count_per_group, percent_per_group` give `unsupported` | https://developers.notion.com/reference/property-item-object | 2026-12-24 |
 | A formula or rollup can be `{type:"unsupported", unsupported:{}}`; asking again does not help | https://developers.notion.com/reference/page-property-values | 2026-12-24 |
 | Properties based on relations to a data source that is not shared "will not be included" in the data source answer | https://developers.notion.com/reference/retrieve-a-data-source | 2026-12-24 |
 | Such access gaps can also leave relation values empty and formulas and rollups incomplete in rows | https://developers.notion.com/reference/page-property-values | 2026-12-24 |
@@ -75,7 +78,7 @@ Skipped: none (the live check belongs to TIMPVNS09 and TIMPVNS10).
 | 429 `rate_limited`, `Retry-After` whole seconds, repeated as string `additional_data.retry_after`; 529 `service_overload` retried the same way | https://developers.notion.com/reference/request-limits | 2026-12-24 |
 | `additional_data.rate_limit_reason`: `public_api_request_rate_limit, public_api_space_request_rate_limit, public_api_endpoint_rate_limit, mcp_tool_rate_limit, collection_router_too_many_requests, collection_router_upstream_429, public_api_request_blocked` (never ends by waiting); others possible | https://developers.notion.com/reference/request-limits | 2026-12-24 |
 | 400 `invalid_json, invalid_request_url, invalid_request, invalid_grant, validation_error, missing_version, invalid_beta`; 401 `unauthorized`; 403 `restricted_resource`; 404 `object_not_found` (also: not shared); 409 `conflict_error`; 429; 500 `internal_server_error`; 502 `bad_gateway`; 503 `service_unavailable, database_connection_unavailable`; 504 `gateway_timeout`; 529 | https://developers.notion.com/reference/status-codes | 2026-12-24 |
-| A query's 503 (`additional_data.retry_guidance`) advises backoff and a smaller `page_size`; the query also lists 406 | https://developers.notion.com/reference/query-a-data-source | 2026-12-24 |
+| A query's 503 (`additional_data.retry_guidance`) advises backoff and a smaller `page_size`; its schema also lists 406 `row_limit_exceeded` and more codes for 403, 404 and 409 than the row above: go by the status | https://developers.notion.com/reference/query-a-data-source | 2026-12-24 |
 
 ### Shapes
 
@@ -83,14 +86,17 @@ Skipped: none (the live check belongs to TIMPVNS09 and TIMPVNS10).
 |---|---|---|
 | `GET /v1/databases/{id}`: `title` (rich text), `parent` (page, block, workspace, or database in wikis), `data_sources [{id,name}]` (at most 100) | https://developers.notion.com/reference/retrieve-database | 2026-12-24 |
 | `GET /v1/data_sources/{id}`: `title` (rich text), `properties` keyed by **name**, each `{id,name,type,<type>:{…}}`, plus `database_parent`, `in_trash`. A data source's `parent` is `{type:"database_id", database_id}`; externally synced ones may be `{type:"data_source_id", data_source_id, database_id}` | https://developers.notion.com/reference/data-source | 2026-12-24 |
+| A row: `object, id, created_time, last_edited_time, in_trash, is_archived, is_locked, url, public_url, parent, properties, icon, cover, created_by, last_edited_by`; no `archived` | https://developers.notion.com/reference/query-a-data-source | 2026-12-24 |
 | A row's `parent`: `{type:"data_source_id", data_source_id, database_id}` | https://developers.notion.com/reference/parent-object | 2026-12-24 |
-| Schema of `button` is `{}` (response only), `place` `{}`; `verification` response only; unknown types are to be expected. Number `format` is a name (`number`, `dollar`, `euro`, `krona`, `franc`, `dirham`, `riyal`, `bitcoin`, …); no page says which currency `dollar` is | https://developers.notion.com/reference/property-object | 2026-12-24 |
+| Schema of `button` is `{}` (response only), `place` `{}`; `verification` `{}` (response only). Number `format` is a name (`number`, `dollar`, `euro`, `krona`, `franc`, `dirham`, `riyal`, `bitcoin`, …); no page says which currency `dollar` is | https://developers.notion.com/reference/property-object | 2026-12-24 |
+| New members of an answer come on every version without notice: "Ignore unknown response fields" | https://developers.notion.com/reference/versioning | 2026-12-24 |
 | Relation schema: `data_source_id, database_id, limit, type single_property\|dual_property` | https://developers.notion.com/reference/property-object | 2026-12-24 |
 | `GET /v1/users`: no guests, Custom Agents or permission groups; 403 without the user information capability; a personal access token cannot list users | https://developers.notion.com/reference/get-users | 2026-12-24 |
 | E-mail (`person.email`) only with the "with email addresses" capability | https://developers.notion.com/reference/capabilities | 2026-12-24 |
-| `GET /v1/users/me` needs a content, property or comment capability; `bot.workspace_id`, `bot.workspace_name` (null when the owner is a user) | https://developers.notion.com/reference/get-self | 2026-12-24 |
-| A people value can hold `{object:"group", id, name}` beside `{object:"user", id}` | https://developers.notion.com/reference/page-property-values | 2026-12-24 |
-| Date value `{start,end,time_zone}`; "The public API will always return the `time_zone` field as `null`" when rendering, offsets in `start`/`end` (December 14, 2021; the plan said unstated) | https://developers.notion.com/guides/resources/historical-changelog | 2026-12-24 |
+| `GET /v1/users/me` needs a content, property or comment capability; `bot.workspace_id` (text), `bot.workspace_name` (text or null) | https://developers.notion.com/reference/get-self | 2026-12-24 |
+| A people value can hold `{object:"group", id, name}` (`name` can be null) beside `{object:"user", id}`; `number` and `prefix` of a `unique_id` can each be null | https://developers.notion.com/reference/page-property-values | 2026-12-24 |
+| Date value `{start,end,time_zone}`: `time_zone` is "An IANA time zone" or null; left out in a write it returns as `null` | https://developers.notion.com/reference/page-property-values | 2026-12-24 |
+| Older and not repeated there: "The public API will always return the `time_zone` field as `null`", with offsets in `start`/`end` (December 14, 2021) | https://developers.notion.com/guides/resources/historical-changelog | 2026-12-24 |
 | A Notion-hosted file has `type:"file"`, a URL and `expiry_time`; the URL is valid one hour; external files never expire | https://developers.notion.com/reference/file-object | 2026-12-24 |
 
 Value examples (https://developers.notion.com/reference/page-property-values, read 2026-12-24):
@@ -107,17 +113,17 @@ Formula result types: `string, number, boolean, date, unsupported`. A verificati
 
 ## Not stated
 
-Looked again (the pages above, `.md`, and the site's search). The safe choice stands beside each.
+Looked again (pages and the site's search). The safe choice stands beside each.
 
-- Longest address, or how many `filter_properties` it may hold: our limit 100 ids and 6,000 characters.
+- Longest address, or how many `filter_properties` a query may hold: our limit 100 ids and 6,000 characters. The same parameter of `GET /v1/pages/{id}` has `maxItems: 100` (https://developers.notion.com/reference/retrieve-a-page); the schemas of query and search name none.
 - How an encoded id is written in a query string: "as-is, don't encode again" is said for SDK and API path only. Send as it arrived; the live check proves it.
-- Which characters a property id or cursor can hold: ids what `encodeURIComponent` leaves or makes; cursors printable ASCII without space, quotes, backslash, braces, brackets and `://`, at most 2,048, else the read ends.
-- Cursor lifetime: a 400 on a request with a cursor means read again (the changelog of April 22, 2026 names `400 validation_error` "The start_cursor provided is invalid").
-- Order of rows with the same time, also between queries that name different properties: assume one chain of cursors gives each row once; disagreeing column groups end `refused`.
+- Which characters a property id or cursor can hold: ids what `encodeURIComponent` leaves or makes; cursors printable ASCII without space, quotes, backslash, braces, brackets and `://`, at most 2,048, else the read ends. This is our guard against the vendor's advice (row on cursors): should cursors grow, reads end `bad_answer`.
+- Cursor lifetime: a 400 on a request with a cursor means read again (the changelog of April 22, 2026 names `400 validation_error` "The start_cursor provided is invalid"), also after a stop in which our state kept the cursor.
+- Order of rows with the same time, also between queries that name different properties: assume one chain of cursors gives each row once; disagreeing column groups end `refused`. Order that is not promised may change without a version (page on versioning).
 - Whether an ordinary answer always carries `request_status`: missing means complete.
 - Whether a public connection's per-connection budget is per installed workspace: pace for one budget.
 - Largest `page_size` of search (schema has no maximum; pagination says 100 for "most" lists): use 100.
-- Whether `time_zone` is ever filled in an answer today: the only statement is the one of 2021 (row above); keep converting it if it comes.
+- Whether `time_zone` is ever filled in an answer today: the statement of 2021 and today's reference do not say the same (rows above); keep converting it if it comes.
 - A 414 for a long address: no page names it.
 
 ## Terms
@@ -131,9 +137,10 @@ The address answers 200 but with a script shell without the text, so **the claus
 The briefs hold. These are corrections of detail; none changes a "Done when".
 
 - TIMPVNS02: an unknown property id in a query as 400 `validation_error` is confirmed vendor behaviour. The vendor also knows the body member `is_archived` (deprecated); refusing it, as the brief's rule does, stays right because we never send it.
-- TIMPVNS04: the title's id is not always `title` (synced data sources); assume it nowhere (the brief does not). `time_zone` is documented as returned `null`; keep the rule for a zone anyway. A partial result (`object` and `id` only) has no `created_time`, so by the brief it throws (`bad_answer`): keep, the connector requires content reading.
+- TIMPVNS04: the title's id is not always `title` (synced data sources); assume it nowhere (the brief does not). Whether `time_zone` comes back filled stays open; keep the rule for a zone. A group's `name` can be null. A partial result (`object` and `id` only) has no `created_time`, so by the brief it throws (`bad_answer`): keep, the connector requires content reading.
 - TIMPVNS06: add a synced table whose title id is not `title`, rows carrying an extra `_external_object_url` property that is not in the schema (ignored), and on the property endpoint a calculated rollup that returns relation items, and one with `unsupported`.
 - TIMPVNS07: `objects` phase 1 takes `parent.database_id` for both parent types (`database_id` and `data_source_id`). When filling a rollup gap from `import_values`, items are only the rollup's values for an array rollup; `property_item.rollup` of type `incomplete` or `unsupported` leaves the gap.
-- TIMPVNS09: the live list's "what a query answers for an unknown property id" and "whether `time_zone` is ever filled" are now documented; they stay as checks, not open facts.
+- TIMPVNS03: the head names our cursor pattern as a guard the vendor advises against; the code maps refusals by status, so the codes only the schemas list need nothing.
+- TIMPVNS09: "what a query answers for an unknown property id" is now documented and stays as a check; "whether `time_zone` is ever filled" stays open; add the longest cursor seen.
 - TIMPVNS10: the terms line must say the clause words come from the planner's helper; only date and address are confirmed by the changelog.
-- TIMPVNS03, TIMPVNS05, TIMPVNS08: none.
+- TIMPVNS05, TIMPVNS08: none.

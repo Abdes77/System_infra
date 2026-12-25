@@ -11211,5 +11211,5 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 
 ## Final build, track TIMPVN
 
-- TIMPVNS01: where Notion's pages say more than the plan, the pages win: a query answers `validation_error` for an unknown property id (upgrade guide), a synced data source's title property may have another id than `title`, and `time_zone` is returned as `null` (historical changelog, 14 December 2021); the safe handling of the briefs stays.
+- TIMPVNS01: where Notion's pages say more than the plan, the pages win: a query answers `validation_error` for an unknown property id (upgrade guide), a synced data source's title property may have another id than `title`, while whether `time_zone` ever comes back filled stays open (the historical changelog of 14 December 2021 says never, today's reference names an IANA zone or null); the safe handling of the briefs stays.
 - TIMPVNS01: the Developer Terms page answers with a script shell without its text, so clauses 3.1(c), (h) and (l) were not compared here; the report gives them as read by the planner's helper on 24 December 2026, and only the date April 2, 2026 and the address are confirmed (changelog). No unofficial interface of the vendor was called to get the text.
