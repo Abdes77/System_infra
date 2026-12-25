@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "01LiNex2NBmJBkZYZ4NrVH3L",
   "lean": true,
-  "current": {
-    "id": "TS6DS07e",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e027de304744396097102456899ee54a2f165935",
-    "issued": false,
-    "issued_at": "2026-12-25T02:32:00Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -207,8 +198,12 @@
       "review": "applied"
     },
     "TS6DS07e": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T04:26:21Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6DS10d": {
       "status": "todo",
@@ -270,5 +265,6 @@
   ],
   "watchdog": "trig_01VH93UpN29pbYyWwxnyL3q1",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-24T21:52:54Z"
+  "taken_over_at": "2026-12-24T21:52:54Z",
+  "reason": "later briefs: order 723 and notes of TS6DS07e"
 }
