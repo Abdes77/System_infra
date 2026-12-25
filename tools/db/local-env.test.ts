@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { loadDbEnv, localDbEnv, type MigrateTarget } from '../../packages/db/src/env.ts';
-import { dbEnv, root } from '../dev/lib.mjs';
+import { dbEnv, root, splitOpsUrls } from '../dev/lib.mjs';
 import { rehearsalDbEnv } from '../rehearse/upgrade.mjs';
 import { databases, roles } from './lib.mjs';
 
@@ -54,6 +54,34 @@ describe('the local environments and localDbEnv', () => {
     expect(env.DISPATCH_PLATFORM_DATABASE_URL).toBeUndefined();
   });
 
+  it('.env.example names the addresses of erp_ops, empty: a host of another project has none', () => {
+    const env = parseEnv(readFileSync(join(root, '.env.example'), 'utf8'));
+    expect(env.OPS_PLATFORM_DATABASE_URL).toBe('');
+    expect(env.OPS_TENANT_DATABASE_URL).toBe('');
+  });
+
+  it('the local stack keeps the addresses of erp_ops, and only them, for its staff processes', () => {
+    const dev = {
+      ...dbEnv('dev'),
+      OPS_TENANT_DATABASE_URL_B: 'x',
+      OPS_DIR: 'd',
+      OPS_S3_BUCKET: 'b',
+    };
+    const { staff, shared } = splitOpsUrls(dev);
+    expect(Object.keys(staff).sort()).toEqual([
+      'OPS_PLATFORM_DATABASE_URL',
+      'OPS_TENANT_DATABASE_URL',
+      'OPS_TENANT_DATABASE_URL_B',
+    ]);
+    expect(shared).toMatchObject({ OPS_DIR: 'd', OPS_S3_BUCKET: 'b' });
+    expect(
+      Object.keys(shared)
+        .filter((n) => n.startsWith('OPS_'))
+        .sort(),
+    ).toEqual(['OPS_DIR', 'OPS_S3_BUCKET']);
+    expect({ ...staff, ...shared }).toEqual(dev);
+  });
+
   it('pnpm db:setup creates the three databases of target multi', () => {
     const { platformUrl, tenantUrls } = loadDbEnv('migrator', localDbEnv('multi'));
     for (const url of [platformUrl, ...Object.values(tenantUrls)]) {
@@ -61,7 +89,7 @@ describe('the local environments and localDbEnv', () => {
     }
   });
 
-  it('every target connects erp_dispatch with the password pnpm db:setup gives the role', () => {
+  it('every target connects erp_dispatch and erp_ops with the password pnpm db:setup gives them', () => {
     for (const target of [
       'dev',
       'test',
@@ -72,9 +100,12 @@ describe('the local environments and localDbEnv', () => {
       'multi',
       'moved',
     ] as MigrateTarget[]) {
-      for (const url of Object.values(loadDbEnv('dispatch', localDbEnv(target)).tenantUrls)) {
-        const u = new URL(url);
-        expect([u.username, u.password], target).toEqual(['erp_dispatch', roles.erp_dispatch]);
+      for (const role of ['dispatch', 'ops'] as const) {
+        const { platformUrl, tenantUrls } = loadDbEnv(role, localDbEnv(target));
+        for (const url of [platformUrl, ...Object.values(tenantUrls)].filter(Boolean)) {
+          const u = new URL(url);
+          expect([u.username, u.password], target).toEqual([`erp_${role}`, roles[`erp_${role}`]]);
+        }
       }
     }
   });

@@ -44,8 +44,10 @@ import {
   ensureMetaTables,
   isTransient,
   quoteIdent,
+  reachLines,
   withTryLock,
 } from '../migrate.ts';
+import { reachPass, readyInStateB } from '../ops-reach.ts';
 import {
   GeneratedPlanError,
   generatedTableName,
@@ -78,6 +80,8 @@ export interface ApplyGeneratedOptions {
   /** How often an item that failed with a transient error is tried again in this run. */
   retries?: number;
   retryPauseMs?: number;
+  /** Whether a warning is written as one of the GitHub job as well (`migrate`). */
+  onGitHub?: boolean;
 }
 
 export interface ApplyGeneratedResult {
@@ -106,6 +110,7 @@ interface Settings {
   retryPauseMs: number;
   log: (line: string) => void;
   signal: AbortSignal | undefined;
+  onGitHub: boolean;
 }
 
 /** A session that works under the advisory lock. */
@@ -1210,9 +1215,8 @@ async function applyDatabase(
   const database = databaseName(url);
   const sql = connect(url);
   try {
-    await withTryLock(sql, `erp:migrate:${s.schema}`, async (lockHolder) => {
+    const work = async (lockHolder: number): Promise<void> => {
       const locked: Locked = { ...s, lockHolder, builds: { gaveUp: false } };
-      await ensureMetaTables(sql, s.schema);
       if (!(await tableExistsIn(sql, 'tenant', 'record_type_placements'))) {
         s.log(`migrate: generated: ${database} has no placements table; ${rows.length} skipped`);
         return;
@@ -1235,6 +1239,14 @@ async function applyDatabase(
       }
       if (s.signal?.aborted) return;
       await parityDatabase(sql, platform, databaseIds, base, tenantIds, metLock, locked, result);
+    };
+    await withTryLock(sql, `erp:migrate:${s.schema}`, async (lockHolder) => {
+      await ensureMetaTables(sql, s.schema);
+      // In state B a new table reaches `erp_ops` by the default privileges it must hold by now.
+      await readyInStateB(sql, { pending: rows.length > 0, log: reachLines(database, s).log });
+      await work(lockHolder);
+      // `--generated` runs this phase alone: the end of the files' run is not there to do it.
+      await reachPass(sql, reachLines(database, s));
     });
   } finally {
     await sql.end({ timeout: 5 });
@@ -1274,6 +1286,7 @@ export async function applyGeneratedMigrations(
     retryPauseMs: options.retryPauseMs ?? 500,
     log: options.log ?? ((line) => console.log(line)),
     signal: options.signal,
+    onGitHub: options.onGitHub === true,
   };
   const tenantIds = options.tenantIds;
   if (tenantIds?.some((id) => !UUID.test(id))) {

@@ -2,6 +2,7 @@
 // moves). Two scratch tenant databases of their own, copied from the run's template and dropped at
 // the end: the source, where the phase makes tables for tenants A and B, and a fresh target.
 import { createHash } from 'node:crypto';
+import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { applyGeneratedMigrations, isConnectionError } from '../../src/generated/apply.ts';
 import { generatedTableName, type TypeTablePlan } from '../../src/generated/plan.ts';
@@ -13,6 +14,8 @@ import {
 } from '../../src/generated/replay.ts';
 import { newId } from '../../src/id.ts';
 import * as entry from '../../src/index.ts';
+import { JSON_TYPES } from '../../src/json-types.ts';
+import { formatReachDifference, reachDifference } from '../../src/ops-reach.ts';
 import { pollUntil, withConn } from '../../src/testing.ts';
 import {
   ensureMoved,
@@ -66,6 +69,16 @@ const ledger = (db: ScratchTenantDatabase, tenantId: string) =>
 const urlOf = (db: ScratchTenantDatabase): string =>
   db.env[`MIGRATOR_TENANT_DATABASE_URL_${db.id.toUpperCase()}`] as string;
 
+/** In what erp_ops differs from erp_admin on a scratch database, one line each (T12HS02a). */
+async function reachOf(db: ScratchTenantDatabase): Promise<string[]> {
+  const sql = postgres(urlOf(db), { max: 1, onnotice: () => {}, types: JSON_TYPES });
+  try {
+    return (await reachDifference(sql)).map(formatReachDifference);
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
 const phase = (ids: string[]) =>
   applyGeneratedMigrations({ env: src().env, tenantIds: ids, log: quiet, retryPauseMs: 50 });
 
@@ -112,11 +125,15 @@ describe('replay of generated migrations', () => {
     );
     expect(await phase([a])).toEqual({ applied: [`g_${tableA}_index_3`], failed: [] });
 
+    // T12HS02a: a right erp_ops lacks on the target, which the pass at the end of the replay gives.
+    await on(dst(), 'revoke select on tenant.records from erp_ops');
+    expect(await reachOf(dst())).toEqual(['erp_ops lacks SELECT on table tenant.records']);
     const result = await replay(a);
     expect(result).toEqual({
       applied: [`g_${tableA}_create_1`, `g_${tableA}_columns_2`, `g_${tableA}_index_3`],
       present: [],
     });
+    expect(await reachOf(dst())).toEqual([]);
     expect(await ledger(dst(), a)).toEqual(await ledger(src(), a));
     expect(await ledger(dst(), b)).toEqual([]);
     const tablesThere = await withConn('migrator', dst().target, generatedTablesIn, dst().env);

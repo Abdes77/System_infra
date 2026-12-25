@@ -11,7 +11,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const ROLES = ['client', 'admin', 'migrator', 'dispatch'] as const;
+const ROLES = ['client', 'admin', 'ops', 'migrator', 'dispatch'] as const;
 const IDS = ['main', 'MAIN', 'b', 'B', 'eu_2', 'x-y', 'c', 'constructor', '__proto__', 'ß', ''];
 
 /** What `fn` gives, or the message of what it throws. */
@@ -60,6 +60,15 @@ const ENVS: Env[] = [
     DISPATCH_TENANT_DATABASE_URL: u('dt'),
     DISPATCH_TENANT_DATABASE_URL_B: u('dtb'),
     DISPATCH_TENANT_DATABASE_URL_MAIN: u('dmain'),
+  },
+  { OPS_PLATFORM_DATABASE_URL: u('op'), PLATFORM_DATABASE_URL: u('p') },
+  {
+    OPS_PLATFORM_DATABASE_URL: u('op'),
+    OPS_TENANT_DATABASE_URL: u('ot'),
+    OPS_TENANT_DATABASE_URL_B: u('otb'),
+    OPS_TENANT_DATABASE_URL_EU_2: '',
+    OPS_TENANT_DATABASE_URL_MAIN: u('omain'),
+    TENANT_DATABASE_URL_C: u('tc'),
   },
   { DISPATCH_TENANT_DATABASE_URL: '', TENANT_DATABASE_URL: u('t'), PLATFORM_DATABASE_URL: u('p') },
 ];

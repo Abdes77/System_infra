@@ -138,7 +138,7 @@ describe('the database role erp_admin in a tenant database', () => {
     }
   });
 
-  it('may run purge_tenant and nobody but the owner may run protect (§2.2, §2.5)', async () => {
+  it('may run purge_tenant, as erp_ops may, and nobody but the owner may run protect (§2.2, §2.5)', async () => {
     for (const db of tenantDatabases()) {
       const rows = await withConn('migrator', db.target, (c) => c.query(FUNCTIONS));
       expect(rows, db.id).toEqual([
@@ -153,7 +153,7 @@ describe('the database role erp_admin in a tenant database', () => {
           // It runs as the owner for every caller, so its search path is fixed.
           definer: true,
           config: 'search_path=pg_catalog, pg_temp',
-          may_run: 'erp_admin,erp_migrator',
+          may_run: 'erp_admin,erp_migrator,erp_ops',
         },
       ]);
       const refused = await withConn('admin', db.target, (c) =>

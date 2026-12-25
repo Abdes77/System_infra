@@ -8,10 +8,13 @@ import { quoteIdent } from './sync.mjs';
 
 /** The roles that may connect to a fenced database (design 2.9). */
 export const FENCE_ALLOWED = Object.freeze(['erp_migrator', 'erp_replicator', 'erp_backup']);
-/** The application roles every database has. */
-export const APPLICATION_ROLES = Object.freeze(['erp_client', 'erp_admin', 'erp_dispatch']);
-/** The application roles the fence keeps out: those, and erp_ops where it exists. */
-export const SWITCH_APPLICATION_ROLES = Object.freeze([...APPLICATION_ROLES, 'erp_ops']);
+/** The application roles the fence keeps out; a hosted database may not have erp_ops yet. */
+export const SWITCH_APPLICATION_ROLES = Object.freeze([
+  'erp_client',
+  'erp_admin',
+  'erp_dispatch',
+  'erp_ops',
+]);
 /** How long `endApplicationBackends` waits for the connections to be gone, unless told otherwise. */
 export const DEFAULT_TERMINATE_MS = 10_000;
 

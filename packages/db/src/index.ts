@@ -40,6 +40,7 @@ export {
   datedPartsStatus,
 } from './dated-parts.ts';
 export { currentDbRole, setDbRole } from './db-role.ts';
+export { opsConfigured } from './env.ts';
 export {
   type ApplyGeneratedOptions,
   type ApplyGeneratedResult,
@@ -153,7 +154,7 @@ export { type ReportingState, reportingState } from './reporting.ts';
 export { isReservedSubdomain, RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';
 export { normaliseHost, resolvableHost, resolveTenant } from './resolve-tenant.ts';
 export { RESTORE_SWAP_SQL, restoreStageClear, restoreStagePut } from './restore.ts';
-export { assertSafeDbRole } from './role-safety.ts';
+export { assertSafeDbRole, type PlainRoleProblem, plainRoleProblem } from './role-safety.ts';
 export {
   credentialAad,
   decodeBase64Strict,

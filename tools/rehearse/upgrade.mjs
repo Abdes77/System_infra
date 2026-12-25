@@ -215,6 +215,7 @@ const SEEN_MARGIN = 100;
 const PASSWORDS = {
   client: 'erp_client_local',
   admin: 'erp_admin_local',
+  ops: 'erp_ops_local',
   migrator: 'erp_migrator_local',
 };
 

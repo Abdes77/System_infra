@@ -2,7 +2,8 @@
 // login role named `erp_*` except the migrator (the owner, which reads the table directly) and the
 // two that may never reach a tenant database through it: erp_dispatch (tenancy.md §1.8: nothing on
 // platform_api) and erp_finder_import (§1.10: three functions of the place catalogue and no other). A
-// role a later track adds fails here until a migration of that track grants it both functions, or
+// role a later track adds fails here until a migration of that track grants it both functions (erp_ops
+// gets them at the end of every migrate run, ops-reach.ts), or
 // its clause of tenancy.md says that it holds neither; nobody else (PUBLIC) holds them.
 import { describe, expect, it } from 'vitest';
 import { withConn } from '../../src/testing.ts';
@@ -25,7 +26,7 @@ describe('the grants of the registry functions', () => {
       ),
     );
     const roles = [...new Set(rows.map((r) => r.role))];
-    expect(roles).toEqual(expect.arrayContaining(['erp_admin', 'erp_client']));
+    expect(roles).toEqual(expect.arrayContaining(['erp_admin', 'erp_client', 'erp_ops']));
     const missing = rows.filter((r) => !r.held).map((r) => `${r.role}: EXECUTE on ${r.fn}`);
     expect(missing, 'grant them in a migration of the track that adds the role').toEqual([]);
   });

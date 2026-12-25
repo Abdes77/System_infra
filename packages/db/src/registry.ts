@@ -2,7 +2,8 @@
 // lives for one role. The environment of the role wins (`TENANT_DATABASE_URL`,
 // `TENANT_DATABASE_URL_<ID>` and the role-prefixed forms of `loadDbEnv`); otherwise the role's own
 // sealed credential, read through `platform_api.database_endpoint` (which answers the row of the
-// calling login role only) and opened with DATABASE_SECRET_KEYS. The role `dispatch` reaches no
+// calling login role only: `erp_ops` reads the row of role `ops`) and opened with
+// DATABASE_SECRET_KEYS. The role `dispatch` reaches no
 // platform database (tenancy.md §1.8): a process that runs the queue reads that credential with its
 // own role (`currentDbRole()`) through `platform_api.dispatch_endpoint` (TS6CS07), which answers the
 // `dispatch` row only and nothing for a restored copy.

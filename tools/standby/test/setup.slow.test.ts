@@ -323,7 +323,7 @@ describe('standby:init', () => {
     'fences the standby: the application roles get 42501 at connect and cannot read the connection string',
     async () => {
       const { a, b } = pair();
-      for (const role of ['client', 'admin', 'dispatch']) {
+      for (const role of ['client', 'admin', 'dispatch', 'ops']) {
         let code: string | undefined;
         try {
           await withSql(b.url('erp', role), (sql) => sql`select 1`);
@@ -346,7 +346,7 @@ describe('standby:init', () => {
         'erp',
         `select r.rolname,
                 has_column_privilege(r.oid, 'pg_catalog.pg_subscription', 'subconninfo', 'select') as reads
-           from pg_roles r where r.rolname in ('erp_client', 'erp_admin', 'erp_dispatch', 'erp_backup')
+           from pg_roles r where r.rolname in ('erp_client', 'erp_admin', 'erp_dispatch', 'erp_ops', 'erp_backup')
           order by 1`,
       );
       // erp_backup reads it through pg_read_all_data (PostgreSQL 16; docs/DECISIONS.md, TS7AS03);
@@ -356,6 +356,7 @@ describe('standby:init', () => {
         ['erp_backup', true],
         ['erp_client', false],
         ['erp_dispatch', false],
+        ['erp_ops', false],
       ]);
     },
     CASE_MS,

@@ -1,0 +1,23 @@
+# The full verify, per step
+
+A step closes when the full verify is green on exactly the step's commit. Two proofs count:
+
+- **GitHub's job `verify`** on that commit (column "Run id": the number of the run).
+- **A local full `pnpm verify` with exit 0** on that commit in a clean tree (column "Run id": `local`;
+  the log's last lines go into the step's report). This is the rule since 25 December 2026, 02:45 UTC
+  (board orders 675 and 684: GitHub is clogged). It ended order 629, by which only GitHub's run counted
+  because KINB9 misses its 8,000 ms here on main alone.
+
+A red or cancelled run closes nothing, for whatever reason it is red. 
+
+Since 25 December 2026, 13:40 UTC (chain F's chain session): **one local full run proves up to four steps.** Each step
+keeps its own checks, typecheck, lint, check and review; the full run follows on the head of the last of them, and the
+steps are reported closed together when it exits 0 (each gets its line, with the commit that was run). A step's gate stays
+shut while a step more than three before it has no line here; T12HS18 and T12HS19 ask for every line. The track itself
+closes only with one full `pnpm verify` at exit 0 and `pnpm test:e2e`.
+
+| Step | Commit | Run id | verify | Closed | Base (main) |
+| --- | --- | --- | --- | --- | --- |
+| T12HS01 | 02f3460ce4e59fc76c222ae5e55cf97240021646 | 51714164774 | success | yes | fccd63fb63f93ec871f86f1bf6579edced6a0bf7 |
+| T12HS01b | 176bb5a0b4b6aac1d44952d6e7ce19cc584b016f | 51734291994 | success | yes | 3709b473e919b6a3034ac9cde4d580947a1a17f7 |
+| T12HS01c | 31ee34d181786817bde97ea1c0e2760263e9d32f | 51762613981 | success | yes | 0f415bde370a01db01245a3d251333aa5814fd55 |

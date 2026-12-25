@@ -17,11 +17,12 @@ import type {
   TestTenantOptions,
 } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
-import { commandEnv, type Env, loadDbEnv } from './env.ts';
+import { commandEnv, type Env, loadDbEnv, localDbEnv } from './env.ts';
 import { newId } from './id.ts';
 import { JSON_TYPES } from './json-types.ts';
 import { LOCAL_SUPERUSER } from './local-superuser.ts';
 import { forceLogFlag, type LogFlag, setLogFlagClock } from './logs.ts';
+import { flipToOps, giveBack, type ReachState, reachGate, reachState } from './ops-reach.ts';
 import { openQueue, type Queue, type QueueOverrides } from './queue.ts';
 import { configuredDomains } from './resolve-tenant.ts';
 import { endReportingPools, openTenantPool, reportingPool, tenantStatement } from './tenant-db.ts';
@@ -356,7 +357,7 @@ export function reportingStandInEnv(
   databaseId = 'main',
   applicationName = 'erp_reporting',
   fromDatabaseId = databaseId,
-  fromRole: 'client' | 'admin' = 'client',
+  fromRole: 'client' | 'admin' | 'ops' = 'client',
 ): Record<string, string> {
   const id = databaseId.toLowerCase();
   if (!/^[a-z0-9_]+$/.test(id)) {
@@ -382,18 +383,37 @@ export { LOCAL_SUPERUSER };
 export const SCRATCH_TEMPLATE_PREFIX = 'erp_tpl_';
 
 const dbPackage = join(dirname(fileURLToPath(import.meta.url)), '..');
-let templateName: string | undefined;
+const templateNames = new Map<string, string>();
+
+/** `file` and every file it imports by a relative path, directly or through one another. */
+function withImports(file: string, found = new Set<string>()): Set<string> {
+  if (found.has(file)) return found;
+  found.add(file);
+  for (const [, path] of readFileSync(file, 'utf8').matchAll(/\bfrom '(\.[^']+)'/g)) {
+    withImports(join(dirname(file), path as string), found);
+  }
+  return found;
+}
 
 /**
  * The name of the scratch template of this checkout: `erp_tpl_` and 16 hex of a SHA-256 over the
- * files of `packages/db/migrations` (path and content, in path order) and the migration runner,
- * so a changed migration names a new template, and the run's log flag (`testLogFlag()`, T11AS03),
- * which the template's `lifecycle.settings` holds. The global setup builds it (fully migrated, one
+ * files of `packages/db/migrations` (path and content, in path order), the migration runner and the
+ * code that gives `erp_ops` its rights (`ops-reach.ts` with what it imports), so a changed migration
+ * or right names a new template, the run's log flag (`testLogFlag()`, T11AS03),
+ * which the template's `lifecycle.settings` holds, and the gate `OPS_REACH_GATE` (T12HS02b), which
+ * decides whether the template is in state A or B. The global setup builds it (fully migrated, one
  * database for the platform and the tenant schemas, as `pnpm db:migrate` does when every URL
  * names one database).
  */
 export function scratchTemplateName(): string {
-  if (templateName) return templateName;
+  const gate = reachGate();
+  const name = templateNames.get(gate) ?? scratchTemplateNameOf(dbPackage);
+  templateNames.set(gate, name);
+  return name;
+}
+
+/** `scratchTemplateName` of the package folder `root` (a test edits a copy); nothing is remembered. */
+export function scratchTemplateNameOf(root: string): string {
   const hash = createHash('sha256');
   const files: string[] = [];
   const walk = (dir: string): void => {
@@ -403,17 +423,22 @@ export function scratchTemplateName(): string {
       else if (e.isFile()) files.push(full);
     }
   };
-  walk(join(dbPackage, 'migrations'));
-  files.push(join(dbPackage, 'src', 'migrate.ts'));
+  walk(join(root, 'migrations'));
+  files.push(
+    ...new Set([
+      join(root, 'src', 'migrate.ts'),
+      ...withImports(join(root, 'src', 'ops-reach.ts')),
+    ]),
+  );
   for (const file of files.sort()) {
-    hash.update(`${relative(dbPackage, file).split('\\').join('/')}\0`);
+    hash.update(`${relative(root, file).split('\\').join('/')}\0`);
     hash.update(readFileSync(file));
     hash.update('\0');
   }
   // A copy writes its log rows as the shared test databases do: the flag is part of the name.
   hash.update(`logs=${testLogFlag()}\0`);
-  templateName = `${SCRATCH_TEMPLATE_PREFIX}${hash.digest('hex').slice(0, 16)}`;
-  return templateName;
+  hash.update(`reach=${reachGate()}\0`);
+  return `${SCRATCH_TEMPLATE_PREFIX}${hash.digest('hex').slice(0, 16)}`;
 }
 
 const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`;
@@ -446,6 +471,95 @@ export function createFromScratchTemplate(
       where datname = ${quoteLiteral(name)}`,
   );
   return true;
+}
+
+/** A scratch database of `scratchInState`. */
+export interface ScratchInState {
+  name: string;
+  /** The URL variables of every role of the target `test`, each naming this database. */
+  env: Record<string, string>;
+  /** Drops the database and whatever is connected to it; call it in `afterAll` or `finally`. */
+  drop(): Promise<void>;
+}
+
+/** What the names of the databases of `scratchInState` start with; the time and 8 hex follow. */
+const STATE_PREFIX = 'erp_reach_state_';
+/** A database of an earlier run is taken for left behind when it is older than this. */
+const STATE_LEFT_BEHIND_S = 2 * 60 * 60;
+
+/**
+ * A scratch database, fully migrated (platform and tenant side in one), whose record is in `state`
+ * (T12H, ops-reach.ts), whatever `OPS_REACH_GATE` says: in A `erp_admin` and `erp_ops` hold the same
+ * in the tenant schemas, in B `erp_ops` alone holds the rights. It is a copy of the scratch template,
+ * or migrated from empty when there is none. A test whose outcome depends on the state makes its
+ * database here; the shared test databases are in the state of the run.
+ */
+export async function scratchInState(state: ReachState): Promise<ScratchInState> {
+  const name = `${STATE_PREFIX}${Math.floor(Date.now() / 1000)}_${randomBytes(4).toString('hex')}`;
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(localDbEnv('test'))) {
+    if (!value) continue;
+    const url = new URL(value);
+    url.pathname = `/${name}`;
+    env[key] = url.toString();
+  }
+  /** One statement at a time as the local superuser in the database `postgres`. */
+  const asSuperuser = async (...statements: string[]): Promise<Row[]> => {
+    const url = new URL(env.MIGRATOR_TENANT_DATABASE_URL as string);
+    url.username = LOCAL_SUPERUSER.name;
+    url.password = LOCAL_SUPERUSER.password;
+    url.pathname = '/postgres';
+    const sql = postgres(url.toString(), { max: 1, onnotice: () => {}, types: JSON_TYPES });
+    try {
+      let rows: Row[] = [];
+      for (const statement of statements) rows = [...(await sql.unsafe(statement))] as Row[];
+      return rows;
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  };
+  const dropOf = (database: string) => `drop database if exists "${database}" with (force)`;
+  const drop = async () => {
+    await asSuperuser(dropOf(name));
+  };
+  const old = await asSuperuser(
+    `select datname::text as name from pg_database
+      where datname ~ '^${STATE_PREFIX}[0-9]{10}_[0-9a-f]{8}$'
+        and substr(datname, ${STATE_PREFIX.length + 1}, 10)::bigint
+            < extract(epoch from now()) - ${STATE_LEFT_BEHIND_S}`,
+  );
+  for (const row of old) await asSuperuser(dropOf(String(row.name)));
+
+  const template = scratchTemplateName();
+  const [present] = await asSuperuser(
+    `select datname from pg_database where datname = ${quoteLiteral(template)}`,
+  );
+  await asSuperuser(
+    `create database "${name}"${present ? ` template "${template}"` : ''} owner erp_migrator`,
+  );
+  try {
+    const { connect, migrate } = await import('./migrate.ts');
+    if (present) {
+      // A copy does not take over the privileges of the database (`createFromScratchTemplate`).
+      await asSuperuser(
+        `update pg_database set datacl =
+           (select datacl from pg_database where datname = ${quoteLiteral(template)})
+          where datname = ${quoteLiteral(name)}`,
+      );
+    } else await migrate({ env, log: () => {}, retryPauseMs: 50 });
+    const sql = connect(env.MIGRATOR_TENANT_DATABASE_URL as string);
+    try {
+      if ((await reachState(sql)) !== state) {
+        await (state === 'B' ? flipToOps(sql, 'main') : giveBack(sql, 'main'));
+      }
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  } catch (error) {
+    await drop();
+    throw error;
+  }
+  return { name, env, drop };
 }
 
 /**
@@ -502,8 +616,14 @@ const TEMP_SESSION_REFUSED =
   /^\s*(begin|start\s+transaction|commit|end|rollback|abort|savepoint|release|prepare\s+transaction|reset|discard|set\s+(local\s+|session\s+)?session\s+authorization)\b/i;
 
 /** A role of `withTempObjects`; `finder_import`: tenancy.md §1.10. */
-export type TempRole = 'client' | 'admin' | 'dispatch' | 'finder_import';
-export const TEMP_ROLES: readonly TempRole[] = ['client', 'admin', 'dispatch', 'finder_import'];
+export type TempRole = 'client' | 'admin' | 'ops' | 'dispatch' | 'finder_import';
+export const TEMP_ROLES: readonly TempRole[] = [
+  'client',
+  'admin',
+  'ops',
+  'dispatch',
+  'finder_import',
+];
 
 /**
  * Runs `fn` as the given app role (`erp_<role>`) in one transaction that may create temporary

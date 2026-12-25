@@ -259,6 +259,7 @@ export function billingDbEnv(base = {}) {
   for (const [role, password] of [
     ['client', 'erp_client_local'],
     ['admin', 'erp_admin_local'],
+    ['ops', 'erp_ops_local'],
     ['migrator', 'erp_migrator_local'],
   ]) {
     const url = `postgres://erp_${role}:${password}@localhost:5432/${DATABASE}`;

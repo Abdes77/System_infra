@@ -25,6 +25,7 @@
     "db:migrate": "tsx packages/db/src/migrate.ts",
     "db:online": "tsx packages/db/src/online.ts",
     "db:parts": "tsx tools/db/parts.mjs",
+    "db:ops-reach": "tsx tools/db/ops-reach.mjs",
     "db:logs": "tsx tools/db/logs.mjs",
     "db:storage": "tsx tools/db/storage.mjs",
     "db:typemoves": "tsx tools/db/typemoves.mjs",

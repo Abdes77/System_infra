@@ -189,7 +189,7 @@ describe('who may run the restore functions and reach the stage (tenancy.md §1.
      order by p.proname`;
   const STAGE_PRIVILEGES = `
     select r::text || ' ' || v as held
-      from unnest(array['erp_client', 'erp_admin', 'erp_dispatch', 'public']) r,
+      from unnest(array['erp_client', 'erp_admin', 'erp_ops', 'erp_dispatch', 'public']) r,
            unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE',
                         'TRUNCATE', 'REFERENCES', 'TRIGGER']) v
      where has_table_privilege(r, 'tenant.restore_stage', v)`;
@@ -199,7 +199,7 @@ describe('who may run the restore functions and reach the stage (tenancy.md §1.
              as policies
       from pg_class c where c.oid = 'tenant.restore_stage'::regclass`;
 
-  it('are definer functions of erp_migrator with a fixed path, run by erp_admin only', async () => {
+  it('are definer functions of erp_migrator with a fixed path, run by erp_admin and erp_ops only', async () => {
     for (const db of DBS) {
       const rows = await withConn('migrator', db.target, (c) => c.query(FUNCTIONS));
       const expected = (name: string) => ({
@@ -207,7 +207,7 @@ describe('who may run the restore functions and reach the stage (tenancy.md §1.
         definer: true,
         owner: 'erp_migrator',
         config: 'search_path=pg_catalog, pg_temp',
-        may_run: 'erp_admin,erp_migrator',
+        may_run: 'erp_admin,erp_migrator,erp_ops',
         public_runs: false,
       });
       expect(rows, db.id).toEqual([
@@ -239,7 +239,7 @@ describe('who may run the restore functions and reach the stage (tenancy.md §1.
       expect(policy, db.id).toEqual([
         { enabled: true, forced: true, policies: 'tenant_isolation' },
       ]);
-      for (const role of ['client', 'admin'] as const) {
+      for (const role of ['client', 'admin', 'ops'] as const) {
         const code = await inTenant(role, db.target, newTenantId(), (c) =>
           codeOf(c.query('select count(*) from tenant.restore_stage')),
         );

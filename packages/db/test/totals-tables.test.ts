@@ -354,7 +354,7 @@ describe('the functions', () => {
     });
   });
 
-  it('grants: erp_client and erp_admin may execute them, public may not', async () => {
+  it('grants: erp_client, erp_admin and erp_ops may execute them, public may not', async () => {
     await each('migrator', async (c) => {
       const rows = await c.query(
         `select f.name, array(
@@ -368,7 +368,12 @@ describe('the functions', () => {
       );
       expect(rows).toHaveLength(FUNCTIONS.length);
       for (const r of rows) {
-        expect(r.who, String(r.name)).toEqual(['erp_admin', 'erp_client', 'erp_migrator']);
+        expect(r.who, String(r.name)).toEqual([
+          'erp_admin',
+          'erp_client',
+          'erp_migrator',
+          'erp_ops',
+        ]);
       }
     });
     for (const role of ['client', 'admin'] as const) {

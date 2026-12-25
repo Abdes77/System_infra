@@ -6,12 +6,14 @@ export type JsonObject = { [key: string]: Json };
 export type Row = Record<string, unknown>;
 
 /**
- * The four database roles: `erp_client`, `erp_admin`, `erp_migrator` and `erp_dispatch`
- * (tenancy.md §1). `dispatch` reaches only schemas `jobs` and `pgboss` of a tenant database
- * (§1.8): no tenant data, no platform database. A fifth login role, `erp_finder_import` (§1.10), is
- * not one of these: only the import of the place catalogue (`tools/finder`) signs in as it.
+ * The five database roles: `erp_client`, `erp_admin`, `erp_ops`, `erp_migrator` and `erp_dispatch`
+ * (tenancy.md §1). `ops` is the background work of the staff side on tenant databases, reached only
+ * through its own addresses (§4.1). `dispatch` reaches only schemas `jobs` and `pgboss` of a tenant
+ * database (§1.8): no tenant data, no platform database. A sixth login role, `erp_finder_import`
+ * (§1.10), is not one of these: only the import of the place catalogue (`tools/finder`) signs in as
+ * it.
  */
-export type DbRole = 'client' | 'admin' | 'migrator' | 'dispatch';
+export type DbRole = 'client' | 'admin' | 'ops' | 'migrator' | 'dispatch';
 
 /** Runs one SQL statement. A failed statement rejects with an Error whose `code` is the SQLSTATE. */
 export interface SqlRunner {
@@ -1493,11 +1495,28 @@ export class PlatformApiError extends Error {
     this.name = 'PlatformApiError';
   }
 }
+/**
+ * Why `assertSafeDbRole` refuses a role (tenancy.md §4.3). `wrong-role`, asked of a connection only:
+ * one of kind `ops` that is not `erp_ops`, or one of another kind that is. `createrole`, `createdb`,
+ * `replication`, `member-of-role`, `has-member`, `owns-table`, `owns-object`, `replica-mode`,
+ * `has-setting` and `may-create` are asked of `erp_ops` only.
+ */
 export type UnsafeDbRoleReason =
   | 'superuser'
   | 'bypassrls'
+  | 'wrong-role'
+  | 'createrole'
+  | 'createdb'
+  | 'replication'
+  | 'member-of-role'
+  | 'has-member'
   | 'owns-tenant-table'
-  | 'platform-privilege';
+  | 'owns-table'
+  | 'owns-object'
+  | 'platform-privilege'
+  | 'replica-mode'
+  | 'has-setting'
+  | 'may-create';
 export class UnsafeDbRoleError extends Error {
   readonly code = 'UNSAFE_DB_ROLE';
   constructor(readonly reason: UnsafeDbRoleReason) {
