@@ -1,3 +1,82 @@
+diff --git a/autobuild/reports/TUI05S24.review.md b/autobuild/reports/TUI05S24.review.md
+new file mode 100644
+index 000000000..ad6f2db3e
+--- /dev/null
++++ b/autobuild/reports/TUI05S24.review.md
+@@ -0,0 +1,73 @@
++# TUI05S24: independent review
++
++Verdict: accepted with repairs. Nothing of a proposal reaches the draft without the press, and the proposed page is drawn
++with the reader's own rights. Four faults found and repaired, three of them in what the person reads or keeps after an
++apply that did not simply succeed.
++
++Verify: shared run, not run yet
++
++## Findings and repairs (each with a test that was red first, except where said)
++
++1. **SHOULD, repaired** (`assist/apply.tsx`). Another person signs in while the write is on its way: the proposal is dropped,
++   the write lands (its answer lost or not), and the form open behind it was not mounted anew. Its "Save" would have written the
++   old values over the applied proposal. Now the section is mounted anew once the draft holds the proposal, or may.
++2. **SHOULD, repaired** (`assist/entry.tsx`, `Builder.tsx`). The reason of a refused apply came up as a red alert in the header
++   after "Discard", and stood over the next, sound proposal after "Ask again". Now it is not said twice, and "Discard" after a
++   refusal loads the draft again (reads, writes nothing). An error of an earlier save stays visible over a proposal; another
++   save refused in the same words is said.
++3. **SHOULD, repaired** (`ProposalView.tsx`, `ProposedPage.tsx`). When the write may have arrived, the alert said "Your draft may
++   already hold it" and the banner under it "It is not in your draft yet". The banner now says the first. (Code and test written
++   together; the fault planted again turns the test red.)
++4. **Tests missing, added.** A field hidden from the person, named by a proposed list, filter and view and freed of its tags by the
++   proposal, for people with and without `config.publish`: not drawn, not named, not asked for. `raiseOps` on a newer version, unknown
++   and `__proto__` types and broken shapes: sent as they are, nothing thrown. Both were right already.
++
++## The points asked
++
++1. Ways to the draft: `store.applyProposal` is called only in `apply.tsx`, from the button. Run: two presses at once, refused, stale
++   (this window, another), the asker gone before the write, changed during it, never known, nobody answering, builder left, answer
++   lost, draft unreadable after it. Undo cannot reach over an apply: the section, and the visual editor with it, is mounted anew. The
++   30 s poll of the client only reads `me.get`; it writes nothing. The server's `draft_rev` only ever grows, a discard included
++   (`object-store.ts`), so an old proposal can never match a newer draft.
++   A write that succeeds between the check of `me.get` and the answer to another person's sign-in cannot be told apart in the browser.
++2. Rights: `config.resolved` and all records go through the read-only preview client; `resolveProposed` starts from the server's answer.
++   The names in the choice of page and the list of changes come from the draft, which this person's browser holds in full (SPEC C7.4).
++   A page, menu item, view or block opened to more roles needs the tick, also when it is made again under another id.
++3. `raise-ops.ts`: only `migrate` of a registered block; nothing is run from data. A list `v: 1` was stored `v: 2` in the browser.
++4. Half-typed input stays on "Discard" and after a refusal that wrote nothing, and goes after "Apply" (component tests and browser).
++5. Browser, 1280 and 390, `en` and `ar-XB`: `checkState` found nothing in the good, wrong, stale, applied and refused states; tab order
++   and focus as described. `ProposalView` is a lazy chunk of its own (9.7 kB gzip), the builder's 26.72 kB.
++6. Base: every text of `en.json` at main 3ba862cac, TUI09S07 and the merge is there, none changed; the merge touched neither
++   `Builder.tsx` nor `Preview.tsx`.
++
++Form rule: the view has no stored values. Opened and left, or "Discard": nothing is written; "Apply" sends the proposal's operations with
++the revision it was made on. A missing member is sent as missing.
++
++`apps/admin/test/page-data.test.tsx`: PAGEDATA
++
++## Faults planted (thrown-away copies)
++
++FAULTS
++
++## Open
++
++- `uncovers` (S21) asks for no tick when a proposal adds or removes a role; it stands in the list of changes as "other". The server never
++  proposes a role (`FOCUS_KINDS`), so nothing reaches it today.
++- A refusal the server is sure of, together with a draft that cannot be read or that somebody else changed just then, is also called "not
++  certain": careful, not false for the draft, but less than is known.
++- While `me.get` hangs without an answer, "Apply" and "Discard" stay off until the browser gives up on the request.
++
++## Not done
++
++NOTDONE
++
++## What I ran (through `heavy` and `tui05-iso.sh`)
++
++RAN
++
++## What I read
++
++`autobuild/SPEC.md` 2, B4, C2 to C7; the brief; the builder's report; `packages/builder/src/assist/{apply,entry,parts,ProposalView,ProposedPage,
++AssistPanel}.tsx`, `{proposed-api,raise-ops,objects,issues,validate}.ts` and the head of `held.ts`; `Builder.tsx`, `store.ts`, `source.ts`,
++`preview/Preview.tsx`, `page-editor/raise.ts`, `puck/save.ts`; parts of `PageEditor`, `PuckEditor`, `ThemeEditor`, `NavEditor`;
++`resolveProposed` (its rules, not to the end), `runtime/src/render/reach.ts`; `apply.test.tsx`, parts of `page-data.test.tsx`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
 index 068f58c55..692ca45f8 100644
 --- a/docs/DECISIONS.md
@@ -172,7 +251,7 @@ index 8ebba308d..5fd9df43c 100644
      drawer: drawer ? (
        <Suspense
 diff --git a/packages/builder/test/assist/apply.test.tsx b/packages/builder/test/assist/apply.test.tsx
-index bfe531ee2..fd0dbd446 100644
+index bfe531ee2..399ce998e 100644
 --- a/packages/builder/test/assist/apply.test.tsx
 +++ b/packages/builder/test/assist/apply.test.tsx
 @@ -100,8 +100,10 @@ const nameField = { typeId: TYPE, type: 'text', name: { en: 'Name' }, order: 1 }
@@ -318,7 +397,7 @@ index bfe531ee2..fd0dbd446 100644
    it('QU05.92 what was half typed in it stays after "Discard" and after a refusal', async () => {
      const o = await open();
      await openItem(o);
-@@ -1189,6 +1292,49 @@ describe('Apply', () => {
+@@ -1189,6 +1292,77 @@ describe('Apply', () => {
      expect(view()).toBeNull();
    });
  
@@ -355,20 +434,48 @@ index bfe531ee2..fd0dbd446 100644
 +    await press(get('button', o.t('assist.proposal.discard')));
 +    expect(slot('builder-error')).toBeNull();
 +    expect(o.s.rev).toBe(1);
-+    // A draft that cannot be read is said: that is so now.
-+    await propose(o, [retitle('Sales')]);
-+    await refuse();
-+    o.s.beforeLoad = async () => {
++    // A draft that cannot be read is said, in the same words too: that is so now.
++    const offline = async () => {
 +      throw new TypeError('Failed to fetch');
 +    };
++    await propose(o, [retitle('Sales')]);
++    o.s.beforeApply = offline;
++    await press(applyButton(o));
++    expect(slot('assist-refused')?.textContent).toContain('Failed to fetch');
++    expect(slot('builder-error')).toBeNull();
++    o.s.beforeLoad = offline;
 +    await press(get('button', o.t('assist.proposal.discard')));
 +    expect(slot('builder-error')?.textContent).toBe('Failed to fetch');
++  });
++
++  it('QU05.91 another save that is refused in the same words is said', async () => {
++    const o = await open();
++    await openItem(o);
++    await propose(o, [retitle('Sales')]);
++    o.s.beforeApply = async () => {
++      // As over a network: the answer is never there at once.
++      await new Promise((done) => setTimeout(done, 20));
++      throw refusal('VALIDATION');
++    };
++    await press(applyButton(o));
++    await settle(20);
++    expect(slot('assist-refused')).not.toBeNull();
++    // The proposal goes with the person who asked, not by "Discard".
++    o.s.me.id = 'user-b';
++    await act(async () => void window.dispatchEvent(new Event('focus')));
++    await settle(5);
++    expect(view()).toBeNull();
++    expect(slot('builder-error')).toBeNull();
++    await press(get('button', o.t('nav.save')));
++    await settle(20);
++    expect(o.s.writes()).toHaveLength(2);
++    expect(slot('builder-error')?.textContent).toBe('VALIDATION');
 +  });
 +
    it('QU05.91 when the write arrived and its answer did not, nothing says that it was not applied, and nothing is written twice', async () => {
      const o = await open();
      await propose(o, [retitle('Sales')]);
-@@ -1200,6 +1346,9 @@ describe('Apply', () => {
+@@ -1200,6 +1374,9 @@ describe('Apply', () => {
      const said = slot('assist-stale')?.textContent;
      expect(said).toContain(o.t('assist.stale'));
      expect(said).toContain(o.t('assist.unsure'));

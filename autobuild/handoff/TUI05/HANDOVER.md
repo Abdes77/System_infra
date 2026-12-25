@@ -5,7 +5,7 @@ Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/f
 ## Where it stands (03:55 UTC, 25 December)
 - Closed (gated, reviewed, pushed; 24 of 37): S00 S01 S04 S06 S03 S01b S20 S05 S08 S10 S07 S09 S23 S07b S12 S14 S12b S11 S11b S15 S21 S11c S22 S22b. `ab.mjs` is PAUSED between two steps ("merge of main"): `ab.mjs resume` first.
 - In the branch as merges: main 3ba862cac; TUI09S01 to S07 (a133c6562). Main has moved to f4948a84c (order 705: an old cursor of a time sort is refused with `invalid_cursor`; use `utcText` of records/src/store/get.ts and `afterSql` of records/src/store/cursor.ts, no own copies).
-- Built, in review: S24 (S24.patch, on top of S22b), S30 (S30.patch; form-block-formula.test.tsx was red before its last mend and has to be proven). Review repairs so far: the .open.patch files.
+- Built and reviewed: S30 (S30.patch, now before S25 in the plan). Built, in review: S24 (S24.patch, on top of S22b; the reviewer's repairs so far: S24.open.patch).
 - Not begun: S25, S31, S13, S16, S17, S18, S19, S26, S27, S29, S28 (in this order).
 - Next three things: (1) one full verify and the gates for S24 and S30 together (no common file); (2) K1 (next line); (3) S25.
 - After S11c: `pnpm kpi:k1 --gate` once for S11b and S11c together (owed to the chain; alone on the machine, exit 0).
@@ -36,3 +36,4 @@ Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/f
 ## For the closing (CHAIN.md step 6)
 - Deploy line: nothing to deploy beyond the build; no migration, no new variable; block versions of list, board, chart and figure are 2, so `MIN_CLIENT_BUILD` goes to the new build's id at release (RUNBOOK; HUMAN_TODO item `5.TUI05-1`, written by S29). The features `records.formulas`, `views.core`, `ai.builder` stay off. HUMAN_TODO also: the time limit of the hosted function before `ai.builder` goes into a plan (SPEC C7).
 - FINDINGS of NOTES.md go into autobuild/FINDINGS.md (F1 to F3 are there). Archive, remove autobuild/ahead and autobuild/handoff/TUI05 (never TUI09's files), merge main, full verify, KPIs, pictures, pull request "Final build, TUI05: ...", message "ready"; then nothing until "at the head, merge main". Never merge your own pull request.
+- Tried on 25 Dec 04:05 in a worktree on 24 closed steps: main f4948a84c conflicts only in autobuild/FINDINGS.md, docs/KPI_LOG.md (keep both sides) and autobuild/kpi.json (K6: ours). TUI02's 162a21b79 on top conflicts in docs/ARCHITECTURE.md (both), blocks form/Component.tsx (after S30), fields/FieldInput.tsx, FieldValue.tsx, hooks.ts, builder forms/ExprEditor.tsx, both locales, runtime RuntimeDataProvider.tsx, and the autobuild files (ours). Merge main first, then TUI02, right before S13.
