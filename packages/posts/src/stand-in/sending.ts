@@ -24,6 +24,11 @@ export interface Stage {
     Partial<Pick<PretendedNetwork, 'comment' | 'removeComment' | 'noticeOf' | 'setFigures'>>;
   account: string;
   token: string;
+  /**
+   * Every account the token reaches, by id, and more than the network names on one page. Missing: the case
+   * that follows the pages of accounts is left out, and nothing finds a wire that reads the first one only.
+   */
+  accounts?: readonly string[];
   /** What `noticeOf` signs with; default: the pretended network's own. */
   secret?: string;
   /** A post of this form that the network takes. Asked only for the forms its rules allow. */
@@ -61,12 +66,37 @@ export function must(isRight: boolean, what: string): asserts isRight {
 }
 export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** The most that one page of a list may hold here: networks give up to 100. */
+export const PAGE_MOST = 120;
+/**
+ * Makes one item after the other until `read` needs a second page for them, and finds all of them each time.
+ * A stage whose network never begins one proves nothing and fails: its pages have to be smaller.
+ */
+export function fillsPages(
+  what: string,
+  make: (n: number) => string,
+  read: () => { ids: readonly string[]; pages: number },
+  most = PAGE_MOST,
+): void {
+  const made: string[] = [];
+  while (made.length < most) {
+    made.push(make(made.length + 1));
+    const { ids, pages } = read();
+    const missing = made.filter((id) => !ids.includes(id));
+    must(missing.length === 0, `${what} names ${made.length - missing.length} of ${made.length}`);
+    if (pages > 1) return;
+  }
+  throw new Error(`${what}: ${most} stand on one page of the stage`);
+}
+
 /** One sending, step by step, as the job of the server goes. */
 export class Sending {
   readonly stage: Stage;
   readonly form: PostForm;
   now: number;
   done: Prepared = NOTHING_PREPARED;
+  /** Of the attempt. Another post needs another one. */
+  key = 'attempt-1';
   plan: SendPlan;
 
   constructor(stage: Stage, form: PostForm) {
@@ -111,7 +141,12 @@ export class Sending {
   }
 
   /** All calls before the sending; the one with the number `faulty` meets `kind`. How many there were. */
-  prepare(faulty = -1, kind: FaultKind = 'lost_before'): number {
+  prepare(
+    faulty = -1,
+    kind: FaultKind = 'lost_before',
+    /** Shown every answer before it is read. */
+    show: (r: WireResponse) => void = () => {},
+  ): number {
     const { wire } = this.stage;
     for (let n = 0; ; n += 1) {
       must(n < 1_000, 'prepare comes to no end');
@@ -128,6 +163,7 @@ export class Sending {
       }
       const [first] = answers;
       must(first !== undefined, `no answer to call ${n + 1}`);
+      show(first.response);
       const said = read(first.response);
       must(said.ok, `call ${n + 1} before the sending: ${JSON.stringify(said)}`);
       if (said.value.kind === 'wait') this.pass(said.value.ms);
@@ -138,7 +174,7 @@ export class Sending {
   /** The one call that can publish. */
   send(token?: string) {
     this.plan = { ...this.plan, sentAt: this.plan.sentAt ?? instantOf(this.now) };
-    return this.ask(this.stage.wire.publish(this.plan, this.done, 'attempt-1'), token);
+    return this.ask(this.stage.wire.publish(this.plan, this.done, this.key), token);
   }
   readSent = (response: WireResponse): WireAnswer<PublishAnswer> =>
     this.stage.wire.readPublish(response, this.plan, this.done);
@@ -216,6 +252,14 @@ export const STRANGE: readonly WireResponse[] = [
   answerOf(500, HTML),
   answerOf(503, ''),
 ];
+/**
+ * A 4xx that cannot be read says no more, whatever its status. A network that answers one of these without a
+ * body by its own page is an exception of its wire alone (a line in docs/DECISIONS.md), not of the cases.
+ */
+export const UNREADABLE: readonly WireResponse[] = [401, 404, 429].flatMap((status) => [
+  answerOf(status, ''),
+  answerOf(status, HTML),
+]);
 export const EMPTY: readonly WireResponse[] = [
   answerOf(200, HTML),
   answerOf(200, ''),

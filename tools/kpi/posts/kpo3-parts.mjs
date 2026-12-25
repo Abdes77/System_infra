@@ -25,7 +25,9 @@ export { checkPost, NETWORKS, NO_ACCOUNT_FACTS, OUR_LIMITS, rulesOf, shapesFor }
 
 export const NOW = '2027-01-04T08:00:00.000Z';
 /** Our own addresses that begin with `https://`: the only ones that may be the link of a post. */
-const LINKS = ADDRESSES.map(({ text }) => text).filter((text) => text.startsWith('https://'));
+export const LINKS = ADDRESSES.map(({ text }) => text).filter((text) =>
+  text.startsWith('https://'),
+);
 
 /** The forms a network takes, from its rule file. */
 export function formsOf({ mediaNeeded, pictures, video }) {
@@ -184,6 +186,21 @@ export function someAccount(next, rules) {
   };
 }
 
+/**
+ * Takes away what does not go with the other answers of a right post: a button of an offer, a link beside
+ * the button to call or an offer, a button that needs the link that is not there.
+ */
+function madeToFit(channel, { choices }) {
+  const { options } = channel;
+  const holds = (key, answers) => Object.hasOwn(options, key) && answers.includes(options[key]);
+  for (const { key, unless } of choices) {
+    if (unless && holds(unless.key, unless.is)) delete options[key];
+  }
+  if (choices.some(({ key, link }) => link && holds(key, link.bars))) channel.link = null;
+  if (channel.link !== null) return;
+  for (const { key, link } of choices) if (link && holds(key, link.needs)) delete options[key];
+}
+
 /** Puts a channel on the case; `more` goes before what is right for the network. */
 export function addChannel(next, kase, network, { files = [], account, ...more } = {}) {
   const rules = rulesOf(network);
@@ -199,6 +216,7 @@ export function addChannel(next, kase, network, { files = [], account, ...more }
     options: goodOptions(next, rules, account),
     ...more,
   };
+  madeToFit(kase.doc.channels[id], rules);
   return kase.doc.channels[id];
 }
 

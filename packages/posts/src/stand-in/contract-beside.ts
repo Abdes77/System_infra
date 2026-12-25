@@ -13,11 +13,13 @@ import type {
   WireRequest,
   WireResponse,
 } from '../wire.ts';
+import { strangeAnswers } from './codes.ts';
 import { PRETENDED_SECRET } from './form.ts';
 import type { FaultKind, PretendedOp } from './network.ts';
 import {
   EMPTY,
   FAULTS,
+  fillsPages,
   HOUR,
   KINDS,
   LATE,
@@ -26,6 +28,7 @@ import {
   Sending,
   STRANGE,
   type Stage,
+  UNREADABLE,
   type WireCase,
 } from './sending.ts';
 
@@ -88,74 +91,83 @@ const textsOf = (one: Sending, at = one.now) =>
   one.stage.network.standing(instantOf(at), one.stage.account).map((post) => post.text);
 
 /** A comment someone else wrote on the post. */
-function commented(one: Sending, post: string, text: string, under?: string): CommentNotice {
+function commented(
+  one: Sending,
+  post: string,
+  text: string,
+  under?: string,
+  author = { ref: 'person-1', name: 'Ada' },
+): CommentNotice {
   const { network } = one.stage;
   must(network.comment !== undefined, 'the stage has a wire with comments and no comment()');
   one.pass(SECOND);
   return network.comment(post, {
     text,
-    author: { ref: 'person-1', name: 'Ada' },
+    author,
     now: instantOf(one.now),
     ...(under === undefined ? {} : { under }),
   });
 }
 
-/** The items of all pages. A page may be empty and still name a next one. */
-function allOf<T>(
+/** The items of all pages, and how many pages had some. One may be empty and still name a next one. */
+function pagesOf<T>(
   one: Sending,
   request: (page: string | null) => WireRequest,
   read: (r: WireResponse, page: string | null) => WireAnswer<WirePage<T>>,
-): T[] {
+  isForAll = false,
+): { all: T[]; pages: number } {
   const all: T[] = [];
+  let pages = 0;
   let page: string | null = null;
   for (let n = 0; n < 100; n += 1) {
     const asked: string | null = page;
-    const said: WirePage<T> = got(one, request(asked), (r) => read(r, asked));
+    const said: WirePage<T> = got(one, request(asked), (r) => read(r, asked), isForAll);
     all.push(...said.items);
+    if (said.items.length > 0) pages += 1;
     page = said.next;
-    if (page === null) return all;
+    if (page === null) return { all, pages };
   }
   throw new Error('a list comes to no end');
 }
+const allOf = <T>(...asked: Parameters<typeof pagesOf<T>>): T[] => pagesOf(...asked).all;
 
-function listed(one: Sending, comments: Comments, post: string, under: string | null) {
+function listedPages(one: Sending, comments: Comments, post: string, under: string | null) {
   const { list } = comments;
   must(list !== undefined, 'no list of comments');
   const { account } = one.plan;
-  return allOf(
+  return pagesOf(
     one,
     (page) => list.request(account, post, under, page),
     (r, page) => list.read(r, account, post, under, page),
   );
 }
+const listed = (...asked: Parameters<typeof listedPages>) => listedPages(...asked).all;
 
-/** All pages of accounts; the stage's account has to be among them. */
-function accountsFound(one: Sending): void {
+/** All pages of accounts; the stage's account has to be among them, and all it says there are. */
+function accountsFound(one: Sending, there: readonly string[] | null): void {
   const { wire, account } = one.stage;
-  const ids: string[] = [];
-  let page: string | null = null;
-  for (let n = 0; n < 100; n += 1) {
-    const asked: string | null = page;
-    const said: WirePage<FoundAccount> = got(
-      one,
-      wire.accounts(asked),
-      (r: WireResponse) => wire.readAccounts(r, asked),
-      true,
-    );
-    must(
-      said.items.every((item) => item.network === wire.network),
-      'an account of another network',
-    );
-    ids.push(...said.items.map((item) => item.externalId));
-    page = said.next;
-    if (page === null) break;
+  const { all, pages } = pagesOf<FoundAccount>(
+    one,
+    (page) => wire.accounts(page),
+    (r, page) => wire.readAccounts(r, page),
+    true,
+  );
+  must(
+    all.every((item) => item.network === wire.network),
+    'an account of another network',
+  );
+  const ids = all.map((item) => item.externalId);
+  for (const id of [account, ...(there ?? [])]) {
+    must(ids.includes(id), `the accounts do not name ${id}`);
   }
-  must(ids.includes(account), `the accounts do not name ${account}`);
   must(new Set(ids).size === ids.length, 'an account stands there twice');
+  if (there === null) return;
+  must(ids.length === there.length, `${ids.length} accounts, not ${there.length}`);
+  must(pages > 1, 'the stage has all its accounts on one page');
 }
 
-/** Nothing that says nothing is believed, at any of these calls. */
-function sayNothing(one: Sending): void {
+/** Every reader beside the sending, and what it is for. */
+function readersOf(one: Sending): [string, Read<unknown>][] {
   const { wire } = one.stage;
   const { account } = one.plan;
   const readers: [string, Read<unknown>][] = [['accounts', (r) => wire.readAccounts(r, null)]];
@@ -170,21 +182,41 @@ function sayNothing(one: Sending): void {
   if (wire.remove) sent('remove', wire.remove(account, 'p'));
   if (comments?.hide) sent('hide', comments.hide(account, 'c', true));
   if (comments) {
-    const { list, one: single, answer, notices, names } = comments;
+    const { list, one: single, answer, notices, names, fields } = comments;
     add('list', list && ((r) => list.read(r, account, 'p', null, null)));
     add('one', single && ((r) => single.read(r, account, 'c')));
     add('answer', (r) => answer.read(r));
     add('notices', notices && ((r) => notices.read(r, account, one.plan.now, null)));
     add('names', names && ((r) => names.read(r, ['a'], null)));
+    add('fields', fields && ((r) => fields.read(r, 'a')));
+    if (fields) sent('new fields', fields.write(account, ['a']));
   }
   add('figures', figures && ((r) => figures.read(r, ['p'])));
-  for (const [name, read] of readers) {
-    for (const r of [...STRANGE, ...EMPTY]) {
+  return readers;
+}
+
+/** Nothing that says nothing is believed, at any of these calls. */
+function sayNothing(one: Sending, answers: readonly WireResponse[]): void {
+  for (const [name, read] of readersOf(one)) {
+    for (const r of answers) {
       const said = read(r);
       const what = `${name}, status ${r.status} with ${r.body.length} bytes`;
       must(!said.ok && said.error.class === 'unclear', `${what}: ${JSON.stringify(said)}`);
     }
   }
+}
+
+/** Every reader meets a token and strange words; the wire is watched (`codes.ts`). */
+function keepsQuiet(one: Sending): void {
+  const { wire, token, network } = one.stage;
+  const [dead] = network.handle(wire.accounts(null), {
+    now: instantOf(one.now),
+    token: 'no-such-token',
+  });
+  const [alive] = askForAll(one, wire.accounts(null));
+  must(dead !== undefined && alive !== undefined, 'no answer about the accounts');
+  const answers = strangeAnswers(token, [dead.response, alive.response]);
+  for (const [, read] of readersOf(one)) for (const r of answers) read(r);
 }
 
 export function besideCases(stage: () => Stage, form: PostForm): readonly WireCase[] {
@@ -194,15 +226,26 @@ export function besideCases(stage: () => Stage, form: PostForm): readonly WireCa
     for (const kind of KINDS) add(`${kind} at ${name}`, () => run(kind));
   };
   const fresh = () => new Sending(stage(), form);
-  const { wire } = stage();
+  const { wire, accounts: there } = stage();
   const { edit, remove, granted, readGranted, facts, readFacts, figures, comments } = wire;
 
-  add('the accounts are found', () => accountsFound(fresh()));
+  add('the accounts are found', () => accountsFound(fresh(), null));
+  if (there !== undefined) {
+    add('every account is found, on all pages', () => accountsFound(fresh(), there));
+  }
   faults('the accounts', (kind) => {
     const one = fresh();
     meets(one, kind, 'accounts', wire.accounts(null), (r) => wire.readAccounts(r, null), true);
   });
-  add('answers beside the sending that say nothing', () => sayNothing(fresh()));
+  add('answers beside the sending that say nothing', () =>
+    sayNothing(fresh(), [...STRANGE, ...EMPTY]),
+  );
+  add('a 401, 404 or 429 beside the sending that cannot be read', () =>
+    sayNothing(fresh(), UNREADABLE),
+  );
+  add('no code beside the sending holds a token or a word of the answer', () =>
+    keepsQuiet(fresh()),
+  );
   if (granted && readGranted) {
     add('what is granted is told', () => {
       const one = fresh();
@@ -315,6 +358,17 @@ function commentCases(
       must(JSON.stringify(texts) === '["5","4","3","2","Nice"]', `listed: ${texts}`);
       must(textsUnder(one, post, comment).join() === 'under', 'no answer under the comment');
     });
+    add('comments are listed on all pages', () => {
+      const { one, id: post } = published(stage(), form);
+      fillsPages(
+        'the list of comments',
+        (n) => commented(one, post, `${n}`).externalId,
+        () => {
+          const { all, pages } = listedPages(one, comments, post, null);
+          return { ids: all.map((each) => each.externalId), pages };
+        },
+      );
+    });
     faults('the list of comments', (kind) => {
       const { one, post } = spoken();
       const { account } = one.plan;
@@ -400,6 +454,22 @@ function commentCases(
       );
       must(said[0]?.externalId === comment, `noted: ${JSON.stringify(said)}`);
     });
+    add('what happened is noted on all pages', () => {
+      const { one, id: post } = published(stage(), form);
+      const { account, now } = one.stage.plan(form);
+      fillsPages(
+        'the list of what happened',
+        (n) => commented(one, post, `${n}`).externalId,
+        () => {
+          const { all, pages } = pagesOf(
+            one,
+            (page) => notices.request(account, now, page),
+            (r, page) => notices.read(r, account, now, page),
+          );
+          return { ids: all.map((each) => each.externalId), pages };
+        },
+      );
+    });
     faults('what is noted', (kind) => {
       const { one } = spoken();
       const { account, now } = one.stage.plan(form);
@@ -418,6 +488,22 @@ function commentCases(
         (r, page) => names.read(r, refs, page),
       );
       must(said.map((item) => item.name).join() === 'Ada', `named: ${JSON.stringify(said)}`);
+    });
+    // Some networks name all at once who is asked for: how many pages there are is not asked here.
+    add('every author is named, on all pages', () => {
+      const { one, id: post } = published(stage(), form);
+      const refs = Array.from({ length: 7 }, (_, n) => `person-${n + 1}`);
+      for (const ref of refs) commented(one, post, 'Nice', undefined, { ref, name: `Of ${ref}` });
+      const { account } = one.plan;
+      const said = allOf(
+        one,
+        (page) => names.request(account, refs, page),
+        (r, page) => names.read(r, refs, page),
+      );
+      const isNamed = (ref: string) =>
+        said.some((item) => item.ref === ref && item.name === `Of ${ref}`);
+      const missing = refs.filter((ref) => !isNamed(ref));
+      must(missing.length === 0, `not named: ${missing.join(', ')}`);
     });
     faults('the names', (kind) => {
       const { one } = spoken();

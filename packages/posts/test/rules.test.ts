@@ -208,8 +208,15 @@ const GOLDEN: Record<Network, Values> = {
     comments: 'none',
     phoneInText: false,
     choices: [
-      one('topic', ['standard', 'offer', 'event'], false),
-      one('button', ['learn_more', 'book', 'call'], false),
+      {
+        ...one('topic', ['standard', 'offer', 'event'], false),
+        link: { needs: [], bars: ['offer'] },
+      },
+      {
+        ...one('button', ['learn_more', 'book', 'call'], false),
+        unless: { key: 'topic', is: ['offer'] },
+        link: { needs: ['learn_more', 'book'], bars: ['call'] },
+      },
       asked('heading', 'text', true, ['offer', 'event']),
       asked('from', 'date', true, ['offer', 'event']),
       asked('to', 'date', true, ['offer', 'event']),
@@ -319,6 +326,7 @@ const PAGES: Record<string, string> = {
   L15: `${LINKEDIN}community-management/shares/videos-api`,
   G1: `${GOOGLE}my-business/content/posts-data`,
   G2: `${GOOGLE}my-business/reference/rest/v4/accounts.locations.localPosts`,
+  G2a: `${GOOGLE}my-business/reference/rest/v4/accounts.locations.localPosts`,
   G2b: `${GOOGLE}my-business/reference/rest/v4/accounts.locations.media`,
   G3: 'https://support.google.com/business/answer/7213077',
   T1: 'https://developers.tiktok.com/doc/content-posting-api-reference-direct-post',
@@ -334,7 +342,7 @@ const PAGES: Record<string, string> = {
   Y3: `${GOOGLE}youtube/terms/developer-policies`,
   Y5: `${GOOGLE}youtube/v3/guides/using_resumable_upload_protocol`,
 };
-const READ_LATER = ['F4', 'I2', 'Y1', 'Y5'];
+const READ_LATER = ['F4', 'G2a', 'I2', 'Y1', 'Y5'];
 
 /** The paths each page is the source of; `(f)` marks what is not confirmed. */
 const SOURCES: Record<Network, Record<string, string>> = {
@@ -365,6 +373,7 @@ const SOURCES: Record<Network, Record<string, string>> = {
   google_business: {
     G1: 'link edit remove choices',
     G2: 'text.max(f) text.count(f) once comments',
+    G2a: 'choices.0.link choices.1.unless choices.1.link',
     G2b: 'pictures.max pictures.minBytes pictures.minWidth pictures.minHeight pictures.by',
     G3: 'phoneInText',
   },
@@ -393,7 +402,7 @@ const BUILT_LESS: Record<Network, readonly string[]> = {
   facebook: [],
   instagram: ['pictures.max'],
   linkedin: [],
-  google_business: ['pictures.max'],
+  google_business: ['pictures.max', 'choices.0.link', 'choices.1.unless'],
   tiktok: ['comments'],
   x: ['text.count', 'pictures.max', 'edit', 'comments'],
   youtube: ['video.parts.most', 'edit'],
@@ -509,6 +518,9 @@ describe('readRules', () => {
     ['linkedin', 'automatic'],
     ['linkedin', 'planAhead'],
     ['google_business', 'phoneInText'],
+    ['google_business', 'choices.0.link'],
+    ['google_business', 'choices.1.unless'],
+    ['google_business', 'choices.1.link'],
     ['facebook', 'aiMark.picture'],
     ['youtube', 'aiMark.video'],
   ] as const)('refuses %s without the source of %s', (network, what) => {

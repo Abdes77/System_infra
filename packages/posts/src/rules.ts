@@ -91,6 +91,10 @@ export interface PostChoice {
   required: boolean;
   /** Asked, and allowed, only while another choice has one of these answers; null: always. */
   when: { key: string; is: readonly string[] } | null;
+  /** Neither asked nor allowed while another choice has one of these answers; missing: always as `when` says. */
+  unless?: { key: string; is: readonly string[] } | undefined;
+  /** With an answer of `needs` the post has to have a link, with one of `bars` it may have none; missing: any. */
+  link?: { needs: readonly string[]; bars: readonly string[] } | undefined;
 }
 export interface RuleSource {
   /** The path of the value in this file: `text.max`, `pictures.ratioFrom`, `price.post`. */
