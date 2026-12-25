@@ -21,6 +21,17 @@ The track's work: `git diff $(git merge-base origin/main HEAD)..HEAD --stat -- p
 A repaired finding is recorded in `docs/security/findings.json` and `findings.lock.json` with `"step": "TAS8S11r"` and `closedBy` naming a test file that contains the finding's id (next free `F-<n>`; `docs/HOWTO.md`, "Close a security finding"; if `main` took the number meanwhile the merge renumbers), then
 `node tools/checks/findings.mjs --report --write`. A finding of medium or higher that cannot be repaired here is `"step": "open"` with a reason naming its item in `docs/HUMAN_TODO.md` (`TAS8` in the item's text). Problems outside the track go into the report under `For the chain session:`. Small defects that are no security finding are repaired and listed in the report only.
 
+## Where this step stands (chain F, 25 December 2026)
+
+For the **builder**. A first pass is already committed (`autobuild/reports/TAS8S11r.notes.md`), and `main` was merged after it (`autobuild/reports/TAS8-merge-main.md`; the track's F-38 is F-46 now). Its repairs stand; do not build them again. What is left:
+
+1. **Three readings of the whole track** by agents that saw none of the work: `autobuild/reports/TAS8S11r.reading-permit.md` (H1 to H9), `.reading-rows-1.md`, `.reading-rows-2.md` (they read the code before the merge). Judge every point on the merged code. A point is a finding only when a test fails because of it; repair it with that case and record it as above. Where you do not repair one, the report says why. H9 is a note for TAS1, but if one atomic function for "check and use up the entry" is small, build it. Changing `domains.list` and `portalDomains.list` outside `assistant/` is not in "Owns": choose the stricter class there. For `me.get` likewise, and for the two `write` rows that nothing changes back a class `always` or a line in `docs/DECISIONS.md` with the reason.
+2. **The merge**: look yourself at the places its report names for the reviewer, and at the 70 new rows.
+3. `pnpm kpi:k1:selftest --whole` once, with nothing beside it (20 to 40 minutes, in the background, waits of at most 9 minutes). If it names `packages/server/test/isolation/assistant.test.ts` or another file of this track, that file goes into the right list of `tools/kpi/k1-selftest.mjs` with its reason (`docs/HOWTO.md`); this is the only change allowed in that file, and the rest of `tools/kpi` stays protected.
+4. The rest of "Done when", the full `pnpm verify` and `autobuild/reports/TAS8S11r.md`. If a time limit is missed by a test outside the track while everything else passes: with no test running drop the database `erp_test`, `pnpm db:setup`, `pnpm db:migrate`, and run once more. `packages/server/test/inbox/ai/kpi.test.ts` red at line 166: board order 453 (`node autobuild/coord.mjs orders | grep '^453\. '`) names the one reviewed file to hold.
+
+For the **reviewer**: this step is also the independent review of the merge of `main` (commit "Merge main (b069e2035) into track TAS8"): compare `middleware/rpc.ts` and `gate.ts` with `main`'s `rpc.ts` for sign-in, permissions, tenant isolation and API keys. The report lists by full path every frozen contract file whose record line in `docs/DECISIONS.md` names it (`docs/contracts/permissions.md` among them). The files `TAS8S11r.reading-*.md` count as reports: open them only after your own findings.
+
 ## Read
 
 - `docs/design/part-46.md` D3 to D6, 4.1, 5.1 to 5.4; `docs/contracts/permissions.md` clause 5.7, and `Open:` in `autobuild/reports/TAS8S10br.review.md` (after your own reading)
@@ -38,7 +49,7 @@ A repaired finding is recorded in `docs/security/findings.json` and `findings.lo
 
 ## Do not change
 
-- Frozen files (a clause that is wrong is an open finding); applied migrations; an attack case or a KAS2 row to make it pass; `tools/kpi/**`, `tools/accept/**`; `e2e/**`.
+- Frozen files (a clause that is wrong is an open finding); applied migrations; an attack case or a KAS2 row to make it pass; `tools/kpi/**` (but see point 3 above), `tools/accept/**`; `e2e/**`.
 
 ## Done when
 
