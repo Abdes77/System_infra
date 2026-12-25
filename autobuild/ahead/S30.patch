@@ -1,0 +1,2245 @@
+From 54c5e4a3fcaf7c0077ffa01a2989d3e08fbbcc04 Mon Sep 17 00:00:00 2001
+From: tui05 <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 03:14:33 +0000
+Subject: [PATCH] local only: S30
+
+---
+ apps/client/test/form-formula-link.test.tsx   | 218 ++++
+ autobuild/reports/TUI05S30.md                 |  80 ++
+ docs/BLOCKS.md                                |   3 +-
+ docs/DECISIONS.md                             |  10 +
+ .../blocks/src/blocks/detail/Component.tsx    |  23 +-
+ packages/blocks/src/blocks/form/Component.tsx |  83 +-
+ packages/blocks/src/blocks/form/copy.ts       |  13 +-
+ packages/blocks/src/blocks/form/live.tsx      | 186 ++--
+ packages/blocks/src/fields/computed.ts        |  39 +-
+ packages/blocks/test/computed-detail.test.tsx | 203 ++++
+ .../blocks/test/form-block-formula.test.tsx   | 942 ++++++++++++++++++
+ packages/blocks/test/form/copy.test.tsx       |  23 +
+ 12 files changed, 1725 insertions(+), 98 deletions(-)
+ create mode 100644 apps/client/test/form-formula-link.test.tsx
+ create mode 100644 autobuild/reports/TUI05S30.md
+ create mode 100644 packages/blocks/test/computed-detail.test.tsx
+ create mode 100644 packages/blocks/test/form-block-formula.test.tsx
+
+diff --git a/apps/client/test/form-formula-link.test.tsx b/apps/client/test/form-formula-link.test.tsx
+new file mode 100644
+index 000000000..8f7b25edb
+--- /dev/null
++++ b/apps/client/test/form-formula-link.test.tsx
+@@ -0,0 +1,218 @@
++// A form with a default, a live value and rules under the real runtime and the real oRPC client of
++// `src/api.ts`; only the link is a fake, so a save the client would not send is seen. The server
++// refuses the first save by a rule the browser cannot decide, then takes the second.
++import { readFileSync } from 'node:fs';
++import {
++  BlockBoundary,
++  BlockRuntimeContext,
++  createRegistry,
++  registerStandardBlocks,
++  useBlockRuntime,
++} from '@erp/blocks';
++import { I18nextProvider, initI18n } from '@erp/i18n';
++import { createRuntimeQueryClient, RuntimeDataProvider } from '@erp/runtime';
++import { ORPCError } from '@orpc/client';
++import { act } from 'react';
++import { createRoot } from 'react-dom/client';
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import { api } from '../src/api.ts';
++
++(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++
++const fake = vi.hoisted(() => ({
++  /** Each call the link was given, by procedure path. */
++  calls: [] as { path: string; input: unknown }[],
++  answer: (_path: string, _input: unknown): unknown => undefined,
++}));
++vi.mock('@orpc/client/fetch', () => ({
++  RPCLink: class {
++    async call(path: readonly string[], input: unknown) {
++      const name = path.join('.');
++      fake.calls.push({ path: name, input });
++      return fake.answer(name, input);
++    }
++  },
++}));
++
++const TYPE = '0190a2c4-0000-7000-8000-000000000001';
++const TITLE = '0190a2c4-0000-7000-8000-000000000011';
++const NOTE = '0190a2c4-0000-7000-8000-000000000012';
++const TWICE = '0190a2c4-0000-7000-8000-000000000013';
++const RULE = '0190a2c4-0000-7000-8000-000000000051';
++const ID = '0190a2c4-0000-7000-8000-000000000101';
++const at = '2030-01-01T00:00:00.000Z';
++
++const field = (id: string, name: string, more: Record<string, unknown> = {}) => ({
++  id,
++  key: name.toLowerCase(),
++  typeId: TYPE,
++  type: 'text',
++  name: { en: name },
++  order: 1,
++  readonly: false,
++  ...more,
++});
++const allow = { allow: true };
++const type = {
++  id: TYPE,
++  key: 'x_item',
++  name: { en: 'Item' },
++  pluralName: { en: 'Items' },
++  storage: 'json',
++  labelFieldId: TITLE,
++  fields: [
++    field(TITLE, 'Title'),
++    field(NOTE, 'Note', { defaultValue: { formula: '"fixed"' } }),
++    field(TWICE, 'Twice', { computed: { formula: 'title & title' }, readonly: true }),
++  ],
++  access: { read: allow, create: allow, update: allow, delete: allow },
++};
++const TITLE_NODE = { k: 'field', id: TITLE };
++const plan = (ast: unknown, deps: string[]) => ({
++  v: 1,
++  type: 'text',
++  ast,
++  deps,
++  needs: [],
++  cross: false,
++  volatile: false,
++});
++
++let unmount: (() => Promise<void>) | undefined;
++afterEach(async () => {
++  await unmount?.();
++  unmount = undefined;
++});
++
++function WithScope({ children }: { children: React.ReactNode }) {
++  const runtime = useBlockRuntime();
++  const scope = {
++    pageId: ID,
++    scope: { user: { id: 'u1' }, now: at, page: {}, vars: {} },
++    recordTypes: [type as never],
++    setVariable: () => {},
++  };
++  return (
++    <BlockRuntimeContext.Provider value={{ ...runtime, usePageScope: () => scope }}>
++      {children}
++    </BlockRuntimeContext.Provider>
++  );
++}
++
++describe('a form with formulas over the oRPC client', () => {
++  it('says the rule the server refused by, then sends the record and says that it is saved', async () => {
++    const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
++    const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
++    let refuse = true;
++    fake.answer = (path, input) => {
++      switch (path) {
++        case 'me.get':
++          return {
++            user: { id: 'u1', email: 'a@b.c', name: 'A' },
++            tenant: { id: 't1', name: 'T', subdomain: 't' },
++            roles: [],
++            grants: {},
++            features: ['core'],
++            permissionsVersion: 1,
++            configVersion: 1,
++            billingAlert: null,
++            locked: false,
++            support: null,
++          };
++        case 'formulas.plans':
++          return {
++            types: {
++              [TYPE]: {
++                computed: {
++                  [TWICE]: {
++                    plan: plan({ k: 'bin', op: '&', l: TITLE_NODE, r: TITLE_NODE }, [TITLE]),
++                    mode: 'save',
++                  },
++                },
++                defaults: { [NOTE]: plan({ k: 'text', v: 'fixed' }, []) },
++                showWhen: {},
++                rules: [{ id: RULE, plan: null, fieldId: TITLE, message: { en: 'Taken.' } }],
++              },
++            },
++          };
++        case 'records.create': {
++          if (refuse) {
++            throw new ORPCError('VALIDATION', {
++              data: { issues: [{ path: TITLE, code: 'rule_failed', ruleId: RULE }] },
++            });
++          }
++          const { id, values } = input as { id: string; values: object };
++          return {
++            id,
++            typeId: TYPE,
++            ownerId: 'u1',
++            createdAt: at,
++            createdBy: 'u1',
++            updatedAt: at,
++            updatedBy: 'u1',
++            version: 1,
++            values,
++          };
++        }
++        default:
++          throw new ORPCError('NOT_FOUND');
++      }
++    };
++    const registry = createRegistry();
++    registerStandardBlocks(registry);
++    await registry.get('form')?.component();
++    const host = document.createElement('div');
++    document.body.append(host);
++    const root = createRoot(host);
++    unmount = async () => {
++      await act(async () => root.unmount());
++      host.remove();
++    };
++    const settings = { typeId: TYPE, mode: 'create', sections: [{ fields: [TITLE, NOTE, TWICE] }] };
++    const node = { id: ID, type: 'form', v: 1, settings };
++    await act(async () => {
++      root.render(
++        <I18nextProvider i18n={i18n}>
++          <RuntimeDataProvider api={api} queryClient={createRuntimeQueryClient()} fallback={null}>
++            <WithScope>
++              <BlockBoundary registry={registry} node={node as never} emit={() => {}} />
++            </WithScope>
++          </RuntimeDataProvider>
++        </I18nextProvider>,
++      );
++    });
++    const until = async (there: () => unknown) => {
++      for (let i = 0; i < 200 && !there(); i++) {
++        await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
++      }
++      expect(there()).toBeTruthy();
++    };
++    const input = (id: string) =>
++      host.querySelector<HTMLInputElement>(`[data-field="${id}"] input`) as HTMLInputElement;
++    const save = () =>
++      act(async () => host.querySelector<HTMLButtonElement>('button[type="submit"]')?.click());
++    const creates = () => fake.calls.filter((c) => c.path === 'records.create');
++
++    await until(() => input(NOTE)?.value === 'fixed');
++    await act(async () => {
++      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
++        input(TITLE),
++        'ab',
++      );
++      input(TITLE).dispatchEvent(new Event('input', { bubbles: true }));
++    });
++    expect(host.querySelector(`[data-field="${TWICE}"] output`)?.textContent).toBe('abab');
++    await save();
++    await until(() => host.querySelector('[data-slot="field-rule"]'));
++    expect(host.querySelector('[data-slot="field-rule"]')?.textContent).toBe('Taken.');
++    expect(host.querySelector('[data-slot="form-saved"]')).toBeNull();
++    expect(input(TITLE).value).toBe('ab');
++
++    refuse = false;
++    await save();
++    await until(() => host.querySelector('[data-slot="form-saved"]'));
++    expect(creates()).toHaveLength(2);
++    const sent = creates()[1]?.input as { values: object } | undefined;
++    expect(sent?.values).toEqual({ [TITLE]: 'ab', [NOTE]: 'fixed' });
++  });
++});
+diff --git a/autobuild/reports/TUI05S30.md b/autobuild/reports/TUI05S30.md
+new file mode 100644
+index 000000000..4fc5a109d
+--- /dev/null
++++ b/autobuild/reports/TUI05S30.md
+@@ -0,0 +1,80 @@
++STATUS: BLOCKED
++
++Blocked by one run only: `packages/blocks/test/form-block-formula.test.tsx` was mended after its last run, which was red, and the machine has been in a full verify since. Nothing is known to be missing in the code. When the commands under "Not run on the final files" are green, line 1 may become `STATUS: DONE`.
++
++Verify: shared run, not run yet
++
++TUI09 commit: a133c65620d21b26715e23c09a792ec4c60f3210, merged in the base e07185711.
++
++TUI09's repair of the form's save for money (`form/money.tsx`, board order 286) is in the base.
++
++Order of starting values: `startingValues` in `packages/blocks/src/blocks/form/copy.ts`. Before: typed, copied, `defaults`. Now: typed, copied, `defaults`, default formula, the last one optional; without it the answer is as before. `useFormLogic` calls it without the default formula for `sent` and with it for `valueFor`; `valuesToCreate` adds to `sent` the default formulas of the drawn fields that `sent` does not name. The function of S05 in `live.tsx` is gone. An emptied field is `null` in "typed", so it gets no default.
++
++## What was run, and on which files
++
++All through `tui05-checks.mjs heavy bash autobuild/steps/tui05-iso.sh`. The product code has not changed since before the first of these runs.
++
++| Command | Result |
++| --- | --- |
++| `pnpm test` on the step's narrow files (without print, security, contract, standard) and the three link tests of `apps/client/test` | exit 0, 15 files, 238 tests |
++| `pnpm test:e2e e2e/blocks-form.spec.ts e2e/crm.spec.ts` | exit 0, 5 passed, specs unchanged |
++| `pnpm bundle:report` | exit 0 |
++| `verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 each |
++| `pnpm test packages/blocks/test packages/runtime/test` and the three link tests | **exit 1**: 150 files and 2,537 tests passed; 32 tests failed, all in `form-block-formula.test.tsx` |
++
++The red run: the first test of the file (QU05.9) started the form without waiting for it, so two `act()` calls overlapped ("You seem to have overlapping act() calls" in the log). It timed out, and every test after it in the file with it. The same file was green in the 238 run and red in some of the runs with a planted fault, so it depends on timing. Mended: `show(w, { waits: false })` is awaited, then `settled()`. **The mended file has not been run**; only `biome check` passed on it.
++
++### Not run on the final files
++
++1. `pnpm test packages/blocks/test packages/runtime/test apps/client/test/form-formula-link.test.tsx apps/client/test/list-computed-link.test.tsx apps/client/test/board-computed-link.test.tsx` (holds the whole narrow command of the brief); `form-block-formula.test.tsx` a few times, also beside other load.
++2. `verify.mjs --only typecheck`, `--only lint`, `--only check` once more, for that one test file and this report.
++3. The planted faults "form no reread", "beneath over a guess", "loading ignored", "detail notes" (below).
++
++## Done when
++
++- **QU05.1 to .9 on the real block, .10 and .11 on the real detail page:** `form-block-formula.test.tsx` (32 tests), `computed-detail.test.tsx` (5). `titles`: 9, 1 (`copy.test.tsx`, QU05.8) and 2 requirements. See above for the open run.
++- **`copy.test.tsx`:** three new cases (each place, a cleared field, no default formula given); the older ones stand word for word. The order on the real block, and Save waiting for a source: "QU05.8 …" in `form-block-formula.test.tsx`.
++- **No second place joins starting values:** `grep -rnE "\.\.\.(copied|defaults|starting)" packages/blocks/src/blocks/form` finds only `copy.ts:26`.
++- **TUI09's tests unchanged:** passed, in both test runs. Two of them caught a first version of mine that sent every emptied field as `null`; the code was changed, not the tests.
++- **Browser specs, bundle:** as in the table. Shell 326.43 kB gzip (target 350), lazy chunks 1,173.8 kB. The same tree with the five source files of `HEAD`: 324.98 and 1,164.2 kB. So the shell grew by 1.45 kB; which module moved into it I did not look up.
++- **`asserts TUI05S30`:** exit 0, no `fc.assert` in the new tests.
++
++Before the step: with the five source files of `HEAD`, 39 of the 54 tests of the three files are red.
++
++Planted faults, one at a time. Red by the test meant for it: order of the sources, no `null` for an emptied field, no `check`, no `refused`, no `reset`, mark of a hidden field kept, guessed amount kept under a refused text, job value of the old row, refusal forgotten, refusal ignored, guess counted as known, currency of the default not known, field to enter again not drawn, required yes/no not sent, sections keyed by position, company drawn, detail without re-read, detail without `choiceAs`. Red, but by the timing fault above, so **not proven**: form without re-read, default over a guessed amount, loading ignored. "Detail without notes" was planted wrongly and never ran in its right form. "Default over an emptied field" stays green because the next lines of `valuesToCreate` set the same `null`.
++
++## Untouched save
++
++- Edit: nothing is sent, also when the submit event is forced; one changed field sends that field alone.
++- New record: only defaults of drawn fields are sent; the store's own functions give the same record as for an empty create. One exception, on purpose: a required yes/no field without a default is sent as "no" (the finding in the task, mended in `live.tsx`); the store would refuse the empty create.
++
++## Lines changed:
++
++`form/Component.tsx`, as the table of SPEC section 3 has it: the hook call; `logic.valueFor`; `logic.sections` with `section.key`; `<FormMessages>`; `<LiveField>` and `<FieldMessages>`; `check`, `valuesToCreate`, `refused`, `reset`.
++
++`form/Component.tsx`, **more than the table**, each with its reason:
++- `loading` (four places) and the "Loading…" text: SPEC A3.1, the body is not drawn while the code loads.
++- `without` and the effect that drops the marks of hidden fields: the brief's note from the review of S05. For a money field it also drops the amount under the refused text, which could be in the guessed currency.
++- `beneath` (two lines): an amount typed over a default formula keeps the currency of that default. The object handed to `useFormMoney` is filled after the hook call.
++- The members `saved`, `guessing`, `asked` of the hook call.
++
++`detail/Component.tsx`: `useRowComputed`, `<ComputedValue>` with `choiceAs="badge"`, `<ComputedNotes>` as in the table; more than the table: `useReadWhenReady` with the prop `reread` (the brief's note from the review of S07).
++
++No class, wrapper or order of elements changed; settings, model, definition and versions stay.
++
++## Deviations:
++
++1. `live.tsx` takes three optional inputs and returns `beneath`; reasons in `docs/DECISIONS.md` (ten lines `- TUI05S30:`).
++2. `fields/computed.ts`: a refused read (`NOT_FOUND`, `FORBIDDEN`) takes the computed values away until a read succeeds. This also changes the list and the board.
++3. New test outside "Owns": `apps/client/test/form-formula-link.test.tsx`, the form over the real oRPC client with only its link faked. One sentence in `docs/BLOCKS.md`.
++4. Nothing generic, so no package search (rule 14).
++
++## Findings in files that are not this step's (read in the code, not run)
++
++- `packages/blocks/src/blocks/form/copy.ts:65-69` (TUI09, `useSource`): it takes `record.row` whatever the status, and the runtime hands on the old row beside an error (`RuntimeDataProvider.tsx:662-667`). After a refused read the copied values stay in the form.
++- `packages/runtime/src/data/formulas.ts` (`useComputed`): the read does not go through `readAfterRefusal`. The guard in `fields/computed.ts` lives as long as the block; after leaving the page and coming back, a later fault can show the old computed values again.
++- `packages/config/src/resolve.ts:167-178` (`bodyOf`): a default that reads something hidden from the person is taken out of the type and of the plans. The browser cannot tell such a field from one without a default, so a rule over it can stop a save the store would take, an emptied one is filled by the store, and a required yes/no is sent as "no" over it.
++
++## Skipped:
++
++None.
+diff --git a/docs/BLOCKS.md b/docs/BLOCKS.md
+index 9a930814c..eafe9a768 100644
+--- a/docs/BLOCKS.md
++++ b/docs/BLOCKS.md
+@@ -63,7 +63,8 @@ date-time type) holding an ISO instant with `Z` or an offset.
+ Block `form` has the optional setting `copyFrom` (at most 3), for mode `create` only: a list of
+ `{ typeId, recordId, fields: [{ from, to }] }`. The form reads that record and starts field `to`
+ with the value of its field `from` (at most 30 pairs, a `to` once per source). Of a field's
+-starting value the highest wins: what the person typed, a copied value, a value of `defaults`.
++starting value the highest wins: what the person typed, a copied value, a value of `defaults`,
++the field's own default formula (`startingValues` in `form/copy.ts`, the one place that says so).
+ A value the target field does not take, an empty or hidden source field, a hidden or read-only
+ target and a missing or failed record give nothing; `money` and `multiChoice` are copied between
+ fields of that type. While a record is being read, Save is off and says "Loading…". Example:
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 84d400a55..35283d9ea 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -11446,3 +11446,13 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - TUI09S07: `packages/builder/test/forms/settings-form.test.tsx` (outside this step's owned paths, not on its protect list) wants a sample, an edit and its expected value for every standard block, so it gained those of `timeline`; nothing else in it changed.
+ - TUI09S07 (review): A refused read (`NOT_FOUND`, `FORBIDDEN`) stands until a read succeeds, in `useTimeline`, in `useRecordHistory` and in the block: the queries keep their loaded pages, and a server fault after the refusal would otherwise bring back the comments and values of a record the user may not read any more. `packages/runtime/src/data/history.ts` is on this step's protect list and was changed for this mistake only (its read goes through `readAfterRefusal` of `timeline.ts`).
+ - TUI09 plan (24 December 2026, the chain session's answer; board orders 381 and 388): `packages/records/test/rollup/store-answer.test.ts`, case "memory-separate", counts as a known red (finding TS9B-16-1) only for its time limit, only as the one red of a run, and only when green alone at least 2 of 3 times on a clean local database. The run's exit 1 is always named and never called green. No test and no limit is changed.
++- TUI05S30: The default formula is the last, optional source of `startingValues` in `form/copy.ts`; `live.tsx` has no joining of its own any more. The browser's own "no" for a required yes/no field is not a starting value: it is added only to what is worked out and sent.
++- TUI05S30: A field a person emptied is sent as `null` for a new record when it has a default formula, whether its plan came or only the type says so; without one it is left out as before (tests of TUI09). A default that reads something hidden from the person is in neither (`packages/config/src/resolve.ts`, `bodyOf`), so there the store still fills an emptied field, and a rule over it may stop a save the store would take: the browser cannot tell.
++- TUI05S30: A required yes/no field on the form that nobody ticked is sent as "no", as the box shows it, unless it has a default formula; before, the store refused the record with `required` and nothing on the form said so. One that is not on the form stays the store's to refuse. An edit fills in nothing.
++- TUI05S30: The rules are checked after the required fields and before a save that waits for the currency: a rule that does not depend on the unknown amount is said at once, and all are checked again when the save goes on.
++- TUI05S30: While an amount is in a currency nobody chose (`money.hold.needed`), values and rules over it are not worked out in the browser: the value says "Calculated after saving", the rule waits. A field to be entered again in the known currency is drawn whatever its condition says, because it stops the save.
++- TUI05S30: The currency of a default formula counts as known, like that of a copied value: an amount typed over it stays in it. Not when the default itself reads an amount whose currency is not known yet.
++- TUI05S30: A refused text goes with its field when a condition hides it, and so does its mark; in a money field the amount under it goes too, because it may still be in the guessed currency.
++- TUI05S30: A finished `job` value is shown from the newest row also while the person edits: it is the store's own and never part of an edit. The version the save is based on stays the one the person started from.
++- TUI05S30: A refused read of the computed values (`NOT_FOUND`, `FORBIDDEN`) takes them off the screen in the list, the board, the detail and the form, and stands until a read succeeds (`fields/computed.ts`); an ordinary fault keeps what was read. The rule of TUI09S07 for history and timeline.
++- TUI05S30: While the evaluation code loads, the form says "Loading…" in place of its fields and Save is off, as while a source of `copyFrom` is read.
+diff --git a/packages/blocks/src/blocks/detail/Component.tsx b/packages/blocks/src/blocks/detail/Component.tsx
+index c338e2374..f6158d274 100644
+--- a/packages/blocks/src/blocks/detail/Component.tsx
++++ b/packages/blocks/src/blocks/detail/Component.tsx
+@@ -7,8 +7,9 @@ import type { RecordRow } from '@erp/records/model';
+ import { Card } from '@erp/ui';
+ import { useMemo } from 'react';
+ import type { BlockProps } from '../../contract.ts';
+-import { FieldValue } from '../../fields/index.ts';
+-import { usePageScope, useRecord } from '../../hooks.ts';
++import { ComputedNotes, ComputedValue } from '../../fields/ComputedValue.tsx';
++import { modesOf, useReadWhenReady, useRowComputed } from '../../fields/computed.ts';
++import { useFormulaPlans, usePageScope, useRecord } from '../../hooks.ts';
+ import { resolveRecordId, resolveSections, storedValue } from '../form/model.ts';
+ import { Actions } from './Actions.tsx';
+ import { DeleteDialog, Deleted } from './DeleteDialog.tsx';
+@@ -54,7 +55,7 @@ export default function DetailBlock(props: BlockProps<DetailSettings>) {
+   const onDelete = props.settings.showDelete && type.access.delete.allow ? removal.open : undefined;
+   return (
+     <>
+-      <DetailView {...props} type={type} row={row} onDelete={onDelete} />
++      <DetailView {...props} type={type} row={row} reread={record.refetch} onDelete={onDelete} />
+       <DeleteDialog type={type} removal={removal} reread={record.refetch} />
+     </>
+   );
+@@ -66,10 +67,12 @@ function DetailView({
+   emit,
+   type,
+   row,
++  reread,
+   onDelete,
+ }: BlockProps<DetailSettings> & {
+   type: ResolvedRecordType;
+   row: RecordRow;
++  reread(): void;
+   onDelete: ((row: RecordRow, opener: HTMLElement) => void) | undefined;
+ }) {
+   const { t, i18n } = useTranslation('records');
+@@ -78,6 +81,11 @@ function DetailView({
+     () => resolveSections(type, settings.sections, false),
+     [type, settings.sections],
+   );
++  const plans = useFormulaPlans(type.id);
++  const modes = modesOf(plans);
++  const fieldIds = sections.flatMap((s) => s.fields.map((f) => f.ref));
++  const computed = useRowComputed(type.id, [row.id], fieldIds, plans);
++  useReadWhenReady(computed, [row.id], fieldIds, reread);
+   return (
+     <section
+       data-slot="detail-block"
+@@ -102,13 +110,20 @@ function DetailView({
+                   {f.system ? t(`list.system.${f.ref}`) : pickText(f.name ?? {}, lang) || f.ref}
+                 </dt>
+                 <dd className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold [overflow-wrap:anywhere] [&>[data-type=choice]]:max-w-full [&>[data-type=choice]]:shrink [&>[data-type=choice]]:whitespace-normal">
+-                  <FieldValue field={f.field} value={storedValue(row, f)} choiceAs="badge" />
++                  <ComputedValue
++                    field={f.field}
++                    value={storedValue(row, f)}
++                    entry={computed.entry(row.id, f.ref)}
++                    loading={modes[f.ref] === 'read' && computed.loading}
++                    choiceAs="badge"
++                  />
+                 </dd>
+               </div>
+             ))}
+           </dl>
+         </Card>
+       ))}
++      <ComputedNotes entries={fieldIds.map((ref) => computed.entry(row.id, ref))} />
+     </section>
+   );
+ }
+diff --git a/packages/blocks/src/blocks/form/Component.tsx b/packages/blocks/src/blocks/form/Component.tsx
+index 09506a9b6..df99767e6 100644
+--- a/packages/blocks/src/blocks/form/Component.tsx
++++ b/packages/blocks/src/blocks/form/Component.tsx
+@@ -10,9 +10,9 @@ import type { BlockProps } from '../../contract.ts';
+ import { FieldInput } from '../../fields/index.ts';
+ import { type BlockDataError, useAction, usePageScope, useRecord } from '../../hooks.ts';
+ import { startingValues, useCopied } from './copy.ts';
++import { FieldMessages, FormMessages, LiveField, useFormLogic } from './live.tsx';
+ import {
+   changedPatch,
+-  createValues,
+   differing,
+   missingRequired,
+   payloadOf,
+@@ -38,6 +38,10 @@ type Status =
+ 
+ const IDLE: Status = { kind: 'idle' };
+ 
++function without<T>(values: Readonly<Record<string, T>>, keys: readonly string[]) {
++  return Object.fromEntries(Object.entries(values).filter(([key]) => !keys.includes(key)));
++}
++
+ export default function FormBlock(props: BlockProps<FormSettings>) {
+   const { t } = useTranslation('records');
+   const { recordTypes } = usePageScope();
+@@ -132,14 +136,41 @@ function FormBody({
+ 
+   const dirty = Object.keys(typed).length > 0;
+   const base = dirty ? (frozen ?? live) : live;
+-  const beneath = editing ? base?.values : startingValues({}, copied.values, starting);
++  const beneath = editing ? (base?.values ?? {}) : startingValues({}, copied.values, starting);
+   const money = useFormMoney(fields, canWrite, typed, beneath);
+   // What is checked, compared and sent; the inputs keep what was typed.
+   const draft = money.draft;
+   // Every reason a save may have to wait for stands in this list.
+   const holds: readonly SaveHold[] = [money.hold];
+-  const entered = startingValues(draft, copied.values, starting);
+-  const valueFor = (field: string) => (field in entered ? entered[field] : base?.values[field]);
++  const logic = useFormLogic({
++    type,
++    sections,
++    editing,
++    submitted,
++    draft,
++    starting: { defaults: starting, copied: copied.values },
++    base,
++    saved: { row: live, refetch: reload },
++    guessing: money.hold.needed,
++    asked: money.again,
++  });
++  const { valueFor } = logic;
++  // `money` looks beneath an amount only later: a default formula counts there like a copied value.
++  if (!editing) Object.assign(beneath, startingValues({}, copied.values, starting, logic.beneath));
++  const loading = copied.loading || logic.loading;
++  // A refused text goes with its control, and with it the mark that keeps the form from being
++  // saved; under it an amount may still be in a guessed currency, so that goes too.
++  const drawn = logic.loading ? [] : logic.sections.flatMap((s) => s.fields.map((f) => f.ref));
++  useEffect(() => {
++    const gone = Object.keys(invalid).filter((ref) => !drawn.includes(ref));
++    if (gone.length === 0) return;
++    setInvalid((cur) => without(cur, gone));
++    const amounts = gone.filter((ref) =>
++      fields.some((f) => f.ref === ref && f.field.type === 'money'),
++    );
++    if (amounts.length > 0) setDraft((d) => without(d, amounts));
++    for (const ref of amounts) money.typed(ref, null);
++  });
+   const patch = editing && base ? changedPatch(base.values, draft) : {};
+   const changed = Object.keys(patch).length > 0;
+   const missing = submitted
+@@ -183,6 +214,7 @@ function FormBody({
+     setFrozen(null);
+     setInvalid({});
+     money.clear();
++    logic.reset();
+     setSubmitted(false);
+     setRound((r) => r + 1);
+   };
+@@ -193,12 +225,12 @@ function FormBody({
+   };
+ 
+   const save = async () => {
+-    if (!canWrite || copied.loading || status.kind === 'saving' || status.kind === 'conflict')
+-      return;
++    if (!canWrite || loading || status.kind === 'saving' || status.kind === 'conflict') return;
+     setSubmitted(true);
+     if (Object.keys(invalid).length > 0 || money.again.size > 0) return;
+     if (missingRequired(fields, valueFor, !editing).length > 0) return;
+     if (editing && (!base || !changed)) return;
++    if (!logic.check()) return;
+     if (holds.some((hold) => hold.needed)) {
+       const open = holds.some((hold) => hold.needed && hold.open);
+       setStatus({ kind: open ? 'waiting' : 'noCurrency' });
+@@ -209,13 +241,14 @@ function FormBody({
+       const row =
+         editing && base
+           ? await actions.updateRecord(type.id, base.id, base.version, patch)
+-          : await actions.createRecord(type.id, createValues(entered));
++          : await actions.createRecord(type.id, logic.valuesToCreate());
+       clear();
+       setStatus({ kind: 'saved' });
+       emit('saved', payloadOf(row));
+     } catch (error) {
+       const err = error as Partial<BlockDataError>;
+       if (err.code === 'CONFLICT') setStatus({ kind: 'conflict', current: err.current ?? null });
++      else if (logic.refused(err)) setStatus(IDLE);
+       else setStatus({ kind: 'error', message: err.message ?? '' });
+     }
+   };
+@@ -229,7 +262,7 @@ function FormBody({
+   // Goes on when the answers are there, not when they are no longer needed: a person who empties
+   // the amount to type another one is not done yet. `save` checks everything again.
+   useEffect(() => {
+-    if (status.kind !== 'waiting' || copied.loading || holds.some((hold) => hold.open)) return;
++    if (status.kind !== 'waiting' || loading || holds.some((hold) => hold.open)) return;
+     setStatus(IDLE);
+     void save();
+   });
+@@ -260,6 +293,7 @@ function FormBody({
+           </Button>
+         </div>
+       ) : null}
++      <FormMessages logic={logic} />
+       {status.kind === 'error' ? (
+         <p role="alert" data-slot="form-error" className="text-destructive text-sm">
+           {t('form.saveFailed')}
+@@ -275,9 +309,10 @@ function FormBody({
+         <p className="text-muted-foreground text-sm">{t('form.requiredNote')}</p>
+       ) : null}
+       <div key={round} className="@container flex flex-col gap-6">
+-        {sections.map((section, i) => (
++        {logic.loading ? t('form.loading') : null}
++        {(logic.loading ? [] : logic.sections).map((section) => (
+           <fieldset
+-            key={i}
++            key={section.key}
+             data-slot="form-section"
+             className="grid min-w-0 grid-cols-1 gap-4 @min-[480px]:grid-cols-2 [&_input:not([type=checkbox])]:min-h-9 [&_select]:min-h-9 [&_[data-type=boolean]]:self-start"
+           >
+@@ -306,15 +341,21 @@ function FormBody({
+                       </span>
+                     ) : null}
+                   </label>
+-                  <FieldInput
+-                    id={inputId}
+-                    field={field}
+-                    value={value}
+-                    currency={money.currencyFor(shown, value)}
+-                    readOnly={!canWrite}
+-                    onChange={(next) => edit(ref, next)}
+-                    onIssue={(issue) => flag(ref, issue)}
+-                  />
++                  <LiveField logic={logic} field={field} id={inputId}>
++                    {(describedBy) => (
++                      <FieldInput
++                        id={inputId}
++                        field={field}
++                        value={value}
++                        currency={money.currencyFor(shown, value)}
++                        readOnly={!canWrite}
++                        describedBy={describedBy}
++                        onChange={(next) => edit(ref, next)}
++                        onIssue={(issue) => flag(ref, issue)}
++                      />
++                    )}
++                  </LiveField>
++                  <FieldMessages logic={logic} field={ref} />
+                   {money.again.has(ref) ? (
+                     <span
+                       role="alert"
+@@ -352,14 +393,14 @@ function FormBody({
+           <Button
+             type="submit"
+             disabled={
+-              copied.loading ||
++              loading ||
+               status.kind === 'saving' ||
+               status.kind === 'waiting' ||
+               status.kind === 'conflict' ||
+               (editing && !changed)
+             }
+           >
+-            {copied.loading
++            {loading
+               ? t('form.loading')
+               : status.kind === 'saving'
+                 ? t('form.saving')
+diff --git a/packages/blocks/src/blocks/form/copy.ts b/packages/blocks/src/blocks/form/copy.ts
+index 72959a3dc..34696eb93 100644
+--- a/packages/blocks/src/blocks/form/copy.ts
++++ b/packages/blocks/src/blocks/form/copy.ts
+@@ -14,11 +14,16 @@ import type { CopySource } from './settings.ts';
+ 
+ /**
+  * The values of a form's fields before the saved record, highest first: what the person typed
+- * (`null` for a cleared field), a value copied by `copyFrom`, a value of `defaults`. A source
+- * that has nothing for a field leaves it to the next.
++ * (`null` for a cleared field), a value copied by `copyFrom`, a value of `defaults`, the field's
++ * own default formula. A source that has nothing for a field leaves it to the next.
+  */
+-export function startingValues(typed: Draft, copied: Values, defaults: Values): Draft {
+-  return { ...defaults, ...copied, ...typed };
++export function startingValues(
++  typed: Draft,
++  copied: Values,
++  defaults: Values,
++  formula: Values = {},
++): Draft {
++  return { ...formula, ...defaults, ...copied, ...typed };
+ }
+ 
+ /** A source value in the stored form of the target field; `undefined` when it does not fit. */
+diff --git a/packages/blocks/src/blocks/form/live.tsx b/packages/blocks/src/blocks/form/live.tsx
+index 13c50c668..f3a2350da 100644
+--- a/packages/blocks/src/blocks/form/live.tsx
++++ b/packages/blocks/src/blocks/form/live.tsx
+@@ -7,20 +7,20 @@ import { text as pickText, useTranslation } from '@erp/i18n';
+ import type { RecordRow, FieldValue as StoredValue, Values, ValuesPatch } from '@erp/records/model';
+ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+ import { ComputedValue } from '../../fields/ComputedValue.tsx';
++import { useReadWhenReady, useRowComputed } from '../../fields/computed.ts';
+ import type { WidgetField } from '../../fields/format.ts';
+ import {
+   type BlockDataError,
+   type ComputedEntry,
+   type TypePlans,
+-  useComputed,
+   useFormulaPlans,
+   usePageScope,
+ } from '../../hooks.ts';
++import { startingValues } from './copy.ts';
+ import type { LiveValue } from './formula.ts';
+-import { createValues, isEmpty, missingRequired, type SectionView } from './model.ts';
++import { createValues, type Draft, isEmpty, missingRequired, type SectionView } from './model.ts';
+ 
+ type Code = typeof import('./formula.ts');
+-type Draft = Readonly<Record<string, StoredValue | null>>;
+ interface Starting {
+   defaults: Values;
+   copied?: Values;
+@@ -36,6 +36,12 @@ export interface FormLogicInput {
+   starting: Starting;
+   /** The record the edits stand on; null when creating. */
+   base: RecordRow | null;
++  /** The saved record as it is now, edits or not, and how to read it again. */
++  saved?: { row: RecordRow | null; refetch(): void };
++  /** A typed amount is in a currency nobody chose yet: what reads it is not worked out. */
++  guessing?: boolean;
++  /** Fields with a question to the person that stops the save: drawn whatever their condition. */
++  asked?: ReadonlyMap<string, unknown>;
+ }
+ 
+ /** A section that is shown; `key` is its place among all sections, stable when others go. */
+@@ -50,9 +56,14 @@ export interface FormLogic {
+   valueFor(field: string): StoredValue | null | undefined;
+   /**
+    * For `createRecord`: the starting values with the formula defaults of the fields shown, `null`
+-   * for a cleared field that has a formula default.
++   * for a cleared field that has a default formula, so that the store does not fill it again.
+    */
+   valuesToCreate(): ValuesPatch;
++  /**
++   * The formula defaults of the money fields as they stand beneath what is typed in them: their
++   * currency is known. One over an amount whose currency is not known yet is left out.
++   */
++  beneath: Values;
+   /** Checks the rules the browser can decide; false: messages show, nothing may be sent. */
+   check(): boolean;
+   /** Takes a refusal of the server (`rule_failed`, `rule_error`, `currency_mix`). */
+@@ -89,32 +100,32 @@ interface LogicParts {
+   announce: string;
+ }
+ 
+-/** The one place that joins the starting values of a new record: the first that applies. */
+-function startingValue(
+-  field: string,
+-  draft: Draft,
+-  starting: Starting,
+-  formula: Values,
+-): StoredValue | null | undefined {
+-  if (Object.hasOwn(draft, field)) return draft[field];
+-  return starting.copied?.[field] ?? starting.defaults[field] ?? formula[field];
++/** Whether a plan over `deps` reads one of `wanted`, directly or through another field's formula. */
++function reads(
++  plans: TypePlans,
++  deps: readonly string[],
++  wanted: ReadonlySet<string>,
++  seen = new Set<string>(),
++): boolean {
++  return deps.some((id) => {
++    if (wanted.has(id)) return true;
++    if (seen.has(id)) return false;
++    seen.add(id);
++    const next = [...(plans.computed[id]?.plan.deps ?? []), ...(plans.defaults[id]?.deps ?? [])];
++    return reads(plans, next, wanted, seen);
++  });
+ }
+ 
+-/** `startingValue` of every field that has one; a cleared or emptied one is `null`. */
+-function joined(
+-  draft: Draft,
+-  starting: Starting,
+-  formula: Values,
+-): Record<string, StoredValue | null> {
+-  const ids = new Set(
+-    [formula, starting.defaults, starting.copied ?? {}, draft].flatMap((v) => Object.keys(v)),
+-  );
+-  return Object.fromEntries(
+-    [...ids].map((id) => {
+-      const value = startingValue(id, draft, starting, formula);
+-      return [id, isEmpty(value) ? null : (value as StoredValue)];
+-    }),
+-  );
++/** `held` with the `job` values of `newest`: they are the store's own, never part of an edit. */
++function withJobValues(held: RecordRow, newest: RecordRow, plans: TypePlans): RecordRow {
++  const values: Values = { ...held.values };
++  for (const [id, { mode }] of Object.entries(plans.computed)) {
++    if (mode !== 'job') continue;
++    const value = newest.values[id];
++    if (value === undefined) delete values[id];
++    else values[id] = value;
++  }
++  return { ...held, values };
+ }
+ 
+ let loaded: Code | undefined;
+@@ -165,9 +176,10 @@ interface Refusal {
+ }
+ 
+ const NO_IDS: readonly string[] = [];
++const nothing = () => {};
+ 
+ export function useFormLogic(input: FormLogicInput): FormLogic {
+-  const { type, sections, editing, submitted, draft, starting, base } = input;
++  const { type, sections, editing, submitted, draft, starting, saved } = input;
+   const { t, i18n } = useTranslation('records');
+   const lang = i18n.language;
+   const { scope } = usePageScope();
+@@ -194,27 +206,47 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+     return mode === 'read' || mode === 'job';
+   };
+ 
++  const newest = saved?.row ?? null;
++  const base = useMemo(() => {
++    const held = input.base;
++    if (!held || !plans || !newest || newest === held || newest.id !== held.id) return held;
++    return withJobValues(held, newest, plans);
++  }, [input.base, newest, plans]);
++
+   // The saved values of `read` and `job` fields: shown, and read by show-when conditions.
+-  const asks =
+-    editing &&
+-    base !== null &&
+-    plans !== null &&
+-    [...fields.map((f) => f.ref), ...Object.values(plans.showWhen).flatMap((p) => p.deps)].some(
+-      later,
+-    );
+-  const computed = useComputed(type.id, asks ? [base.id] : NO_IDS);
+-  const entries = base === null ? undefined : computed.values[base.id];
++  const conditions = Object.values(plans?.showWhen ?? {}).flatMap((p) => p.deps);
++  const laterIds = [...new Set([...fields.map((f) => f.ref), ...conditions])].filter(later);
++  const rowIds = editing && base !== null ? [base.id] : NO_IDS;
++  const computed = useRowComputed(type.id, rowIds, laterIds, plans);
++  useReadWhenReady(computed, rowIds, laterIds, saved?.refetch ?? nothing);
++  const entryOf = (field: string) => (base === null ? undefined : computed.entry(base.id, field));
+ 
+   // The clock of one state of the form: a value over `NOW()` moves with the edits, not by itself.
+   const clock = useMemo(() => ({ draft, base, now: new Date() }), [draft, base]);
+   const at = { now: clock.now, userId };
+ 
+-  const formula: Values =
+-    code && plans && !editing
+-      ? code.defaultsFor(plans, type, createValues(joined(draft, starting, {})), at)
+-      : {};
++  const hasDefault = (id: string) =>
++    plans?.defaults[id] !== undefined ||
++    type.fields.find((f) => f.id === id)?.defaultValue !== undefined;
++  const copied = starting.copied ?? {};
++  /** What a new record is made of before the formula defaults; an emptied field is `null`. */
++  const sent: Record<string, StoredValue | null> = {};
++  if (!editing) {
++    for (const [id, value] of Object.entries(startingValues(draft, copied, starting.defaults))) {
++      sent[id] = isEmpty(value) ? null : value;
++    }
++    // A box that is not ticked says "no", and the store asks a required one for its answer.
++    for (const { ref, field } of fields) {
++      if (field.type !== 'boolean' || !field.required || field.readonly) continue;
++      if (!hasDefault(ref) && !computedIds.has(ref)) sent[ref] ??= false;
++    }
++  }
++  const defaultsOn = (values: Draft): Values =>
++    code && plans && !editing ? code.defaultsFor(plans, type, createValues(values), at) : {};
++  const formula = defaultsOn(sent);
++  const entered = startingValues(draft, copied, starting.defaults, formula);
+   const valueFor = (field: string): StoredValue | null | undefined => {
+-    if (!editing) return startingValue(field, draft, starting, formula);
++    if (!editing) return entered[field];
+     return Object.hasOwn(draft, field) ? draft[field] : base?.values[field];
+   };
+ 
+@@ -223,7 +255,7 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+     drawn: ReadonlySet<string>,
+   ): { row: RecordRow; open?: ReadonlySet<string> } | null => {
+     if (!code || !plans) return null;
+-    if (!editing) return code.createRow(plans, type, joined(draft, starting, {}), drawn, at);
++    if (!editing) return code.createRow(plans, type, sent, drawn, at);
+     if (!base) return null;
+     // An empty answer of the server stays as `null`: a condition may read it, unlike a missing one.
+     const values: ValuesPatch = { ...base.values };
+@@ -231,7 +263,9 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+       if (value === null) delete values[id];
+       else values[id] = value;
+     }
+-    for (const [id, entry] of Object.entries(entries ?? {})) {
++    for (const id of laterIds) {
++      const entry = entryOf(id);
++      if (!entry) continue;
+       if (entry.error !== undefined) delete values[id];
+       else values[id] = entry.value;
+     }
+@@ -247,7 +281,10 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+     changed.length === 0
+       ? before.kept.has(id)
+       : before.visible.has(id) && changed.every((k) => k === id);
+-  const required = new Set(missingRequired(fields, valueFor));
++  const required = new Set([
++    ...missingRequired(fields, valueFor, !editing),
++    ...(input.asked?.keys() ?? []),
++  ]);
+   const all = new Set(fields.map((f) => f.ref));
+   let visible: ReadonlySet<string> = all;
+   let kept: ReadonlySet<string> = new Set();
+@@ -279,14 +316,35 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+ 
+   const made = rowFor(visible);
+   const dirty = Object.keys(draft).length > 0;
+-  const live: Record<string, LiveValue> =
+-    code && plans && made && (!editing || dirty)
+-      ? code.liveValues(plans, type, made.row, at, made.open)
+-      : {};
+-  const rules =
+-    code && plans && made
+-      ? code.ruleIssues(plans, type, made.row, at, made.open)
+-      : { failed: [], undecided: [] };
++  // Amounts in a currency nobody chose yet: nothing over them is shown, checked or built on.
++  const money = fields.filter(({ field }) => field.type === 'money').map((f) => f.ref);
++  const unsure = new Set(input.guessing ? money.filter((id) => !isEmpty(draft[id])) : []);
++  const isSure = (deps: readonly string[] = []) =>
++    unsure.size === 0 || plans === null || !reads(plans, deps, unsure);
++  const live: Record<string, LiveValue> = {};
++  const rules: { failed: ReturnType<Code['ruleIssues']>['failed']; undecided: string[] } = {
++    failed: [],
++    undecided: [],
++  };
++  if (code && plans && made) {
++    if (!editing || dirty) {
++      const values = code.liveValues(plans, type, made.row, at, made.open);
++      for (const [id, value] of Object.entries(values)) {
++        if (isSure(plans.computed[id]?.plan.deps)) live[id] = value;
++      }
++    }
++    const { failed, undecided } = code.ruleIssues(plans, type, made.row, at, made.open);
++    const waits = plans.rules.filter((r) => !isSure(r.plan?.deps)).map((r) => r.id);
++    rules.failed = failed.filter((f) => !waits.includes(f.id));
++    rules.undecided = [...undecided, ...waits];
++  }
++  const beneath: Values = {};
++  for (const id of money) {
++    const plan = plans?.defaults[id];
++    if (editing || !plan || !isSure(plan.deps)) continue;
++    const value = defaultsOn({ ...sent, [id]: null })[id];
++    if (value !== undefined) beneath[id] = value;
++  }
+   const mixed = Object.keys(live).filter((id) => live[id]?.error === 'currency_mix');
+ 
+   const [refusal, setRefusal] = useState<Refusal | null>(null);
+@@ -404,7 +462,12 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+       return { value: value?.value, error: value?.error, pending: value === undefined };
+     }
+     if (later(field)) {
+-      return { value: stored, entry: entries?.[field], loading: computed.loading, pending: false };
++      return {
++        value: stored,
++        entry: entryOf(field),
++        loading: computed.loading,
++        pending: false,
++      };
+     }
+     // Nothing edited: the saved value is what the record holds.
+     if (!dirty || !plans) return { value: stored, pending: false };
+@@ -417,15 +480,13 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+     sections: shownSections,
+     valueFor,
+     valuesToCreate() {
+-      const out: ValuesPatch = createValues(joined(draft, starting, {}));
++      const out: ValuesPatch = createValues(sent);
+       for (const id of computedIds) delete out[id];
+-      for (const id of Object.keys(formula)) {
+-        if (visible.has(id) && !Object.hasOwn(draft, id)) {
+-          out[id] = startingValue(id, draft, starting, formula) as StoredValue;
+-        }
++      for (const [id, value] of Object.entries(formula)) {
++        if (visible.has(id) && !Object.hasOwn(sent, id)) out[id] = value;
+       }
+-      for (const [id, value] of Object.entries(draft)) {
+-        if (isEmpty(value) && plans?.defaults[id] && !computedIds.has(id)) out[id] = null;
++      for (const id of Object.keys(draft)) {
++        if (sent[id] === null && hasDefault(id) && !computedIds.has(id)) out[id] = null;
+       }
+       return out;
+     },
+@@ -458,6 +519,7 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+       setBefore(NOTHING_SHOWN);
+       setFocusRequest(0);
+     },
++    beneath,
+     parts: { computed: computedState, messages, top, topRef, controls, announce },
+   };
+ }
+diff --git a/packages/blocks/src/fields/computed.ts b/packages/blocks/src/fields/computed.ts
+index 877986b27..1cbc19cde 100644
+--- a/packages/blocks/src/fields/computed.ts
++++ b/packages/blocks/src/fields/computed.ts
+@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef } from 'react';
+ import {
+   type BlockDataError,
+   type ComputedEntry,
++  type ComputedState,
+   type LoadStatus,
+   type TypePlans,
+   useComputed,
+@@ -36,13 +37,35 @@ export interface RowComputed {
+ }
+ 
+ const NO_IDS: readonly string[] = Object.freeze([]);
++const NO_VALUES: ComputedState['values'] = Object.freeze({});
++
++/** Answers that say the person may not read the records now, or that they are gone. */
++const UNREADABLE = new Set(['NOT_FOUND', 'FORBIDDEN']);
++
++/**
++ * `useComputed`, without the values once a read is refused: the runtime keeps its last answer
++ * beside the error. A refusal stands until a read succeeds, so a fault of the server after it does
++ * not bring the old values back.
++ */
++function useReadable(typeId: string, ids: readonly string[]): ComputedState & { refused: boolean } {
++  const { values, loading, error } = useComputed(typeId, ids);
++  const before = useRef<string | null>(null);
++  const code = error?.code;
++  const open = code !== undefined || loading || ids.length === 0;
++  const refused = UNREADABLE.has(code ?? '') || (open && before.current === typeId);
++  useEffect(() => {
++    before.current = refused ? typeId : null;
++  }, [refused, typeId]);
++  return { values: refused ? NO_VALUES : values, loading, error, refused };
++}
+ 
+ /**
+  * The computed values of the rows `rowIds` for the shown fields `fieldIds`; asks nothing when
+  * none of them has mode `read` or `job`. The last answer of each row is kept while the next one
+  * is read (a further page changes the set of ids), and only while the row is shown: after a change
+  * of the person's rights the rows are read anew, and a value from before it may not come back.
+- * When the read fails, a cell without an answer gets an entry with the error.
++ * When the read fails, a cell without an answer gets an entry with the error; when it is refused,
++ * every cell asked for does.
+  */
+ export function useRowComputed(
+   typeId: string,
+@@ -54,20 +77,23 @@ export function useRowComputed(
+     const mode = plans?.computed[id]?.mode;
+     return mode === 'read' || mode === 'job';
+   });
+-  const { values, loading, error } = useComputed(typeId, asked.length > 0 ? rowIds : NO_IDS);
++  const { values, loading, error, refused } = useReadable(
++    typeId,
++    asked.length > 0 ? rowIds : NO_IDS,
++  );
+   const kept = useRef({
+     typeId,
+     rows: new Map<string, Record<string, ComputedEntry>>(),
+   });
+   const shownKey = rowIds.join(',');
+   useEffect(() => {
+-    if (kept.current.typeId !== typeId) kept.current = { typeId, rows: new Map() };
++    if (kept.current.typeId !== typeId || refused) kept.current = { typeId, rows: new Map() };
+     const shown = new Set(shownKey.split(','));
+     for (const rowId of [...kept.current.rows.keys()]) {
+       if (!shown.has(rowId)) kept.current.rows.delete(rowId);
+     }
+     for (const [rowId, fields] of Object.entries(values)) kept.current.rows.set(rowId, fields);
+-  }, [typeId, values, shownKey]);
++  }, [typeId, values, shownKey, refused]);
+ 
+   const askedKey = asked.join(',');
+   const failed = error?.code;
+@@ -77,13 +103,14 @@ export function useRowComputed(
+       loading,
+       entry(rowId, fieldId) {
+         if (!needed.has(fieldId)) return undefined;
+-        const last = kept.current.typeId === typeId ? kept.current.rows.get(rowId) : undefined;
++        const mine = kept.current.typeId === typeId && !refused;
++        const last = mine ? kept.current.rows.get(rowId) : undefined;
+         const fields = values[rowId] ?? last;
+         if (fields) return fields[fieldId];
+         return failed ? { value: null, partial: false, error: failed } : undefined;
+       },
+     };
+-  }, [typeId, askedKey, values, loading, failed]);
++  }, [typeId, askedKey, values, loading, failed, refused]);
+ }
+ 
+ /**
+diff --git a/packages/blocks/test/computed-detail.test.tsx b/packages/blocks/test/computed-detail.test.tsx
+new file mode 100644
+index 000000000..8c37d446f
+--- /dev/null
++++ b/packages/blocks/test/computed-detail.test.tsx
+@@ -0,0 +1,203 @@
++// Calculated values on the real detail page: `read` and `job` fields from `useComputed`, all
++// others from the row, their marks and the one note, and the reads that are refused.
++import type { BlockNode, ResolvedRecordType } from '@erp/config';
++import type { RecordRow } from '@erp/records/model';
++import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import {
++  BlockBoundary,
++  type BlockRegistry,
++  BlockRuntimeContext,
++  type ComputedEntry,
++  type ComputedState,
++  createRegistry,
++  registerStandardBlocks,
++  type TypePlans,
++} from '../src';
++import { detailBlock } from '../src/blocks/detail/definition.ts';
++import { type Mounted, mount } from './contract/helpers.tsx';
++import {
++  type FormRuntime,
++  formRuntime,
++  formType,
++  RECORD,
++  row,
++  STATUS,
++  TITLE,
++  TYPE,
++  wait,
++} from './form/helpers.tsx';
++
++/** Computed on read, on write by a job, and on save; and a field of a type nobody knows. */
++const AGE = '0190a2c4-0000-7000-8000-000000000021';
++const SUM = '0190a2c4-0000-7000-8000-000000000022';
++const TWICE = '0190a2c4-0000-7000-8000-000000000023';
++const ODD = '0190a2c4-0000-7000-8000-000000000024';
++
++function computedType(): ResolvedRecordType {
++  const base = formType();
++  const field = (id: string, name: string, type = 'number') => ({
++    id,
++    key: name.toLowerCase(),
++    typeId: TYPE,
++    type,
++    name: { en: name },
++    order: 50,
++    readonly: true,
++    ...(type === 'number' ? { computed: { formula: 'quantity * 2' } } : {}),
++  });
++  return {
++    ...base,
++    fields: [
++      ...base.fields,
++      field(AGE, 'Age'),
++      field(SUM, 'Sum'),
++      field(TWICE, 'Twice'),
++      field(ODD, 'Odd', 'somethingNew'),
++    ],
++  } as ResolvedRecordType;
++}
++const plans = {
++  computed: {
++    [AGE]: { plan: {}, mode: 'read' },
++    [SUM]: { plan: {}, mode: 'job' },
++    [TWICE]: { plan: {}, mode: 'save' },
++  },
++  defaults: {},
++  showWhen: {},
++  rules: [],
++} as unknown as TypePlans;
++const entry = (value: number | null, more: Partial<ComputedEntry> = {}): ComputedEntry => ({
++  value,
++  partial: false,
++  ...more,
++});
++
++let view: Mounted;
++let registry: BlockRegistry;
++let rt: FormRuntime;
++let computed: ComputedState;
++let asked: (readonly string[])[];
++
++beforeAll(async () => {
++  await detailBlock.component();
++});
++beforeEach(() => {
++  view = mount();
++  registry = createRegistry();
++  registerStandardBlocks(registry);
++  rt = formRuntime({ type: computedType() });
++  const record = row(7);
++  rt.server.row = {
++    ...record,
++    values: { ...record.values, [SUM]: 107, [TWICE]: 14, [ODD]: 'odd' },
++  } as RecordRow;
++  asked = [];
++  computed = { values: {}, loading: false, error: null };
++  rt.runtime.formulas = {
++    usePlans: () => plans,
++    useComputed: (_typeId, ids) => {
++      asked.push(ids);
++      return computed;
++    },
++  };
++});
++afterEach(() => {
++  view.unmount();
++});
++
++const EVERY = [
++  { title: { en: 'Main' }, fields: [TITLE, AGE, STATUS] },
++  { fields: [SUM, TWICE, ODD, 'version'] },
++];
++async function show(sections: { fields: string[] }[] = EVERY) {
++  const settings = { typeId: TYPE, recordId: { var: 'page.item' }, sections };
++  await view.render(
++    <BlockRuntimeContext.Provider value={{ ...rt.runtime }}>
++      <BlockBoundary
++        registry={registry}
++        node={{ id: row(90).id, type: 'detail', v: 1, settings } as BlockNode}
++        emit={() => {}}
++      />
++    </BlockRuntimeContext.Provider>,
++  );
++  for (let i = 0; i < 100 && !q('[data-slot="detail-block"]'); i++) await wait(10);
++}
++const answer = (
++  fields: Record<string, ComputedEntry>,
++  more: Partial<ComputedState> = {},
++): Promise<void> => {
++  computed = { values: { [RECORD]: fields }, loading: false, error: null, ...more };
++  return show();
++};
++const q = (sel: string) => view.host.querySelector(sel);
++const all = (sel: string) => [...view.host.querySelectorAll(sel)];
++const dd = (field: string) => q(`[data-field="${field}"] dd`)?.textContent;
++
++describe('detail block: calculated values', () => {
++  it('QU05.10: shows read and unready job fields as computed, every other from the row', async () => {
++    await answer({ [AGE]: entry(11), [SUM]: entry(7, { stale: true }) });
++    expect(asked.at(-1)).toEqual([RECORD]);
++    expect(dd(AGE)).toBe('11');
++    expect(dd(SUM)).toContain('7');
++    expect(dd(SUM)).not.toContain('107');
++    expect([dd(TITLE), dd(TWICE), dd(ODD), dd('version')]).toEqual(['Item 7', '14', 'odd', '3']);
++    // The look of the cards stays: a choice is a badge.
++    const badge = q(`[data-field="${STATUS}"] dd [data-type="choice"][data-variant="secondary"]`);
++    expect(badge?.textContent).toBe('Open');
++  });
++
++  it('QU05.10: reads the record again once when a job field is ready', async () => {
++    await answer({ [AGE]: entry(11), [SUM]: entry(7, { stale: true }) });
++    expect(rt.refetch).not.toHaveBeenCalled();
++    await answer({ [AGE]: entry(11) });
++    expect(dd(SUM)).toBe('107');
++    expect(rt.refetch).toHaveBeenCalledTimes(1);
++    await answer({ [AGE]: entry(12) });
++    expect(rt.refetch).toHaveBeenCalledTimes(1);
++  });
++
++  it('QU05.10: asks nothing without a field that needs it; says so while it is read', async () => {
++    await show([{ fields: [TITLE, TWICE] }]);
++    expect(asked.flat()).toEqual([]);
++    computed = { values: {}, loading: true, error: null };
++    await show();
++    expect(dd(AGE)).toBe('…Loading…');
++    expect(dd(SUM)).toBe('107');
++  });
++
++  it('QU05.10: a refused read takes the values away, a later fault does not bring them back', async () => {
++    const values = { [AGE]: entry(11), [SUM]: entry(7, { stale: true }) };
++    const failed = '—!This value could not be calculated.';
++    await answer(values);
++    // A fault alone keeps what was read; the runtime hands it on beside the error.
++    await answer(values, { error: { code: 'INTERNAL_SERVER_ERROR', message: 'x' } });
++    expect(dd(AGE)).toBe('11');
++    await answer(values, { error: { code: 'NOT_FOUND', message: 'x' } });
++    expect([dd(AGE), dd(SUM)]).toEqual([failed, failed]);
++    await answer(values, { error: { code: 'INTERNAL_SERVER_ERROR', message: 'x' } });
++    expect([dd(AGE), dd(SUM)]).toEqual([failed, failed]);
++    await answer({}, { loading: true });
++    expect(dd(AGE)).toBe('…Loading…');
++    await answer(values);
++    expect(dd(AGE)).toBe('11');
++  });
++
++  it('QU05.11: marks with a text for screen readers, and one note for each kind', async () => {
++    await answer({
++      [AGE]: entry(11, { partial: true }),
++      [SUM]: entry(7, { stale: true, partial: true }),
++    });
++    const marks = all('[data-slot="computed-mark"]');
++    expect(marks.map((m) => m.getAttribute('data-kind'))).toEqual(['partial', 'partial', 'stale']);
++    expect(marks.every((m) => m.querySelector('.sr-only')?.textContent)).toBe(true);
++    expect(all('[data-slot="computed-notes"] span').map((s) => s.textContent)).toEqual([
++      '* Based only on the records you may see.',
++      '… Being calculated again; the last value is shown.',
++    ]);
++    const notes = q('[data-slot="computed-notes"]');
++    expect(notes?.previousElementSibling).toBe(all('[data-slot="detail-section"]').at(-1));
++    await answer({ [AGE]: entry(null, { error: 'div_zero' }) });
++    expect(dd(AGE)).toBe('—!This value could not be calculated.');
++    expect(q('[data-slot="computed-notes"]')).toBeNull();
++  });
++});
+diff --git a/packages/blocks/test/form-block-formula.test.tsx b/packages/blocks/test/form-block-formula.test.tsx
+new file mode 100644
+index 000000000..2b03d29c4
+--- /dev/null
++++ b/packages/blocks/test/form-block-formula.test.tsx
+@@ -0,0 +1,942 @@
++// The formulas of a record type on the real form block: live values, defaults, conditions and
++// rules (docs/design/part-07.md 4.7). The store's own functions work on what the block sends.
++import type { BlockNode, ResolvedField, ResolvedRecordType } from '@erp/config';
++import {
++  type FieldDef,
++  type RecordRow,
++  type RecordRuleDef,
++  type RecordTypeDef,
++  type SchemaView,
++  type Values,
++  type ValuesPatch,
++  validateValues,
++} from '@erp/records/model';
++import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { plansOf } from '../../records/src/formula/server.ts';
++import { dropLocked } from '../../records/src/store/access.ts';
++import { applyDefaults, computeStored, dropComputed } from '../../records/src/store/computed.ts';
++import { dropNumbered, withoutNumberedRequired } from '../../records/src/store/numbering.ts';
++import {
++  BlockBoundary,
++  type BlockDataError,
++  type BlockRegistry,
++  BlockRuntimeContext,
++  type ComputedState,
++  createRegistry,
++  type MoneyState,
++  registerStandardBlocks,
++  type TypePlans,
++} from '../src';
++import { formBlock } from '../src/blocks/form/definition.ts';
++import { type Mounted, mount } from './contract/helpers.tsx';
++import { click, type FormRuntime, formRuntime, RECORD, setValue, wait } from './form/helpers.tsx';
++
++const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
++const TYPE = id(1);
++const OTHER = id(2);
++const SOURCE = id(3);
++const USER = '0190a2c4-0000-7000-8000-0000000000ff';
++const NOW = new Date('2026-03-04T10:30:00.000Z');
++
++type Field = Partial<FieldDef> & { type: string; readonly?: true };
++const formula = (text: string) => ({ formula: text });
++
++/** A record type of `fields` (by key) and `rules` (text to message), with its published plans. */
++function world(fields: Record<string, Field>, rules: Record<string, string> = {}) {
++  const keys = Object.keys(fields);
++  const at = (key: string) => {
++    if (!keys.includes(key)) throw new Error(`no field ${key}`);
++    return id(100 + keys.indexOf(key));
++  };
++  const defs = Object.entries(fields).map(([key, { readonly: _, ...body }]) => ({
++    id: at(key),
++    key,
++    ...body,
++  })) as FieldDef[];
++  const ruleDefs: RecordRuleDef[] = Object.entries(rules).map(([check, message], i) => ({
++    id: id(500 + i),
++    check,
++    message: { en: message },
++  }));
++  const def: RecordTypeDef = {
++    id: TYPE,
++    key: 'invoice',
++    storage: 'json',
++    fields: defs,
++    ...(ruleDefs.length > 0 ? { rules: ruleDefs } : {}),
++  };
++  const other: RecordTypeDef = {
++    id: OTHER,
++    key: 'company',
++    storage: 'json',
++    fields: [{ id: id(300), key: 'name', type: 'text' }],
++  };
++  const schema: SchemaView = { types: [def, other] };
++  const planned = plansOf(schema).types.get(TYPE);
++  const count = (member: 'computed' | 'defaultValue' | 'showWhen') =>
++    defs.filter((f) => f[member] !== undefined).length;
++  // Every formula of a test plans: a mistake in one would silently test nothing.
++  expect([
++    planned?.computed.size ?? 0,
++    planned?.defaults.size ?? 0,
++    planned?.showWhen.size ?? 0,
++    planned?.rules.length ?? 0,
++  ]).toEqual([count('computed'), count('defaultValue'), count('showWhen'), ruleDefs.length]);
++  const plans = JSON.parse(
++    JSON.stringify({
++      computed: Object.fromEntries(planned?.computed ?? []),
++      defaults: Object.fromEntries(planned?.defaults ?? []),
++      showWhen: Object.fromEntries(planned?.showWhen ?? []),
++      rules: (planned?.rules ?? []).map((r, i) => ({ ...r, message: ruleDefs[i]?.message })),
++    }),
++  ) as TypePlans;
++  const allow = { allow: true };
++  const type = {
++    ...def,
++    name: { en: 'Invoice' },
++    pluralName: { en: 'Invoices' },
++    fields: defs.map((f, order) => ({
++      ...f,
++      typeId: TYPE,
++      name: { en: f.key },
++      order,
++      readonly: fields[f.key]?.readonly === true,
++    })) as unknown as ResolvedField[],
++    access: { read: allow, create: allow, update: allow, delete: allow },
++  } as unknown as ResolvedRecordType;
++  return {
++    schema,
++    type,
++    def,
++    plans,
++    at,
++    values: <V,>(byKey: Record<string, V>): Record<string, V> =>
++      Object.fromEntries(Object.entries(byKey).map(([k, v]) => [at(k), v])),
++    keys: <V,>(byId: Record<string, V>): Record<string, V> =>
++      Object.fromEntries(
++        Object.entries(byId).map(([k, v]) => [keys[Number(k.slice(-3)) - 100], v]),
++      ),
++  };
++}
++type World = ReturnType<typeof world>;
++
++const newRow = (values: Values, more: Partial<RecordRow> = {}): RecordRow => ({
++  id: RECORD,
++  typeId: TYPE,
++  ownerId: USER,
++  createdAt: NOW.toISOString(),
++  createdBy: USER,
++  updatedAt: NOW.toISOString(),
++  updatedBy: USER,
++  version: 1,
++  values,
++  ...more,
++});
++
++/** The store's own create up to the computed values (store/write.ts), without unit and number. */
++function stores(w: World, sent: ValuesPatch) {
++  const ctx = { schema: w.schema, now: () => new Date(), actor: { userId: USER } };
++  const locked = new Set(w.type.fields.filter((f) => f.readonly).map((f) => f.id));
++  const filled = applyDefaults(
++    ctx,
++    w.def,
++    dropComputed(w.def, dropNumbered(w.def, dropLocked(sent, locked))),
++    { id: RECORD },
++  );
++  const { values, issues } = validateValues(withoutNumberedRequired(w.def), filled, 'create');
++  const computed = computeStored(ctx, w.def, newRow(values as Values));
++  return { values: w.keys(values), computed: w.keys(computed), issues };
++}
++
++interface Options {
++  editing?: boolean;
++  sections?: string[][];
++  defaults?: Record<string, string | number | boolean>;
++  copied?: Record<string, unknown>;
++  /** False: the form is left as it is while its evaluation code loads. */
++  waits?: false;
++}
++
++let view: Mounted;
++let registry: BlockRegistry;
++let rt: FormRuntime;
++let current: { w: World; options: Options };
++/** What the fake runtime answers; a test changes it and renders again. */
++let state: {
++  plans: TypePlans | null;
++  computed: ComputedState;
++  source: { status: 'pending' | 'success' | 'error'; row: RecordRow | null };
++  money: MoneyState | null;
++  refuse: Partial<BlockDataError> | null;
++  asked: (readonly string[])[];
++};
++
++beforeAll(async () => {
++  await formBlock.component();
++});
++beforeEach(() => {
++  view = mount();
++  registry = createRegistry();
++  registerStandardBlocks(registry);
++  state = {
++    plans: null,
++    computed: { values: {}, loading: false, error: null },
++    source: { status: 'success', row: null },
++    money: null,
++    refuse: null,
++    asked: [],
++  };
++});
++afterEach(() => {
++  view.unmount();
++  vi.useRealTimers();
++});
++
++async function render() {
++  const { w, options } = current;
++  const all = w.type.fields.map((f) => f.key);
++  const settings = {
++    typeId: TYPE,
++    ...(options.editing
++      ? { mode: 'edit', recordId: { var: 'page.item' } }
++      : {
++          mode: 'create',
++          defaults: Object.entries(options.defaults ?? {}).map(([key, value]) => ({
++            field: w.at(key),
++            from: { value },
++          })),
++          ...(options.copied
++            ? {
++                copyFrom: [
++                  {
++                    typeId: SOURCE,
++                    recordId: { var: 'page.deal' },
++                    fields: Object.keys(options.copied).map((k) => ({
++                      from: w.at(k),
++                      to: w.at(k),
++                    })),
++                  },
++                ],
++              }
++            : {}),
++        }),
++    sections: (options.sections ?? [all]).map((keys) => ({ fields: keys.map(w.at) })),
++  };
++  const node = { id: id(900), type: 'form', v: 1, settings } as BlockNode;
++  await view.render(
++    <BlockRuntimeContext.Provider value={{ ...rt.runtime }}>
++      <BlockBoundary registry={registry} node={node} emit={() => {}} />
++    </BlockRuntimeContext.Provider>,
++  );
++}
++
++async function show(w: World, options: Options = {}, record?: Record<string, unknown>) {
++  current = { w, options };
++  state.plans = w.plans;
++  if (options.copied) state.source.row = newRow(w.values(options.copied) as Values);
++  rt = formRuntime({ type: w.type, page: { item: RECORD, deal: id(700) } });
++  if (record) rt.server.row = newRow(w.values(record) as Values);
++  const own = rt.runtime.useRecord;
++  rt.runtime.useRecord = (typeId, recordId) =>
++    typeId === SOURCE && recordId
++      ? { ...state.source, error: null, refetch: () => {} }
++      : own(typeId, recordId);
++  const actions = rt.runtime.useAction();
++  const refusing = <A extends unknown[], T>(write: (...a: A) => Promise<T>) => {
++    return async (...a: A) => {
++      if (state.refuse) throw Object.assign(new Error('refused'), state.refuse);
++      return write(...a);
++    };
++  };
++  const wrapped = {
++    ...actions,
++    createRecord: refusing(actions.createRecord),
++    updateRecord: refusing(actions.updateRecord),
++  };
++  rt.runtime.useAction = () => wrapped;
++  rt.runtime.formulas = {
++    usePlans: () => state.plans,
++    useComputed: (_typeId, ids) => {
++      state.asked.push(ids);
++      return state.computed;
++    },
++  };
++  if (state.money) rt.runtime.useMoney = () => state.money as MoneyState;
++  await render();
++  if (options.waits !== false) await settled();
++}
++
++/** Until the evaluation code is there; a source still being read holds the form back as well. */
++async function settled() {
++  const reading = state.source.status === 'pending';
++  const loading = () => !saveButton() || (saveButton().textContent === 'Loading…' && !reading);
++  for (let i = 0; i < 300 && loading(); i++) await wait(10);
++}
++
++const q = (selector: string) => view.host.querySelector<HTMLElement>(selector);
++const all = (selector: string) => [...view.host.querySelectorAll<HTMLElement>(selector)];
++const at = (key: string) => `[data-field="${current.w.at(key)}"]`;
++const input = (key: string) => q(`${at(key)} :is(input, select)`) as HTMLInputElement;
++const output = (key: string) => q(`${at(key)} output`)?.textContent ?? undefined;
++const type = (key: string, value: string) => setValue(input(key), value);
++const saveButton = () => q('button[type="submit"]') as HTMLButtonElement;
++const save = () => click(saveButton());
++const messages = (key: string, slot = 'field-rule') =>
++  all(`${at(key)} [data-slot="${slot}"]`).map((m) => m.textContent);
++const top = () => all('[data-slot="form-rules"] li').map((m) => m.textContent);
++const saves = () => rt.creates.length + rt.updates.length;
++/** The values of the last save, by field key. */
++const sent = () => current.w.keys((rt.creates.at(-1) ?? rt.updates.at(-1))?.values ?? {});
++const money = (amount: number, currency = 'EUR') => ({ amount, currency });
++const AFTER = 'Calculated after saving';
++const EDIT = { editing: true };
++
++// First: the module of the formulas is loaded once and then kept.
++describe('QU05.9: a form whose type has no plans', () => {
++  it('behaves as before and loads no evaluation code; until that is there nothing is saved', async () => {
++    const loads = vi.fn();
++    let open = () => {};
++    const gate = new Promise<void>((done) => {
++      open = done;
++    });
++    vi.doMock('../src/blocks/form/formula.ts', async (original) => {
++      loads();
++      await gate;
++      return original();
++    });
++    try {
++      const w = world({
++        a: { type: 'number' },
++        twice: { type: 'number', computed: formula('a * 2') },
++      });
++      const plain = world({ a: { type: 'number' }, b: { type: 'text' } });
++      await show({ ...plain, plans: null as unknown as TypePlans });
++      await type('a', '4');
++      await save();
++      expect(sent()).toEqual({ a: 4 });
++      expect(loads).not.toHaveBeenCalled();
++      view.unmount();
++
++      view = mount();
++      await show(w, { waits: false });
++      for (let i = 0; i < 300 && loads.mock.calls.length === 0; i++) await wait(10);
++      expect(loads).toHaveBeenCalled();
++      expect(q('[data-field]')).toBeNull();
++      expect(view.host.textContent).toContain('Loading…');
++      expect(saveButton().disabled).toBe(true);
++      q('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
++      await wait(0);
++      expect(rt.creates).toEqual([]);
++      open();
++      await settled();
++      await type('a', '4');
++      expect(output('twice')).toBe('8');
++    } finally {
++      open();
++      vi.doUnmock('../src/blocks/form/formula.ts');
++    }
++  });
++});
++
++describe('QU05.1: live values of `save` fields', () => {
++  const w = world({
++    gross: { type: 'number', computed: formula('net * 2') },
++    net: { type: 'number', computed: formula('quantity * 10 - discount') },
++    quantity: { type: 'number' },
++    discount: { type: 'number', defaultValue: formula('quantity / 4') },
++    nr: { type: 'text', autoNumber: { prefix: 'I-' } },
++    code: { type: 'text', computed: formula('nr & "!"') },
++  });
++
++  it('equal what the store computes from what the block sends, over 20 new records', async () => {
++    await show(w);
++    expect(output('code')).toBe(AFTER);
++    expect(input('net')).toBeNull();
++    const plain = (key: string) => {
++      const text = output(key) ?? '';
++      return text === '—' ? null : Number(text.replaceAll(',', ''));
++    };
++    for (let n = 1; n <= 20; n++) {
++      await type('quantity', String((n * 7) % 13));
++      if (n % 3 === 0) await type('discount', String(n / 4));
++      if (n % 5 === 0) await type('discount', '');
++      const shown = { net: plain('net'), gross: plain('gross') };
++      await save();
++      expect(rt.creates, `record ${n}`).toHaveLength(n);
++      expect(Object.keys(sent()).sort()).toEqual(['discount', 'quantity']);
++      const { computed } = stores(w, rt.creates.at(-1)?.values ?? {});
++      expect(shown, `record ${n}`).toEqual({ net: computed.net, gross: computed.gross });
++    }
++  });
++
++  it('in edit mode: the saved value until an edit, then the live one, never sent', async () => {
++    await show(w, EDIT, { quantity: 1, discount: 0, net: 10, gross: 20, nr: 'I-1' });
++    expect(output('net')).toBe('10');
++    await type('quantity', '4');
++    expect([output('net'), output('gross'), output('code')]).toEqual(['40', '80', 'I-1!']);
++    await save();
++    expect(sent()).toEqual({ quantity: 4 });
++  });
++});
++
++describe('QU05.2: an evaluation error', () => {
++  const w = world({
++    a: { type: 'number' },
++    b: { type: 'number' },
++    x: { type: 'money' },
++    y: { type: 'money' },
++    ratio: { type: 'number', computed: formula('a / b') },
++    sum: { type: 'money', computed: formula('x + y') },
++  });
++
++  it('shows the empty value with its mark and text, and stops no save', async () => {
++    await show(w);
++    await type('a', '1');
++    await type('b', '0');
++    expect(q(`${at('ratio')} [data-kind="error"]`)).not.toBeNull();
++    expect(messages('ratio', 'field-computed-error')).toEqual(['The formula divides by zero.']);
++    await save();
++    expect(sent()).toEqual({ a: 1, b: 0 });
++  });
++
++  it('currency_mix stops the save, found in the browser or refused by the server', async () => {
++    const mix = 'The formula mixes two currencies; amounts must be in the same currency.';
++    await show(w, { copied: { x: money(100), y: money(100, 'USD') } });
++    await save();
++    expect(rt.creates).toEqual([]);
++    expect(messages('sum', 'field-computed-error')).toEqual([mix]);
++    view.unmount();
++
++    view = mount();
++    state.refuse = { code: 'VALIDATION', issues: [{ path: w.at('sum'), code: 'currency_mix' }] };
++    await show(w);
++    await type('a', '1');
++    await save();
++    expect(messages('sum', 'field-computed-error')).toEqual([mix]);
++    expect(q('[data-slot="form-error"]')).toBeNull();
++    state.refuse = null;
++    await save();
++    expect(rt.creates).toEqual([]);
++    await type('a', '2');
++    await save();
++    expect(sent()).toEqual({ a: 2 });
++  });
++});
++
++describe('QU05.3: `read` and `job` fields', () => {
++  const w = world({
++    company: { type: 'reference', targetTypeId: OTHER, indexed: true },
++    note: { type: 'text' },
++    read: { type: 'text', computed: formula('company.name') },
++    job: { type: 'text', computed: { formula: 'company.name', stored: true } },
++  });
++  const sections = [['note', 'read', 'job']];
++  const answer = (fields: Record<string, unknown>, error: BlockDataError | null = null) => {
++    state.computed = {
++      values: { [RECORD]: w.values(fields) } as ComputedState['values'],
++      loading: false,
++      error,
++    };
++    return render();
++  };
++  const acme = { read: { value: 'Acme', partial: true } };
++
++  it('say "Calculated after saving" in a new record and ask nothing', async () => {
++    await show(w, { sections });
++    expect([output('read'), output('job')]).toEqual([AFTER, AFTER]);
++    expect(state.asked.flat()).toEqual([]);
++  });
++
++  it('show the saved record’s value; a finished job field is read again, under edits too', async () => {
++    await show(w, { ...EDIT, sections }, { job: 'Old', note: 'n' });
++    expect(state.asked.at(-1)).toEqual([RECORD]);
++    await answer({ ...acme, job: { value: 'Old', partial: false, stale: true } });
++    await type('note', 'edited');
++    expect(output('read')).toContain('Acme');
++    expect(q(`${at('job')} [data-kind="stale"]`)).not.toBeNull();
++    expect(rt.refetch).not.toHaveBeenCalled();
++    await answer(acme);
++    expect(rt.refetch).toHaveBeenCalledTimes(1);
++    rt.server.row = newRow(w.values({ job: 'New', note: 'theirs' }), { version: 2 });
++    await render();
++    expect(output('job')).toBe('New');
++    expect(input('note').value).toBe('edited');
++    await save();
++    expect(rt.updates).toMatchObject([
++      { expectedVersion: 1, values: { [w.at('note')]: 'edited' } },
++    ]);
++  });
++
++  it('a refused read takes the values away, and a later fault does not bring them back', async () => {
++    await show(w, { ...EDIT, sections }, { note: 'n' });
++    await answer(acme);
++    expect(output('read')).toContain('Acme');
++    // The runtime keeps its last answer beside the error.
++    await answer(acme, { code: 'FORBIDDEN', message: 'x' });
++    expect(output('read')).not.toContain('Acme');
++    await answer(acme, { code: 'INTERNAL_SERVER_ERROR', message: 'x' });
++    expect(output('read')).not.toContain('Acme');
++    await answer(acme);
++    expect(output('read')).toContain('Acme');
++  });
++});
++
++describe('QU05.4: a field whose condition is not true', () => {
++  const w = world({
++    kind: { type: 'text' },
++    detail: { type: 'text', showWhen: formula('kind = "other"') },
++    size: { type: 'number', showWhen: formula('kind = "other"') },
++  });
++  const sections = [['detail', 'size'], ['kind']];
++
++  it('is not drawn, keeps its value, is sent, and the section below keeps its input', async () => {
++    await show(w, { sections });
++    expect(input('detail')).toBeNull();
++    const kind = input('kind');
++    kind.focus();
++    await type('kind', 'other');
++    expect(q('[data-slot="form-changes"]')?.textContent).toBe('Shown: detail, size');
++    await type('detail', 'Why');
++    await type('kind', 'x');
++    expect(input('detail')).toBeNull();
++    expect(input('kind')).toBe(kind);
++    expect(document.activeElement).toBe(kind);
++    await type('kind', 'other');
++    expect(input('detail').value).toBe('Why');
++    await type('kind', 'x');
++    await save();
++    expect(sent()).toEqual({ kind: 'x', detail: 'Why' });
++  });
++
++  it('takes its refused text with it: that keeps nobody from saving, nor when it is back', async () => {
++    await show(w, { ...EDIT, sections }, { kind: 'other', size: 3 });
++    await type('size', 'abc');
++    await save();
++    expect(rt.updates).toEqual([]);
++    await type('kind', 'x');
++    expect(input('size')).toBeNull();
++    await type('kind', 'other');
++    expect(input('size').value).toBe('3');
++    await type('kind', 'y');
++    await save();
++    expect(sent()).toEqual({ kind: 'y' });
++  });
++});
++
++describe('QU05.5: a required field without a value', () => {
++  it('is drawn whatever its condition says, but for a company the store fills', async () => {
++    const w = world({
++      kind: { type: 'text' },
++      reason: { type: 'text', required: true, showWhen: formula('kind = "other"') },
++      entity: { type: 'legalEntity', required: true, showWhen: formula('kind = "other"') },
++    });
++    await show(w);
++    expect(input('entity')).toBeNull();
++    await type('reason', 'because');
++    expect(input('reason')).not.toBeNull();
++    await type('kind', 'x');
++    expect(input('reason')).toBeNull();
++    await save();
++    expect(sent()).toEqual({ kind: 'x', reason: 'because' });
++  });
++});
++
++describe('QU05.6: rules on Save', () => {
++  const w = world(
++    { quantity: { type: 'number' }, title: { type: 'text' }, more: { type: 'number' } },
++    { 'quantity > 0': 'More than none.', 'title = "ok"': 'Title must be ok.', 'more > 1': 'More.' },
++  );
++  for (const [i, key] of ['quantity', undefined, 'more'].entries()) {
++    const rule = w.plans.rules[i];
++    if (rule && key) rule.fieldId = w.at(key);
++  }
++
++  it('shows them at the field, or at the top without one, sends nothing, follows edits', async () => {
++    await show(w, { sections: [['title', 'quantity']], defaults: { more: 1 } });
++    await type('quantity', '0');
++    expect(messages('quantity')).toEqual([]);
++    await save();
++    expect(rt.creates).toEqual([]);
++    expect(messages('quantity')).toEqual(['More than none.']);
++    // `more` is not on the form.
++    expect(top()).toEqual(['Title must be ok.', 'More.']);
++    const rule = q(`${at('quantity')} [data-slot="field-rule"]`);
++    expect(input('quantity').getAttribute('aria-describedby')).toBe(rule?.id);
++    expect(document.activeElement).toBe(input('quantity'));
++    await type('quantity', '2');
++    await type('title', 'ok');
++    expect([messages('quantity'), top()]).toEqual([[], ['More.']]);
++  });
++
++  it('never stops a save for a value the store still fills in', async () => {
++    const t = world(
++      {
++        a: { type: 'text' },
++        nr: { type: 'text', autoNumber: { prefix: 'I-' } },
++        // Its default is there, but reads something this person may not see: no plan came.
++        odd: { type: 'number', defaultValue: formula('1') },
++      },
++      { 'NOT ISBLANK(nr)': 'number', 'odd > 0': 'odd' },
++    );
++    t.plans.defaults = {};
++    await show(t, { sections: [['a', 'odd']] });
++    await save();
++    expect(rt.creates).toHaveLength(1);
++    expect(sent()).toEqual({});
++  });
++});
++
++describe('QU05.7: a refusal of the server', () => {
++  const w = world(
++    { a: { type: 'number' }, company: { type: 'reference', targetTypeId: OTHER, indexed: true } },
++    { 'company.name = "Acme"': 'Only Acme.' },
++  );
++  const [rule] = w.plans.rules;
++  if (rule) rule.fieldId = w.at('a');
++  const refusal = (code: string, ruleId?: string) => ({
++    code: 'VALIDATION',
++    issues: [{ path: '', code, ...(ruleId ? { ruleId } : {}) }],
++  });
++  const sections = [['a']];
++
++  it.each([
++    ['rule_failed', 'Only Acme.'],
++    ['rule_error', 'This rule could not be checked, so the record was not saved: Only Acme.'],
++  ])(
++    '%s: the message of the rule named, at its field, and the input is kept',
++    async (code, says) => {
++      await show(w, { sections });
++      await type('a', '5');
++      state.refuse = refusal(code, rule?.id);
++      await save();
++      expect(messages('a')).toEqual([says]);
++      expect(input('a').value).toBe('5');
++      expect(q('[data-slot="form-error"]')).toBeNull();
++      expect(q('[data-slot="form-saved"]')).toBeNull();
++      state.refuse = null;
++      await save();
++      expect(messages('a')).toEqual([]);
++      expect(sent()).toEqual({ a: 5 });
++    },
++  );
++
++  it('gives the general text for an unknown rule, and leaves another refusal to the form', async () => {
++    await show(w, { sections });
++    state.refuse = refusal('rule_failed', id(999));
++    await save();
++    expect(top()).toEqual([
++      'A rule of this record type does not hold, so the record was not saved.',
++    ]);
++    state.refuse = refusal('too_long');
++    await save();
++    expect(top()).toEqual([]);
++    expect(q('[data-slot="form-error"]')).not.toBeNull();
++    // Cancel forgets a refusal.
++    state.refuse = refusal('rule_failed', rule?.id);
++    await save();
++    expect(messages('a')).toHaveLength(1);
++    await click(all('[data-slot="form-footer"] button')[0]);
++    expect(messages('a')).toEqual([]);
++  });
++});
++
++describe('QU05.8: the starting value of a field in a new record', () => {
++  const w = world({
++    source: { type: 'text' },
++    note: { type: 'text', defaultValue: formula('"formula " & source') },
++    fixed: { type: 'number', defaultValue: formula('5') },
++  });
++
++  it('is what was typed, then copied, then of the block, then of the formula', async () => {
++    const defaults = { note: 'start' };
++    const copied = { note: 'copied' };
++    const steps: [Options, string | undefined, string][] = [
++      [{}, undefined, 'formula'],
++      [{ defaults }, undefined, 'start'],
++      [{ defaults, copied }, undefined, 'copied'],
++      [{ defaults, copied }, 'typed', 'typed'],
++    ];
++    for (const [options, typed, wins] of steps) {
++      await show(w, options);
++      if (typed) await type('note', typed);
++      expect(input('note').value.trim()).toBe(wins);
++      await save();
++      expect(String(sent().note).trim()).toBe(wins);
++      view.unmount();
++      view = mount();
++    }
++  });
++
++  it('an untouched default follows its inputs; Save waits for a source still read', async () => {
++    state.source = { status: 'pending', row: null };
++    current = { w, options: {} };
++    await show(w, { copied: { source: 'web' } });
++    state.source = { status: 'pending', row: null };
++    await render();
++    expect(saveButton().disabled).toBe(true);
++    await save();
++    expect(rt.creates).toEqual([]);
++    state.source = { status: 'success', row: newRow(w.values({ source: 'web' })) };
++    await render();
++    expect(input('note').value).toBe('formula web');
++    await type('source', 'shop');
++    expect(input('note').value).toBe('formula shop');
++    await save();
++    expect(sent()).toEqual({ source: 'shop', note: 'formula shop', fixed: 5 });
++  });
++
++  it('an emptied one is sent as empty and stays empty, with a fixed and a worked out default', async () => {
++    await show(w);
++    await type('note', '');
++    await type('fixed', '');
++    await type('source', 'x');
++    expect([input('note').value, input('fixed').value]).toEqual(['', '']);
++    await save();
++    expect(sent()).toStrictEqual({ source: 'x', note: null, fixed: null });
++    expect(stores(w, rt.creates[0]?.values ?? {}).values).toEqual({ source: 'x' });
++  });
++
++  it('typed and emptied again is sent as empty when the browser does not know the default', async () => {
++    state.plans = null;
++    const plans = null as unknown as TypePlans;
++    await show({ ...w, plans });
++    await type('fixed', '7');
++    await type('fixed', '');
++    await save();
++    expect(sent()).toStrictEqual({ fixed: null });
++  });
++
++  it('an emptied required field is refused in words', async () => {
++    const r = world({ must: { type: 'number', required: true, defaultValue: formula('7') } });
++    await show(r);
++    expect(input('must').value).toBe('7');
++    await type('must', '');
++    await save();
++    expect(rt.creates).toEqual([]);
++    expect(messages('must', 'field-required')).toEqual(['This field is required.']);
++  });
++});
++
++describe('a save that touches nothing', () => {
++  beforeEach(() => {
++    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
++  });
++  const w = world(
++    {
++      title: { type: 'text' },
++      quantity: { type: 'number' },
++      twice: { type: 'number', computed: formula('quantity * 2') },
++      note: { type: 'text', defaultValue: formula('"by " & title') },
++      day: { type: 'date', defaultValue: formula('TODAY()') },
++      region: { type: 'text', readonly: true, defaultValue: formula('"north"') },
++      nr: { type: 'text', autoNumber: { prefix: 'I-' } },
++      unseen: { type: 'text', defaultValue: formula('"u"'), showWhen: formula('title = "x"') },
++      must: { type: 'boolean', required: true, defaultValue: formula('TRUE') },
++      active: { type: 'boolean' },
++      entity: { type: 'legalEntity' },
++    },
++    { 'quantity < 100': 'Few.' },
++  );
++
++  it('a new record is the one the store makes by itself', async () => {
++    const open = world(
++      Object.fromEntries(
++        Object.entries({
++          title: { type: 'text' },
++          note: { type: 'text', defaultValue: formula('"by " & title') },
++          day: { type: 'date', defaultValue: formula('TODAY()') },
++          region: { type: 'text', readonly: true, defaultValue: formula('"north"') },
++          must: { type: 'boolean', required: true, defaultValue: formula('TRUE') },
++          active: { type: 'boolean' },
++          entity: { type: 'legalEntity' },
++          unseen: { type: 'text', defaultValue: formula('"u"'), showWhen: formula('title = "x"') },
++        }) as [string, Field][],
++      ),
++    );
++    await show(open);
++    await save();
++    expect(Object.keys(sent()).sort()).toEqual(['day', 'must', 'note']);
++    expect(stores(open, rt.creates[0]?.values ?? {})).toStrictEqual(stores(open, {}));
++  });
++
++  it('an edit writes nothing, whatever the record holds beside the form', async () => {
++    await show(w, EDIT, { title: ' as it was ', quantity: 0, unseen: 'kept', nr: 'I-1' });
++    await save();
++    q('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
++    await wait(0);
++    expect(saves()).toBe(0);
++    await type('quantity', '4');
++    await save();
++    // One field changed: that field alone, no default over an empty one, no yes/no filled in.
++    expect(sent()).toStrictEqual({ quantity: 4 });
++  });
++
++  it('a required yes/no without a default is sent as "no", as the box shows it', async () => {
++    const b = world(
++      {
++        agreed: { type: 'boolean', required: true },
++        plain: { type: 'boolean' },
++        off: { type: 'boolean', required: true },
++      },
++      { 'agreed = FALSE': 'never' },
++    );
++    expect(stores(b, {}).issues).toHaveLength(2);
++    await show(b, { sections: [['agreed', 'plain']] });
++    await save();
++    // `off` is not on the form: nobody was asked, so the store is left to refuse it.
++    expect(sent()).toStrictEqual({ agreed: false });
++    await click(input('agreed'));
++    await save();
++    expect(rt.creates).toHaveLength(1);
++    expect(top()).toEqual(['never']);
++  });
++});
++
++describe('amounts whose currency is not known yet', () => {
++  const w = world(
++    {
++      price: { type: 'money' },
++      cost: { type: 'money' },
++      total: { type: 'money', computed: formula('price + cost') },
++      fee: { type: 'money', defaultValue: formula('ROUND(MONEY(10, "USD"), 2)') },
++      size: { type: 'number' },
++      share: { type: 'money', defaultValue: formula('price') },
++    },
++    { 'CURRENCY(price) = "EUR"': 'Euro only.', 'OR(ISBLANK(size), size < 10)': 'Too big.' },
++  );
++  const loading: MoneyState = { status: 'loading', context: null, rates: null };
++  const answer = async (baseCurrency: string) => {
++    state.money = {
++      status: 'ready',
++      context: { entities: [], defaultEntityId: null, baseCurrency, currencies: [baseCurrency] },
++      rates: null,
++    };
++    await render();
++    await wait(0);
++  };
++
++  it('no live value and no rule is worked out over a guessed one, then the save goes on', async () => {
++    state.money = loading;
++    await show(w, { copied: { cost: money(500) } });
++    await type('price', '10');
++    expect(output('total')).toBe(AFTER);
++    await save();
++    expect(saves()).toBe(0);
++    expect(saveButton().textContent).toBe('Waiting for the currency…');
++    expect([top(), messages('total', 'field-computed-error')]).toEqual([[], []]);
++    await answer('EUR');
++    expect(rt.creates).toHaveLength(1);
++    expect(sent()).toEqual({
++      price: money(1000),
++      cost: money(500),
++      fee: money(1000, 'USD'),
++      share: money(1000),
++    });
++  });
++
++  it('once it is known the rules hold a waiting save back, and values are live', async () => {
++    state.money = loading;
++    await show(w, { copied: { cost: money(500, 'GBP') } });
++    await type('price', '10');
++    await save();
++    await answer('GBP');
++    expect(saves()).toBe(0);
++    expect(top()).toEqual(['Euro only.']);
++    expect(saveButton().disabled).toBe(false);
++    expect(output('total')).toBe('£15.00');
++  });
++
++  it('a rule over other fields still stops a save at once', async () => {
++    state.money = loading;
++    await show(w);
++    await type('price', '10');
++    await type('size', '11');
++    await save();
++    expect(top()).toEqual(['Too big.']);
++    expect(saveButton().textContent).toBe('Save');
++  });
++
++  it('an amount typed over a default keeps the currency of the default', async () => {
++    state.money = loading;
++    await show(w, { copied: { price: money(100) } });
++    await type('fee', '12');
++    await save();
++    // Nothing is guessed: nothing to wait for.
++    expect(sent().fee).toEqual(money(1200, 'USD'));
++    await answer('EUR');
++    await type('fee', '');
++    await type('fee', '13');
++    await save();
++    expect(sent().fee).toEqual(money(1300, 'USD'));
++  });
++
++  it('but not of a default over a guessed amount', async () => {
++    state.money = loading;
++    await show(w);
++    await type('price', '10');
++    await type('share', '4');
++    await answer('EUR');
++    await save();
++    expect(sent()).toMatchObject({ price: money(1000), share: money(400) });
++  });
++
++  it('an amount under a refused text that is hidden is not saved in the guessed currency', async () => {
++    const h = world({
++      kind: { type: 'text' },
++      price: { type: 'money', showWhen: formula('kind = "a"') },
++    });
++    for (const known of [false, true]) {
++      state.money = loading;
++      await show(h);
++      await type('kind', 'a');
++      await type('price', '12.50');
++      if (known) await answer('EUR');
++      await type('price', '12.505');
++      await type('kind', 'b');
++      if (!known) await answer('EUR');
++      await save();
++      expect(sent()).toEqual({ kind: 'b' });
++      view.unmount();
++      view = mount();
++    }
++  });
++
++  it('a field to be entered again is drawn although its condition is not true', async () => {
++    const h = world({
++      kind: { type: 'text' },
++      price: { type: 'money', showWhen: formula('kind = "a"') },
++    });
++    state.money = loading;
++    await show(h);
++    await type('kind', 'a');
++    await type('price', '12.50');
++    await type('kind', 'b');
++    expect(input('price')).toBeNull();
++    await answer('JPY');
++    expect(q(`${at('price')} [data-slot="field-enter-again"]`)).not.toBeNull();
++    await save();
++    expect(saves()).toBe(0);
++  });
++});
++
++it('a field of a type the form does not know breaks nothing beside the formulas', async () => {
++  const w = world({ a: { type: 'number' }, twice: { type: 'number', computed: formula('a * 2') } });
++  const odd = {
++    ...w.type.fields[0],
++    id: id(102),
++    key: 'odd',
++    name: { en: 'odd' },
++    type: 'somethingNew',
++  };
++  w.type.fields = [...w.type.fields, odd as unknown as ResolvedField];
++  const find = w.at;
++  w.at = (key) => (key === 'odd' ? id(102) : find(key));
++  await show(w, EDIT, {});
++  rt.server.row = newRow({ [odd.id]: 'x' });
++  await render();
++  expect(q(`[data-field="${odd.id}"] label`)?.textContent).toBe('odd');
++  await type('a', '2');
++  expect(output('twice')).toBe('4');
++  await save();
++  expect(sent()).toEqual({ a: 2 });
++});
+diff --git a/packages/blocks/test/form/copy.test.tsx b/packages/blocks/test/form/copy.test.tsx
+index 427d3e713..1a40f5c0d 100644
+--- a/packages/blocks/test/form/copy.test.tsx
++++ b/packages/blocks/test/form/copy.test.tsx
+@@ -143,6 +143,29 @@ describe('copiedValues', () => {
+       c: 'd',
+     });
+   });
++
++  it('QU05.8: takes the default formula last, after typed, copied and default', () => {
++    const f = { a: 'f', b: 'f', c: 'f', d: 'f' };
++    expect(startingValues({ a: 't' }, { a: 'c', b: 'c' }, { a: 'd', b: 'd', c: 'd' }, f)).toEqual({
++      a: 't',
++      b: 'c',
++      c: 'd',
++      d: 'f',
++    });
++  });
++
++  it('QU05.8: a cleared field gets no default formula, one nobody touched does', () => {
++    const f = { a: 'f', b: 'f' };
++    expect(startingValues({ a: null }, {}, {}, f)).toStrictEqual({ a: null, b: 'f' });
++    expect(startingValues({ a: '' }, {}, {}, f)).toStrictEqual({ a: '', b: 'f' });
++  });
++
++  it('QU05.8: answers as before when no default formula is given', () => {
++    const sources = [{ a: null }, { b: 'c' }, { b: 'd', c: 'd' }] as const;
++    expect(startingValues(...sources)).toStrictEqual({ a: null, b: 'c', c: 'd' });
++    expect(startingValues(...sources, {})).toStrictEqual(startingValues(...sources));
++    expect(startingValues({}, {}, {})).toStrictEqual({});
++  });
+ });
+ 
+ const NODE_ID = '0190a2c4-0000-7000-8000-0000000000b3';
+-- 
+2.43.0
+

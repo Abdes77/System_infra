@@ -6,7 +6,7 @@ Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/f
 - Closed (gated, reviewed, pushed; 23 of 37): S00 S01 S04 S06 S03 S01b S20 S05 S08 S10 S07 S09 S23 S07b S12 S14 S12b S11 S11b S15 S21 S11c S22. `ab.mjs` is PAUSED between two steps ("merge of main"): `ab.mjs resume` first.
 - In the branch as merges: main 3ba862cac; TUI09S01 to S07 (a133c6562). Main has moved to f4948a84c (order 705: an old cursor of a time sort is refused with `invalid_cursor`; use `utcText` of records/src/store/get.ts and `afterSql` of records/src/store/cursor.ts, no own copies).
 - Built and reviewed, not gated: S22b (full verify V10 running since 02:47).
-- Built, in review: S24 (S24.patch, on top of S22b). Half built: S30 (form and detail; its code and tests stand, being run).
+- Built, in review: S24 (S24.patch, on top of S22b), S30 (S30.patch; form-block-formula.test.tsx was red before its last mend and has to be proven). Review repairs so far: the .open.patch files.
 - Not begun: S25, S31, S13, S16, S17, S18, S19, S26, S27, S29, S28 (in this order).
 - Next three things: (1) gate S22b; (2) verify and gate S24 together with S30 (no common file); (3) K1 (next line), then S25.
 - After S11c: `pnpm kpi:k1 --gate` once for S11b and S11c together (owed to the chain; alone on the machine, exit 0).
