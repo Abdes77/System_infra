@@ -26,3 +26,4 @@ Part 2 of the build session chain-f-lifecycle-1. Plan (reviewed twice): `chain-f
 - S5 stays: the rows in `autobuild/UI_DEFERRED.md` are the chain session's order.
 - 14 faults planted against the repairs, one at a time, all red by the test meant for them; the run without a fault green.
 - `pnpm test:second-factor` 12 of 12 on ce1f39165; typecheck, lint, check 0; frozen ok. The reviewer looks at the repairs again.
+- Second look of the same reviewer at ce1f39165: PASS (19 more faults, all caught; the case of a build too old repeated live). Main 25691b4a5 merged as 8486fb87e: 399 tests of the touched files, typecheck, lint, check 0, frozen ok. The browser suite ran on ce1f39165, not on the merge.
