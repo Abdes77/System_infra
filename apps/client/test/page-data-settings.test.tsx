@@ -65,6 +65,30 @@ const ANSWERS: Record<string, unknown> = {
     nextCursor: null,
   },
   'device.settingsGet': { mode: 'device' },
+  'schedule.settings.get': {
+    rules: {
+      timeZone: 'Europe/Stockholm',
+      weekly: {
+        monday: [{ open: '09:00', close: '16:00' }],
+        tuesday: [],
+        wednesday: [],
+        thursday: [],
+        friday: [],
+        saturday: [],
+        sunday: [],
+      },
+      meetingMinutes: 45,
+      slotStepMinutes: 30,
+      bufferBeforeMinutes: 0,
+      bufferAfterMinutes: 30,
+      minLeadHours: 24,
+      maxDaysAhead: 14,
+      maxPerDay: null,
+    },
+    version: 1,
+    binding: { bound: true, issues: [] },
+    calendly: { connected: false, connectionId: null, syncedAt: null, errorCode: null },
+  },
   'billing.status': {
     plan: { key: 'gold', name: PLAN },
     seats: { used: 2, limit: 5 },
@@ -110,12 +134,17 @@ function fakeApi(): unknown {
         throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
     }
   };
-  const group = (groupName: string) =>
+  const group = (groupName: string): unknown =>
     new Proxy(
       {},
       {
-        get: (_, procedure) =>
-          typeof procedure === 'string' ? () => answer(`${groupName}.${procedure}`) : undefined,
+        get: (_, procedure): unknown => {
+          if (typeof procedure !== 'string') return undefined;
+          // `api.schedule.settings.get` is one level deeper than the others.
+          if (groupName === 'schedule' && procedure === 'settings')
+            return group('schedule.settings');
+          return () => answer(`${groupName}.${procedure}`);
+        },
       },
     );
   return new Proxy(
@@ -149,7 +178,7 @@ const meOf = (over: Record<string, unknown> = {}) =>
     tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
     roles: [],
     grants: GRANTS,
-    features: ['core', 'org.units', 'device.copy'],
+    features: ['core', 'org.units', 'device.copy', 'schedule.core'],
     permissionsVersion: 1,
     configVersion: 1,
     billingAlert: null,
@@ -166,6 +195,7 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
   };
   device: { loading: string; loadFailed: string };
   billing: { page: { loading: string; loadFailed: string } };
+  meetings: { loading: string; loadFailed: string };
 };
 
 type PageSpec = {
@@ -223,6 +253,17 @@ const PAGES: PageSpec[] = [
     loading: en.billing.page.loading,
     failed: en.billing.page.loadFailed,
     pending: { role: 'status', className: 'text-muted-foreground' },
+  },
+  {
+    name: 'scheduling',
+    path: '/settings/scheduling',
+    call: 'schedule.settings.get',
+    page: (host) => host.querySelector('section[aria-labelledby="scheduling-title"]'),
+    hasData: (host) =>
+      host.querySelector<HTMLInputElement>('[id="scheduling-meetingMinutes"]')?.value === '45',
+    loading: en.meetings.loading,
+    failed: en.meetings.loadFailed,
+    pending: { role: null, className: 'text-sm text-muted-foreground' },
   },
 ];
 const CALLS = PAGES.map((p) => p.call);
@@ -305,6 +346,9 @@ async function mountApp(path: string, spec: PageSpec = PAGES[0] as PageSpec) {
   const { createRoot } = await import('react-dom/client');
   const { queryClient, emitAppEvent } = await import('../src/api.ts');
   const { router } = await import('../src/router.tsx');
+  // Settings, Scheduling is a chunk of its own: taken in here, as the other pages' code comes with
+  // the router. The wait for such a chunk is page-data-chunks.test.tsx's to prove.
+  await import('../src/screens/settings.scheduling.tsx');
   goOn();
   fake.emit = () => emitAppEvent('unauthenticated');
   const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
@@ -406,6 +450,7 @@ async function restart(setup: () => void = () => {}): Promise<void> {
 compileAppFirst(
   () => vi.importActual('../src/views/settings/organisation.tsx'),
   () => import('../src/screens/settings.staff-access.tsx'),
+  () => import('../src/screens/settings.scheduling.tsx'),
 );
 
 beforeEach(async () => {

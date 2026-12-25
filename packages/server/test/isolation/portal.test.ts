@@ -1,24 +1,32 @@
 // K1, the portal (T20AS14, docs/design/part-20.md 5.2, track T20A; tenancy §6.7). Every procedure
 // of the portal contract, generated from the contract and `portalProcedures` of
 // packages/server/test/isolation-inputs/portal.ts: the valid call as A's signed-in portal user on
-// A's portal host, and A's portal session on B's portal host (401). Then the attack cases of T20A:
+// A's portal host, A's portal session on B's portal host (401), and per `swap` entry B's record,
+// type or field in place of A's (the answer of an unknown id). Then the attack cases of T20A:
 // the two identities never mix (a portal cookie on a workspace host, a member cookie on a portal
 // host), the paths of one API do not exist on the other, `portalUsers.*` of A never reaches B's
 // portal users or records, a challenge never crosses tenants or users, a disabled user's session
 // ends at the next request, a portal user is never a member, a portal host that is off, closed,
 // unknown or has two labels answers 404 on every route, the preview name counts for nothing in
 // production, the start answers alike for a known, an unknown and a disabled address (the one case
-// on the real clock), and B's rows of the four portal tables never reach A. Nothing of B may come
+// on the real clock), B's rows of the four portal tables never reach A, the request buckets never
+// cross (T20C: A's portal traffic never draws on B's, a portal user's or a link's bucket is never a
+// member's or a key's, one id in two tenants is two buckets, a preview name charges the tenant it
+// names only, a cookie of B on A's host is a stranger's), and A at its ceiling of portal users changes nothing for B. Nothing of B may come
 // back and nothing of B may change. Tenants of the world and of this file only; the fake inbox
 // only through `readFakeInboxSince`.
 import './faults.ts';
-import type { DbTarget } from '@erp/db';
+import type { ConfigObject } from '@erp/config';
+import { commitVersion } from '@erp/config/server';
+import { type DbTarget, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
+import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { AUTH_ALLOWED, AUTH_BASE_PATH } from '../../src/auth/allow-list.ts';
 import { tenantDomain } from '../../src/domain.ts';
+import { memoryRateStore, type RateSubject, rateKey } from '../../src/limits/rate.ts';
 import {
   BOOTSTRAP_PATH,
   CODE_INVALID,
@@ -31,8 +39,19 @@ import {
   PORTAL_START_MIN_MS,
   portalDomain,
   portalHostFor,
+  portalRateSubject,
 } from '../../src/portal/index.ts';
-import { portalApp, portalSignIn, seedPortalUser, testApp } from '../../src/testing.ts';
+import { portalTokenHash } from '../../src/portal/session.ts';
+import {
+  portalApp,
+  portalSignIn,
+  type SeededTenant,
+  seedPortalUser,
+  seedTenant,
+  signInAs,
+  testApp,
+} from '../../src/testing.ts';
+import type { IdKind, ProcedureEntry } from '../isolation-inputs/types.ts';
 import { type Answer, callAs, sentIds } from './api.ts';
 import {
   entryOf,
@@ -261,6 +280,19 @@ const asOwner = (path: string, input?: unknown) =>
 const asPortalUser = (path: string, input?: unknown) =>
   callAs(portal, { host: w.a.ids.portalHost, cookie: w.a.portal.cookie }, path, input);
 
+/**
+ * The valid call of a portal procedure as A's portal user, as `validCall` of procedures.test.ts makes
+ * it: A's live versions are read again and the entry's `prepare` runs first.
+ */
+async function validAsPortalUser(path: string, entry: ProcedureEntry): Promise<Answer> {
+  await refresh(w.a);
+  if (entry.prepare) {
+    await entry.prepare((p, input) => asPortalUser(p, input), w.a.ids);
+    await refresh(w.a);
+  }
+  return asPortalUser(path, entry.input(w.a.ids));
+}
+
 /** Tenants of this file whose portal is off, closed or without the feature, each with a session. */
 const own: { tenant: TestTenant; host: string; email: string; cookie: string }[] = [];
 
@@ -292,7 +324,7 @@ describe('the portal API', () => {
     }
     const valid = entry.valid ?? [200];
     it(`tenant procedure ${path}: the valid call as A's portal user answers ${valid.join(' or ')} and holds nothing of B`, async () => {
-      const answer = await asPortalUser(path, entry.input(w.a.ids));
+      const answer = await validAsPortalUser(path, entry);
       expect(valid, JSON.stringify(answer.data)).toContain(answer.status);
       expect(leaksOf(answer.data, w.b)).toEqual([]);
       await expectBUnchanged();
@@ -310,7 +342,48 @@ describe('the portal API', () => {
       expect(leaksOf(answer.data, w.b, sentIds(input))).toEqual([]);
       await expectBUnchanged();
     });
+    for (const [from, to] of Object.entries(entry.swap) as [IdKind, IdKind][]) {
+      it(`tenant procedure ${path}: A's portal user with B's ${to} in place of A's ${from}: the answer of an unknown id, nothing of B, B unchanged`, async () => {
+        const theirs = String(w.b.ids[to]);
+        const unknown = newId();
+        const input = entry.input({ ...w.a.ids, [from]: theirs });
+        expect(JSON.stringify(input), 'the input carries the swapped id').toContain(theirs);
+        const answer = await asPortalUser(path, input);
+        const shown = JSON.stringify(answer);
+        expect(answer.status, shown).toBeLessThan(500);
+        expect(leaksOf(answer.data, w.b, sentIds(input)), shown).toEqual([]);
+        const ofUnknown = await asPortalUser(path, entry.input({ ...w.a.ids, [from]: unknown }));
+        expect(shown.replaceAll(theirs, unknown)).toBe(JSON.stringify(ofUnknown));
+        await expectBUnchanged();
+      });
+    }
   }
+
+  it("tenant portal: the reads as A's portal user show A's record of their own and no other record of A or B", async () => {
+    const { portalRecordId, spareRecordId } = w.a.ids;
+    const read = async (path: string, more?: Record<string, unknown>) => {
+      const answer = await asPortalUser(path, more && { typeId: w.a.ids.sharedTypeId, ...more });
+      expect(answer.status, JSON.stringify(answer.data)).toBe(200);
+      expect(leaksOf(answer.data, w.b)).toEqual([]);
+      return answer.data;
+    };
+    const label = `${w.a.sentinel} record`;
+    const ids = [portalRecordId, spareRecordId, w.b.ids.portalRecordId];
+    const { rows } = (await read('portal.records.list', {})) as { rows: { id: string }[] };
+    expect(rows.map((r) => r.id)).toEqual([portalRecordId]);
+    expect(await read('portal.records.totals', { measures: [{ fn: 'count' }] })).toMatchObject({
+      groups: [{ values: [1] }],
+    });
+    expect(await read('portal.records.labels', { ids })).toEqual({ [portalRecordId]: label });
+    expect(await read('portal.records.computed', { ids })).toEqual({ [portalRecordId]: {} });
+    // `callAs` gives the whole body of an answer that is null.
+    expect(await read('portal.records.get', { id: spareRecordId })).toEqual({ json: null });
+    expect(await read('portal.me')).toMatchObject({
+      record: { typeId: w.a.ids.sharedTypeId, id: portalRecordId, label },
+    });
+    expect(await read('portal.config')).toMatchObject({ heldRoleIds: [w.a.ids.portalRoleId] });
+    await expectBUnchanged();
+  });
 });
 
 describe('the identities never mix', () => {
@@ -836,7 +909,7 @@ describe("B's rows of the portal tables never reach A", () => {
   async function answersToA(): Promise<[string, Answer][]> {
     const out: [string, Answer][] = [];
     for (const [path, entry] of portalProcedureList()) {
-      out.push([path, await asPortalUser(path, entry.input(w.a.ids))]);
+      out.push([path, await validAsPortalUser(path, entry)]);
     }
     const boot = await send(
       portal,
@@ -917,5 +990,335 @@ describe("B's rows of the portal tables never reach A", () => {
     }
     expectNoneOf(answers, markers);
     await expectBUnchanged();
+  });
+});
+
+describe('the request buckets never cross tenants or kinds (T20C)', () => {
+  /** A workspace with a member and a portal user of its own, both signed in, and one shared address. */
+  interface Side {
+    tenant: SeededTenant;
+    portalHost: string;
+    member: { userId: string; cookie: string; email: string };
+    /** The portal user whose address the other tenant has too, and one of this tenant alone. */
+    shared: { cookie: string; portalUserId: string };
+    alone: { cookie: string; portalUserId: string; email: string };
+  }
+  const LIMITS = { 'limits.enforce': 1, 'rate.portal': 2, 'rate.user': 2, 'rate.key': 2 };
+  const RATE_TENANT = 5;
+  const tag = newId().slice(-10);
+  const sharedEmail = `portal.both.${tag}@example.test`;
+  let a: Side;
+  let b: Side;
+
+  async function side(name: string): Promise<Side> {
+    const memberEmail = `member.${name}.${tag}@example.test`;
+    const aloneEmail = `portal.${name}.${tag}@example.test`;
+    const tenant = await seedTenant({
+      subdomain: `rate${name}${tag}`,
+      plan: 'standard',
+      users: [memberEmail],
+    });
+    const portalHost = portalHostFor(tenant.subdomain);
+    await seedPortalUser({ tenantId: tenant.tenantId, email: sharedEmail });
+    await seedPortalUser({ tenantId: tenant.tenantId, email: aloneEmail });
+    const member = await signInAs(memberEmail, tenant.host);
+    const shared = await portalSignIn(sharedEmail, portalHost);
+    const alone = await portalSignIn(aloneEmail, portalHost);
+    await platformSql(
+      `insert into platform.tenant_overrides (tenant_id, limits) values ($1, $2::jsonb)
+       on conflict (tenant_id) do update
+         set limits = platform.tenant_overrides.limits || $2::jsonb`,
+      [tenant.tenantId, JSON.stringify({ ...LIMITS, 'rate.tenant': RATE_TENANT })],
+    );
+    return {
+      tenant,
+      portalHost,
+      member: { userId: member.userId, cookie: member.cookie, email: memberEmail },
+      shared,
+      alone: { ...alone, email: aloneEmail },
+    };
+  }
+
+  beforeAll(async () => {
+    // One after the other: both have a portal user with the same address, and the sign-in reads
+    // the newest code sent to it.
+    a = await side('a');
+    b = await side('b');
+  });
+  afterAll(async () => {
+    for (const s of [a, b]) if (s) await purgeTenant(s.tenant.tenantId);
+  });
+
+  /** The member API and the portal API on one store of their own, its clock standing still. */
+  function apps() {
+    const store = memoryRateStore({ now: () => 1_000_000 });
+    const members = testApp({ rateStore: store });
+    const portals = portalApp({ rateStore: store });
+    const me = (s: Side, cookie: string) =>
+      send(
+        portals,
+        s.portalHost,
+        { method: 'POST', path: '/api/rpc/portal/me', body: {} },
+        { cookie },
+      );
+    const member = (s: Side) =>
+      send(
+        members,
+        s.tenant.host,
+        { method: 'POST', path: '/api/rpc/me/get', body: {} },
+        { cookie: s.member.cookie },
+      );
+    /** Fills a bucket of a tenant to its limit of 2; the next hit is refused. */
+    const fill = (s: Side, subject: RateSubject) => {
+      const key = rateKey(s.tenant.tenantId, subject);
+      for (let i = 0; i < 2; i += 1) expect(store.hit(key, 2).ok, key).toBe(true);
+      expect(store.hit(key, 2).ok, key).toBe(false);
+    };
+    return { store, portals, me, member, fill };
+  }
+  const scopeOf = (answer: RouteAnswer): unknown =>
+    (JSON.parse(answer.text) as { json: { data?: { scope?: string } } }).json.data?.scope;
+
+  it("T20C attack 1: A's portal traffic never draws on B's buckets", async () => {
+    const { store, me, member } = apps();
+    // A's portal user empties its own bucket (2), then the tenant's (5).
+    const answers: RouteAnswer[] = [];
+    for (let i = 0; i < RATE_TENANT + 1; i += 1) answers.push(await me(a, a.shared.cookie));
+    expect(answers.map((x) => x.status)).toEqual([200, 200, 429, 429, 429, 429]);
+    const refused = answers.slice(2);
+    expect(refused.map(scopeOf)).toEqual(['portal', 'portal', 'portal', 'tenant']);
+    // The control: A's other portal user and A's member meet the empty bucket of their tenant.
+    expect(scopeOf(await me(a, a.alone.cookie))).toBe('tenant');
+    expect(scopeOf(await member(a))).toBe('tenant');
+    // No refusal names anything of B.
+    const ofB = [
+      b.tenant.tenantId,
+      b.tenant.subdomain,
+      b.shared.portalUserId,
+      b.alone.portalUserId,
+      b.alone.email,
+      b.member.userId,
+      b.member.email,
+    ];
+    for (const answer of refused) {
+      for (const secret of ofB) expect(answer.text).not.toContain(secret);
+    }
+    // B's bucket was not touched, and B's people are answered: the portal user with the same
+    // address, another one and a member.
+    expect(store.peek(rateKey(b.tenant.tenantId), RATE_TENANT).remaining).toBe(RATE_TENANT);
+    expect((await me(b, b.shared.cookie)).status).toBe(200);
+    expect((await me(b, b.alone.cookie)).status).toBe(200);
+    expect((await member(b)).status).toBe(200);
+    // The control: only B's own three requests were drawn, and B's limits refuse too.
+    expect(store.peek(rateKey(b.tenant.tenantId), RATE_TENANT).remaining).toBe(RATE_TENANT - 3);
+    expect((await me(b, b.shared.cookie)).status).toBe(200);
+    expect(scopeOf(await me(b, b.shared.cookie))).toBe('portal');
+  });
+
+  it("T20C attack 2: the bucket of a portal user or of a link never collides with a member's or a key's", async () => {
+    const id = a.shared.portalUserId;
+    const one = apps();
+    // Every other bucket under the portal user's own id is full: a member's, a key's, a link's.
+    one.fill(a, { kind: 'user', id });
+    one.fill(a, { kind: 'key', id });
+    one.fill(a, portalRateSubject({ kind: 'link', id }));
+    expect((await one.me(a, a.shared.cookie)).status).toBe(200);
+    // The control: its own bucket full refuses it.
+    const own = apps();
+    own.fill(a, portalRateSubject({ kind: 'user', id }));
+    const refused = await own.me(a, a.shared.cookie);
+    expect(refused.status).toBe(429);
+    expect(scopeOf(refused)).toBe('portal');
+
+    // The reverse: a portal user's, a link's and a key's bucket under the member's id are full.
+    const memberId = a.member.userId;
+    const two = apps();
+    two.fill(a, portalRateSubject({ kind: 'user', id: memberId }));
+    two.fill(a, portalRateSubject({ kind: 'link', id: memberId }));
+    two.fill(a, { kind: 'key', id: memberId });
+    expect((await two.member(a)).status).toBe(200);
+    // The control: the member's own bucket full refuses the member.
+    const ownMember = apps();
+    ownMember.fill(a, { kind: 'user', id: memberId });
+    const memberRefused = await ownMember.member(a);
+    expect(memberRefused.status).toBe(429);
+    expect(scopeOf(memberRefused)).toBe('user');
+  });
+
+  it("T20C attack 4: one id in both tenants, which is A's own id too, is a bucket for each of them", async () => {
+    const id = a.tenant.tenantId;
+    /** A signed-in portal user of a side with that id, planted with its session. */
+    const planted = async (s: Side): Promise<string> => {
+      const token = `${newId()}${newId()}`.replaceAll('-', '').slice(0, 43);
+      await tsql(
+        s.tenant.tenantId,
+        WORLD_TARGET,
+        `insert into tenant.portal_users (tenant_id, id, email, name, status, activated_at)
+         values ($1::uuid, $2::uuid, $3, 'Same id', 'active', now())`,
+        [s.tenant.tenantId, id, `portal.same.${tag}@example.test`],
+      );
+      await tsql(
+        s.tenant.tenantId,
+        WORLD_TARGET,
+        `insert into tenant.portal_sessions
+           (tenant_id, id, portal_user_id, token_hash, host, expires_at)
+         values ($1::uuid, $2::uuid, $3::uuid, $4, $5, now() + interval '1 hour')`,
+        [s.tenant.tenantId, newId(), id, portalTokenHash(token), s.portalHost],
+      );
+      return `${PORTAL_COOKIE}=${token}`;
+    };
+    const [ofA, ofB] = [await planted(a), await planted(b)];
+    const { store, me, member } = apps();
+    expect((await me(a, ofA)).status).toBe(200);
+    expect((await me(a, ofA)).status).toBe(200);
+    expect(scopeOf(await me(a, ofA))).toBe('portal');
+    // The tenant's own bucket holds the three requests, not the user's two again.
+    expect(store.peek(rateKey(id), RATE_TENANT).remaining).toBe(RATE_TENANT - 3);
+    expect((await member(a)).status).toBe(200);
+    // B's portal user with the same id has all of its own.
+    expect((await me(b, ofB)).status).toBe(200);
+    expect((await me(b, ofB)).status).toBe(200);
+    expect(scopeOf(await me(b, ofB))).toBe('portal');
+    // Two tenants, two portal users and one member.
+    expect(store.size()).toBe(5);
+  });
+
+  it('T20C attack 5: a preview name charges the tenant it names and no other; in production it charges the host alone', async () => {
+    const { store, portals } = apps();
+    const left = (s: Side) => store.peek(rateKey(s.tenant.tenantId), RATE_TENANT).remaining;
+    const boot = (naming: Parameters<typeof send>[3]) =>
+      send(portals, a.portalHost, { method: 'GET', path: BOOTSTRAP_PATH }, naming);
+    const names: Parameters<typeof send>[3][] = [
+      { query: `__tenant=${b.tenant.subdomain}` },
+      { headers: { 'x-tenant': b.tenant.subdomain.toUpperCase() } },
+    ];
+    const tenantDomainNow = tenantDomain();
+    vi.stubEnv('VERCEL_ENV', '');
+    vi.stubEnv('APP_ENV', 'development');
+    for (const name of names) expect((await boot(name)).status).toBe(200);
+    expect([left(a), left(b)]).toEqual([RATE_TENANT, RATE_TENANT - 2]);
+    vi.stubEnv('DEPLOY_MODE', '');
+    vi.stubEnv('TENANT_DOMAIN', tenantDomainNow);
+    vi.stubEnv('APP_DOMAIN', 'platform-k1.example');
+    vi.stubEnv('APP_ENV', 'production');
+    for (const name of names) expect((await boot(name)).status).toBe(200);
+    expect([left(a), left(b)]).toEqual([RATE_TENANT - 2, RATE_TENANT - 2]);
+    expect(store.size()).toBe(2);
+  });
+
+  it("T20C attack 6: B's cookie on A's host is a stranger's: it makes no bucket of B or of a portal user", async () => {
+    const { store, me } = apps();
+    for (const cookie of [b.shared.cookie, b.alone.cookie, b.member.cookie]) {
+      const answer = await me(a, cookie);
+      expect(answer.status).toBe(401);
+      for (const secret of [b.tenant.tenantId, b.shared.portalUserId, b.alone.portalUserId]) {
+        expect(answer.text).not.toContain(secret);
+      }
+    }
+    // Only A's bucket, for A's three requests.
+    expect(store.size()).toBe(1);
+    expect(store.peek(rateKey(a.tenant.tenantId), RATE_TENANT).remaining).toBe(RATE_TENANT - 3);
+    expect(store.peek(rateKey(b.tenant.tenantId), RATE_TENANT).remaining).toBe(RATE_TENANT);
+    // The control: on B's own host the cookie is B's portal user, with a bucket.
+    expect((await me(b, b.shared.cookie)).status).toBe(200);
+    expect(store.size()).toBe(3);
+  });
+});
+
+describe('the ceiling of portal users never crosses tenants (T20C)', () => {
+  const made: string[] = [];
+  /** A role of a tenant itself that may manage members. */
+  const CEILING_MANAGER: ConfigObject = {
+    id: '0190f300-0000-7000-8000-000000002023',
+    kind: 'role',
+    key: 'x_ceiling_manager',
+    rev: 1,
+    body: { name: { en: 'Manager' }, grants: { manageMembers: true }, rules: {} },
+  };
+  afterAll(async () => {
+    for (const id of made) await purgeTenant(id);
+  });
+
+  /** A workspace that enforces its limits, with `users` portal users and its owner signed in. */
+  async function workspace(name: string, users: number, limits: Record<string, number>) {
+    const tag = newId().slice(-10);
+    const ownerEmail = `ceiling.${name}.${tag}@example.test`;
+    const tenant = await seedTenant({
+      subdomain: `ceil${name}${tag}`,
+      plan: 'standard',
+      users: [ownerEmail],
+    });
+    made.push(tenant.tenantId);
+    const db = getTenantDb(tenant.tenantId);
+    const actor = { userId: null, staffId: null, requestId: 'portal-ceiling-seed' };
+    await commitVersion(db, actor, {
+      source: 'provision',
+      expectedVersion: null,
+      pins: [],
+      doc: { schemaVersion: 1, objects: [CEILING_MANAGER] },
+    });
+    await setUserRoles(db, actor, tenant.users[ownerEmail] as string, [CEILING_MANAGER.id]);
+    const portalUsers: string[] = [];
+    for (let i = 0; i < users; i += 1) {
+      const email = `ceiling.${name}${i}.${tag}@example.test`;
+      const { portalUserId } = await seedPortalUser({ tenantId: tenant.tenantId, email });
+      portalUsers.push(portalUserId, email);
+    }
+    await platformSql(
+      `insert into platform.tenant_overrides (tenant_id, limits) values ($1, $2::jsonb)
+       on conflict (tenant_id) do update
+         set limits = platform.tenant_overrides.limits || $2::jsonb`,
+      [tenant.tenantId, JSON.stringify({ 'limits.enforce': 1, 'email.external': 100, ...limits })],
+    );
+    const owner = await signInAs(ownerEmail, tenant.host);
+    const who = { host: tenant.host, cookie: owner.cookie };
+    /** What must never appear in another tenant's answer. */
+    const secrets = [tenant.tenantId, tenant.subdomain, owner.userId, ownerEmail, ...portalUsers];
+    return { tag, who, secrets };
+  }
+
+  it('T20C attack 3: a tenant at its ceiling of portal users changes nothing for another', async () => {
+    const a = await workspace('a', 2, { 'portal.users': 2 });
+    const b = await workspace('b', 7, {});
+    const api = testApp();
+    const invite = (s: typeof a) =>
+      callAs(api, s.who, 'portalUsers.invite', {
+        email: `ceiling.new.${newId().slice(-12)}@example.test`,
+        name: 'Ceiling',
+      });
+    const itemsOf = async (s: typeof a) => {
+      const res = await callAs(api, s.who, 'limits.status');
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const { items } = res.data as { items: { key: string }[] };
+      return {
+        text: JSON.stringify(res.data),
+        users: items.find((i) => i.key === 'portal.users'),
+      };
+    };
+
+    const refused = await invite(a);
+    expect(refused.status, JSON.stringify(refused.data)).toBe(402);
+    // A's own numbers and nothing else: not B's 7, nor the 9 of both.
+    expect((refused.data as { data: unknown }).data).toStrictEqual({
+      key: 'portal.users',
+      used: 2,
+      limit: 2,
+    });
+    for (const secret of b.secrets) expect(JSON.stringify(refused.data)).not.toContain(secret);
+
+    // B has more portal users than A's ceiling and invites, under its own.
+    expect((await invite(b)).status).toBe(200);
+    const ofA = await itemsOf(a);
+    expect(ofA.users).toEqual({ key: 'portal.users', used: 2, limit: 2, period: 'now' });
+    for (const secret of b.secrets) expect(ofA.text).not.toContain(secret);
+    // The control: B's own status shows B's count and B's ceiling.
+    expect((await itemsOf(b)).users).toEqual({
+      key: 'portal.users',
+      used: 8,
+      limit: 1000,
+      period: 'now',
+    });
+    // A is still at its ceiling.
+    expect((await invite(a)).status).toBe(402);
   });
 });

@@ -401,6 +401,7 @@ function OperandNode({
   schema,
   value,
   onChange,
+  required,
   label,
   errors,
 }: NodeProps & { label: string; errors: readonly string[] }) {
@@ -429,7 +430,8 @@ function OperandNode({
             ? (value as Record<string, unknown>)
             : undefined
         }
-        onChange={onChange}
+        // Emptied, an optional value is no setting, as a text is (`clear`): not an id that is empty.
+        onChange={(v) => onChange(v.value === '' && !required ? undefined : v)}
       />
     </Row>
   );

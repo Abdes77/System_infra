@@ -9,13 +9,33 @@
 // the foreign keys' `on delete cascade`). The linked record is read through the caller's own
 // record store: a record they cannot `get` is `unknown_record`, and its label in a row is null
 // where they cannot read it. The invitation is sent in the request, after the commit (design 4.6:
-// no job, no outbox handler); portal roles (`roleIds`) come with T20B.
+// no job, no outbox handler).
+//
+// A tenant has a ceiling of portal users (`portal.users`, whatever their status), judged by `invite`
+// alone, the one procedure that adds one: at it `enforce` refuses with `QUOTA_EXCEEDED` and nothing
+// is written or sent, `observe` counts `over.portal.users` and lets the invitation through.
+//
+// Portal roles (`roleIds`; design 2.10, 2.17, T20BS06a) are judged under the per-tenant lock of role
+// assignments, by the published roles and the roles the member holds as they are then: they cover
+// every role they add or remove, and every role kept when the address or the linked record changes,
+// as somebody else then holds it, or for other records. The locks are taken in one order in both
+// procedures: the roles, the tenant's portal users (their ceiling), the user's row.
 import { PORTAL_USER_NAME_MAX } from '@erp/api-contract';
-import { commitChange, ForbiddenError, OUTBOX_SOURCE, type TenantWriteTx } from '@erp/db';
+import { FAIR_USE, portalRolesPerUserLimit } from '@erp/config';
+import {
+  commitChange,
+  ForbiddenError,
+  OUTBOX_SOURCE,
+  type TenantReadTx,
+  type TenantWriteTx,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
+import { lockRoleAssignments } from '@erp/permissions/server';
 import { NotFoundError } from '@erp/records';
 import { brandingOf } from '../branding.ts';
+import { type Delegation, memberRoleIdsIn, withDelegation } from '../delegation.ts';
 import { plausibleAddress } from '../email/sender.ts';
+import { ceilingRefusal, quotaExceededError } from '../limits/quota.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { sendPortalInvitation } from '../portal/emails.ts';
 import { readPortalSettings } from '../portal/state.ts';
@@ -65,6 +85,34 @@ const PAGE = `
    order by u.email
    limit $4`;
 
+/** The tenant's portal users, whatever their status: what the ceiling `portal.users` counts. */
+export async function countPortalUsers(
+  tx: Pick<TenantReadTx, 'query' | 'tenantId'>,
+): Promise<number> {
+  const [row] = await tx.query<{ n: number }>(
+    'select count(*)::int as n from tenant.portal_users where tenant_id = $1::uuid',
+    [tx.tenantId],
+  );
+  return row?.n ?? 0;
+}
+
+/**
+ * Refuses the invitation at the tenant's ceiling. The tenant's lock is taken before the count and
+ * held to the commit, so concurrent invitations each count what the one before them committed.
+ */
+async function underCeiling(t: TenantContext, tx: TenantWriteTx): Promise<void> {
+  await tx.query(
+    `select pg_advisory_xact_lock(hashtextextended('tenant.portal_users:' || $1, 0))`,
+    [tx.tenantId],
+  );
+  const refused = await ceilingRefusal(
+    { tenantId: t.tenant.id, limits: t.limits, usage: t.usage },
+    FAIR_USE.portalUsers.key,
+    await countPortalUsers(tx),
+  );
+  if (refused) throw quotaExceededError(refused);
+}
+
 /** The user's sessions and sign-in codes go: a disabled or re-addressed user is out at once. */
 async function endAccess(tx: TenantWriteTx, portalUserId: string): Promise<void> {
   const args = [tx.tenantId, portalUserId];
@@ -103,6 +151,71 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
     if (error instanceof Refused) throw raise.VALIDATION?.({ data: { issues: error.issues } });
     throw error;
   }
+}
+
+/** What a write of portal roles is judged by, as it is under the lock of role assignments. */
+interface RoleRights {
+  delegation: Delegation;
+  /** The roles of the member of the request (in a support session the member it entered). */
+  actorRoleIds: readonly string[];
+}
+/** Takes the lock and reads the rights in the write; null: the write judges no role. */
+type RightsIn = (tx: TenantWriteTx) => Promise<RoleRights | null>;
+
+/**
+ * `mapped` for a write that may give or take portal roles. With `judges`, `run` calls `rightsIn`
+ * first in its transaction, and runs again when another version was published meanwhile
+ * (`withDelegation`); without, no lock is taken and no configuration read.
+ */
+function mappedWithRoles<T>(
+  errors: unknown,
+  context: Parameters<typeof tenantContext>[0],
+  judges: boolean,
+  run: (rightsIn: RightsIn) => Promise<T>,
+): Promise<T> {
+  return mapped(errors, () => {
+    if (!judges) return run(async () => null);
+    const t = tenantContext(context);
+    return withDelegation(t.tenant.id, (delegation, stillPublished) =>
+      run(async (tx) => {
+        await lockRoleAssignments(tx);
+        await stillPublished({ tx });
+        return { delegation, actorRoleIds: await memberRoleIdsIn(tx, t.user.id) };
+      }),
+    );
+  });
+}
+
+/**
+ * The role ids to store, sorted and distinct, or `Refused`. `named`: the ids the caller gives,
+ * none when they give none. `handedOver`: the user becomes somebody else or stands for another
+ * record (or none), so each role kept is judged as if it were added, and a stored id that is no live
+ * portal role goes: a later publish must not give it to somebody it was never given to.
+ */
+function judgedRoles(
+  t: TenantContext,
+  rights: RoleRights | null,
+  change: { before: readonly string[]; named: readonly string[] | undefined; handedOver: boolean },
+): string[] {
+  const { before, named, handedOver } = change;
+  if (named === undefined && !handedOver) return [...before];
+  if (rights === null) throw new Error('portal roles are written without the lock');
+  const { delegation, actorRoleIds } = rights;
+  const isLive = (id: string) => delegation.portalRoles.has(id);
+  const after = [...new Set(named ?? before.filter(isLive))].sort();
+  if (named !== undefined) {
+    const issues: Issue[] = after
+      .filter((id) => !isLive(id))
+      .map(() => ({ path: 'roleIds', code: 'not_portal_role' }));
+    if (after.length > portalRolesPerUserLimit(t.limits)) {
+      issues.push({ path: 'roleIds', code: 'out_of_range' });
+    }
+    if (issues.length > 0) throw new Refused(issues);
+  }
+  const held = handedOver ? before.filter((id) => !after.includes(id)) : before;
+  const issues = delegation.uncovered(actorRoleIds, { before: held, after }, 'portal');
+  if (issues.length > 0) throw new Refused(issues);
+  return after;
 }
 
 /** The id as the table holds it, or `Missing` (an id that is no UUID names no portal user). */
@@ -319,7 +432,7 @@ export const portalUsers = {
   }),
 
   invite: impl.portalUsers.invite.handler(({ input, context, errors }) =>
-    mapped(errors, async () => {
+    mappedWithRoles(errors, context, !!input.roleIds?.length, async (rightsIn) => {
       const t = tenantContext(context);
       const { email, name } = (await checked(t, input, null)) as { email: string; name: string };
       const record = input.record ? { typeId: input.record.typeId, id: input.record.id } : null;
@@ -331,13 +444,31 @@ export const portalUsers = {
         authorize: async () => {},
         validate: async () => {},
         apply: async (tx) => {
+          const roleIds = judgedRoles(t, await rightsIn(tx), {
+            before: [],
+            named: input.roleIds?.length ? input.roleIds : undefined,
+            handedOver: false,
+          });
+          // After the roles: the lock order, and a refused role is told before a full tenant.
+          await underCeiling(t, tx);
           try {
             const [made] = await tx.query<Row>(
               `insert into tenant.portal_users
-                 (tenant_id, id, email, name, status, record_type_id, record_id, invited_by)
-               values ($1::uuid, $2::uuid, $3, $4, 'invited', $5::uuid, $6::uuid, $7::uuid)
+                 (tenant_id, id, email, name, status, record_type_id, record_id, invited_by,
+                  role_ids)
+               values ($1::uuid, $2::uuid, $3, $4, 'invited', $5::uuid, $6::uuid, $7::uuid,
+                       $8::uuid[])
                returning ${COLUMNS}`,
-              [tx.tenantId, id, email, name, record?.typeId ?? null, record?.id ?? null, t.user.id],
+              [
+                tx.tenantId,
+                id,
+                email,
+                name,
+                record?.typeId ?? null,
+                record?.id ?? null,
+                t.user.id,
+                roleIds,
+              ],
             );
             return made as Row;
           } catch (error) {
@@ -346,7 +477,7 @@ export const portalUsers = {
             throw error;
           }
         },
-        audit: () => ({ portalUserId: id, record, roleIds: [] }),
+        audit: (made) => ({ portalUserId: id, record, roleIds: made.role_ids }),
         events: () => [{ topic: INVITED_EVENT, payload: { portalUserId: id } }],
       });
       try {
@@ -359,8 +490,9 @@ export const portalUsers = {
     }),
   ),
 
-  update: impl.portalUsers.update.handler(({ input, context, errors }) =>
-    mapped(errors, async () => {
+  update: impl.portalUsers.update.handler(({ input, context, errors }) => {
+    const judges = [input.roleIds, input.email, input.record].some((x) => x !== undefined);
+    return mappedWithRoles(errors, context, judges, async (rightsIn) => {
       const t = tenantContext(context);
       const id = idOf(input.id);
       const exists = await t.db.read((tx) =>
@@ -375,7 +507,10 @@ export const portalUsers = {
         ...(input.name !== undefined ? ['name'] : []),
         ...(input.email !== undefined ? ['email'] : []),
         ...(input.record !== undefined ? ['record'] : []),
+        ...(input.roleIds !== undefined ? ['roleIds'] : []),
       ];
+      /** Dead role ids went, although the caller named no roles. */
+      let dropped = false;
       const row = await commitChange(t.db, {
         actor: t.actor,
         action: 'portal.user.update',
@@ -383,17 +518,31 @@ export const portalUsers = {
         authorize: async () => {},
         validate: async () => {},
         apply: async (tx) => {
+          const rights = await rightsIn(tx);
           const before = await lockedRow(tx, id);
           if (before.version !== input.version) throw new StaleVersion();
           const record =
             input.record === undefined
               ? { typeId: before.record_type_id, id: before.record_id }
-              : { typeId: input.record?.typeId ?? null, id: input.record?.id ?? null };
+              : {
+                  typeId: input.record?.typeId.toLowerCase() ?? null,
+                  id: input.record?.id.toLowerCase() ?? null,
+                };
+          const roleIds = judgedRoles(t, rights, {
+            before: before.role_ids,
+            named: input.roleIds,
+            handedOver:
+              (next.email !== undefined && next.email !== before.email) ||
+              record.typeId !== before.record_type_id ||
+              record.id !== before.record_id,
+          });
+          dropped = input.roleIds === undefined && roleIds.length < before.role_ids.length;
           let after: Row | undefined;
           try {
             [after] = await tx.query<Row>(
               `update tenant.portal_users
                   set email = $3, name = $4, record_type_id = $5::uuid, record_id = $6::uuid,
+                      role_ids = $7::uuid[],
                       version = version + 1, updated_at = now()
                 where tenant_id = $1::uuid and id = $2::uuid
                 returning ${COLUMNS}`,
@@ -404,6 +553,7 @@ export const portalUsers = {
                 next.name ?? before.name,
                 record.typeId,
                 record.id,
+                roleIds,
               ],
             );
           } catch (error) {
@@ -417,16 +567,17 @@ export const portalUsers = {
         },
         audit: (row) => ({
           portalUserId: id,
-          changed,
+          changed: dropped ? [...changed, 'roleIds'] : changed,
           record:
             row.record_type_id === null ? null : { typeId: row.record_type_id, id: row.record_id },
+          roleIds: row.role_ids,
           version: row.version,
         }),
         events: () => [{ topic: 'portal.user.updated', payload: { portalUserId: id } }],
       });
       return answerRow(t, row);
-    }),
-  ),
+    });
+  }),
 
   disable: impl.portalUsers.disable.handler(({ input, context, errors }) =>
     mapped(errors, async () => {

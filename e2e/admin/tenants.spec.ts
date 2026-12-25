@@ -29,6 +29,8 @@ test('the owner creates a tenant and opens its hostname', async ({ page }) => {
   await page.getByLabel('Name').fill(name);
   await page.getByLabel('Subdomain').fill(subdomain);
   await page.getByLabel('Owner email').fill(ownerEmail);
+  // The form starts on the first plan by key, which is `basic` of the demo workspace here.
+  await page.getByRole('dialog').getByLabel('Plan', { exact: true }).selectOption('standard');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
 
   // The new tenant opens: its name, its hostname, and the owner as the only member.

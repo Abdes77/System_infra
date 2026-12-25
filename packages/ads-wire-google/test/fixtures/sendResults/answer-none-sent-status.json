@@ -1,0 +1,79 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/customer",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The harmless read failed. That changes nothing: the refusals are the wire's own (Q41.606). The body is invented.",
+  "context": {},
+  "input": {
+    "conversionId": "888",
+    "results": [
+      {
+        "key": "result-0001",
+        "kind": "lost",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ExampleGclid-result-0001"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      },
+      {
+        "key": "result-0002",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      }
+    ]
+  },
+  "status": 503,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00252"
+  },
+  "body": {
+    "error": {
+      "code": 503,
+      "message": "The service is currently unavailable.",
+      "status": "UNAVAILABLE"
+    }
+  },
+  "answer": {
+    "ok": true,
+    "value": [
+      {
+        "key": "result-0001",
+        "error": {
+          "class": "invalid",
+          "code": "not_supported",
+          "message": "Google takes no lost results.",
+          "retryAfterMs": null,
+          "field": "kind",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-0002",
+        "error": {
+          "class": "invalid",
+          "code": "click_id_too_long",
+          "message": "A click id has at most 200 characters.",
+          "retryAfterMs": null,
+          "field": "clickIds.gclid",
+          "outcome": "not_applied"
+        }
+      }
+    ]
+  }
+}

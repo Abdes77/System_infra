@@ -1,0 +1,6 @@
+{
+  "id": "photo-07",
+  "same": "photo-06",
+  "features": ["the picture of photo-06 lying on its side, with a turn mark in its EXIF data"],
+  "picture": { "exif": 6 }
+}

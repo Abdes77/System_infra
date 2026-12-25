@@ -8,6 +8,7 @@ import { Button } from '@erp/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { holdsAny, canPublish as mayPublish } from './access.ts';
 import { BuilderProvider } from './context.tsx';
+import { FormulaToolsProvider } from './formulas/tools.tsx';
 import { Preview, type PreviewApi, type PreviewApiFor } from './preview/Preview.tsx';
 import { rolesOf } from './roles-editor/model.ts';
 import { type BuilderSection, defaultSections } from './sections.ts';
@@ -114,104 +115,106 @@ export function Builder({
         keyPrefix: own.keyPrefix,
       }}
     >
-      <div data-slot="builder" className="flex flex-col gap-4">
-        <header className="flex flex-wrap items-center gap-3">
-          <h1 className="m-0 me-auto text-xl font-semibold">{t('title')}</h1>
-          <span data-slot="draft-state" className="text-sm text-muted-foreground">
-            {store.saving
-              ? t('saving')
-              : state.open || store.dirty
-                ? t('stateOpen')
-                : t('stateClean')}
-          </span>
-          {previewApi ? (
-            <Button
-              type="button"
-              variant={previewing ? 'secondary' : 'outline'}
-              aria-pressed={previewing}
-              onClick={async () => {
-                if (!previewing) await store.flush();
-                setPreviewing(!previewing);
-              }}
-            >
-              {previewing ? t('backToEditor') : t('preview')}
-            </Button>
-          ) : null}
-          {publishes ? (
-            <>
+      <FormulaToolsProvider>
+        <div data-slot="builder" className="flex flex-col gap-4">
+          <header className="flex flex-wrap items-center gap-3">
+            <h1 className="m-0 me-auto text-xl font-semibold">{t('title')}</h1>
+            <span data-slot="draft-state" className="text-sm text-muted-foreground">
+              {store.saving
+                ? t('saving')
+                : state.open || store.dirty
+                  ? t('stateOpen')
+                  : t('stateClean')}
+            </span>
+            {previewApi ? (
               <Button
                 type="button"
-                variant="outline"
-                disabled={!state.open || store.saving}
+                variant={previewing ? 'secondary' : 'outline'}
+                aria-pressed={previewing}
                 onClick={async () => {
-                  if (await store.discard()) setPreviewing(false);
+                  if (!previewing) await store.flush();
+                  setPreviewing(!previewing);
                 }}
               >
-                {t('discard')}
+                {previewing ? t('backToEditor') : t('preview')}
               </Button>
-              <Button type="button" disabled={!canPublish} onClick={() => void store.publish()}>
-                {t('publish')}
-              </Button>
-            </>
-          ) : null}
-        </header>
+            ) : null}
+            {publishes ? (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!state.open || store.saving}
+                  onClick={async () => {
+                    if (await store.discard()) setPreviewing(false);
+                  }}
+                >
+                  {t('discard')}
+                </Button>
+                <Button type="button" disabled={!canPublish} onClick={() => void store.publish()}>
+                  {t('publish')}
+                </Button>
+              </>
+            ) : null}
+          </header>
 
-        {section && shown.length > 1 ? (
-          <nav aria-label={t('sections.label')} className="flex gap-1">
-            {shown.map((s) => (
-              <Button
-                key={s.key}
-                type="button"
-                size="sm"
-                variant={s.key === section.key ? 'secondary' : 'ghost'}
-                aria-current={s.key === section.key ? 'page' : undefined}
-                onClick={() => setSectionKey(s.key)}
-              >
-                {t(`sections.${s.key}`, { defaultValue: s.key })}
-              </Button>
-            ))}
-          </nav>
-        ) : null}
-
-        {store.error ? (
-          <p role="alert" data-slot="builder-error" className="text-sm text-destructive">
-            {store.error}
-          </p>
-        ) : null}
-        {blocked ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            {t('invalidSettings')}
-          </p>
-        ) : null}
-        {state.issues.length > 0 ? (
-          <div role="alert" data-slot="draft-issues" className="text-sm text-destructive">
-            <p className="m-0 font-medium">{t('issuesTitle')}</p>
-            <ul className="m-0 list-disc ps-5">
-              {state.issues.map((i) => (
-                <li key={`${i.path}:${i.code}`}>
-                  {i.path}: {i.code}
-                </li>
+          {section && shown.length > 1 ? (
+            <nav aria-label={t('sections.label')} className="flex gap-1">
+              {shown.map((s) => (
+                <Button
+                  key={s.key}
+                  type="button"
+                  size="sm"
+                  variant={s.key === section.key ? 'secondary' : 'ghost'}
+                  aria-current={s.key === section.key ? 'page' : undefined}
+                  onClick={() => setSectionKey(s.key)}
+                >
+                  {t(`sections.${s.key}`, { defaultValue: s.key })}
+                </Button>
               ))}
-            </ul>
-          </div>
-        ) : null}
+            </nav>
+          ) : null}
 
-        {previewing && previewApi ? (
-          <Preview
-            api={previewApi}
-            apiFor={previewApiFor}
-            canGoLive={publishes}
-            registry={registry}
-            pageId={pageId}
-            rev={state.rev}
-            features={features}
-            roles={draftRoles}
-            colors={themeColors}
-          />
-        ) : section ? (
-          <section.Component />
-        ) : null}
-      </div>
+          {store.error ? (
+            <p role="alert" data-slot="builder-error" className="text-sm text-destructive">
+              {store.error}
+            </p>
+          ) : null}
+          {blocked ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t('invalidSettings')}
+            </p>
+          ) : null}
+          {state.issues.length > 0 ? (
+            <div role="alert" data-slot="draft-issues" className="text-sm text-destructive">
+              <p className="m-0 font-medium">{t('issuesTitle')}</p>
+              <ul className="m-0 list-disc ps-5">
+                {state.issues.map((i) => (
+                  <li key={`${i.path}:${i.code}`}>
+                    {i.path}: {i.code}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {previewing && previewApi ? (
+            <Preview
+              api={previewApi}
+              apiFor={previewApiFor}
+              canGoLive={publishes}
+              registry={registry}
+              pageId={pageId}
+              rev={state.rev}
+              features={features}
+              roles={draftRoles}
+              colors={themeColors}
+            />
+          ) : section ? (
+            <section.Component />
+          ) : null}
+        </div>
+      </FormulaToolsProvider>
     </BuilderProvider>
   );
 }

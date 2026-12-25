@@ -1,4 +1,5 @@
-// The settings pages that are chunks of their own (members, groups, domain, email, connections)
+// The settings pages that are chunks of their own (members, groups, domain, email, connections,
+// scheduling)
 // open ready (QNAV2.1 to QNAV2.4, TNAV2S04): the real client router of `src/router.tsx` (set up as
 // in page-data-builder.test.tsx: the API client is a fake, the host is a flag) is rendered with
 // the real shell. Each page module's import waits for a gate the test opens, then gives the actual
@@ -102,6 +103,30 @@ const ANSWERS: Record<string, unknown> = {
   'connections.types': {
     types: [{ key: 'http', nameKey: 'connectors:http.name', enabled: true, settings: [] }],
   },
+  'schedule.settings.get': {
+    rules: {
+      timeZone: 'Europe/Stockholm',
+      weekly: {
+        monday: [{ open: '09:00', close: '16:00' }],
+        tuesday: [],
+        wednesday: [],
+        thursday: [],
+        friday: [],
+        saturday: [],
+        sunday: [],
+      },
+      meetingMinutes: 45,
+      slotStepMinutes: 30,
+      bufferBeforeMinutes: 0,
+      bufferAfterMinutes: 30,
+      minLeadHours: 24,
+      maxDaysAhead: 14,
+      maxPerDay: null,
+    },
+    version: 1,
+    binding: { bound: true, issues: [] },
+    calendly: { connected: false, connectionId: null, syncedAt: null, errorCode: null },
+  },
 };
 
 /** The fake `api`: every `api.<group>.<procedure>(input)` counts the call, then answers. */
@@ -138,12 +163,17 @@ function fakeApi(): unknown {
         throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
     }
   };
-  const group = (groupName: string) =>
+  const group = (groupName: string): unknown =>
     new Proxy(
       {},
       {
-        get: (_, procedure) =>
-          typeof procedure === 'string' ? () => answer(`${groupName}.${procedure}`) : undefined,
+        get: (_, procedure): unknown => {
+          if (typeof procedure !== 'string') return undefined;
+          // `api.schedule.settings.get` is one level deeper than the others.
+          if (groupName === 'schedule' && procedure === 'settings')
+            return group('schedule.settings');
+          return () => answer(`${groupName}.${procedure}`);
+        },
       },
     );
   return new Proxy(
@@ -171,7 +201,14 @@ const GRANTS = {
   'config.edit.roles': false,
   'config.publish': false,
 };
-const FEATURES = ['core', 'org.units', 'domains.custom', 'email.domains', 'connectors.core'];
+const FEATURES = [
+  'core',
+  'org.units',
+  'domains.custom',
+  'email.domains',
+  'connectors.core',
+  'schedule.core',
+];
 const meOf = (over: Record<string, unknown> = {}) =>
   withShell({
     user: { id: 'u1', email: 'a@b.c', name: 'A' },
@@ -195,6 +232,7 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
   shell: { error: string; members: Texts; userGroups: Texts; domain: Texts };
   email: Texts & { tabs: Record<string, string> };
   connectors: Texts & { add: string };
+  meetings: Texts;
 };
 
 type PageSpec = {
@@ -288,6 +326,21 @@ const PAGES: PageSpec[] = [
     refused: [
       { name: 'connectors.core off', me: withoutFeature('connectors.core') },
       { name: 'no config.edit.workflows', me: withoutGrant('config.edit.workflows') },
+    ],
+  },
+  {
+    name: 'scheduling',
+    path: '/settings/scheduling',
+    module: '../src/views/settings/scheduling.tsx',
+    calls: ['schedule.settings.get'],
+    page: section('scheduling-title'),
+    hasData: (host) =>
+      host.querySelector<HTMLInputElement>('[id="scheduling-meetingMinutes"]')?.value === '45',
+    loading: en.meetings.loading,
+    failed: en.meetings.loadFailed,
+    refused: [
+      { name: 'schedule.core off', me: withoutFeature('schedule.core') },
+      { name: 'no customize', me: withoutGrant('customize') },
     ],
   },
 ];
@@ -467,8 +520,9 @@ beforeAll(async () => {
   vi.stubGlobal('__BUILD_ID__', 'test');
   vi.stubGlobal('__APP_ENV__', 'test');
   await import('../src/router.tsx');
-  // The file of the connections screen is a chunk before the page's module.
+  // The files of these screens are chunks before the pages' modules.
   await import('../src/screens/settings.connections.tsx');
+  await import('../src/screens/settings.scheduling.tsx');
   for (const spec of PAGES) await vi.importActual(spec.module);
   vi.unstubAllGlobals();
 }, 30_000);
@@ -499,7 +553,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
 
       await app.go(spec.path);
       // The chunk is held: the welcome page and the shell stay; no data is asked for yet. The
-      // connections screen's own file comes before it, so it is asked for a moment later.
+      // own file of a screen (connections, scheduling) comes before it: asked for a moment later.
       await vi.waitFor(() => expect(fake.chunkRequests[spec.name], spec.name).toBe(1));
       expect(dataCalls(), spec.name).toEqual([]);
       expect(visible(app.welcome()), spec.name).toBe(true);

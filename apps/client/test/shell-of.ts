@@ -25,6 +25,7 @@ const SETTINGS = [
     'connectors.core',
     'config.edit.workflows',
   ],
+  ['scheduling', 'meetings:settings.title', '/settings/scheduling', 'schedule.core', 'customize'],
   ['device', 'device:menu', '/settings/device', 'device.copy', 'customize'],
 ] as const;
 

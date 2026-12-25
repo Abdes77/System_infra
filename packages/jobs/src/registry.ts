@@ -25,8 +25,15 @@ export interface JobContext {
   commit<T>(change: Change<T>): Promise<T>;
 }
 
+/**
+ * What a run asks for: nothing, or a continuation `afterSeconds` from now (default at once). The
+ * queue keeps one waiting or running job per key `<job>:<event or tenant>#<n>`. A continuation gets
+ * `n + 1`, so work with an end counts its runs. With `loop` it gets 1 and 2 in turn: a job without
+ * an end is then single per tenant, because of two loops one finds the other's key taken and ends,
+ * and a scheduled start (`#0`) beside a living loop soon ends the same way.
+ */
 // biome-ignore lint/suspicious/noConfusingVoidType: handlers that return nothing are `Promise<void>`
-export type JobResult = void | { again: { afterSeconds?: number } };
+export type JobResult = void | { again: { afterSeconds?: number; loop?: true } };
 
 export interface JobDef {
   name: string;
@@ -40,6 +47,12 @@ export interface ScheduleDef {
   name: string;
   job: JobDef;
   everySeconds: number;
+  /**
+   * True: the job does nothing unless somebody wrote to the tenant's data since its last run, so
+   * the schedule never wakes a sleeping database (`mayWaitDue` of `sleep.ts` says when it runs).
+   * Absent otherwise.
+   */
+  mayWait?: true;
 }
 
 /** The queues a job may name, in the order of `WORK_QUEUES` of `@erp/db/queue`. */
@@ -182,8 +195,18 @@ export function onEvent(topic: string, job: JobDef): void {
   subscribe(topic, job);
 }
 
-/** Runs `job` once per active tenant every `everySeconds` (60 or more). */
-export function defineSchedule(def: { name: string; job: JobDef; everySeconds: number }): void {
+/**
+ * Runs `job` once per active tenant every `everySeconds` (60 or more). `mayWait: true` (default
+ * false) only for a job that does nothing unless somebody wrote to the tenant's data since its last
+ * run, or whose repair may come late (up to two hours, finding TS6C-L2-2); never for work from
+ * outside or from the calendar.
+ */
+export function defineSchedule(def: {
+  name: string;
+  job: JobDef;
+  everySeconds: number;
+  mayWait?: boolean;
+}): void {
   const name = def?.name;
   if (typeof name !== 'string' || !JOB_NAME.test(name)) {
     throw new Error(`schedule "${String(name)}": the name must match ${JOB_NAME}`);
@@ -200,7 +223,12 @@ export function defineSchedule(def: { name: string; job: JobDef; everySeconds: n
     throw new Error(`schedule "${name}": a staff job cannot be scheduled`);
   }
   if (schedules.has(name)) throw new Error(`schedule "${name}" is already defined`);
-  schedules.set(name, { name, job: def.job, everySeconds: def.everySeconds });
+  schedules.set(name, {
+    name,
+    job: def.job,
+    everySeconds: def.everySeconds,
+    ...(def.mayWait === true ? { mayWait: true } : {}),
+  });
 }
 
 export const registeredJobs = (): JobDef[] => [...jobs.values()];

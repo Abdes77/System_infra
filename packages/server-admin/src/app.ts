@@ -7,9 +7,14 @@
 //   2b the scheduled call /api/internal/cron: opened by CRON_SECRET only, never by a session; it
 //      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7), then,
 //      within the drain's time, looks at the dated parts once per hour per database (part 11 4.1,
-//      lifecycle/parts-tick.ts), then runs the fleet tick (part 11, 2.9) with what is left of the
+//      lifecycle/parts-tick.ts) and measures the tenant databases once per hour
+//      (databases/capacity.ts; the drain leaves TICKS_RESERVE_MS for the two), then runs the fleet tick (part 11, 2.9) with what is left of the
 //      cron budget, at most FLEET_CRON_BUDGET_MS, then the rollout tick (part 11, 2.23) with what
-//      is left then, at most ROLLOUT_CRON_BUDGET_MS
+//      is left then, at most ROLLOUT_CRON_BUDGET_MS, then the lifecycle tick (part 11, 2.9,
+//      lifecycle/tick.ts) with what is left of the cron budget
+//   2c the ops store's local download links at /api/ops/local/<token> (part 11 2.15,
+//      lifecycle/ops-local-route.ts): only while the local stand-in is the ops store, never in
+//      production; the signed token is the whole permission, no session is read
 //   3 staff sign-in at /api/auth (auth/, allow-listed routes only)
 //   4 the staff session (getStaffSession) and the permission gate (gate.ts)
 //   5 the oRPC router (procedures/), with the staff audit of every procedure that changes
@@ -54,6 +59,7 @@ import {
   type StaffAuth,
   staffAuthRouter,
 } from './auth/index.ts';
+import { type CapacityOptions, databaseCapacityTick } from './databases/capacity.ts';
 import {
   ROLLOUT_CRON_BUDGET_MS,
   type RolloutTickSummary,
@@ -71,10 +77,11 @@ import {
   type StaffSessionReader,
 } from './gate.ts';
 import { registerStaffJobs } from './jobs/index.ts';
+import { mountOpsLocalRoute } from './lifecycle/ops-local-route.ts';
 import { type CronPartsSeams, partsTick } from './lifecycle/parts-tick.ts';
+import { type LifecycleTickSummary, runLifecycleTick } from './lifecycle/tick.ts';
 import type { AdminContext } from './procedures/base.ts';
 import { storedPlatformPack } from './procedures/design.ts';
-import { exportResponse } from './procedures/export.ts';
 import { procedures } from './procedures/index.ts';
 import { tableRolePermissions } from './staff-roles.ts';
 
@@ -113,6 +120,17 @@ export interface AdminDeps {
    */
   cronPartsSeams?: CronPartsSeams;
   /**
+   * The hourly capacity look the cron route runs after the look at the parts, within the same
+   * deadline; default `databaseCapacityTick`. `false` runs none, and so does the default of an
+   * app that was given a list of databases (`cronDrainSeams.databaseIds` or
+   * `cronPartsSeams.databaseIds`).
+   */
+  capacityTick?:
+    | false
+    | ((
+        options: Pick<CapacityOptions, 'deadline' | 'now' | 'report' | 'requestId'>,
+      ) => Promise<unknown>);
+  /**
    * The fleet tick the cron route runs after its drain, with its budget in milliseconds; default
    * `runFleetTick`. `false` runs none (the answer's `fleet` is null).
    */
@@ -122,7 +140,16 @@ export interface AdminDeps {
    * default `runRolloutTick`. `false` runs none (the answer's `rollouts` is null).
    */
   rolloutTick?: false | ((budgetMs: number) => Promise<RolloutTickSummary>);
+  /**
+   * The lifecycle tick (part 11, 2.9) the cron route runs after the rollout tick, with what is left
+   * of the cron budget; default `runLifecycleTick`. `false` runs none (the answer's `lifecycle` is
+   * null).
+   */
+  lifecycleTick?: false | ((budgetMs: number) => Promise<LifecycleTickSummary>);
 }
+
+/** What the drain leaves of its time for the looks at the parts and at the capacity. */
+export const TICKS_RESERVE_MS = 3_000;
 
 /**
  * The fleet tick's budget in the cron route: what is left of the cron budget since the request
@@ -140,6 +167,26 @@ export function fleetCronBudgetMs(startedAt: number, now: number = Date.now()): 
 export function rolloutCronBudgetMs(startedAt: number, now: number = Date.now()): number {
   const left = CRON_BUDGET_MS - Math.max(0, now - startedAt);
   return Math.max(0, Math.min(left, ROLLOUT_CRON_BUDGET_MS));
+}
+
+/**
+ * Whether a lifecycle tick ran a cleanup, claimed an operation, ran or skipped a part, or counted
+ * an error.
+ */
+export function lifecycleDidWork(summary: LifecycleTickSummary): boolean {
+  return (
+    summary.cleanup !== null ||
+    summary.operation !== null ||
+    summary.stoppedEarly ||
+    Object.keys(summary.perTick).length > 0 ||
+    Object.keys(summary.hourly).length > 0 ||
+    Object.keys(summary.errors).length > 0
+  );
+}
+
+/** The lifecycle tick's budget in the cron route: what is left of the cron budget, never below 0. */
+export function lifecycleCronBudgetMs(startedAt: number, now: number = Date.now()): number {
+  return Math.max(0, CRON_BUDGET_MS - Math.max(0, now - startedAt));
 }
 
 export const HEALTH_TTL_MS = 60_000;
@@ -217,6 +264,14 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     deps.rolloutTick === undefined
       ? (budgetMs: number) => runRolloutTick({ budgetMs })
       : deps.rolloutTick;
+  const listGiven =
+    deps.cronDrainSeams?.databaseIds !== undefined ||
+    deps.cronPartsSeams?.databaseIds !== undefined;
+  const capacityTick = deps.capacityTick ?? (listGiven ? false : databaseCapacityTick);
+  const lifecycleTick =
+    deps.lifecycleTick === undefined
+      ? (budgetMs: number) => runLifecycleTick({ budgetMs })
+      : deps.lifecycleTick;
   const report: (error: unknown, info: { requestId: string }) => unknown =
     deps.reportError ??
     ((error, info) => {
@@ -356,7 +411,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         registerStaffJobs();
         const r = await drainOnce({
           ...deps.cronDrainSeams,
-          budgetMs: DRAIN_BUDGET_MS,
+          budgetMs: DRAIN_BUDGET_MS - TICKS_RESERVE_MS,
           role: 'admin',
           kind: 'staff',
           queues: ['staff'],
@@ -375,6 +430,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     }
     // After the drain, within what is left of the drain's time; it never throws.
     await partsTick({ seams: partsSeams, deadline, report, requestId });
+    if (capacityTick) await capacityTick({ deadline, now: clock, report, requestId });
     // The fleet tick runs after the drain, also without the dispatch URL.
     let fleet: FleetTickSummary | null = null;
     if (fleetTick) {
@@ -405,9 +461,36 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         );
       }
     }
+    // The lifecycle tick runs last, with what is left of the cron budget; it never throws, the
+    // catch is for an injected one.
+    let lifecycle: LifecycleTickSummary | null = null;
+    if (lifecycleTick) {
+      try {
+        lifecycle = await lifecycleTick(lifecycleCronBudgetMs(startedAt));
+      } catch (error) {
+        console.error('admin cron: lifecycle tick failed', scrubError(error));
+        throttledReport(
+          (e, info) => Promise.resolve(report(e, info)).then(() => undefined),
+          'admin-cron:lifecycle',
+          reportableError(error, 'admin cron: lifecycle tick failed'),
+          { requestId },
+        );
+      }
+    }
     await settleReports();
-    return c.json({ drain, fleet, rollouts });
+    // `lifecycle` is in the answer only when the tick did something: an idle tick, a tick turned
+    // off and a failed one add no key (the answer of the earlier tracks stays as it was).
+    return c.json({
+      drain,
+      fleet,
+      rollouts,
+      ...(lifecycle && lifecycleDidWork(lifecycle) ? { lifecycle } : {}),
+    });
   });
+
+  // 2c. the ops store's local download links (the token is the permission): mounted only while
+  // the local stand-in is active, and it asks again per request, so production answers 404.
+  mountOpsLocalRoute(app);
 
   // 3. staff sign-in: only the allow-listed routes reach the library, the rest answer 404.
   const signIn = staffAuthRouter(deps.staffAuth);
@@ -465,10 +548,6 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         permissions: c.get('permissions'),
         audit,
       };
-      // The archive of `tenants.export` is a stream, which the oRPC answer cannot carry.
-      if (procedure === 'tenants.export' && !deps.router) {
-        return exportResponse(input, context, (code) => adminErrorResponse(code, requestId));
-      }
       const { matched, response } = await handler.handle(c.req.raw, {
         prefix: RPC_PREFIX,
         context,

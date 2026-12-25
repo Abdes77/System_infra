@@ -45,6 +45,9 @@ const ENTRY_FUNCTIONS = [
   // filter, the statement of a page); they reach no database.
   'auditDateOf',
   'auditListQuery',
+  // T11FS02 (part 11, 2.16): one fixed select of the given transaction's tenant on audit_log_v2;
+  // opens nothing.
+  'auditPartRows',
   // T12GS03b: one fixed read of the given transaction's tenant (audit log and staff access);
   // opens nothing.
   'auditStaffNames',
@@ -68,6 +71,9 @@ const ENTRY_FUNCTIONS = [
   'credentialAad',
   'currentDbRole',
   'currentTenantStorage',
+  // TS6CS07 (part 30, 2.12): one fixed read (`pg_database_size`) on the admin pool of one tenant
+  // database, for no tenant and outside any transaction.
+  'databaseSizeBytes',
   // T11AS08: the tenant database ids with an admin connection, from the environment and the
   // registry (`tenantDatabaseIds`); opens no tenant database.
   'datedPartsDatabaseIds',
@@ -94,6 +100,11 @@ const ENTRY_FUNCTIONS = [
   'isDbUnavailable',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
   'isReservedSubdomain',
+  // Keeper repairs 3 (KR3-23): a pure look-up of an error in the set of those that ended a write
+  // while it waited for the tenant's locks; it reaches no database and changes nothing.
+  'isWriteHeldUp',
+  // TS6CS06: hands a promise to the platform's `waitUntil`; it reaches no database.
+  'keepAlive',
   // TS6AS04a (part 30, 4.1): the registry list through `platform_api.databases_list`, read only;
   // it opens no tenant connection and no transaction.
   'listDatabases',
@@ -119,6 +130,11 @@ const ENTRY_FUNCTIONS = [
   'platformApi',
   'probeIsolation',
   'processOutbox',
+  // T11FS01 (part 11, 2.10): one fixed owner-function call each on the admin pool of a tenant
+  // database, outside any transaction, as `purgeTenantData`; the functions check the table, the
+  // limit and the tenant.
+  'purgeOrder',
+  'purgeTenantBatch',
   'purgeTenantData',
   // T06AS03 (part 6, 2.2, 2.3): the feed's reader runs in the caller's read transaction; the
   // heads are two fixed reads of `feed.ticks` (no tenant data) on the client pool.
@@ -184,10 +200,15 @@ const ENTRY_FUNCTIONS = [
   'tenantTableIssues',
   'tenantWorkInUse',
   'tenantWorkSettingsOf',
+  // TS6CS06 (part 30, 2.15): one fixed platform call (`platform_api.database_touch`) for one database
+  // id; it opens no tenant connection and no transaction.
+  'touchDatabase',
   // T11AS03: one fixed update of one outbox row of the given transaction's tenant, v2 then old.
   'updateOutboxRow',
   // T12GS03b: the UUID version 7 floor of a time, as `tenant_fn.uuid7_floor`; reaches no database.
   'uuid7Floor',
+  // TS6CS06: runs a function in a scope that only stops the touch of one database id.
+  'withoutTouch',
   // T12D repair: one more audit row (one fixed insert) in the given transaction of a commitChange,
   // for a change recorded with that one or not at all; opens nothing.
   'writeAuditEntry',
@@ -202,10 +223,13 @@ const WRITES_INTO_TX = ['writeAuditEntry', 'writeEvent', 'writePointer'];
 // later transactions, which opens none, and the error of a transaction past it.
 const NAMES_THE_LIMIT = ['TransactionTimeoutError', 'setTransactionLimitMs'];
 // TRST1S01: the text of the swap's statement (part 38), which the swap runs in the transaction of
-// its commitChange; a string, no function.
-const STATEMENT_TEXT = ['RESTORE_SWAP_SQL'];
+// its commitChange; a string, no function. TS9BS04: the change feed's epoch and horizon as SQL
+// expressions for the select list of a caller's own read; strings too.
+const STATEMENT_TEXT = ['FEED_EPOCH_SQL', 'FEED_HORIZON_SQL', 'RESTORE_SWAP_SQL'];
 // TS10AS05: a pure check of rendered DDL text (part 33, 2.6); it parses a string and runs nothing.
 const CHECKS_TEXT = ['checkRenderedSql'];
+// Keeper repairs 3: a pure check of a caught error, which says whether a write was held up.
+const CHECKS_ERROR = ['isWriteHeldUp'];
 
 describe('the write path is the only writable tenant transaction (§5.1)', () => {
   it('lists the functions of the entry point: a new one must be reviewed here', () => {
@@ -219,10 +243,21 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
   it('exports no function whose name suggests a transaction, or a pool or a connection, but the two that write into a given transaction and the two of the transaction limit', () => {
     const names = Object.keys(entry).filter((n) => WRITE_NAMES.test(n));
     expect(names.sort()).toEqual(
-      [...WRITES_INTO_TX, ...NAMES_THE_LIMIT, ...STATEMENT_TEXT, ...CHECKS_TEXT].sort(),
+      [
+        ...WRITES_INTO_TX,
+        ...NAMES_THE_LIMIT,
+        ...STATEMENT_TEXT,
+        ...CHECKS_TEXT,
+        ...CHECKS_ERROR,
+      ].sort(),
     );
     expect(typeof entry.RESTORE_SWAP_SQL).toBe('string');
+    expect(typeof entry.FEED_EPOCH_SQL).toBe('string');
+    expect(typeof entry.FEED_HORIZON_SQL).toBe('string');
     expect(new entry.TransactionTimeoutError(1)).toBeInstanceOf(Error);
+    // The check answers yes or no about an error, and no for any it was not given.
+    expect(entry.isWriteHeldUp.length).toBe(1);
+    expect(entry.isWriteHeldUp(new Error('x'))).toBe(false);
     // The setter takes a number of milliseconds and returns nothing: no handle, no transaction.
     expect(entry.setTransactionLimitMs.length).toBe(1);
     expect(() => entry.setTransactionLimitMs(0)).toThrow(TypeError);
@@ -353,6 +388,12 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     const opening = files.filter((f) => opensTransactions.test(source(f))).sort();
     expect(opening).toEqual(
       [
+        // T11FS09: the owner side of the archive runs (`pnpm db:parts`; not exported from the entry):
+        // `platform.archive_runs` on a platform connection of the migrator; on a tenant database
+        // only whether a part exists. The drop itself is `dropArchivedPartOn` of dated-parts.ts.
+        'archive-drop.ts',
+        // TS6CS07: the size of one tenant database, one read on the admin pool (`tenantStatement`).
+        'capacity.ts',
         // T06AS03: the feed's heads (two reads of `feed.ticks`) and `feed.expire()`, outside
         // any transaction on the client pool of one tenant database (`tenantStatement`).
         'change-feed.ts',
@@ -370,6 +411,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'migrate.ts',
         'online.ts',
         'platform-api.ts',
+        // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
+        'purge.ts',
         // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
         'restore.ts',
         'role-safety.ts',

@@ -1,12 +1,12 @@
 // The delegation rule of roles held by people: `members.*` when a role is given, taken or offered in
-// an invitation, and the sign-in instance when an invitation is accepted (./auth/instance.ts). Also
-// where an administrator decides which roles others get later: the default roles of a sign-on
-// connection, the map of the directory's groups and a token of the directory feed
-// (./procedures/signin-sso.ts).
+// an invitation, `portalUsers.invite` and `.update` when a portal role is given or taken, and the
+// sign-in instance when an invitation is accepted (./auth/instance.ts). Also where an administrator
+// decides which roles others get later: the default roles of a sign-on connection, the map of the
+// directory's groups and a token of the directory feed (./procedures/signin-sso.ts).
 // Publishing a role is judged elsewhere (`roleDelegationIssues` of `@erp/config`).
-import { effectiveConfig } from '@erp/config';
+import { effectiveConfig, isMemberRole, isPortalRole, type RoleAudience } from '@erp/config';
 import { loadConfigInput, publishedVersionIn, rolesOf, toSchemaView } from '@erp/config/server';
-import type { TenantDb, ValidationIssue } from '@erp/db';
+import type { TenantDb, TenantWriteTx, ValidationIssue } from '@erp/db';
 import { covers, grantsOf } from '@erp/permissions';
 import { getUserRoleIds, type RoleChange } from '@erp/permissions/server';
 
@@ -18,15 +18,24 @@ import { getUserRoleIds, type RoleChange } from '@erp/permissions/server';
 export interface Delegation {
   /** The published version the roles are of. */
   version: number;
-  /** The live roles whose grants hold `manageMembers` (`customize` does not imply it). */
+  /**
+   * The live roles whose grants hold `manageMembers` (`customize` does not imply it); never a
+   * portal role, which no member holds.
+   */
   managers: string[];
+  /** The ids of the live portal roles (design part 20, 2.10): no member is given one. */
+  portalRoles: ReadonlySet<string>;
   /**
    * One `exceeds_own_rights` issue (`roleIds.<id>`) per role added or removed that the holder of
-   * `actorRoleIds` does not cover, by path.
+   * `actorRoleIds` does not cover, by path. `audience`: who the roles are handed to or taken from.
+   * A role of the other audience is judged as one that is no longer live: handing it out is
+   * refused, taking it away needs no rights (it gave nothing). The actor is a member whatever the
+   * audience: a portal role among their ids counts for nothing.
    */
   uncovered(
     actorRoleIds: readonly string[],
     change: { before: readonly string[]; after: readonly string[] },
+    audience?: RoleAudience,
   ): ValidationIssue[];
 }
 
@@ -38,18 +47,29 @@ export async function delegationOf(tenantId: string): Promise<Delegation> {
     schema ??= toSchemaView(effective);
     return schema;
   };
-  const liveIds = effective.objects.filter((o) => o.kind === 'role').map((o) => o.id);
-  const roles = new Map(rolesOf(effective, liveIds, schemaOf).map((r) => [r.id, r]));
+  const live = effective.objects.filter((o) => o.kind === 'role');
+  const liveIds = live.map((o) => o.id);
+  const roles = rolesOf(effective, liveIds, schemaOf, 'any');
+  const portalRoles = new Set(live.filter((o) => isPortalRole(o.body)).map((o) => o.id));
+  const memberRoles = new Set(live.filter((o) => isMemberRole(o.body)).map((o) => o.id));
+  const rolesFor = (ids: ReadonlySet<string>) =>
+    new Map(roles.filter((r) => ids.has(r.id)).map((r) => [r.id, r]));
+  const byAudience = { members: rolesFor(memberRoles), portal: rolesFor(portalRoles) };
   return {
     version: loaded.version,
-    managers: [...roles.values()].filter((r) => grantsOf([r]).manageMembers).map((r) => r.id),
-    uncovered(actorRoleIds, { before, after }) {
-      const actorRoles = actorRoleIds.flatMap((id) => roles.get(id) ?? []);
+    managers: [...byAudience.members.values()]
+      .filter((r) => grantsOf([r]).manageMembers)
+      .map((r) => r.id),
+    portalRoles,
+    uncovered(actorRoleIds, { before, after }, audience = 'members') {
+      const actorRoles = actorRoleIds.flatMap((id) => byAudience.members.get(id) ?? []);
       const covered = (id: string, isGone: boolean): boolean => {
-        const role = roles.get(id);
-        // A role that is no longer live gives nothing: taking it away needs no rights; handing
-        // it out is refused (fail closed; the known-role check normally refused it already).
-        return role === undefined ? isGone : covers(actorRoles, role).ok;
+        const role = byAudience[audience].get(id);
+        // A role that is no longer live, or is of the other audience, gives nothing: taking it
+        // away needs no rights; handing it out is refused (fail closed; the known-role check and
+        // `portal_role` normally refused it already).
+        if (role === undefined) return isGone;
+        return covers(actorRoles, role, { linked: audience === 'portal' }).ok;
       };
       const added = after.filter((id) => !before.includes(id) && !covered(id, false));
       const removed = before.filter((id) => !after.includes(id) && !covered(id, true));
@@ -60,14 +80,33 @@ export async function delegationOf(tenantId: string): Promise<Delegation> {
   };
 }
 
-/** What the member `userId` does not cover, by the roles they hold now (`Delegation.uncovered`). */
+/** The role ids a member holds, read in the transaction `tx` (`RoleChange.roleIdsOf` in any write). */
+export async function memberRoleIdsIn(
+  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
+  userId: string,
+): Promise<string[]> {
+  const rows = await tx.query<{ role_id: string }>(
+    `select role_id::text as role_id from tenant.user_roles
+      where tenant_id = $1::uuid and user_id = $2::uuid order by role_id`,
+    [tx.tenantId, userId],
+  );
+  return rows.map((r) => r.role_id);
+}
+
+/**
+ * The delegation rule and what the member `userId` does not cover of a change of members' roles, by
+ * the roles they hold now (`Delegation.uncovered`).
+ */
 export async function coverageOf(
   db: TenantDb,
   userId: string,
-): Promise<(change: { before: readonly string[]; after: readonly string[] }) => ValidationIssue[]> {
+): Promise<{
+  delegation: Delegation;
+  uncovered(change: { before: readonly string[]; after: readonly string[] }): ValidationIssue[];
+}> {
   const delegation = await delegationOf(db.tenantId);
   const held = await getUserRoleIds(db, userId);
-  return (change) => delegation.uncovered(held, change);
+  return { delegation, uncovered: (change) => delegation.uncovered(held, change) };
 }
 
 /** A publish came between the reads of a role write and its lock. */

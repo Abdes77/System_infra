@@ -4,6 +4,7 @@
 import postgres from 'postgres';
 import { markInTransaction } from './connection-failure.ts';
 import type {
+  AdsManager,
   BillingAdvance,
   BillingNotice,
   BillingNoticeKind,
@@ -18,6 +19,8 @@ import type {
   EmailDomain,
   EmailDomainPatch,
   EmailPauseReason,
+  ExperimentRow,
+  ExperimentUnitRow,
   FunnelEvent,
   FxRateItem,
   FxRateRow,
@@ -25,6 +28,7 @@ import type {
   HandoffProof,
   HandoffStaff,
   HandoffTicket,
+  IntakeProfileOffer,
   Json,
   JsonObject,
   ListedDomain,
@@ -50,6 +54,7 @@ import type {
 import { PlatformApiError } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, platformUrlOf } from './env.ts';
+import { JSON_TYPES } from './json-types.ts';
 
 const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_SUBDOMAIN',
@@ -80,9 +85,18 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'NO_DATABASE',
   'DATABASE_IN_USE',
   'DATABASE_NOT_ACTIVE',
+  'USER_REQUIRED',
+  'INVALID_DRAW',
+  'INVALID_UNIT',
+  'TEST_TAKEN',
   'INVALID_HOUR',
   'INVALID_COUNT',
   'INVALID_RANGE',
+  'ADS_PACE_INPUT',
+  'ADS_MANAGER_INPUT',
+  'TOO_MANY_OFFERS',
+  'INVALID_OFFER',
+  'SHELF_BUSY',
 ]);
 
 /**
@@ -119,6 +133,16 @@ export function setStaffChangeWaitForTests(ms: number | null): number {
 /** The code of a statement PostgreSQL ended because its `lock_timeout` ran out. */
 const LOCK_NOT_AVAILABLE = '55P03';
 
+/**
+ * A document of `platform.plans.description` or `platform.trial_offers.limits`. Servers before
+ * `JSON_TYPES` (json-types.ts) stored what staff saved there as a JSON string, and such a row stays
+ * as it is until it is saved again or repaired. Read so until the repair of those rows (migration
+ * 5984 of track TUI08) has run, or run again, after the last old server stopped; the staff readers
+ * (server-admin procedures/plans.ts and trials.ts) keep the same tolerance as long.
+ */
+const objectOf = <T>(value: unknown): T | null =>
+  (typeof value === 'string' ? JSON.parse(value) : (value ?? null)) as T | null;
+
 type Sql = ReturnType<typeof postgres>;
 const pools = new Map<string, Sql>();
 
@@ -128,7 +152,12 @@ function poolOf(role: DbRole, env?: Env): Sql {
   const platformUrl = platformUrlOf(role, commandEnv(undefined, env));
   let sql = pools.get(platformUrl);
   if (!sql) {
-    sql = postgres(platformUrl, { max: 4, idle_timeout: 20, onnotice: () => {} });
+    sql = postgres(platformUrl, {
+      max: 4,
+      idle_timeout: 20,
+      onnotice: () => {},
+      types: JSON_TYPES,
+    });
     pools.set(platformUrl, sql);
   }
   return sql;
@@ -164,20 +193,37 @@ async function changingHosts<T>(call: () => Promise<T>): Promise<T> {
 /** How long `pingDb` waits for an answer, in milliseconds. */
 export const PING_LIMIT_MS = 5000;
 
+/** How long `database_touch` waits for an answer, in milliseconds. */
+export const TOUCH_LIMIT_MS = 5000;
+
 /**
  * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
  * database does not answer within `limitMs` (5 s), and the query is then cancelled, so a slow
- * database cannot fill the pool with waiting pings.
- *
- * The ping holds its connection as its own (`reserve`). After a timeout the connection goes back
- * to the pool only when the server has served the cancel request and the cancelled query has
- * settled: the cancel travels on a connection of its own and may reach the server after the
- * answer it was meant to stop, and it must not then stop the next query sent on that backend.
+ * database cannot fill the pool with waiting pings (`answerWithin`).
  */
 export async function pingDb(
   role: DbRole = 'client',
   env?: Env,
   limitMs: number = PING_LIMIT_MS,
+): Promise<void> {
+  await answerWithin(role, env, limitMs, 'select 1');
+}
+
+/**
+ * One statement on a pooled platform connection of `role` that is given up and cancelled when it
+ * has no answer within `limitMs`, the wait for its connection included.
+ *
+ * It holds its connection as its own (`reserve`). After a timeout the connection goes back
+ * to the pool only when the server has served the cancel request and the cancelled query has
+ * settled: the cancel travels on a connection of its own and may reach the server after the
+ * answer it was meant to stop, and it must not then stop the next query sent on that backend.
+ */
+async function answerWithin(
+  role: DbRole,
+  env: Env | undefined,
+  limitMs: number,
+  text: string,
+  params: readonly unknown[] = [],
 ): Promise<void> {
   const lease = poolOf(role, env).reserve();
   let timedOut = false;
@@ -185,13 +231,13 @@ export async function pingDb(
   let query: postgres.PendingQuery<postgres.Row[]> | undefined;
   const answer = (async (): Promise<unknown> => {
     const reserved = await lease;
-    // The limit passed while the ping waited for its connection: nothing was sent on it.
+    // The limit passed while it waited for its connection: nothing was sent on it.
     if (timedOut) return reserved.release();
     conn = reserved;
-    query = reserved.unsafe('select 1');
+    query = reserved.unsafe(text, params as never[]);
     return await query;
   })();
-  // Whatever happens to the ping after the race is settled is not an unhandled rejection.
+  // Whatever happens to the statement after the race is settled is not an unhandled rejection.
   answer.catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
@@ -270,6 +316,25 @@ const oauthStateOf = (r: Row): OAuthState => ({
   tenantId: r.tenant_id as string,
   connectionId: r.connection_id as string,
   codeVerifierBox: r.code_verifier_box as JsonObject,
+});
+
+/** A row of `experiments_open`. An open test has its `intake_until` (a check of the table). */
+const experimentOf = (r: Row): ExperimentRow => ({
+  id: r.id as string,
+  kind: r.kind as string,
+  subject: r.subject as string,
+  state: r.state as ExperimentRow['state'],
+  delivery: r.delivery as ExperimentRow['delivery'],
+  watchedBy: r.watched_by as ExperimentRow['watchedBy'],
+  versions: r.versions as ExperimentRow['versions'],
+  stages: r.stages as ExperimentRow['stages'],
+  goals: r.goals as ExperimentRow['goals'],
+  winner: r.winner as ExperimentRow['winner'],
+  intakeUntil: iso(r.intake_until as Date),
+  watchedUntil: r.watched_until === null ? null : iso(r.watched_until as Date),
+  limitsRev: r.limits_rev as number | null,
+  waived: r.waived as string[],
+  rev: r.rev as number,
 });
 
 const emailDomainOf = (r: Row): EmailDomain => ({
@@ -363,7 +428,8 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   }
   const first = async (text: string, params?: unknown[]): Promise<Row | null> =>
     (await rows(text, params))[0] ?? null;
-  // A jsonb argument travels as text and is cast in SQL, so the driver never encodes it twice.
+  // A jsonb argument travels as text and is cast in SQL. `$n::jsonb` stores the same since every
+  // connection takes `JSON_TYPES` (json-types.ts).
   const jsonText = (value: unknown): string => JSON.stringify(value) ?? 'null';
   // A text[] argument travels as a JSON array (text) and becomes an array in SQL.
   const textArray = (n: number): string =>
@@ -416,7 +482,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         reminderDays: r.reminder_days as number[],
         readonlyFeatures: r.readonly_features as string[] | null,
         trialFeaturesOff: r.trial_features_off as string[] | null,
-        trialLimits: r.trial_limits as Record<string, number> | null,
+        trialLimits: objectOf<Record<string, number>>(r.trial_limits),
       };
       return state;
     },
@@ -429,7 +495,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         (r): PublicPlan => ({
           key: r.key as string,
           name: r.name as string,
-          description: r.description as Record<string, string>,
+          description: objectOf<Record<string, string>>(r.description) ?? {},
           seatMin: r.seat_min as number,
           seatMax: r.seat_max as number | null,
           sort: r.sort as number,
@@ -800,6 +866,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return result.map((r) => Object.values(r)[0] as string);
     },
+    async database_tenants(databaseId, after, limit) {
+      const result = await rows(
+        'select * from platform_api.database_tenants($1::text, $2::uuid, $3::int)',
+        [databaseId, after, limit],
+      );
+      return result.map((r) => Object.values(r)[0] as string);
+    },
     async job_cursor_get(name) {
       const r = await first('select platform_api.job_cursor_get($1::text) as cursor', [name]);
       return ((r as Row).cursor as string | null) ?? null;
@@ -1069,6 +1142,156 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return (r?.sealed as string | null | undefined) ?? null;
     },
+    async database_touch(databaseId) {
+      await answerWithin(
+        role ?? currentDbRole(),
+        env,
+        TOUCH_LIMIT_MS,
+        'select platform_api.database_touch($1::text)',
+        [databaseId],
+      );
+    },
+    async dispatch_endpoint(databaseId) {
+      const r = await first('select platform_api.dispatch_endpoint($1::text) as sealed', [
+        databaseId,
+      ]);
+      return (r?.sealed as string | null | undefined) ?? null;
+    },
+    async experiments_open() {
+      return (await rows('select * from platform_api.experiments_open()')).map(experimentOf);
+    },
+    async experiment_unit_note(testId, unit, before, version, stage, share, userId) {
+      const r = await first(
+        `select * from platform_api.experiment_unit_note(
+           $1::uuid, $2::text, $3::text, $4::text, $5::int, $6::int, $7::uuid)`,
+        [testId, unit, before, version, stage, share, userId],
+      );
+      if (!r) return null;
+      return {
+        version: r.version as ExperimentUnitRow['version'],
+        stage: r.stage as number,
+        share: r.share as number,
+        counted: r.counted as boolean,
+        seenAt: iso(r.seen_at as Date),
+        added: r.added as boolean,
+      };
+    },
+    async experiment_index_put(tenantId, testId, kind, state, outcome, rev) {
+      const r = await first(
+        `select platform_api.experiment_index_put(
+           $1::uuid, $2::uuid, $3::text, $4::text, $5::text, $6::int) as written`,
+        [tenantId, testId, kind, state, outcome, rev],
+      );
+      return (r as Row).written as boolean;
+    },
+    async experiment_off(kind, tenantId) {
+      const r = await first('select platform_api.experiment_off($1::text, $2::uuid) as off', [
+        kind,
+        tenantId,
+      ]);
+      return (r as Row).off as boolean;
+    },
+    async ads_pace_take(take) {
+      const r = await first(
+        `select platform_api.ads_pace_take(
+           $1::text, $2::text, $3::int, $4::int, $5::uuid, $6::int, $7::int) as wait`,
+        [
+          take.platform,
+          take.bucket,
+          take.windowSeconds,
+          take.max,
+          take.tenant?.id ?? null,
+          take.tenant?.max ?? null,
+          take.cost,
+        ],
+      );
+      return (r as Row).wait as number;
+    },
+    async ads_hold_get(platform, account, platformAccount = '*') {
+      const r = (await first(
+        'select * from platform_api.ads_hold_get($1::text, $2::text, $3::text)',
+        [platform, account, platformAccount],
+      )) as Row;
+      return {
+        normalMs: r.normal_ms as number,
+        safetyMs: r.safety_ms as number,
+        streak: r.streak as number,
+        platformStreak: r.platform_streak as number,
+      };
+    },
+    async ads_hold_put(platform, account, retryAfterMs) {
+      // The function holds a day at most; cut here too, so that no wait is too long for an int.
+      await rows('select platform_api.ads_hold_put($1::text, $2::text, $3::int)', [
+        platform,
+        account,
+        retryAfterMs === null ? null : Math.ceil(Math.min(Math.max(retryAfterMs, 0), 86_400_000)),
+      ]);
+    },
+    async ads_hold_clear(platform, account) {
+      await rows('select platform_api.ads_hold_clear($1::text, $2::text)', [platform, account]);
+    },
+    async ads_alarm_note(platform, tenantId, code) {
+      await rows('select platform_api.ads_alarm_note($1::text, $2::uuid, $3::text)', [
+        platform,
+        tenantId,
+        code,
+      ]);
+    },
+    async ads_manager_get(platform) {
+      const r = await first('select * from platform_api.ads_manager_get($1::text)', [platform]);
+      if (!r) return null;
+      return {
+        platform: r.platform as AdsManager['platform'],
+        externalId: r.external_id as string,
+        billingId: r.billing_id as string | null,
+        box: r.box as AdsManager['box'],
+        inbox: r.inbox as string | null,
+        expiresAt: r.expires_at as Date | null,
+        leaseUntil: r.lease_until as Date | null,
+        state: r.state as AdsManager['state'],
+        lastError: r.last_error as AdsManager['lastError'],
+        setAt: r.set_at as Date | null,
+        verifiedAt: r.verified_at as Date | null,
+        checkRequestedAt: r.check_requested_at as Date | null,
+      };
+    },
+    async ads_manager_lease(platform, leaseId, seconds) {
+      const r = await first(
+        'select platform_api.ads_manager_lease($1::text, $2::uuid, $3::int) as until',
+        [platform, leaseId, seconds],
+      );
+      return (r as Row).until as Date | null;
+    },
+    async ads_manager_store(store) {
+      const r = await first(
+        `select platform_api.ads_manager_store(
+           $1::text, $2::uuid, $3::text::jsonb, $4::timestamptz, $5::text, $6::text, $7::boolean
+         ) as wrote`,
+        [
+          store.platform,
+          store.leaseId,
+          store.box === null ? null : jsonText(store.box),
+          store.expiresAt && iso(store.expiresAt),
+          store.state,
+          store.lastError,
+          store.verified,
+        ],
+      );
+      return (r as Row).wrote as boolean;
+    },
+    async ads_manager_release(platform, leaseId) {
+      const r = await first(
+        'select platform_api.ads_manager_release($1::text, $2::uuid) as ended',
+        [platform, leaseId],
+      );
+      return (r as Row).ended as boolean;
+    },
+    async ads_manager_verified(platform) {
+      const r = await first('select platform_api.ads_manager_verified($1::text) as wrote', [
+        platform,
+      ]);
+      return (r as Row).wrote as boolean;
+    },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);
       if (!r) return null;
@@ -1190,6 +1413,59 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async design_default() {
       const r = await first('select platform_api.design_default() as pack');
       return String((r as Row).pack);
+    },
+    async finder_catalogue_active() {
+      const r = await first('select platform_api.finder_catalogue_active() as release');
+      return (r as Row).release as string | null;
+    },
+    async finder_catalogue_in_use() {
+      const r = await first('select platform_api.finder_catalogue_in_use() as in_use');
+      return (r as Row).in_use as { release: string; index: Record<string, string> } | null;
+    },
+    async finder_removed(ids) {
+      const r = await first('select platform_api.finder_removed($1::text[]) as removed', [ids]);
+      return (r as Row).removed as string[];
+    },
+    async intake_profile_offer(tenantId, offerId, offeredBy, signatures, body, unfamiliar) {
+      await rows(
+        `select platform_api.intake_profile_offer($1::uuid, $2::uuid, $3::uuid, ${textArray(4)},
+                                                  $5::text::jsonb, ${textArray(6)})`,
+        [tenantId, offerId, offeredBy, jsonText(signatures), jsonText(body), jsonText(unfamiliar)],
+      );
+    },
+    async intake_profile_offers_of(tenantId) {
+      const result = await rows('select * from platform_api.intake_profile_offers_of($1::uuid)', [
+        tenantId,
+      ]);
+      return result.map((r) => ({
+        id: r.id as string,
+        state: r.state as IntakeProfileOffer['state'],
+        offeredBy: r.offered_by as string,
+        offeredAt: r.offered_at as Date,
+        reviewedAt: r.reviewed_at as Date | null,
+        reason: r.reason as IntakeProfileOffer['reason'],
+        profileName: r.profile_name as string | null,
+        body: r.body as Json | null,
+      }));
+    },
+    async intake_profile_withdraw(tenantId, offerId) {
+      await rows('select platform_api.intake_profile_withdraw($1::uuid, $2::uuid)', [
+        tenantId,
+        offerId,
+      ]);
+    },
+    async intake_profiles_by_signature(signatures) {
+      const result = await rows(
+        `select * from platform_api.intake_profiles_by_signature(${textArray(1)})`,
+        [jsonText(signatures)],
+      );
+      return result.map((r) => ({
+        id: r.id as string,
+        name: r.name as string,
+        version: r.version as number,
+        signatures: r.signatures as string[],
+        body: r.body as Json,
+      }));
     },
   };
 }

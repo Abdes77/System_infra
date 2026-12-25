@@ -9,6 +9,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { offerAhead } from '../../src/data/ahead.ts';
 import { ME_KEY } from '../../src/data/keys.ts';
 import { AppRuntime, type DeviceBoot, warmApp } from '../../src/index.ts';
 import type { RuntimeShared } from '../../src/render/context.tsx';
@@ -26,10 +27,13 @@ const rowsBlock: BlockDefinition<z.infer<typeof settings>> = {
   settings,
   migrate: (s) => settings.parse(s),
   data: (s) => [{ source: 'records', kind: 'list', typeId: s.type, sort: [], limit: 10 }],
+  ahead: () => ['test.warm'],
   component: async () => ({ default: () => <p>rows</p> }),
 };
 
 /** A page named `id` whose one block reads the type `id`. */
+const ahead = vi.fn(async () => {});
+offerAhead('test.warm', ahead);
 const pageOf = (id: string) => page(id, id, node('rows', { type: id }));
 
 const registry = createRegistry();
@@ -136,6 +140,14 @@ describe('warmApp', () => {
     }));
     await warm(configOf(ids(3), ids(3), 'p0'), api, client);
     expect(asked(api)).toEqual(['p1', 'p2']);
+  });
+
+  it('leaves what a block reads beside records to the opening of its page', async () => {
+    ahead.mockClear();
+    const api = fakeApi();
+    await warm(configOf(ids(2), ids(2)), api);
+    expect(asked(api)).toEqual(['p0', 'p1']);
+    expect(ahead).not.toHaveBeenCalled();
   });
 
   it('leaves out duplicates and the open page, and takes no home page when none is named', async () => {

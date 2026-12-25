@@ -1,0 +1,36 @@
+{
+  "operation": "placesFile",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/geographical-location-codes?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "A row whose country is not known is given out under every country, never dropped in silence. The file has no column for the country. It is read from the last part of the English name, which the page advises against (Open: places file).",
+  "input": {
+    "url": "https://example0001.blob.core.windows.net/geo/en.csv.gz?sig=example",
+    "country": "US",
+    "text": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-gzip"
+    },
+    "base64": "H4sIAAAAAAAAA22MywrCMBBF9/2KfMAsWnDjslbBQhW0iutpMmogTUsmKRby8dYHouDdnnNP1Un0urOiVLDQ9iKWmnuDo9hiS/Chh7En2NNEJDHUHn1gyNWpc4rFVyOZp89lUPduyp01GRU3yIzyGpi853i02pMSj8jUKrQfAXLp9UDwvmcprNE1XXBxdcO2NyRKNmjVXzudQYUDmrgL1JCMBVpU+KtmLzG5Aymksd7vAAAA"
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "id": "90000001",
+        "label": "Springfield, Massachusetts, United States",
+        "kind": "City",
+        "country": "US"
+      },
+      {
+        "id": "90000010",
+        "label": "Harbour, Example Island",
+        "kind": "City",
+        "country": ""
+      }
+    ]
+  }
+}

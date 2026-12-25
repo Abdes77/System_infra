@@ -1,16 +1,16 @@
 // The two design pickers (owner's mockups 27 and 28, approved on 19 December 2026). Staff: the
 // Design page of the admin app shows every pack with the platform default marked, and the owner
 // makes another pack the default; the admin app follows at once, without a reload. Workspace: on
-// globex with the feature `design.packs`, Settings, Design chooses a pack and a mode, and the
-// workspace follows at once. Both pages are scanned for accessibility; everything is put back.
+// gallery, which the seed gives the feature `design.packs`, Settings, Design chooses a pack and a
+// mode, and the workspace follows at once. Both pages are scanned for accessibility; the values are
+// put back.
 import { expect, test } from '@playwright/test';
 import { scanBoth } from './a11y/scan';
 import { ADMIN as STAFF_HOST, signInStaff } from './admin/helpers';
-import { setFeatureOverride } from './db';
-import { type ApiSession, apiSignIn, call, openSettings, signIn, tenantHost } from './helpers';
+import { apiSignIn, call, openSettings, signIn, tenantHost } from './helpers';
 
-const GLOBEX = tenantHost('globex');
-const ADMIN = 'admin@globex.test';
+const GALLERY = tenantHost('gallery');
+const ADMIN = 'admin@gallery.test';
 const FEATURE = 'design.packs';
 
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -66,25 +66,14 @@ test('staff Design page: support sees the packs but cannot change the default', 
   }
 });
 
-async function waitForFeature(admin: ApiSession, on: boolean): Promise<void> {
-  await expect
-    .poll(async () => ((await admin.call('me.get')).data?.features ?? []).includes(FEATURE), {
-      timeout: 45_000,
-      intervals: [1000],
-      message: `${FEATURE} ${on ? 'on' : 'off'}`,
-    })
-    .toBe(on);
-}
-
 test('Settings, Design: a pack and a mode for the workspace, applied at once', async ({ page }) => {
   test.setTimeout(180_000);
-  const admin = await apiSignIn(ADMIN, GLOBEX);
-  await setFeatureOverride('globex', FEATURE, true);
+  const admin = await apiSignIn(ADMIN, GALLERY);
+  expect((await admin.call('me.get')).data.features).toContain(FEATURE);
   try {
-    await waitForFeature(admin, true);
-    await signIn(page, ADMIN, GLOBEX);
-    await openSettings(page, GLOBEX, 'Design');
-    await expect(page).toHaveURL(`http://${GLOBEX}/settings/design`);
+    await signIn(page, ADMIN, GALLERY);
+    await openSettings(page, GALLERY, 'Design');
+    await expect(page).toHaveURL(`http://${GALLERY}/settings/design`);
     await expect(page.getByRole('heading', { name: 'Design', level: 1 })).toBeVisible();
     await expect(page.locator('[data-choice="platform"]')).toHaveAttribute('data-checked', 'true');
     await scanBoth(page, 'design-settings');
@@ -128,6 +117,5 @@ test('Settings, Design: a pack and a mode for the workspace, applied at once', a
     await expect(root(page)).toHaveAttribute('data-design', platform);
   } finally {
     await admin.call('design.settingsSet', { pack: null, mode: null });
-    await setFeatureOverride('globex', FEATURE, false);
   }
 });

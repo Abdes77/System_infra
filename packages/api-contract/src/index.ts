@@ -76,6 +76,7 @@ export {
   portalContract,
   portalMeSchema,
   portalProfileSetInputSchema,
+  portalTotalsInputSchema,
 } from './portal/contract.ts';
 export {
   PORTAL_ACCESS,

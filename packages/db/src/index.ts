@@ -1,10 +1,14 @@
 // @erp/db. This file holds the contract of docs/contracts/tenancy.md: implementations live in
 // their own files and are re-exported from here.
 
+// The size of a tenant database (TS6CS07, part 30 2.12): one fixed read as erp_admin.
+export { type DatabaseSizeOptions, databaseSizeBytes } from './capacity.ts';
 export {
   bumpFeedEpoch,
   configuredDatabaseIds,
   expireFeed,
+  FEED_EPOCH_SQL,
+  FEED_HORIZON_SQL,
   FEED_ROW_LIMIT,
   type FeedRead,
   type FeedRow,
@@ -23,10 +27,11 @@ export {
   completeCommand,
   sweepCommands,
 } from './command-log.ts';
-export { isDbUnavailable } from './connection-failure.ts';
+export { isDbUnavailable, isWriteHeldUp } from './connection-failure.ts';
 export * from './contract.ts';
 // The owner run of the dated parts (`maintainDatedParts`) is not exported: app processes hold no
-// migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a).
+// migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a). Nor is the drop of an
+// archived month (T11FS02), for the same reason.
 export {
   type DatedPartAction,
   type DatedPartStatus,
@@ -77,20 +82,25 @@ export {
   type IsolationReport,
   probeIsolation,
 } from './isolation-probe.ts';
+// TS6CS06: the platform's `waitUntil` for work that goes on after the answer.
+export { keepAlive } from './keep-alive.ts';
 // The switch of the audit log (`switchLogs` of `./logs-switch.ts`, T11AS07) is not exported either:
 // it runs as the migrator from the online step `1150_logs_switch` and `pnpm db:logs` only.
 // T11AS03 (part 11, 4.1): the one seam that knows the four log tables; the test seams of the
 // flag (`forceLogFlag`, `setLogFlagClock`) are reached through `@erp/db/testing` only.
 export {
   AUDIT_LOG_SOURCE,
+  AUDIT_PART_ROWS_MAX,
   AUDIT_TABLES,
   type AuditCursor,
   type AuditLogRow,
   type AuditPage,
   type AuditPageFilter,
+  type AuditPartRowsOptions,
   type AuditTable,
   auditDateOf,
   auditListQuery,
+  auditPartRows,
   auditStaffNames,
   type DatedPartsReport,
   type DatedPartsTableReport,
@@ -129,6 +139,7 @@ export {
   platformApi,
   staffChangeWaitMs,
 } from './platform-api.ts';
+export { purgeOrder, purgeTenantBatch } from './purge.ts';
 // The registry lookups (TS6AS04a, part 30 4.1); `databaseUrl` and the cache seams stay internal
 // (tools import them from src/registry.ts by path), so `getTenantDb` stays the way to tenant data.
 export {
@@ -183,6 +194,9 @@ export {
   tenantWorkInUse,
   tenantWorkSettingsOf,
 } from './tenant-work.ts';
+// The touch of a dedicated database (TS6CS06, part 30 2.15), what a worker needs of it; the note
+// after a write and the test seams stay internal.
+export { type TouchDatabaseOptions, touchDatabase, withoutTouch } from './touch.ts';
 export { URL_CREDENTIALS } from './url-scrub.ts';
 export {
   type AuditEntry,

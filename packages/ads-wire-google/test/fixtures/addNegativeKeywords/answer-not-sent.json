@@ -1,0 +1,90 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/best-practices/partial-failures",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The first was not sent and the first of the sent ones failed: place 0 is the second input. The page describes the shape in words, the definition gives the names; no page shows the JSON.",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "texts": ["one two three four five six seven eight nine ten eleven", "jobs", "free"]
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00174"
+  },
+  "body": {
+    "partialFailureError": {
+      "code": 3,
+      "message": "Request contains an invalid argument.",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "criterionError": "KEYWORD_HAS_INVALID_CHARS"
+              },
+              "message": "Keyword text has invalid characters or symbols.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "keyword"
+                  },
+                  {
+                    "fieldName": "text"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00174"
+        }
+      ]
+    },
+    "results": [
+      {},
+      {
+        "resourceName": "customers/1234567890/campaignCriteria/111~902"
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": [
+      {
+        "text": "one two three four five six seven eight nine ten eleven",
+        "error": {
+          "class": "invalid",
+          "code": "keyword_not_valid",
+          "message": "A keyword has 1 to 80 characters and at most 10 words.",
+          "retryAfterMs": null,
+          "field": "texts",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "text": "jobs",
+        "error": {
+          "class": "invalid",
+          "code": "criterionError.KEYWORD_HAS_INVALID_CHARS",
+          "message": "Keyword text has invalid characters or symbols.",
+          "retryAfterMs": null,
+          "field": "operations[0].create.keyword.text",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "text": "free",
+        "error": null
+      }
+    ]
+  }
+}
