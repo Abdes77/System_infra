@@ -90,7 +90,7 @@
     "T15NS10",
     "T15NS11"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01LxK1cTg2Kd6BFX6LAekxj6",
   "runner_started_at": "2026-12-23T02:43:52Z",
   "reason": "waits for the merge of main and T15K",
   "taken_over_at": "2026-12-25T16:12:33Z"
