@@ -1222,6 +1222,246 @@ describe('workflowUpgradeIssues: a schema that changes under a workflow (TUI04S0
     });
   });
 
+  // The review of TUI04S01d: the write changes the schema and, with it, a workflow the tenant holds
+  // (staff's next version of a template workflow he patched). Such a workflow is judged as
+  // TUI04S01c left it, and run as the triggering user also for what the fields it goes on reading
+  // newly show: a field it read before is known by its id, but not what its formula reads now.
+  describe('a workflow the tenant holds that the write changes too (review)', () => {
+    const tw = (body: Body) => workflow(WF.template, body, 'tw');
+    const described = (body: Body): Body => ({ ...body, description: { en: 'What it is for' } });
+    const mine = (text: string): Obj => ({ ...mail(text), to: [{ formula: '"us@tenant.test"' }] });
+    /** The template goes from `was` to `now`, each `[its schema, its workflow]`, over `entries`. */
+    const upgraded = (was: [Obj[], Body], now: [Obj[], Body], entries: Obj[]) =>
+      check(
+        stackOf([svc, ...CRATES, ...was[0], tw(was[1])], entries),
+        stackOf([svc, ...CRATES, ...now[0], tw(now[1])], entries, 2),
+      );
+
+    it('run as the triggering user, a step the tenant changed goes on reading a computed field: what the next version makes that field read is new', () => {
+      const v1 = mailing('trigger', '{{ total }}');
+      // His step sends the field to an address of his own; staff's next version only describes it.
+      const patch = patchOn(WF.template, v1, { ...v1, steps: [mine('{{ total }}')] });
+      const told = [exceeds(WF.template, reads(TICKET, F.secret))];
+      expect(
+        upgraded([[total('subject')], v1], [[total('secret')], described(v1)], [patch]),
+      ).toEqual(told);
+      // Through another computed field, and the way back from a version that read less.
+      const inner = (formula: string): Obj =>
+        fieldOf(X.sum, 'inner', 'text', { computed: { formula } });
+      expect(
+        upgraded(
+          [[inner('subject'), total('inner')], v1],
+          [[inner('secret'), total('inner')], described(v1)],
+          [patch],
+        ),
+      ).toEqual(told);
+      expect(
+        upgraded([[total('subject')], described(v1)], [[total('secret')], v1], [patch]),
+      ).toEqual(told);
+      // The same field in other words, one that reads less, and no change of the schema: nothing.
+      for (const [was, now] of [
+        ['secret', 'secret & ""'],
+        ['secret & subject', 'subject'],
+        ['subject', 'subject'],
+      ] as [string, string][]) {
+        expect(upgraded([[total(was)], v1], [[total(now)], described(v1)], [patch]), now).toEqual(
+          [],
+        );
+      }
+      // A number that is now dated by another field.
+      const day = field(X.day, TICKET, 'day', 'date');
+      const numbered = (more: Obj): Obj =>
+        fieldOf(X.note, 'number', 'text', { autoNumber: { pattern: '{YYYY}-{0000}', ...more } });
+      const n1 = mailing('trigger', '{{ number }}');
+      const numberPatch = patchOn(WF.template, n1, { ...n1, steps: [mine('{{ number }}')] });
+      expect(
+        upgraded(
+          [[day, numbered({})], n1],
+          [[day, numbered({ dateFieldId: X.day })], described(n1)],
+          [numberPatch],
+        ),
+      ).toEqual([exceeds(WF.template, reads(TICKET, X.day))]);
+    });
+
+    it('run as the triggering user, a trigger field it goes on watching shows what it newly reads; a new trigger field is refused once, as a name', () => {
+      const watching = (fields: string[]): Body =>
+        mailing('trigger', 'Hello', {
+          trigger: { kind: 'record', typeId: TICKET, on: ['updated'], fields },
+        });
+      const v1 = watching([X.total]);
+      const patch = patchOn(WF.template, v1, { ...v1, steps: [mine('Hello')] });
+      expect(
+        upgraded([[total('subject')], v1], [[total('secret')], described(v1)], [patch]),
+      ).toEqual([exceeds(WF.template, reads(TICKET, F.secret, 'trigger.fields.0'))]);
+      const none = watching([]);
+      const nonePatch = patchOn(WF.template, none, { ...none, steps: [mine('Hello')] });
+      expect(upgraded([[total('subject')], none], [[total('secret')], v1], [nonePatch])).toEqual([
+        at(WF.template, 'missing_ref', ['trigger.fields.0']),
+      ]);
+    });
+
+    it('a field it newly reads is reported once, by itself, without what it shows', () => {
+      const quiet = mailing('trigger', 'Hello');
+      const patch = patchOn(WF.template, quiet, { ...quiet, steps: [mine('Hello')] });
+      const second = (text: string): Body => ({
+        ...quiet,
+        steps: [{ ...mail('Hello'), next: S.b }, mail(text, S.b)],
+      });
+      expect(
+        upgraded(
+          [[total('subject')], second('Bye')],
+          [[total('secret')], second('{{ total }}')],
+          [patch],
+        ),
+      ).toEqual([exceeds(WF.template, reads(TICKET, X.total, `steps.${S.b}.body.en`))]);
+    });
+
+    it('a field that two of the fields it goes on reading newly show, or that it also newly reads itself, is reported once (second look)', () => {
+      const inner = (formula: string): Obj =>
+        fieldOf(X.sum, 'inner', 'text', { computed: { formula } });
+      const both = '{{ total }} {{ inner }}';
+      const v1 = mailing('trigger', both);
+      expect(
+        upgraded(
+          [[total('subject'), inner('subject')], v1],
+          [[total('secret'), inner('secret')], described(v1)],
+          [patchOn(WF.template, v1, { ...v1, steps: [mine(both)] })],
+        ),
+      ).toEqual([exceeds(WF.template, reads(TICKET, F.secret))]);
+      // Staff's second step now names the secret, and the tenant's step shows it through `total`.
+      const steps = (text: string): Body => ({
+        ...v1,
+        steps: [{ ...mail('{{ total }}'), next: S.b }, mail(text, S.b)],
+      });
+      const patch = patchOn(WF.template, steps('Bye'), {
+        ...steps('Bye'),
+        steps: [{ ...mine('{{ total }}'), next: S.b }, mail('Bye', S.b)],
+      });
+      expect(
+        upgraded(
+          [[total('subject')], steps('Bye')],
+          [[total('secret')], steps('{{ secret }}')],
+          [patch],
+        ),
+      ).toEqual([exceeds(WF.template, reads(TICKET, F.secret, `steps.${S.b}.body.en`))]);
+    });
+
+    it('what it read as a role, or while it was off, and what staff’s version reads as a role do not cover what a field shows (second look)', () => {
+      // The tenant made the field read the secret; only staff's version, which reads less, counts.
+      const telling = mailing('trigger', '{{ total }}');
+      const refused = [exceeds(WF.template, reads(TICKET, F.secret))];
+      const open = role(SVC, { [TICKET]: { read: all } });
+      for (const was of [
+        { ...telling, enabled: false },
+        mailing(SVC, '{{ total }} {{ secret }}'),
+      ]) {
+        const entries = [
+          patchOn(WF.template, was, { ...was, name: { en: 'Ours' } }),
+          over(total('secret')),
+        ];
+        expect(
+          check(
+            stackOf([open, total('subject'), tw(was)], entries),
+            stackOf([open, total('subject'), tw(telling)], entries, 2),
+          ),
+        ).toEqual(refused);
+      }
+      // The tenant runs staff's workflow as the triggering user and points its reference at the
+      // vault: that staff's version, as the role, reads the crates' code covers nothing.
+      const text = '{{ box.code }} {{ total }}';
+      const ofRole = mailing(SVC, text);
+      const entries = [
+        patchOn(WF.template, ofRole, { ...ofRole, runAs: { kind: 'trigger' } }),
+        over(box(VAULT)),
+      ];
+      const back = fieldOf(X.ref, 'ticket', 'reference', { targetTypeId: TICKET }, CRATE);
+      const layer = (formula: string) => [box(CRATE), back, total(formula)];
+      expect(
+        upgraded(
+          [layer('TEXT(COUNT(crate))'), ofRole],
+          [layer('TEXT(COUNT(crate WHERE code = "x"))'), described(ofRole)],
+          entries,
+        ),
+      ).toEqual([exceeds(WF.template, reads(CRATE, X.crate))]);
+    });
+
+    it('run as a role, a condition the next version gives the role is judged by what its fields show: on a computed field over what is hidden from the role before it is run_as_exceeds, as on the hidden field itself (second look)', () => {
+      const reading = (fieldId?: string, more: Obj = {}): Obj => {
+        const when = {
+          v: 1,
+          root: { op: 'eq', left: { field: fieldId }, right: { value: 'x' } },
+        };
+        const read = fieldId === undefined ? all : { allow: true, when };
+        return role(SVC, { [TICKET]: { read, ...more, fields: { [F.secret]: 'hidden' } } });
+      };
+      const v1 = mailing(SVC, 'Hello');
+      const patch = patchOn(WF.template, v1, { ...v1, steps: [mine('Hello')] });
+      const moved = (was: [Obj, string], now: [Obj, string]) =>
+        check(
+          stackOf([was[0], total(was[1]), tw(v1)], [patch]),
+          stackOf([now[0], total(now[1]), tw(v1)], [patch], 2),
+        );
+      const refused = (fieldId: string) => [
+        at(WF.template, 'run_as_exceeds', [
+          { kind: 'hidden', typeId: TICKET, action: 'read', fieldId },
+        ]),
+      ];
+      // The run would touch exactly the records whose secret is "x".
+      expect(moved([reading(), 'secret'], [reading(F.secret), 'secret'])).toEqual(
+        refused(F.secret),
+      );
+      expect(moved([reading(), 'secret'], [reading(X.total), 'secret'])).toEqual(refused(X.total));
+      expect(moved([reading(), 'subject'], [reading(X.total), 'secret'])).toEqual(refused(X.total));
+      // Over what the role saw, also only since this version, it narrows the role: nothing.
+      expect(moved([reading(), 'subject'], [reading(X.total), 'subject'])).toEqual([]);
+      expect(moved([reading(), 'secret'], [reading(X.total), 'subject'])).toEqual([]);
+      // The condition the role had already, in a role staff narrow elsewhere: nothing.
+      const deleting = reading(X.total, { delete: all });
+      expect(moved([deleting, 'secret'], [reading(X.total), 'secret'])).toEqual([]);
+      // What counts is the schema with the tenant's own part, not staff's alone (third look): here
+      // his entry on the field makes it read the secret, or keeps it from doing so.
+      const ours = (staffs: string, mineReads: string) => {
+        const entries = [patch, over(total(mineReads))];
+        return check(
+          stackOf([reading(), total(staffs), tw(v1)], entries),
+          stackOf([reading(X.total), total(staffs), tw(v1)], entries, 2),
+        );
+      };
+      expect(ours('subject', 'secret')).toEqual(refused(X.total));
+      expect(ours('secret', 'subject')).toEqual([]);
+    });
+
+    it('a workflow the tenant only renamed: what staff’s version reads in the template’s own schema is staff’s work, what the tenant’s entry on the field makes it read is not', () => {
+      const quiet = mailing('trigger', 'Hello');
+      const telling = mailing('trigger', '{{ total }}');
+      const renamed = patchOn(WF.template, quiet, { ...quiet, name: { en: 'Ours' } });
+      // Staff change the field and the step in one version.
+      expect(
+        upgraded([[total('subject')], quiet], [[total('secret')], telling], [renamed]),
+      ).toEqual([]);
+      expect(
+        upgraded([[total('subject')], telling], [[total('secret')], described(telling)], [renamed]),
+      ).toEqual([]);
+      // The tenant made the field read the secret; staff's new step draws the field.
+      const entries = [renamed, over(total('secret'))];
+      expect(upgraded([[total('subject')], quiet], [[total('subject')], telling], entries)).toEqual(
+        [exceeds(WF.template, reads(TICKET, F.secret))],
+      );
+      // It drew it before the write: publishing judged that.
+      expect(
+        upgraded([[total('subject')], telling], [[total('subject')], described(telling)], entries),
+      ).toEqual([]);
+    });
+
+    it('run as a role it reads as that role, which the computed field is hidden from with what it reads: judged as before', () => {
+      const v1 = mailing(SVC, '{{ total }}');
+      const patch = patchOn(WF.template, v1, { ...v1, steps: [mine('{{ total }}')] });
+      expect(
+        upgraded([[total('subject')], v1], [[total('secret')], described(v1)], [patch]),
+      ).toEqual([]);
+    });
+  });
+
   describe('a template workflow the tenant holds no entry of', () => {
     const tw = (body: Body) => workflow(WF.template, body, 'tw');
     /** Staff's reference to the crates, which the tenant points at the vault. */

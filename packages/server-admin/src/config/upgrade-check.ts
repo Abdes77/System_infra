@@ -12,8 +12,10 @@
 // review). What a workflow reads and names also depends on the schema, so a write that changes only
 // the schema is judged too (TUI04S01d, `schemaGives`): an unchanged workflow the tenant holds for
 // what the new schema gives it and the old one did not, and a workflow of staff's alone for what the
-// tenant's own part of the schema gives it. Built on the publish check's helpers (`@erp/server`, `publish-check.ts`). Pure: no I/O;
-// the stacks are not changed.
+// tenant's own part of the schema gives it; and one the write changes as well, run as the triggering
+// user, for what a computed or numbered field it goes on reading newly shows (the review of
+// TUI04S01d). Built on the publish check's helpers (`@erp/server`, `publish-check.ts`). Pure: no
+// I/O; the stacks are not changed.
 import { isDeepStrictEqual } from 'node:util';
 import {
   CONFIG_SCHEMA_VERSION,
@@ -356,6 +358,16 @@ function schemaGives(now: Side, known: readonly Side[], holder: PublishHolder): 
  *   unchanged, when the tenant's own part changes the schema: for what it has in the whole schema of
  *   `after` and neither in that of the template layers alone nor, when it was enabled, before the
  *   write. Whatever else staff changed is staff's work.
+ * The review of TUI04S01d: a workflow the tenant document holds that the write changes as well is
+ * judged as above and, run as the triggering user, also for what the fields it goes on reading show
+ * in the schema of `after` (`shownBy`: a computed field, a number pattern; the trigger fields whose
+ * names stay included): `run_as_exceeds` for each field of a record type so shown that neither its
+ * body before, in the schema of `before`, nor the template's own version, in the template's schema,
+ * each only where it counts above, reads or shows. A field it newly reads is refused once, as
+ * above, without what it shows. Run as a role nothing is added: such a run reads as its role, which
+ * `coverIssues` keeps within the role before, and a computed field is hidden from it with what it
+ * reads. Only the conditions of the role read what it cannot see, so `conditionIssues` judges them
+ * on the rights of the role before as the store applies them on the schema of `after`.
  * Workflows in the order of `effectiveConfig(after)`, per workflow `run_as_exceeds`, `missing_ref`,
  * `invalid_formula`; then `too_many_active` when more workflows of `after` are live and enabled
  * (templates included) than `activeLimit`.
@@ -486,7 +498,10 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
       const exceeds: (CoverIssue | TriggerReadIssue)[] = [];
       if (role !== undefined) {
         const def = roleDefOf(role, schema);
-        exceeds.push(...coverIssues(holder, def), ...conditionIssues(holder, def));
+        // The conditions as publishing judges them (`serviceRoleIssues`): on the policy as the store
+        // applies it, because a condition reads fields the role cannot see, so one on a computed or
+        // numbered field over what is hidden from the holder picks the records by the hidden value.
+        exceeds.push(...coverIssues(holder, def), ...conditionIssues(seenIn(holder, schema), def));
       }
       // Who saved the record (TUI04S01): no role covers it, so it is judged as a read of a run as
       // the triggering user is, against what the workflow named before and what staff's version of
@@ -567,14 +582,17 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
         staffBody === undefined ? [] : readsOf(templateOf().schema, staffBody).map(readKey),
       );
       const seenReads = new Set<string>();
+      // The reads that stay: what the workflow read before, or staff's version reads.
+      const kept: WorkflowRead[] = [];
       for (const read of readsOf(schema, w.body)) {
         const key = readKey(read);
-        if (coveredReads.has(key) || staffReads.has(key) || seenReads.has(key)) continue;
+        if (coveredReads.has(key) || staffReads.has(key)) {
+          kept.push(read);
+          continue;
+        }
+        if (seenReads.has(key)) continue;
         seenReads.add(key);
         exceeds.push({ path: read.path, typeId: read.typeId, field: read.fieldId });
-      }
-      if (exceeds.length > 0) {
-        issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
       }
       const coveredNames = new Set(
         known.flatMap((b) =>
@@ -584,6 +602,38 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
       const names = workflowNames(w.body, { triggerOnly: true }).filter(
         (n) => !coveredNames.has(nameKey(n)),
       );
+      // A field that stays is known by its id, not by what it shows: a computed or numbered field
+      // may read more in the schema of `after` than where it was judged (TUI04S01d review), as for
+      // an unchanged workflow (`schemaGives`). So what the fields that stay show (the trigger
+      // fields whose names stay with them) and no known side reads or shows is new. A field that
+      // is new itself is refused above or below as such, once, without what it shows.
+      const newNames = new Set(names.map((n) => n.path));
+      const watched = workflowReads(schema, w.body).filter(
+        (r) => r.path.startsWith('trigger.fields.') && !newNames.has(r.path),
+      );
+      const staying = [...watched, ...kept];
+      if (staying.length > 0) {
+        const sides: Side[] = [];
+        if (wasBody !== undefined) {
+          sides.push({ body: wasBody, schema: prevSchemaOf(), roles: prevRoles });
+        }
+        if (staffBody !== undefined) {
+          sides.push({ body: staffBody, schema: templateOf().schema, roles: templateOf().roles });
+        }
+        const shownBefore = new Set(sides.flatMap(readsOn).map(readKey));
+        const shown = shownBy(schema);
+        for (const read of staying) {
+          for (const { typeId, fieldId } of shown(read)) {
+            const key = readKey({ path: read.path, typeId, fieldId });
+            if (shownBefore.has(key) || seenReads.has(key)) continue;
+            seenReads.add(key);
+            exceeds.push({ path: read.path, typeId, field: fieldId });
+          }
+        }
+      }
+      if (exceeds.length > 0) {
+        issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
+      }
       if (names.length > 0) {
         issues.push({
           path,

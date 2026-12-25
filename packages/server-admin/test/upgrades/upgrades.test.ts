@@ -1105,6 +1105,94 @@ describe('T08ES18b: template upgrades and upgrades.rollback run the workflow che
     expect(went.data).toMatchObject({ version: 4, pins: [{ templateId, version: 1 }] });
   });
 
+  // TUI04S01d (third look). A condition of a service role reads fields the role cannot see, so one on
+  // a computed field over a hidden field picks the tickets by the hidden value.
+  const SECRET = add(newId(), 'field', 'secret', field(T.type, 'Secret', 20));
+  const totalOver = (formula: string) =>
+    add(newId(), 'field', 'total', { ...field(T.type, 'Total', 30), computed: { formula } });
+  /** The service role, which never sees the secret: it reads every ticket, or those `total` picks. */
+  const pickingRole = (total?: string) => {
+    const when = { v: 1, root: { op: 'eq', left: { field: total }, right: { value: 'x' } } };
+    const read = total === undefined ? all : { allow: true, when };
+    return roleBody('Service', {
+      [T.type]: { read, fields: { [SECRET.object.id]: 'hidden' } },
+    });
+  };
+  /** The first version of a template whose service role has the body `svc`. */
+  const withRole = (svc: unknown, ...more: unknown[]) => [
+    ...base(false).filter((op) => op.object.id !== T.svc),
+    add(T.svc, 'role', 'svc', svc),
+    SECRET,
+    ...more,
+  ];
+  const picksHidden = (workflowId: string, fieldId: string) => [
+    {
+      path: `objects.${workflowId}`,
+      code: 'run_as_exceeds',
+      message: JSON.stringify([{ kind: 'hidden', typeId: T.type, action: 'read', fieldId }]),
+    },
+  ];
+
+  it('TUI04S01d apply (third look): an upgrade that gives the service role of a tenant’s workflow a condition on a computed field over what is hidden from the role is refused and writes nothing; over what the role sees it passes', async () => {
+    for (const formula of ['secret', 'name']) {
+      const total = totalOver(formula);
+      const templateId = await template([
+        withRole(pickingRole(), total),
+        [{ op: 'update', id: T.svc, body: pickingRole(total.object.id) }],
+      ]);
+      const flow = newId();
+      const { tenantId, db } = await tenantWith(templateId, [[flow, workflowBody('Notify')]]);
+      const stateBefore = await stateOf(db);
+
+      const [result] = await apply(templateId, [tenantId]);
+      if (formula === 'name') {
+        expect(result).toMatchObject({ tenantId, ok: true, version: 3 });
+        continue;
+      }
+      expect(result).toMatchObject({ tenantId, ok: false, code: 'VALIDATION' });
+      expect(result?.issues).toEqual(picksHidden(flow, total.object.id));
+      expect(await stateOf(db)).toEqual(stateBefore);
+    }
+  });
+
+  it('TUI04S01d rollback (third look): the way back to a version in which a service role the tenant holds had such a condition is refused the same and writes nothing; over what the role sees it goes back', async () => {
+    for (const formula of ['secret', 'name']) {
+      const total = totalOver(formula);
+      const v1 = workflowBody('Template');
+      // Version 2 drops the condition and switches staff's workflow off, so the upgrade itself
+      // judges nothing; back, the workflow is judged against the role as version 2 has it.
+      const templateId = await template([
+        withRole(pickingRole(total.object.id), total, add(T.tw, 'workflow', 'tw_notify', v1)),
+        [
+          { op: 'update', id: T.svc, body: pickingRole() },
+          { op: 'update', id: T.tw, body: { ...v1, enabled: false } },
+        ],
+      ]);
+      // The tenant only renamed the role (a patch, storage 2).
+      const renamed = { ...pickingRole(total.object.id), name: { en: 'Ours' } };
+      const { tenantId, db } = await tenantOn(
+        templateId,
+        [{ op: 'update', id: T.svc, body: renamed }],
+        2,
+      );
+      expect(await apply(templateId, [tenantId])).toMatchObject([{ ok: true, version: 3 }]);
+      const stateBefore = await stateOf(db);
+
+      const back = await staffCall('upgrades.rollback', { tenantId });
+      if (formula === 'name') {
+        expect(back.status, JSON.stringify(back.data)).toBe(200);
+        expect(back.data).toMatchObject({ version: 4, pins: [{ templateId, version: 1 }] });
+        continue;
+      }
+      expect(back.status, JSON.stringify(back.data)).toBe(422);
+      expect(back.data).toMatchObject({
+        code: 'VALIDATION',
+        data: { issues: picksHidden(T.tw, total.object.id) },
+      });
+      expect(await stateOf(db)).toEqual(stateBefore);
+    }
+  });
+
   it('T08ES18b limit: an upgrade making more workflows live than the tenant’s workflows.active is too_many_active and writes nothing', async () => {
     const templateId = await template([base(false), second(false, true)]);
     const { tenantId, db } = await tenantWith(templateId, [
