@@ -339,9 +339,18 @@ describe('schedule.holds.sweep: the rules', () => {
     await age(CANCEL_KEPT_DAYS - 1);
     await sweep(t);
     expect((await holdMap(t)).has(id)).toBe(true);
+    // A booking of Calendly that was cancelled here keeps its hold, however old.
+    const booked = await addHold(t, { startsAt: at(5), state: 'cancelled' });
+    await asMigrator(
+      t.tenantId,
+      `update tenant.schedule_holds set source = 'calendly', command_id = $3::uuid
+        where tenant_id = $1::uuid and booking_id = $2::uuid`,
+      [t.tenantId, booked, newId()],
+    );
     await age(CANCEL_KEPT_DAYS);
     await sweep(t);
     expect((await holdMap(t)).has(id)).toBe(false);
+    expect((await holdMap(t)).has(booked)).toBe(true);
   });
 
   it('rule 3 never cancels a past hold, a live booking, or a young hold whose record is not written yet', async () => {

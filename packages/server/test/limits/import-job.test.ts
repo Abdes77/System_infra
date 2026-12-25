@@ -446,7 +446,10 @@ describe('records.import: every row once', () => {
     'a run overtaken by another one leaves the event open, and the import ends: %s',
     async (tag, sliceMs) => {
       smallSlices();
-      const id = await start(ws.members.admin, deals(12, `Overtaken ${sliceMs}`));
+      // Both runs read the bad second row; only the run whose progress counts may count it.
+      const rows = deals(12, `Overtaken ${sliceMs}`).split('\r\n');
+      rows[2] = `Overtaken ${sliceMs} bad,no_such_stage`;
+      const id = await start(ws.members.admin, rows.join('\r\n'));
       // The queue's own run of the job sleeps after its first write; the run that took over writes
       // one slice of four rows.
       let slept = false;
@@ -467,11 +470,11 @@ describe('records.import: every row once', () => {
       expect(await stateOf(id)).toMatchObject({
         status: 'done',
         next_row: 12,
-        created: 12,
-        failed: 0,
+        created: 11,
+        failed: 1,
         chunks: 0,
       });
-      expect(await dealCount(`Overtaken ${sliceMs}`)).toBe(12);
+      expect(await dealCount(`Overtaken ${sliceMs}`)).toBe(11);
     },
   );
 
