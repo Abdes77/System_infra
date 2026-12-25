@@ -18,6 +18,9 @@ app's lists do not show them. The import runner tells "limit reached" from "not 
 - packages/server/src/procedures/connections.ts (`types`: the operations); packages/server/src/intake/sources/run.ts (`callVendor`)
 - packages/server/test/connectors/operation-sources.test.ts, packages/server/test/intake/sources/read-error.test.ts (new); docs/DECISIONS.md: `- TIMPVHS06: ...`
 
+Other open work on `connectors/call.ts`: `claude/chain-f-repairs-7` adds one retry after a 401 when the stored token was refreshed during the call, and a linear
+cleaning of answers (`cleanOf`, `cleanData`). Keep your change there small and in a function of its own; build neither of those two things.
+
 ## Do not change
 
 Every existing test, the test files of S01 to S05, the staff list, both API contracts. In call.ts leave `cleanOf`, `cleanData` and the answer's status alone.

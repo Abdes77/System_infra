@@ -18,6 +18,9 @@ another place.
 - packages/server/src/connectors/registry.ts, call.ts, store.ts, index.ts; in oauth/flow.ts only S04a's function that drops secrets from a token answer (K13)
 - cases added to packages/server/test/connectors/account.test.ts; docs/DECISIONS.md: `- TIMPVHS04b: ...`
 
+Other open work on `connectors/call.ts`: `claude/chain-f-repairs-7` adds one retry after a 401 when the stored token was refreshed during the call, and a linear
+cleaning of answers (`cleanOf`, `cleanData`). Keep your change there small and in a function of its own; build neither of those two things.
+
 ## Do not change
 
 Every existing test, account-oauth.test.ts, the isolation file, `packages/egress`, everything else in `oauth/`. In call.ts leave `cleanOf`, `cleanData` and the answer's status alone.

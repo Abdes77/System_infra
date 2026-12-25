@@ -19,6 +19,9 @@ the gate's requests nor by the connector's code. A change of either ends the old
   packages/server/src/jobs/connections-oauth-refresh.ts
 - cases added to account-oauth.test.ts and packages/server/test/isolation/account-hosts.test.ts; docs/DECISIONS.md: `- TIMPVHS04a: ...`
 
+Other open work on `connectors/call.ts`: `claude/chain-f-repairs-7` adds one retry after a 401 when the stored token was refreshed during the call, and a linear
+cleaning of answers (`cleanOf`, `cleanData`). Keep your change there small and in a function of its own; build neither of those two things.
+
 ## Do not change
 
 Every existing test, `account.test.ts`, advertising (it asks `oauthClient` in four more places), `oauth/dialects.ts`, `packages/db`. In call.ts work inside `secretsOf`,
