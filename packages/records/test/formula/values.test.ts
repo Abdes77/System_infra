@@ -3,6 +3,7 @@
 import type { Decimal, FValue } from '@erp/formula';
 import { dec, evaluatePlan } from '@erp/formula/eval';
 import { describe, expect, it } from 'vitest';
+import { withOtherDigits } from '../../../money/test/other-digits.ts';
 import type { FieldDef, RecordRow, RecordTypeDef, SchemaView } from '../../src/contract.ts';
 import {
   currencyDigits,
@@ -20,7 +21,8 @@ const text = (v: FValue | null) => (v === null ? null : (v as Decimal).toString(
 const money = (amount: string, currency: string) => ({ amount: dec(amount), currency });
 
 describe('currencyDigits', () => {
-  it('takes the minor-unit digits from Intl', () => {
+  it('takes the minor-unit digits from the platform, whatever Intl says', () => {
+    expect(withOtherDigits(() => ['RSD', 'KWD', 'JPY'].map(currencyDigits))).toEqual([2, 3, 0]);
     expect(currencyDigits('EUR')).toBe(2);
     expect(currencyDigits('USD')).toBe(2);
     expect(currencyDigits('JPY')).toBe(0);
