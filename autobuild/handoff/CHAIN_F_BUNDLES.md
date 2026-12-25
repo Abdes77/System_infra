@@ -15,11 +15,11 @@ Deploy lines for its text:
 - `OPS_S3_BUCKET` is not set on a hosted app before lifecycle S3 is in main.
 - The script dispatch Worker is deployed again when script steps go online.
 
-## Bundle 2: `claude/chain-f-bundle-2` at 70f698940 (05:26 UTC)
+## Bundle 2: `claude/chain-f-bundle-2` (05:35 UTC; repairs 5 and 10 joined at 483bd4577, approved; their follow-ups are being built on claude/chain-f-repairs-10)
 
 Holds main 8bd90d915, bundle 1 at 96f13ec54, repairs 4, 6, 7, 8 (all approved) and lifecycle to 8078fe818. Bundle 1's proof on its first tree: K1 0 leaks of 3,945; full verify 112,840 passed, two reds with a known cause (one repaired, `TAB1 attack 6` in work in the session "Repairs 3"); open are the browser specs and `packages/server-admin/test/lifecycle` on a quiet machine.
 
-To join after their second reviews: repairs 1 (three musts), 9 (one must), 13 (one must), 5 with 10 (second look runs), 12 (being built, then review), 14 (paid sign-up), 15 (slow permission test). The follow-ups of 7 are being built on its branch and need a short look. Join with real merge commits; `pnpm contract:record` after each merge that touches a frozen contract; then ONE full verify, K1 `--gate`, one independent reading of the joins.
+To join after their second reviews: repairs 1 (three musts), 9 (one must), 13 (one must), 12 (being built, then review), 14 (paid sign-up), 15 (slow permission test). The follow-ups of 7 are being built on its branch and need a short look. Join with real merge commits; `pnpm contract:record` after each merge that touches a frozen contract; then ONE full verify, K1 `--gate`, one independent reading of the joins.
 
 Repairs 7 and TIMPVG (pull request 234) both touch `packages/server/src/connectors/call.ts`: who lands second joins by hand. Repairs 12 stands on the keeper's repairs 3, repairs 13 on the keeper's repairs 6: both land after chain C's bundle (226).
 
