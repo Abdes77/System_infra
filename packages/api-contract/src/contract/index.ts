@@ -6,6 +6,7 @@ import { ai } from './ai.ts';
 import { aiBuilder } from './ai-builder.ts';
 import { apiKeys } from './api-keys.ts';
 import { approvals } from './approvals.ts';
+import { assistant } from './assistant.ts';
 import { assistantFiles } from './assistant-files.ts';
 import { audit } from './audit.ts';
 import { billing } from './billing.ts';
@@ -94,6 +95,7 @@ export const contract = {
   workflowHooks,
   webhooks,
   approvals,
+  assistant,
   device,
   design,
   offline,

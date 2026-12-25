@@ -126,6 +126,11 @@ export interface RequestContext {
    */
   buildAccess?: (() => Promise<RequestContext>) | undefined;
   /**
+   * True only when the assistant runs the procedure (`runAction`): the answer goes to a model, so
+   * the handlers of `knowledge.*` give what `assistantReader` may have and no more.
+   */
+  toModel?: boolean | undefined;
+  /**
    * The context with the member's access read again, for a handler that writes for so long that a
    * configuration may be published meanwhile (`records.importCsv`). Absent with `access: 'lazy'`,
    * for an API key and in a context built without a request.

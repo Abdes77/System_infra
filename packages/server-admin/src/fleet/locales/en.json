@@ -62,7 +62,7 @@
     },
     "lifecycle_failed": {
       "title": "A tenant {{kind}} operation failed",
-      "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. Open the tenant's operations in the admin app, fix the cause, and start the operation again."
+      "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. posted_unreadable: the tenant's database could not be asked for posted financial documents. Open the tenant's operations in the admin app and fix the cause. Start an export again. Do not start a deletion again by hand when the system had started it by itself: a deletion by hand does not ask for posted financial documents. A new one that asks again is made after 24 hours. Before you delete a tenant by hand after a failure, look for its posted documents (runbook, \"A failed deletion\")."
     },
     "archive_refused": {
       "title": "The archive drop of {{month}} was refused",
@@ -83,6 +83,10 @@
     "deletion_untold": {
       "title": "A closed tenant was not deleted: nobody could be told",
       "body": "Tenant {{tenantId}} is closed and its data was due for deletion on {{day}}. Nobody could be told 7 days before: there is no usable email address, or the notice could not be sent. So it is not deleted automatically. Delete the tenant by hand in the admin app, or see docs/RUNBOOK.md."
+    },
+    "deletion_withheld": {
+      "title": "A closed tenant is kept: it has posted financial documents",
+      "body": "Tenant {{tenantId}} is closed and its data would have been due for automatic deletion on {{day}}. It has at least one posted invoice or credit note, which the law makes the customer keep, so it is not deleted automatically. Deleting the tenant by hand in the admin app also deletes these documents. What to do: docs/RUNBOOK.md, \"Kept for its posted documents\"."
     },
     "experiment_figures_missing": {
       "title": "A test is missing {{percent}} % of its results",

@@ -17,9 +17,11 @@ import {
   type ValuesPatch,
 } from '../contract.ts';
 import { effectivePolicy } from '../formula/classify.ts';
+import { typedTableOf } from '../model/typed-tables.ts';
 import { validateValues } from '../model/values.ts';
 import { dropLocked, type WriteAccess, writeAccessOrNull } from './access.ts';
 import { applyDefaults, dropComputed } from './computed.ts';
+import { type LockedRow, stateColumns } from './document-locks.ts';
 import { defaultEntityIn, type LegalEntity } from './entities.ts';
 import {
   checkEntityValues,
@@ -30,13 +32,23 @@ import {
 import { get, readAccessOrNull, type StoreContext, tableOf, typeOf, UUID } from './get.ts';
 import { checkNumbers, dropNumbered, withoutNumberedRequired } from './numbering.ts';
 import { checkOrgUnitValues } from './org-units.ts';
+import {
+  checkParents,
+  dropSystem,
+  firstSent,
+  parentIn,
+  refusePosted,
+  refuseSystemRows,
+  withoutSystemFields,
+} from './system-fields.ts';
 
 /**
  * True when the store of `deps` would let its caller `action` (`update` or `delete`) the record
  * `id` of `typeId` as it is stored now: the record is one the caller may read (§4.4) and the
  * action's rule (its `when` or a link-rule branch) holds on the stored row. False for an unknown
  * type, a record that does not exist or is deleted, one the caller may not read, and an action
- * the policy does not allow. Writes nothing; a write that follows still decides again.
+ * the policy does not allow. Writes nothing; a write that follows still decides again. It answers
+ * the right alone: that a document is no longer a draft is no question of rights (`checkWrite`).
  */
 export async function mayWrite(
   deps: RecordStoreDeps,
@@ -123,6 +135,43 @@ export type DryWrite =
   | { action: 'create'; typeId: string; values: ValuesPatch }
   | { action: 'update'; typeId: string; id: string; values: ValuesPatch };
 
+/** The sent values without those the store drops: locked, numbered, computed and system ones. */
+const freeValues = <T>(type: RecordTypeDef, access: WriteAccess, values: T) =>
+  dropSystem(
+    type,
+    dropComputed(type, dropNumbered(type, dropLocked(values as Values, access.locked))),
+  );
+
+/**
+ * Refuses an update of the stored row `id` as `update` does before it looks at the values
+ * (records.md §6.9): a document that is not a draft, a line of one, and a line moved into a
+ * document that is no draft the caller may read. Nothing is locked, so the write decides again. A
+ * type on no table of documents sends no statement.
+ */
+async function refuseFixedRow(
+  ctx: StoreContext,
+  type: RecordTypeDef,
+  id: string,
+  access: WriteAccess,
+  values: unknown,
+): Promise<void> {
+  const state = stateColumns(type);
+  if (state === '') return;
+  const path = firstSent(values);
+  await ctx.db.read(async (tx) => {
+    const [row] = await tx.query<Pick<LockedRow, 'doc_status' | 'doc_parent'>>(
+      `select r.id${state} from ${tableOf(type)} r
+        where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null`,
+      [type.id, id],
+    );
+    if (!row) throw new NotFoundError('record not found');
+    if (row.doc_parent === undefined) return refusePosted(row.doc_status, path);
+    const to = parentIn(type, freeValues(type, access, values));
+    const parents = [row.doc_parent, ...(typeof to === 'string' ? [to] : [])];
+    await checkParents(ctx, tx, type, parents, path);
+  });
+}
+
 /**
  * The sent values split as the store takes them: `sent` holds the keys the caller may set, the
  * others are issues. The store drops a value the caller may not set; here it is refused, so that
@@ -132,7 +181,7 @@ export type DryWrite =
 function settable(type: RecordTypeDef, access: WriteAccess, values: Record<string, unknown>) {
   const fieldIds = new Set(type.fields.map((f) => f.id));
   const shown = access.values(values as Values);
-  const free = dropComputed(type, dropNumbered(type, dropLocked(values, access.locked)));
+  const free = freeValues(type, access, values);
   const sent: Record<string, unknown> = {};
   const issues: ValidationIssue[] = [];
   for (const [key, value] of Object.entries(values)) {
@@ -176,6 +225,7 @@ export async function checkWrite(
     ...(deps.actorOrgUnitId !== undefined ? { actorOrgUnitId: deps.actorOrgUnitId } : {}),
   };
   const type = typeOf(ctx, write.typeId);
+  refuseSystemRows(type);
   const access = writeAccessOrNull(ctx, type, write.action);
   let row: RecordRow | null = null;
   if (write.action === 'update') {
@@ -189,7 +239,9 @@ export async function checkWrite(
   if (!access) throw new ForbiddenError();
   // As `create` sees the type: a numbered field is never required of the caller, and neither is a
   // `legalEntity` field without a default formula while the tenant has a default entity.
-  const asked = write.action === 'create' ? withoutNumberedRequired(type) : type;
+  // Nor is a field only the system writes (records.md §6.8).
+  const open = write.action === 'create' ? withoutSystemFields(type) : type;
+  const asked = write.action === 'create' ? withoutNumberedRequired(open) : type;
   let entity: LegalEntity | undefined;
   const cannotGive =
     write.action === 'create'
@@ -202,6 +254,7 @@ export async function checkWrite(
   }
 
   const given: unknown = write.values;
+  if (write.action === 'update') await refuseFixedRow(ctx, type, write.id, access, given);
   if (given === null || typeof given !== 'object' || Array.isArray(given)) {
     throw new ValidationError([{ path: 'values', code: 'invalid_type' }]);
   }
@@ -209,31 +262,40 @@ export async function checkWrite(
     throw new ValidationError([{ path: 'values', code: 'required' }]);
   }
   const { sent, issues } = settable(type, access, given as Record<string, unknown>);
-  const hasEntity = type.fields.some((f) => f.type === 'legalEntity');
+  const hasEntity = open.fields.some((f) => f.type === 'legalEntity');
   // The defaults fill the fields without a sent value first: a required one is not missing. Then
   // the default entity fills an empty required `legalEntity` field, a locked one too.
   let full = sent;
   if (write.action === 'create') {
     const defaulted = applyDefaults(ctx, type, sent, { id: newId() });
     full = hasEntity
-      ? await ctx.db.read((tx) => fillDefaultEntity(tx, type, defaulted, entity))
+      ? await ctx.db.read((tx) => fillDefaultEntity(tx, open, defaulted, entity))
       : defaulted;
   }
   const result = validateValues(asked, full, write.action);
   issues.push(
     ...(write.action === 'create'
-      ? withoutLockedEntityIssues(type, result.issues, access.locked)
+      ? withoutLockedEntityIssues(open, result.issues, access.locked)
       : result.issues),
   );
   if (issues.length > 0) throw new ValidationError(issues);
+  // A line cannot be left without its document.
+  const parent = parentIn(type, result.values);
+  if (write.action === 'update' && parent === null) {
+    await ctx.db.read((tx) => checkParents(ctx, tx, type, [null], 'id'));
+  }
   // Each org unit given must be a live unit of this tenant; one that stays is kept.
-  if (type.fields.some((f) => f.type === 'orgUnit' && Object.hasOwn(result.values, f.id))) {
-    await ctx.db.read((tx) => checkOrgUnitValues(tx, type, result.values, row?.values));
+  if (open.fields.some((f) => f.type === 'orgUnit' && Object.hasOwn(result.values, f.id))) {
+    await ctx.db.read((tx) => checkOrgUnitValues(tx, open, result.values, row?.values));
   }
   // So must each legal entity; a refused value of a field the creator may not write is the store's.
   if (hasEntity) {
     const locked = write.action === 'create' ? access.locked : undefined;
-    await ctx.db.read((tx) => checkEntityValues(tx, type, result.values, row?.values, locked));
+    await ctx.db.read((tx) => checkEntityValues(tx, open, result.values, row?.values, locked));
+  }
+  // A line is made only in a draft its maker may read.
+  if (write.action === 'create' && typedTableOf(type)?.parent) {
+    await ctx.db.read((tx) => checkParents(ctx, tx, type, [parent], firstSent(given)));
   }
   // A create takes a number for every numbered field: a day no number can be taken for is refused.
   if (write.action === 'create') checkNumbers(type, result.values);

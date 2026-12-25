@@ -70,10 +70,10 @@ const HOOK_MS = 60_000;
 const SRC = new URL('../../src/', import.meta.url).pathname;
 /** The tenant openers of `@erp/db`. */
 const DIRECT =
-  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges)\b/;
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless)\b/;
 /** Those, and the functions of other packages the staff packages import that open one themselves. */
 const OPENER =
-  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|loadConfigInput|openQueue)\b/;
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|loadConfigInput|openQueue)\b/;
 
 // ---------- the source guard ----------
 
@@ -146,6 +146,19 @@ const ENTRIES: readonly Entry[] = [
     expression: 'return closeTenantToChanges(tenantId);',
     kind: 'exempt',
     reason: `the mark that ends the tenant's writes, no row read: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression: 'return closeTenantUnless(tenantId, async (tx) => {',
+    kind: 'exempt',
+    reason: `the same mark, unless there are posted documents, a yes or no only: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression:
+      "const posted: unknown = await getTenantDb(tenantId, 'admin').read(anyPostedDocuments);",
+    kind: 'exempt',
+    reason: `whether there are posted documents, which stop the automatic deletion and its notice (lifecycle tick, no staff request): ${DELETION}`,
   },
   {
     file: 'lifecycle/delete.ts',
