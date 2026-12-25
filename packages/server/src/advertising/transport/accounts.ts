@@ -93,7 +93,8 @@ const MEMBERS: Readonly<Record<BuiltAdsPlatform, ReadonlyMap<string, NamedRole>>
       reportrequestid`,
   }),
   tiktok: members({
-    account: 'advertiser_id advertiser_ids',
+    // The last one is in the `filtering` of the list of transfers.
+    account: 'advertiser_id advertiser_ids account_ids',
     manager: 'bc_id identity_authorized_bc_id',
     identity: 'identity_id identity_ids',
     object: `campaign_id campaign_ids adgroup_id adgroup_ids ad_id ad_ids smart_plus_ad_id
@@ -494,12 +495,17 @@ const DISCOVERY_POSTS: readonly { platform: BuiltAdsPlatform; path: string; byUs
   },
 ];
 
-/** GETs a tenant's own discovery needs at a path of our manager's table: all are LinkedIn's. */
+/** GETs a tenant's own discovery needs at a path of our manager's table. */
 const DISCOVERY_SHARED: readonly string[] = [
   'api.linkedin.com/rest/adAccounts', // `listAccounts`, TADL Q41.1010
   'api.linkedin.com/rest/adAccounts/{id}', // `getAccount`; the manager's POST there closes it
   'api.linkedin.com/rest/organizationAcls', // `listIdentities`, TADL Q41.1011
+  // `listIdentities`; for our own center it is refused before (`centersAsked`).
+  'business-api.tiktok.com/open_api/v1.3/identity/get/',
 ];
+
+/** A text, a pattern for one, or exactly these entries or members. */
+type Form = string | RegExp | readonly Form[] | { readonly [name: string]: Form };
 
 interface ManagerCall {
   platform: BuiltAdsPlatform;
@@ -510,7 +516,17 @@ interface ManagerCall {
   target: { role: 'account' | 'identity'; always: boolean } | null;
   /** A tenant's own request can have the same method and path. */
   shared?: true;
+  /**
+   * All that the query of a GET or the body of a POST holds, as the wire writes it. What TikTok does
+   * not find in its place it may pass over, and a list without its account is that of every tenant.
+   */
+  form?: (target: string, manager: string) => Form;
+  /** With `form`: what `accountOf` answers. Left out, our manager. */
+  accountOf?: 'target' | 'nobody';
 }
+
+const NUMBER = /^[1-9]\d*$/;
+const TIKTOK_TIME = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/;
 
 const MANAGER_CALLS: readonly ManagerCall[] = [
   {
@@ -583,6 +599,52 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
     method: 'POST',
     path: 'business-api.tiktok.com/open_api/v1.3/bc/transfer/',
     target: { role: 'account', always: true },
+  },
+  {
+    platform: 'tiktok',
+    method: 'GET',
+    path: 'business-api.tiktok.com/open_api/v1.3/bc/account/transaction/get/',
+    target: { role: 'account', always: true },
+    form: (target, manager) => ({
+      bc_id: manager,
+      filtering: { account_ids: [target], start_time: TIKTOK_TIME, end_time: TIKTOK_TIME },
+      page: NUMBER,
+      page_size: NUMBER,
+    }),
+  },
+  {
+    // Closes the account for good.
+    platform: 'tiktok',
+    method: 'POST',
+    path: 'business-api.tiktok.com/open_api/v1.3/bc/advertiser/disable/',
+    target: { role: 'account', always: true },
+    form: (target, manager) => ({ bc_id: manager, advertiser_ids: [target] }),
+  },
+  {
+    // The trades of TikTok, the same for everybody.
+    platform: 'tiktok',
+    method: 'GET',
+    path: 'business-api.tiktok.com/open_api/v1.3/bc/industry/get/',
+    target: null,
+    form: () => ({ lang: 'en' }),
+    accountOf: 'nobody',
+  },
+  {
+    // The TikTok accounts linked to our Business Center. The answer names those of every tenant: only
+    // `managed/` may ask, and compares it with one id.
+    platform: 'tiktok',
+    method: 'GET',
+    path: 'business-api.tiktok.com/open_api/v1.3/identity/get/',
+    target: { role: 'account', always: true },
+    shared: true,
+    form: (target, manager) => ({
+      advertiser_id: target,
+      identity_type: 'BC_AUTH_TT',
+      identity_authorized_bc_id: manager,
+      page: NUMBER,
+      page_size: NUMBER,
+    }),
+    accountOf: 'target',
   },
   {
     // The page of the advertiser is optional (TADL Q41.1025).
@@ -778,6 +840,8 @@ export type AccountAnswer =
       open: readonly NamedId[];
       /** Manager's door only: the call is never right without a target. */
       needsTarget: boolean;
+      /** Manager's door only: `accountOf` and the place of our manager's id are compared already. */
+      settled?: true;
     }
   | { ok: false; reason: AccountRefusal };
 
@@ -1000,9 +1064,45 @@ function checkManager(
   }
   // One call has one target: a second id beside it is somebody else's.
   if (new Set(open.map(({ id }) => id)).size > 1) return no('other_object');
+  if (call.form !== undefined) {
+    const target = open[0]?.id ?? '';
+    if (!fits(membersOf(request), call.form(target, manager))) return no('not_listed');
+    const said = { target, nobody: null, manager }[call.accountOf ?? 'manager'];
+    if (accountOf !== said) return no('account_of');
+    return { ok: true, open, needsTarget: call.target?.always === true, settled: true };
+  }
   if (accountOf !== null && accountOf !== manager) {
     const target = open.find(({ role, id }) => role === 'account' && id === accountOf);
     if (platform !== 'linkedin' || target === undefined) return no('account_of');
   }
   return { ok: true, open, needsTarget: call.target?.always === true };
+}
+
+/**
+ * The members of the query of a GET or of the body of another method, by their names as written.
+ * Null when there are members in the other place too, or one stands twice in the query.
+ */
+function membersOf({ method, url, body }: WireRequest): unknown {
+  const query = addressParts(url)?.query ?? null;
+  if (method !== 'GET')
+    return query === null && body !== undefined ? parsed(bodyText(body) ?? '') : null;
+  const pairs = queryMembers(query).map(([name, raw]): [string, unknown] => {
+    const value = decoded(raw);
+    return [decoded(name), /^[[{]/.test(value) && isJson(value) ? JSON.parse(value) : value];
+  });
+  const members = Object.fromEntries(pairs);
+  return body === undefined && Object.keys(members).length === pairs.length ? members : null;
+}
+
+function fits(value: unknown, form: Form): boolean {
+  if (typeof form === 'string') return value === form;
+  if (form instanceof RegExp) return typeof value === 'string' && form.test(value);
+  if (typeof value !== 'object' || value === null) return false;
+  if (Array.isArray(value) !== Array.isArray(form)) return false;
+  const inside = new Map<string, unknown>(Object.entries(value));
+  const wanted = Object.entries(form) as [string, Form][];
+  return (
+    inside.size === wanted.length &&
+    wanted.every(([name, one]) => inside.has(name) && fits(inside.get(name), one))
+  );
 }

@@ -185,15 +185,17 @@ async function isManagerCall(
     if (accountOf !== null && typeof accountOf !== 'string') return false;
     const answer = checkAccount({ door: 'manager', platform, request, manager, accountOf });
     if (!answer.ok) return false;
-    const { open, needsTarget } = answer;
+    const { open, needsTarget, settled } = answer;
 
-    // LinkedIn knows no manager account, and closing one names it. Microsoft's search by name and its
-    // sign-up may leave it open; everybody else's calls name our manager.
-    const closing = open.find(({ role }) => role === 'account')?.id ?? null;
-    const expected = platform === 'linkedin' ? closing : manager;
-    if (accountOf !== expected && !(platform === 'microsoft' && accountOf === null)) return false;
-    if (!mayNameNobody(platform, request)) {
-      if (!named(platform, request).ids.some(({ id }) => id === manager)) return false;
+    // A row with a form of its own says there what `accountOf` answers and where our manager stands.
+    if (settled !== true) {
+      // LinkedIn knows no manager account, and closing one names it. Microsoft's search by name and
+      // its sign-up may leave it open; everybody else's calls name our manager.
+      const closing = open.find(({ role }) => role === 'account')?.id ?? null;
+      const expected = platform === 'linkedin' ? closing : manager;
+      if (accountOf !== expected && !(platform === 'microsoft' && accountOf === null)) return false;
+      const ids = mayNameNobody(platform, request) ? null : named(platform, request).ids;
+      if (ids !== null && !ids.some(({ id }) => id === manager)) return false;
     }
 
     if (target === undefined) return open.length === 0 && !needsTarget;

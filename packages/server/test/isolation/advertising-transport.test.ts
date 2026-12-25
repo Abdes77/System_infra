@@ -464,7 +464,14 @@ describe('our manager’s credential', () => {
 
   it('does not move money or close an account of B for A', async () => {
     const calls = PLATFORMS.flatMap((p) => SAMPLES[p]).filter((s) => s.target !== undefined);
-    expect(calls.map((s) => s.operation)).toEqual(['readBalance', 'moveBalance', 'closeAccount']);
+    expect(calls.map((s) => `${s.platform} ${s.operation}`)).toEqual([
+      'tiktok readBalance',
+      'tiktok moveBalance',
+      'tiktok listTransfers',
+      'tiktok closeAccount',
+      'tiktok listLinkedIdentities',
+      'linkedin closeAccount',
+    ]);
     for (const s of calls) {
       const other = foreignId(String(s.target));
       const request = JSON.parse(JSON.stringify(s.request).replaceAll(String(s.target), other));
@@ -539,7 +546,7 @@ describe('what an account under our manager may ask besides (TADHS16d)', () => {
       sendDiscovery(discoveryFor(a, 'tiktok', connectionId, { request })),
     ).rejects.toThrow('not for discovery (manager_call)');
     nothingArrived('discovery');
-    // Our manager's own door has no line for it yet.
+    // Nor at our manager's own door, without the one account it is asked for (TADMS07b).
     await isRefused('sendManager', () =>
       sendManager({
         platform: 'tiktok',

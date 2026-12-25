@@ -67,9 +67,8 @@ function built(platform: BuiltAdsPlatform): [string, WireRequest][] {
   });
 }
 
-/** Our Business Center's own list of TikTok accounts: right for a tenant's center only. */
-const listsCenter = ({ url }: WireRequest): boolean =>
-  url.includes('/identity/get/') && url.includes('identity_authorized_bc_id=');
+/** TikTok's list of identities: with our token it names those of every tenant, of whatever kind. */
+const listsIdentities = ({ url }: WireRequest): boolean => url.includes('/identity/get/');
 
 describe('what the wires send stays in the account', () => {
   it.each(PLATFORMS)('%s: every sample the account check takes', (platform) => {
@@ -88,7 +87,7 @@ describe('what the wires send stays in the account', () => {
       if (!answer.ok) continue;
       taken += 1;
       expect(staysInAccount(platform, s.request, true), `${s.operation} ${s.request.url}`).toBe(
-        !listsCenter(s.request),
+        !listsIdentities(s.request),
       );
     }
     expect(taken).toBeGreaterThan(20);
@@ -110,7 +109,7 @@ describe('at every platform', () => {
     let seen = 0;
     for (const s of SAMPLES[platform]) {
       if (s.kind === 'manager' || s.objects.length + s.identities.length === 0) continue;
-      if (listsCenter(s.request) || s.kind === 'upload') continue;
+      if (listsIdentities(s.request) || s.kind === 'upload') continue;
       seen += 1;
       expect(staysInAccount(platform, s.request, true), s.request.url).toBe(true);
       expect(staysInAccount(platform, s.request, false), s.request.url).toBe(false);
@@ -613,8 +612,31 @@ describe('TikTok', () => {
       });
       expect(staysInAccount('tiktok', request, true)).toBe(false);
     }
-    const url = `${api}/v1.3/identity/get/?${own}&identity_type=CUSTOMIZED_USER`;
-    expect(staysInAccount('tiktok', changed('tiktok', { url }), true)).toBe(true);
+    // Nor a kind that names no center: the token is ours, so are the accounts it may see.
+    for (const type of ['TT_USER', 'CUSTOMIZED_USER']) {
+      const url = `${api}/v1.3/identity/get/?${own}&identity_type=${type}`;
+      const request = changed('tiktok', { url });
+      refusedHere('tiktok', request);
+      expect(staysInAccount('tiktok', request, false)).toBe(false);
+    }
+  });
+
+  it.each(['bc_id', 'identity_authorized_bc_id'])('%s in the query of any request', (member) => {
+    for (const s of SAMPLES.tiktok.filter((x) => x.kind !== 'manager' && x.account !== x.manager)) {
+      const joint = s.request.url.includes('?') ? '&' : '?';
+      const encoded = member.replace('bc', '%62c');
+      for (const more of [
+        `${member}=${s.manager}`,
+        `${member}=`,
+        `${member}=%5B%5D`,
+        `${member}=%7B%7D`,
+        `${encoded}=%5B%5D`,
+        `${member.toUpperCase()}=%5B%5D`,
+      ]) {
+        const request = { ...s.request, url: `${s.request.url}${joint}${more}` };
+        expect(staysInAccount('tiktok', request, true), request.url).toBe(false);
+      }
+    }
   });
 
   describe('an ad under a TikTok account that is linked to our center', () => {

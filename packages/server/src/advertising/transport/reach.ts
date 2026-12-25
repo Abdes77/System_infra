@@ -225,7 +225,7 @@ function microsoft({ request, host, path, query }: Asked): boolean {
 
 /** The calls below `/open_api/v1.3/`; none of a Business Center, of our app or of our user. */
 const TIKTOK_CALLS: Readonly<Record<string, ReadonlySet<string>>> = {
-  GET: paths(`advertiser/info/ identity/get/ campaign/get/ adgroup/get/ ad/get/
+  GET: paths(`advertiser/info/ campaign/get/ adgroup/get/ ad/get/
     smart_plus/campaign/get/ smart_plus/adgroup/get/ smart_plus/ad/get/ targeting/search/
     report/integrated/get/ file/video/ad/info/ page/get/ page/lead/task/download/ crm/list/
     offline/get/`),
@@ -257,9 +257,10 @@ function withoutCenters(request: WireRequest): WireRequest {
 
 /**
  * TikTok: nothing in the name of our Business Center. `report_type=BC` and the catalogs of a center
- * cover every advertiser in it, and `/identity/get/` with a center lists the TikTok accounts of that
- * center, which every tenant may have linked there. An ad may use one of them: it names the identity
- * beside the center, so the caller has vouched for it, and the center has been held against the row.
+ * cover every advertiser in it. `/identity/get/` is not listed in any form: with our token its answer
+ * names the TikTok accounts that every tenant linked to our center, so only `sendManager` asks for it.
+ * An ad may use one of them: it names the identity beside the center in its body, so the caller has
+ * vouched for it, and the center has been held against the row.
  */
 function tiktok({ request, path, query }: Asked): boolean {
   const [, call = ''] = /^\/open_api\/v1\.3\/(.+)$/.exec(path) ?? [];
@@ -270,15 +271,13 @@ function tiktok({ request, path, query }: Asked): boolean {
   if (/identity_authorized_bc_id/i.test(bodyText(rest.body) ?? '')) return false;
   if (request.method === 'POST') return query.length === 0;
   if (request.body !== undefined) return false;
-  const only = (member: string, values: RegExp): boolean =>
-    query.every(([name, value]) => name !== member || values.test(value));
-  if (call === 'identity/get/')
-    return (
-      query.some(([name]) => name === 'identity_type') &&
-      only('identity_type', /^(?:TT_USER|CUSTOMIZED_USER)$/) &&
-      only('identity_authorized_bc_id', /^$/)
-    );
-  return only('report_type', /^BASIC$/);
+  // Also a center without an id that `named` finds, such as `[]`.
+  return query.every(
+    ([name, value]) =>
+      name !== 'bc_id' &&
+      name !== 'identity_authorized_bc_id' &&
+      (name !== 'report_type' || value === 'BASIC'),
+  );
 }
 
 const LINKEDIN_PATH =

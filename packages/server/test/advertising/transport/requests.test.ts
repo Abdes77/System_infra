@@ -45,12 +45,13 @@ const OPERATIONS: Readonly<Record<BuiltAdsPlatform, string[]>> = {
     createAccount findAccounts
     setTargets readTargets setIntent placesFileUrl placesFile createPhone attachPhone
     searchOrders addOrder changeOrder endOrder`),
-  // TADT Q41.902.
+  // TADT Q41.902; the last row TADMS07 (Q41.1212).
   tiktok: words(`
     listAccounts getAccount listIdentities listObjects getObject findByMarker findTargets
     readFigures createCampaign createAdGroup createAd setStatus setBudget setEndDay setBid
     uploadImage uploadVideo videoState listLeadForms listLeads listConversions createConversion
-    sendResults createAccount findAccounts readBalance moveBalance`),
+    sendResults createAccount findAccounts readBalance moveBalance
+    listTransfers closeAccount listTrades listLinkedIdentities`),
   // TADL Q41.1010 to Q41.1025; TADL2 Q41.1586.
   linkedin: words(`
     listAccounts getAccount listIdentities listObjects getObject findByMarker findTargets

@@ -2550,6 +2550,47 @@ const TIKTOK: Sample[] = [
     },
     { ...center, target: T.account, managed: true, page: tikTokDoc('1739939095321601') },
   ),
+  // The four of `managedExtras` (`@erp/ads-wire-tiktok`, TADMS07), as that wire builds them.
+  // `accountOf` of the trades is what the door takes; that wire still throws there (TADM-F34).
+  ttGet(
+    'listTransfers',
+    '/bc/account/transaction/get/',
+    {
+      bc_id: T.bc,
+      filtering: {
+        account_ids: [T.account],
+        start_time: '2026-11-30 00:00:00',
+        end_time: '2026-12-23 23:59:59',
+      },
+      page: '1',
+      page_size: '50',
+    },
+    { ...center, target: T.account, managed: true, page: tikTokDoc('1792849810925569') },
+  ),
+  ttPost(
+    'closeAccount',
+    '/bc/advertiser/disable/',
+    { bc_id: T.bc, advertiser_ids: [T.account] },
+    { ...center, target: T.account, managed: true, page: tikTokDoc('1752349244331009') },
+  ),
+  ttGet(
+    'listTrades',
+    '/bc/industry/get/',
+    { lang: 'en' },
+    { ...center, accountOf: null, managed: true, page: tikTokDoc('1883256234796033') },
+  ),
+  ttGet(
+    'listLinkedIdentities',
+    '/identity/get/',
+    {
+      ...adv,
+      identity_type: 'BC_AUTH_TT',
+      identity_authorized_bc_id: T.bc,
+      page: '1',
+      page_size: '100',
+    },
+    { ...center, accountOf: T.account, target: T.account, managed: true, page: TT_IDENTITY },
+  ),
 ];
 
 // ---------------------------------------------------------------------------------------------

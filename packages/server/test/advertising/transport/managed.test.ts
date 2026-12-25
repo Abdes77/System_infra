@@ -245,11 +245,11 @@ describe('with a row of our manager', () => {
         const [managed, connected] = answers;
         // Our manager itself, and Google's list of an account without a manager.
         const foreign = platform === 'google' && s.manager !== MANAGERS.google;
-        // The TikTok accounts of our Business Center are those of every tenant.
-        const center = s.request.url.includes('identity_authorized_bc_id=');
+        // With our token TikTok's list names the TikTok accounts of every tenant.
+        const linked = s.request.url.includes('/identity/get/');
         if (s.request.url.includes(`identity_authorized_bc_id=${MANAGERS.tiktok}`))
           expect(connected, 'also with an own sign-in').toEqual(refused('wrong_account'));
-        if (s.account === MANAGERS[platform] || foreign || center)
+        if (s.account === MANAGERS[platform] || foreign || linked)
           expect(managed, s.operation).toEqual(refused('wrong_account'));
         else expect(managed, `${s.operation} ${s.request.url}`).toEqual(connected);
         if (typeof managed === 'object' && managed.kind === 'lost') passed += 1;
@@ -613,7 +613,7 @@ describe('with a row of our manager', () => {
     });
 
     it('sends every manager sample with our credential, on the tenant’s share', async () => {
-      expect(CALLS).toHaveLength(18);
+      expect(CALLS).toHaveLength(22);
       for (const [i, s] of CALLS.entries()) {
         setPaceScopeForTests(`${newId()}:`);
         world.reset();
@@ -642,6 +642,9 @@ describe('with a row of our manager', () => {
         'meta requestIdentity',
         'tiktok readBalance',
         'tiktok moveBalance',
+        'tiktok listTransfers',
+        'tiktok closeAccount',
+        'tiktok listLinkedIdentities',
         'linkedin createAccount',
         'linkedin requestIdentity',
         'linkedin closeAccount',
@@ -786,6 +789,97 @@ describe('with a row of our manager', () => {
           () => sendManager(input),
           input.request.url,
         );
+    });
+
+    describe('TikTok: the four calls of `managedExtras`', () => {
+      const listed = () => callOf('tiktok', 'listLinkedIdentities');
+      const T1 = '7111111111111111111';
+      const T2 = foreignId(T1);
+      const center = MANAGERS.tiktok;
+      const withUrl = (input: ManagerInput, from: string, to: string): ManagerInput => {
+        const url = input.request.url.replace(from, to);
+        expect(url).not.toBe(input.request.url);
+        return { ...input, request: { ...input.request, url } };
+      };
+
+      it('the list of trades names nobody, and may not', async () => {
+        const trades = callOf('tiktok', 'listTrades');
+        expect(trades.target).toBeUndefined();
+        expect((await sendManager(trades)).kind).toBe('answered');
+        world.reset();
+        const more = (query: string) => withUrl(trades, 'lang=en', `lang=en&${query}`);
+        for (const input of [
+          more(`bc_id=${center}`),
+          more(`advertiser_id=${T1}`),
+          { ...trades, accountOf: () => center },
+        ])
+          await wrongAccount(a, 'tiktok', () => sendManager(input), input.request.url);
+      });
+
+      it('the linked accounts: for the account of the target alone, in our center alone', async () => {
+        const owned = vi.fn(async () => true);
+        const target = { id: T1, owned };
+        const cases: [string, ManagerInput][] = [
+          ['no target', without(listed())],
+          ['T2 in the request', withUrl({ ...listed(), target }, T1, T2)],
+          [
+            'T2 in the request and in `accountOf`',
+            { ...withUrl({ ...listed(), target }, T1, T2), accountOf: () => T2 },
+          ],
+          ['T2 as the target', { ...listed(), target: { id: T2, owned } }],
+          ['our center as the target', { ...listed(), target: { id: center, owned } }],
+          ['our center for `accountOf`', { ...listed(), target, accountOf: () => center }],
+          ['nothing for `accountOf`', { ...listed(), target, accountOf: () => null }],
+          [
+            'no center',
+            withUrl({ ...listed(), target }, `&identity_authorized_bc_id=${center}`, ''),
+          ],
+          ['another center', withUrl({ ...listed(), target }, center, foreignId(center))],
+          ['TT_USER', withUrl({ ...listed(), target }, 'BC_AUTH_TT', 'TT_USER')],
+          ['CUSTOMIZED_USER', withUrl({ ...listed(), target }, 'BC_AUTH_TT', 'CUSTOMIZED_USER')],
+        ];
+        for (const [what, input] of cases)
+          await wrongAccount(a, 'tiktok', () => sendManager(input), what);
+        expect(owned).not.toHaveBeenCalled();
+        expect((await sendManager({ ...listed(), target })).kind).toBe('answered');
+        expect(owned.mock.calls).toEqual([[T1]]);
+      });
+
+      it('no other row takes the target for `accountOf`, but LinkedIn’s closing', async () => {
+        for (const s of CALLS) {
+          const id = targetOf(s);
+          if (id === undefined || s.accountOf === id) continue;
+          const input = inputOf(s, { accountOf: () => id });
+          await wrongAccount(a, s.platform, () => sendManager(input), labelOf(s));
+        }
+        const takes = CALLS.filter((s) => s.target !== undefined && s.accountOf === s.target);
+        expect(takes.map(labelOf)).toEqual([
+          'tiktok listLinkedIdentities',
+          'linkedin closeAccount',
+        ]);
+      });
+
+      it('none of them leaves at the doors of a tenant', async () => {
+        const { connectionId } = await signIn(a, 'tiktok');
+        const objects = { ids: [T1, center], owned: async () => true };
+        const ids = { externalId: T1, parentExternalId: center };
+        for (const operation of [
+          'listTransfers',
+          'closeAccount',
+          'listTrades',
+          'listLinkedIdentities',
+        ]) {
+          const { request } = callOf('tiktok', operation);
+          for (const row of [managedRow('tiktok', ids), rowOf('tiktok', connectionId, ids)]) {
+            const input = inputFor(a, row, { request, objects });
+            await wrongAccount(a, 'tiktok', () => sendWire(input), operation, row.id);
+          }
+          await expect(
+            sendDiscovery(discoveryFor(a, 'tiktok', connectionId, { request })),
+          ).rejects.toThrow('advertising request: not for discovery');
+        }
+        nothingSent();
+      });
     });
 
     it('Microsoft: finds accounts by our customer too, and not by a user', async () => {

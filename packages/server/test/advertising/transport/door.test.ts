@@ -164,10 +164,10 @@ const TABLE: Readonly<Record<BuiltAdsPlatform, string>> = {
     listAccounts GET /open_api/v1.3/bc/asset/get/ manager_call manager_call manager_call manager_call
     listAccounts GET /open_api/v1.3/advertiser/info/ ok ok ok ok
     getAccount GET /open_api/v1.3/advertiser/info/ ok ok ok ok
-    listIdentities GET /open_api/v1.3/identity/get/?advertiser_id=7111111111111111111&identity_type=TT_USER ok ok ok ok
+    listIdentities GET /open_api/v1.3/identity/get/?advertiser_id=7111111111111111111&identity_type=TT_USER ok reach ok reach
     listIdentities GET /open_api/v1.3/identity/get/?advertiser_id=7111111111111111111&identity_type=BC_AUTH_TT&identity_authorized_bc_id=7222222222222222222 manager_call manager_call manager_call manager_call
     listIdentities GET /open_api/v1.3/identity/get/?advertiser_id=7111111111111111111&identity_type=BC_AUTH_TT&identity_authorized_bc_id=7222222222222222223 ok reach ok reach
-    listIdentities GET /open_api/v1.3/identity/get/?advertiser_id=7111111111111111111&identity_type=CUSTOMIZED_USER ok ok ok ok
+    listIdentities GET /open_api/v1.3/identity/get/?advertiser_id=7111111111111111111&identity_type=CUSTOMIZED_USER ok reach ok reach
     listObjects GET /open_api/v1.3/smart_plus/campaign/get/ ok ok ok ok
     listObjects GET /open_api/v1.3/campaign/get/ ok ok ok ok
     listObjects GET /open_api/v1.3/smart_plus/adgroup/get/ ok ok ok reach
@@ -208,6 +208,10 @@ const TABLE: Readonly<Record<BuiltAdsPlatform, string>> = {
     findAccounts GET /open_api/v1.3/advertiser/balance/get/ manager_call manager_call manager_call manager_call
     readBalance GET /open_api/v1.3/advertiser/balance/get/ manager_call manager_call manager_call manager_call
     moveBalance POST /open_api/v1.3/bc/transfer/ manager_call manager_call manager_call manager_call
+    listTransfers GET /open_api/v1.3/bc/account/transaction/get/ manager_call manager_call manager_call manager_call
+    closeAccount POST /open_api/v1.3/bc/advertiser/disable/ manager_call manager_call manager_call manager_call
+    listTrades GET /open_api/v1.3/bc/industry/get/ manager_call manager_call manager_call manager_call
+    listLinkedIdentities GET /open_api/v1.3/identity/get/?advertiser_id=7111111111111111111&identity_type=BC_AUTH_TT&identity_authorized_bc_id=7222222222222222222&page=1&page_size=100 manager_call manager_call manager_call manager_call
   `,
   linkedin: `
     listAccounts GET /rest/adAccounts manager_call manager_call manager_call manager_call

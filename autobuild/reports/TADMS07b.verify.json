@@ -1,0 +1,25 @@
+{
+ "step": "TADMS07b",
+ "at": "2026-12-25T02:03:38.650Z",
+ "exit": 0,
+ "seconds": 3510,
+ "files": 2550,
+ "tests": 111827,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "46efbaa6b8423be7c0ad175b538b875a871ebfc9cac1001a71ca11650249e13c",
+ "code": {
+  "packages/server/src/advertising/transport/accounts.ts": "39de05c9b1258826470a4f35e2e96690257eaf18808c4290665dadecc0a6aa17",
+  "packages/server/src/advertising/transport/managed.ts": "cafaf49d82826ea021b34c26fbd987d1ba2ba25c0a73cdf156d02db2dee697d5",
+  "packages/server/src/advertising/transport/reach.ts": "0c4de09168a61970eb5d5cd1360502009c0ad58675a16f975e52cadd32df4fd4",
+  "packages/server/test/advertising/managed/door-table.test.ts": "f2bae970235ceee2d088d1fa955184b92f75a3f377c0ff9c0f9e81df23921a78",
+  "packages/server/test/advertising/transport/accounts.test.ts": "f970d27569c310d0dd50dde388bd766029abebaf4e7d58f739359efe5cee0c02",
+  "packages/server/test/advertising/transport/discovery.test.ts": "01a491c9d5e35318f6ad31eab7c4a11b9c7777832076b33e3503df7408b4af15",
+  "packages/server/test/advertising/transport/door.test.ts": "d482bffb300e2937cb8960d2fe9ff40387e48aa3e4097d9a17cee5cd1ed3e083",
+  "packages/server/test/advertising/transport/managed.test.ts": "30f1df2f3ea633aaea8c54e8b66d1999ceac69f734ee5d7eb02ac706d73cff20",
+  "packages/server/test/advertising/transport/reach.test.ts": "77a80f8854577d4c8569d608aaf2fde222582b6a81bc76cfefbe982d4cc34465",
+  "packages/server/test/advertising/transport/requests.test.ts": "2a0168f1c599871bdefa0eb3a7af04acf4e3621aa17308b8ab52aa51c7c38d89",
+  "packages/server/test/advertising/transport/requests.ts": "18f953666ed7ea20d4719367dddb6090d2c30e3a36123ea156e3f2e23ec4375b",
+  "packages/server/test/isolation/advertising-transport.test.ts": "2b3bba64de0839b74ef793623f6ccccd6ec47a95c3e20cdb07c68751d886db81"
+ }
+}

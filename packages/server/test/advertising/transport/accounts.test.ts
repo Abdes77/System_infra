@@ -581,12 +581,14 @@ describe('the door of discovery', () => {
     }
   });
 
-  it('takes no path of our manager but the five discovery needs itself', () => {
+  it('takes no path of our manager but the six discovery needs itself', () => {
     const passes = ALL.filter((s) => s.kind === 'manager' && at(s) === 'ok');
     expect(passes.map((s) => `${s.platform} ${s.operation}`)).toEqual([
       // All `googleAds:search` of a customer.
       'google findAccounts',
       'google closeAccount',
+      // The request of `listIdentities`; here no center is ours (`our Business Center` below).
+      'tiktok listLinkedIdentities',
       // The requests of `listAccounts` and `listIdentities`.
       'linkedin findAccounts',
       'linkedin identityState',
@@ -614,6 +616,9 @@ describe('the door of discovery', () => {
       ['tiktok', `${tiktok}/advertiser/balance/get?bc_id=7222222222222222222`],
       ['tiktok', `${tiktok}/bc/transfer/`],
       ['tiktok', `${tiktok}/bc/advertiser/create/`],
+      ['tiktok', `${tiktok}/bc/advertiser/disable/`],
+      ['tiktok', `${tiktok}/bc/account/transaction/get/?bc_id=7222222222222222222`],
+      ['tiktok', `${tiktok}/bc/industry/get/?lang=en`],
       ['linkedin', 'api.linkedin.com/rest/AdAccounts?q=search'],
       ['linkedin', 'api.linkedin.com/rest/adaccounts/511111111'],
     ] as const)
@@ -702,6 +707,10 @@ describe('the door of our manager', () => {
       'tiktok findAccounts': none,
       'tiktok readBalance': { ids: ['7111111111111111111'], needs: false },
       'tiktok moveBalance': { ids: ['7111111111111111111'], needs: true },
+      'tiktok listTransfers': { ids: ['7111111111111111111'], needs: true },
+      'tiktok closeAccount': { ids: ['7111111111111111111'], needs: true },
+      'tiktok listTrades': none,
+      'tiktok listLinkedIdentities': { ids: ['7111111111111111111'], needs: true },
       'linkedin createAccount': { ids: ['544444444'], needs: false },
       'linkedin findAccounts': none,
       'linkedin requestIdentity': { ids: ['544444444', '544444444'], needs: true },
@@ -734,6 +743,153 @@ describe('the door of our manager', () => {
   });
 });
 
+describe('TikTok’s four calls with a form of their own (Q41.1212)', () => {
+  const T1 = '7111111111111111111';
+  const T2 = foreignId(T1);
+  const BC = '7222222222222222222';
+  type Members = Record<string, unknown>;
+  /** The sample with other members, written as the wire writes them. */
+  const ask = (operation: string, members: Members, said?: string | null) => {
+    const s = SAMPLES.tiktok.find((x) => x.operation === operation && x.kind === 'manager');
+    if (s === undefined) throw new Error(`no sample ${operation}`);
+    const text = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
+    const query = Object.entries(members).map(([n, v]) => `${n}=${encodeURIComponent(text(v))}`);
+    const { request } = s;
+    return atManager(
+      said === undefined ? s : { ...s, accountOf: said },
+      request.method === 'GET'
+        ? { ...request, url: `${request.url.split('?')[0]}?${query.join('&')}` }
+        : { ...request, body: JSON.stringify(members) },
+    );
+  };
+  const times = { start_time: '2026-11-30 00:00:00', end_time: '2026-12-23 23:59:59' };
+  const pages = { page: '2', page_size: '50' };
+  const transfers = (filtering: unknown, more: Members = {}) => ({
+    bc_id: BC,
+    filtering,
+    ...pages,
+    ...more,
+  });
+  const linked = {
+    advertiser_id: T1,
+    identity_type: 'BC_AUTH_TT',
+    identity_authorized_bc_id: BC,
+    ...pages,
+  };
+  const left = (from: Members, name: string) =>
+    Object.fromEntries(Object.entries(from).filter(([n]) => n !== name));
+  const fine = transfers({ account_ids: [T1], ...times });
+
+  it('pass as the wire writes them, also a later page', () => {
+    for (const answer of [
+      ask('listTransfers', fine),
+      ask('closeAccount', { bc_id: BC, advertiser_ids: [T1] }),
+      ask('listLinkedIdentities', linked),
+    ]) {
+      expect(answer).toMatchObject({ ok: true, needsTarget: true, settled: true });
+      expect(answer.ok && answer.open.map(({ id }) => id)).toEqual([T1]);
+    }
+    const trades = ask('listTrades', { lang: 'en' });
+    expect(trades).toEqual({ ok: true, open: [], needsTarget: false, settled: true });
+  });
+
+  it.each<[string, Members]>([
+    ['two accounts', transfers({ account_ids: [T1, T2], ...times })],
+    ['the same account twice', transfers({ account_ids: [T1, T1], ...times })],
+    ['no account in the list', transfers({ account_ids: [], ...times })],
+    ['no list', transfers({ ...times })],
+    ['no filter: the transfers of every tenant', left(fine, 'filtering')],
+    ['the account as a number', transfers({ account_ids: [7111111], ...times })],
+    ['the account without a list', transfers({ account_ids: T1, ...times })],
+    ['a list in the list', transfers({ account_ids: [[T1]], ...times })],
+    ['an object in the list', transfers({ account_ids: [{ account_ids: T1 }], ...times })],
+    ['the list as text', transfers({ account_ids: JSON.stringify([T1]), ...times })],
+    ['the filter in a list', transfers([{ account_ids: [T1], ...times }])],
+    ['the filter one level deeper', transfers({ filtering: { account_ids: [T1] }, ...times })],
+    ['the account under another name', transfers({ advertiser_ids: [T1], ...times })],
+    ['the account under a name nobody knows', transfers({ accounts: [T1], ...times })],
+    ['the account beside the filter', transfers(times, { account_ids: [T1] })],
+    ['the account in the query alone', transfers(times, { advertiser_id: T1 })],
+    ['another under a name nobody knows', transfers({ ...times, account_ids: [T1], payees: [T2] })],
+    ['another beside the filter', { ...fine, account_id: T2 }],
+    ['our center as the account', transfers({ account_ids: [BC], ...times })],
+    ['no center', left(fine, 'bc_id')],
+    ['another center', { ...fine, bc_id: foreignId(BC) }],
+    ['a second center', { ...fine, child_bc_id: foreignId(BC) }],
+  ])('the list of transfers is refused with %s', (_, members) => {
+    expect(ask('listTransfers', members).ok).toBe(false);
+  });
+
+  it.each<[string, Members]>([
+    ['two accounts', { bc_id: BC, advertiser_ids: [T1, T2] }],
+    ['no account in the list', { bc_id: BC, advertiser_ids: [] }],
+    ['no list', { bc_id: BC }],
+    ['the account as a number', { bc_id: BC, advertiser_ids: [7111111] }],
+    ['the account without a list', { bc_id: BC, advertiser_ids: T1 }],
+    ['a list in the list', { bc_id: BC, advertiser_ids: [[T1]] }],
+    ['the account under another name', { bc_id: BC, advertiser_id: T1 }],
+    ['the name in other letters', { bc_id: BC, Advertiser_ids: [T1] }],
+    ['the list one level deeper', { bc_id: BC, x: { advertiser_ids: [T1] } }],
+    ['another account beside it', { bc_id: BC, advertiser_ids: [T1], account_id: T2 }],
+    ['our center as the account', { bc_id: BC, advertiser_ids: [BC] }],
+    ['our center beside the account', { bc_id: BC, advertiser_ids: [T1, BC] }],
+    ['no center', { advertiser_ids: [T1] }],
+    ['the center in a list', { bc_id: [BC], advertiser_ids: [T1] }],
+  ])('the closing is refused with %s', (_, members) => {
+    expect(ask('closeAccount', members).ok).toBe(false);
+  });
+
+  it.each<[string, Members]>([
+    ...Object.keys(linked).map((n): [string, Members] => [`no ${n}`, left(linked, n)]),
+    ['another account', { ...linked, advertiser_id: T2 }],
+    ['the account in a list', { ...linked, advertiser_id: [T1] }],
+    ['our center as the account', { ...linked, advertiser_id: BC }],
+    ['two accounts', { ...linked, advertiser_ids: [T2] }],
+    ['another center', { ...linked, identity_authorized_bc_id: foreignId(BC) }],
+    ['our center under another name', { ...left(linked, 'identity_authorized_bc_id'), bc_id: BC }],
+    ...['TT_USER', 'CUSTOMIZED_USER', 'AUTH_CODE', 'bc_auth_tt'].map((type): [string, Members] => [
+      `the kind ${type}`,
+      { ...linked, identity_type: type },
+    ]),
+    ['a second kind in a filter', { ...linked, filtering: { identity_type: 'TT_USER' } }],
+  ])('the list of linked accounts is refused with %s', (_, members) => {
+    expect(ask('listLinkedIdentities', members).ok).toBe(false);
+  });
+
+  it('are refused with a member twice, a query beside the body or a body beside the query', () => {
+    for (const s of SAMPLES.tiktok.filter((x) => x.kind === 'manager').slice(-4)) {
+      const { request } = s;
+      const [path, query = ''] = request.url.split('?');
+      const changes: Partial<WireRequest>[] =
+        request.method === 'GET'
+          ? [
+              ...query.split('&').map((one) => ({ url: `${path}?${query}&${one}` })),
+              { url: `${path}` },
+              { body: '{}' },
+              { body: JSON.stringify({ advertiser_id: T1 }) },
+            ]
+          : [
+              { url: `${path}?advertiser_ids=%5B%22${T1}%22%5D` },
+              { url: `${path}?` },
+              { body: '' },
+            ];
+      for (const change of changes)
+        expect(atManager(s, { ...request, ...change }).ok, JSON.stringify(change)).toBe(false);
+      const { body: _, ...bare } = request;
+      expect(atManager(s, bare).ok).toBe(request.method === 'GET');
+    }
+  });
+
+  it('say whose `accountOf` they take: our center, nobody or the target', () => {
+    const said = (operation: string, members: Members) =>
+      [BC, T1, T2, null].filter((id) => ask(operation, members, id).ok);
+    expect(said('listTransfers', fine)).toEqual([BC]);
+    expect(said('closeAccount', { bc_id: BC, advertiser_ids: [T1] })).toEqual([BC]);
+    expect(said('listTrades', { lang: 'en' })).toEqual([null]);
+    expect(said('listLinkedIdentities', linked)).toEqual([T1]);
+  });
+});
+
 describe('our Business Center at TikTok’s list of identities', () => {
   const list = find('tiktok', 'listIdentities', 'identity_authorized_bc_id');
   const ours = list.manager ?? '';
@@ -755,7 +911,7 @@ describe('our Business Center at TikTok’s list of identities', () => {
       expect(doors(list.request, { ourCenter: ours }, parent)).toEqual(
         Array(3).fill('manager_call'),
       );
-    // The table of our manager does not have the list yet (TADM's row).
+    // Our manager's table takes the list as `listLinkedIdentities` asks for it: this one has no page.
     const input = { door: 'manager', platform: 'tiktok', request: list.request } as const;
     expect(reason(checkAccount({ ...input, manager: ours, accountOf: null }))).toBe('not_listed');
   });
