@@ -43,6 +43,8 @@ describe('catalogs', () => {
       'money',
       'inbox',
       'meetings',
+      'datasources',
+      'imports',
     ]);
   });
   it('ar-XB is up to date (run pnpm i18n:test-language)', () => {

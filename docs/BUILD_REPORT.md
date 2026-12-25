@@ -84,6 +84,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06") |
 | kpi:k1 | `pnpm kpi:k1` | pass | 257.4 | K1: 0 leaks of 3384 cases; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b); the older rows of this id below stay |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | fail | 570 | main's own record of 23 December 2026 in `docs/acceptance/suites.json`, not run by track TS6C (finding TS6C-14-1); the older row of this id below stays |
 | signin:takeover | `pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts` | pass | 17.6 | account takeover and passkeys; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
@@ -116,6 +117,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | K1; T20C's acceptance (23 December 2026) stopped it at the suite's 240 s, time alone, not passed; the full `pnpm kpi:k1 --gate` that followed was green (2,516 cases, 0 failed, about 260 s) |
+| kpi:k2 | `pnpm kpi:k2` | pass | 83.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T22:57:17Z), 22,543 of 22,543 cases. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k2 --gate`: exit 0, 23,864 of 23,864 cases, 79.2 s (see "Final build, track TUI06") |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
 | kpi:k3 | `pnpm kpi:k3` | pass | 130.1 | K3, keeper repairs 2, 24 December 2026, alone on the machine with its data set in place: both targets met (see the K3 row) |
 | kpi:k3 | `pnpm kpi:k3` | missed | 35.1 | K3, track T11F, 23 December 2026: grouped total over its target on this machine, as for the base `6befe96fa` (see the K3 row) |
@@ -7681,6 +7683,48 @@ What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repai
 `autobuild/handoff/KEEPER8/HANDOVER.md`.
 
 Deploy: no migration, no variable, no start-up check, no online step.
+
+## Final build, track TUI06
+
+Screens for setting up the company and bringing data in: the pages Company (`/settings/legal-entities`), Currencies
+(`/settings/currencies`) and Imports (`/settings/imports`), the converted amounts and totals, the import dialog with
+progress and cancel, the block `datasource.table`, the builder's data sources with "Try it", and connected accounts on the
+Connections page. `docs/ARCHITECTURE.md` has the section of the same track.
+
+Readings of 25 December 2026 on the tree with main 8a8fd3a7b merged in (`docs/acceptance/suites.json`, `autobuild/kpi.json`; K1 and
+K2 were run with `--gate`, their seconds are the command's own):
+
+| Reading | Target | Result | Verdict |
+| --- | --- | --- | --- |
+| `pnpm verify` | exit 0 | exit 0 in 2,842.5 s, 114,849 passed, 63 skipped, 0 failed | met |
+| K1 tenant isolation, run to its end | 0 leaks; 240 s | 0 leaks in 3,953 cases (133 of 133 tables, 316 of 316 procedures, 69 of 69 jobs); 188.2 s (before the merge, in another container: 329 s, over the limit) | met |
+| K2 permission matrix, run to its end | 100 % of >= 500 cases; 100 s | 23,864 of 23,864; 79.2 s (before the merge, in another container: 107 s, over the limit) | met |
+| K6 navigation and shell | p95 <= 150 ms; shell <= 350 kB gzip, at most 1 kB over main (323.35) | p95 56.6 ms; 325.57 kB, over the track's own size limit by 1.22 kB | speed and hard limit met; the track's own size limit NOT MET |
+| `pnpm test:a11y` | pass | 31 passed, 0 failed, 382.2 s | met |
+| The track's own browser specs | pass | 8 passed (57.2 s) | met |
+| `pnpm test:e2e`, the whole suite | 2,400 s | 216 of 216, 0 flaky, 2,179.7 s | met |
+
+After the last merge of main (f91b68c121, 25 December 2026): the first load is 326.88 kB gzip, main alone at that commit 324.64
+(`pnpm bundle:report` on both), so the track adds 2.24 kB: 1.24 kB over its allowance of 1 kB, NOT MET; the hard limit of 350
+holds. K1 was run again; its reading is in pull request 247. The full `pnpm verify`, K2, the navigation time and the browser suites
+were not repeated here; the review of the merge is `autobuild/archive/TUI06/reports/TUI06MERGE2.review.md`.
+
+The browser seconds the track adds (step TUI06S15c, the median of three runs for each; limit 60 in all): money journey 10.6, the import
+of 1,000 rows 13.0, outside data 18.0, the accessibility file 13.5 (over its share of 9); the median of the three sums is 57.0.
+Import timing with 1,000 rows (TUI06S08): the progress bar after 0.13 s (limit 3 s), the list 0.01 s after the end (limit
+5 s).
+
+Open:
+- **Menu entries.** `registerShellEntries` is not in this branch nor in main (read at 8a8fd3a7), so the three settings pages
+  open by address only. They are entered by the shell's track or once that function is in main.
+- **The suite `verify` of `docs/acceptance/suites.json` is left out** of the strict run: it stops at 1,000 s and a full run
+  takes about 3,000 s here. Its old entry (timed out, 21 December) is not changed. The reading of `pnpm verify` above is a
+  run by hand.
+- **The suites `kpi:k1` and `kpi:k2`** keep main's entries in `suites.json` (`fail`, stopped at 240 s, and `pass`); no limit
+  changed and no case is skipped.
+- **Size of the first load.** What was tried and what the rest is: `autobuild/archive/TUI06/reports/TUI06SIZE.md`.
+- The staff app does not offer the limits `datasources.calls_month` and `imports.schedules` by name; that is TUI08's.
+- Connecting an outside account was not tried with a real vendor (`docs/HUMAN_TODO.md`, 11.TUI06-1).
 
 ## Final build, track TIP14
 
