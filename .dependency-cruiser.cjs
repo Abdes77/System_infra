@@ -28,6 +28,7 @@ const folders = [
   'packages/db',
   'packages/egress',
   'packages/einvoice',
+  'packages/finder',
   'packages/experiment-rules',
   'packages/formula',
   'packages/i18n',
@@ -41,6 +42,7 @@ const folders = [
   'packages/ledger',
   'packages/money',
   'packages/permissions',
+  'packages/posts',
   'packages/print',
   'packages/purchasing',
   'packages/records',
@@ -98,6 +100,7 @@ const allowed = {
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
+  'packages/finder': [],
   // The currency check of the price norms (TKNW2S03), in `src/playbooks/` only.
   'packages/knowledge': [T('money')],
   'packages/formula': [],
@@ -127,6 +130,8 @@ const allowed = {
   // workspace imports: it is allowed below records, and below config, which records may not reach.
   'packages/records': [T('db'), T('formula'), T('money'), T('workflow')],
   'packages/regions': [T('db', { subs: idOnly })],
+  // Posts on channels (TPO9): pure types, rules and wires' contract; imports no folder.
+  'packages/posts': [],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
     T('records', { subs: ['expr', 'model', 'formula'] }),
@@ -217,8 +222,11 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('ads-wire-linkedin'),
     T('ads-text'),
     T('experiments'),
+    T('experiment-rules'),
+    T('ads-signals'),
     T('site'),
     T('intake'),
   ],
@@ -314,6 +322,8 @@ for (const f of folders) {
   if (f === 'packages/intake') continue;
   // @erp/inbox-widget-chat imports the chat's client and nothing else (TUI18S15).
   if (f === 'packages/inbox-widget-chat') continue;
+  // @erp/posts imports no workspace package (TPO9).
+  if (f === 'packages/posts') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
@@ -488,6 +498,15 @@ forbidden.push({
   comment: 'packages/workflow/src is browser code (design part 8, 4.2a): no Node built-in',
   severity: 'error',
   from: { path: '^packages/workflow/src/' },
+  to: { dependencyTypes: ['core'] },
+});
+
+// The posts package runs in the browser too (design part 58, 7.1): no Node built-in.
+forbidden.push({
+  name: 'posts-core',
+  comment: 'packages/posts/src is browser code (design part 58, 7.1): no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/posts/src/' },
   to: { dependencyTypes: ['core'] },
 });
 

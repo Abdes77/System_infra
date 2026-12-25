@@ -517,7 +517,48 @@ describe('inbox.channels: mailboxes', () => {
     expect(codesOf(withSettings.data)).toEqual(['invalid_setting']);
   });
 
-  it('adds a mailbox, proves it, tests it against the real servers, re-seals a kept password for new settings, and never carries it to another host', async () => {
+  /** A mailbox of its own for a case, at an address of its own. */
+  const ownMailbox = () => create(emailInput({ externalId: `box-${newId()}@acme.test` }));
+
+  /** Delivers the verification message of a mailbox made at `since` and lets the check find it. */
+  async function prove(channel: Channel, since: number): Promise<void> {
+    const proof = await deliverVerification(channel.externalId, since, (raw) => mail.deliver(raw));
+    planted.push(/\[([A-Za-z0-9_-]{22})\]/.exec(proof.subject)?.[1] as string);
+    const verified = await call('inbox.channels.verify', { id: channel.id });
+    expect(verified.data).toEqual({ state: 'verified' });
+    expectNoSecret(verified.data);
+  }
+
+  async function provenMailbox(): Promise<Channel> {
+    mail.use();
+    const since = Date.now();
+    const channel = await ownMailbox();
+    await prove(channel, since);
+    return channel;
+  }
+
+  /**
+   * No answer, audit row or event of the channel holds a secret; the audit names them, and holds
+   * exactly `actions`.
+   */
+  async function expectCleanTrail(channel: Channel, actions: string[]) {
+    const list = await call<{ items: Channel[] }>('inbox.channels.list');
+    expectNoSecret(list.data);
+    expect(list.data.items.find((c) => c.id === channel.id)?.secretNames).toEqual([
+      'imapPassword',
+      'smtpPassword',
+    ]);
+    const trail = await trailOf(ws, channel.id);
+    expect(trail.audit.map((r) => r.action)).toEqual(actions.map((a) => `inbox.channels.${a}`));
+    expect(trail.audit[0]?.detail).toMatchObject({
+      kind: 'email',
+      secretNames: ['imapPassword', 'smtpPassword'],
+    });
+    expectNoSecret(trail);
+    return trail;
+  }
+
+  it('adds a mailbox, proves it and tests it against the real servers', async () => {
     mail.use();
     const since = Date.now();
     const channel = await create(emailInput());
@@ -538,11 +579,7 @@ describe('inbox.channels: mailboxes', () => {
     expect(pending.status, JSON.stringify(pending.data)).toBe(200);
     expect(pending.data).toEqual({ state: 'pending' });
     // The verification message reaches the mailbox: the check finds it and claims the route.
-    const proof = await deliverVerification(channel.externalId, since, (raw) => mail.deliver(raw));
-    planted.push(/\[([A-Za-z0-9_-]{22})\]/.exec(proof.subject)?.[1] as string);
-    const verified = await call('inbox.channels.verify', { id: channel.id });
-    expect(verified.data).toEqual({ state: 'verified' });
-    expectNoSecret(verified.data);
+    await prove(channel, since);
     expect(await findRoute('email', channel.externalId)).toEqual({
       tenantId: ws.tenantId,
       channelId: channel.id,
@@ -553,7 +590,11 @@ describe('inbox.channels: mailboxes', () => {
     });
     expect(tested.status, JSON.stringify(tested.data)).toBe(200);
     expect(tested.data).toEqual({ ok: true, code: null });
+    await expectCleanTrail(channel, ['create', 'verify', 'verify', 'test']);
+  });
 
+  it('re-seals the kept password of a mailbox for new settings, and it still logs in', async () => {
+    const channel = await provenMailbox();
     // A settings change without new secrets: the old box opened with the old owner, sealed
     // again for the new settings, so the mailbox still logs in.
     const boxBefore = (await rowOf(ws, channel.id))?.secret_box;
@@ -569,6 +610,17 @@ describe('inbox.channels: mailboxes', () => {
     expect((await rowOf(ws, channel.id))?.secret_box).not.toEqual(boxBefore);
     const again = await call('inbox.channels.test', { id: channel.id });
     expect(again.data).toEqual({ ok: true, code: null });
+    await expectCleanTrail(channel, ['create', 'verify', 'update', 'test']);
+  });
+
+  it('never carries the kept password of a mailbox to another host, and refuses a stale version', async () => {
+    const channel = await provenMailbox();
+    const renamed = await call<Channel>('inbox.channels.update', {
+      id: channel.id,
+      expectedVersion: 1,
+      name: 'Front office',
+    });
+    expect(renamed.data).toMatchObject({ name: 'Front office', version: 2 });
 
     // Another IMAP host needs its password again; the new host is checked as on create.
     const moved = {
@@ -597,44 +649,26 @@ describe('inbox.channels: mailboxes', () => {
     });
     const stale = await call('inbox.channels.update', { id: channel.id, expectedVersion: 1 });
     expect(stale.status).toBe(409);
+    // What was refused left no trace.
+    await expectCleanTrail(channel, ['create', 'verify', 'update']);
+  });
 
+  it('answers the code only when the mail server refuses the password of a mailbox', async () => {
+    const channel = await provenMailbox();
     // A wrong SMTP password: the test answers the code, never the server's text.
     const wrong = 'planted-wrong-password-91ab';
     planted.push(wrong);
     const changed = await call<Channel>('inbox.channels.update', {
       id: channel.id,
-      expectedVersion: 2,
+      expectedVersion: 1,
       secrets: { smtpPassword: wrong },
     });
     expect(changed.status, JSON.stringify(changed.data)).toBe(200);
     expectNoSecret(changed.data);
     const failed = await call('inbox.channels.test', { id: channel.id });
     expect(failed.data).toEqual({ ok: false, code: 'auth_failed' });
-
-    // No answer, audit row or event of the channel holds a secret; the audit names them.
-    const list = await call<{ items: Channel[] }>('inbox.channels.list');
-    expectNoSecret(list.data);
-    expect(list.data.items.find((c) => c.id === channel.id)?.secretNames).toEqual([
-      'imapPassword',
-      'smtpPassword',
-    ]);
-    const trail = await trailOf(ws, channel.id);
-    expect(trail.audit.map((r) => r.action)).toEqual([
-      'inbox.channels.create',
-      'inbox.channels.verify',
-      'inbox.channels.verify',
-      'inbox.channels.test',
-      'inbox.channels.update',
-      'inbox.channels.test',
-      'inbox.channels.update',
-      'inbox.channels.test',
-    ]);
-    expect(trail.audit[0]?.detail).toMatchObject({
-      kind: 'email',
-      secretNames: ['imapPassword', 'smtpPassword'],
-    });
-    expect(trail.audit[6]?.detail).toMatchObject({ secretsSet: ['smtpPassword'] });
-    expectNoSecret(trail);
+    const trail = await expectCleanTrail(channel, ['create', 'verify', 'update', 'test']);
+    expect(trail.audit[2]?.detail).toMatchObject({ secretsSet: ['smtpPassword'] });
   });
 
   it('answers feature_off for a mailbox when the tenant lacks inbox.email', async () => {

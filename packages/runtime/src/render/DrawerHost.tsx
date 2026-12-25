@@ -3,7 +3,7 @@
 // removes the drawer from the address; the address alone decides what is shown. When a modal
 // window is open too, Escape closes the window first, also when the drawer is the upper layer.
 import { text, useTranslation } from '@erp/i18n';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@erp/ui';
+import { InlineActions, Sheet, SheetContent, SheetHeader, SheetTitle } from '@erp/ui';
 import { BlockTree } from './BlockTree.tsx';
 import { useRuntime } from './context.tsx';
 import {
@@ -53,7 +53,9 @@ export function DrawerHost() {
             drawer
           >
             <div data-slot="drawer-page" className="flex flex-col gap-4 px-4 pb-4">
-              <BlockTree node={page.root} />
+              <InlineActions>
+                <BlockTree node={page.root} />
+              </InlineActions>
             </div>
           </OpenPageProvider>
         </SheetContent>
