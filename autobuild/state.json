@@ -2,7 +2,7 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-23T21:47:07Z",
-  "runner": "01Mqro96RYMy5BxbNMWA2ouj",
+  "runner": "016RdqYhduYntMCdrbUhsskp",
   "lean": false,
   "current": null,
   "steps": {
@@ -231,6 +231,7 @@
     "TUI18S24",
     "TUI18S25"
   ],
-  "watchdog": "trig_01FeMPbbYJnvxAbN4YsPQzWF",
-  "runner_started_at": "2026-12-23T21:47:10Z"
+  "watchdog": null,
+  "runner_started_at": "2026-12-23T21:47:10Z",
+  "taken_over_at": "2026-12-25T09:28:31Z"
 }

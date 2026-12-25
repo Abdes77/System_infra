@@ -1,16 +1,17 @@
 {
   "version": 1,
   "project": "erp-final-TUI18",
-  "branch": "claude/final-build-tui18",
+  "branch": "claude/final-build-tui18-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
   "models": [
     "haiku",
     "sonnet",
-    "opus"
+    "opus",
+    "fable"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro96RYMy5BxbNMWA2ouj",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYhduYntMCdrbUhsskp",
   "milestones": [
     {
       "id": "M1",
@@ -2068,7 +2069,7 @@
         "tools/build/widget.mjs"
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       },
       "skip_verify": true
@@ -2370,7 +2371,7 @@
         "tools/accept"
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       },
       "skip_verify": true
