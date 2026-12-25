@@ -242,6 +242,13 @@ export function reportTotals(report: JsonObject): JsonObject {
   if (Number.isFinite(setAside)) totals.setAside = setAside;
   const deleted = Number(asObject(report.deleted).total);
   if (deleted > 0) totals.deletedBack = deleted;
+  for (const [key, name] of [
+    ['comments', 'commentsBack'],
+    ['files', 'filesBack'],
+  ] as const) {
+    const back = Number(asObject(asObject(report.deleted)[key]).total);
+    if (back > 0) totals[name] = back;
+  }
   const objects = asObject(report.objects);
   for (const [key, field] of [
     ['objectsMissing', 'missing'],

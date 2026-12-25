@@ -16,6 +16,12 @@
 // search row; its files are detached. Its index rows, which the admin role may not write, go in the
 // finishing phase (`dropDeletedIndex`), as the tenant's own role. Stored computed values that count
 // other records are calculated anew. Ids and counts only, never a value.
+//
+// Two more things a person takes away without deleting a record come back too (F12-20) and are in
+// `report.deleted`: `comments`, whose text a deletion empties, with the same choice as a record; and
+// `files` taken off a record that is still there. A file is part of the record's own values, which
+// come back as they were, so it cannot be kept off: the start confirms it, and somebody takes it
+// off again.
 import {
   commitChange,
   getTenantDb,
@@ -113,6 +119,58 @@ export async function countDeleted(
   };
 }
 
+/** What came apart from a live tenant since the point, asked for in both databases. */
+const TAKEN = {
+  comments: {
+    live: (_table: RecordTable) => `select c.id::text as id from tenant.comments c
+       where c.tenant_id = $1::uuid and c.deleted_at > $2::timestamptz - ${BEGAN_BEFORE}`,
+    point: `select c.id::text as id from tenant.comments c
+       where c.tenant_id = $1::uuid and c.id = any($2::uuid[]) and c.deleted_at is null`,
+  },
+  // The files of a deleted record go with the record: its own choice says what happens.
+  files: {
+    live: (table: RecordTable) => `select f.id::text as id from tenant.file_objects f
+       where f.tenant_id = $1::uuid and f.detached_at > $2::timestamptz - ${BEGAN_BEFORE}
+         and f.deleted_at is null and f.record_id is not null
+         and not exists (select 1 from tenant.${table} r
+                          where r.tenant_id = f.tenant_id and r.id = f.record_id
+                            and r.deleted_at is not null)`,
+    point: `select f.id::text as id from tenant.file_objects f
+       where f.tenant_id = $1::uuid and f.id = any($2::uuid[]) and f.detached_at is null
+         and f.deleted_at is null and f.record_id is not null`,
+  },
+} as const;
+const TAKEN_TABLE = { comments: 'comments', files: 'file_objects' } as const;
+
+/** Fills `report.deleted.comments` and `report.deleted.files`, once the records are counted. */
+export async function countTaken(ctx: PhaseContext, table: RecordTable): Promise<void> {
+  const { tenantId, at } = ctx.run;
+  const live = getTenantDb(tenantId, 'admin');
+  const snapshot = await ctx.snapshotTenant();
+  const part: JsonObject = { ...asObject(ctx.run.report.deleted) };
+  for (const kind of ['comments', 'files'] as const) {
+    const now = await reading(live, (q) =>
+      q(TAKEN[kind].live(table), [tenantId, at.toISOString()]),
+    );
+    const back: string[] = [];
+    for (let n = 0; n < now.length; n += DELETED_IDS_MAX) {
+      const page = now.slice(n, n + DELETED_IDS_MAX).map((r) => String(r.id));
+      const then = await reading(snapshot, async (q) => {
+        const name = `tenant.${TAKEN_TABLE[kind]}`;
+        const [there] = await q('select to_regclass($1) is not null as present', [name]);
+        return there?.present === true ? q(TAKEN[kind].point, [tenantId, page]) : [];
+      });
+      for (const row of then) back.push(String(row.id));
+    }
+    part[kind] = {
+      total: back.length,
+      ids: back.sort().slice(0, DELETED_IDS_MAX),
+      complete: back.length <= DELETED_IDS_MAX,
+    };
+  }
+  ctx.run.report = { ...ctx.run.report, deleted: part };
+}
+
 // ---- the start ----
 
 /** What a start says about the deleted records of its preview. */
@@ -135,9 +193,15 @@ export function deletedChoice(
 ): { options: JsonObject } | { refuse: string } {
   if (report.deleted === undefined) return { refuse: 'preview_expired' };
   const deleted = asObject(report.deleted);
-  const total = count(deleted.total);
+  const comments = asObject(deleted.comments);
+  // Nothing keeps a file off its record.
+  const files = count(asObject(deleted.files).total);
+  const total = count(deleted.total) + count(comments.total);
   const keep = choice.keepDeleted ?? [];
-  if (keep === 'all') return { options: { keepDeleted: 'all' } };
+  if (keep === 'all') {
+    if (files > 0 && choice.confirmDeleted !== true) return { refuse: 'deleted_review_required' };
+    return { options: { keepDeleted: 'all' } };
+  }
   if (
     keep.length > DELETED_IDS_MAX ||
     keep.some((id) => typeof id !== 'string' || !UUID.test(id))
@@ -145,11 +209,12 @@ export function deletedChoice(
     return { refuse: 'keep_deleted_unknown' };
   }
   const ids = [...new Set(keep.map((id) => id.toLowerCase()))].sort();
-  const known = new Set(texts(deleted.ids));
-  if (deleted.complete === true && ids.some((id) => !known.has(id))) {
+  const known = new Set([...texts(deleted.ids), ...texts(comments.ids)]);
+  const complete = deleted.complete === true && comments.complete !== false;
+  if (complete && ids.some((id) => !known.has(id))) {
     return { refuse: 'keep_deleted_unknown' };
   }
-  if (ids.length < total && choice.confirmDeleted !== true) {
+  if ((ids.length < total || files > 0) && choice.confirmDeleted !== true) {
     return { refuse: 'deleted_review_required' };
   }
   return { options: ids.length > 0 ? { keepDeleted: ids } : {} };
@@ -320,6 +385,52 @@ export async function keepDeleted(
       return cascade.length > PENDING_MAX ? target : { ...target, cascade: [...cascade] };
     }),
   };
+}
+
+/** Under the swap's lock, before the rows are replaced: the deleted comments that stay deleted. */
+export async function commentsToKeep(
+  q: Query,
+  run: Pick<RestoreRun, 'tenantId' | 'at' | 'options'>,
+  preview: JsonObject,
+): Promise<{ ids: string[]; times: string[] }> {
+  const named = asObject(asObject(preview.deleted).comments);
+  const rows = await q(
+    `select c.id::text as id,
+            to_char(c.deleted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
+       from tenant.comments c
+      where c.tenant_id = $1::uuid and c.deleted_at > $2::timestamptz - ${BEGAN_BEFORE}
+        and ($3::boolean
+          or c.id = any($4::uuid[])
+          or case when $5::boolean then c.id <> all($6::uuid[])
+                  else c.deleted_at > $7::timestamptz end)`,
+    [
+      run.tenantId,
+      run.at.toISOString(),
+      run.options.keepDeleted === 'all',
+      texts(run.options.keepDeleted),
+      named.complete === true,
+      texts(named.ids),
+      typeof preview.askedAt === 'string' ? preview.askedAt : run.at.toISOString(),
+    ],
+  );
+  return { ids: rows.map((r) => String(r.id)), times: rows.map((r) => String(r.at)) };
+}
+
+/** After the rows are replaced: the comments are as their deletion left them. Answers how many. */
+export async function keepComments(
+  q: Query,
+  tenantId: string,
+  kept: { ids: string[]; times: string[] },
+): Promise<number> {
+  if (kept.ids.length === 0) return 0;
+  const rows = await q(
+    `update tenant.comments c set deleted_at = k.at, body = '', mentions = '{}'
+       from unnest($2::uuid[], $3::timestamptz[]) k(id, at)
+      where c.tenant_id = $1::uuid and c.id = k.id and c.deleted_at is null
+      returning 1 as one`,
+    [tenantId, kept.ids, kept.times],
+  );
+  return rows.length;
 }
 
 // ---- after the swap ----

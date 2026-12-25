@@ -1567,6 +1567,9 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    - `records`: the same counts per record type.
    - `deleted`: the records deleted since `at`, which the restore would make live again: how many,
      per type, and their ids (up to 10,000; `complete` is false when there are more).
+     In it also `comments` (deleted since `at`, they would have their text again) and `files` (taken
+     off a record that is still there), each with its number and ids; the command prints
+     `deletedBack`, `commentsBack` and `filesBack`.
      `changedRecords`: per type, how many go back to an earlier content. `kept` counts both as kept,
      because their rows are there on both sides.
    - `outbox`: events set aside (written after `at`, not yet sent: they will never go out), by
@@ -1603,10 +1606,13 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
      - `access_review_required`: see step 5. `notConfirmed` in the report names what changed.
      - `source_unavailable`, `source_failed`: the source could not make the copy. `internal`:
        read the run's `errorCode` and the error reports (`## Where the error reports are`).
-   **Ask the company before you start** which of the records in `deleted` a person asked to have
-   deleted (the right to erasure). Nothing in the database says so: a record deleted on such a
-   request looks like any other deleted record. Those must stay deleted (step 5). When the company
-   cannot say, keep all of them deleted.
+   **Ask the company before you start** which of the records and comments in `deleted` a person
+   asked to have deleted (the right to erasure), and which of the files. Nothing in the database
+   says so: a record deleted on such a request looks like any other deleted record. Those must stay
+   deleted (step 5). When the company cannot say, keep all of them deleted. A file
+   (`deleted.files`) comes back with the value of its record and cannot be kept off: note which
+   ones, and have them taken off again right after the restore. The same for a value a person had
+   removed from a record that is still there: `changedRecords` only counts those records.
 5. **Start.** `tenantRestore.start` with `{ previewRunId, confirmSubdomain, restoreRemovedAccess?,
    confirmAccessChanges?, keepDeleted?, confirmDeleted? }` or `pnpm tenant:restore start --preview
    <run id> --confirm <subdomain> [--restore-removed-access] [--confirm-access-changes]
@@ -1631,9 +1637,12 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    person and a deleted account are never added back. If the company would be left without an owner
    after the rows were replaced (the only owner left it meanwhile), the owner of before stays one;
    `ownersKept` in the report names them.
-   When the preview's `deleted` is not empty, say what happens to these records, else
+   When the preview's `deleted` is not empty, say what happens to these records and comments, else
    `deleted_review_required`: `keepDeleted` names those that stay deleted (their ids, or `all`), and
-   `confirmDeleted: true` says that the others come back. An id that the preview does not name is
+   `confirmDeleted: true` says that the others come back; with a file in `deleted.files` it is
+   always needed. A file taken off after the preview comes back too: the run counts again, so read
+   `deleted.files` in the report of the run itself. A comment kept deleted stays without its text
+   (`keptComments`). An id that the preview does not name is
    refused (`keep_deleted_unknown`). A record deleted after the preview stays deleted without a
    question. With a kept record stay deleted all records that were deleted because of it (the rule
    "delete too" of a link field, over every level), also when you did not name them; to bring one of

@@ -59,6 +59,28 @@ let t: RestoreTestTenant;
 let store: RecordStore;
 let at: Date;
 let id: Record<string, string>;
+let talk: RestoreTestTenant;
+const RECORD = newId();
+const comment = { kept: newId(), back: newId(), later: newId(), before: newId() };
+const file = { taken: newId(), stays: newId() };
+const comments = () =>
+  onTenant(talk.tenantId, async (q) => {
+    const rows = await q(
+      `select id::text as id, body, deleted_at is not null as deleted from tenant.comments
+        where tenant_id = $1::uuid`,
+      [talk.tenantId],
+    );
+    return new Map(rows.map((r) => [r.id, [r.body, r.deleted]]));
+  });
+/** As `deleteComment` leaves it. */
+const deleteComments = (...ids: string[]) =>
+  onTenant(talk.tenantId, (q) =>
+    q(
+      `update tenant.comments set deleted_at = now(), body = '', mentions = '{}'
+        where tenant_id = $1::uuid and id = any($2::uuid[])`,
+      [talk.tenantId, ids],
+    ),
+  );
 
 let ahead = 0;
 async function runToEnd(runId: string) {
@@ -101,7 +123,30 @@ const fieldOf = async (record: string, field: string) => {
 
 beforeAll(async () => {
   await kit.cleanUp();
-  [staff, t] = await Promise.all([restoreStaffOwner(), seedRestoreTenant('kw')]);
+  [staff, t, talk] = await Promise.all([
+    restoreStaffOwner(),
+    seedRestoreTenant('kw'),
+    seedRestoreTenant('kt'),
+  ]);
+  await onTenant(talk.tenantId, async (q) => {
+    for (const [name, one] of Object.entries(comment)) {
+      await q(
+        `insert into tenant.comments (tenant_id, id, type_id, record_id, author_id, body, mentions)
+         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, array[$5::uuid])`,
+        [talk.tenantId, one, TYPE, RECORD, talk.ownerId, name],
+      );
+    }
+    for (const one of Object.values(file)) {
+      await q(
+        `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status,
+           type_id, record_id, field_id, attached_at)
+         values ($1::uuid, $2::uuid, 'upload', 'a.txt', 'text/plain', 1, 'clean', $3::uuid,
+           $4::uuid, $5::uuid, now())`,
+        [talk.tenantId, one, TYPE, RECORD, TEXT],
+      );
+    }
+  });
+  await deleteComments(comment.before);
   store = createRecordStore({
     db: getTenantDb(t.tenantId),
     schema,
@@ -132,6 +177,15 @@ beforeAll(async () => {
   const now = Date.now();
   at = new Date(now - 150_000);
   await kit.capture(new Date(now - 180_000));
+
+  await deleteComments(comment.kept, comment.back);
+  await onTenant(talk.tenantId, (q) =>
+    q(
+      `update tenant.file_objects set detached_at = now()
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [talk.tenantId, file.taken],
+    ),
+  );
 
   // Deleted by itself, and two that point elsewhere since: none of them went with the kept record.
   await remove(id.alone as string);
@@ -220,6 +274,51 @@ describe('a record that stays deleted', () => {
         ),
       );
       expect(links).toEqual([]);
+    },
+    CASE_MS,
+  );
+});
+
+describe('a deleted comment and a file taken off a record', () => {
+  it(
+    'are named by the preview; a comment stays deleted when the start or nobody says otherwise',
+    async () => {
+      const asked = await requestRun(
+        { tenantId: talk.tenantId, at: at.toISOString(), reason: 'kept with test' },
+        staff.actor(),
+        { source: kit.source },
+      );
+      const dry = await runToEnd(asked.runId);
+      expect(dry.report.deleted).toMatchObject({
+        total: 0,
+        comments: { total: 2, ids: [comment.kept, comment.back].sort(), complete: true },
+        files: { total: 1, ids: [file.taken], complete: true },
+      });
+      const start = (choice: object) =>
+        requestRun(
+          { previewRunId: dry.id, confirmSubdomain: talk.subdomain, ...choice },
+          staff.actor(),
+          { source: kit.source },
+        );
+      // A file cannot be kept off its record, so `all` does not answer for it.
+      for (const choice of [{}, { keepDeleted: [comment.kept] }, { keepDeleted: 'all' }]) {
+        await expect(start(choice)).rejects.toMatchObject({ code: 'deleted_review_required' });
+      }
+      await expect(
+        start({ keepDeleted: [file.taken], confirmDeleted: true }),
+      ).rejects.toMatchObject({ code: 'keep_deleted_unknown' });
+      const { runId } = await start({ keepDeleted: [comment.kept], confirmDeleted: true });
+      await deleteComments(comment.later);
+      const run = await runToEnd(runId);
+      expect(run.report).toMatchObject({ keptDeleted: 0, keptComments: 2 });
+      expect(await comments()).toEqual(
+        new Map([
+          [comment.kept, ['', true]],
+          [comment.later, ['', true]],
+          [comment.before, ['', true]],
+          [comment.back, ['back', false]],
+        ]),
+      );
     },
     CASE_MS,
   );

@@ -87,7 +87,13 @@ import {
 } from '@erp/records/rollup-maintenance';
 import { checkAccessBeforeSwap, keepAccessPoint } from './access.ts';
 import { OUTBOX_IDS_MAX } from './count.ts';
-import { DELETE_RULES_JOB, deletedToKeep, keepDeleted } from './deleted.ts';
+import {
+  commentsToKeep,
+  DELETE_RULES_JOB,
+  deletedToKeep,
+  keepComments,
+  keepDeleted,
+} from './deleted.ts';
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
 import { failureCode, RestoreRefusal } from './errors.ts';
 import {
@@ -626,6 +632,7 @@ function swapChange(
       );
       const records = tx.storage.records === 'split' ? 'records_v2' : 'records';
       const deletions = await deletedToKeep(q, run, records, prepared.confirmed.preview);
+      const comments = await commentsToKeep(q, run, prepared.confirmed.preview);
       const outcomes = await liveOutcomes(q, tx.tenantId, prepared.sends);
       const keys = await fixedKeys(q, tx.tenantId, versioned);
       const hooks = restoreReplays();
@@ -653,6 +660,7 @@ function swapChange(
       }
       // The records that stay deleted, before anything counts the restored ones.
       const keptDeleted = await keepDeleted(q, tx.tenantId, records, deletions);
+      const keptComments = await keepComments(q, tx.tenantId, comments);
       // 4. records.versions.raise, before any step that reads a version.
       await leaveEmptyForms(q, tx.tenantId, keys);
       const versions = await raiseVersions(q, tx.tenantId, held);
@@ -689,6 +697,7 @@ function swapChange(
         detail.keptDeleted = keptDeleted.total;
         detail.keptAlong = keptDeleted.along;
       }
+      if (keptComments > 0) detail.keptComments = keptComments;
       return { detail, ids: outbox.ids, config, rules: keptDeleted.rules };
     },
     audit: (o: SwapOutcome): Json => o.detail,
@@ -754,6 +763,7 @@ function reportSwap(ctx: PhaseContext, detail: JsonObject, ids: string[]): void 
     undoAt: typeof detail.undoAt === 'string' ? detail.undoAt : null,
     keptDeleted: Number(detail.keptDeleted) || 0,
     keptAlong: Number(detail.keptAlong) || 0,
+    keptComments: Number(detail.keptComments) || 0,
     outbox: {
       setAside: Number(outbox.setAside) || 0,
       byTopic: asObject(outbox.byTopic),

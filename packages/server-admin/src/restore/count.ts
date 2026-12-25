@@ -45,7 +45,7 @@ import {
 } from '@erp/db';
 import type { ObjectStore } from '@erp/server/adapters';
 import { accessLists, accessPlan, keepAccessPoint, wouldGiveBack } from './access.ts';
-import { countDeleted } from './deleted.ts';
+import { countDeleted, countTaken } from './deleted.ts';
 import type { PhaseContext, RestorePhase } from './engine.ts';
 import { RestoreRefusal } from './errors.ts';
 import { afterPoint, eventsAtPoint } from './point.ts';
@@ -436,12 +436,9 @@ async function tablesStep(ctx: PhaseContext, cursor: Cursor, budget: number): Pr
 
 /** One page of the records deleted, or changed, since the restore point (deleted.ts). */
 async function deletedStep(ctx: PhaseContext, cursor: Cursor, budget: number): Promise<StepResult> {
-  const page = await countDeleted(
-    ctx,
-    await typedTable(ctx),
-    cursor.after?.[0] ?? null,
-    Math.max(1, budget),
-  );
+  const table = await typedTable(ctx);
+  const page = await countDeleted(ctx, table, cursor.after?.[0] ?? null, Math.max(1, budget));
+  if (page.after === null) await countTaken(ctx, table);
   const next: Cursor =
     page.after === null ? { step: 'keep' } : { step: 'deleted', after: [page.after] };
   return { used: Math.max(1, page.used), cursor: next };
