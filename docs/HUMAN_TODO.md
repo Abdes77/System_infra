@@ -1635,3 +1635,16 @@ Nothing here is needed to start any app; a platform without its variables is not
   - Confirm: the tool prints "stored", and `advertisingManagers.list` then shows `ready`. Usual time: 10 minutes each.
 - **41-TADH-14** **How TikTok's access is ended** (we make no revoke call): the person who signed in removes our app at `https://ads.tiktok.com/ac/page/authorizations`. For our manager, do that and then sign in again (41-TADH-13); for a customer's connection, the customer does it. Meta: Business settings, Integrations, Connected apps. Microsoft and LinkedIn: the app is removed in the person's account settings. Usual time: 5 minutes.
 - **41-TADH-15** **Check what no page showed and no line above covers**, once the variables are set and a test account exists: what TikTok's identity list of our Business Center holds; that Meta adds Page tokens to `owned_pages` and `promote_pages`; Google's query system parameters; the member names of Microsoft insertion orders (TADB2 Q41.1558); that each platform takes the pauses and removals in the forms of the wires' fixtures. Live check: `node tools/ads/live-<platform>.mjs` (41-14) where the platform's tool exists. Usual time: 30 minutes each.
+
+## Part 46: the assistant, voice (track TAS3)
+
+Nothing here is needed to start any app; without the two variables a hosted app answers that speech is not available. `assistant.voice` stays off until 12.TAS3-1 to 3 are done, and in no plan until 12.TAS3-4 is.
+
+12.TAS3-1 (**owner**, before `assistant.voice` is switched on) **Make an Azure Speech resource**: pricing tier S0, region Sweden Central. Set its key as `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION=swedencentral` in the hosting project `client`. A customer whose administrator shall switch keeping of recordings on needs the feature `settings.module` beside `assistant.voice`.
+   - Confirm: both variables are listed in the project `client`, and the resource shows tier S0 and region Sweden Central.
+12.TAS3-2 (**owner**) **Name Microsoft Azure Speech in the list of subprocessors and in the privacy notice**, with what is sent (the sound, record type names, the workspace's name, the text to be spoken) and that a workspace may keep recordings for 30 days (a copy of a removed one can stay in the backup for up to 30 more days, item 2.11).
+   - Confirm: both published texts name the provider and the 30 days.
+12.TAS3-3 (**Claude**, after 12.TAS3-1) **Run the live check**: `AZURE_SPEECH_KEY=... AZURE_SPEECH_REGION=swedencentral pnpm test:live speech`. It must hear at most 12 % of the words wrong in each language and understand MP4.
+   - Confirm: every case passes; the four `KAS13` lines and the date are recorded in `docs/BUILD_REPORT.md`.
+12.TAS3-4 (**Claude**, after 12.TAS3-1) **Read the prices in the account**, write them into `docs/plan/COSTS.md`, then set `voice.seconds_month` per plan (part 42). Until then the feature stays in no plan.
+   - Confirm: `docs/plan/COSTS.md` has the price of listening and of speaking, and every plan that gets `assistant.voice` has a value for `voice.seconds_month`.

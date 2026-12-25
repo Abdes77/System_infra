@@ -6929,3 +6929,27 @@ Deploy: no migration, no variable, no start-up check, no online step.
 - Going back to the old build breaks nothing new: it reads the objects stored meanwhile. The old faults come back
   for rows still in the old form (the 500, and trial limits that do not hold), and its admin server stores strings
   again, so 5984's statement has to be sent again after the next release.
+
+## Final build, track TAS3
+
+Track TAS3 built voice in and out (part 46): the adapter to Azure Speech with a stand-in, `voice.transcribe` and `voice.speak` with a person's daily and a workspace's monthly allowance, recordings kept for 30 days where the workspace switches it on (`voice.recordingList`, `voice.recordingRemove`, job `voice.recordings.sweep`, migration 4620), the browser's recorder and headers, and the page `/settings/voice`. `assistant.voice` is off unless granted and is in no plan. The microphone, sending and spoken answers are track TAS7's. See `docs/ARCHITECTURE.md`, "Voice in and out (track TAS3)". The independent review of the track is that of TAS3S08 (on Fable). The findings F-TAS3-1 to F-TAS3-5, three of that step and two of its review, are closed in `docs/security/findings.json`.
+
+Readings of step TAS3S09, on the code of commit 6061e697a, in a slow container:
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| `pnpm verify` | exit 0 | exit 0 in 3,587 s; 97,327 tests passed, 77 skipped | met |
+| `test:e2e` | all pass | 197 of 197 in 1,980 s | met |
+| KAS13, own share (stand-in) | p95 <= 200 ms | 46 ms, n = 200 | met |
+| KAS13, live | <= 12 % words wrong per language | not live | not measured |
+| Nothing kept (KTAS3-1) | 0 markers | 0 | met |
+| Size of the start of the app (KTAS3-2) | at most 500 bytes over main b069e2035 | 125 bytes more | met |
+| K1 tenant isolation | 0 leaks; 240 s | 0 leaks, 3,849 cases; 341 s | leaks met, time not met |
+| K2 permission matrix | 100 %; 100 s | 23,830 of 23,830; 109 s | share met, time not met |
+| K3 | | not measured (no `erp_perf`; the track touches no list and no total) | not measured |
+| K4 migration under load | 0 failed of >= 5,000 | 0 failed of 5,415, p50 8,424 ms, p95 10,671 ms | met |
+| K5 sign-up and provisioning | | 6.74 s and 1.38 s | met |
+| K6 navigation and shell | p95 <= 150 ms, shell <= 350 kB gzip | 72.3 ms, 319.93 kB | met |
+| K7 | 100 % | 70 of 70 | met |
+
+**Not verified.** The live run against Azure Speech (no account or key), so how well it hears, whether it takes MP4 and whether it knows the six voices by the names in `voice/voices.ts` are unknown. The provider's prices. MP4 recorded by Safari. Real telephones; of the browsers, the recorder was tried in Chromium with a made-up microphone only. What a person must do: `docs/HUMAN_TODO.md`, "Part 46: the assistant, voice (track TAS3)".
