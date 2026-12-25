@@ -48,7 +48,8 @@ vitest leaves a case at its time limit, but the case's code runs on. `signin: 12
 | `cross-cutting.test.ts` | the last code commit | 39 of 39 |
 | Browser specs `support`, `signin`, `admin/signin`, `admin/tenants`, `admin/tenants-list`, `device/wipe` | the last code commit | 26 passed, 4.2 minutes |
 | `node tools/checks/frozen.mjs --reviewed` | the last commit | 54 files match |
+| Merge of main d4c2ca2bc: typecheck, lint, `pnpm check`; tests of server auth, security, health, sso, tenant-domain, network, isolation, all of server-admin and apps/admin | the merge | ok; 7,294 passed, 8 skipped, 0 failed |
 
-After the full verify only `cross-cutting.test.ts` and documents changed. No full verify ran on the last commit, and GitHub's run is still to come.
+Between the full verify and the merge only `cross-cutting.test.ts` and documents changed. No full verify ran on the merged head: it would have ended after the account's limit. GitHub's run is still to come.
 
 Next branch, after pull request 138 is in main and on the chain session's word: C-3, J-3 and the suspicion of section 3 of review C, all three in chain F's records. Their briefs are not in this repository, because it is public; the chain session has their main points.
