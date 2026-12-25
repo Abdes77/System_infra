@@ -56,6 +56,12 @@ const refusal = (fieldId: string, message: FieldRefusal): ValidationIssue => ({
 const byPath = (a: ValidationIssue, b: ValidationIssue): number =>
   a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
 
+/** Whether a policy lets its holder read, create or change records of a type. */
+const worksIn = (policy: AccessPolicy, typeId: string): boolean => {
+  const entry = Object.hasOwn(policy.types, typeId) ? policy.types[typeId] : policy.all;
+  return !!(entry?.read.allow || entry?.create.allow || entry?.update.allow);
+};
+
 type Seen = (typeId: string, fieldId: string) => boolean;
 /** What a policy hides in a schema, with what is hidden by what it reads. */
 const hiddenIn = (policy: AccessPolicy, schema: SchemaView): Seen =>
@@ -86,6 +92,30 @@ export function heldBy(
       const typeId = home.get(id);
       return typeId !== undefined && hidden.some((hides) => hides(typeId, id));
     },
+  };
+}
+
+/**
+ * Whether a field of a version of the past was not for everybody who works with its record type:
+ * one of its roles (`roles`, the rights of each alone) hid it, or the record type is gone as well
+ * (`prev`, the published schema), so nobody's rights of today speak of it.
+ */
+export function hiddenFromSome(
+  schema: SchemaView,
+  prev: SchemaView,
+  roles: readonly ((schema: SchemaView) => AccessPolicy)[],
+): (fieldId: string) => boolean {
+  const home = homesOf(schema);
+  const live = new Set(prev.types.map((t) => t.id));
+  let policies: { policy: AccessPolicy; hides: Seen }[] | undefined;
+  return (id) => {
+    const typeId = home.get(id);
+    if (typeId === undefined || !live.has(typeId)) return true;
+    policies ??= roles.map((rights) => {
+      const policy = rights(schema);
+      return { policy, hides: hiddenIn(policy, schema) };
+    });
+    return policies.some(({ policy, hides }) => worksIn(policy, typeId) && hides(typeId, id));
   };
 }
 
@@ -207,12 +237,11 @@ export function fieldsFilled(input: FieldsFilledInput): ValidationIssue[] {
   };
   const issues: ValidationIssue[] = [];
   for (const type of next.types) {
-    const entry = Object.hasOwn(policy.types, type.id) ? policy.types[type.id] : policy.all;
-    const works = entry?.read.allow || entry?.create.allow || entry?.update.allow;
+    const works = worksIn(policy, type.id);
     const own = input.ownTypeIds?.has(type.id) === true && type.storage === 'json';
     const differs = (was: FieldDef, is: FieldDef): boolean =>
       !(own && !was.computed && !was.defaultValue && !was.autoNumber) &&
-      (answering(was) !== answering(is) || (!!works && filling(was) !== filling(is)));
+      (answering(was) !== answering(is) || (works && filling(was) !== filling(is)));
     for (const field of type.fields) {
       const was = published.get(field.id);
       const refused =

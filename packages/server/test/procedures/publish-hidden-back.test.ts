@@ -37,6 +37,9 @@ const TAGGED = id(3);
 const LINK = id(4);
 const LOOSE = id(5);
 const TOTAL = id(6);
+const KEPT_BACK = id(9);
+const VIEWER = id(10);
+const OPEN = id(11);
 const ALLOW = { allow: true };
 const role = (hidden: string[]) => ({
   name: en('Data editor'),
@@ -60,7 +63,14 @@ const extra = [
   field(TAGGED, 'x_tagged', tagged),
   field(LINK, 'x_link', link),
   field(LOOSE, 'x_loose', { type: 'reference', onDelete: 'block' }),
-  { id: EDITOR, kind: 'role', key: 'x_editor', body: role([AMOUNT, CODE, LINK, LOOSE]) },
+  field(KEPT_BACK, 'x_kept_back', text),
+  field(OPEN, 'x_open', text),
+  {
+    id: EDITOR,
+    kind: 'role',
+    key: 'x_editor',
+    body: role([AMOUNT, CODE, LINK, LOOSE, KEPT_BACK]),
+  },
 ].map((o) => ({ ...o, rev: 1 })) as ConfigObject[];
 const seedActor = { userId: null, staffId: null, requestId: 'publish-hidden-back' };
 const app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
@@ -84,7 +94,7 @@ describe('what was hidden from the publisher stays judged', () => {
   beforeEach(() => desk.clear());
 
   it('with the roles of the version that held the field, whoever removed it since', async () => {
-    const cleaned = { op: 'update', id: EDITOR, body: role([AMOUNT, LINK, LOOSE]) };
+    const cleaned = { op: 'update', id: EDITOR, body: role([AMOUNT, LINK, LOOSE, KEPT_BACK]) };
     ok(await desk.publishAs(admin, [remove(CODE), cleaned]));
     expect(refusals(await desk.publishAs(editor, [add(CODE, 'x_code', text)]))).toEqual([
       shown(CODE),
@@ -147,5 +157,41 @@ describe('what was hidden from the publisher stays judged', () => {
     const object = { id: OWN, kind: 'record_type', key: 'x_own', body };
     ok(await desk.publishAs(editor, [{ op: 'add', object }, add(KEPT, 'x_kept', kept)]));
     ok(await desk.publishAs(editor, [update(KEPT, 'x_kept', { ...kept, unique: true })]));
+  });
+
+  // The roles somebody holds today say nothing about the time before the field was taken out.
+  describe('with the roles the publisher held when the field was taken out', () => {
+    const roles = (who: Member, held: string[]) => setUserRoles(ws.db, seedActor, who.userId, held);
+    const editorHides = (more: string[]) => {
+      const body = role([AMOUNT, LINK, LOOSE, ...more]);
+      return { op: 'update', id: EDITOR, body };
+    };
+    const back = (who: Member, fieldId: string, key: string) =>
+      desk.publishAs(who, [add(fieldId, key, text)]);
+
+    it('a role given since does not show it', async () => {
+      const viewer = { id: VIEWER, kind: 'role', key: 'x_viewer' };
+      const body = role([AMOUNT, LINK, LOOSE]);
+      ok(await desk.publishAs(admin, [{ op: 'add', object: { ...viewer, body } }]));
+      ok(await desk.publishAs(admin, [remove(KEPT_BACK), editorHides([])]));
+      await roles(editor, [EDITOR, VIEWER]);
+      expect(refusals(await back(editor, KEPT_BACK, 'x_kept_back'))).toEqual([shown(KEPT_BACK)]);
+    });
+    it('nor does it when the hiding role is gone and another change followed', async () => {
+      await roles(editor, [VIEWER]);
+      expect(refusals(await back(editor, KEPT_BACK, 'x_kept_back'))).toEqual([shown(KEPT_BACK)]);
+    });
+    it('who held a role that showed it brings it back, also with another role since', async () => {
+      const again = [add(KEPT_BACK, 'x_kept_back', text), editorHides([KEPT_BACK])];
+      ok(await desk.publishAs(admin, again));
+      ok(await desk.publishAs(admin, [remove(KEPT_BACK), editorHides([])]));
+      await roles(editor, [EDITOR, VIEWER]);
+      ok(await back(editor, KEPT_BACK, 'x_kept_back'));
+    });
+    it('a field that no role hid is brought back by whoever sees the record type now', async () => {
+      ok(await desk.publishAs(admin, [remove(OPEN)]));
+      await roles(ws.mover, [VIEWER]);
+      ok(await back(ws.mover, OPEN, 'x_open'));
+    });
   });
 });

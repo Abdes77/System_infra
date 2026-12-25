@@ -14,6 +14,7 @@ export type {
   DraftOpsCheck,
   DraftOpsTarget,
   DraftView,
+  PastStack,
   PublishCheck,
   PublishCheckInput,
   PublishCheckTx,
