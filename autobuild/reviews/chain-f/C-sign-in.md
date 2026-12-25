@@ -1,8 +1,8 @@
 # Review C of main: sign-in, sessions, keys, portal, connector sign-in, restore and staff access
 
-Reviewer: an independent Claude session (Fable 5.2) that did not see the work being made.
+Reviewer: an independent Claude session that did not see the work being made.
 Code read: main at `b069e2035` (the files of this area did not change up to `984d47cce`).
-Date: 24 December 2026, in two parts (the second part closed the gaps of the first; this file is
+Date: 24 and 25 December 2026 (UTC), in two parts (the second part closed the gaps of the first; this file is
 the whole of both). No product file, test or git state was changed; the proofs are throw-away
 tests kept in `/tmp/claude-0/s/418002599696/scratchpad/review-c/`, each run through the shared
 database lock and removed from the repository afterwards.
@@ -13,8 +13,9 @@ portal, or to get a removed person's access back by a restore. Two of the three 
 first part are dropped with their reason, the third is proven and is now C-4.
 
 How deep each verdict goes is said in its row: "read" means the code on main was read in full for
-the question of the line; "partly" means only the named part was read; "suite" names the existing
-test file that was run for the line (section 6 has every run and its result). Plan reviews were
+the question of the line; "partly" means only the named part was read; "Suite" names the existing
+test file that covers the line; section 6 says for each whether it ran and with what result (13 of
+them were still waiting for the shared lock when the review ended and are named there). Plan reviews were
 skipped by the coordinator's order and carry no verdict.
 
 ## 1. Verdict per owed line
@@ -322,10 +323,69 @@ No suspicion is left open.
 
 ## 5. Counts
 
-@@COUNTS@@
+- Owed lines of the twelve tracks: 98.
+  - Stands: 56, of which 19 were read in full for the question of the line and 37 partly (the row
+    says which part).
+  - With a finding: 4 lines (T05S04, T05S07a, T20AS08, TRST1S12).
+  - Not read: 27 (all listed in section 4 or in their row).
+  - Plan reviews, skipped by order: 11.
+- Proven findings: 4, all low (C-1 latent on the documented hosting, C-2, C-3, C-4).
+- Suspicions of the first part: 3, of which 1 proven (C-4) and 2 dropped with their reason; none
+  left open.
+- Runs: 43 existing test files passed and none failed (section 6); 13 more were queued and not run;
+  5 throw-away test files, 1 production-mode script, 2 catalog queries.
+- Outside pages read: Vercel's request-headers page and Microsoft's identity-token claims page
+  (addresses, dates and words in C-1 and section 3). They were fetched with `curl` through the
+  session's proxy; the page-reading tool could not reach either host.
 
 ## 6. Existing suites run for the lines above
 
-Each file alone, through the shared lock, on 24 December 2026. "pass" is vitest's own count.
+Each file alone, through the shared lock, on 24 and 25 December 2026 (UTC). The result is vitest's own count.
 
-@@RUNS@@
+| File | Result |
+|---|---|
+| `packages/server-admin/test/restore/auth.test.ts` (first part) | exit 0, 20 passed (20) |
+| `packages/server/test/contract/auth-routes.test.ts` | exit 0, 9 passed (9) |
+| `packages/server/test/auth/signin-routes.test.ts` | exit 0, 21 passed (21) |
+| `packages/server/test/auth/adapter-functions.test.ts` | exit 0, 13 passed (13) |
+| `packages/server/test/auth/signin-methods.test.ts` | exit 0, 21 passed (21) |
+| `packages/server/test/auth/signin-session.test.ts` | exit 0, 16 passed (16) |
+| `packages/server/test/contract/session-tenant.test.ts` | exit 0, 5 passed (5) |
+| `packages/server/test/auth/signin-handoff.test.ts` | exit 0, 25 passed (25) |
+| `packages/server/test/handoff.test.ts` | exit 0, 9 passed (9) |
+| `packages/server/test/contract/session-handoff.test.ts` | exit 0, 2 passed (2) |
+| `packages/server/test/auth/signin-policy.test.ts` | exit 0, 47 passed (47) |
+| `packages/server/test/auth/signin-password.test.ts` | exit 0, 12 passed (12) |
+| `packages/server/test/auth/signin-second-factor.test.ts` | exit 0, 17 passed (17) |
+| `packages/server/test/auth/signin-pending.test.ts` | exit 0, 20 passed (20) |
+| `packages/server/test/auth/signin-passkey.test.ts` | exit 0, 12 passed (12) |
+| `packages/server/test/auth/signin-account.test.ts` | exit 0, 4 passed (4) |
+| `packages/server/test/auth/signin-social.test.ts` | exit 0, 16 passed (16) |
+| `packages/server/test/auth/signin-takeover.test.ts` | exit 0, 34 passed (34) |
+| `packages/server-admin/test/auth/passkey.test.ts` | exit 0, 9 passed (9) |
+| `packages/server-admin/test/support/authenticator-remove.test.ts` | exit 0, 6 passed (6) |
+| `packages/server-admin/test/support/start.test.ts` | exit 0, 11 passed (11) |
+| `packages/server/test/support/support-signin.test.ts` | exit 0, 10 passed (10) |
+| `packages/server/test/connectors/oauth.test.ts` | exit 0, 35 passed (35) |
+| `packages/server/test/connectors/oauth-flow.test.ts` | exit 0, 34 passed (34) |
+| `packages/server/test/connectors/oauth-store.test.ts` | exit 0, 16 passed (16) |
+| `packages/server/test/connectors/oauth-refresh.test.ts` | exit 0, 22 passed (22) |
+| `packages/server/test/api-keys/attacks.test.ts` | exit 0, 33 passed (33) |
+| `packages/server/test/api-keys/stage.test.ts` | exit 0, 35 passed (35) |
+| `packages/server-admin/test/restore/access-review.test.ts` | exit 0, 2 passed (2) |
+| `packages/server-admin/test/restore/api-keys.test.ts` | exit 0, 1 passed (1) |
+| `packages/server-admin/test/restore/procedures.test.ts` | exit 0, 10 passed (10) |
+| `packages/server/test/isolation/logs.test.ts` | exit 0, 9 passed (9) |
+| `packages/server/test/isolation/rollouts.test.ts` | exit 0, 8 passed (8) |
+| `packages/server/test/isolation/oauth.test.ts` | exit 0, 22 passed (22) |
+| `packages/server/test/isolation/portal.test.ts` | exit 0, 85 passed (85) |
+| `packages/server/test/isolation/portal-domains.test.ts` | exit 0, 9 passed (9) |
+| `packages/server/test/isolation/sign-in-tables.test.ts` | exit 0, 102 passed (102) |
+| `packages/server/test/isolation/tenant-restore.test.ts` | exit 0, 10 passed (10) |
+| `packages/config/test/views-resolve.test.ts` | exit 0, 165 passed (165) |
+| `packages/server-admin/test/fleet/isolation.test.ts` | exit 0, 4 passed (4) |
+| `packages/server-admin/test/fleet/health.test.ts` | exit 0, 6 passed (6) |
+| `packages/server-admin/test/lifecycle/export.test.ts` | exit 0, 6 passed (6) |
+| `packages/server-admin/test/rollouts/procedures.test.ts` | exit 0, 4 passed (4) |
+
+43 files passed, 0 did not. Not run (the shared lock was held by other sessions for most of an hour, among them a whole `pnpm verify`; these were still queued when the review ended): `packages/server/test/connectors/oauth-job.test.ts`, `packages/server/test/portal/signin.test.ts`, `packages/server/test/portal/session.test.ts`, `packages/server/test/portal/containment.test.ts`, `packages/server/test/portal/host.test.ts`, `packages/server/test/portal/custom-host.test.ts`, `packages/server-admin/test/lifecycle/delete.test.ts`, `packages/server-admin/test/lifecycle/procedures.test.ts`, `packages/server-admin/test/fleet/permissions.test.ts`, `packages/server-admin/test/rollouts/permissions.test.ts`, `packages/server-admin/test/coverage.test.ts`, `packages/server/test/import-schedules/owner.test.ts`, `packages/server/test/auth/invitation-session-host.test.ts`.
