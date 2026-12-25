@@ -2883,7 +2883,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "test \"$(grep -c 'TADY dodge' packages/server/test/advertising/funds/dodges.test.ts)\" -ge 15 && grep -qE 'TADY dodge [0-9]+: a renewal paid after a stop and a new start' packages/server/test/advertising/funds/dodges.test.ts && for l in 'Probed:' 'Repaired:' 'Many invoices:' 'Renewal paid after a new start:'; do grep -qF \"$l\" autobuild/reports/TADYS15.md || { echo \"report lacks $l\"; exit 1; }; done",
+          "cmd": "test \"$(grep -c 'TADY dodge' packages/server/test/advertising/funds/dodges.test.ts)\" -ge 15 && grep -qE 'TADY dodge [0-9]+: a renewal paid after a stop and a new start' packages/server/test/advertising/funds/dodges.test.ts && for l in 'Probed:' 'Repaired:' 'Many invoices:' 'Rate of a dispute:' 'Renewal paid after a new start:'; do grep -qF \"$l\" autobuild/reports/TADYS15.md || { echo \"report lacks $l\"; exit 1; }; done",
           "timeout_s": 60
         },
         {
