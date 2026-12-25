@@ -368,7 +368,7 @@ function throughRole(
     ok: true,
     access: {
       // The whole portal resolution for this policy, not yet what a link may be told: before any link
-      // reads one, T20DS04c trims it to the link's page and takes out what names a member (a view, a
+      // reads one, T20DS04d trims it to the link's page and takes out what names a member (a view, a
       // part of a page or a show-when condition over the owner, the makers or the current user). It
       // holds no id of the link and none of the record: it is shared by every link with these rights.
       config: resolvedFor(

@@ -1,9 +1,11 @@
-// What a portal user reads and writes (docs/design/part-20.md 4.3): their configuration, their
-// records and the files those hold. Every handler is one call of the record store `withPortalAccess`
-// bound to this portal user (a file is reached through that store, `../files/held.ts`), whose
-// policy decides what is answered and what may be written; nothing here reads the database or
-// filters an answer itself. A record type the user's roles allow nothing on is no type for them
-// (`forType`), so no answer tells which types the workspace has. A create and an update may also point only at records the user reads
+// What a portal user reads and writes, and what a public link reads (docs/design/part-20.md 4.3): the
+// configuration, the records and the files those hold. Every handler is one call of the record store
+// `withPortalAccess` bound to this portal user, or `withLinkAccess` to this link (a file is reached
+// through that store, `../files/held.ts`), whose policy decides what is answered and what may be
+// written; nothing here reads the database or filters an answer itself. A record type the caller's
+// roles allow nothing on is no type for them (`forType`), so no answer tells which types the
+// workspace has. Every write asks for a portal user, whatever its `meta` says: a link only reads.
+// A create and an update may also point only at records the user reads
 // (`references.ts`), and a create asks the tenant's quota `records.count`, which the member API asks
 // from the procedure's `meta.quota`.
 import { ERRORS } from '@erp/api-contract';
@@ -26,40 +28,61 @@ import type { PortalContext, PortalUserInfo } from './context.ts';
 import { onlyReadableReferences } from './references.ts';
 import { portalImpl } from './rpc.ts';
 
-/** The context of a signed-in portal user, with everything their access gives. */
-export interface PortalUserContext extends PortalContext {
-  portalUser: PortalUserInfo;
+type Unauthenticated = { UNAUTHENTICATED: () => Error };
+
+/** The context of whoever has an access, a portal user or a link, with everything it gives. */
+export interface PortalReaderContext extends PortalContext {
   config: ResolvedConfig;
   schema: SchemaView;
   policy: AccessPolicy;
   store: RecordStore;
 }
+/** The same of a signed-in portal user. */
+export interface PortalUserContext extends PortalReaderContext {
+  portalUser: PortalUserInfo;
+}
 
-/** The context as a portal user's; `UNAUTHENTICATED` when there is none. */
+/** The context as one that reads; `UNAUTHENTICATED` without an access. */
+function readerContext(context: PortalContext, errors: Unauthenticated): PortalReaderContext {
+  const { portalUser, link, config, schema, policy, store } = context;
+  if (!portalUser && !link) throw errors.UNAUTHENTICATED();
+  if (!config || !schema || !policy || !store) throw errors.UNAUTHENTICATED();
+  return { ...context, config, schema, policy, store };
+}
+
+/** The context as a portal user's; `UNAUTHENTICATED` when there is none, for a link too. */
 export function portalUserContext(
   context: PortalContext,
-  errors: { UNAUTHENTICATED: () => Error },
+  errors: Unauthenticated,
 ): PortalUserContext {
-  const { portalUser, config, schema, policy, store } = context;
-  if (!portalUser || !config || !schema || !policy || !store) throw errors.UNAUTHENTICATED();
-  return { ...context, portalUser, config, schema, policy, store };
+  const { portalUser } = context;
+  if (!portalUser) throw errors.UNAUTHENTICATED();
+  return { ...readerContext(context, errors), portalUser };
 }
 
 /**
- * The context for a record type that is asked for by id. One the roles allow nothing on, which
+ * `caller` for a record type that is asked for by id. One the roles allow nothing on, which
  * `portal.config` does not name either, is `NOT_FOUND`, as an id that is no type: the record types of
  * a template have the same ids in every tenant, so any other answer would tell which ones are used.
  */
-function forType(
-  context: PortalContext,
-  errors: { UNAUTHENTICATED: () => Error; NOT_FOUND: () => Error },
+function forType<C extends PortalReaderContext>(
+  caller: C,
+  errors: { NOT_FOUND: () => Error },
   typeId: string,
-): PortalUserContext {
-  const user = portalUserContext(context, errors);
-  const entry = Object.hasOwn(user.policy.types, typeId) ? user.policy.types[typeId] : undefined;
+): C {
+  const { types } = caller.policy;
+  const entry = Object.hasOwn(types, typeId) ? types[typeId] : undefined;
   if (!entry || !RULE_ACTIONS.some((action) => entry[action].allow)) throw errors.NOT_FOUND();
-  return user;
+  return caller;
 }
+
+type TypeErrors = Unauthenticated & { NOT_FOUND: () => Error };
+/** Who reads records of a type: a portal user or a link. */
+const reading = (context: PortalContext, errors: TypeErrors, typeId: string) =>
+  forType(readerContext(context, errors), errors, typeId);
+/** Who writes records of a type: a portal user. */
+const writing = (context: PortalContext, errors: TypeErrors, typeId: string) =>
+  forType(portalUserContext(context, errors), errors, typeId);
 
 /** The label of a record as the store's own user may read it; null when they may not, or it is gone. */
 export async function recordLabel(
@@ -98,12 +121,8 @@ const written = <T>(
   });
 
 /** What a held file is reached with; `NOT_FOUND` for a tenant without `files.attachments`. */
-function fileAccess(
-  context: PortalContext,
-  errors: { UNAUTHENTICATED: () => Error; NOT_FOUND: () => Error },
-  typeId: string,
-): AttachmentAccess {
-  const { db, store, schema, policy, features } = forType(context, errors, typeId);
+function fileAccess(context: PortalContext, errors: TypeErrors, typeId: string): AttachmentAccess {
+  const { db, store, schema, policy, features } = reading(context, errors, typeId);
   if (!features.includes('files.attachments')) throw errors.NOT_FOUND();
   return { db, store, schema, policy };
 }
@@ -112,31 +131,32 @@ const { config, records, files } = portalImpl.portal;
 
 /** The handlers `portalProcedures` takes in. */
 export const portalData = {
+  // A portal user's only: `rpc.ts` answers a link before this (`CLOSED_TO_LINKS`).
   config: config.handler(({ context, errors }) => portalUserContext(context, errors).config),
   records: {
     list: records.list.handler(({ input, context, errors }) =>
-      mapped(errors, () => forType(context, errors, input.typeId).store.list(input)),
+      mapped(errors, () => reading(context, errors, input.typeId).store.list(input)),
     ),
     get: records.get.handler(({ input, context, errors }) =>
       mapped(errors, () =>
-        forType(context, errors, input.typeId).store.get(input.typeId, input.id),
+        reading(context, errors, input.typeId).store.get(input.typeId, input.id),
       ),
     ),
     totals: records.totals.handler(({ input, context, errors }) =>
       mapped(errors, () => {
         const { fresh, ...query } = input;
-        const { store } = forType(context, errors, input.typeId);
+        const { store } = reading(context, errors, input.typeId);
         return store.totals(query, fresh === undefined ? {} : { fresh });
       }),
     ),
     labels: records.labels.handler(({ input, context, errors }) =>
       mapped(errors, () =>
-        forType(context, errors, input.typeId).store.labels(input.typeId, input.ids),
+        reading(context, errors, input.typeId).store.labels(input.typeId, input.ids),
       ),
     ),
     computed: records.computed.handler(({ input, context, errors }) =>
       mapped(errors, () =>
-        forType(context, errors, input.typeId).store.computed(
+        reading(context, errors, input.typeId).store.computed(
           input.typeId,
           input.ids,
           input.fieldIds,
@@ -146,7 +166,7 @@ export const portalData = {
     create: records.create.handler(({ input, context, errors }) =>
       written(errors, async () => {
         const { typeId, ...rest } = input;
-        const user = forType(context, errors, input.typeId);
+        const user = writing(context, errors, input.typeId);
         // The right before the quota: who may not create is told so, never that a limit is reached.
         if (!(await user.store.allows(typeId, 'create'))) throw new ForbiddenError();
         await onlyReadableReferences(user, typeId, rest.values);
@@ -157,7 +177,7 @@ export const portalData = {
     update: records.update.handler(({ input, context, errors }) =>
       written(errors, async () => {
         const { typeId, id, ...rest } = input;
-        const user = forType(context, errors, input.typeId);
+        const user = writing(context, errors, input.typeId);
         await onlyReadableReferences(user, typeId, rest.values, id);
         return user.store.update(typeId, id, rest);
       }),
@@ -165,7 +185,7 @@ export const portalData = {
     remove: records.remove.handler(({ input, context, errors }) =>
       written(errors, async () => {
         const { typeId, id, ...rest } = input;
-        await forType(context, errors, input.typeId).store.remove(typeId, id, rest);
+        await writing(context, errors, input.typeId).store.remove(typeId, id, rest);
         return { id };
       }),
     ),

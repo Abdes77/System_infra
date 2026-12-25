@@ -13,7 +13,8 @@
 // cross (T20C: A's portal traffic never draws on B's, a portal user's or a link's bucket is never a
 // member's or a key's, one id in two tenants is two buckets, a preview name charges the tenant it
 // names only, a cookie of B on A's host is a stranger's), A at its ceiling of portal users changes nothing for B, and
-// a public link is nobody outside its own tenant and after its end (T20D). Nothing of B may come
+// a public link is nobody outside its own tenant and after its end, and shows no other record of its
+// type, nothing of the visitor's own session and nothing by an id of B (T20D). Nothing of B may come
 // back and nothing of B may change. Tenants of the world and of this file only; the fake inbox
 // only through `readFakeInboxSince`.
 import './faults.ts';
@@ -1219,6 +1220,117 @@ describe('a public link never crosses tenants and ends for good (T20D)', () => {
         expect([answer.status, codeOf(answer.data)], path).toEqual([404, 'NOT_FOUND']);
       }
     }
+  });
+
+  /** The answer without what differs each time a download is signed. */
+  const steady = ({ status, data }: Answer) => {
+    const { url, expiresAt, ...rest } = (data ?? {}) as { url?: string; expiresAt?: string };
+    return url === undefined
+      ? { status, data }
+      : { status, data: { ...rest, signed: !!expiresAt } };
+  };
+
+  it('T20D attack: a link never shows another record of the type', async () => {
+    const { sharedTypeId: typeId, spareRecordId, portalRecordId, nameFieldId } = w.a.ids;
+    const { token } = await linkOfA();
+    const other = (id: string): [string, Record<string, unknown>][] => {
+      const root = { op: 'eq', left: { field: 'id' }, right: { value: id } };
+      const file = { recordId: id, fieldId: w.a.ids.attachmentFieldId };
+      return [
+        ['portal.records.get', { id }],
+        ['portal.records.list', { filter: { v: 1, root } }],
+        [
+          'portal.records.totals',
+          {
+            filter: { v: 1, root },
+            groupBy: { field: nameFieldId },
+            measures: [{ fn: 'count' }],
+          },
+        ],
+        ['portal.records.labels', { ids: [id] }],
+        ['portal.records.computed', { ids: [id] }],
+        ['portal.files.info', file],
+        ['portal.files.download', { ...file, fileId: w.a.ids.attachmentFileId }],
+      ];
+    };
+    const ask = (path: string, input: Record<string, unknown>) =>
+      asLink(token, path, { input: { typeId, ...input } });
+    const [spare, never, own] = [other(spareRecordId), other(newId()), other(portalRecordId)];
+    for (const [i, [path, input]] of spare.entries()) {
+      const answer = await ask(path, input);
+      expect(answer, path).toEqual(await ask(path, never[i]?.[1] ?? {}));
+      expect(JSON.stringify(answer), path).not.toContain(spareRecordId);
+      // The control: the same call about its own record finds it.
+      expect(steady(await ask(path, own[i]?.[1] ?? {})), path).not.toEqual(steady(answer));
+    }
+    // Nor without a filter: the type holds more than the one record it shows.
+    const { data } = await ask('portal.records.list', {});
+    expect((data as { rows: { id: string }[] }).rows.map((row) => row.id)).toEqual([
+      portalRecordId,
+    ]);
+    const held = await asOwner('records.list', { typeId });
+    expect((held.data as { rows: { id: string }[] }).rows.map((row) => row.id)).toContain(
+      spareRecordId,
+    );
+    await expectBUnchanged();
+  });
+
+  it("T20D attack: a link request with another portal user's cookie is answered as one without", async () => {
+    // It shows the spare record, so what the portal user of either cookie sees is another one.
+    const { token } = await linkOfA({ recordId: w.a.ids.spareRecordId });
+    const { sharedTypeId: typeId, portalRecordId, spareRecordId } = w.a.ids;
+    const ofUser = [w.a.portal.portalUserId, portalRecordId];
+    for (const path of linkReadable()) {
+      for (const ids of [w.a.ids, { ...w.a.ids, portalRecordId: spareRecordId }]) {
+        const input = portalEntryOf(path)?.input(ids);
+        const alone = steady(await asLink(token, path, { input }));
+        for (const { cookie } of [w.a.portal, w.b.portal]) {
+          expect(steady(await asLink(token, path, { input, cookie })), path).toEqual(alone);
+        }
+        for (const id of ofUser) expect(JSON.stringify(alone), path).not.toContain(id);
+      }
+    }
+    // The control: the cookie alone reads the record of its portal user, and not the link's.
+    const rows = async (answer: Promise<Answer>) =>
+      ((await answer).data as { rows: { id: string }[] }).rows.map((row) => row.id);
+    expect(await rows(asPortalUser('portal.records.list', { typeId }))).toEqual([portalRecordId]);
+    const beside = asLink(token, 'portal.records.list', {
+      input: { typeId },
+      cookie: w.a.portal.cookie,
+    });
+    expect(await rows(beside)).toEqual([spareRecordId]);
+    await expectBUnchanged();
+  });
+
+  it("T20D attack: every procedure a link reads, with B's ids: the answer of an unknown id, nothing of B, B unchanged", async () => {
+    const { token } = await linkOfA();
+    let swapped = 0;
+    for (const path of linkReadable()) {
+      const entry = portalEntryOf(path) as ProcedureEntry;
+      const ask = (ids: typeof w.a.ids) => asLink(token, path, { input: entry.input(ids) });
+      const valid = await ask(w.a.ids);
+      expect(valid.status, path).toBe(path === 'portal.config' ? 404 : 200);
+      expect(leaksOf(valid.data, w.b), path).toEqual([]);
+      for (const [from, to] of Object.entries(entry.swap) as [IdKind, IdKind][]) {
+        const [theirs, unknown] = [String(w.b.ids[to]), newId()];
+        const answer = await ask({ ...w.a.ids, [from]: theirs });
+        const shown = JSON.stringify(answer);
+        expect(answer.status, shown).toBeLessThan(500);
+        expect(
+          leaksOf(answer.data, w.b, sentIds(entry.input({ ...w.a.ids, [from]: theirs }))),
+        ).toEqual([]);
+        const ofUnknown = await ask({ ...w.a.ids, [from]: unknown });
+        expect(shown.replaceAll(theirs, unknown), `${path}, ${from}`).toBe(
+          JSON.stringify(ofUnknown),
+        );
+        swapped += 1;
+      }
+      // All of B's ids at once.
+      const all = await ask(w.b.ids);
+      expect(leaksOf(all.data, w.b, sentIds(entry.input(w.b.ids))), path).toEqual([]);
+    }
+    expect(swapped).toBeGreaterThan(10);
+    await expectBUnchanged();
   });
 
   it('tenant portal: T20D: every change procedure with a link is 401 and changes nothing, in A and in B', async () => {

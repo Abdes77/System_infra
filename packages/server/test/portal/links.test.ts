@@ -4,7 +4,8 @@
 // KP4 is read from the three cases of that name. Two apps stand for two processes: each has its own
 // caches, and a row a case writes itself drops none of them. The tenant database is wrapped with a
 // recorder, as in access.test.ts, so what a request sends is seen. No case waits: an end is written
-// into the row, a limit is reached on a still clock. Tenants of this file only.
+// into the row, a limit is reached on a still clock. What the data procedures answer a link is in
+// links-data.test.ts. Tenants of this file only.
 import { inspect } from 'node:util';
 import { contractToJson, type PortalProcedureMeta, portalContract } from '@erp/api-contract';
 import { type ConfigObject, effectiveConfig, toSchemaView } from '@erp/config';
@@ -36,9 +37,10 @@ import { PORTAL_LINK_HEADER } from '../../src/portal/rate.ts';
 import { portalImpl } from '../../src/portal/rpc.ts';
 import { newPortalToken, portalTokenHash } from '../../src/portal/session.ts';
 import { type PortalTestApp, portalApp, portalSignIn, seedPortalUser } from '../../src/testing.ts';
+import { useLocalStore } from '../files/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { clock, errorOf, portalRequest, rateHeaders, setLimits } from './limits-support.ts';
-import { type LinkRow, onTenant, seedLink, tenantRows } from './link-rows.ts';
+import { type LinkRow, onTenant, seedFile, seedLink, tenantRows } from './link-rows.ts';
 
 /** What the tenant databases were sent while `on`; `busyAt` refuses a statement with this text. */
 const probe = vi.hoisted(() => ({ on: false, log: [] as string[], busyAt: null as string | null }));
@@ -112,7 +114,7 @@ const entry = (id: string, kind: string, key: string, body: Record<string, unkno
   ({ id, kind, key, rev: 1, body }) as unknown as ConfigObject;
 const all = { allow: true };
 
-const [QUOTE, TITLE, STATUS] = [newId(), newId(), newId()];
+const [QUOTE, TITLE, STATUS, PAPERS] = [newId(), newId(), newId(), newId()];
 const [VIEWER, SHARER, NO_EXPORT, DESK] = [newId(), newId(), newId(), newId()];
 const [PAGE, PLAIN] = [newId(), newId()];
 const recordType = (id: string, key: string, labelFieldId: string) =>
@@ -122,8 +124,8 @@ const recordType = (id: string, key: string, labelFieldId: string) =>
     storage: 'json',
     labelFieldId,
   });
-const text = (id: string, typeId: string, key: string) =>
-  entry(id, 'field', key, { typeId, name: en(key), order: 1, type: 'text' });
+const text = (id: string, typeId: string, key: string, type = 'text') =>
+  entry(id, 'field', key, { typeId, name: en(key), order: 1, type });
 const role = (id: string, key: string, rules: Record<string, unknown>, audience?: 'portal') =>
   entry(id, 'role', key, {
     name: en(key),
@@ -150,6 +152,7 @@ const types = [
   recordType(QUOTE, 'x_quote', TITLE),
   text(TITLE, QUOTE, 'x_title'),
   text(STATUS, QUOTE, 'x_status'),
+  text(PAPERS, QUOTE, 'x_papers', 'attachment'),
 ];
 const members = [
   role(SHARER, 'x_sharer', { [QUOTE]: everything }),
@@ -169,8 +172,9 @@ interface Workspace {
   db: TenantDb;
   /** The member who makes the links; holds `SHARER`. */
   creator: string;
-  /** The record they show. */
+  /** The record they show, and the file it holds. */
   quote: string;
+  paper: string;
 }
 const tenants: string[] = [];
 async function workspace(objects: ConfigObject[] = base): Promise<Workspace> {
@@ -184,7 +188,11 @@ async function workspace(objects: ConfigObject[] = base): Promise<Workspace> {
     pins: [],
     doc: { schemaVersion: 2, objects },
   });
-  await overrideFeatures(tenantId, { portal: true, 'portal.links': true });
+  await overrideFeatures(tenantId, {
+    portal: true,
+    'portal.links': true,
+    'files.attachments': true,
+  });
   await onTenant(
     tenantId,
     'insert into tenant.portal_settings (tenant_id, enabled) values ($1::uuid, true)',
@@ -192,17 +200,23 @@ async function workspace(objects: ConfigObject[] = base): Promise<Workspace> {
   );
   const creator = newId();
   await setUserRoles(db, actor, creator, [SHARER]);
-  const quote = await add(tenantId);
-  return { tenantId, host: portalHostFor(tenant.subdomain), db, creator, quote };
+  const paper = await seedFile(tenantId, 'paper.txt');
+  const quote = await add(tenantId, QUOTE, TITLE, { [PAPERS]: [paper] });
+  return { tenantId, host: portalHostFor(tenant.subdomain), db, creator, quote, paper };
 }
 /** A store that asks no rule. */
 async function systemStore(tenantId: string): Promise<RecordStore> {
   const schema = toSchemaView(effectiveConfig(await loadConfigInput(tenantId, [])));
   return createRecordStore({ db: getTenantDb(tenantId), schema, policy: systemPolicy(), actor });
 }
-async function add(tenantId: string, typeId = QUOTE, titleId = TITLE): Promise<string> {
+async function add(
+  tenantId: string,
+  typeId = QUOTE,
+  titleId = TITLE,
+  more: Record<string, string[]> = {},
+): Promise<string> {
   const store = await systemStore(tenantId);
-  return (await store.create(typeId, { values: { [titleId]: 'Quote 7' } })).id;
+  return (await store.create(typeId, { values: { [titleId]: 'Quote 7', ...more } })).id;
 }
 /** Publishes the whole document as the next version. */
 const publish = (w: Workspace, version: number, objects: ConfigObject[]) =>
@@ -312,7 +326,7 @@ const NOT_FOUND = {
 /** An input each procedure takes, about the workspace's quote. */
 const inputOf = (w: Workspace, path: string): unknown => {
   const of = { typeId: QUOTE, id: w.quote };
-  const file = { typeId: QUOTE, recordId: w.quote, fieldId: TITLE };
+  const file = { typeId: QUOTE, recordId: w.quote, fieldId: PAPERS };
   const inputs: Record<string, unknown> = {
     'portal.profileSet': { name: 'Somebody else' },
     'portal.records.list': { typeId: QUOTE },
@@ -324,7 +338,7 @@ const inputOf = (w: Workspace, path: string): unknown => {
     'portal.records.update': { ...of, expectedVersion: 1, values: { [TITLE]: 'Changed' } },
     'portal.records.remove': { ...of, expectedVersion: 1 },
     'portal.files.info': file,
-    'portal.files.download': { ...file, fileId: newId() },
+    'portal.files.download': { ...file, fileId: w.paper },
   };
   return inputs[path];
 };
@@ -418,15 +432,6 @@ describe('a link that opens', () => {
     expect(after.configVersion).toBe(2);
     expect(new Set([...versions, after.permissionsVersion]).size).toBe(4);
   });
-
-  it('the data procedures still refuse it as nobody', async () => {
-    const app = newApp();
-    for (const path of pathsOf('session-or-link')) {
-      if (path === 'portal.me' || path === 'portal.linkOpen') continue;
-      const res = await sendLink(app, w, { token: live.token, path, input: inputOf(w, path) });
-      expect([res.status, (await errorOf(res)).code], path).toEqual([401, 'UNAUTHENTICATED']);
-    }
-  });
 });
 
 describe('a link that ends', () => {
@@ -458,6 +463,8 @@ describe('a link that ends', () => {
       await linkOf(w, { expiresAt: "now() - interval '1 minute'" }),
       await linkOf(w, { revokedAt: 'now()' }),
     ];
+    // A download is signed by the local store.
+    useLocalStore();
     const app = newApp();
     const before = await tenantRows(w.tenantId);
     // The premise: the tables a request could touch are read, and hold rows.
@@ -466,15 +473,26 @@ describe('a link that ends', () => {
     }
     expect(recordsIn(before)).toContain(w.quote);
     const statuses = new Set<number>();
+    const ofLive: Record<string, number[]> = {};
     for (const { path } of metas) {
       for (const token of [live.token, expired.token, revoked.token, newPortalToken(), 'x']) {
         for (const cookie of [undefined, user.cookie]) {
           const res = await sendLink(app, w, { token, cookie, path, input: inputOf(w, path) });
           statuses.add(res.status);
+          if (token === live.token) ofLive[path] = [...(ofLive[path] ?? []), res.status];
         }
       }
     }
     expect([...statuses].sort()).toEqual([200, 401, 404]);
+    // The premise: the open link was answered by everything a link reads, a download included; its
+    // configuration is refused until T20DS04d.
+    const answered = (path: string) => (path === 'portal.config' ? 404 : 200);
+    expect(ofLive).toEqual({
+      ...Object.fromEntries(pathsOf('session').map((path) => [path, [401, 401]])),
+      ...Object.fromEntries(
+        pathsOf('session-or-link').map((path) => [path, [answered(path), answered(path)]]),
+      ),
+    });
     expect(await tenantRows(w.tenantId)).toEqual(before);
     // The control: a change of the portal user is seen by the same reading.
     const named = await app.as(user, w.host).call('portal.profileSet', { name: `Visitor ${tag}` });
@@ -770,6 +788,34 @@ describe('the header alone decides', () => {
     // The control: the same create in the name of nobody in particular commits.
     const made = await unruled({ ...context.actor }).create(QUOTE, { values });
     expect(recordsIn(await tenantRows(w.tenantId))).toContain(made.id);
+  });
+
+  it('a handler that writes refuses a link whatever its meta says', async () => {
+    const contexts: PortalContext[] = [];
+    expect(await statusOf(newApp({ router: capturing(contexts) }), w, live.token)).toBe(200);
+    const [context] = contexts as [PortalContext];
+    // Everything a handler could ask for is there but the portal user.
+    expect(context).toMatchObject({ portalUser: null, link: { id: live.id } });
+    for (const part of ['config', 'schema', 'policy', 'store'] as const) {
+      expect(context[part], part).not.toBeNull();
+    }
+    const before = await tenantRows(w.tenantId);
+    const { records, profileSet } = portalProcedures;
+    const values = { [TITLE]: 'By a link' };
+    const quote = { typeId: QUOTE, id: w.quote, expectedVersion: 1 };
+    const refused = { code: 'UNAUTHENTICATED' };
+    await expect(
+      call(records.create, { typeId: QUOTE, values }, { context }),
+    ).rejects.toMatchObject(refused);
+    await expect(call(records.update, { ...quote, values }, { context })).rejects.toMatchObject(
+      refused,
+    );
+    await expect(call(records.remove, quote, { context })).rejects.toMatchObject(refused);
+    await expect(call(profileSet, { name: 'A link' }, { context })).rejects.toMatchObject(refused);
+    expect(await tenantRows(w.tenantId)).toEqual(before);
+    // The control: called the same way, one that reads answers.
+    const read = await call(records.get, { typeId: QUOTE, id: w.quote }, { context });
+    expect(read?.id).toBe(w.quote);
   });
 
   it('a batch path is 404 with a link header', async () => {

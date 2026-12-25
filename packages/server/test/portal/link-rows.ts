@@ -61,6 +61,26 @@ export async function seedLink(
 }
 
 /**
+ * A clean attachment no record holds yet, uploaded by `uploadedBy` (null: a file of the system); its
+ * id. A save of the same writer claims it. No bytes are stored.
+ */
+export async function seedFile(
+  tenantId: string,
+  name: string,
+  uploadedBy: string | null = null,
+): Promise<string> {
+  const id = newId();
+  await onTenant(
+    tenantId,
+    `insert into tenant.file_objects
+       (tenant_id, id, kind, name, content_type, size, status, uploaded_by)
+     values ($1::uuid, $2::uuid, 'attachment', $3, 'text/plain', 10, 'clean', $4::uuid)`,
+    [id, name, uploadedBy],
+  );
+  return id;
+}
+
+/**
  * Every row of the tenant as text, by table: every table of schema `tenant`, from the catalog, so a
  * table added later is read too.
  */

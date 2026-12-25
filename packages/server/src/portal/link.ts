@@ -2,13 +2,15 @@
 // request is judged by the token in its header alone, afresh each time. `readPortalLink` finds the
 // row and everything else about it that may change between two requests, in one statement; nothing
 // of it is ever kept. `withLinkAccess` builds what the link shows and asks whether it still shows its
-// record. Both answer null for every reason alike, so the caller has one refusal to give.
+// record. Both answer null for every reason alike, so the caller has one refusal to give. The store it
+// builds is the only one a link's answers come from: it names no member and says nothing of how much
+// the company has (`linkStore`).
 //
 // The token is a secret: only its hash leaves this file, into the statement, and nothing here puts
 // either into an error, a log line or the context.
 import { loadLinkAccess } from '@erp/config/server';
-import type { TenantDb } from '@erp/db';
-import { createRecordStore } from '@erp/records';
+import { ForbiddenError, type TenantDb } from '@erp/db';
+import { createRecordStore, type RecordRow, type RecordStore } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
 import { readOnlyActor } from './access.ts';
 import type { PortalContext, PortalLinkInfo } from './context.ts';
@@ -72,11 +74,66 @@ export async function readPortalLink(
   };
 }
 
+/** The system fields that hold a member. The fields of the type that name one are hidden by the policy. */
+const MEMBER_FIELDS: ReadonlySet<string> = new Set(['ownerId', 'createdBy', 'updatedBy']);
+/** No type has a field of this name, so the store refuses it as it refuses any unknown field. */
+const NO_FIELD = '';
+
+/** A row as a link gets it: without the three members of its system fields. */
+const namingNobody = (row: RecordRow): RecordRow => ({
+  ...row,
+  ownerId: null,
+  createdBy: null,
+  updatedBy: null,
+});
+
+/** A part of a query in which each use of a member field, at any depth, is one of an unknown field. */
+function askingNobody<T>(part: T): T {
+  if (Array.isArray(part)) return part.map(askingNobody) as T;
+  if (typeof part !== 'object' || part === null) return part;
+  const entries = Object.entries(part).map(([key, value]) => {
+    const named = key === 'field' && typeof value === 'string' && MEMBER_FIELDS.has(value);
+    return [key, named ? NO_FIELD : askingNobody(value)];
+  });
+  return Object.fromEntries(entries) as T;
+}
+
+/** `askingNobody` for a query but for its scope, which holds values under names the caller chose. */
+function linkQuery<Q extends { scope?: unknown }>(query: Q): Q {
+  const { scope, ...rest } = query;
+  return { ...askingNobody(rest), ...(scope === undefined ? {} : { scope }) } as Q;
+}
+
+/**
+ * `store`, which holds the link's policy, as a link may use it (permissions.md §5.7, "No member"): no
+ * row names a member, a query that names one of the three system fields is refused as one that names
+ * an unknown field, and a list carries no `notice`, which tells that the type is a large one. The
+ * versions of a record are not for a link: they name who made them.
+ */
+function linkStore(store: RecordStore): RecordStore {
+  return {
+    ...store,
+    list: async (query) => {
+      const { rows, nextCursor } = await store.list(linkQuery(query));
+      return { rows: rows.map(namingNobody), nextCursor };
+    },
+    get: async (typeId, id) => {
+      const row = await store.get(typeId, id);
+      return row && namingNobody(row);
+    },
+    getMany: async (typeId, ids) => (await store.getMany(typeId, ids)).map(namingNobody),
+    totals: (query, options) => store.totals(linkQuery(query), options),
+    history: async () => {
+      throw new ForbiddenError();
+    },
+  };
+}
+
 /**
  * The context of a link request with its access parts, or null when the link shows nothing now: its
- * role, its creator, its page or its record no longer carries it. The store is the link's own (its
- * policy, no org unit, no shared totals), and the actor of the context and of the store is one whose
- * changes are never committed.
+ * role, its creator, its page or its record no longer carries it. The store is the link's own
+ * (`linkStore`; its policy, no org unit, no shared totals), and the actor of the context and of the
+ * store is one whose changes are never committed.
  */
 export async function withLinkAccess(
   ctx: PortalContext,
@@ -88,7 +145,7 @@ export async function withLinkAccess(
   const { config, schema, version } = found.access;
   const policy = effectivePolicy(found.access.policy, schema);
   const actor = readOnlyActor({ userId: link.id, staffId: null, requestId });
-  const store = createRecordStore({ db, schema, policy, actor, actorOrgUnitId: null });
+  const store = linkStore(createRecordStore({ db, schema, policy, actor, actorOrgUnitId: null }));
   if (!(await store.allows(link.typeId, 'read', link.recordId))) return null;
   return {
     ...ctx,

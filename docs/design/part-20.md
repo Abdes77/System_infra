@@ -548,7 +548,7 @@ Routes of the portal API (no session):
 | `portal.me` | T20A | `portal`, `session-or-link`, read | none | `{ portalUser: { id, name, email } \| null, link: { id, expiresAt } \| null, tenant: { id, name }, record: { typeId, id, label: string \| null } \| null, features: string[], permissionsVersion: number, configVersion: number, locked: boolean }` |
 | `portal.profileSet` | T20A | `portal`, `session`, change | `{ name }` (1 to 100) | `{ name }`; `commitChange` action `portal.user.profile` |
 | `portal.config` | T20B | `portal`, `session-or-link`, read | none | the `ResolvedConfig` schema of `config.resolved` |
-| `portal.records.list`, `.get`, `.totals`, `.labels` | T20B | `portal`, `session-or-link`, read | as `records.*` | as `records.*` |
+| `portal.records.list`, `.get`, `.totals`, `.labels`, `.computed` | T20B | `portal`, `session-or-link`, read | as `records.*` | as `records.*` |
 | `portal.records.create`, `.update`, `.remove` | T20B | `portal`, `session`, change | as `records.*` | as `records.*` |
 | `portal.files.info`, `.download` | T20B | `portal`, `session-or-link`, read | as T03's `files.info`, `files.download` | as those |
 | `portal.linkOpen` | T20D | `portal.links`, `session-or-link`, read | none (the header) | `{ link: { id, expiresAt, typeId, recordId, pageId, paramName } }`; `NOT_FOUND` without a valid link, for a signed-in portal user too |
@@ -1066,6 +1066,7 @@ check (part 4, part 12), `packages/blocks/src/contract.ts` (one optional member)
   in the gate's cache of 30 seconds and ends no link, so the row's statement asks it; the role, the
   creator, the page and the record are judged on every request too; `portal.links` is needed for every
   procedure; the header alone decides, and what the time of a `404` tells is written down.
+- **4.3 (T20DS04c):** the table left out `portal.records.computed`, which came with T20B.
 - **Later, in no track:** passkeys for portal users; uploads and public forms in the portal; a
   record's PDF through a link; a portal user's own language; portal content in the CRM template.
 
