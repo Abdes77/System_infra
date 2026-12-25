@@ -1,0 +1,767 @@
+diff --git a/autobuild/reports/TADMS14a.md b/autobuild/reports/TADMS14a.md
+new file mode 100644
+index 0000000000..1d94164f32
+--- /dev/null
++++ b/autobuild/reports/TADMS14a.md
+@@ -0,0 +1,85 @@
++STATUS: DONE
++
++# TADMS14a · What an answer means: making, paying in, closing
++
++Built in lane 6 on `302290ea9` (TADMS05d). Two new files, nothing else changed, nothing committed.
++
++## Done when
++
++- **Every line by name; every `WireErrorClass` with both outcomes for each of the three; every reason of `not_sent`**:
++  `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/answers.test.ts` → exit 0, `Tests 67 passed (67)`.
++  Groups "every class that certainly did nothing" (11 classes, three tables, making at all five platforms), "what may have happened"
++  (11 classes with outcome `unknown`, and `lost`), "nothing was sent" (the seven reasons, and a build that refused).
++- **A test reads the sources of the five wires**: "every code stands in the source of a wire" (without comments and `notes.ts`;
++  `account_limit` must stand in Meta's). With `close_refused` misspelt in the table it fails.
++- **Properties**: "what may have happened is never ready, failed or a place back"; "a transfer goes out again only when it certainly
++  never did"; "what the store and the tasks demand of a line holds" (a place back only with `refused`, a reason only with `waiting`,
++  a wait above 0 and at most a day with `ready`). 100 drawn answers each.
++- **Attack cases**: codes `constructor`, `__proto__`, `toString`, `hasOwnProperty`, empty, a space; classes, reasons, kinds and
++  outcomes nobody foresaw, also undefined; a message "not applied" beside `unknown`; a message that throws when it is read. The
++  folder `attacks/` has no case for TADMS14a.
++- **Planted faults** (each put into `answers.ts`, the test run, the file put back): 12 of 12 were caught. The outcome not looked at; a code
++  before a class in doubt; a transfer's `conflict` as failed; a closing's `notFound` as again; `in` for `hasOwn` (class, reason); an
++  unknown kind as not sent; a place back after `invalid`; `account_limit` of every platform; no cap on the wait; a code no wire has;
++  the table's own object given out.
++- **The plan's commands**: `tadm-checks.mjs needs tadh tadt` exit 0; `apart` exit 0 (46 files read); `contract` exit 0 (5 copies).
++- **Phases** (`autobuild/steps/phases.sh`): typecheck exit 0, lint exit 0, check exit 0. The first lint run was red for three
++  `fc.assert` without `await` in the new test; they are awaited now, and the runs above are from after that.
++- **`scope TADMS14a`** exit 0. No `save` and no full verify, as the contract says for a lane.
++
++## The tables
++
++`error` counts as certain only with `outcome` `not_applied`. Everything else, `lost`, and any class, reason or kind without a line is
++the first row.
++
++| Answer | Making | Paying in | Closing |
++| --- | --- | --- | --- |
++| in doubt | `unknown`, read back | `unknown` | `read`, at once |
++| `not_sent` | `ready` | `ready` | `again` |
++| `refused` (the build) | `refused`, `platform_not_possible`, place back | `failed` | `by_hand` |
++| `quota` | `waiting` `quota`, `open_by_hand`, 24 h | `failed` | `again`, next day |
++| `permission`, `auth` | `waiting` `manager`, `manager_access` | `failed` | `again`, next day |
++| `policy` | `refused`, task `refused`, place back | `failed` | `again`, next day |
++| `rate`, `transient` | `ready` | `ready` | `again` |
++| `billing` | `waiting` `billing`, `attach_billing` | `ready`, `center_empty`, 1 h | `again`, next day |
++| `invalid` | `waiting` `mistake`, `our_mistake` | `failed` | `again`, next day |
++| `conflict` | `unknown`, read back at once | in doubt | in doubt |
++| `notFound` | in doubt | `failed` | in doubt |
++| code `account_limit` (Meta) | as `quota` | | |
++| code `not_supported` | as a refused build | | `by_hand` |
++| code `shared_portfolio`, `payment_portfolio` | | `failed`, `portfolio` | |
++| code `close_refused` | | | `again`, next day |
++
++Waits: the time the answer names, at most 24 hours, after `rate`, `transient` and `not_sent`; when it names none, 5 minutes after
++`rate`, `transient` and `platform_stopped`, 1 minute after `paced`, 1 hour after the five reasons a person has to end.
++
++Rule 14: not searched: this is the product's own decision table, nothing generic. Used what exists: `SendAnswer`, `WireError` (`transport/`), `RequestReason`, `ListedTaskCode`, `ManagedPlatform`, `DAY_MS` and `HOUR_MS` of `managed/`; `fast-check`, which is installed.
++
++Deviations: three, none against a type of the contract.
++- The brief says the tables also answer `failed_how`; the type of contract section 7 has no such member and was kept. `failed` always means `failed_how` `answer`.
++- The three tables and the waits are exported as data, beside the three functions, so that the test can read the codes they name.
++- `Failed` is not exported, as in the contract.
++
++Also changed: none
++
++Provides: `packages/server/src/advertising/managed/answers.ts`:
++- `type NotSentReason`, `type ManagerAnswer<T>` as in contract section 7
++- `afterCreate(platform: ManagedPlatform, answer: Failed): { to, reason, task, waitMs, readBack, freeSlot }`
++- `afterTransfer(answer: Failed): { to, task, waitMs }`; `afterClose(answer: Failed): { to, waitMs }`
++- `CREATE_ANSWERS`, `TRANSFER_ANSWERS`, `CLOSE_ANSWERS`, `NOT_SENT_WAIT` (data, for tests)
++- For TADMS14: `waitMs` null with `unknown` means the times of `nextLookAt`, 0 means look now. A move after `not_sent` or `refused` takes `unsent: true`; the table does not say it, the kind does. After `platform_not_possible` `accountsToOpen` runs again.
++- For TADMS19b: `failed` is `failed_how` `answer`. Of a `readBalance` ask `afterTransfer` only about `billing`; another error of a read says nothing about a transfer.
++- For TADMS23a: `by_hand` is only what can never work through the interface; that ten days of `again` end in the task `close_by_hand` is counted there (`close_tried_since`).
++
++Skipped: none
++
++Lines for docs/DECISIONS.md:
++- TADMS14a: `notFound` after making an account is in doubt although the wire says `not_applied`: Q41.1223 gives it no line, and the search by marker costs a day while a second account wastes a place for good. After a transfer it is `failed` by `answer`, because Q41.1241 covers every answer that is certain.
++- TADMS14a: `conflict` after a transfer is in doubt whatever the outcome says: "it exists already" can be this very transfer. After a closing `conflict` and `notFound` are read with `getAccount`: the account may be closed already.
++- TADMS14a: `billing` without a portfolio after a transfer means that our Business Center has too little (Q41.1244): `ready`, task `center_empty`, again after an hour.
++- TADMS14a: a time the platform or the door names counts after `rate`, `transient` and `not_sent` only, at most 24 hours; 0, a negative or a broken number counts as not named. Without one: 5 minutes after `rate`, `transient` and `platform_stopped`, 1 minute after `paced`, 1 hour after the other reasons of `not_sent`.
++- TADMS14a: a closing that a build refused or that answers `not_supported` is `by_hand` at once, not after ten days: no later try can work.
++- TADMS14a: a code with a line counts whatever its class, but never where the class or the outcome is in doubt.
++
++Lines for autobuild/FINDINGS.md:
++- (no number) TADMS14a (open; for TADT2's live check and TADMS19b): no page of TikTok names the code for too little money in our Business Center, and TikTok's wire never gives class `billing` for `moveBalance`. The line `billing` → `center_empty` therefore cannot be reached with the real wire yet: such a refusal will probably come as `invalid` (40002). Then no money is in doubt and the next run computes anew, but staff do not get the task `center_empty`. When the live code is known, the wire has to give it class `billing`; the table needs no change.
+diff --git a/packages/server/src/advertising/managed/answers.ts b/packages/server/src/advertising/managed/answers.ts
+new file mode 100644
+index 0000000000..7954142dfa
+--- /dev/null
++++ b/packages/server/src/advertising/managed/answers.ts
+@@ -0,0 +1,239 @@
++// What an answer of our manager's door means (autobuild/specs/TADM/SPEC.md Q41.1223, Q41.1241,
++// Q41.1251): for the making of an account, a transfer and a closing one table each, one line for each
++// case. Pure.
++//
++// Only what is certain leaves the doubt. A wire that does not say `not_applied`, an answer that was
++// lost, and every class, reason or kind that has no line may have happened: such an account is looked
++// for, such a transfer is never sent again, and such a closing is read. Neither the platform's message
++// nor the text of a loss or a refusal is ever read: only classes and codes decide.
++import type { SendAnswer } from '../transport/index.ts';
++import type { WireError, WireErrorClass } from '../transport/wire-types.ts';
++import { DAY_MS, HOUR_MS } from './look-times.ts';
++import type { RequestReason } from './reasons.ts';
++import type { ManagedPlatform } from './rules.ts';
++import type { ListedTaskCode } from './tasks.ts';
++
++export type NotSentReason = Extract<SendAnswer, { kind: 'not_sent' }>['reason'];
++
++/** What a call through our manager's door answers. */
++export type ManagerAnswer<T> =
++  | { kind: 'ok'; value: T }
++  | { kind: 'error'; error: WireError }
++  /** Nothing was sent. */
++  | { kind: 'not_sent'; reason: NotSentReason; retryAfterMs: number | null }
++  /** It may have arrived. */
++  | { kind: 'lost'; code: string }
++  /** The wire refused to build the request, so nothing was sent. */
++  | { kind: 'refused'; why: string };
++type Failed = Exclude<ManagerAnswer<never>, { kind: 'ok' }>;
++
++interface AfterCreate {
++  to: 'ready' | 'waiting' | 'unknown' | 'refused';
++  /** With `waiting`, and only with it. */
++  reason: RequestReason | null;
++  task: ListedTaskCode | null;
++  /** Until the next try or look. Null: a person ends it, or the times of `nextLookAt` count. */
++  waitMs: number | null;
++  /** The account may exist: it is looked for by its marker before anything is sent again. */
++  readBack: boolean;
++  /** No account exists, and the request ends: its place may be given back. */
++  freeSlot: boolean;
++}
++interface AfterTransfer {
++  /** `ready`: the same row is claimed again. `failed`: by the platform's answer (`failed_how`). */
++  to: 'ready' | 'failed' | 'unknown';
++  task: ListedTaskCode | null;
++  /** Set with `ready`, and only with it. */
++  waitMs: number | null;
++}
++interface AfterClose {
++  /** `read`: `getAccount` tells; an account that is still usable is tried again the next day. */
++  to: 'again' | 'read' | 'by_hand';
++  waitMs: number | null;
++}
++
++interface AnswerTable<Line> {
++  /** `lost`, an outcome that is not certain, and whatever has no line. */
++  doubt: Line;
++  /** Its wait is the one of the reason. */
++  notSent: Line;
++  refused: Line;
++  /** For an error with the outcome `not_applied`. Null: in doubt all the same. */
++  classes: Readonly<Record<WireErrorClass, Line | null>>;
++  /** Codes that say more than their class; never where the class is in doubt. */
++  codes: readonly { code: string; platform?: ManagedPlatform; line: Line }[];
++}
++
++const MINUTE_MS = 60_000;
++/** After `rate` and `transient`, when the platform names no time. */
++const SOON_MS = 5 * MINUTE_MS;
++
++/** How long nothing is sent when the door names no time. A new reason must get its line here. */
++export const NOT_SENT_WAIT: Readonly<Record<NotSentReason, number>> = {
++  paced: MINUTE_MS,
++  platform_stopped: SOON_MS,
++  // A person has to change something first.
++  not_available: HOUR_MS,
++  feature_off: HOUR_MS,
++  no_account: HOUR_MS,
++  wrong_account: HOUR_MS,
++  sign_in_again: HOUR_MS,
++};
++
++const created = (to: AfterCreate['to'], more: Partial<AfterCreate> = {}): AfterCreate => ({
++  to,
++  reason: null,
++  task: null,
++  waitMs: null,
++  readBack: false,
++  freeSlot: false,
++  ...more,
++});
++const LIMIT = created('waiting', { reason: 'quota', task: 'open_by_hand', waitMs: DAY_MS });
++const MANAGER = created('waiting', { reason: 'manager', task: 'manager_access' });
++const UNSUPPORTED = created('refused', { task: 'platform_not_possible', freeSlot: true });
++
++/** Q41.1223, the last paragraph. */
++export const CREATE_ANSWERS: AnswerTable<AfterCreate> = {
++  doubt: created('unknown', { readBack: true }),
++  notSent: created('ready', { waitMs: HOUR_MS }),
++  refused: UNSUPPORTED,
++  classes: {
++    quota: LIMIT,
++    permission: MANAGER,
++    auth: MANAGER,
++    policy: created('refused', { task: 'refused', freeSlot: true }),
++    rate: created('ready', { waitMs: SOON_MS }),
++    transient: created('ready', { waitMs: SOON_MS }),
++    billing: created('waiting', { reason: 'billing', task: 'attach_billing' }),
++    invalid: created('waiting', { reason: 'mistake', task: 'our_mistake' }),
++    // It exists already, perhaps ours: read back at once.
++    conflict: created('unknown', { readBack: true, waitMs: 0 }),
++    // The spec gives it no line.
++    notFound: null,
++    unknown: null,
++  },
++  codes: [
++    { code: 'account_limit', platform: 'meta', line: LIMIT },
++    { code: 'not_supported', line: UNSUPPORTED },
++  ],
++};
++
++const FAILED: AfterTransfer = { to: 'failed', task: null, waitMs: null };
++const PORTFOLIO: AfterTransfer = { to: 'failed', task: 'portfolio', waitMs: null };
++const PAY_LATER: AfterTransfer = { to: 'ready', task: null, waitMs: SOON_MS };
++
++/** Q41.1241; `billing` also Q41.1244. */
++export const TRANSFER_ANSWERS: AnswerTable<AfterTransfer> = {
++  doubt: { to: 'unknown', task: null, waitMs: null },
++  notSent: PAY_LATER,
++  refused: FAILED,
++  classes: {
++    rate: PAY_LATER,
++    transient: PAY_LATER,
++    // Our own Business Center has too little.
++    billing: { to: 'ready', task: 'center_empty', waitMs: HOUR_MS },
++    auth: FAILED,
++    permission: FAILED,
++    quota: FAILED,
++    policy: FAILED,
++    invalid: FAILED,
++    notFound: FAILED,
++    // "It exists already" can be this very transfer.
++    conflict: null,
++    unknown: null,
++  },
++  codes: [
++    // Of `readBalance`: the money is not the account's own.
++    { code: 'shared_portfolio', line: PORTFOLIO },
++    { code: 'payment_portfolio', line: PORTFOLIO },
++  ],
++};
++
++const NEXT_DAY: AfterClose = { to: 'again', waitMs: DAY_MS };
++const CLOSE_LATER: AfterClose = { to: 'again', waitMs: SOON_MS };
++const BY_HAND: AfterClose = { to: 'by_hand', waitMs: null };
++
++/** Q41.1251. That ten days of trying end in `by_hand` too is the caller's to count. */
++export const CLOSE_ANSWERS: AnswerTable<AfterClose> = {
++  doubt: { to: 'read', waitMs: 0 },
++  notSent: CLOSE_LATER,
++  refused: BY_HAND,
++  classes: {
++    rate: CLOSE_LATER,
++    transient: CLOSE_LATER,
++    auth: NEXT_DAY,
++    permission: NEXT_DAY,
++    quota: NEXT_DAY,
++    policy: NEXT_DAY,
++    billing: NEXT_DAY,
++    invalid: NEXT_DAY,
++    // It may be closed already.
++    notFound: null,
++    conflict: null,
++    unknown: null,
++  },
++  codes: [
++    // TikTok names what is missing: a bill, a transfer, a delivery of the last three days.
++    { code: 'close_refused', line: NEXT_DAY },
++    // The platform's interface cannot close an account at all.
++    { code: 'not_supported', line: BY_HAND },
++  ],
++};
++
++/** The time the answer names, at most a day: a broken header must not stop an account for years. */
++function waitOf(named: number | null, otherwise: number | null): number | null {
++  const isTime = Number.isSafeInteger(named) && (named as number) > 0;
++  return isTime ? Math.min(named as number, DAY_MS) : otherwise;
++}
++
++function errorLine<Line extends { to: string; waitMs: number | null }>(
++  table: AnswerTable<Line>,
++  error: WireError,
++  platform: ManagedPlatform | null,
++): Line {
++  const { class: kind, code, outcome, retryAfterMs } = error;
++  const byClass = Object.hasOwn(table.classes, kind) ? table.classes[kind] : null;
++  if (outcome !== 'not_applied' || byClass === null) return { ...table.doubt };
++  if (byClass.to === table.doubt.to) return { ...byClass };
++  const byCode = table.codes.find(
++    (row) => row.code === code && (row.platform === undefined || row.platform === platform),
++  );
++  if (byCode !== undefined) return { ...byCode.line };
++  if (kind !== 'rate' && kind !== 'transient') return { ...byClass };
++  return { ...byClass, waitMs: waitOf(retryAfterMs, byClass.waitMs) };
++}
++
++function lineOf<Line extends { to: string; waitMs: number | null }>(
++  table: AnswerTable<Line>,
++  answer: Failed,
++  platform: ManagedPlatform | null = null,
++): Line {
++  switch (answer.kind) {
++    case 'error':
++      return errorLine(table, answer.error, platform);
++    case 'refused':
++      return { ...table.refused };
++    case 'not_sent': {
++      const { reason, retryAfterMs } = answer;
++      if (!Object.hasOwn(NOT_SENT_WAIT, reason)) return { ...table.doubt };
++      return { ...table.notSent, waitMs: waitOf(retryAfterMs, NOT_SENT_WAIT[reason]) };
++    }
++    // `lost`, and any kind that is added later.
++    default:
++      return { ...table.doubt };
++  }
++}
++
++/** What a request for an account becomes after `createAccount` did not answer an account. */
++export const afterCreate = (platform: ManagedPlatform, answer: Failed): AfterCreate =>
++  lineOf(CREATE_ANSWERS, answer, platform);
++
++/**
++ * What a transfer becomes after `moveBalance`. Of a `readBalance` that goes before it only a payment
++ * portfolio is asked here: any other error of a read is read again and says nothing about a transfer.
++ */
++export const afterTransfer = (answer: Failed): AfterTransfer => lineOf(TRANSFER_ANSWERS, answer);
++
++/** What is done next after `closeAccount` did not say that the account is closed. */
++export const afterClose = (answer: Failed): AfterClose => lineOf(CLOSE_ANSWERS, answer);
+diff --git a/packages/server/test/advertising/managed/answers.test.ts b/packages/server/test/advertising/managed/answers.test.ts
+new file mode 100644
+index 0000000000..8187542207
+--- /dev/null
++++ b/packages/server/test/advertising/managed/answers.test.ts
+@@ -0,0 +1,425 @@
++// What each answer of our manager's door means for an account, a transfer and a closing (Q41.1223,
++// Q41.1241, Q41.1251): every line by name, and that nothing in doubt is ever called "not done".
++import { readdirSync, readFileSync } from 'node:fs';
++import * as fc from 'fast-check';
++import { describe, expect, it } from 'vitest';
++import {
++  afterClose,
++  afterCreate,
++  afterTransfer,
++  CLOSE_ANSWERS,
++  CREATE_ANSWERS,
++  type ManagerAnswer,
++  NOT_SENT_WAIT,
++  type NotSentReason,
++  TRANSFER_ANSWERS,
++} from '../../../src/advertising/managed/answers.ts';
++import { MANAGED_PLATFORMS } from '../../../src/advertising/managed/rules.ts';
++import { TASKS } from '../../../src/advertising/managed/tasks.ts';
++import type { WireError, WireErrorClass } from '../../../src/advertising/transport/wire-types.ts';
++
++type Failed = Exclude<ManagerAnswer<never>, { kind: 'ok' }>;
++
++const MINUTE = 60_000;
++const HOUR = 60 * MINUTE;
++const DAY = 24 * HOUR;
++
++const error = (kind: WireErrorClass, code = '1', more: Partial<WireError> = {}): Failed => ({
++  kind: 'error',
++  error: {
++    class: kind,
++    code,
++    message: 'a message',
++    retryAfterMs: null,
++    field: null,
++    outcome: 'not_applied',
++    ...more,
++  },
++});
++const unclear = (kind: WireErrorClass, code = '1'): Failed =>
++  error(kind, code, { outcome: 'unknown' });
++const notSent = (reason: NotSentReason, retryAfterMs: number | null = null): Failed => ({
++  kind: 'not_sent',
++  reason,
++  retryAfterMs,
++});
++const LOST: Failed = { kind: 'lost', code: 'timeout' };
++const REFUSED: Failed = { kind: 'refused', why: 'too_long' };
++
++/** As in the contract, so a class that is added there makes this file fail to compile too. */
++const CLASSES = Object.keys({
++  auth: 0,
++  permission: 0,
++  rate: 0,
++  quota: 0,
++  policy: 0,
++  billing: 0,
++  invalid: 0,
++  notFound: 0,
++  conflict: 0,
++  transient: 0,
++  unknown: 0,
++} satisfies Record<WireErrorClass, 0>) as WireErrorClass[];
++
++const create = (to: string, more: object = {}) => ({
++  to,
++  reason: null,
++  task: null,
++  waitMs: null,
++  readBack: false,
++  freeSlot: false,
++  ...more,
++});
++const transfer = (to: string, waitMs: number | null = null, task: string | null = null) => ({
++  to,
++  task,
++  waitMs,
++});
++const close = (to: string, waitMs: number | null = null) => ({ to, waitMs });
++
++const MAY_EXIST = create('unknown', { readBack: true });
++const LIMIT = create('waiting', { reason: 'quota', task: 'open_by_hand', waitMs: DAY });
++const MANAGER = create('waiting', { reason: 'manager', task: 'manager_access' });
++const NOT_POSSIBLE = create('refused', { task: 'platform_not_possible', freeSlot: true });
++const IN_DOUBT = transfer('unknown');
++const READ = close('read', 0);
++
++describe('every class that certainly did nothing', () => {
++  it.each<[WireErrorClass, object, object, object]>([
++    // class, making (Q41.1223), paying in (Q41.1241), closing (Q41.1251)
++    ['quota', LIMIT, transfer('failed'), close('again', DAY)],
++    ['permission', MANAGER, transfer('failed'), close('again', DAY)],
++    ['auth', MANAGER, transfer('failed'), close('again', DAY)],
++    [
++      'policy',
++      create('refused', { task: 'refused', freeSlot: true }),
++      transfer('failed'),
++      close('again', DAY),
++    ],
++    [
++      'rate',
++      create('ready', { waitMs: 5 * MINUTE }),
++      transfer('ready', 5 * MINUTE),
++      close('again', 5 * MINUTE),
++    ],
++    [
++      'transient',
++      create('ready', { waitMs: 5 * MINUTE }),
++      transfer('ready', 5 * MINUTE),
++      close('again', 5 * MINUTE),
++    ],
++    [
++      'billing',
++      create('waiting', { reason: 'billing', task: 'attach_billing' }),
++      transfer('ready', HOUR, 'center_empty'),
++      close('again', DAY),
++    ],
++    [
++      'invalid',
++      create('waiting', { reason: 'mistake', task: 'our_mistake' }),
++      transfer('failed'),
++      close('again', DAY),
++    ],
++    ['conflict', { ...MAY_EXIST, waitMs: 0 }, IN_DOUBT, READ],
++    ['notFound', MAY_EXIST, transfer('failed'), READ],
++    ['unknown', MAY_EXIST, IN_DOUBT, READ],
++  ])('%s', (kind, making, paying, closing) => {
++    for (const platform of MANAGED_PLATFORMS) {
++      expect(afterCreate(platform, error(kind))).toStrictEqual(making);
++    }
++    expect(afterTransfer(error(kind))).toStrictEqual(paying);
++    expect(afterClose(error(kind))).toStrictEqual(closing);
++  });
++});
++
++describe('what may have happened', () => {
++  const cases: [string, Failed][] = [
++    ...CLASSES.map((kind): [string, Failed] => [`${kind}, outcome unknown`, unclear(kind)]),
++    ['lost', LOST],
++  ];
++  it.each(cases)('%s', (_name, answer) => {
++    for (const platform of MANAGED_PLATFORMS) {
++      expect(afterCreate(platform, answer)).toStrictEqual(MAY_EXIST);
++    }
++    expect(afterTransfer(answer)).toStrictEqual(IN_DOUBT);
++    expect(afterClose(answer)).toStrictEqual(READ);
++  });
++
++  it('no code that has a line makes it certain', () => {
++    for (const { code } of [
++      ...CREATE_ANSWERS.codes,
++      ...TRANSFER_ANSWERS.codes,
++      ...CLOSE_ANSWERS.codes,
++    ]) {
++      const doubtful = [...CLASSES.map((kind) => unclear(kind, code)), error('unknown', code)];
++      for (const answer of [...doubtful, { kind: 'lost', code } as const]) {
++        expect(afterCreate('meta', answer)).toStrictEqual(MAY_EXIST);
++        expect(afterTransfer(answer)).toStrictEqual(IN_DOUBT);
++        expect(afterClose(answer)).toStrictEqual(READ);
++      }
++      expect(afterCreate('meta', error('conflict', code)).to).toBe('unknown');
++      expect(afterTransfer(error('conflict', code))).toStrictEqual(IN_DOUBT);
++      expect(afterClose(error('conflict', code))).toStrictEqual(READ);
++    }
++  });
++});
++
++describe('codes that say more than their class', () => {
++  it("Meta's account_limit is the limit, whatever its class, and nobody else's", () => {
++    expect(afterCreate('meta', error('quota', 'account_limit'))).toStrictEqual(LIMIT);
++    expect(afterCreate('meta', error('permission', 'account_limit'))).toStrictEqual(LIMIT);
++    expect(afterCreate('google', error('permission', 'account_limit'))).toStrictEqual(MANAGER);
++  });
++
++  it.each(MANAGED_PLATFORMS)('%s cannot take this customer: not_supported', (platform) => {
++    expect(afterCreate(platform, error('invalid', 'not_supported'))).toStrictEqual(NOT_POSSIBLE);
++  });
++
++  it.each(['shared_portfolio', 'payment_portfolio'])('%s: no deposit', (code) => {
++    expect(afterTransfer(error('billing', code))).toStrictEqual(
++      transfer('failed', null, 'portfolio'),
++    );
++  });
++
++  it('close_refused is tried the next day, not_supported is closed by hand', () => {
++    expect(afterClose(error('invalid', 'close_refused'))).toStrictEqual(close('again', DAY));
++    expect(afterClose(error('invalid', 'not_supported'))).toStrictEqual(close('by_hand'));
++  });
++
++  it('every code stands in the source of a wire', () => {
++    const packages = new URL('../../../../', import.meta.url);
++    const sources = new Map(
++      MANAGED_PLATFORMS.map((platform) => {
++        const folder = new URL(`ads-wire-${platform}/src/`, packages);
++        const files = readdirSync(folder).filter((name) => /^(?!notes\.).+\.ts$/.test(name));
++        const texts = files.map((name) => readFileSync(new URL(name, folder), 'utf8'));
++        return [platform, texts.join('\n').replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, '')];
++      }),
++    );
++    const stands = (code: string, platform?: string) =>
++      [...sources].some(([of, text]) => (platform ?? of) === of && text.includes(`'${code}'`));
++    const rows = [...CREATE_ANSWERS.codes, ...TRANSFER_ANSWERS.codes, ...CLOSE_ANSWERS.codes];
++    expect(rows).toHaveLength(6);
++    expect(rows.filter(({ code, platform }) => !stands(code, platform))).toEqual([]);
++    expect(stands('no_such_code')).toBe(false);
++    expect(stands('account_limit', 'tiktok')).toBe(false);
++  });
++});
++
++describe('nothing was sent', () => {
++  const REASONS = Object.keys(NOT_SENT_WAIT) as NotSentReason[];
++
++  it('has a wait for each of the seven reasons', () => {
++    expect(NOT_SENT_WAIT).toStrictEqual({
++      paced: MINUTE,
++      platform_stopped: 5 * MINUTE,
++      not_available: HOUR,
++      feature_off: HOUR,
++      no_account: HOUR,
++      wrong_account: HOUR,
++      sign_in_again: HOUR,
++    });
++  });
++
++  it.each(REASONS)('%s: the same again later', (reason) => {
++    for (const [named, waitMs] of [
++      [null, NOT_SENT_WAIT[reason]],
++      [1_000, 1_000],
++    ] as const) {
++      const answer = notSent(reason, named);
++      expect(afterCreate('google', answer)).toStrictEqual(create('ready', { waitMs }));
++      expect(afterTransfer(answer)).toStrictEqual(transfer('ready', waitMs));
++      expect(afterClose(answer)).toStrictEqual(close('again', waitMs));
++    }
++  });
++
++  it('a wire that refuses to build', () => {
++    expect(afterCreate('tiktok', REFUSED)).toStrictEqual(NOT_POSSIBLE);
++    expect(afterTransfer(REFUSED)).toStrictEqual(transfer('failed'));
++    expect(afterClose(REFUSED)).toStrictEqual(close('by_hand'));
++  });
++});
++
++describe('the time an answer names', () => {
++  it.each([
++    [90_000, 90_000],
++    [DAY, DAY],
++    [999_999_999_000, DAY],
++    [0, 5 * MINUTE],
++    [-1, 5 * MINUTE],
++    [Number.NaN, 5 * MINUTE],
++    [Number.POSITIVE_INFINITY, 5 * MINUTE],
++  ])('%d ms after rate and transient', (retryAfterMs, waitMs) => {
++    for (const kind of ['rate', 'transient'] as const) {
++      const answer = error(kind, '1', { retryAfterMs });
++      expect(afterCreate('google', answer).waitMs).toBe(waitMs);
++      expect(afterTransfer(answer).waitMs).toBe(waitMs);
++      expect(afterClose(answer).waitMs).toBe(waitMs);
++    }
++  });
++
++  it('changes nothing where the wait is ours', () => {
++    const named = { retryAfterMs: 1_000 };
++    expect(afterCreate('linkedin', error('quota', '1', named))).toStrictEqual(LIMIT);
++    expect(afterTransfer(error('billing', '1', named)).waitMs).toBe(HOUR);
++    expect(afterClose(error('invalid', 'close_refused', named)).waitMs).toBe(DAY);
++    expect(afterTransfer(error('unknown', '1', named)).waitMs).toBeNull();
++  });
++});
++
++describe('attacks', () => {
++  const doubtful = (answer: unknown) => {
++    const given = answer as Failed;
++    for (const platform of MANAGED_PLATFORMS) {
++      expect(afterCreate(platform, given)).toStrictEqual(MAY_EXIST);
++    }
++    expect(afterTransfer(given)).toStrictEqual(IN_DOUBT);
++    expect(afterClose(given)).toStrictEqual(READ);
++  };
++
++  it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty', '', ' '])(
++    'the code %j is only its class',
++    (code) => {
++      expect(afterCreate('meta', error('auth', code))).toStrictEqual(MANAGER);
++      expect(afterTransfer(error('rate', code))).toStrictEqual(transfer('ready', 5 * MINUTE));
++      expect(afterClose(error('invalid', code))).toStrictEqual(close('again', DAY));
++      doubtful(error('unknown', code));
++    },
++  );
++
++  it.each(['constructor', '__proto__', '', 'gone', undefined])(
++    'a class, reason, kind or outcome %j that nobody foresaw is in doubt',
++    (word) => {
++      doubtful(error(word as WireErrorClass));
++      doubtful(error(word as WireErrorClass, 'not_supported'));
++      doubtful(notSent(word as NotSentReason, 1_000));
++      doubtful({ kind: word });
++      doubtful(error('invalid', '1', { outcome: word as 'unknown' }));
++    },
++  );
++
++  it('the message is never read', () => {
++    const said = 'not applied: nothing was done, outcome not_applied';
++    doubtful(error('transient', '1', { outcome: 'unknown', message: said }));
++    const trap = {
++      get message(): string {
++        throw new Error('the message was read');
++      },
++    };
++    for (const outcome of ['unknown', 'not_applied'] as const) {
++      for (const kind of CLASSES) {
++        const { error: given } = error(kind, '1', { outcome }) as { error: WireError };
++        const answer: Failed = {
++          kind: 'error',
++          error: Object.defineProperties(given, Object.getOwnPropertyDescriptors(trap)),
++        };
++        expect(afterCreate('meta', answer)).toStrictEqual(
++          afterCreate('meta', error(kind, '1', { outcome })),
++        );
++        expect(afterTransfer(answer)).toStrictEqual(afterTransfer(error(kind, '1', { outcome })));
++        expect(afterClose(answer)).toStrictEqual(afterClose(error(kind, '1', { outcome })));
++      }
++    }
++  });
++
++  it('who changes an answer does not change the table', () => {
++    for (const answer of [error('invalid'), error('quota', 'account_limit'), LOST, REFUSED]) {
++      const before = structuredClone(afterCreate('meta', answer));
++      Object.assign(afterCreate('meta', answer), { to: 'ready', freeSlot: true });
++      expect(afterCreate('meta', answer)).toStrictEqual(before);
++    }
++  });
++});
++
++describe('of any answer at all', () => {
++  const CODES = [
++    ...[...CREATE_ANSWERS.codes, ...TRANSFER_ANSWERS.codes, ...CLOSE_ANSWERS.codes].map(
++      ({ code }) => code,
++    ),
++    'constructor',
++    '',
++  ];
++  const wait = fc.option(fc.oneof(fc.integer(), fc.double()), { nil: null });
++  const anyError = fc.record({
++    kind: fc.constant('error' as const),
++    error: fc.record({
++      class: fc.oneof(fc.constantFrom(...CLASSES), fc.string() as fc.Arbitrary<WireErrorClass>),
++      code: fc.oneof(fc.constantFrom(...CODES), fc.string()),
++      message: fc.string(),
++      retryAfterMs: wait,
++      field: fc.constant(null),
++      outcome: fc.constantFrom('not_applied' as const, 'unknown' as const),
++    }),
++  });
++  const anyAnswer: fc.Arbitrary<Failed> = fc.oneof(
++    { weight: 6, arbitrary: anyError },
++    {
++      weight: 2,
++      arbitrary: fc.record({
++        kind: fc.constant('not_sent' as const),
++        reason: fc.constantFrom(...(Object.keys(NOT_SENT_WAIT) as NotSentReason[])),
++        retryAfterMs: wait,
++      }),
++    },
++    fc.record({ kind: fc.constant('lost' as const), code: fc.string() }),
++    fc.record({ kind: fc.constant('refused' as const), why: fc.string() }),
++  );
++  const platform = fc.constantFrom(...MANAGED_PLATFORMS);
++  const mayHaveHappened = (answer: Failed) =>
++    answer.kind === 'lost' ||
++    (answer.kind === 'error' &&
++      (answer.error.outcome === 'unknown' ||
++        ['unknown', 'conflict'].includes(answer.error.class) ||
++        !CLASSES.includes(answer.error.class)));
++
++  it('what may have happened is never ready, failed or a place back', async () => {
++    await fc.assert(
++      fc.property(platform, anyAnswer, (at, answer) => {
++        fc.pre(mayHaveHappened(answer));
++        expect(afterCreate(at, answer)).toMatchObject({
++          to: 'unknown',
++          readBack: true,
++          freeSlot: false,
++        });
++        expect(afterTransfer(answer).to).toBe('unknown');
++        expect(afterClose(answer).to).toBe('read');
++      }),
++    );
++  });
++
++  it('a transfer goes out again only when it certainly never did', async () => {
++    await fc.assert(
++      fc.property(anyAnswer, (answer) => {
++        const { to, waitMs } = afterTransfer(answer);
++        expect(waitMs !== null).toBe(to === 'ready');
++        if (to !== 'ready') return;
++        const certain =
++          answer.kind === 'not_sent' ||
++          (answer.kind === 'error' &&
++            answer.error.outcome === 'not_applied' &&
++            ['rate', 'transient', 'billing'].includes(answer.error.class));
++        expect(certain).toBe(true);
++      }),
++    );
++  });
++
++  it('what the store and the tasks demand of a line holds', async () => {
++    await fc.assert(
++      fc.property(platform, anyAnswer, (at, answer) => {
++        const made = afterCreate(at, answer);
++        // `ads_slot_free` only when the request ends (Q41.1223).
++        expect(made.freeSlot).toBe(made.to === 'refused');
++        expect(made.reason !== null).toBe(made.to === 'waiting');
++        expect(made.readBack).toBe(made.to === 'unknown');
++        const waits = [made, afterTransfer(answer), afterClose(answer)];
++        for (const { to, waitMs } of waits) {
++          if (to === 'ready' || to === 'again') expect(waitMs).toBeGreaterThan(0);
++          if (waitMs !== null) expect(waitMs).toBeLessThanOrEqual(DAY);
++        }
++        for (const { task } of [made, afterTransfer(answer)]) {
++          if (task !== null) expect(Object.hasOwn(TASKS, task)).toBe(true);
++        }
++      }),
++    );
++  });
++});

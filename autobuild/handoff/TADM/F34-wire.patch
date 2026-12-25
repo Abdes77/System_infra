@@ -1,0 +1,142 @@
+diff --git a/packages/ads-wire-tiktok/src/account-of.ts b/packages/ads-wire-tiktok/src/account-of.ts
+index 31aa59268b..688bee8dd1 100644
+--- a/packages/ads-wire-tiktok/src/account-of.ts
++++ b/packages/ads-wire-tiktok/src/account-of.ts
+@@ -8,8 +8,8 @@ type Owner = 'advertiser' | 'bc' | 'library';
+ /** Host and prefix as `request.ts` writes them; what follows is TikTok's path, then the query. */
+ const URL_FORM =
+   /^https:\/\/business-api\.tiktok\.com\/open_api\/v1\.3((?:\/[a-z0-9_]+)+\/)(?:\?(.*))?$/;
+-/** The two paths that name no account. */
+-const NO_ACCOUNT = ['/bc/get/', '/event/track/'];
++/** The three paths that name no account. */
++const NO_ACCOUNT = ['/bc/get/', '/bc/industry/get/', '/event/track/'];
+ const FIELD_NAME = /^[a-z][a-z0-9_]*$/;
+ 
+ /**
+@@ -25,7 +25,7 @@ function ownerOf(key: string): Owner | undefined {
+ }
+ 
+ /**
+- * The Business Center for `/bc/*` and the balance list, else the advertiser; null for the two
++ * The Business Center for `/bc/*` and the balance list, else the advertiser; null for the three
+  * paths that name no account. A transfer also names the account that gets the money, and other
+  * paths of `/bc/` the account they change: the answer is the Business Center. TikTok names no
+  * account in a header. Throws a `TypeError` for every request that names two, none where one
+diff --git a/packages/ads-wire-tiktok/test/account-of.test.ts b/packages/ads-wire-tiktok/test/account-of.test.ts
+index c619e3ca20..a2ceacd69d 100644
+--- a/packages/ads-wire-tiktok/test/account-of.test.ts
++++ b/packages/ads-wire-tiktok/test/account-of.test.ts
+@@ -82,6 +82,7 @@ describe('the account of a request', () => {
+       CENTER,
+     ],
+     ['none for the list of Business Centers', get('/bc/get/', { page: 1 }), null],
++    ['none for the list of trades', get('/bc/industry/get/', { lang: 'en' }), null],
+     [
+       'none for events, which name an event set',
+       post('/event/track/', { event_source: 'crm', event_source_id: '7200000000000000001' }),
+@@ -307,6 +308,16 @@ describe('a tampered request', () => {
+       'a form library',
+     ],
+     ['an account on /bc/get/', get('/bc/get/', { bc_id: CENTER }), 'where none belongs'],
++    [
++      'a Business Center on /bc/industry/get/',
++      get('/bc/industry/get/', { lang: 'en', bc_id: CENTER }),
++      'where none belongs',
++    ],
++    [
++      'an account on /bc/industry/get/',
++      get('/bc/industry/get/', { lang: 'en', advertiser_id: OURS }),
++      'where none belongs',
++    ],
+     [
+       'an account on /event/track/',
+       post('/event/track/', { event_source: 'crm', data: [{ advertiser_id: OTHER }] }),
+diff --git a/packages/ads-wire-tiktok/test/transactions.test.ts b/packages/ads-wire-tiktok/test/transactions.test.ts
+index 91328b8e0e..047f012afd 100644
+--- a/packages/ads-wire-tiktok/test/transactions.test.ts
++++ b/packages/ads-wire-tiktok/test/transactions.test.ts
+@@ -278,13 +278,9 @@ describe('the requests', () => {
+     expect(targetOf(built)).toBe(target);
+     expect(EXTRA_NOTES[name]?.page).toBe(`${DOCS}${page}`);
+     expect(operation.effect).toBe(name === 'closeAccount' ? 'change' : 'read');
+-    // What `accountOf` says of it: the Business Center, or the advertiser of the identities.
+-    if (name === 'listTrades') {
+-      // TADT's `accountOf` knows no such path, so it refuses: nothing is sent for it yet.
+-      expect(() => wire.accountOf(built)).toThrow('no account');
+-    } else {
+-      expect(wire.accountOf(built)).toBe(name === 'listLinkedIdentities' ? ACCOUNT : BC);
+-    }
++    // What `accountOf` says of it: the Business Center, the advertiser of the identities, or nobody.
++    const said: Record<string, string | null> = { listLinkedIdentities: ACCOUNT, listTrades: null };
++    expect(wire.accountOf(built)).toBe(name in said ? said[name] : BC);
+   });
+ 
+   it('have notes that say what is not confirmed', () => {
+--- a/packages/server/test/advertising/transport/managed.test.ts
++++ b/packages/server/test/advertising/transport/managed.test.ts
+@@ -6,6 +6,7 @@
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { managedExtras, wire as tiktokWire } from '../../../../ads-wire-tiktok/src/index.ts';
+ import { withManagerRows } from '../../../../db/test/ads-managers-lock.ts';
+ import { setEgressForTests } from '../../../src/adapters/egress.ts';
+ import {
+@@ -1066,6 +1067,57 @@
+         expect(await alone(list)).toEqual(refused('not_available'));
+         nothingSent();
+       });
++
++      it('TikTok’s list of trades as its real wire builds it, without a target', async () => {
++        const ctx = {
++          accountId: MANAGERS.tiktok,
++          managerId: MANAGERS.tiktok,
++          currency: 'EUR',
++          currencyDigits: 2,
++          timeZone: 'Europe/Berlin',
++          identityId: null,
++          now: '2026-12-25T00:00:00Z',
++        };
++        const request = managedExtras.listTrades?.build(ctx, { cursor: null });
++        if (request === undefined) throw new Error('no list of trades');
++        const input = {
++          platform: 'tiktok',
++          hosts: tiktokWire.hosts,
++          request,
++          accountOf: tiktokWire.accountOf,
++        } as const;
++        for (const tenantId of [null, a.tenantId]) {
++          setPaceScopeForTests(`${newId()}:`);
++          expect((await sendManager({ ...input, tenantId })).kind).toBe('answered');
++        }
++        expect(world.api).toHaveLength(2);
++        expect(log).not.toHaveBeenCalled();
++      });
++
++      it('TikTok’s list of trades names no account, and opens no door of a tenant with that', async () => {
++        const ctx = {
++          accountId: MANAGERS.tiktok,
++          managerId: MANAGERS.tiktok,
++          currency: 'EUR',
++          currencyDigits: 2,
++          timeZone: 'Europe/Berlin',
++          identityId: null,
++          now: '2026-12-25T00:00:00Z',
++        };
++        const request = managedExtras.listTrades?.build(ctx, { cursor: null });
++        if (request === undefined) throw new Error('no list of trades');
++        const { accountOf } = tiktokWire;
++        expect(accountOf(request)).toBeNull();
++        const { connectionId } = await signIn(a, 'tiktok');
++        // An account under our manager, and one of the tenant's own: both with every feature.
++        for (const row of [managedRow('tiktok'), rowOf('tiktok', connectionId)])
++          expect(await sendWire(inputFor(a, row, { request, accountOf })), row.origin).toEqual(
++            refused('wrong_account'),
++          );
++        const discovery = discoveryFor(a, 'tiktok', connectionId, { request });
++        await expect(sendDiscovery(discovery)).rejects.toThrow('not for discovery (manager_call)');
++        nothingSent();
++      });
+     });
+ 
+     it('a stop of our manager holds its calls, and no account of a tenant', async () => {

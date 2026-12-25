@@ -1,17 +1,18 @@
 diff --git a/autobuild/FINDINGS.md b/autobuild/FINDINGS.md
-index 38e85403b..38f5f6b6b 100644
+index 38e85403b5..9ad5777a87 100644
 --- a/autobuild/FINDINGS.md
 +++ b/autobuild/FINDINGS.md
-@@ -514,3 +514,7 @@ that touches the code named, which repairs the cause with a test and never loose
+@@ -514,3 +514,8 @@ that touches the code named, which repairs the cause with a test and never loose
  - TADM-F32, merge of main 4b92b1610 (review): the tenant export (`packages/server-admin/src/lifecycle/export.ts`, `tableShape`) writes every column of every tenant table, so also `tenant.ads_deposits.note`, which by 4120 never leaves the staff side. Nothing writes the column yet. Repair before TADMS26 writes it: leave the column out of the export, as `files.bytes` is, with a test, or decide that the note may be exported and correct the comment.
  - TADM-F33, merge of main 4b92b1610 (review; code of main, read, not reproduced): `trials.extend` (`packages/server-admin/src/procedures/trials.ts`) locks the tenant's row and then its `tenant_billing` row; `deleteTenant` deletes `tenant_billing` first and locks the tenant's row later. The two at once for one tenant can deadlock; PostgreSQL ends one, and the deletion tries again. Older than this merge. Repair: lock the tenant's row at the start of the transaction of `deleteTenant`.
  - TADM-F34, TADMS07b (open; needs a step whose "Owns" names the files): the list of trades does not get through the door with TikTok's real wire yet. The door takes `accountOf` null for `GET /bc/industry/get/`, but `accountOf` of `packages/ads-wire-tiktok/src/account-of.ts` throws `no account`, so `sendManager` answers `wrong_account` and raises an alarm. The brief of TADMS07b asks for the change in its last section and not under "Owns", and `tadm-checks.mjs scope` refuses it. To do: `NO_ACCOUNT` = `['/bc/get/', '/bc/industry/get/', '/event/track/']`, the two comments that say "two paths", in `test/account-of.test.ts` one case with null and two that throw (`bc_id`, `advertiser_id`: `where none belongs`), in `test/transactions.test.ts` null for `listTrades`. Tried here with the whole suite of the wire: it passes. Before TADMS09 or in it (`listTrades`), at the latest before TADMS24.
-+- TADM-F34, TADMS07c (mended): `accountOf` of TikTok's wire answers null for `GET /bc/industry/get/` and throws when an account or a Business Center stands in it; the list of trades as the real wire builds it passes `sendManager` with and without a tenant (`managed.test.ts`).
++- TADM-F34, TADMS07c (built and reviewed with TADMS07c, joins with TADMS05d: the brief TADMS07c was issued with does not own the wire): `accountOf` of TikTok's wire answers null for `GET /bc/industry/get/` and throws when an account or a Business Center stands in it; the list of trades as the real wire builds it passes `sendManager` with and without a tenant (`managed.test.ts`).
 +- TADM-F35, TADMS07c (tests this track does not touch): `pnpm kpi:k1 --gate` was red once with 2 of 3,912 cases, both at the 5 s limit while a second K1 ran in a lane beside it: `packages/server/test/isolation/connectors.test.ts`, "case 10, rows written by the migrator with internal hosts reach no server", and `packages/server/test/isolation/cross-cutting.test.ts`, "signin: 11.". Alone both files pass (2.6 s and 2.5 s), and the next K1 was green (0 of 3,912).
 +- TADM-F36, TADMS07c (review; open, for TADMS09): `sendForSlot` lets Meta's `spend_cap` pass for the slot's own account at any amount above 0. The finished request does not show what the account has spent, so this door cannot tell a cap that closes from one that opens (the same reason `reduces.ts` gives for taking no cap). `moreMinor` 0 in `askSlot` does not close it alone, because `spentMinor` comes from the same caller. To do in `askSlot`: take `spentMinor` only from the `getAccount` that this run read through `sendForSlot` for the same slot, as a campaign must be one that `listObjects` named in this run; no such reading, no cap; and one test with a `spentMinor` above the one read: nothing is sent.
 +- TADM-F37, TADMS07c (tests of TADMS04 and TADMS05a to 05c; repaired): the full verify was red once in `packages/server-admin/test/export-delete/ads-tasks-races.test.ts`, "the deletion first, held at ads_slots" (2 waiting connections, expected 1). The stranger was `create index concurrently` of `packages/db/test/migrate/invalid-index.test.ts`, which ran beside it: it waits for every older open transaction of the database, whatever tables that uses. Shown with a session that builds and drops an index in a loop: 7 and 11 of 42 tests red before, none in three runs after. The four files `ads-*-races.test.ts` now wait for their own deletion and call by connection (`races-support.ts` beside them). Not changed: two waits in `export-delete.test.ts` there (`waited`, `somebodyWaitsFor`) still take any waiter; a stranger does not hold them up but can let them go on too early.
++- TADM-F38, TADMS07c (repaired in `main`, not of this track): the second full verify was red in `packages/records/test/rollup/store-answer.test.ts`, "memory-separate" (5 s; alone 47 of 47 pass). The repair of `main` (9bd16328a) is taken in.
 diff --git a/autobuild/kpi.json b/autobuild/kpi.json
-index f117e240e..13345b41c 100644
+index f117e240e2..13345b41cb 100644
 --- a/autobuild/kpi.json
 +++ b/autobuild/kpi.json
 @@ -3,7 +3,7 @@
@@ -25,10 +26,10 @@ index f117e240e..13345b41c 100644
      "value": 100,
 diff --git a/autobuild/reports/TADMS07c.md b/autobuild/reports/TADMS07c.md
 new file mode 100644
-index 000000000..c479a3c22
+index 0000000000..62002054de
 --- /dev/null
 +++ b/autobuild/reports/TADMS07c.md
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,47 @@
 +STATUS: DONE
 +
 +# TADMS07c · A door for accounts no tenant looks after
@@ -67,16 +68,21 @@ index 000000000..c479a3c22
 +- `mayOwn` cannot tell from the request how high a cap is, so a high cap for the slot's own account passes this door. That it allows nothing more is for `askSlot` of TADMS09 (`moreMinor` 0 alone), as its brief says.
 +
 +Also changed: docs/ARCHITECTURE.md (the description of the door: `own.ts`, a section "Without a tenant", who may import `sendForSlot`); packages/server/test/advertising/transport/importers.test.ts (the import test of `sendManager`, which the brief owns in words without its path: it guards `sendForSlot` too).
++Also changed: packages/records/test/rollup/store-answer.test.ts (taken as it is in `main`, commit 9bd16328a, on the board's order 516: its cases waited for other files' transactions inside their own 5 s; the second full run was red in "memory-separate")
++Also changed: packages/records/test/owner/stored-totals.test.ts (taken as it is in `main`, commit 9bd16328a, on the board's order 516: its cases waited for other files' transactions inside their own 5 s; the second full run was red in "memory-separate")
 +
 +Provides: `sendForSlot(input: SlotSendInput): Promise<SendAnswer>` and the type `SlotSendInput` = `{ slot: { id, platform, externalId, parentExternalId }, hosts, request, accountOf, objects?: { ids, owned(ids) }, priority? }` from `packages/server/src/advertising/transport/index.ts`, for `advertising/managed/` only; `sendManager` with `tenantId: string | null` (null for the marked rows). Inside `transport/` only: `mayOwn(platform, request): boolean` and `SLOT_ACCOUNT_ID` of `own.ts`. For TADMS09: a pause, a removal and `pollReport` need `objects`; a `wrong_account` without a tenant leaves only the log line `ads.wrong_account` with `slotId` and `platform`, so the caller puts the task.
 +
 +Skipped: none
++
++
++Orchestrator, 25 December 2026: the repair of TADM-F34 (`packages/ads-wire-tiktok/src/account-of.ts`, its two test files, and the two tests of `managed.test.ts` that use the real wire) is taken out of this step unchanged and joins with TADMS05d, because the brief this step was issued with does not own the wire. What is said about it here was true of the code that was reviewed.
 diff --git a/autobuild/reports/TADMS07c.review.md b/autobuild/reports/TADMS07c.review.md
 new file mode 100644
-index 000000000..1888ad2b8
+index 0000000000..a14ca92cdf
 --- /dev/null
 +++ b/autobuild/reports/TADMS07c.review.md
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,63 @@
 +# Review of TADMS07c · A door for accounts no tenant looks after
 +
 +Result: one fault found and mended (low), two gaps in the tests closed, one thing left open for TADMS09 (TADM-F36). No request was found that raises, starts or makes something and passes, and none that reaches another account than the slot's, or our manager itself.
@@ -138,28 +144,35 @@ index 000000000..1888ad2b8
 +- `packages/db/migrations/platform/4100_ads_pace.sql` (`ads_pace_take` and `ads_alarm_note` with a null tenant), `tenantDbFor` of `packages/db/src/tenant-db.ts`.
 +- `packages/ads-wire-tiktok/src/account-of.ts`, `setAccountCap` and `readCap` of `packages/ads-wire-meta/src`, `closeAccount` of `packages/ads-wire-linkedin/src/manager.ts`.
 +- `packages/server/test/advertising/transport/`: `importers.test.ts`, `support.ts`, the head and the lists of `requests.ts`, the changed parts of `managed.test.ts`, `accounts.test.ts`, `pacing.test.ts`; `vitest.config.ts` (which files run isolated).
++
++Orchestrator, 25 December 2026: the repair of TADM-F34 (`packages/ads-wire-tiktok/src/account-of.ts`, its two test files, and the two tests of `managed.test.ts` that use the real wire) is taken out of this step unchanged and joins with TADMS05d, because the brief this step was issued with does not own the wire. What is said about it here was true of the code that was reviewed.
 diff --git a/autobuild/reports/TADMS07c.verify.json b/autobuild/reports/TADMS07c.verify.json
 new file mode 100644
-index 000000000..1a1b4393b
+index 0000000000..b3e5bdaff2
 --- /dev/null
 +++ b/autobuild/reports/TADMS07c.verify.json
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,35 @@
 +{
 + "step": "TADMS07c",
-+ "at": "2026-12-25T05:39:08.553Z",
-+ "exit": 1,
-+ "seconds": 2918,
++ "at": "2026-12-25T07:47:19.662Z",
++ "exit": 0,
++ "seconds": 3121,
 + "files": 2552,
-+ "tests": 111906,
-+ "failedTests": 1,
-+ "failedFiles": [
-+  "packages/server-admin/test/export-delete/ads-tasks-races.test.ts"
-+ ],
-+ "hash": "d69a317681808aed6be238a63b5716e6fa3c5b3204a396d4ff0439e5c48c4efd",
++ "tests": 111914,
++ "failedTests": 0,
++ "failedFiles": [],
++ "hash": "ac553432053f96427ac23526e583f2de080696d2711ca1b9e311b53b469fd202",
 + "code": {
 +  "packages/ads-wire-tiktok/src/account-of.ts": "3a2f6e277a2db81409bc08e202a77e9a91f7e2e68764b7fc679e6f8c7606f150",
 +  "packages/ads-wire-tiktok/test/account-of.test.ts": "541bd4a539c7d7d20950d2c2ea507c9e7b320d119652b573b789441d53e85679",
 +  "packages/ads-wire-tiktok/test/transactions.test.ts": "cc9c6723811b89b2dd81b15f8c38bb347cd8b5876d3e21e8f96bac857b578e2a",
++  "packages/records/test/owner/stored-totals.test.ts": "9d768abf98303c050eeef7978a793b3cb8f77adb171e513e2c588b0f1a2f703e",
++  "packages/records/test/rollup/store-answer.test.ts": "0d706fb61def3eaeb75a0ca2d50f69dceec089e8c9015e968546330a17d1010a",
++  "packages/server-admin/test/export-delete/ads-look-races.test.ts": "266c2b93d4b472f6b0326d3bc8d55800dd45c0ab9d2a6d58de211610d0c6fea0",
++  "packages/server-admin/test/export-delete/ads-slots-races.test.ts": "cf03fc92badf2fa00e78cba7be5a29be22644c86f197f45c8d4929d792b36f2d",
++  "packages/server-admin/test/export-delete/ads-tasks-races.test.ts": "8f0652ec1ea891acbc81d4981e3116b68da71c579b6440c4acf822d9ea7794ba",
++  "packages/server-admin/test/export-delete/ads-watch-races.test.ts": "c9c3e412dedbc3e2d868c569275cf41a235ef4e597daed83e5607dba8e84f150",
++  "packages/server-admin/test/export-delete/races-support.ts": "abcb4bc1a8002d95feefb9d3252ee9793dbcd5f1ec4c40a149d7f9556f45027b",
 +  "packages/server/src/advertising/transport/accounts.ts": "6b35ba368c614316e911e04468f95e1fd806c30a48adcd327e2cb02dee9a7c1b",
 +  "packages/server/src/advertising/transport/connected.ts": "d6959a2afcc078cabc51a55ee7e53f9ddd80bc39b6bba2039b8193a3cd2ef5af",
 +  "packages/server/src/advertising/transport/index.ts": "36b4872304f042f9255b144ebb3b782196fcd075c507680ab0e2be3348c30443",
@@ -175,7 +188,7 @@ index 000000000..1a1b4393b
 + }
 +}
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 5577d13e8..4a10a0a84 100644
+index 5577d13e81..4a10a0a84c 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -11251,6 +11251,7 @@ use, the one in use before it and imports newer than the one in use.
@@ -214,10 +227,10 @@ index 5577d13e8..4a10a0a84 100644
  ## Ad text (track TADW)
  
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 59696e948..9865dd3cb 100644
+index 59696e9482..ca3ca67877 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -12178,3 +12178,9 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+@@ -12178,3 +12178,10 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
  - TADM (25 December 2026, chain E), gate: no deposit into, and no launch or raise at, a managed account while no comparison of the platforms' bills is registered (`no_invoice_comparison`). It fails closed, no setting opens it, and nothing in TADM registers one.
  - TADM2 (25 December 2026, chain E): the wiring of the invoice comparison to TADY's ledger (TADMS25) and the parts of TADMS31, 31r and 32 that need TADY are a track of their own, needing TADM and TADY; its last step opens the gate. TADM needs nothing of TADY.
  - TADM (25 December 2026, chain E), jobs and billing stages: `advertising.accounts` and `advertising.deposits` run in every stage, because they also close and give back; each action that opens or spends reads the stage at that moment under its locks and does not run in `restricted` or `shut`; an unreadable stage holds what opens, never what closes.
@@ -227,82 +240,302 @@ index 59696e948..9865dd3cb 100644
 +- TADMS07c: LinkedIn's row for closing now names its whole body (`patch.$set.status` = `PENDING_DELETION`), for calls with a tenant too: the same address with another body sets an account active again or changes it.
 +- TADMS07c: the list of `own.ts` is narrower than the brief's words in three places. A search at Google may only be about `customer` or `campaign`: leads and search terms are of people, and no job of ours asks for them. A Microsoft report may only be of the account or its campaigns. Meta's `spend_cap` must be an amount above 0, because 0 means "no cap" there.
 +- TADMS07c (review): what skips the feature check is said by the door, never read from a tenant id that is null. `closedFor` takes `withoutFeatures`, and only three things set it: the answer of `onlyReduces`, `sendForSlot`, and `sendManager` told `tenantId: null`. As first built, a `db` whose `tenantId` was null passed `sendWire`, `sendWireAsPage` and `sendDiscovery` without its features, where TADH's code answered `feature_off`; `getTenantDb` makes no such handle, so nothing reached it. The test is in `packages/server/test/advertising/transport/managed.test.ts`.
-diff --git a/packages/ads-wire-tiktok/src/account-of.ts b/packages/ads-wire-tiktok/src/account-of.ts
-index 31aa59268..688bee8dd 100644
---- a/packages/ads-wire-tiktok/src/account-of.ts
-+++ b/packages/ads-wire-tiktok/src/account-of.ts
-@@ -8,8 +8,8 @@ type Owner = 'advertiser' | 'bc' | 'library';
- /** Host and prefix as `request.ts` writes them; what follows is TikTok's path, then the query. */
- const URL_FORM =
-   /^https:\/\/business-api\.tiktok\.com\/open_api\/v1\.3((?:\/[a-z0-9_]+)+\/)(?:\?(.*))?$/;
--/** The two paths that name no account. */
--const NO_ACCOUNT = ['/bc/get/', '/event/track/'];
-+/** The three paths that name no account. */
-+const NO_ACCOUNT = ['/bc/get/', '/bc/industry/get/', '/event/track/'];
- const FIELD_NAME = /^[a-z][a-z0-9_]*$/;
++- TADMS07c (orchestrator): `packages/records/test/rollup/store-answer.test.ts` and `packages/records/test/owner/stored-totals.test.ts` are taken from `main` (commit 9bd16328a, reviewed there; order 516 of the board) before the merge of `main`: the second full run of TADMS07c was red in the first at 5 s. At the next merge `main` has its own side.
+diff --git a/packages/records/test/owner/stored-totals.test.ts b/packages/records/test/owner/stored-totals.test.ts
+index 1c2dbebced..ce832db96c 100644
+--- a/packages/records/test/owner/stored-totals.test.ts
++++ b/packages/records/test/owner/stored-totals.test.ts
+@@ -2,8 +2,10 @@
+ // the owner of each record as a value, and a total scoped to "my own records" may be answered from
+ // them. So the change log must name the record, also when no field value changed, and the next pass
+ // must move it from the giver to the new owner. On both storage settings.
++
++import type { TenantDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
+-import { describe, expect, it } from 'vitest';
++import { beforeAll, describe, expect, it } from 'vitest';
+ import { setRecordOwner } from '../../src/index.ts';
+ import {
+   A,
+@@ -33,52 +35,68 @@ describe.each(STORAGES)('stored totals after a hand-over, %s storage', (storage)
+   const type = sampleType(storage);
+   const tenantDb = testTenants();
  
- /**
-@@ -25,7 +25,7 @@ function ownerOf(key: string): Owner | undefined {
- }
+-  it('count the record for its new owner and no longer for the giver', async () => {
+-    const db = await tenantDb();
++  const own = policyFor(type, { read: when(OWN) });
++  let db: TenantDb;
++  let id: string;
++  let given: string;
++  const counts = async (ask: typeof served) => [
++    countOf(await ask(db, type, COUNT, { policy: own, user: A })),
++    countOf(await ask(db, type, COUNT, { policy: own, user: B })),
++  ];
++
++  // The other test files share the database; their open transactions hold the change log back. That
++  // wait is as long as the longest of them, so it stands in hooks and not in the time of a case.
++  beforeAll(async () => {
++    db = await tenantDb();
+     const records = [];
+     for (let i = 0; i < 3; i += 1) {
+       records.push(await storeOf(db, type).create(type.id, { values: {} }));
+     }
+-    const given = records[0];
+-    if (!given) throw new Error('no record');
+-    // The other test files share the database; their open transactions hold the change log back.
++    given = records[0]?.id as string;
+     await horizonPast(db);
+-    const id = await startRollup(db, definition(type, { dims: ['ownerId'] }));
++    id = await startRollup(db, definition(type, { dims: ['ownerId'] }));
+     await buildAll(db, id, type);
++  });
  
+-    const byOwner = { ...COUNT, groupBy: { field: 'ownerId' } };
+-    const own = policyFor(type, { read: when(OWN) });
+-    const counts = async (ask: typeof served) => [
+-      countOf(await ask(db, type, COUNT, { policy: own, user: A })),
+-      countOf(await ask(db, type, COUNT, { policy: own, user: B })),
+-    ];
++  it('count the records for their owner before the hand-over', async () => {
+     expect(await counts(served)).toEqual([3, 0]);
++  });
+ 
+-    await setRecordOwner(
+-      {
+-        db,
+-        schema: { types: [type] },
+-        policy: policyFor(type),
+-        actor: { userId: A, staffId: null, requestId: `test.${newId()}` },
+-      },
+-      type.id,
+-      given.id,
+-      { expectedVersion: 1, ownerId: B },
+-    );
++  describe('once a record is handed over', () => {
++    beforeAll(async () => {
++      await setRecordOwner(
++        {
++          db,
++          schema: { types: [type] },
++          policy: policyFor(type),
++          actor: { userId: A, staffId: null, requestId: `test.${newId()}` },
++        },
++        type.id,
++        given,
++        { expectedVersion: 1, ownerId: B },
++      );
++    });
+ 
+-    // Asked afresh before the next pass: the change waits, so the total is computed live.
+-    const fresh: typeof served = (d, t, q, deps) => wentLive(d, t, q, deps, { fresh: true });
+-    expect(await counts(fresh)).toEqual([2, 1]);
++    it('asked afresh before the next pass, the change waits and the total is computed live', async () => {
++      const fresh: typeof served = (d, t, q, deps) => wentLive(d, t, q, deps, { fresh: true });
++      expect(await counts(fresh)).toEqual([2, 1]);
++    });
+ 
+-    await horizonPast(db);
+-    expect(await runPass(db, id, type)).toBe(1);
+-    expect(await counts(served)).toEqual([2, 1]);
+-    const groups = lines(await served(db, type, byOwner, { policy: policyFor(type) }));
+-    expect(new Map(groups as [string, number][])).toEqual(
+-      new Map([
+-        [A, 2],
+-        [B, 1],
+-      ]),
+-    );
++    describe('and nothing older is open', () => {
++      beforeAll(() => horizonPast(db));
++
++      it('count the record for its new owner and no longer for the giver', async () => {
++        expect(await runPass(db, id, type)).toBe(1);
++        expect(await counts(served)).toEqual([2, 1]);
++        const byOwner = { ...COUNT, groupBy: { field: 'ownerId' } };
++        const groups = lines(await served(db, type, byOwner, { policy: policyFor(type) }));
++        expect(new Map(groups as [string, number][])).toEqual(
++          new Map([
++            [A, 2],
++            [B, 1],
++          ]),
++        );
++      });
++    });
+   });
+ });
+diff --git a/packages/records/test/rollup/store-answer.test.ts b/packages/records/test/rollup/store-answer.test.ts
+index 5e24e60539..c95257ff4c 100644
+--- a/packages/records/test/rollup/store-answer.test.ts
++++ b/packages/records/test/rollup/store-answer.test.ts
+@@ -6,7 +6,7 @@
+ // on both storage settings (`pnpm test:legacy` runs the legacy layout).
+ import { bumpFeedEpoch, type TenantDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
+-import { afterEach, describe, expect, it } from 'vitest';
++import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+ import * as formulaServer from '../../src/formula/server.ts';
+ import * as publicEntry from '../../src/index.ts';
+ import {
+@@ -182,7 +182,8 @@ const pendingOf = async (db: TenantDb, type: RecordTypeDef) =>
  /**
-- * The Business Center for `/bc/*` and the balance list, else the advertiser; null for the two
-+ * The Business Center for `/bc/*` and the balance list, else the advertiser; null for the three
-  * paths that name no account. A transfer also names the account that gets the money, and other
-  * paths of `/bc/` the account they change: the answer is the Business Center. TikTok names no
-  * account in a header. Throws a `TypeError` for every request that names two, none where one
-diff --git a/packages/ads-wire-tiktok/test/account-of.test.ts b/packages/ads-wire-tiktok/test/account-of.test.ts
-index c619e3ca2..a2ceacd69 100644
---- a/packages/ads-wire-tiktok/test/account-of.test.ts
-+++ b/packages/ads-wire-tiktok/test/account-of.test.ts
-@@ -82,6 +82,7 @@ describe('the account of a request', () => {
-       CENTER,
-     ],
-     ['none for the list of Business Centers', get('/bc/get/', { page: 1 }), null],
-+    ['none for the list of trades', get('/bc/industry/get/', { lang: 'en' }), null],
-     [
-       'none for events, which name an event set',
-       post('/event/track/', { event_source: 'crm', event_source_id: '7200000000000000001' }),
-@@ -307,6 +308,16 @@ describe('a tampered request', () => {
-       'a form library',
-     ],
-     ['an account on /bc/get/', get('/bc/get/', { bc_id: CENTER }), 'where none belongs'],
-+    [
-+      'a Business Center on /bc/industry/get/',
-+      get('/bc/industry/get/', { lang: 'en', bc_id: CENTER }),
-+      'where none belongs',
-+    ],
-+    [
-+      'an account on /bc/industry/get/',
-+      get('/bc/industry/get/', { lang: 'en', advertiser_id: OURS }),
-+      'where none belongs',
-+    ],
-     [
-       'an account on /event/track/',
-       post('/event/track/', { event_source: 'crm', data: [{ advertiser_id: OTHER }] }),
-diff --git a/packages/ads-wire-tiktok/test/transactions.test.ts b/packages/ads-wire-tiktok/test/transactions.test.ts
-index 91328b8e0..047f012af 100644
---- a/packages/ads-wire-tiktok/test/transactions.test.ts
-+++ b/packages/ads-wire-tiktok/test/transactions.test.ts
-@@ -278,13 +278,9 @@ describe('the requests', () => {
-     expect(targetOf(built)).toBe(target);
-     expect(EXTRA_NOTES[name]?.page).toBe(`${DOCS}${page}`);
-     expect(operation.effect).toBe(name === 'closeAccount' ? 'change' : 'read');
--    // What `accountOf` says of it: the Business Center, or the advertiser of the identities.
--    if (name === 'listTrades') {
--      // TADT's `accountOf` knows no such path, so it refuses: nothing is sent for it yet.
--      expect(() => wire.accountOf(built)).toThrow('no account');
--    } else {
--      expect(wire.accountOf(built)).toBe(name === 'listLinkedIdentities' ? ACCOUNT : BC);
--    }
-+    // What `accountOf` says of it: the Business Center, the advertiser of the identities, or nobody.
-+    const said: Record<string, string | null> = { listLinkedIdentities: ACCOUNT, listTrades: null };
-+    expect(wire.accountOf(built)).toBe(name in said ? said[name] : BC);
+  * A pass that leaves nothing pending: a transaction of another test file that is still open holds
+  * the horizon, and a change above it stays pending whatever a pass does. So the horizon is waited
+- * for first, with reads, and then one pass does it.
++ * for first, with reads, and then one pass does it. That wait is as long as the longest transaction
++ * of any other file, so it belongs in a hook and never in the time of a case.
+  */
+ const caughtUp = async (db: TenantDb, id: string, type: RecordTypeDef) => {
+   await horizonPast(db);
+@@ -465,8 +466,8 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
+     expect(countOf(await wentLive(db, type, COUNT))).toBe(5);
    });
  
-   it('have notes that say what is not confirmed', () => {
+-  it('memory-separate: a stored answer is not kept, a live one is, and the memory never holds a time or an advice', async () => {
+-    const { db, id } = await world(type, owned());
++  describe('memory-separate', () => {
++    let w: Awaited<ReturnType<typeof world>>;
+     const inner = createTotalsMemory();
+     const kept: TotalsResult[] = [];
+     const memory: TotalsMemory = {
+@@ -483,44 +484,74 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
+       explainTotals: true,
+       totals: { memory, head: () => 1n, version: 1 },
+     };
+-    const store = storeOf(db, type, deps);
++    // One store for both cases: asked again after a save, it may not repeat what it said before.
++    let store: ReturnType<typeof storeOf>;
+     const query = { typeId: type.id, ...COUNT };
+-    expect(await store.totals(query)).toMatchObject({ groups: [{ values: [5] }] });
+-    expect([inner.size, kept.length]).toEqual([0, 0]);
+-    // Written by another process: nothing here forgets a total.
+-    await create(db, { choice: 'todo' });
+-    await caughtUp(db, id, type);
+-    const next = await store.totals(query);
+-    expect([countOf(next), next.computedAt !== undefined]).toEqual([6, true]);
+-    expect([inner.size, kept.length]).toEqual([0, 0]);
+-
+-    // The live way uses the memory as before: computed once, given twice, the advice on each copy.
+-    const pairs = { ...query, groupBy: { field: f('choice') }, thenBy: { field: f('text') } };
+-    const once = await store.totals(pairs);
+-    expect(once.advice).toEqual({ reason: 'group' });
+-    expect(await store.totals(pairs)).toEqual(once);
+-    expect([inner.size, kept.length]).toEqual([1, 1]);
+-    expect(kept[0]).not.toHaveProperty('advice');
+-    // A live total in the memory does not stand before stored totals that can answer again.
+-    await set(db, id, 'epoch = 9');
+-    expect(await store.totals(query)).not.toHaveProperty('computedAt');
+-    expect([inner.size, kept.length]).toEqual([2, 2]);
+-    await set(db, id, 'epoch = 1');
+-    expect(await store.totals(query)).toHaveProperty('computedAt');
+-    for (const r of kept) expect(Object.keys(r).sort()).toEqual(['groups', 'truncated']);
++    beforeAll(async () => {
++      w = await world(type, owned());
++      store = storeOf(w.db, type, deps);
++    });
++
++    it('memory-separate: a stored answer is not kept', async () => {
++      expect(await store.totals(query)).toMatchObject({ groups: [{ values: [5] }] });
++      expect([inner.size, kept.length]).toEqual([0, 0]);
++    });
++
++    describe('once a save is counted', () => {
++      beforeAll(async () => {
++        // Written by another process: nothing here forgets a total.
++        await create(w.db, { choice: 'todo' });
++        await caughtUp(w.db, w.id, type);
++      });
++
++      it('memory-separate: a stored answer is not kept, a live one is, and the memory never holds a time or an advice', async () => {
++        const { db, id } = w;
++        const next = await store.totals(query);
++        expect([countOf(next), next.computedAt !== undefined]).toEqual([6, true]);
++        expect([inner.size, kept.length]).toEqual([0, 0]);
++
++        // The live way uses the memory as before: computed once, given twice, the advice on each copy.
++        const pairs = { ...query, groupBy: { field: f('choice') }, thenBy: { field: f('text') } };
++        const once = await store.totals(pairs);
++        expect(once.advice).toEqual({ reason: 'group' });
++        expect(await store.totals(pairs)).toEqual(once);
++        expect([inner.size, kept.length]).toEqual([1, 1]);
++        expect(kept[0]).not.toHaveProperty('advice');
++        // A live total in the memory does not stand before stored totals that can answer again.
++        await set(db, id, 'epoch = 9');
++        expect(await store.totals(query)).not.toHaveProperty('computedAt');
++        expect([inner.size, kept.length]).toEqual([2, 2]);
++        await set(db, id, 'epoch = 1');
++        expect(await store.totals(query)).toHaveProperty('computedAt');
++        for (const r of kept) expect(Object.keys(r).sort()).toEqual(['groups', 'truncated']);
++      });
++    });
+   });
+ 
+-  it('fresh-pending-live: after a save `fresh` is computed live and holds it; with nothing pending stored totals answer it', async () => {
+-    const { db, id } = await world(type, owned());
+-    await caughtUp(db, id, type);
+-    expect(countOf(await served(db, type, COUNT, {}, { fresh: true }))).toBe(5);
+-    await create(db, { choice: 'todo' });
+-    // Without `fresh` the stored total, seconds old, still answers: without the save.
+-    const [stored] = await both(db, type, COUNT);
+-    expect([countOf(stored), stored.computedAt !== undefined]).toEqual([5, true]);
+-    expect(countOf(await wentLive(db, type, COUNT, {}, { fresh: true }))).toBe(6);
+-    await caughtUp(db, id, type);
+-    expect(countOf(await served(db, type, COUNT, {}, { fresh: true }))).toBe(6);
++  describe('fresh-pending-live', () => {
++    let w: Awaited<ReturnType<typeof world>>;
++    beforeAll(async () => {
++      w = await world(type, owned());
++      await caughtUp(w.db, w.id, type);
++    });
++
++    it('fresh-pending-live: after a save `fresh` is computed live and holds it', async () => {
++      const { db } = w;
++      expect(countOf(await served(db, type, COUNT, {}, { fresh: true }))).toBe(5);
++      await create(db, { choice: 'todo' });
++      // Without `fresh` the stored total, seconds old, still answers: without the save.
++      const [stored] = await both(db, type, COUNT);
++      expect([countOf(stored), stored.computedAt !== undefined]).toEqual([5, true]);
++      expect(countOf(await wentLive(db, type, COUNT, {}, { fresh: true }))).toBe(6);
++    });
++
++    describe('once the save is counted', () => {
++      beforeAll(() => caughtUp(w.db, w.id, type));
++
++      it('fresh-pending-live: with nothing pending stored totals answer `fresh`, the save included', async () => {
++        expect(countOf(await served(w.db, type, COUNT, {}, { fresh: true }))).toBe(6);
++      });
++    });
+   });
+ 
+   describe('what the store reads for itself', () => {
+@@ -559,8 +590,17 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
+       return { db, rich, parent, store, save, stored, kids };
+     }
+ 
++    let ruled: Awaited<ReturnType<typeof family>>;
++    let plain: Awaited<ReturnType<typeof family>>;
++    beforeAll(async () => {
++      ruled = await family([`COUNT(${type.key}) <= 1 OR number > 100`]);
++    });
++    beforeAll(async () => {
++      plain = await family();
++    });
++
+     it('system-read-live: a rule and a stored `job` rollup count the records as they are, this very save included, though a synced rollup says otherwise', async () => {
+-      const w = await family([`COUNT(${type.key}) <= 1 OR number > 100`]);
++      const w = ruled;
+       const rename = (number: number, expectedVersion: number) =>
+         w.store.update(w.rich.id, w.parent.id, {
+           values: byId(w.rich, { number }),
+@@ -604,7 +644,7 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
+     });
+ 
+     it('computed-live: a field computed on read with COUNT and MIN gives live numbers, never a stored one', async () => {
+-      const w = await family();
++      const w = plain;
+       await w.save(3);
+       expect(await w.stored()).toBe(1);
+       const [kids, least] = [idOf(w.rich, 'kids_now'), idOf(w.rich, 'least')];
 diff --git a/packages/server-admin/test/export-delete/ads-look-races.test.ts b/packages/server-admin/test/export-delete/ads-look-races.test.ts
-index 7270e8cf7..9753422d9 100644
+index 7270e8cf7b..9753422d92 100644
 --- a/packages/server-admin/test/export-delete/ads-look-races.test.ts
 +++ b/packages/server-admin/test/export-delete/ads-look-races.test.ts
 @@ -8,6 +8,7 @@ import { withConn } from '@erp/db/testing';
@@ -369,7 +602,7 @@ index 7270e8cf7..9753422d9 100644
        expect(await deletion).not.toBeInstanceOf(Error);
        expect(await look).toEqual([{ gone: expect.any(Number), used: expect.any(Number) }]);
 diff --git a/packages/server-admin/test/export-delete/ads-slots-races.test.ts b/packages/server-admin/test/export-delete/ads-slots-races.test.ts
-index 27d66a1ca..b846a3627 100644
+index 27d66a1cab..b846a36272 100644
 --- a/packages/server-admin/test/export-delete/ads-slots-races.test.ts
 +++ b/packages/server-admin/test/export-delete/ads-slots-races.test.ts
 @@ -8,6 +8,7 @@ import { withConn } from '@erp/db/testing';
@@ -438,7 +671,7 @@ index 27d66a1ca..b846a3627 100644
        'select id from platform.ads_slots where tenant_id = $1::uuid for update skip locked',
        [tenantId],
 diff --git a/packages/server-admin/test/export-delete/ads-tasks-races.test.ts b/packages/server-admin/test/export-delete/ads-tasks-races.test.ts
-index a4fe48524..b5ae8e59f 100644
+index a4fe48524e..b5ae8e59f0 100644
 --- a/packages/server-admin/test/export-delete/ads-tasks-races.test.ts
 +++ b/packages/server-admin/test/export-delete/ads-tasks-races.test.ts
 @@ -9,6 +9,7 @@ import { withConn } from '@erp/db/testing';
@@ -493,7 +726,7 @@ index a4fe48524..b5ae8e59f 100644
            expect(await deletion).toBe('deleted');
            expect(await answers).toEqual(last);
 diff --git a/packages/server-admin/test/export-delete/ads-watch-races.test.ts b/packages/server-admin/test/export-delete/ads-watch-races.test.ts
-index 91a1087de..93ccf8aa3 100644
+index 91a1087de5..93ccf8aa3b 100644
 --- a/packages/server-admin/test/export-delete/ads-watch-races.test.ts
 +++ b/packages/server-admin/test/export-delete/ads-watch-races.test.ts
 @@ -8,6 +8,7 @@ import { withConn } from '@erp/db/testing';
@@ -554,7 +787,7 @@ index 91a1087de..93ccf8aa3 100644
            // One that locks only the place gets it before the deletion does.
 diff --git a/packages/server-admin/test/export-delete/races-support.ts b/packages/server-admin/test/export-delete/races-support.ts
 new file mode 100644
-index 000000000..d92f77ca2
+index 0000000000..d92f77ca24
 --- /dev/null
 +++ b/packages/server-admin/test/export-delete/races-support.ts
 @@ -0,0 +1,88 @@
@@ -647,7 +880,7 @@ index 000000000..d92f77ca2
 +  return pid;
 +}
 diff --git a/packages/server/src/advertising/transport/accounts.ts b/packages/server/src/advertising/transport/accounts.ts
-index be6b40f2a..1614840a2 100644
+index be6b40f2a0..1614840a27 100644
 --- a/packages/server/src/advertising/transport/accounts.ts
 +++ b/packages/server/src/advertising/transport/accounts.ts
 @@ -523,6 +523,11 @@ interface ManagerCall {
@@ -763,7 +996,7 @@ index be6b40f2a..1614840a2 100644
    if (new Set(open.map(({ id }) => id)).size > 1) return no('other_object');
    if (call.form !== undefined) {
 diff --git a/packages/server/src/advertising/transport/connected.ts b/packages/server/src/advertising/transport/connected.ts
-index baaf283e2..c44a680ac 100644
+index baaf283e25..c44a680ac2 100644
 --- a/packages/server/src/advertising/transport/connected.ts
 +++ b/packages/server/src/advertising/transport/connected.ts
 @@ -67,17 +67,22 @@ export function registerPlatformStop(
@@ -833,7 +1066,7 @@ index baaf283e2..c44a680ac 100644
    /** Its key in pacing: `paceKeyOf` its account, or one of its own without an account. */
    paceKey: string;
 diff --git a/packages/server/src/advertising/transport/index.ts b/packages/server/src/advertising/transport/index.ts
-index 4136efa03..7f30d1576 100644
+index 4136efa03e..7f30d1576b 100644
 --- a/packages/server/src/advertising/transport/index.ts
 +++ b/packages/server/src/advertising/transport/index.ts
 @@ -8,6 +8,10 @@
@@ -1006,7 +1239,7 @@ index 4136efa03..7f30d1576 100644
    } catch {
      return false;
 diff --git a/packages/server/src/advertising/transport/managed.ts b/packages/server/src/advertising/transport/managed.ts
-index 9b62d3c7f..f41f67b94 100644
+index 9b62d3c7fe..f41f67b940 100644
 --- a/packages/server/src/advertising/transport/managed.ts
 +++ b/packages/server/src/advertising/transport/managed.ts
 @@ -126,8 +126,11 @@ function provesCredential(platform: BuiltAdsPlatform, { status, body }: WireResp
@@ -1059,7 +1292,7 @@ index 9b62d3c7f..f41f67b94 100644
  
 diff --git a/packages/server/src/advertising/transport/own.ts b/packages/server/src/advertising/transport/own.ts
 new file mode 100644
-index 000000000..954e7c9d3
+index 0000000000..954e7c9d30
 --- /dev/null
 +++ b/packages/server/src/advertising/transport/own.ts
 @@ -0,0 +1,230 @@
@@ -1294,7 +1527,7 @@ index 000000000..954e7c9d3
 +  }
 +}
 diff --git a/packages/server/src/advertising/transport/pacing.ts b/packages/server/src/advertising/transport/pacing.ts
-index 653ef87e1..02c9cb6dd 100644
+index 653ef87e1c..02c9cb6ddd 100644
 --- a/packages/server/src/advertising/transport/pacing.ts
 +++ b/packages/server/src/advertising/transport/pacing.ts
 @@ -75,7 +75,8 @@ export interface SlotInput {
@@ -1318,7 +1551,7 @@ index 653ef87e1..02c9cb6dd 100644
      }
 diff --git a/packages/server/test/advertising/managed/own-door.test.ts b/packages/server/test/advertising/managed/own-door.test.ts
 new file mode 100644
-index 000000000..ee40c5781
+index 0000000000..ee40c5781e
 --- /dev/null
 +++ b/packages/server/test/advertising/managed/own-door.test.ts
 @@ -0,0 +1,200 @@
@@ -1523,7 +1756,7 @@ index 000000000..ee40c5781
 +  }, 30_000);
 +});
 diff --git a/packages/server/test/advertising/transport/accounts.test.ts b/packages/server/test/advertising/transport/accounts.test.ts
-index 2c38636c8..fd989ae7b 100644
+index 2c38636c8f..fd989ae7b9 100644
 --- a/packages/server/test/advertising/transport/accounts.test.ts
 +++ b/packages/server/test/advertising/transport/accounts.test.ts
 @@ -721,6 +721,63 @@ describe('the door of our manager', () => {
@@ -1591,7 +1824,7 @@ index 2c38636c8..fd989ae7b 100644
      for (const s of ALL.filter((x) => x.kind === 'manager')) {
        const other = checkAccount({
 diff --git a/packages/server/test/advertising/transport/importers.test.ts b/packages/server/test/advertising/transport/importers.test.ts
-index 8fa1b15d1..3ad28f75e 100644
+index 8fa1b15d1a..3ad28f75ed 100644
 --- a/packages/server/test/advertising/transport/importers.test.ts
 +++ b/packages/server/test/advertising/transport/importers.test.ts
 @@ -1,6 +1,6 @@
@@ -1659,18 +1892,10 @@ index 8fa1b15d1..3ad28f75e 100644
  
    it('leaves the rest of the contract and other modules alone', () => {
 diff --git a/packages/server/test/advertising/transport/managed.test.ts b/packages/server/test/advertising/transport/managed.test.ts
-index b7db80edd..f30c882d1 100644
+index b7db80edd7..21e84ce2f7 100644
 --- a/packages/server/test/advertising/transport/managed.test.ts
 +++ b/packages/server/test/advertising/transport/managed.test.ts
-@@ -6,6 +6,7 @@ import { createHmac } from 'node:crypto';
- import { newId } from '@erp/db/id';
- import { withConn } from '@erp/db/testing';
- import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-+import { managedExtras, wire as tiktokWire } from '../../../../ads-wire-tiktok/src/index.ts';
- import { withManagerRows } from '../../../../db/test/ads-managers-lock.ts';
- import { setEgressForTests } from '../../../src/adapters/egress.ts';
- import {
-@@ -953,6 +954,172 @@ describe('with a row of our manager', () => {
+@@ -953,6 +953,121 @@ describe('with a row of our manager', () => {
        expect((await sendManager(business(fields))).kind).toBe('answered');
      });
  
@@ -1787,57 +2012,6 @@ index b7db80edd..f30c882d1 100644
 +        expect(await alone(list)).toEqual(refused('not_available'));
 +        nothingSent();
 +      });
-+
-+      it('TikTok’s list of trades as its real wire builds it, without a target', async () => {
-+        const ctx = {
-+          accountId: MANAGERS.tiktok,
-+          managerId: MANAGERS.tiktok,
-+          currency: 'EUR',
-+          currencyDigits: 2,
-+          timeZone: 'Europe/Berlin',
-+          identityId: null,
-+          now: '2026-12-25T00:00:00Z',
-+        };
-+        const request = managedExtras.listTrades?.build(ctx, { cursor: null });
-+        if (request === undefined) throw new Error('no list of trades');
-+        const input = {
-+          platform: 'tiktok',
-+          hosts: tiktokWire.hosts,
-+          request,
-+          accountOf: tiktokWire.accountOf,
-+        } as const;
-+        for (const tenantId of [null, a.tenantId]) {
-+          setPaceScopeForTests(`${newId()}:`);
-+          expect((await sendManager({ ...input, tenantId })).kind).toBe('answered');
-+        }
-+        expect(world.api).toHaveLength(2);
-+        expect(log).not.toHaveBeenCalled();
-+      });
-+
-+      it('TikTok’s list of trades names no account, and opens no door of a tenant with that', async () => {
-+        const ctx = {
-+          accountId: MANAGERS.tiktok,
-+          managerId: MANAGERS.tiktok,
-+          currency: 'EUR',
-+          currencyDigits: 2,
-+          timeZone: 'Europe/Berlin',
-+          identityId: null,
-+          now: '2026-12-25T00:00:00Z',
-+        };
-+        const request = managedExtras.listTrades?.build(ctx, { cursor: null });
-+        if (request === undefined) throw new Error('no list of trades');
-+        const { accountOf } = tiktokWire;
-+        expect(accountOf(request)).toBeNull();
-+        const { connectionId } = await signIn(a, 'tiktok');
-+        // An account under our manager, and one of the tenant's own: both with every feature.
-+        for (const row of [managedRow('tiktok'), rowOf('tiktok', connectionId)])
-+          expect(await sendWire(inputFor(a, row, { request, accountOf })), row.origin).toEqual(
-+            refused('wrong_account'),
-+          );
-+        const discovery = discoveryFor(a, 'tiktok', connectionId, { request });
-+        await expect(sendDiscovery(discovery)).rejects.toThrow('not for discovery (manager_call)');
-+        nothingSent();
-+      });
 +    });
 +
      it('a stop of our manager holds its calls, and no account of a tenant', async () => {
@@ -1845,7 +2019,7 @@ index b7db80edd..f30c882d1 100644
        expect(await sendManager(callOf('meta', 'findAccounts'))).toMatchObject({ reason: 'paced' });
 diff --git a/packages/server/test/advertising/transport/own.test.ts b/packages/server/test/advertising/transport/own.test.ts
 new file mode 100644
-index 000000000..80db80094
+index 0000000000..80db800941
 --- /dev/null
 +++ b/packages/server/test/advertising/transport/own.test.ts
 @@ -0,0 +1,701 @@
@@ -2551,7 +2725,7 @@ index 000000000..80db80094
 +  setPaceScopeForTests(null);
 +});
 diff --git a/packages/server/test/advertising/transport/pacing.test.ts b/packages/server/test/advertising/transport/pacing.test.ts
-index efc7b9e73..630a28410 100644
+index efc7b9e73c..630a284103 100644
 --- a/packages/server/test/advertising/transport/pacing.test.ts
 +++ b/packages/server/test/advertising/transport/pacing.test.ts
 @@ -206,6 +206,20 @@ describe('the table of rates', () => {

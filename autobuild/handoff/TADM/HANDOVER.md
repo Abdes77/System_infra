@@ -1,4 +1,4 @@
-# TADM: hand-over (kept current; last change 25 December 2026, 05:40 UTC)
+# TADM: hand-over (kept current; last change 25 December 2026, 08:46 UTC)
 
 Branch `claude/final-build-tadm-e`, track TADM of chain E. Plan: 79 steps, 20 closed (last: TADMS07b). Not in `main`: TADS, for which 39 steps wait.
 Read first: `autobuild/steps/TADM-contract.md` sections 1, 3, 5 and 6; `autobuild/PLAN_REVIEW.md`, the part of 25 December 2026.
@@ -7,11 +7,14 @@ Read first: `autobuild/steps/TADM-contract.md` sections 1, 3, 5 and 6; `autobuil
 
 | Step | State | Where |
 | --- | --- | --- |
-| TADMS07c | built, reviewed (Fable); the current step of `ab.mjs`; its full run goes since 05:39 UTC | main checkout and `TADMS07c.patch` |
+| TADMS07c | built, reviewed (Fable). Judged by the plan it was issued with, so plan.json, steps/ and specs/TADM2 stand at their OLD form on the branch until it is closed: then `git checkout 189cf82a6 -- autobuild/plan.json autobuild/steps autobuild/specs/TADM2`, `node autobuild/ab.mjs replan` | main checkout, uncommitted; `TADMS07c.patch` |
+| TADM-F34 | the wire repair taken out of 07c (reviewed with it); goes into TADMS05d, whose brief must own its four files | `F34-wire.patch` |
 | TADMS05d | built, reviewed (Opus), joins next | `TADMS05d.patch` |
 | TADMS05e | built, reviewed (Opus) | `TADMS05e.patch` |
 | TADMS20e | built (money repairs), review on Fable running | `TADMS20e.patch`, before its review |
 | TADMS26a | built, reviewed (Opus); needs TADMS05d | `TADMS26a.patch` |
+| TADMS16d, TADMS14a | built, NOT reviewed; start from TADMS05d | `TADMS16d.patch`, `TADMS14a.patch` |
+| TADMS16c | being built in lane 7 | lane 7 |
 
 Order of joining: 07c, 05d, 05e, 20e, 26a, one at a time. Nothing new is started before.
 

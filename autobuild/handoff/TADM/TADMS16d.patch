@@ -1,0 +1,1252 @@
+diff --git a/autobuild/reports/TADMS16d.md b/autobuild/reports/TADMS16d.md
+new file mode 100644
+index 0000000000..9fefdc389e
+--- /dev/null
++++ b/autobuild/reports/TADMS16d.md
+@@ -0,0 +1,65 @@
++STATUS: DONE
++
++# TADMS16d · The Page of a request: its columns, and asking for access
++
++Every "Done when" item holds. Built in lane 5: no `save`, no full verify, nothing committed.
++
++## Done when
++
++- **`identity-store.test.ts`** (25 tests, pass). `replaced: every column of the Page, and no other` and `cleared: …`: a row in which every column of the Page is filled and the state is `granted`, one check per column, every other column of the row unchanged. A column whose name has `identity` or `look_asked` and no entry makes it fail (shown by taking an entry out). `writes nothing when the Page was replaced while it was read`: all four answers, asked by us or not.
++- **`identity-rules.test.ts`** (56 tests, pass). The table is walked whole: 384 situations (answer, asked, ever granted, six distances of the first `none`, proved, allowed) against 18 lines, each a sentence of Q41.1231 or Q41.1232; every situation belongs to exactly one line. Two spellings of one TikTok account are one route. `lookAgainAt` one second before and after each border.
++- **The two parts that need a row stand in `identity-store.test.ts`**: `none, granted, none 50 minutes later is not two reads`; `is done once in a round, also after ten starts and stops` (`open` to `leaving` and back ten times, the Page named again each time: one request).
++- **A, B and A again** (the coordinator's point): `is done at most once for each change of Page: A, B and A again asks A twice`; naming the same Page again asks nobody.
++- **Attack cases:** `tenant B sets, clears and notes nothing of A` (B with a request of its own and B without one); 18 wrong kinds of a TikTok identity, no Business Center of ours, a second spelling of a number at Meta and LinkedIn, any Page at Google and Microsoft; `the access of a customer who went, entered for the next one`. No case in `attacks/*.json` has this step's id (`attacks --step TADMS16d`: asked for 0).
++- **`granted again is not proved again`**, in both files: withdrawn, proved once more while closed, sold, granted by the new owner: `prove`, on every later read too, until a proof later than the return. The same after our own second request and after a request that only waited.
++- **`an allow ends the question`:** `page_check` while pending and on three reads of granted, then staff allow: `use`, no second `page_check`.
++- **An unreadable answer between two `none`** does not restart them: `that cannot be read writes nothing, and does not begin the two reads anew`.
++- **The plan's commands:** `needs tadh`, `apart` (48 files read), `contract` (5 copies), `tests` of the two files, `scope TADMS16d`, `report TADMS16d 'Rule 14:' 'Provides:'`: ok. A last run of the two files with `request.test.ts` and `free-half.test.ts`: 4 files, 181 tests, pass.
++- **`autobuild/steps/phases.sh`:** typecheck, lint and check exit 0.
++- **18 planted faults**, one at a time, each caught by a test and taken out again: a column forgotten in the clearing, an entry missing in the test's own list, the answer for another Page, late answers, a late request from before the Page went and came back, granted to pending, coming back is no change, open means ours, the same Page resets, a lost request not noted, an old proof vouches, an unreadable answer written, no `prove`, the borders of 60 minutes and of a day, a withdrawal forgotten, the route text, another Business Center. (The first form of "coming back is no change" was a syntax error and proved nothing; planted again rightly, `granted again is not proved again` caught it.)
++
++Rule 14: nothing searched and no package added; these are rules and columns of our own. Used what is there: `noIdentity`, `lockRequest` and the writer of `request.ts`, `instant`, `millis`, `HOUR_MS` and `DAY_MS` of `look-times.ts`, `PLATFORM_RULES`.
++
++Deviations:
++
++- **An `unreadable` answer to our own request for access writes `identity_asked_at`** (and the state `asked`), against "writes nothing at all". The owner has the request even when the answer was lost; without the note it is asked again. A look that could not be read writes nothing, as the brief says.
++- **`setIdentity` with the Page that stands there already clears nothing.** Else a customer who names one Page a hundred times makes us ask its owner a hundred times, and naming it again would wash off that its access was withdrawn. Only `staff` becoming `signed_in` is noted.
++- **`noteAccess` writes `identity_state` and `identity_changed_at` too.** The brief does not name them there, but no other function may write them, and both are needed for `prove`. The rules are under "Provides".
++- **`noteAccess` also answers false for a late answer about the same Page**: asked for before the row changed, or before a newer look.
++- **One exported name the contract does not list:** `wasGranted(row)`, the fact of that name read from the columns. Whether a Page was withdrawn follows from four columns together, so it stands once, beside the table.
++- `namedAs` answers `readonly string[]`, as TADR's spec has it, instead of `string[]`; a name that is not exactly one throws.
++- `routeText` stands in `identity-rules.ts`, as section 7 of the contract says; its section 6, point 27, says `identity-store.ts`.
++- The step is larger than the 770 lines aimed at: about 300 lines of code and 835 of tests. There is no clean cut between the table and the columns it is read from.
++
++Also changed: packages/server/src/advertising/managed/request.ts (`write` is exported with a comment on who may use it, so that the columns and their types stand in one file; no behaviour changed)
++
++Provides: `setIdentity`, `clearIdentity`, `noteAccess`, `noteLookAsked` (`managed/identity-store.ts`), `Access`, `AccessStep`, `accessStep`, `wasGranted`, `routeText`, `identityAllowed`, `lookAgainAt` (`managed/identity-rules.ts`)
++
++- `setIdentity(tx, { platform, identityId, proof, now }): Promise<RequestRow>` and `clearIdentity(tx, { platform, now }): Promise<RequestRow>`. Both throw when the tenant has no request there. The caller asks `identityAllowed` first and holds the route.
++- `noteAccess(tx, { platform, identityId, access, askedByUs, askedAt, now }): Promise<boolean>`. `askedAt` becomes `identity_looked_at` (and `identity_asked_at` when `askedByUs`); `now` becomes `identity_none_at` and `identity_changed_at`. The state it writes: `asked` after our request, and for a Page somebody else asked for or opened (one that waits for `page_check` is never `granted`); `granted` when we asked, or a proof was written after the last change, or it was ours before; `none` with a new `identity_changed_at` after two `none` 60 minutes apart, or at once when a Page that was granted is `pending`. A Page that comes back after that is `granted` with a new `identity_changed_at` again, so every older proof is void.
++- `noteLookAsked(tx, { platform, now }): Promise<void>`
++- `accessStep(facts): AccessStep`, `wasGranted(row): boolean`, `routeText(platform, identityId, namedAs?): string`, `identityAllowed(platform, text, ourCenterId): boolean`, `lookAgainAt({ lookAskedAt, openSince }): string | null` (null: at once)
++
++For later steps (TADMS16a, 16b, 16e):
++
++- **The order for one answer:** lock and read the row; `noteAccess` (false: drop the answer, do nothing); read the row again; `accessStep` with `askedAt`, `wasGranted(row)` and `noneAt` of the row **before**, and `provedNow` = `proofOf` of the row **after**. `look` in `identity-store.test.ts` does exactly this. With `provedNow` from the row before, a proof from while the Page was closed would open it again for a new owner.
++- `ask_once`: note the request with `askedByUs: true` also when its answer was lost. An answer `not_sent` was certainly not asked and is not noted. `accessStep` does not know the platform: at TikTok nothing can be asked, so `ask_once` means the tasks `link_tiktok` and `tiktok_link` there.
++- `withdrawn` is answered again on every read until it changes, so the stop, the status and the task are written so that a repetition does nothing. `page_check` too: the one open task makes it "once". After `nothing` with `identity_none_at` set, the next read is due 60 minutes after it.
++- `use` speaks of access only. The first read after our own request was accepted says `use` without a proof; `identityReady` still needs `proofOf`. Later reads without a proof say `prove`, also for an account that runs and whose last proof is too old: nothing starts, nothing is stopped by it.
++- After staff's `allow` the state becomes `granted` with the next read, so that read is due at once. A Page with the proof `signed_in` is not proved by that word: ask its list first, or `accessStep` says `page_check`.
++- A known gap, small: a Page that was only found closed, whose request could not be sent for an hour, and that another tenant names in that time reads as "was ours" (`wasGranted`). We then do not ask by ourselves; the customer or staff press for it. No column tells the two apart.
++
++Skipped: none.
++
++Lines for docs/DECISIONS.md:
++
++- TADMS16d: a customer who names Page A, then B, then A again in one round makes us ask A's owner twice, because point 18 of the TADM contract (section 6) clears `identity_asked_at` and no column remembers it. Accepted, no column is added: a test holds that it is at most once for each change of Page, and naming the same Page again is no change.
++- TADMS16d: `setIdentity` with the Page that stands in the request already keeps every column; only `identity_proof` goes from `staff` to `signed_in`, never back.
++- TADMS16d: our own request for access is noted in `identity_asked_at` also when its answer was lost or unreadable, so that no owner is asked twice; a look that cannot be read writes nothing.
++- TADMS16d: a Page that was open to us before we asked has `identity_state` `asked`, not `granted`, until staff allow it or a sign-in proves it (Q41.1231: "`allow`: granted").
++- TADMS16d: access that comes back after it was withdrawn sets `identity_changed_at` once more (Q41.1234 names it as a change), so a proof made while the Page was closed to us does not open the account for a new owner. A granted Page that is answered `pending` counts as gone at once for the proofs, because a request waits only where access is missing; the stop of the account still needs two `none`.
++- TADMS16d: after a withdrawal we never ask by ourselves again, also when this round did not ask before; the customer or staff press for it (Q41.1231, "reports of unwanted requests can lock us"). The 30 days until `lost` run from the first `none` that no other answer followed, as `identity_none_at` is defined.
++- TADMS16d: at Meta and LinkedIn an identity is its number without leading zeros, and at Google and Microsoft a managed account has none: `identityAllowed` refuses everything else.
++- TADMS16d: whether a need is "open for more than a day" (`lookAgainAt`) is reckoned at the last look the customer asked for.
++
++Lines for autobuild/FINDINGS.md: none.
+diff --git a/packages/server/src/advertising/managed/identity-rules.ts b/packages/server/src/advertising/managed/identity-rules.ts
+new file mode 100644
+index 0000000000..43efedd3b1
+--- /dev/null
++++ b/packages/server/src/advertising/managed/identity-rules.ts
+@@ -0,0 +1,144 @@
++// The Page of a request (Q41.1230 to Q41.1233; TADM contract section 6, points 27 and 34): which
++// identity a managed account may have, the text of its route, and what follows from an answer about
++// our access. Pure: asking the platform, the route, the tasks and the stop are the caller's, and
++// whether the Page is still theirs is judged in `page-proof-rules.ts` alone.
++import { DAY_MS, HOUR_MS, millis } from './look-times.ts';
++import type { RequestRow } from './request.ts';
++import { type ManagedPlatform, PLATFORM_RULES } from './rules.ts';
++
++/** `unreadable`: also a list that breaks off, and an answer that never came. */
++export type Access = 'none' | 'pending' | 'granted' | 'unreadable';
++
++/**
++ * The text by which the route `page` is claimed, given back and looked for, so that two spellings
++ * of one identity are one route. `namedAs` is the binding's, where it has one.
++ */
++export function routeText(
++  platform: ManagedPlatform,
++  identityId: string,
++  namedAs?: (text: string) => readonly string[],
++): string {
++  if (namedAs) {
++    const [text, ...more] = namedAs(identityId);
++    if (!text || more.length > 0) throw new RangeError('an identity has one name');
++    return text;
++  }
++  // `<type>:<id>`, or `<type>:<id>:<Business Center>`.
++  return (platform === 'tiktok' && identityId.split(':')[1]) || identityId;
++}
++
++/** What `identity_id` holds. */
++const LONGEST = 100;
++/** The one spelling of a Page of Meta and of an organisation of LinkedIn. */
++const NUMBER = /^[1-9]\d*$/;
++/** An id inside an identity of TikTok; the wire has the same form (`ads-wire-tiktok`). */
++const TIKTOK_ID = /^[^\s:]+$/;
++
++/**
++ * Whether a managed account may have this identity. At TikTok only an account that is linked to our
++ * own Business Center; null: we have none, so nothing can be linked to it.
++ */
++export function identityAllowed(
++  platform: ManagedPlatform,
++  text: string,
++  ourCenterId: string | null,
++): boolean {
++  if (PLATFORM_RULES[platform].identity === 'none' || text.length > LONGEST) return false;
++  if (platform !== 'tiktok') return NUMBER.test(text);
++  if (ourCenterId === null || !NUMBER.test(ourCenterId)) return false;
++  const id = text.split(':')[1] ?? '';
++  return TIKTOK_ID.test(id) && text === `BC_AUTH_TT:${id}:${ourCenterId}`;
++}
++
++const WITHDRAWN_MS = HOUR_MS;
++const LOST_MS = 30 * DAY_MS;
++
++/**
++ * Whether we ever had access to the Page that stands in the row, also when it was withdrawn since:
++ * the fact `wasGranted`. It reads what `noteAccess` writes. `none` is the state of a Page that was
++ * only looked at and found closed, and of one that was withdrawn. The second kind changed an hour
++ * or more after its first `none`, or was answered `pending` since: no first `none` stands there any
++ * more, while a Page that never was ours is `asked` after that answer.
++ */
++export function wasGranted(
++  row: Pick<
++    RequestRow,
++    'identityState' | 'identityLookedAt' | 'identityNoneAt' | 'identityChangedAt'
++  >,
++): boolean {
++  if (row.identityState !== 'none') return row.identityState === 'granted';
++  if (row.identityLookedAt === null) return false;
++  if (row.identityNoneAt === null) return true;
++  return (
++    row.identityChangedAt !== null &&
++    millis(row.identityChangedAt) - millis(row.identityNoneAt) >= WITHDRAWN_MS
++  );
++}
++
++export type AccessStep =
++  /** `requestIdentity`, then the customer's task `page_access`. */
++  | 'ask_once'
++  /** The task `page_access` stands; only the customer or staff who press for it make us ask again. */
++  | 'wait'
++  /** Somebody else may have asked or given: staff say whose it is, and it is not used until then. */
++  | 'page_check'
++  /** We may use it, but nothing proves now whose it is: nothing starts before a new proof. */
++  | 'prove'
++  | 'use'
++  /** Stop, `lost_access`, the task `page_access`. The same answer again until it changes. */
++  | 'withdrawn'
++  /** The Page is given up. */
++  | 'lost'
++  /** The answer changes nothing. After a first `none` the next read is due in 60 minutes. */
++  | 'nothing';
++
++/**
++ * What follows from one answer about our access. `now` is the instant given to `noteAccess` too. All
++ * facts but one are those of the locked row before `noteAccess` writes this answer; `provedNow` is
++ * asked of the row after it, because access that goes or comes back is itself a change of the Page.
++ */
++export function accessStep(facts: {
++  access: Access;
++  /** `identity_asked_at`: this round asked for this Page. */
++  askedAt: string | null;
++  /** `wasGranted` of the row. */
++  wasGranted: boolean;
++  /** `identity_none_at`. */
++  noneAt: string | null;
++  now: string;
++  /** `proofOf` has a proof, one later than `identity_changed_at` as this answer leaves it. */
++  provedNow: boolean;
++  /** Staff answered `allow` for this very Page. It ends the question, and is no newer proof. */
++  staffAllowed: boolean;
++}): AccessStep {
++  const { access, noneAt, provedNow } = facts;
++  const unexplained = facts.askedAt === null && !provedNow && !facts.staffAllowed;
++  if (access === 'granted') {
++    if (provedNow) return 'use';
++    if (facts.wasGranted) return 'prove';
++    return unexplained ? 'page_check' : 'use';
++  }
++  if (access === 'pending') return unexplained ? 'page_check' : 'wait';
++  if (access !== 'none') return 'nothing';
++  if (!facts.wasGranted) return facts.askedAt === null ? 'ask_once' : 'wait';
++  if (noneAt === null) return 'nothing';
++  const since = millis(facts.now) - millis(noneAt);
++  if (since >= LOST_MS) return 'lost';
++  return since >= WITHDRAWN_MS ? 'withdrawn' : 'nothing';
++}
++
++const SOON_MS = 5 * 60_000;
++
++/**
++ * From when a customer may ask for a fresh look again: 5 minutes after the last one it asked for,
++ * 60 when its need had been open for more than a day by then. Null: at once.
++ */
++export function lookAgainAt(facts: {
++  lookAskedAt: string | null;
++  openSince: string;
++}): string | null {
++  if (facts.lookAskedAt === null) return null;
++  const asked = millis(facts.lookAskedAt);
++  const wait = asked - millis(facts.openSince) > DAY_MS ? HOUR_MS : SOON_MS;
++  return new Date(asked + wait).toISOString();
++}
+diff --git a/packages/server/src/advertising/managed/identity-store.ts b/packages/server/src/advertising/managed/identity-store.ts
+new file mode 100644
+index 0000000000..676c4f2d6b
+--- /dev/null
++++ b/packages/server/src/advertising/managed/identity-store.ts
+@@ -0,0 +1,160 @@
++// The columns of a request's Page (TADM contract section 6, points 10 and 18), written here and by a
++// new round (`beginAgain`) alone: a Page is set, replaced or cleared with everything that was known of
++// the one before, so nothing of one Page is ever read for another. Every function works in the
++// caller's transaction and locks the row of the caller's own tenant first. The route, the audit row
++// and the event are the caller's; a new Page passes `identityAllowed` before it comes here.
++import type { TenantWriteTx } from '@erp/db';
++import { type Access, accessStep, wasGranted } from './identity-rules.ts';
++import { instant } from './look-times.ts';
++import { lockRequest, noIdentity, type RequestRow, write } from './request.ts';
++import type { ManagedPlatform } from './rules.ts';
++
++async function locked(tx: TenantWriteTx, platform: ManagedPlatform): Promise<RequestRow> {
++  const row = await lockRequest(tx, platform);
++  if (row === null) throw new Error('the tenant has no request there');
++  return row;
++}
++
++/**
++ * Sets the Page, or puts it in the place of another. The Page that stands there already is no
++ * change: what is known of it stays, whether its owner was asked above all, and only the better way
++ * it was named is noted (`signed_in` over `staff`).
++ */
++export async function setIdentity(
++  tx: TenantWriteTx,
++  input: {
++    platform: ManagedPlatform;
++    identityId: string;
++    proof: 'signed_in' | 'staff';
++    now: string;
++  },
++): Promise<RequestRow> {
++  const { platform, identityId, proof } = input;
++  const row = await locked(tx, platform);
++  if (row.identityId !== identityId) {
++    const fresh = { ...noIdentity(input.now), identityId, identityProof: proof };
++    return write(tx, platform, fresh);
++  }
++  if (proof === row.identityProof || proof === 'staff') return row;
++  return write(tx, platform, { identityProof: proof });
++}
++
++/** The request has no Page any more. Without one nothing is written: `identity_changed_at` stays. */
++export async function clearIdentity(
++  tx: TenantWriteTx,
++  input: { platform: ManagedPlatform; now: string },
++): Promise<RequestRow> {
++  const row = await locked(tx, input.platform);
++  return row.identityId === null ? row : write(tx, input.platform, noIdentity(input.now));
++}
++
++/**
++ * Whether a proof was written after the last change of the Page. It decides the state alone; whether
++ * a proof counts now is `proofOf`'s to say.
++ */
++function vouchedFor(row: RequestRow): boolean {
++  const before = [row.identityChangedAt, row.identityMissingAt];
++  return [row.identitySignedAt, row.identityStaffAt].some(
++    (at) => at !== null && before.every((change) => change === null || at > change),
++  );
++}
++
++/** What a whole answer changes. `asked`: this round asked for access, now or before. */
++function answered(
++  row: RequestRow,
++  access: Exclude<Access, 'unreadable'>,
++  asked: boolean,
++  now: string,
++): Partial<RequestRow> {
++  const had = wasGranted(row);
++  // Whoever gives us access again may be another owner. So the proofs from before count no more, once
++  // when it goes and once more when it comes back.
++  const gone = { identityState: 'none', identityChangedAt: now } as const;
++  if (access === 'none') {
++    const step = accessStep({
++      access,
++      askedAt: row.identityAskedAt,
++      wasGranted: had,
++      noneAt: row.identityNoneAt,
++      now,
++      provedNow: false,
++      staffAllowed: false,
++    });
++    const twice = step === 'withdrawn' || step === 'lost';
++    return {
++      identityNoneAt: row.identityNoneAt ?? now,
++      ...(twice && row.identityState === 'granted' ? gone : {}),
++    };
++  }
++  if (access === 'pending') {
++    // A request can only wait where access is missing, so this ends it without a second read.
++    if (row.identityState === 'granted') return { identityNoneAt: null, ...gone };
++    return { identityNoneAt: null, identityState: had ? 'none' : 'asked' };
++  }
++  // Open to us though this round did not ask and nobody vouches: not ours to use, so not `granted`.
++  const ours = had || asked || vouchedFor(row);
++  const back = had && row.identityState === 'none';
++  return {
++    identityNoneAt: null,
++    identityState: ours ? 'granted' : 'asked',
++    ...(back ? { identityChangedAt: now } : {}),
++  };
++}
++
++/**
++ * Notes an answer about our access to the Page `identityId`. False: the answer is not about the Page
++ * as it stands (it is another one by now, or the row changed or was read anew after this was asked
++ * for), and nothing was written. An `unreadable` answer writes nothing.
++ *
++ * `askedByUs`: our request for access went out with it. That is noted whatever came back, also when
++ * nothing did or the same Page changed meanwhile: its owner has the request, and nobody is asked a
++ * second time for a lost answer.
++ */
++export async function noteAccess(
++  tx: TenantWriteTx,
++  input: {
++    platform: ManagedPlatform;
++    identityId: string;
++    access: Access;
++    askedByUs: boolean;
++    /** When the platform was asked. */
++    askedAt: string;
++    now: string;
++  },
++): Promise<boolean> {
++  const { platform, access, askedByUs } = input;
++  const askedAt = instant(input.askedAt);
++  const now = instant(input.now);
++  const row = await lockRequest(tx, platform);
++  if (row === null || row.identityId !== input.identityId) return false;
++  const { identityChangedAt: changed, identityLookedAt: read } = row;
++  const beforeChange = changed !== null && askedAt < changed;
++  const late = beforeChange || (read !== null && askedAt < read);
++  // A look from before the asking still stands beside a change of the same Page. It is gone when the
++  // Page went and came back: then it was asked for in the time before.
++  const cameBack = beforeChange && (read === null || read > askedAt);
++  if (late && (!askedByUs || cameBack)) return false;
++
++  const patch: Partial<RequestRow> = {};
++  if (askedByUs) {
++    if (row.identityAskedAt === null || row.identityAskedAt < askedAt) {
++      patch.identityAskedAt = askedAt;
++    }
++    if (row.identityState === 'none' && !wasGranted(row)) patch.identityState = 'asked';
++  }
++  if (access !== 'unreadable' && !late) {
++    const asked = askedByUs || row.identityAskedAt !== null;
++    Object.assign(patch, { identityLookedAt: askedAt }, answered(row, access, asked, now));
++  }
++  if (Object.keys(patch).length > 0) await write(tx, platform, patch);
++  return true;
++}
++
++/** The customer asked for a fresh look. It is about the platform: no other Page changes it. */
++export async function noteLookAsked(
++  tx: TenantWriteTx,
++  input: { platform: ManagedPlatform; now: string },
++): Promise<void> {
++  await locked(tx, input.platform);
++  await write(tx, input.platform, { lookAskedAt: instant(input.now) });
++}
+diff --git a/packages/server/src/advertising/managed/request.ts b/packages/server/src/advertising/managed/request.ts
+index 4dbf2628bb..8b8c1fd873 100644
+--- a/packages/server/src/advertising/managed/request.ts
++++ b/packages/server/src/advertising/managed/request.ts
+@@ -277,8 +277,11 @@ export async function lockRequest(tx: Tx, platform: RequestPlatform): Promise<Re
+   return row ? fromDb(row) : null;
+ }
+ 
+-/** Writes these columns of a row the caller has locked. */
+-async function write(
++/**
++ * Writes these columns of a row the caller has locked. It checks nothing: beside this file only
++ * `identity-store.ts` uses it, for the columns of the Page.
++ */
++export async function write(
+   tx: Tx,
+   platform: RequestPlatform,
+   patch: Partial<RequestRow>,
+diff --git a/packages/server/test/advertising/managed/identity-rules.test.ts b/packages/server/test/advertising/managed/identity-rules.test.ts
+new file mode 100644
+index 0000000000..41e4220483
+--- /dev/null
++++ b/packages/server/test/advertising/managed/identity-rules.test.ts
+@@ -0,0 +1,292 @@
++// The rules about a request's Page (Q41.1230 to Q41.1233; TADM contract section 6, points 27 and 34):
++// the table of answers walked whole, one route for two spellings, which identities are refused, and
++// when a customer may ask for a look again.
++import { describe, expect, it } from 'vitest';
++import {
++  type Access,
++  type AccessStep,
++  accessStep,
++  identityAllowed,
++  lookAgainAt,
++  routeText,
++  wasGranted,
++} from '../../../src/advertising/managed/identity-rules.ts';
++import { MANAGED_PLATFORMS } from '../../../src/advertising/managed/rules.ts';
++import { later, NOW } from './support.ts';
++
++type Facts = Parameters<typeof accessStep>[0];
++const CENTER = '7000000000000000001';
++const MONTH = 30 * 24 * 60;
++/** `minutes` ago, and `seconds` less than that. */
++const ago = (minutes: number, seconds = 0) => later(-minutes + seconds / 60);
++
++/** The first `none`, as far back as it can matter. */
++const FIRST_NONE = {
++  never: null,
++  now: NOW,
++  'under an hour': ago(60, 1),
++  'an hour': ago(60),
++  'under 30 days': ago(MONTH, 1),
++  '30 days': ago(MONTH),
++};
++type FirstNone = keyof typeof FIRST_NONE;
++
++interface Situation {
++  access: Access;
++  asked: boolean;
++  had: boolean;
++  none: FirstNone;
++  proved: boolean;
++  allowed: boolean;
++}
++const EITHER = [true, false];
++const ALL: Situation[] = (['none', 'pending', 'granted', 'unreadable'] as const).flatMap((access) =>
++  EITHER.flatMap((asked) =>
++    EITHER.flatMap((had) =>
++      (Object.keys(FIRST_NONE) as FirstNone[]).flatMap((none) =>
++        EITHER.flatMap((proved) =>
++          EITHER.map((allowed) => ({ access, asked, had, none, proved, allowed })),
++        ),
++      ),
++    ),
++  ),
++);
++const stepOf = (s: Situation): AccessStep =>
++  accessStep({
++    access: s.access,
++    askedAt: s.asked ? ago(MONTH * 2) : null,
++    wasGranted: s.had,
++    noneAt: FIRST_NONE[s.none],
++    now: NOW,
++    provedNow: s.proved,
++    staffAllowed: s.allowed,
++  });
++
++/** One line for each sentence of Q41.1231 and Q41.1232. Every situation belongs to exactly one. */
++const TABLE: [
++  sentence: string,
++  holds: Partial<Record<keyof Situation, unknown>>,
++  step: AccessStep,
++][] = [
++  ['an unreadable or cut list says nothing', { access: 'unreadable' }, 'nothing'],
++  ['none: ask once', { access: 'none', had: false, asked: false }, 'ask_once'],
++  ['none after we asked: the task stays', { access: 'none', had: false, asked: true }, 'wait'],
++  ['withdrawn: the first none', { access: 'none', had: true, none: 'never' }, 'nothing'],
++  ['the same answer again', { access: 'none', had: true, none: 'now' }, 'nothing'],
++  ['too soon', { access: 'none', had: true, none: 'under an hour' }, 'nothing'],
++  ['two reads 60 minutes apart', { access: 'none', had: true, none: 'an hour' }, 'withdrawn'],
++  ['not yet 30 days', { access: 'none', had: true, none: 'under 30 days' }, 'withdrawn'],
++  ['not granted for 30 days', { access: 'none', had: true, none: '30 days' }, 'lost'],
++  ['pending, we asked: the task', { access: 'pending', asked: true }, 'wait'],
++  ['pending, and proved', { access: 'pending', asked: false, proved: true }, 'wait'],
++  [
++    'pending, and staff know it',
++    { access: 'pending', asked: false, proved: false, allowed: true },
++    'wait',
++  ],
++  [
++    'pending before we asked',
++    { access: 'pending', asked: false, proved: false, allowed: false },
++    'page_check',
++  ],
++  ['granted, and proved', { access: 'granted', proved: true }, 'use'],
++  ['granted again, not proved again', { access: 'granted', proved: false, had: true }, 'prove'],
++  [
++    'granted because we asked',
++    { access: 'granted', proved: false, had: false, asked: true },
++    'use',
++  ],
++  [
++    'granted before we asked, staff allow',
++    { access: 'granted', proved: false, had: false, asked: false, allowed: true },
++    'use',
++  ],
++  [
++    'granted before we asked',
++    { access: 'granted', proved: false, had: false, asked: false, allowed: false },
++    'page_check',
++  ],
++];
++
++describe('accessStep', () => {
++  const holds = (s: Situation, line: (typeof TABLE)[number]) =>
++    Object.entries(line[1]).every(([fact, value]) => s[fact as keyof Situation] === value);
++
++  it('has one line for every situation, and no line without one', () => {
++    expect(ALL).toHaveLength(4 * 2 * 2 * 6 * 2 * 2);
++    for (const s of ALL) {
++      expect(TABLE.filter((line) => holds(s, line)).length, JSON.stringify(s)).toBe(1);
++    }
++  });
++
++  it.each(TABLE)('%s', (...line) => {
++    const mine = ALL.filter((s) => holds(s, line));
++    expect(mine.length).toBeGreaterThan(0);
++    for (const s of mine) expect(stepOf(s), JSON.stringify(s)).toBe(line[2]);
++  });
++
++  it('granted again is not proved again', () => {
++    const back: Facts = {
++      access: 'granted',
++      askedAt: ago(MONTH),
++      wasGranted: true,
++      noneAt: ago(90),
++      now: NOW,
++      provedNow: false,
++      staffAllowed: true,
++    };
++    // Neither that we asked once, nor what staff said about the owner before.
++    expect(accessStep(back)).toBe('prove');
++    expect(accessStep({ ...back, noneAt: null })).toBe('prove');
++    expect(accessStep({ ...back, askedAt: null })).toBe('prove');
++    expect(accessStep({ ...back, provedNow: true })).toBe('use');
++  });
++
++  it('says nothing to an answer it does not know', () => {
++    const odd = { access: 'APPROVED' as Access, asked: true, had: true } as const;
++    expect(stepOf({ ...odd, none: 'an hour', proved: true, allowed: true })).toBe('nothing');
++  });
++
++  it('takes no first none of tomorrow for an old one', () => {
++    const facts = { access: 'none', askedAt: null, wasGranted: true, now: NOW } as const;
++    const no = { provedNow: false, staffAllowed: false };
++    expect(accessStep({ ...facts, ...no, noneAt: later(MONTH) })).toBe('nothing');
++  });
++});
++
++describe('wasGranted', () => {
++  const row = {
++    identityState: 'none',
++    identityLookedAt: NOW,
++    identityNoneAt: NOW,
++    identityChangedAt: ago(5),
++  } as const;
++
++  it('tells a Page that was withdrawn from one that never was ours', () => {
++    expect(wasGranted(row)).toBe(false);
++    expect(wasGranted({ ...row, identityState: 'granted' })).toBe(true);
++    expect(wasGranted({ ...row, identityState: 'asked', identityNoneAt: null })).toBe(false);
++    expect(wasGranted({ ...row, identityLookedAt: null, identityNoneAt: null })).toBe(false);
++    expect(wasGranted({ ...row, identityNoneAt: null })).toBe(true);
++    expect(wasGranted({ ...row, identityChangedAt: later(60) })).toBe(true);
++    // Another tenant named the Page meanwhile: a change, and no withdrawal.
++    expect(wasGranted({ ...row, identityChangedAt: later(59) })).toBe(false);
++  });
++});
++
++describe('routeText', () => {
++  it('is one for two spellings of one TikTok account', () => {
++    const spellings = [`BC_AUTH_TT:302:${CENTER}`, 'BC_AUTH_TT:302:8', 'TT_USER:302', '302'];
++    expect(new Set(spellings.map((text) => routeText('tiktok', text)))).toEqual(new Set(['302']));
++    expect(routeText('tiktok', `BC_AUTH_TT:303:${CENTER}`)).toBe('303');
++  });
++
++  it('is the id as it is elsewhere', () => {
++    for (const platform of MANAGED_PLATFORMS.filter((p) => p !== 'tiktok')) {
++      expect(routeText(platform, '610000000000001')).toBe('610000000000001');
++      expect(routeText(platform, 'a:b')).toBe('a:b');
++    }
++  });
++
++  it('is never empty: all broken texts would share one route', () => {
++    for (const text of ['TT_USER:', 'TT_USER::7', ':']) {
++      expect(routeText('tiktok', text)).toBe(text);
++    }
++  });
++
++  it('is what the binding calls it, when it has a name for it', () => {
++    const namedAs = (text: string) => [text.replace('urn:li:organization:', '')];
++    expect(routeText('linkedin', 'urn:li:organization:71', namedAs)).toBe('71');
++    expect(routeText('tiktok', 'TT_USER:302', () => ['x302'])).toBe('x302');
++    for (const names of [[], [''], ['12', '3']]) {
++      expect(() => routeText('linkedin', '71', () => names)).toThrow('one name');
++    }
++  });
++});
++
++describe('identityAllowed', () => {
++  it('takes the one kind of each platform', () => {
++    expect(identityAllowed('tiktok', `BC_AUTH_TT:302:${CENTER}`, CENTER)).toBe(true);
++    expect(identityAllowed('tiktok', `BC_AUTH_TT:a1b2-c3:${CENTER}`, CENTER)).toBe(true);
++    expect(identityAllowed('meta', '610000000000001', null)).toBe(true);
++    expect(identityAllowed('linkedin', '71000001', null)).toBe(true);
++  });
++
++  it.each([
++    ['the sign-in of the customer', 'TT_USER:302'],
++    ['our own name and picture', 'CUSTOMIZED_USER:400'],
++    ['a sign-in with our center', `TT_USER:302:${CENTER}`],
++    ['another center', 'BC_AUTH_TT:302:7000000000000000002'],
++    ['no center', 'BC_AUTH_TT:302'],
++    ['an empty center', 'BC_AUTH_TT:302:'],
++    ['no account', `BC_AUTH_TT::${CENTER}`],
++    ['a part too many', `BC_AUTH_TT:302:${CENTER}:1`],
++    ['a part too many between', `BC_AUTH_TT:302:9:${CENTER}`],
++    ['the bare id', '302'],
++    ['a space before', ` BC_AUTH_TT:302:${CENTER}`],
++    ['a space after', `BC_AUTH_TT:302:${CENTER} `],
++    ['a space in the id', `BC_AUTH_TT:3 02:${CENTER}`],
++    ['a new line after', `BC_AUTH_TT:302:${CENTER}\n`],
++    ['small letters', `bc_auth_tt:302:${CENTER}`],
++    ['a capital less', `BC_AUTH_Tt:302:${CENTER}`],
++    ['longer than the column', `BC_AUTH_TT:${'3'.repeat(100)}:${CENTER}`],
++    ['nothing', ''],
++  ])('refuses at TikTok: %s', (_, text) => {
++    expect(identityAllowed('tiktok', text, CENTER)).toBe(false);
++  });
++
++  it('refuses everything at TikTok while we have no center', () => {
++    for (const center of [null, '', ' ', 'x']) {
++      expect(identityAllowed('tiktok', `BC_AUTH_TT:302:${center ?? 'null'}`, center)).toBe(false);
++      expect(identityAllowed('tiktok', 'BC_AUTH_TT:302:', center)).toBe(false);
++    }
++  });
++
++  it('refuses a second spelling of a number, and any Page where an account has none', () => {
++    for (const text of ['', '0', '061', ' 61', '61\n', '6.1', '٦١', 'urn:li:organization:61']) {
++      expect(identityAllowed('meta', text, CENTER)).toBe(false);
++      expect(identityAllowed('linkedin', text, CENTER)).toBe(false);
++    }
++    expect(identityAllowed('google', '61', CENTER)).toBe(false);
++    expect(identityAllowed('microsoft', '61', CENTER)).toBe(false);
++  });
++});
++
++describe('lookAgainAt', () => {
++  const DAY = 24 * 60;
++  it('lets a customer who never asked do so at once', () => {
++    expect(lookAgainAt({ lookAskedAt: null, openSince: ago(3 * DAY) })).toBeNull();
++  });
++
++  it.each([
++    ['just opened', NOW, 5],
++    ['the last look was for another Page, before this need', later(30), 5],
++    ['one second under a day', ago(DAY, 1), 5],
++    ['a day', ago(DAY), 5],
++    ['one second over a day', ago(DAY, -1), 60],
++    ['a month', ago(MONTH), 60],
++  ])('%s: %s, %i minutes', (_, openSince, minutes) => {
++    const at = lookAgainAt({ lookAskedAt: NOW, openSince });
++    expect(at).toBe(later(minutes));
++    const mayAt = (now: string) => at !== null && now >= at;
++    expect(mayAt(later(minutes - 1 / 60))).toBe(false);
++    expect(mayAt(later(minutes + 1 / 60))).toBe(true);
++  });
++
++  it('allows twelve looks in the first hour, and one in an hour of the second day', () => {
++    const looks = (openSince: string): number => {
++      let last: string | null = null;
++      let count = 0;
++      for (let second = 0; second < 3600; second++) {
++        const now = later(second / 60);
++        const from = lookAgainAt({ lookAskedAt: last, openSince });
++        if (from !== null && now < from) continue;
++        last = now;
++        count++;
++      }
++      return count;
++    };
++    expect(looks(NOW)).toBe(12);
++    expect(looks(ago(DAY + 1))).toBe(1);
++  });
++});
+diff --git a/packages/server/test/advertising/managed/identity-store.test.ts b/packages/server/test/advertising/managed/identity-store.test.ts
+new file mode 100644
+index 0000000000..a69f530f1e
+--- /dev/null
++++ b/packages/server/test/advertising/managed/identity-store.test.ts
+@@ -0,0 +1,543 @@
++// The columns of a request's Page (TADM contract section 6, points 10 and 18) on a real row: nothing
++// of one Page is left when another takes its place, late answers write nothing, and a stranger is
++// asked once. `look` below does what the job does with an answer: the row, the note, the step.
++import { newId } from '@erp/db/id';
++import { afterAll, describe, expect, it } from 'vitest';
++import {
++  type Access,
++  type AccessStep,
++  accessStep,
++  wasGranted,
++} from '../../../src/advertising/managed/identity-rules.ts';
++import {
++  clearIdentity,
++  noteAccess,
++  noteLookAsked,
++  setIdentity,
++} from '../../../src/advertising/managed/identity-store.ts';
++import {
++  beginAgain,
++  lockRequest,
++  type MoveInput,
++  moveRequest,
++  type RequestRow,
++  readRequest,
++  write,
++} from '../../../src/advertising/managed/request.ts';
++import {
++  inTx,
++  later,
++  type ManagedTenant,
++  managedTenant,
++  NOW,
++  purgeManagedTenants,
++  type RawRequest,
++} from './support.ts';
++
++afterAll(purgeManagedTenants);
++
++const PAGE = '610000000000001';
++const OTHER = '610000000000003';
++const BEFORE = later(-120);
++const DAY = 24 * 60;
++
++/** Everything a row can hold about a Page. */
++const FULL: RawRequest = {
++  identity_id: PAGE,
++  identity_state: 'granted',
++  identity_proof: 'staff',
++  identity_wanted: { id: '610000000000009', name: 'Another', proof: 'staff', at: BEFORE },
++  identity_asked_at: BEFORE,
++  identity_none_at: BEFORE,
++  identity_proved_from: BEFORE,
++  identity_signed_from: BEFORE,
++  identity_signed_at: BEFORE,
++  identity_staff_at: BEFORE,
++  identity_missing_at: BEFORE,
++  identity_changed_at: BEFORE,
++  identity_signed_by: newId(),
++  identity_lease_until: BEFORE,
++  identity_looked_at: BEFORE,
++  look_asked_at: BEFORE,
++};
++const KEPT = Symbol('kept');
++/** What each of them is afterwards; a column about the Page without an entry fails. */
++const CLEARED: Record<string, unknown> = {
++  identity_id: null,
++  identity_state: 'none',
++  identity_proof: null,
++  identity_wanted: KEPT,
++  identity_asked_at: null,
++  identity_none_at: null,
++  identity_proved_from: null,
++  identity_signed_from: null,
++  identity_signed_at: null,
++  identity_staff_at: null,
++  identity_missing_at: null,
++  identity_changed_at: NOW,
++  identity_signed_by: null,
++  identity_lease_until: null,
++  identity_looked_at: null,
++  look_asked_at: KEPT,
++};
++
++async function withRequest(row: RawRequest): Promise<ManagedTenant> {
++  const t = await managedTenant();
++  await t.put('meta', row);
++  return t;
++}
++const set = (
++  t: ManagedTenant,
++  identityId: string,
++  now = NOW,
++  proof: 'signed_in' | 'staff' = 'staff',
++) => inTx(t.db, (tx) => setIdentity(tx, { platform: 'meta', identityId, proof, now }));
++const clear = (t: ManagedTenant, now = NOW) =>
++  inTx(t.db, (tx) => clearIdentity(tx, { platform: 'meta', now }));
++type Note = Parameters<typeof noteAccess>[1];
++const note = (t: ManagedTenant, access: Access, at: string, over: Partial<Note> = {}) =>
++  inTx(t.db, (tx) =>
++    noteAccess(tx, {
++      platform: 'meta',
++      identityId: PAGE,
++      access,
++      askedByUs: false,
++      askedAt: at,
++      now: at,
++      ...over,
++    }),
++  );
++const rowOf = async (t: ManagedTenant): Promise<RequestRow> => {
++  const row = await readRequest(t.db, 'meta');
++  if (row === null) throw new Error('no request');
++  return row;
++};
++/** A proof later than the last change, as `proofOf` asks for one; its age is not looked at here. */
++const proved = (row: RequestRow): boolean =>
++  [row.identitySignedAt, row.identityStaffAt].some(
++    (at) => at !== null && (row.identityChangedAt === null || at > row.identityChangedAt),
++  );
++const staffSay = (t: ManagedTenant, at: string) =>
++  inTx(t.db, (tx) => write(tx, 'meta', { identityStaffAt: at }));
++
++/** One answer as the job takes it. */
++async function look(t: ManagedTenant, access: Access, now: string): Promise<AccessStep> {
++  const before = await rowOf(t);
++  expect(await note(t, access, now, { identityId: before.identityId ?? '' })).toBe(true);
++  const after = await rowOf(t);
++  return accessStep({
++    access,
++    askedAt: before.identityAskedAt,
++    wasGranted: wasGranted(before),
++    noneAt: before.identityNoneAt,
++    now,
++    provedNow: proved(after),
++    staffAllowed: after.identityStaffAt !== null,
++  });
++}
++/** The same, and what `ask_once` asks for: our request goes out and is noted. */
++async function job(t: ManagedTenant, access: Access, now: string): Promise<AccessStep> {
++  const step = await look(t, access, now);
++  if (step === 'ask_once') {
++    const identityId = (await rowOf(t)).identityId ?? '';
++    await note(t, 'pending', now, { identityId, askedByUs: true });
++  }
++  return step;
++}
++
++describe('a Page set, replaced or cleared', () => {
++  const NEW_PAGE = { ...CLEARED, identity_id: OTHER, identity_proof: 'signed_in' };
++
++  it.each([
++    ['replaced', NEW_PAGE, (t: ManagedTenant) => set(t, OTHER, NOW, 'signed_in')],
++    ['cleared', CLEARED, (t: ManagedTenant) => clear(t)],
++  ] as const)('%s: every column of the Page, and no other', async (_, want, change) => {
++    const t = await withRequest(FULL);
++    const old = (await t.raw('meta')) ?? {};
++    const about = Object.keys(old).filter((c) => /identity|look_asked/.test(c));
++    expect(about.sort(), 'every column has its entry').toEqual(Object.keys(want).sort());
++    for (const column of about) {
++      expect([null, 'none'].includes(old[column] as never), `${column} is filled`).toBe(false);
++    }
++    const answer = await change(t);
++    const now = (await t.raw('meta')) ?? {};
++    for (const column of Object.keys(old)) {
++      const value = Object.hasOwn(want, column) ? want[column as keyof typeof want] : KEPT;
++      if (column === 'updated_at') continue;
++      expect(now[column], column).toEqual(value === KEPT ? old[column] : value);
++    }
++    expect(answer).toEqual(await rowOf(t));
++  });
++
++  it('set where there was none', async () => {
++    const t = await withRequest({});
++    expect(await set(t, PAGE)).toMatchObject({
++      identityId: PAGE,
++      identityState: 'none',
++      identityProof: 'staff',
++      identityChangedAt: NOW,
++    });
++  });
++
++  it('named once more is no change: nothing is forgotten, and the better proof is noted', async () => {
++    const t = await withRequest(FULL);
++    const old = await rowOf(t);
++    expect(await set(t, PAGE)).toEqual(old);
++    const better = await set(t, PAGE, NOW, 'signed_in');
++    expect(better).toEqual({
++      ...old,
++      identityProof: 'signed_in',
++      updatedAt: better.updatedAt,
++    });
++    expect((await set(t, PAGE, NOW, 'staff')).identityProof).toBe('signed_in');
++  });
++
++  it('cleared twice went once', async () => {
++    const t = await withRequest(FULL);
++    await clear(t);
++    expect((await clear(t, later(9))).identityChangedAt).toBe(NOW);
++  });
++
++  it('refuses a request that is not there', async () => {
++    const t = await managedTenant();
++    await expect(set(t, PAGE)).rejects.toThrow('no request');
++    await expect(clear(t)).rejects.toThrow('no request');
++    expect(await note(t, 'granted', NOW)).toBe(false);
++    const press = inTx(t.db, (tx) => noteLookAsked(tx, { platform: 'meta', now: NOW }));
++    await expect(press).rejects.toThrow('no request');
++    expect(await t.raw('meta')).toBeUndefined();
++  });
++});
++
++describe('an answer about our access', () => {
++  it('writes nothing when the Page was replaced while it was read', async () => {
++    for (const askedByUs of [false, true]) {
++      const t = await withRequest(FULL);
++      await set(t, OTHER, later(1));
++      const old = await t.raw('meta');
++      for (const access of ['none', 'pending', 'granted', 'unreadable'] as const) {
++        const slow = { askedAt: NOW, now: later(2), askedByUs };
++        expect(await note(t, access, NOW, slow)).toBe(false);
++      }
++      expect(await t.raw('meta')).toEqual(old);
++      await clear(t, later(3));
++      expect(await note(t, 'granted', later(4), { askedByUs })).toBe(false);
++    }
++  });
++
++  it('writes nothing when the Page went and came back, or was read anew, while it was read', async () => {
++    const t = await withRequest(FULL);
++    await set(t, OTHER, later(1));
++    await set(t, PAGE, later(2));
++    const old = await t.raw('meta');
++    const slow = (askedByUs: boolean) => note(t, 'granted', NOW, { now: later(9), askedByUs });
++    for (const askedByUs of [false, true]) expect(await slow(askedByUs)).toBe(false);
++    expect(await t.raw('meta')).toEqual(old);
++    expect(await note(t, 'none', later(5))).toBe(true);
++    expect(await slow(true)).toBe(false);
++    expect(await note(t, 'granted', later(4), { now: later(6) })).toBe(false);
++    expect(await rowOf(t)).toMatchObject({ identityLookedAt: later(5), identityState: 'none' });
++  });
++
++  it('that cannot be read writes nothing, and does not begin the two reads anew', async () => {
++    const t = await withRequest({ identity_id: PAGE, identity_state: 'granted' });
++    expect(await look(t, 'none', NOW)).toBe('nothing');
++    const old = await t.raw('meta');
++    expect(await look(t, 'unreadable', later(30))).toBe('nothing');
++    expect(await t.raw('meta')).toEqual(old);
++    expect(await look(t, 'none', later(60))).toBe('withdrawn');
++  });
++
++  it('sets when it was read, and the first none until another answer', async () => {
++    const t = await withRequest({ identity_id: PAGE });
++    for (const [access, at, noneAt] of [
++      ['none', 0, NOW],
++      ['none', 5, NOW],
++      ['pending', 10, null],
++      ['none', 15, later(15)],
++      ['granted', 20, null],
++      ['none', 25, later(25)],
++    ] as const) {
++      await note(t, access, later(at));
++      expect(await rowOf(t)).toMatchObject({ identityLookedAt: later(at), identityNoneAt: noneAt });
++    }
++  });
++
++  it('none, granted, none 50 minutes later is not two reads', async () => {
++    const t = await withRequest({ identity_id: PAGE, identity_state: 'granted' });
++    expect(await look(t, 'none', NOW)).toBe('nothing');
++    await look(t, 'granted', later(20));
++    expect(await look(t, 'none', later(70))).toBe('nothing');
++    expect(await look(t, 'none', later(129))).toBe('nothing');
++    expect((await rowOf(t)).identityState).toBe('granted');
++    expect(await look(t, 'none', later(130))).toBe('withdrawn');
++    expect(await rowOf(t)).toMatchObject({ identityState: 'none', identityChangedAt: later(130) });
++  });
++});
++
++describe('access that was withdrawn', () => {
++  /** In use by the word of staff until two reads said none. */
++  const withdrawn = async (row: RawRequest = {}): Promise<ManagedTenant> => {
++    const t = await withRequest({
++      identity_id: PAGE,
++      identity_proof: 'staff',
++      identity_state: 'granted',
++      identity_changed_at: BEFORE,
++      identity_staff_at: later(-110),
++      ...row,
++    });
++    expect(await look(t, 'none', NOW)).toBe('nothing');
++    expect(await look(t, 'none', later(60))).toBe('withdrawn');
++    return t;
++  };
++
++  it('granted again is not proved again', async () => {
++    for (const asked of [{}, { identity_asked_at: BEFORE }]) {
++      const t = await withdrawn(asked);
++      // Proved once more while it is closed, and then sold: the new owner gives us access.
++      await staffSay(t, later(70));
++      for (const day of [1, 2, 9]) expect(await look(t, 'granted', later(day * DAY))).toBe('prove');
++      await staffSay(t, later(10 * DAY));
++      expect(await look(t, 'granted', later(11 * DAY))).toBe('use');
++    }
++  });
++
++  it('nor when we asked again and the new owner agreed', async () => {
++    const t = await withdrawn();
++    for (const lost of ['unreadable', 'pending'] as const) {
++      expect(await note(t, lost, later(90), { askedByUs: true })).toBe(true);
++      expect(wasGranted(await rowOf(t))).toBe(true);
++    }
++    expect(await look(t, 'pending', later(120))).toBe('wait');
++    expect(await look(t, 'granted', later(180))).toBe('prove');
++    expect(await look(t, 'granted', later(DAY))).toBe('prove');
++  });
++
++  it('nor when it only became a request that waits', async () => {
++    const t = await withRequest({
++      ...FULL,
++      identity_none_at: null,
++      identity_missing_at: null,
++      identity_staff_at: later(-110),
++    });
++    expect(await look(t, 'granted', NOW)).toBe('use');
++    expect(await look(t, 'pending', later(10))).toBe('wait');
++    expect(await rowOf(t)).toMatchObject({ identityState: 'none', identityChangedAt: later(10) });
++    expect(await look(t, 'granted', later(20))).toBe('prove');
++  });
++
++  it('is lost after 30 days, and named once more it is still withdrawn', async () => {
++    const t = await withdrawn();
++    await set(t, PAGE, later(100), 'signed_in');
++    expect(await look(t, 'none', later(30 * DAY - 1))).toBe('withdrawn');
++    expect((await rowOf(t)).identityChangedAt).toBe(later(60));
++    expect(await look(t, 'none', later(30 * DAY))).toBe('lost');
++  });
++});
++
++describe('a Page that was open to us before we asked', () => {
++  it('an allow ends the question', async () => {
++    const t = await withRequest({});
++    await set(t, PAGE);
++    expect(await look(t, 'pending', later(1))).toBe('page_check');
++    for (const minutes of [60, 120, 180]) {
++      expect(await look(t, 'granted', later(minutes))).toBe('page_check');
++      expect((await rowOf(t)).identityState).not.toBe('granted');
++    }
++    await staffSay(t, later(200));
++    for (const minutes of [240, 300]) expect(await look(t, 'granted', later(minutes))).toBe('use');
++    expect(await rowOf(t)).toMatchObject({ identityState: 'granted', identityAskedAt: null });
++  });
++
++  it('is not used on a proof from before a change', async () => {
++    const t = await withRequest({});
++    await set(t, PAGE);
++    await staffSay(t, later(5));
++    await inTx(t.db, (tx) => write(tx, 'meta', { identityChangedAt: later(10) }));
++    await note(t, 'granted', later(20));
++    expect((await rowOf(t)).identityState).toBe('asked');
++  });
++
++  it('the access of a customer who went, entered for the next one', async () => {
++    const gone = await withRequest(FULL);
++    await clear(gone);
++    const left = await gone.raw('meta');
++    const next = await withRequest({});
++    await set(next, PAGE, later(60));
++    expect(await look(next, 'granted', later(61))).toBe('page_check');
++    expect(await rowOf(next)).toMatchObject({
++      identityState: 'asked',
++      identityAskedAt: null,
++      identityStaffAt: null,
++      identityProvedFrom: null,
++    });
++    expect(await gone.raw('meta')).toEqual(left);
++  });
++});
++
++describe('asking a stranger', () => {
++  const move = (from: MoveInput['from'], to: MoveInput['to'], now: string): MoveInput => ({
++    platform: 'meta',
++    from,
++    attempt: 0,
++    to,
++    set: {},
++    ...(to === 'leaving' ? { closedBy: 'job' as const } : {}),
++    now,
++  });
++
++  it('is done once in a round, also after ten starts and stops', async () => {
++    const t = await withRequest({
++      state: 'open',
++      external_id: '100000000000111',
++      made_how: 'api',
++      made_at: BEFORE,
++      opened_at: BEFORE,
++    });
++    await set(t, PAGE);
++    const steps: AccessStep[] = [];
++    for (let day = 0; day < 10; day++) {
++      const at = (minute: number) => later(day * DAY + minute);
++      steps.push(await job(t, 'none', at(1)), await job(t, 'pending', at(2)));
++      await inTx(t.db, (tx) => moveRequest(tx, move('open', 'leaving', at(3))));
++      await set(t, PAGE, at(4));
++      steps.push(await job(t, 'none', at(5)));
++      await inTx(t.db, (tx) => moveRequest(tx, move('leaving', 'open', at(6))));
++    }
++    expect(steps.filter((step) => step === 'ask_once')).toHaveLength(1);
++    expect(new Set(steps.slice(1))).toEqual(new Set(['wait']));
++    expect((await rowOf(t)).identityAskedAt).toBe(later(1));
++  });
++
++  it('counts when no answer came back, and when the row changed meanwhile', async () => {
++    const t = await withRequest({});
++    await set(t, PAGE);
++    expect(await note(t, 'unreadable', later(1), { askedByUs: true })).toBe(true);
++    expect(await rowOf(t)).toMatchObject({
++      identityAskedAt: later(1),
++      identityState: 'asked',
++      identityLookedAt: null,
++    });
++    expect(await look(t, 'none', later(2))).toBe('wait');
++    // Staff press: the later request counts, never an earlier one that is noted late.
++    await note(t, 'pending', later(9), { askedByUs: true });
++    expect(await note(t, 'granted', later(8), { askedByUs: true, now: later(10) })).toBe(true);
++    expect(await rowOf(t)).toMatchObject({ identityAskedAt: later(9), identityState: 'asked' });
++    // Another tenant names the same Page while our request is on its way: only the answer is void.
++    await inTx(t.db, (tx) => write(tx, 'meta', { identityChangedAt: later(20) }));
++    expect(await note(t, 'granted', later(15), { askedByUs: true, now: later(21) })).toBe(true);
++    expect(await rowOf(t)).toMatchObject({
++      identityAskedAt: later(15),
++      identityState: 'asked',
++      identityLookedAt: later(9),
++    });
++  });
++
++  it('is done at most once for each change of Page: A, B and A again asks A twice', async () => {
++    const t = await withRequest({});
++    const asked: string[] = [];
++    let minute = 0;
++    for (const page of [PAGE, PAGE, OTHER, OTHER, PAGE, PAGE]) {
++      await set(t, page, later(++minute));
++      for (let run = 0; run < 3; run++) {
++        if ((await job(t, 'none', later(++minute))) === 'ask_once') asked.push(page);
++      }
++    }
++    expect(asked).toEqual([PAGE, OTHER, PAGE]);
++  });
++});
++
++describe('a fresh look the customer asks for', () => {
++  it('is kept through another Page, none, and a new round', async () => {
++    const t = await withRequest({ ...FULL, state: 'left' });
++    await inTx(t.db, (tx) => noteLookAsked(tx, { platform: 'meta', now: later(7) }));
++    const asked = async () => (await rowOf(t)).lookAskedAt;
++    await set(t, OTHER, later(8));
++    expect(await asked()).toBe(later(7));
++    await clear(t, later(9));
++    expect(await asked()).toBe(later(7));
++    const again = { platform: 'meta', round: 1, marker: 'bbbbbbbb3333', now: later(10) } as const;
++    await inTx(t.db, (tx) => beginAgain(tx, again));
++    expect(await asked()).toBe(later(7));
++  });
++});
++
++describe('whose row it is', () => {
++  it('tenant B sets, clears and notes nothing of A', async () => {
++    const a = await withRequest(FULL);
++    const old = await a.raw('meta');
++    const b = await withRequest({ identity_id: PAGE });
++    const none = await managedTenant();
++    for (const t of [b, none]) {
++      const quiet = (work: Promise<unknown>) => work.catch(() => null);
++      await quiet(note(t, 'none', later(1), { askedByUs: true }));
++      await quiet(note(t, 'granted', later(2)));
++      await quiet(set(t, OTHER, later(3)));
++      await quiet(set(t, PAGE, later(4)));
++      await quiet(clear(t, later(5)));
++      await quiet(inTx(t.db, (tx) => noteLookAsked(tx, { platform: 'meta', now: later(6) })));
++    }
++    expect(await a.raw('meta')).toEqual(old);
++    expect((await b.raw('meta'))?.identity_changed_at).toBe(later(5));
++    expect(await none.raw('meta')).toBeUndefined();
++  });
++
++  it('works in the transaction of the caller, and goes with it', async () => {
++    const t = await withRequest(FULL);
++    const old = await t.raw('meta');
++    const work = inTx(t.db, async (tx) => {
++      await setIdentity(tx, { platform: 'meta', identityId: OTHER, proof: 'staff', now: NOW });
++      expect((await lockRequest(tx, 'meta'))?.identityId).toBe(OTHER);
++      throw new Error('the caller fails');
++    });
++    await expect(work).rejects.toThrow('the caller fails');
++    expect(await t.raw('meta')).toEqual(old);
++  });
++
++  it('no instant of one Page stands beside another, in any order of the calls', async () => {
++    // A fixed sequence of numbers, so that a failure can be repeated.
++    let seed = 41;
++    const next = (n: number) => {
++      seed = (seed * 48_271) % 2_147_483_647;
++      return seed % n;
++    };
++    const t = await withRequest({});
++    let page: string | null = null;
++    let since = NOW;
++    let round = 1;
++    for (let minute = 1; minute <= 120; minute++) {
++      const now = later(minute * 25);
++      const named = [PAGE, OTHER][next(2)] as string;
++      const access = (['none', 'pending', 'granted', 'unreadable'] as const)[next(4)] as Access;
++      const kind = next(12);
++      if (kind === 0) {
++        await clear(t, now);
++        page = null;
++      } else if (kind === 1) {
++        await set(t, named, now);
++        if (named !== page) since = now;
++        page = named;
++      } else if (kind === 2) {
++        await inTx(t.db, (tx) => write(tx, 'meta', { state: 'left', reason: null }));
++        const marker = round % 2 === 0 ? 'aaaaaaaa2222' : 'bbbbbbbb3333';
++        await inTx(t.db, (tx) => beginAgain(tx, { platform: 'meta', round, marker, now }));
++        round++;
++        page = null;
++      } else if (kind === 3 && page !== null) {
++        await staffSay(t, now);
++      } else {
++        const askedAt = next(3) === 0 ? later((minute - next(9)) * 25) : now;
++        const input = { identityId: named, askedAt, now, askedByUs: next(3) === 0 };
++        const wrote = await note(t, access, now, input);
++        if (named !== page) expect(wrote).toBe(false);
++      }
++      const row = await rowOf(t);
++      expect(row.identityId).toBe(page);
++      for (const [key, value] of Object.entries(row)) {
++        if (!/^identity.*(At|From)$/.test(key) || value === null) continue;
++        if (page !== null) expect(value >= since, `${key} after ${minute} calls`).toBe(true);
++        else expect(key).toBe('identityChangedAt');
++      }
++    }
++  });
++});
