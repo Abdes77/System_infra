@@ -16,6 +16,7 @@ import {
 import { type ScratchQueue, scratchQueue } from '@erp/db/testing';
 import { consumeDead } from './dead.ts';
 import { dispatchOnce } from './dispatch.ts';
+import { forgetLastLists } from './drain.ts';
 import { clearRegistry } from './registry.ts';
 import { clearReportThrottle } from './report.ts';
 import { type RunOutcome, runJob } from './run.ts';
@@ -23,6 +24,11 @@ import { type RunOutcome, runJob } from './run.ts';
 /** Empties the throttle of background reports (one per key every 10 minutes). */
 export function resetReportThrottle(): void {
   clearReportThrottle();
+}
+
+/** The drain pass knows no list of databases any more, as in a process that has just started. */
+export function resetDrainLists(): void {
+  forgetLastLists();
 }
 
 /** Empties the registries of jobs, subscriptions and schedules. */

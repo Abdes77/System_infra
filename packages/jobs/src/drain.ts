@@ -18,6 +18,7 @@
 // so what a lane keeps in memory stands on the platform between them (`DrainWatch`). What cannot be
 // read means awake: such a pass runs as if there were no sleep, and writes nothing.
 import {
+  appRegion,
   appRegionProblem,
   type DatabaseEntry,
   type DbRole,
@@ -228,8 +229,16 @@ async function openWithin(ms: number, options: Parameters<typeof openQueue>[0]):
   throw new OpeningTimeout(`no answer within ${ms} ms`);
 }
 
-/** The last list of databases this process read, per role: that of `admin` knows no region. */
-const lastLists = new Map<DbRole, readonly ServedDatabase[]>();
+/**
+ * The last list of databases this process read, per region and role (that of `admin` knows no
+ * region): one read for another region is never the answer when a list fails.
+ */
+const lastLists = new Map<string, readonly ServedDatabase[]>();
+
+/** Forgets the lists, as a process that has just started (tests; `@erp/jobs/testing`). */
+export function forgetLastLists(): void {
+  lastLists.clear();
+}
 
 /**
  * The databases a worker serves. When the platform does not answer within `waitMs`, or refuses, one
@@ -242,13 +251,14 @@ async function databasesToServe(
   role: DrainOptions['role'],
   waitMs: number,
 ): Promise<readonly ServedDatabase[]> {
+  const key = `${appRegion()}:${role}`;
   try {
     const list = await answersWithin(waitMs, queueDatabases({ role }));
-    lastLists.set(role, list);
+    lastLists.set(key, list);
     return list;
   } catch (error) {
     logError({ kind, step: 'databases' }, error);
-    const last = lastLists.get(role);
+    const last = lastLists.get(key);
     if (last) return last;
     return servesMainUnlisted(undefined, role) ? [{ id: 'main', kind: 'shared' }] : [];
   }

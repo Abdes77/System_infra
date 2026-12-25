@@ -7,6 +7,7 @@
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { defineJob, type JobDef, jobEvent } from '@erp/jobs';
+import { resetDrainLists } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../../db/src/registry.ts';
 import { recorded, resetRecorded } from '../../../db/test/regions/recording.ts';
@@ -237,8 +238,11 @@ describe('the scheduled call of each region', () => {
   });
 
   it('a list that cannot be read is logged: the eu run works on main, the na run opens nothing', async () => {
-    const list = 'platform_api.databases_list()';
-    await db.sql('platform', `alter function ${list} rename to databases_list_later`);
+    const now = 'databases_list';
+    const later = 'databases_list_later';
+    const rename = (from: string, to: string) =>
+      db.sql('platform', `alter function platform_api.${from}() rename to ${to}`);
+    await rename(now, later);
     try {
       const eu = await cron('eu', db.stub('eu'));
       expect(eu.done).toBe(true);
@@ -252,21 +256,32 @@ describe('the scheduled call of each region', () => {
       // Nothing tells a North American process whose the database is that its environment names for
       // the dispatcher: no queue is drained and no feed is expired until the list is back.
       lines.length = 0;
+      resetDrainLists();
       const na = await cron('na', db.stub('na'));
       expect(na.drain.ran).toBe(false);
       expect(recorded.queues).toEqual([]);
       expect(expired()).toEqual([]);
       expect(touched(db, 'eu')).toEqual(NOTHING);
-      expect(lineOf('regions.list_failed')).toHaveLength(2);
+      // One line of the sweeps, and the drain's own (TS6C); its pass for `webhooks` is left out.
+      expect(lineOf('regions.list_failed')).toHaveLength(1);
+      const drained = lineOf('drain.error').filter((l) => l.includes('"step":"databases"'));
+      expect(drained).toHaveLength(1);
     } finally {
-      await db.sql(
-        'platform',
-        'alter function platform_api.databases_list_later() rename to databases_list',
-      );
+      await rename(later, now);
     }
     // The drain asks at each call: the next one works.
     expect((await cron('na', db.stub('na'))).drain.ran).toBe(true);
     expect(recorded.queues).toEqual(Array(PASSES).fill('na1'));
+    // From here on it knows its own: a list that fails later stops neither, and adds no other.
+    resetRegistryCaches();
+    await rename(now, later);
+    try {
+      expect((await cron('na', db.stub('na'))).drain.ran).toBe(true);
+      expect(recorded.queues).toEqual(Array(PASSES).fill('na1'));
+      expect(touched(db, 'eu')).toEqual(NOTHING);
+    } finally {
+      await rename(later, now);
+    }
   });
 
   it('a credential of na1 that does not open leaves the eu run whole, and is a line of the na run', async () => {

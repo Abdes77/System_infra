@@ -64,7 +64,8 @@ describe('servedDatabaseIds', () => {
     };
     const now = new Date();
     const down = await WORKER_DOWN_RULE.evaluate({ now, databaseIds: ALL, queueOf });
-    expect(asked).toEqual(ALL);
+    // Since TS6C one in service that no queue can open (these have no credential) is down unasked.
+    expect(asked).toEqual([idOf('preparing'), idOf('disabled'), idOf('retired')]);
     expect(new Set(down.map((c) => c.subjectId))).toEqual(new Set(ALL));
 
     const probe = async (o: IsolationProbeOptions = {}): Promise<IsolationReport> => {

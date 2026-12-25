@@ -73,14 +73,14 @@ const secrets = new Set<string>([RING.slice(3)]);
 let seen: string[] = [];
 const queues: Queue[] = [];
 
-/** A URL of the scratch database for `role`, told apart by its `application_name`. */
-function urlOf(role: 'dispatch' | 'admin' | 'client', app: string, password?: string): string {
+/** A URL of the scratch database for `role`, told apart by its `application_name` (`app`). */
+function urlOf(role: 'dispatch' | 'admin' | 'client', app?: string, password?: string): string {
   const url =
     role === 'dispatch'
       ? new URL(loadDbEnv('dispatch', env).tenantUrls.main as string)
       : platformUrlFor(role, scratch);
   if (password !== undefined) url.password = password;
-  url.searchParams.set('application_name', `${run}_${app}`);
+  if (app !== undefined) url.searchParams.set('application_name', `${run}_${app}`);
   secrets.add(url.toString());
   secrets.add(url.password);
   return url.toString();
@@ -503,7 +503,8 @@ describe('opening a queue', () => {
       expect(await databasesCommand(args, io, env), args[0]).toBe(0);
     };
     await command(['add', '--id', Y, '--kind', 'shared', '--region', 'eu', '--host', 'local']);
-    await command(['set-credential', '--id', Y, '--role', 'dispatch'], urlOf('dispatch', Y));
+    // The command takes no `application_name` (TS6BS14), so the queue's sessions are told by login.
+    await command(['set-credential', '--id', Y, '--role', 'dispatch'], urlOf('dispatch'));
     await setState(Y, 'active');
     expect(Object.keys(env).filter((name) => name.endsWith(`_${Y.toUpperCase()}`))).toEqual([]);
     expect(await idsOf()).toEqual(['main', Y]);
@@ -528,11 +529,33 @@ describe('opening a queue', () => {
     const claimed = await queue.claimDue(10, { tenantIds: [tenantId] });
     expect(claimed.map((p) => p.outboxId)).toEqual([outboxId]);
     expect(await queue.deleteDue(claimed.map((p) => p.seq))).toBe(1);
-    // It all went through the sealed credential, as erp_dispatch.
-    expect(new Set(await sessions(Y))).toEqual(new Set(['erp_dispatch']));
+    // It all went through the sealed credential (no variable names Y), as erp_dispatch.
+    const [mine] = await owner.unsafe(
+      `select count(*)::int as n from pg_stat_activity
+        where datname = current_database() and usename = 'erp_dispatch'`,
+    );
+    expect(Number(mine?.n)).toBeGreaterThan(0);
     // The role still reaches neither the platform nor tenant data.
     expect(() => platformApi('dispatch', env)).toThrow(TypeError);
     expect(() => getTenantDb(tenantId, 'dispatch')).toThrow(TypeError);
+  });
+
+  it('without a variable and without a credential the error names the variable; in a regional deployment main has the plain one', async () => {
+    const PLAIN = 'DISPATCH_TENANT_DATABASE_URL';
+    const regional: Env = {
+      APP_REGION: 'na',
+      DATABASE_SECRET_KEYS: RING,
+      PLATFORM_DATABASE_URL: platformUrlFor('client', scratch).toString(),
+    };
+    const withIds: Env = { ...regional, [`${PLAIN}_NA1`]: urlOf('dispatch') };
+    for (const e of [regional, withIds]) {
+      const error = await rejection(openQueue({ env: e }));
+      expect(error).toBeInstanceOf(DbEnvError);
+      expect(error.message).toBe(`${PLAIN} is not set`);
+    }
+    const other = await rejection(openQueue({ env: withIds, databaseId: 'na2' }));
+    expect(other).toBeInstanceOf(DbEnvError);
+    expect(other.message).toBe(`${PLAIN}_NA2 is not set`);
   });
 
   it('dispatch-env-wins: a variable that names the database is used, not its sealed credential', async () => {
