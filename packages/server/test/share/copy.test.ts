@@ -6,22 +6,38 @@ import type { AddressInfo } from 'node:net';
 import type { ConfigObject } from '@erp/config';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { setUserRoles } from '@erp/permissions/server';
+import { createAttributeCache, createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFakePdfs } from '../../src/adapters/pdf.ts';
+import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { exportAccess } from '../../src/print/access.ts';
 import { mayExport, mayExportTypes } from '../../src/reports/may-export.ts';
 import { makeScreenCopy, ScreenCopyError, type ScreenCopyInput } from '../../src/share/copy.ts';
 import type { ScreenTree } from '../../src/share/page.ts';
-import { accessOf, grantFeatures, type PrintWorkspace, printWorkspace } from '../print/support.ts';
-import { COMPANY } from '../procedures/support.ts';
-import { AMOUNT, DEAL, MARK, NAME, OWNER, reportEnv, STAGE } from '../reports/support.ts';
+import {
+  accessOf,
+  dealField,
+  grantFeatures,
+  type PrintWorkspace,
+  printWorkspace,
+} from '../print/support.ts';
+import { COMPANY, objectOf } from '../procedures/support.ts';
+import {
+  AMOUNT,
+  DEAL,
+  DEAL_COMPANY,
+  MARK,
+  NAME,
+  OWNER,
+  reportEnv,
+  STAGE,
+} from '../reports/support.ts';
 import { listFails } from './send-support.ts';
 import { screenBlock as block, screenTree } from './support.ts';
 
 const stubEnv = reportEnv();
 
-type Who = 'admin' | 'limited' | 'sales' | 'viewer';
+type Who = 'admin' | 'limited' | 'sales' | 'viewer' | 'mover';
 let ws: PrintWorkspace;
 let features: readonly string[];
 const access = {} as Record<Who, Awaited<ReturnType<typeof accessOf>>>;
@@ -74,6 +90,43 @@ const noExport = {
     rules: { [DEAL]: { read: { allow: true }, actions: { export: { allow: false } } } },
   },
 } as ConfigObject;
+/** Reads and exports every deal; reads every company and may export none. */
+const NO_COMPANY = newId();
+const noCompany = {
+  id: NO_COMPANY,
+  kind: 'role',
+  key: 'x_share_no_company',
+  rev: 1,
+  body: {
+    name: { en: 'Exports no company' },
+    grants: {},
+    rules: {
+      [DEAL]: { read: { allow: true } },
+      [COMPANY]: { read: { allow: true }, actions: { export: { allow: false } } },
+    },
+  },
+} as ConfigObject;
+/** The same, but reads a deal through its company only. */
+const LINKED = newId();
+const linked = {
+  ...noCompany,
+  id: LINKED,
+  key: 'x_share_linked',
+  body: {
+    name: { en: 'Reads deals of companies' },
+    grants: {},
+    rules: {
+      [DEAL]: { read: { allow: true, via: [{ field: DEAL_COMPANY }] } },
+      [COMPANY]: { read: { allow: true }, actions: { export: { allow: false } } },
+    },
+  },
+} as ConfigObject;
+/** The name of a deal's company, computed. */
+const COMPANY_NAME = newId();
+const companyName = dealField(COMPANY_NAME, 'x_share_company_name', {
+  type: 'text',
+  computed: { formula: 'company.name' },
+});
 /** The line of a copy whose sender may not export all they read. */
 const EXPORT_LINE =
   'Records that the sender may not export are not in this copy, and no figure counts them.';
@@ -114,6 +167,8 @@ const amountScreen = (): ScreenTree =>
     }),
   ]);
 
+const userIdOf = (who: Who) => (who === 'mover' ? ws.mover : ws.members[who]).userId;
+
 const input = (
   who: Who,
   screen: ScreenTree,
@@ -121,7 +176,7 @@ const input = (
 ): ScreenCopyInput => ({
   db: ws.db,
   tenantId: ws.tenantId,
-  userId: ws.members[who].userId,
+  userId: userIdOf(who),
   access: access[who].access,
   features,
   screen,
@@ -167,7 +222,7 @@ async function renderer(status: number, body: Buffer): Promise<Server> {
 
 beforeAll(async () => {
   stubEnv();
-  ws = await printWorkspace([wonExport, noExport]);
+  ws = await printWorkspace([wonExport, noExport, noCompany, linked, companyName]);
   await grantFeatures(ws.tenantId, ['records.csv']);
   features = (await platformApi().tenant_runtime(ws.tenantId))?.features ?? [];
   await setUserRoles(
@@ -405,6 +460,77 @@ describe('the copy', () => {
     expect(missing).toBe(1);
   });
 
+  // ---------- a right that is narrower for another type ----------
+
+  const seed = { userId: null, staffId: null, requestId: 'share-copy-seed' };
+  /** The copy of a list of `columns` for `mover`, who holds `roleId` alone. */
+  async function copyAs(roleId: string, columns: string[]) {
+    await setUserRoles(ws.db, seed, ws.mover.userId, [roleId]);
+    const found = await recipientAccess(ws.db, ws.tenantId, ws.mover.userId, newId(), {
+      roles: createRoleCache(),
+      attributes: createAttributeCache(),
+    });
+    if (!found) throw new Error('no member');
+    access.mover = found;
+    const list = block('list', {
+      typeId: DEAL,
+      columns: columns.map((field) => ({ field })),
+      filter: mine,
+    });
+    return copy('mover', screenTree([list]));
+  }
+  /** Gives the first deal a company. */
+  async function companyOfAlpha(): Promise<string> {
+    const { store } = access.admin;
+    const name = `Company ${newId()}`;
+    const { id } = await store.create(COMPANY, {
+      values: { [objectOf('field', 'name', COMPANY).id]: name },
+    });
+    const { version } = await store.get(DEAL, dealIds[0] as string);
+    await store.update(DEAL, dealIds[0] as string, {
+      expectedVersion: version,
+      values: { [DEAL_COMPANY]: id },
+    });
+    return name;
+  }
+
+  it('has no such line when the right is narrower only for a type that is not on the screen', async () => {
+    const { html } = await copyAs(NO_COMPANY, [NAME, AMOUNT]);
+    expect(html).toContain(`${MARK} Alpha`);
+    expect(html).toContain(`${MARK} Beta`);
+    expect(html).not.toContain(EXPORT_LINE);
+  });
+
+  it('has the line when the right is narrower for the type of a reference on the screen', async () => {
+    const company = await companyOfAlpha();
+    const list = block('list', {
+      typeId: DEAL,
+      columns: [{ field: NAME }, { field: DEAL_COMPANY }],
+      filter: mine,
+    });
+    expect((await copy('admin', screenTree([list]))).html).toContain(company);
+    const { html } = await copyAs(NO_COMPANY, [NAME, DEAL_COMPANY]);
+    expect(html).toContain(`${MARK} Alpha`);
+    expect(html).not.toContain(company);
+    expect(html).toContain(EXPORT_LINE);
+  });
+
+  it('has the line when a formula over such a type is on the screen', async () => {
+    const company = await companyOfAlpha();
+    const { html } = await copyAs(NO_COMPANY, [NAME, COMPANY_NAME]);
+    expect(html).not.toContain(company);
+    expect(html).toContain(EXPORT_LINE);
+  });
+
+  it('has the line when the records of the screen are read through such a type', async () => {
+    await companyOfAlpha();
+    const { html } = await copyAs(LINKED, [NAME]);
+    const { store } = access.mover;
+    expect((await store.list({ typeId: DEAL, filter: mine as never })).rows).toHaveLength(1);
+    expect(html).not.toContain(MARK);
+    expect(html).toContain(EXPORT_LINE);
+  });
+
   it('is not made when a board, a list on paper, cannot be read: the error comes out as it is', async () => {
     const board = block('board', {
       typeId: DEAL,
@@ -426,7 +552,7 @@ describe('the right to export a type', () => {
   const may = (who: Who, typeIds: string[]) =>
     mayExportTypes(
       exportAccess(ws.db, access[who].access, {
-        userId: ws.members[who].userId,
+        userId: userIdOf(who),
         staffId: null,
         requestId: 'share-copy-types',
       }),

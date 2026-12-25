@@ -2,6 +2,7 @@
 // as Resend does: killed at every point of the table of the step, two runs at once, a provider that
 // never answers and a claim nobody can confirm. Each address gets one mail, and the row never says
 // `sent` of a mail that is not out.
+import { RUN_LIMIT_MS } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addressHash } from '../../src/email/hash.ts';
@@ -165,6 +166,9 @@ describe('crash points', () => {
     expect(await failing(id)).toBeInstanceOf(Killed);
     const claimed = await recipientOf(id);
     expect(claimed).toMatchObject({ state: 'sending', tries: 1, audience: 'external' });
+    // The job's own lease outlasts the run: its last call is over before anybody takes it up.
+    const { claimedAt: from = '', leaseUntil: to = '' } = claimed ?? {};
+    expect(Date.parse(to) - Date.parse(from)).toBeGreaterThan(RUN_LIMIT_MS);
     await between();
     // While the lease runs the other address gets its mail and this one waits.
     expect(await run(id)).toEqual({ again: { afterSeconds: expect.any(Number) } });

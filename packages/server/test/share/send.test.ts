@@ -2,7 +2,7 @@
 // mail and what is in it, every way a share ends without one, and that a copy holds only what the
 // sender may export at that moment. `sales` shares and exports what they read unless a case gives
 // them another role. The crash points are in `crash.test.ts`.
-import { TenantBusyError } from '@erp/db';
+import { platformApi, TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { jobByName } from '@erp/jobs';
@@ -10,6 +10,7 @@ import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { readFakePdfs } from '../../src/adapters/pdf.ts';
+import { addOrganizationMember } from '../../src/auth/index.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { defineScreensShareSend, type SendDeps, shareSendRun } from '../../src/share/send.ts';
 import { revokeShare, SCREENS_SHARE_SEND_JOB } from '../../src/share/store.ts';
@@ -21,15 +22,19 @@ import {
   closeSend,
   deal,
   dealScreen,
+  dropQueued,
   holdRoles,
   logOf,
   mailEnv,
   moveToNewUnit,
+  onTrialWithout,
   outsider,
   Provider,
   publishPlainExport,
   queueAgain,
   ROLES,
+  readOnlyWith,
+  rendererThat,
   rowOf,
   runContext,
   runQueue,
@@ -46,6 +51,38 @@ import {
   wholeScreen,
 } from './send-support.ts';
 import { auditOf, endMembership, eventsOf, personActor } from './support.ts';
+
+/** Seams: `asked` runs before each read of the sender's rights; how often `tenant_runtime` was. */
+const seam = vi.hoisted(() => ({
+  asked: null as null | (() => void | Promise<void>),
+  runtimes: 0,
+}));
+vi.mock('../../src/notifications/recipient.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/notifications/recipient.ts')>();
+  return {
+    ...real,
+    recipientAccess: async (...args: Parameters<typeof real.recipientAccess>) => {
+      await seam.asked?.();
+      return real.recipientAccess(...args);
+    },
+  };
+});
+vi.mock('@erp/db', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db')>();
+  return {
+    ...real,
+    platformApi: (...args: Parameters<typeof real.platformApi>) => {
+      const api = real.platformApi(...args);
+      return {
+        ...api,
+        tenant_runtime: (tenantId: string) => {
+          seam.runtimes += 1;
+          return api.tenant_runtime(tenantId);
+        },
+      };
+    },
+  };
+});
 
 const NOT_SENT = 'screens.share.not_sent';
 const RIGHTS_CHANGED = 'screens.share.rights_changed';
@@ -87,6 +124,7 @@ beforeEach(() => {
   }
 });
 afterEach(() => {
+  seam.asked = null;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -685,6 +723,332 @@ describe('the send job', () => {
       expect(await statesOf(ws, id)).toEqual(['sent']);
     });
     expect(onlyPdf()).toContain('Only words');
+  });
+
+  it('asks the platform for nothing while the row of a share that ends is locked', async () => {
+    const id = await shareCopy(ws, newMark(), [outsider()], { note: 'secret' });
+    await moveToNewUnit(ws, sender);
+    const ctx = runContext(ws, id);
+    let commits = 0;
+    let during = 0;
+    const commit: typeof ctx.commit = async (change) => {
+      commits += 1;
+      const before = seam.runtimes;
+      try {
+        return await ctx.commit(change);
+      } finally {
+        during += seam.runtimes - before;
+      }
+    };
+    const before = seam.runtimes;
+    await shareSendRun({ ...ctx, commit }, { cut });
+    await endedUnsent(id, { state: 'rights_changed', code: 'rights_changed' }, RIGHTS_CHANGED);
+    // The count sees the calls before the commit.
+    expect(seam.runtimes).toBeGreaterThan(before);
+    expect([commits, during]).toEqual([1, 0]);
+    expect(await runQueue(ws)).toEqual(['done']);
+  });
+});
+
+describe('asked again before each mail', () => {
+  // The cases above use up most of what one person may share in a day.
+  beforeAll(async () => {
+    await dropQueued(ws);
+    await inTenant(ws.tenantId, 'delete from tenant.shared_screens where tenant_id = $1::uuid', [
+      ws.tenantId,
+    ]);
+  });
+  // The queued jobs of shares a case ran by hand.
+  afterEach(() => dropQueued(ws));
+
+  const FEATURE_OFF = { state: 'failed', code: 'feature_off' };
+  const rawFeatures = async () => (await platformApi().tenant_runtime(ws.tenantId))?.features ?? [];
+  /** Runs `change` at the provider when the first mail comes, before it is answered. */
+  function atFirstMail(change: () => Promise<unknown>): void {
+    provider.use();
+    provider.override = (res, request) => {
+      provider.override = null;
+      void change().then(
+        () => provider.keeping(res, request),
+        () => status(500)(res, request),
+      );
+    };
+  }
+  /** From now on the question number `n` of every `n` in `slow` takes `ms` (all without `slow`). */
+  function slowQuestions(ms: number, slow?: number[]): void {
+    const now = Date.now;
+    let ahead = 0;
+    let asked = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => now() + ahead);
+    seam.asked = () => {
+      asked += 1;
+      if (!slow || slow.includes(asked)) ahead += ms;
+    };
+  }
+
+  it.each(['link', 'copy'] as const)('sends no %s once assistant.screens is off', async (kind) => {
+    const guests = [outsider(), outsider()];
+    const id =
+      kind === 'link'
+        ? await shareLink(ws, guests, { note: 'secret' })
+        : await shareCopy(ws, newMark(), guests, { note: 'secret' });
+    const cuts = vi.fn(wholeScreen);
+    cut = cuts;
+    await setFeatures(ws.tenantId, { 'assistant.screens': false });
+    try {
+      expect(await runQueue(ws)).toEqual(['done']);
+    } finally {
+      await setFeatures(ws.tenantId, { 'assistant.screens': true });
+    }
+    await endedUnsent(id, FEATURE_OFF);
+    expect(cuts).not.toHaveBeenCalled();
+    expect(pdfs()).toEqual([]);
+  });
+
+  /** Takes features away by the bill alone: the row of the tenant still has them. */
+  const TAKEN = [
+    ["a trial's offer", onTrialWithout],
+    [
+      'a read-only policy',
+      async (on: PrintWorkspace, off: readonly string[], work: () => Promise<void>) =>
+        readOnlyWith(
+          on,
+          (await rawFeatures()).filter((key) => !off.includes(key)),
+          work,
+        ),
+    ],
+  ] as const;
+
+  it.each(TAKEN)('sends nothing when %s takes assistant.share away', async (_name, without) => {
+    const link = await shareLink(ws, [outsider()], { note: 'secret' });
+    const copy = await shareCopy(ws, newMark(), [outsider()], { note: 'secret' });
+    await without(ws, ['assistant.share'], async () => {
+      expect(await rawFeatures()).toContain('assistant.share');
+      expect(await runQueue(ws)).toEqual(['done', 'done']);
+    });
+    await endedUnsent(link, FEATURE_OFF);
+    await endedUnsent(copy, FEATURE_OFF);
+    expect(pdfs()).toEqual([]);
+  });
+
+  it.each(TAKEN)(
+    'sends no copy, and still a link, when %s takes the export away',
+    async (_name, without) => {
+      const EXPORTS = ['records.csv', 'reports.export'];
+      await setFeatures(ws.tenantId, { 'reports.export': true });
+      try {
+        const copy = await shareCopy(ws, newMark(), [outsider()], { note: 'secret' });
+        const guest = outsider();
+        await shareLink(ws, [guest]);
+        await without(ws, EXPORTS, async () => {
+          expect(await rawFeatures()).toEqual(expect.arrayContaining(EXPORTS));
+          expect(await runQueue(ws)).toEqual(['done', 'done']);
+        });
+        await endedUnsent(copy, { state: 'failed', code: 'no_export' });
+        expect(await inbox(guest)).toHaveLength(1);
+      } finally {
+        await setFeatures(ws.tenantId, { 'reports.export': false });
+      }
+      expect(pdfs()).toEqual([]);
+    },
+  );
+
+  it('does not ask the payment stage: a read-only workspace that keeps its features still sends', async () => {
+    const guest = outsider();
+    const id = await shareCopy(ws, newMark(), [guest]);
+    await readOnlyWith(ws, null, async () => {
+      expect((await platformApi().billing_state(ws.tenantId)).state).toBe('restricted');
+      expect(await runQueue(ws)).toEqual(['done']);
+    });
+    expect(await statesOf(ws, id)).toEqual(['sent']);
+    expect(await inbox(guest)).toHaveLength(1);
+  });
+
+  it('sends nothing when the sender is removed while the PDF is made', async () => {
+    const { userId } = ws.mover;
+    await holdRoles(ws, userId, [ROLES.plain]);
+    const id = await shareCopy(ws, newMark(), [outsider(), outsider()], { note: 'secret' }, userId);
+    const renderer = await rendererThat(() => endMembership(ws.tenantId, userId));
+    try {
+      expect(await runQueue(ws)).toEqual(['done']);
+    } finally {
+      await renderer.close();
+      await addOrganizationMember(ws.tenantId, userId);
+    }
+    expect(renderer.made()).toBe(1);
+    await endedUnsent(id, { state: 'failed', code: 'member_missing' }, null);
+  });
+
+  it('sends nothing when the role of the sender changes while the PDF is made', async () => {
+    const id = await shareCopy(ws, newMark(), [outsider(), outsider()], { note: 'secret' });
+    const renderer = await rendererThat(() => holdRoles(ws, sender, [ROLES.plain, ROLES.hiding]));
+    try {
+      expect(await runQueue(ws)).toEqual(['done']);
+    } finally {
+      await renderer.close();
+      await holdRoles(ws, sender, [ROLES.plain]);
+    }
+    expect(renderer.made()).toBe(1);
+    await endedUnsent(id, { state: 'rights_changed', code: 'rights_changed' }, RIGHTS_CHANGED);
+  });
+
+  it('stops a copy between two addresses when an attribute of the sender changes', async () => {
+    const guests = [outsider('a'), outsider('b'), outsider('c')];
+    const id = await shareCopy(ws, newMark(), guests, { note: 'secret' });
+    atFirstMail(() => moveToNewUnit(ws, sender));
+    expect(await runQueue(ws)).toEqual(['done']);
+    expect(provider.arrived.map((r) => r.to)).toEqual([guests[0]]);
+    expect(await rowOf(ws, id)).toMatchObject({
+      state: 'rights_changed',
+      code: 'rights_changed',
+      note: null,
+    });
+    expect(await statesOf(ws, id)).toEqual(['sent', 'cancelled', 'cancelled']);
+    expect(await toldOf(ws, id)).toEqual([
+      { kind: RIGHTS_CHANGED, user_id: sender, subject: { shareId: id, sent: 1, notSent: 2 } },
+    ]);
+    expect(pdfs()).toHaveLength(1);
+  });
+
+  it('stops a link between two addresses when its sender is removed', async () => {
+    const { userId } = ws.mover;
+    const guests = [outsider('a'), outsider('b')];
+    const id = await shareLink(ws, guests, { note: 'secret' }, userId);
+    atFirstMail(() => endMembership(ws.tenantId, userId));
+    try {
+      expect(await runQueue(ws)).toEqual(['done']);
+    } finally {
+      await addOrganizationMember(ws.tenantId, userId);
+    }
+    expect(provider.arrived.map((r) => r.to)).toEqual([guests[0]]);
+    expect(await rowOf(ws, id)).toMatchObject({
+      state: 'failed',
+      code: 'member_missing',
+      note: null,
+    });
+    expect(await statesOf(ws, id)).toEqual(['sent', 'cancelled']);
+    expect(await toldOf(ws, id)).toEqual([]);
+  });
+
+  it('mails every address and makes one PDF when nothing changed', async () => {
+    const mark = newMark();
+    await deal(ws, mark, 'same');
+    const guests = [outsider('a'), outsider('b'), outsider('c')];
+    const id = await shareCopy(ws, mark, guests);
+    let asked = 0;
+    seam.asked = () => {
+      asked += 1;
+    };
+    expect(await runQueue(ws)).toEqual(['done']);
+    // At the start and before each of the three.
+    expect(asked).toBe(4);
+    expect(await statesOf(ws, id)).toEqual(['sent', 'sent', 'sent']);
+    for (const guest of guests) expect(await inbox(guest)).toHaveLength(1);
+    expect(onlyPdf()).toContain(`${mark} same`);
+    expect(await rowOf(ws, id)).toMatchObject({ state: 'done', code: null });
+  });
+
+  it('ends a share done whose mails are all out, whatever changed since', async () => {
+    const id = await shareCopy(ws, newMark(), [outsider(), outsider()]);
+    for (const n of [1, 2]) await setRecipient(ws, id, n, { state: 'sent' });
+    await holdRoles(ws, sender, [ROLES.none]);
+    await setFeatures(ws.tenantId, { 'assistant.screens': false });
+    try {
+      expect(await runQueue(ws)).toEqual(['done']);
+    } finally {
+      await setFeatures(ws.tenantId, { 'assistant.screens': true });
+      await holdRoles(ws, sender, [ROLES.plain]);
+    }
+    expect(await rowOf(ws, id)).toMatchObject({ state: 'done', code: null });
+    expect(await statesOf(ws, id)).toEqual(['sent', 'sent']);
+    expect(await toldOf(ws, id)).toEqual([]);
+  });
+
+  it('fails a run whose question is slow every time, five times and no more', async () => {
+    const id = await shareCopy(ws, newMark(), [outsider(), outsider()], { note: 'secret' });
+    // Eight seconds at the start and eight before the first address leave less than five.
+    slowQuestions(8_000);
+    expect(await runQueue(ws)).toEqual(['failed', 'failed', 'failed', 'failed', 'failed']);
+    // Nothing comes again, now or later: no run answered `again`.
+    expect(await runQueue(ws)).toEqual([]);
+    vi.mocked(Date.now).mockRestore();
+    expect(pdfs()).toHaveLength(5);
+    await endedUnsent(id, { state: 'failed', code: 'too_slow' });
+  });
+
+  it('says too_slow, not too_large, when the question at the start took the time of the PDF', async () => {
+    const id = await shareCopy(ws, newMark(), [outsider()], { note: 'secret' });
+    slowQuestions(14_000);
+    await expect(shareSendRun(runContext(ws, id), { cut })).rejects.toMatchObject({
+      code: 'too_slow',
+    });
+    expect(await rowOf(ws, id)).toMatchObject({ state: 'queued', code: null });
+    const last = runContext(ws, id, { attempt: 5, lastAttempt: true });
+    await expect(shareSendRun(last, { cut })).rejects.toMatchObject({ code: 'too_slow' });
+    vi.mocked(Date.now).mockRestore();
+    expect(pdfs()).toEqual([]);
+    await endedUnsent(id, { state: 'failed', code: 'too_slow' });
+  });
+
+  it('comes again when the question is slow after the first of two addresses', async () => {
+    provider.use();
+    const guests = [outsider('a'), outsider('b')];
+    const id = await shareLink(ws, guests);
+    // The third question: the start, the first address, the second.
+    slowQuestions(15_500, [3]);
+    expect(await shareSendRun(runContext(ws, id), { cut })).toEqual({ again: { afterSeconds: 1 } });
+    expect(await statesOf(ws, id)).toEqual(['sent', 'queued']);
+    vi.mocked(Date.now).mockRestore();
+    seam.asked = null;
+    expect(await runQueue(ws)).toEqual(['done']);
+    expect(provider.arrived.map((r) => r.to)).toEqual(guests);
+    expect(await rowOf(ws, id)).toMatchObject({ state: 'done', code: null });
+    expect(await toldOf(ws, id)).toEqual([]);
+  });
+
+  it('throws an error of the question on, and ends the share check_failed on the last attempt', async () => {
+    const id = await shareCopy(ws, newMark(), [outsider(), outsider()], { note: 'secret' });
+    const lost = new Error('connection lost');
+    let asked = 0;
+    // The start is answered, the question before the first address is not.
+    seam.asked = () => {
+      asked += 1;
+      if (asked % 2 === 0) throw lost;
+    };
+    await expect(shareSendRun(runContext(ws, id), { cut })).rejects.toBe(lost);
+    expect(await rowOf(ws, id)).toMatchObject({ state: 'queued', code: null, note: 'secret' });
+    expect(await statesOf(ws, id)).toEqual(['queued', 'queued']);
+    expect(await toldOf(ws, id)).toEqual([]);
+    expect(await runQueue(ws)).toEqual(['failed', 'failed', 'failed', 'failed', 'failed']);
+    await endedUnsent(id, { state: 'failed', code: 'check_failed' });
+  });
+
+  it('ends check_failed too when the question at the start fails, but not for a busy database', async () => {
+    const id = await shareLink(ws, [outsider()], { note: 'secret' });
+    const last = () => runContext(ws, id, { attempt: 5, lastAttempt: true });
+    let error: Error = new TenantBusyError(1);
+    seam.asked = () => {
+      throw error;
+    };
+    await expect(shareSendRun(last(), { cut })).rejects.toBe(error);
+    expect(await rowOf(ws, id)).toMatchObject({ state: 'queued', code: null });
+    expect(await toldOf(ws, id)).toEqual([]);
+    error = new Error('connection lost');
+    await expect(shareSendRun(last(), { cut })).rejects.toBe(error);
+    await endedUnsent(id, { state: 'failed', code: 'check_failed' });
+  });
+
+  it('ends done on the last attempt when the question fails and every mail is out', async () => {
+    const id = await shareLink(ws, [outsider()]);
+    await setRecipient(ws, id, 1, { state: 'sent' });
+    const lost = new Error('connection lost');
+    seam.asked = () => {
+      throw lost;
+    };
+    const last = runContext(ws, id, { attempt: 5, lastAttempt: true });
+    await expect(shareSendRun(last, { cut })).rejects.toBe(lost);
+    expect(await rowOf(ws, id)).toMatchObject({ state: 'done', code: null });
+    expect(await toldOf(ws, id)).toEqual([]);
   });
 });
 

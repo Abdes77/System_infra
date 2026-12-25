@@ -137,7 +137,7 @@ const told = (t: { tenantId: string }) =>
     [t.tenantId],
   );
 const mayShare = (t: { tenantId: string }) =>
-  grantFeatures(t.tenantId, ['assistant.share', 'notifications.inbox']);
+  grantFeatures(t.tenantId, ['assistant.share', 'assistant.screens', 'notifications.inbox']);
 
 /**
  * Holds a transaction of `tenantId` open while `work` runs; `blocked` resolves once a session waits

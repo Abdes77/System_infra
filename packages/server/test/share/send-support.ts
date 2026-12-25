@@ -95,7 +95,12 @@ const objects = (plainExport?: object): ConfigObject[] => [
 /** A workspace that may share and export; its `sales` member shares and holds `ROLES.plain`. */
 export async function sendWorkspace(): Promise<PrintWorkspace> {
   const ws = await printWorkspace(objects());
-  await grantFeatures(ws.tenantId, ['assistant.share', 'records.csv', 'notifications.inbox']);
+  await grantFeatures(ws.tenantId, [
+    'assistant.share',
+    'assistant.screens',
+    'records.csv',
+    'notifications.inbox',
+  ]);
   await holdRoles(ws, ws.members.sales.userId, [ROLES.plain]);
   return ws;
 }
@@ -376,6 +381,104 @@ export function listFails(
       }),
     );
   return { db, failed: () => failed, lists };
+}
+
+/**
+ * A renderer on this machine that does `work` before it answers with a PDF. Every render of the
+ * process goes to it until the environment is put back; `made` counts them.
+ */
+export async function rendererThat(
+  work: () => Promise<unknown>,
+): Promise<{ made: () => number; close: () => Promise<void> }> {
+  let made = 0;
+  const server = createServer((req, res) => {
+    req.resume();
+    req.on('end', async () => {
+      made += 1;
+      const status = await work().then(
+        () => 200,
+        () => 500,
+      );
+      res.writeHead(status, { 'content-type': 'application/pdf' });
+      res.end('%PDF-1.7\n');
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  vi.stubEnv('PDF_RENDERER_URL', `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+  const close = () =>
+    new Promise<void>((done) => {
+      server.close(() => done());
+      server.closeAllConnections();
+    });
+  return { made: () => made, close };
+}
+
+// ---------- the bill ----------
+
+const DAY_MS = 86_400_000;
+const platformSql = (text: string, params: unknown[]) =>
+  withConn('migrator', 'platform', (c) => c.query(text, params));
+const setBilling = (
+  ws: PrintWorkspace,
+  b: { offer?: string; trialEndsAt?: Date; pastDueSince?: Date } = {},
+) =>
+  platformSql(
+    `insert into platform.tenant_billing
+       (tenant_id, past_due_since, trial_ends_at, trial_offer_id, updated_at)
+     values ($1::uuid, $2, $3, $4, now())
+     on conflict (tenant_id) do update
+       set past_due_since = $2, trial_ends_at = $3, trial_offer_id = $4, updated_at = now()`,
+    [ws.tenantId, b.pastDueSince ?? null, b.trialEndsAt ?? null, b.offer ?? null],
+  );
+/** Runs `work` while the workspace is on a trial whose offer takes `off` away. */
+export async function onTrialWithout(
+  ws: PrintWorkspace,
+  off: readonly string[],
+  work: () => Promise<void>,
+): Promise<void> {
+  const offer = newId();
+  await platformSql(
+    `insert into platform.trial_offers
+       (id, scope, code, plan_key, days, card_required, features_off, limits, created_by)
+     values ($1::uuid, 'campaign', $2, 'standard', 14, false, $3, '{}'::jsonb, $4::uuid)`,
+    [offer, `tas5s22-${offer.slice(-12)}`, [...off], newId()],
+  );
+  await setBilling(ws, { offer, trialEndsAt: new Date(Date.now() + 10 * DAY_MS) });
+  try {
+    await work();
+  } finally {
+    await setBilling(ws);
+    await platformSql('delete from platform.trial_offers where id = $1::uuid', [offer]);
+  }
+}
+/**
+ * Runs `work` while the workspace is read-only for a bill 15 days overdue; its policy leaves the
+ * features `kept`, or every feature when that is null.
+ */
+export async function readOnlyWith(
+  ws: PrintWorkspace,
+  kept: readonly string[] | null,
+  work: () => Promise<void>,
+): Promise<void> {
+  const policy = `tas5s22-${newId().slice(-12)}`;
+  const setPolicy = (key: string | null) =>
+    platformSql(
+      'update platform.tenant_overrides set billing_policy = $2 where tenant_id = $1::uuid',
+      [ws.tenantId, key],
+    );
+  await platformSql(
+    'insert into platform.billing_policy (key, name, readonly_features) values ($1, $1, $2)',
+    [policy, kept && [...kept]],
+  );
+  await setPolicy(policy);
+  await setBilling(ws, { pastDueSince: new Date(Date.now() - 15 * DAY_MS) });
+  try {
+    await work();
+  } finally {
+    await setBilling(ws);
+    await setPolicy(null);
+    await platformSql('delete from platform.billing_policy where key = $1', [policy]);
+  }
 }
 
 /** The environment of a run: a sender, a fresh fake inbox and no provider key. */

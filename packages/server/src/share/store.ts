@@ -859,13 +859,15 @@ async function writeEnd(
  * `sending` whose run is dead ends as the message log knows it, the note goes, and the owner is
  * told when a mail did not go out (nobody when the owner is the reason, `member_missing`). Null
  * when the share has ended, by this call or before; while a lease still runs nothing is written
- * and the answer is when it ends.
+ * and the answer is when it ends. `o.features` are the tenant's (`tenant_runtime`): without them
+ * `notify` asks the platform for them while the share's row is locked.
  */
 export function endShare(
   commit: CommitShare,
   actor: Actor,
   id: string,
   end: ShareEnd,
+  o: { features?: readonly string[] } = {},
 ): Promise<{ waitUntil: string } | null> {
   let ended: Pick<ShareRow, 'id' | 'ownerId' | 'recipients'> = { id, ownerId: '', recipients: [] };
   let at = '';
@@ -885,7 +887,7 @@ export function endShare(
       ended = { ...share, recipients: await endedRecipients(tx, share, at) };
     },
     apply: async (tx) => {
-      await writeEnd(tx, ended, end, at);
+      await writeEnd(tx, ended, end, at, o);
       return null;
     },
     audit: () => ({
