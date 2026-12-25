@@ -1,7 +1,7 @@
 // The source `monday` and its connector, attacked (TIMPVDS04): by someone with an account at
 // monday.com whose board names, column ids, texts, cursors and answers are of their own choosing.
 // They may get wrong text into a table; no row may go without a word, and nothing is written at the
-// vendor. The names H6 to H30 are the rows of autobuild/HARDENING_LIST.md; the rows that are not here
+// vendor. The names H6 to H30 are the rows of autobuild/archive/TIMPVD/HARDENING_LIST.md; the rows that are not here
 // have their tests in the track's other files (the step's report names them).
 import { readFileSync } from 'node:fs';
 import type { Json, JsonObject } from '@erp/config';

@@ -12153,7 +12153,7 @@ runner, `ReadState`, the codes and the limits are described there and not again 
 this section says what is its own. Feature `intake.monday`, off. Nothing in the app starts a read, there is no
 migration, procedure, job or screen, and **no request was ever sent to monday.com**: what is said of the vendor rests
 on its public documentation, or is marked as not confirmed under "Known limits", and what is said of the code was
-tried against a made-up vendor only (`autobuild/VENDOR_FACTS.md`, `packages/server/test/intake/sources/fakes/monday.ts`).
+tried against a made-up vendor only (`autobuild/archive/TIMPVD/VENDOR_FACTS.md`, `packages/server/test/intake/sources/fakes/monday.ts`).
 
 | File (`packages/server/src/`) | Holds |
 | --- | --- |
@@ -12284,7 +12284,7 @@ its `updated_at`, so a caller can compare. A read of changes therefore costs a w
 ### Notices
 
 A notice is `{ code, object?, column?, count }`, never a cell's text; the sentence is
-`connectors:importNotices.<code>`. What a person should do about each is in `autobuild/handoff/TIMPVD/NOTICES.md`.
+`connectors:importNotices.<code>`. What a person should do about each is in `autobuild/archive/TIMPVD/handoff/NOTICES.md`.
 
 | Code | Meaning |
 | --- | --- |

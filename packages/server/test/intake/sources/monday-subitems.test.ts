@@ -571,7 +571,7 @@ describe('notices', () => {
   it('has a sentence in both catalogs and a line for TIMPVW for every code', () => {
     const root = new URL('../../../../../', import.meta.url);
     const text = (path: string) => readFileSync(new URL(path, root), 'utf8');
-    const notes = text('autobuild/handoff/TIMPVD/NOTICES.md');
+    const notes = text('autobuild/archive/TIMPVD/handoff/NOTICES.md');
     for (const language of ['en', 'ar-XB']) {
       const file = text(`packages/i18n/locales/${language}.json`);
       expect(file.split('"importNotices"').length).toBe(2);

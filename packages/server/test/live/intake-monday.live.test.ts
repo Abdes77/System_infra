@@ -5,7 +5,7 @@
 // show, `callConnector` with `source: 'import'`. It only reads, and prints counts, our own codes and
 // lengths: never a name, an id or the token. The boards and objects are named by their place.
 //
-// IT MUST NOT BE RUN BEFORE MONDAY.COM'S TERMS ARE ANSWERED (autobuild/VENDOR_TERMS.md): until the
+// IT MUST NOT BE RUN BEFORE MONDAY.COM'S TERMS ARE ANSWERED (autobuild/archive/TIMPVD/VENDOR_TERMS.md): until the
 // owner has the answer of a lawyer, no account is made and no token is created or asked for.
 //
 // Run with `INTAKE_MONDAY_TOKEN=... pnpm test:live intake-monday`, the personal token of a test

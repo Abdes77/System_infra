@@ -1,4 +1,4 @@
-// A made-up monday.com for the kit (kit.ts): it answers as autobuild/VENDOR_FACTS.md says the vendor
+// A made-up monday.com for the kit (kit.ts): it answers as autobuild/archive/TIMPVD/VENDOR_FACTS.md says the vendor
 // does. No request to the vendor was made for it, so what no page says is marked "assumed" here; the
 // report of TIMPVDS01b names each behaviour with its row of that file.
 // The vendor takes any GraphQL text; this one takes only the texts of `DOCUMENTS`, character for

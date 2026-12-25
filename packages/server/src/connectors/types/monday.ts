@@ -1,10 +1,10 @@
-// The `monday` connector (docs/design/part-40-sources.md section 4; autobuild/SPEC.md Q40.286 and
+// The `monday` connector (docs/design/part-40-sources.md section 4; autobuild/archive/TIMPVD/SPEC.md Q40.286 and
 // Q40.290): boards read from monday.com with a pasted personal token, for the import. That token can
 // write and cannot be made read-only, so the promise not to write is held here: every request is a
 // POST to one path on the one host given here, and its query is one of the constants of `DOCUMENTS`,
 // none of which changes anything. A value from an input goes into `variables`, never into a text.
 //
-// Confirmed, which means documented and never seen in a live answer (autobuild/VENDOR_FACTS.md has
+// Confirmed, which means documented and never seen in a live answer (autobuild/archive/TIMPVD/VENDOR_FACTS.md has
 // each fact with its page; D is https://developer.monday.com/api-reference):
 // - address, bare token, the version header on every request: D/docs/getting-started,
 //   D/docs/authentication, D/docs/api-versioning

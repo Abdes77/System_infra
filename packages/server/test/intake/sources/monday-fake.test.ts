@@ -1,6 +1,6 @@
 // The made-up monday.com of fakes/monday.ts, held against the vendor's pages: its query texts are
 // parsed and validated with `graphql` against a schema written from those pages, its answers have
-// exactly the members the texts ask for, and it is no kinder than autobuild/VENDOR_FACTS.md says
+// exactly the members the texts ask for, and it is no kinder than autobuild/archive/TIMPVD/VENDOR_FACTS.md says
 // the vendor is. No request goes to the vendor.
 import type { Json, JsonObject } from '@erp/config';
 import type { RecordedRequest } from '@erp/egress/testing';
