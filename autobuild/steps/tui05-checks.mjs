@@ -41,7 +41,7 @@ const BASE = { shellKb: 321.27, navP95Ms: 69.5 };
 /** Browser seconds of the whole track (KU5a). The one place to change when the room changes: the shares follow. */
 const BUDGET = 60;
 /** How BUDGET is shared, in sixtieths, in the order the steps are built. */
-const PARTS = { TUI05S11: 27, TUI05S25: 8, TUI05S31: 7, TUI05S19: 12, TUI05S26: 6 };
+const PARTS = { TUI05S11: 27, TUI05S25: 10, TUI05S31: 7, TUI05S19: 10, TUI05S26: 6 };
 const shareOf = (id) =>
   id in PARTS ? Math.floor((PARTS[id] * BUDGET * 10) / 60) / 10 : stop(`${id} has no browser time`);
 /** Seconds of the two browser suites run whole (their own limits, 2,400 and 600, are in tools/accept/suites.json). */
