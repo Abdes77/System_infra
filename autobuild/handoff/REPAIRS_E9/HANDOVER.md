@@ -36,14 +36,22 @@ the same stall can turn any database test red again.
 
 Vitest does not stop a case it gives up at the time limit. The case ran on, moved the draft all
 cases share and removed the scripts of the stand-in under the next case.
-`packages/server/test/ai-eval/runner.ts`: runs go one after another; a draft left open is
-discarded before a case reads it. `eval.test.ts` and `builder.test.ts` wait after each case until
-its run has ended, outside the next case's time.
+`packages/server/test/ai-eval/alone.ts` (new) lets one run go at a time, for all three runners of
+that folder: `runner.ts`, `intake-map-run.ts` and `ads-text/run.ts` (the last two were found by the
+review; they replace process-wide hooks, settings and the console, and two runs at once left the
+wrong ones in place). The builder's runner discards a draft left open before a case reads it. The
+six test files that run cases wait after each test until no run is left, outside the next test's
+time, those included that a given-up test starts directly after another.
 
-Held by two cases in `builder.test.ts`; each is red with its half of the repair taken out, the
-first with GitHub's very message. A deliberate run with the draft's row held for 5.4 s during the
-rename case, against Vitest's own limit: before, three cases red (the rename, and two after it
-with CONFLICT); after, only the rename case.
+Held by new cases in `builder.test.ts` (4), `intake-map.test.ts` (1) and `ads-text-run.test.ts`
+(1); each was seen red with its part of the repair taken out, the first with GitHub's very
+message. The wait after each test is proven in `builder.test.ts` only. A deliberate run with the
+draft's row held for 5.4 s during the rename case, against Vitest's own limit (on 0dd0b81f, before
+the review's repairs): before, three cases red (the rename, and two after it with CONFLICT);
+after, only the rename case.
+
+Not covered: a given-up test that does other slow work between two runs can still start its next
+run inside the following test; the two then go one after the other.
 
 ## State
 

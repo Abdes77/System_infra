@@ -25,6 +25,7 @@ import { type AnswerPart, isDisplayTool } from '../../src/ai/parts.ts';
 import type { TestApp } from '../../src/testing.ts';
 import { askAiStep } from '../../src/workflows/ai-step.ts';
 import { answer } from '../procedures/support.ts';
+import { alone } from './alone.ts';
 import type { BuilderCase, ChatCase, EvalCase, StandInStep, StepCase } from './case.ts';
 import {
   type BuilderOutcome,
@@ -173,29 +174,6 @@ export const isModelSetting = (name: string): boolean =>
 export function clearModelSettings(): void {
   for (const name of Object.keys(process.env)) if (isModelSetting(name)) delete process.env[name];
 }
-
-/** Settles once every run started so far has ended; never rejects. */
-let runs: Promise<unknown> = Promise.resolve();
-
-/**
- * Runs `fn` once every run started before it has ended. The fixtures and the listeners are the
- * process's and the draft is the tenant's, so two cases never run at once. A test runner that gives
- * a case up at its time limit does not stop it: it runs on, and without this its writes and its
- * clean-up would reach into the next case.
- */
-function alone<T>(fn: () => Promise<T>): Promise<T> {
-  const run = runs.then(fn);
-  runs = run.catch(() => {});
-  return run;
-}
-
-/**
- * Settles once every run started so far has ended, a case given up at its time limit included. A
- * test file waits for it after each case, so that the wait is not taken from the next one's time.
- */
-export const runsSettled = async (): Promise<void> => {
-  await runs;
-};
 
 const NOTED: StandInStep[] = [{ text: 'Noted.' }];
 

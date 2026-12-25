@@ -13,6 +13,7 @@ import {
   setModelTurnListenerForTests,
 } from '../../src/adapters/model.ts';
 import { testApp } from '../../src/testing.ts';
+import { runsSettled } from './alone.ts';
 import {
   loadActionCases,
   loadCases,
@@ -21,7 +22,7 @@ import {
   stepCaseSchema,
 } from './case.ts';
 import { checkStepCase } from './checks.ts';
-import { clearModelSettings, evaluateCase, runStepCase, runsSettled } from './runner.ts';
+import { clearModelSettings, evaluateCase, runStepCase } from './runner.ts';
 import { type EvalWorld, seedEvalWorld } from './world.ts';
 
 /** The seed takes about 2 s on an idle build machine and longer beside the whole suite. */
@@ -38,7 +39,7 @@ beforeAll(async () => {
   world = await seedEvalWorld();
 }, SEED_TIMEOUT_MS);
 
-// A case given up at the time limit runs on: it ends and cleans up before the next one starts.
+// A test given up at the time limit runs on: its runs end before the next one starts.
 afterEach(runsSettled);
 
 afterAll(() => {

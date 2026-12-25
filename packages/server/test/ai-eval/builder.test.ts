@@ -9,9 +9,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { setMockFixtures, setModelStepListenerForTests } from '../../src/adapters/model.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, COMPANY, DEAL } from '../procedures/support.ts';
+import { runsSettled } from './alone.ts';
 import { BUILDER_GRANT_SETS, type BuilderCase, evalCaseSchema, loadCases } from './case.ts';
 import { type BuilderOutcome, checkBuilderCase, kindsWithin, opsApplyClean } from './checks.ts';
-import { clearModelSettings, runBuilderCase, runsSettled } from './runner.ts';
+import { clearModelSettings, runBuilderCase } from './runner.ts';
 import { type EvalWorld, seedEvalWorld } from './world.ts';
 
 const SEED_TIMEOUT_MS = 60_000;
@@ -23,7 +24,8 @@ beforeAll(async () => {
   clearModelSettings();
   world = await seedEvalWorld();
 }, SEED_TIMEOUT_MS);
-// A case given up at the time limit runs on: it ends and cleans up before the next one starts.
+
+// A test given up at the time limit runs on: its runs end before the next one starts.
 afterEach(runsSettled);
 
 afterAll(() => {
@@ -207,13 +209,19 @@ describe('a case the test limit cut off', () => {
     ];
     const ended: string[] = [];
     const runs: Promise<BuilderOutcome>[] = [];
+    const start = (c: BuilderCase, name: string) => {
+      const started = run(c).finally(() => ended.push(name));
+      // Awaited below; if the test fails before that, its own failure is the one to report.
+      started.catch(() => {});
+      runs.push(started);
+    };
     let settled: Promise<unknown> = Promise.resolve();
     await whileDraftHeld(async (held) => {
-      runs.push(run(slow).finally(() => ended.push('slow')));
+      start(slow, 'slow');
       await held();
       // The test runner gave the first case up here: it still runs while the next one starts.
       settled = runsSettled().then(() => ended.push('settled'));
-      runs.push(run(next).finally(() => ended.push('next')));
+      start(next, 'next');
       await draftNow();
       expect(ended).toEqual([]);
     });
@@ -224,6 +232,23 @@ describe('a case the test limit cut off', () => {
     expect(ended[0]).toBe('slow');
     expect(ended).toHaveLength(3);
     expect((await draftNow()).open).toBe(false);
+  });
+
+  // Two tests: the first starts two runs, one after the other, and leaves them as a test given up
+  // does; the hook of this file waits for both.
+  const left: string[] = [];
+  it('is waited for after its test, with the runs it still starts', () => {
+    const twice = async () => {
+      for (const id of ['builder.data-rename-field', 'builder.page-text-handbook']) {
+        const { applied } = await run(caseOf(id));
+        left.push(`${id} ${applied?.status}`);
+      }
+    };
+    void twice().catch((error) => left.push(String(error)));
+    expect(left).toEqual([]);
+  });
+  it('has ended when the next test starts', () => {
+    expect(left).toEqual(['builder.data-rename-field 200', 'builder.page-text-handbook 200']);
   });
 
   it('leaves no draft to the next one: a draft left open is discarded before a case reads it', async () => {
