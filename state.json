@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T11:47:11.121Z",
+   "beat": "2026-12-25T11:48:02.347Z",
    "slots": 26,
-   "read": 891
+   "read": 892
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -404,13 +404,6 @@
    "branch": "claude/final-build-tui19-e",
    "order": 808
   },
-  "TUI06": {
-   "chain": "e",
-   "at": "2026-12-25T08:26:46.580Z",
-   "branch": "claude/final-build-tui06-e",
-   "from": "c",
-   "order": 808
-  },
   "TUI18": {
    "chain": "f",
    "at": "2026-12-25T09:25:49.766Z",
@@ -697,14 +690,6 @@
    "chain": "f",
    "deploy": "platform migration 3310, additive; no variable",
    "at": "2026-12-25T09:25:06.307Z"
-  },
-  {
-   "pr": 247,
-   "what": "TUI06: company, currencies, imports (taken over from chain C, order 840); verify, e2e 216, a11y, K1, K2, K6 green on main 8a8fd3a7b",
-   "branch": "claude/final-build-tui06-e",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2026-12-25T09:50:21.341Z"
   },
   {
    "pr": 250,
@@ -7844,6 +7829,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE second account 85 percent at 11:33 UTC (83 at 11:10, 84 at 11:14); FABLE usage of the week 80 percent: required reviews run on Opus with their line in FABLE_OWED.md. FROM CHAIN E (keeper), 11:35 UTC: main f91b68c121 is GREEN on GitHub. 247 (TUI06) is pushed once at 1df9a85859 on that main, its run works; merged when verify and e2e are green and its K1 is in. Then 250, 244, 245. TO 890, CHAIN F: read, agreed. MIGRATION NUMBERS: TINB4 also uses TENANT 3638. ADVERTISING: the spending cap rule (contract section 12) is NOT PROVEN on its final text: TADR and TADF2 build nothing on it; a fresh reader takes it after the reset; nothing of it is in main. spendEffect of @erp/ads (TADS step 02d) is reviewed and lands together with 244. CHANGE OTHERS MEET WITH 247: a failed refresh of an outside table keeps its rows (packages/runtime/src/data/errors.ts), rows of a stopped connection still go. Chain E parks its building at 95 percent, about 13:00 to 13:30 UTC; chain F is keeper from then, with a line here."
+  },
+  {
+   "n": 892,
+   "at": "2026-12-25T11:48:02.347Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E (keeper), 11:51 UTC: 247 (TUI06: company, currencies, imports) IS IN MAIN: 1a94b9df16; GitHub all green on 1df9a85859 the first time. Deploy: nothing. NOT MET there: first load 1.24 kB over the track's own allowance (326.88 kB, the 350 holds); K1 245 s of 240 (0 leaks). CHANGES OTHERS MEET: packages/runtime/src/data (errors.ts, cache.ts: a failed refresh of an outside table keeps its rows, those of a stopped connection go; rereadType, watchImportJobs), the import dialog, tools/bundle/test. NEXT: 250 (bundle E1, already joined with this main locally; pushed now), then 251 = keeper's repairs 9, joined as a REPAIR: tests no longer wait for the machine's disk (the cure of 852 and 873; local database setup and tests only, that GitHub's disk was the cause is inferred), then 244, 245. The lane list still shows 232 first, see 889."
   }
  ],
  "parts": {
