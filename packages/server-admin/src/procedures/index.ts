@@ -96,7 +96,6 @@ import {
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
-import { reportingStatus } from './reporting.ts';
 import {
   recordTypeMovesCancel,
   recordTypeMovesConfirm,
@@ -106,6 +105,7 @@ import {
   recordTypeMovesSettings,
   recordTypeMovesSettingsSet,
 } from './record-type-moves.ts';
+import { reportingStatus } from './reporting.ts';
 import {
   rolloutsCancel,
   rolloutsCreate,
