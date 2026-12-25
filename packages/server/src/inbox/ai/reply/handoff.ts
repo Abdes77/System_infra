@@ -171,13 +171,17 @@ export async function notifyMeeting(
 
 /**
  * `inbox.handoff` for `notice`'s members, inside the caller's change; ids only. `emergencySeq`: told
- * at once, before the handover, of an emergency in the messages through that number.
+ * at once, before the handover, of an emergency in the messages through that number. `cause`
+ * (`other_sender`): the emergency is in what a stranger wrote into the conversation (`tellStranger` of
+ * `./commit.ts`). No handover follows that notice and the customer's own messages are answered on, so
+ * it stands for no notice about them: `staffTold` and `notToldYet` leave out a notice with a cause.
  */
 export async function notifyHandoff(
   tx: TenantWriteTx,
   notice: HandoffNotice,
   conversationId: string,
   emergencySeq: number | null = null,
+  cause: 'other_sender' | null = null,
 ): Promise<void> {
   if (notice.userIds.length === 0) return;
   await notify(tx, {
@@ -189,6 +193,7 @@ export async function notifyHandoff(
       conversationId,
       ...bookingOf(notice),
       ...(emergencySeq === null ? {} : { emergencySeq }),
+      ...(cause === null ? {} : { cause }),
     },
   });
 }
@@ -208,7 +213,9 @@ export async function emergencyTold(tx: TenantWriteTx, conversationId: string): 
 /**
  * `notice` without the members who were told at once, within the hour, of an emergency in messages
  * that still stand unanswered: the handover that follows is about the same messages, so it does not
- * tell them twice. Called before the caller's change marks the messages handled.
+ * tell them twice. Called before the caller's change marks the messages handled. An emergency in a
+ * stranger's mail (a notice with a `cause`) is about other messages: who heard of it is told of the
+ * handover too.
  */
 export async function notToldYet(
   tx: TenantWriteTx,
@@ -221,6 +228,7 @@ export async function notToldYet(
        join tenant.inbox_threads th on th.tenant_id = n.tenant_id and th.conversation_id = n.record_id
       where n.tenant_id = $1::uuid and n.kind = $2 and n.record_id = $3::uuid
         and n.created_at > clock_timestamp() - interval '1 hour'
+        and not n.subject ? 'cause'
         and (n.subject->>'emergencySeq')::bigint > th.handled_through_seq`,
     [tx.tenantId, INBOX_HANDOFF.key, conversationId],
   );
@@ -263,7 +271,9 @@ const NOTICE_CAPS: readonly NoticeCap[] = [
 /**
  * Whether staff were told of `cause` in this conversation within the hour, one held back by the cap
  * included: the closing notice stands for it. Told at once of an emergency (`tellEmergency`) stands
- * for `unreachable`, and for any cause while the messages it was in are unanswered.
+ * for `unreachable`, and for any cause while the messages it was in are unanswered. Told of an
+ * emergency in a stranger's mail (`tellStranger`) stands for `other_sender` alone: the customer's own
+ * mail the AI cannot answer within that hour is told as ever.
  */
 export async function staffTold(
   tx: TenantReadTx | TenantWriteTx,
@@ -275,7 +285,7 @@ export async function staffTold(
       where n.tenant_id = $1::uuid and n.record_id = $3::uuid
         and n.created_at > clock_timestamp() - interval '1 hour'
         and (n.kind in ($2, $5) and n.subject->>'cause' = $4
-             or n.kind = $5 and n.subject ? 'emergencySeq'
+             or n.kind = $5 and n.subject ? 'emergencySeq' and not n.subject ? 'cause'
                 and ($4 = 'unreachable'
                      or exists (select 1 from tenant.inbox_threads th
                                  where th.tenant_id = $1::uuid and th.conversation_id = $3::uuid

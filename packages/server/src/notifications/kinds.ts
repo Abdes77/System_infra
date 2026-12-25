@@ -206,6 +206,9 @@ const meetingText = (key: string, subject: unknown): string | undefined => {
  * `marked`), which has a cap of its own, of the size of the one of `inbox.unanswered` below.
  * Raised too, once per booking, when a turn that did not reach the customer left a meeting of theirs in
  * a state they do not know of (TINB4S08e; `subject.meeting`, with the booking's id).
+ * Raised too, once an hour and conversation, for an emergency in a mail somebody else than the customer
+ * wrote into the conversation (TINB4S08f; `subject.emergencySeq` with `subject.cause` `other_sender`):
+ * no handover follows that one.
  */
 export const INBOX_HANDOFF = defineNotificationKind({
   key: 'inbox.handoff',

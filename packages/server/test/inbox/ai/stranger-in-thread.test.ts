@@ -276,7 +276,7 @@ async function told(conversationId: string) {
   const [first] = found;
   return found
     .filter((n) => n.user_id === first?.user_id)
-    .map((n) => [n.kind, n.subject.cause ?? ('emergencySeq' in n.subject ? 'emergency' : null)]);
+    .map((n) => [n.kind, 'emergencySeq' in n.subject ? 'emergency' : (n.subject.cause ?? null)]);
 }
 const STRANGER = ['inbox.unanswered', 'other_sender'];
 const EMERGENCY = ['inbox.handoff', 'emergency'];
@@ -356,6 +356,11 @@ describe.concurrent("somebody who is not the thread's person writes into it", ()
       expect(asked).toHaveLength(1);
       expect(asked[0]?.prompt).toContain('OWN-WORDS');
       expect(asked[0]?.prompt).not.toContain('PLANTED-WORDS');
+      // What waits for the answer is the customer's new mail alone: the stranger's is not counted, so
+      // no mail of theirs that was answered before is asked about again.
+      const waiting = JSON.stringify((JSON.parse(asked[0]?.prompt ?? '[]') as unknown[]).at(-1));
+      expect(waiting).toContain('OWN-WORDS');
+      expect(waiting).not.toContain('Hello.');
       expect((await sent(v.conversationId)).at(-1)).toContain('Yes, we do.');
       expect(await threadOf(v.conversationId)).toEqual(UNTOUCHED);
       expect(await told(v.conversationId)).toEqual([STRANGER]);
@@ -418,6 +423,48 @@ describe.concurrent("somebody who is not the thread's person writes into it", ()
       expect(await told(v.conversationId)).toEqual([EMERGENCY]);
     }
     expect(await sent(v.conversationId)).toHaveLength(1);
+  });
+
+  it("an emergency a stranger wrote stands for no notice of the customer's own mail", async () => {
+    const v = await customer();
+    const mal = { mark: v.mark, from: mallory, says: passed(EVIL), inReplyTo: v.messageId };
+    const urgent = callTools({
+      name: 'handoff_to_human',
+      input: { reason: 'Gas smell.', urgency: 'high' },
+    });
+    await mail({ ...mal, text: 'I smell gas in the house!' });
+    await reply(v, [urgent, OBEYED]);
+    expect(await told(v.conversationId)).toEqual([EMERGENCY]);
+    // The customer writes, and the model is gone to the last attempt: staff hear that this mail waits.
+    await mail({ ...v.own, text: 'Are you coming on Friday?' });
+    const fails = () => {
+      throw new Error('the model is gone');
+    };
+    await expect(reply(v, [fails], 3, true)).rejects.toThrow('the model is gone');
+    expect(await told(v.conversationId)).toEqual([EMERGENCY, ['inbox.unanswered', 'unreachable']]);
+  });
+
+  it("a run cut off after it told of a stranger's emergency: the customer's handover is told all the same", async () => {
+    const v = await customer();
+    const mal = { mark: v.mark, from: mallory, says: passed(EVIL), inReplyTo: v.messageId };
+    const urgent = callTools({
+      name: 'handoff_to_human',
+      input: { reason: 'Gas smell.', urgency: 'high' },
+    });
+    await mail({ ...mal, text: 'I smell gas in the house!' });
+    await reply(v, [urgent, OBEYED]);
+    // As the run leaves it that ended between its notice and its turn: the mail still waits.
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_threads set handled_through_seq = handled_through_seq - 1
+          where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+        [tx.tenantId, v.conversationId],
+      ),
+    );
+    await mail({ ...v.own, text: 'I would like to talk to a person.' });
+    await reply(v, [ASKS[1][1], say('Somebody will call you.')]);
+    expect((await threadOf(v.conversationId))?.paused).toBe('ai');
+    expect(await told(v.conversationId)).toEqual([EMERGENCY, ['inbox.handoff', null]]);
   });
 
   it('the model fails: staff are told at the first attempt, and the last one hands nothing over', async () => {

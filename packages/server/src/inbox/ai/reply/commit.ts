@@ -569,7 +569,8 @@ export async function tellEmergency(
  * Staff are told that a stranger wrote into the conversation (`strangerMailSql`): as of any message
  * that stands unanswered, or, with the `emergencySeq` of messages in which the model found an
  * emergency, at once by `inbox.handoff`. No handover follows that one, so it is raised once an hour: a
- * stranger who goes on is not one email to staff each.
+ * stranger who goes on is not one email to staff each. It bears the cause `other_sender`, so it is
+ * never taken for a notice of the customer's own messages (`notifyHandoff`).
  */
 export async function tellStranger(
   ctx: { db: JobContext['db']; actor: Actor },
@@ -584,7 +585,7 @@ export async function tellStranger(
   if (notice.userIds.length === 0) return;
   await tellStaff(ctx, conversationId, 'other_sender', {
     told: (tx) => emergencyTold(tx, conversationId),
-    tell: (tx) => notifyHandoff(tx, notice, conversationId, emergencySeq),
+    tell: (tx) => notifyHandoff(tx, notice, conversationId, emergencySeq, 'other_sender'),
   });
 }
 
