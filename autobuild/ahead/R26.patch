@@ -1,7 +1,7 @@
 From 781012bf8c64c71abb33884e3604debf2a158eea Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 13:44:09 +0000
-Subject: [PATCH] local only: S26
+Subject: [PATCH 1/2] local only: S26
 
 ---
  apps/admin/src/routes/templates/edit.tsx      |   5 +
@@ -2333,6 +2333,383 @@ index 000000000..0bd8a6cc2
 +  expect(ids).toEqual(expect.arrayContaining([answer.pageId, added]));
 +  expect((await ok('templates.versions', { templateId })).versions).toEqual([]);
 +});
+-- 
+2.43.0
+
+
+From 7ba896b823f13318cd7fd5f93b9bc17dd459d640 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 15:32:40 +0000
+Subject: [PATCH 2/2] local only: S26 review
+
+---
+ apps/admin/test/template-edit.test.tsx | 103 +++++++++++++++++++++++++
+ autobuild/reports/TUI05S26.md          |  12 +--
+ autobuild/reports/TUI05S26.review.md   |  70 +++++++++++++++++
+ docs/DECISIONS.md                      |   2 +
+ e2e/a11y/template-assist.spec.ts       |  48 ++++++++----
+ 5 files changed, 216 insertions(+), 19 deletions(-)
+ create mode 100644 apps/admin/test/template-edit.test.tsx
+ create mode 100644 autobuild/reports/TUI05S26.review.md
+
+diff --git a/apps/admin/test/template-edit.test.tsx b/apps/admin/test/template-edit.test.tsx
+new file mode 100644
+index 000000000..acc32f3d0
+--- /dev/null
++++ b/apps/admin/test/template-edit.test.tsx
+@@ -0,0 +1,103 @@
++// The page of the template editor (track TUI05, S26): who may write templates gets the builder, with
++// the staff's own words for the "Views" tab and for the AI help; who may only read them (support)
++// gets a refusal and no builder, also when the address is typed in. The staff API and the builder
++// itself are fakes; the builder on a real server is e2e/a11y/template-assist.spec.ts.
++import { readFileSync } from 'node:fs';
++import type { BuilderProps } from '@erp/builder';
++import { I18nextProvider, initI18n } from '@erp/i18n';
++import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
++import {
++  createMemoryHistory,
++  createRootRoute,
++  createRouter,
++  RouterProvider,
++} from '@tanstack/react-router';
++import { act } from 'react';
++import { createRoot, type Root } from 'react-dom/client';
++import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++
++(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++
++const fake = vi.hoisted(() => ({
++  permissions: [] as string[],
++  /** The props of every render of the builder. */
++  builder: [] as unknown[],
++}));
++
++vi.mock('../src/api', () => ({
++  meQuery: () => ({
++    queryKey: ['me'],
++    queryFn: async () => ({ staffId: 's', roleKey: 'r', permissions: fake.permissions }),
++  }),
++  api: { templates: { get: async () => ({ id: 't', key: 'crm', name: 'CRM' }) } },
++}));
++vi.mock('@erp/builder', async (original) => ({
++  ...(await original<typeof import('@erp/builder')>()),
++  Builder: (props: unknown) => {
++    fake.builder.push(props);
++    return <div data-slot="builder" />;
++  },
++}));
++
++const { EditPage } = await import('../src/routes/templates/edit');
++
++const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
++const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
++
++let host: HTMLElement;
++let root: Root;
++
++async function open(permissions: string[]): Promise<void> {
++  fake.permissions = permissions;
++  const router = createRouter({
++    routeTree: createRootRoute({ component: () => <EditPage templateId="t" /> }),
++    history: createMemoryHistory({ initialEntries: ['/'] }),
++  });
++  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
++  await act(async () => {
++    root.render(
++      <QueryClientProvider client={client}>
++        <I18nextProvider i18n={i18n}>
++          <RouterProvider router={router as never} />
++        </I18nextProvider>
++      </QueryClientProvider>,
++    );
++  });
++  // Each look is an `act` of its own: React draws what has loaded only when one ends.
++  await vi.waitFor(async () => {
++    await act(async () => {
++      await new Promise((r) => setTimeout(r, 0));
++    });
++    expect(host.querySelector('[role="alert"], [data-slot="builder"]')).not.toBeNull();
++  });
++}
++
++beforeEach(() => {
++  fake.builder.length = 0;
++  host = document.body.appendChild(document.createElement('div'));
++  root = createRoot(host);
++});
++afterEach(async () => {
++  await act(async () => root.unmount());
++  host.remove();
++});
++
++it('QU05.93: who may only read templates gets no builder at the address of the editor', async () => {
++  await open(['templates.read']);
++  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
++    'Your role may not edit templates.',
++  );
++  expect(fake.builder).toEqual([]);
++});
++
++it("QU05.66 and .93: the builder gets the staff's own words for the views and for the AI help", async () => {
++  await open(['templates.read', 'templates.write']);
++  const props = fake.builder.at(-1) as BuilderProps;
++  expect(props.viewsNote).toBe(
++    'A workspace needs the function "Saved views". Without it, a block with a view says that the view is not available.',
++  );
++  expect(props.assistTexts).toEqual({
++    reads: 'It reads this template only, never the data of a customer.',
++    dailyLimit: 'You have used your 200 AI requests for today. Try again tomorrow.',
++  });
++});
+diff --git a/autobuild/reports/TUI05S26.md b/autobuild/reports/TUI05S26.md
+index e37d2f30c..0d4029f88 100644
+--- a/autobuild/reports/TUI05S26.md
++++ b/autobuild/reports/TUI05S26.md
+@@ -1,8 +1,8 @@
+-STATUS: BLOCKED
++STATUS: DONE
+ 
+ Verify: shared run, not run yet
+ 
+-Built and green. One "Done when" item does not hold here: the browser time is 8.8 s, over the step's limit in this tree (share 6 s, plus 1.0 s that S11, S25 and S31 left). `budget` exits 1.
++Built and green. The review (`TUI05S26.review.md`) brought the browser time under the limit (share 6 s, plus 1.0 s that S11, S25 and S31 left) and removes the journey's template at its end.
+ 
+ ## Built
+ 
+@@ -13,9 +13,9 @@ Built and green. One "Done when" item does not hold here: the browser time is 8.
+ 
+ ## Browser time
+ 
+-Browser time: 8.8 s (second of three runs in a row on the final spec, each `heavy --alone` on a fresh database and server, the smallest: tests 10.0, 7.3 and 7.8 s; plus `beforeAll` 1.45 s and `afterAll` 0.02 s, which Playwright's test seconds leave out, read in two further instrumented runs)
++Browser time: 6.5 s (the smallest of three runs in a row of the reviewed spec, `heavy --alone`, each on a fresh database and server: 6.6, 6.6 and 6.5 s, `beforeAll`, `afterAll` and the start of the browser, 0.2 s, in it; limit 7.0 s)
+ 
+-Cause (timed step by step in one run): sign-in and making the template through the API about 2.0 s; the builder's first load on a fresh server and the Views tab's chunk about 2.0 s; the two scanned states (four scans) about 3.1 s; the rest is the proposal, its preview and Apply. No scan and no expectation was dropped. S19 runs earlier in the order and is not in this tree: its unused seconds count too, so with S19 at 8.2 s or less of its 10 the check passes unchanged (limit 7.0 + 10 - S19). Otherwise S26 needs a share of 9 s; the track's 60 s then leave S19 at most 8 s. Signing staff in through the API instead of in the page would save under 1 s and would not close the gap; not done.
++The review made the journey cheaper; the spec as built took 8.1 s when measured the same way (its 8.8 s were read beside other work). The cause was that the sign-in waited on an empty page and the staff app was loaded only afterwards. Now the app loads while the owner signs in, and the journey goes to the editor without a second load. No scan and no expectation was dropped.
+ 
+ ## Done when
+ 
+@@ -36,7 +36,7 @@ template-views (tab with note), the staff's drawer, template-proposal. Each in E
+ 
+ ## The note of S23's review, checked
+ 
+-With a template whose only role may not publish, the staff preview before this step's grant would have drawn no field and no view that the proposal adds (only published ones). With the grant they are drawn: unit test (red without the grant) and browser test (column "Priority"). Still not drawn in a template's preview: any record (a template has none; the list says "No records match.").
++With a template whose only role may not publish, the staff preview before this step's grant would have drawn no field and no view that the proposal adds (only published ones). With the grant they are drawn: unit test (red without the grant) and browser test (column "Priority"). Still not drawn in a template's preview: any record (a template has none; the list says "No records match."), and the fields of a record type that no role of the template reads, so also those of a type the proposal itself adds: see the review.
+ 
+ ## Commands (through `heavy` and `tui05-iso.sh tui05s26`)
+ 
+@@ -44,7 +44,7 @@ With a template whose only role may not publish, the staff preview before this s
+ - `pnpm test:e2e e2e/a11y/template-assist.spec.ts e2e/admin/templates.spec.ts`: 5 passed, exit 0.
+ - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each.
+ - `pnpm test apps/admin/test/template-source.test.ts` in two broken copies (no grant; `isCurrent` true): 1 failed, 4 passed each, as wanted.
+-- `tui05-checks.mjs titles … 66 93 95`, `pictures`, `lines`: exit 0. `budget`: exit 1 (above).
++- `tui05-checks.mjs titles … 66 93 95`, `pictures`, `lines`: exit 0. `budget`: exit 0 after the review.
+ - `! test -e e2e/pictures.spec.ts`: holds.
+ 
+ Deviations: none from the brief. No fault found in `packages/builder`.
+diff --git a/autobuild/reports/TUI05S26.review.md b/autobuild/reports/TUI05S26.review.md
+new file mode 100644
+index 000000000..e917b71d3
+--- /dev/null
++++ b/autobuild/reports/TUI05S26.review.md
+@@ -0,0 +1,70 @@
++# Review of TUI05S26
++
++Verify: shared run, not run yet
++
++Verdict: good after four repairs, all in tests and the report. No product code was changed.
++
++## Found and repaired
++
++1. **Medium: the browser time was over the limit.** Built: 8.1 s measured the way the limit is now read (8.8 s was read beside other work); limit 7.0 s. Cause: the sign-in ran on an empty page (`/api/health`), and only then the staff app was loaded, about 2.3 s until the "Views" button. Now the app loads on the sign-in page while the owner signs in, and the journey goes to the editor through the browser's history, without a second load. Three buttons are pressed by key instead of clicked, one read of the draft is used twice, two reads run together. Four scans and every expectation stand. Three runs in a row, `heavy --alone`: 6.6, 6.6 and 6.5 s with the start of the browser (0.2 s) in it. Three runs before them with Vite's cache removed also passed. The step's report is `STATUS: DONE`; `budget` exits 0.
++   Tried and dropped, because they won nothing: a second tab that loads the app (slower, 9.0 s: the tab behind is slowed down), animations off, size and language changed together, `waitFor` in place of `expect`.
++2. **Medium: the spec left its template in the database after every run**, also after a failure. The staff API has no way to remove one. `afterAll` now closes the page and deletes the rows of this key as `erp_migrator` (the template is never published). Seen by query after a pass, a failure in `beforeAll`, one in each test, and one after Apply: only `crm` is left. `e2e/admin/templates.spec.ts` leaves one of its own; it is frozen and was so before.
++3. **Low: two things of QU05.93 had no test.** Nothing went red when the staff's own text for the daily limit was taken out, and nothing when the refusal of the editor page itself was (support typing the address; `templates.spec.ts` sees only that the link is missing). New `apps/admin/test/template-edit.test.tsx`, two tests, both red with the fault. The behaviour was right already.
++4. **Low: the report did not say in words what a template's preview leaves out** (the note of S23's review). Added; see "Open" 2.
++
++## Open, not repaired here
++
++1. **A colleague's change between Apply's check and its write is written over** when both change the same object. Run in the browser: the colleague's page title was stored while Apply's request was held, then the proposal replaced it. A template has no revision (`draftRev` is accepted and ignored, `api-contract-admin/src/contract.ts`), and QU05.88 asks only for a comparison "just before the apply", so the step meets its brief. The window is one request. Closing it needs the server to compare under its row lock: server code, not this step's. The step's outcome "never overwrite a colleague" holds up to that window.
++2. **A proposal that adds a record type and a page listing it** shows "This block cannot be shown: its settings could not be upgraded." where the list would be, with block versions 1 and 2. No role reads the new type, so its fields count as hidden, the list loses all its columns, and a list without columns is refused. Nothing is shown that should not be, and Apply works, but the text misleads, and this is a likely first request for a new template. It comes from `packages/config` and `packages/blocks`, which this step may not change.
++
++## Asked for, and seen
++
++- **A second staff change between the question and Apply:** run in the browser: the view says the draft changed, Apply is off, no `draftApply` was sent, the colleague's title is stored. A change while the AI works must end the same way, since the check compares with the state before the question (read, not run).
++- **`sameDocument`** (the order is tested, the rest read in `canonicalJson`): the order of members does not count, at any depth; a member that is `undefined` equals an absent one; `null` does not equal an absent one; the order of a list counts. Both sides come from the API as JSON. If they ever differ in form only, the draft is loaded and the next question works.
++- **Support:** no link; at the typed address the refusal and no builder; `templates.draftApply` and `templates.aiPropose` answer 403.
++- **The note:** in the tab (browser), at the picker (`view-widget.test.tsx`), nowhere in `apps/client` or `packages/runtime` (no hit for `viewsNote` or `templatesPage`).
++- **Statements on page, locator and `expect(locator)`:** all awaited. No fixed wait. No `fc.assert` in the changed files.
++- **The file alone, and after `templates.spec.ts` in one database:** both pass.
++- **The grant `config.publish` in the preview's config:** outside the resolver only `ProposedPage` reads it (searched); the server checks each call by the staff member's own permissions.
++- **Success after an API call:** the browser journey uses the real client and the real server; only `aiPropose` is scripted.
++- **Forms:** the step adds none. The drawer cannot be sent empty; the new-view form is S16's.
++- **State kept on the client:** none added; the editor's state ends with the page.
++- **Pictures:** all four looked at, nothing to mend.
++
++## Planted faults (throw-away copy, one at a time)
++
++| Fault | Red |
++|---|---|
++| `isCurrent` always true | `template-source.test.ts`, the colleague test |
++| `isCurrent` compares with `JSON.stringify` | `template-source.test.ts`, the order test |
++| `isCurrent` inverted | the browser journey (Apply never ends) |
++| the store no longer asks `isCurrent` before Apply | `store-propose.test.tsx`, 4 tests |
++| the grant `config.publish` missing | `template-source.test.ts` and the browser journey |
++| the note missing | the browser journey, and the new `template-edit.test.tsx` |
++| the text of the daily limit missing | the new `template-edit.test.tsx` only |
++| the editor page lets support in | the new `template-edit.test.tsx` only |
++| the link "Edit draft" shown to support | `e2e/admin/templates.spec.ts` |
++
++## Ran
++
++All through `heavy` and `tui05-iso.sh r26`, on the final code unless said otherwise.
++
++| Command | Result |
++|---|---|
++| `pnpm test apps/admin/test packages/builder/test/assist` | exit 0, 17 files, 396 tests |
++| `pnpm test packages/builder/test/forms/view-widget.test.tsx packages/builder/test/views-editor/editor.test.tsx` | exit 0, 2 files, 46 tests |
++| `pnpm test:e2e e2e/a11y/template-assist.spec.ts e2e/admin/templates.spec.ts` | exit 0, 5 passed |
++| the spec after `templates.spec.ts` in one database (a copy under `e2e/admin/`, since Playwright sorts by path) | 5 passed |
++| the spec alone, `heavy --alone`: three times without Vite's cache, then the three measured | 6 times exit 0, 2 passed each |
++| `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 each |
++| `tui05-checks.mjs budget`, `titles ... 66 93 95`, `lines ... 'Scanned once:'`, `pictures`, `asserts` | exit 0 each; budget: 6.5 s, together 49.5 of 60 s |
++| `! test -e e2e/pictures.spec.ts` | holds |
++| four throw-away browser probes: the two changes by a colleague, support at the address, a proposal with a new record type | run on the product code as it is; what they showed stands above |
++
++Not run: `tui05-checks.mjs verified` (the shared run) and the picture spec (the screens did not change).
++
++The machine restarted once at 15:28 during the last checks; they were started again from the beginning.
++
++## Read
++
++`ahead-rules.md`; the brief; `autobuild/SPEC.md` sections 2, 4, B5, C2, C4, C5, C6; the step's report and diff; `apps/admin/src/routes/templates/{source.ts,edit.tsx,detail.tsx,queries.ts}`, `apps/admin/src/{api.ts,router.tsx,staff-session.ts}`, `apps/admin/src/views/login.tsx`; `packages/builder/src/{source.ts,store.ts,Builder.tsx}`, `assist/{apply,ProposedPage,AssistPanel}.tsx`, `views-editor/ViewsSection.tsx` (parts); `resolveProposed` in `packages/config/src/resolve.ts`; `packages/workflow/src/canonical.ts`; `packages/server-admin/src/config/template-store.ts` and `procedures/templates.ts`; `e2e/{helpers,assist,ui,db}.ts`, `e2e/a11y/{state,scan}.ts`, `e2e/a11y/ai-builder.spec.ts`, `e2e/admin/{helpers,templates.spec}.ts`; `tui05-checks.mjs`, `tui05-iso.sh`.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 30ca57303..caf80d99d 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -13157,3 +13157,5 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+ - TUI05S26: `isCurrent` compares the documents alone, so a colleague's publish that leaves the document as it was does not make a proposal stale.
+ - TUI05S26: the browser journey's template has one role without `config.publish`, so the grant above is proven on screen, and its scripted page gets a key without `x_`, which a template refuses.
+ - TUI05S26: the staff's drawer is scanned once with its picture looked at, and only the two pictures the gate names per state are kept, in 64 colours.
++- TUI05S26 (review): the browser journey deletes its template in `afterAll` as `erp_migrator`, because the staff API removes none and the rows of a never published template may go; the audit rows stay.
++- TUI05S26 (review): the journey loads the staff app once, on the sign-in page while the owner signs in, and goes to the editor through the browser's history, which the app's router follows: 1.6 s less than a sign-in on an empty page and a load afterwards.
+diff --git a/e2e/a11y/template-assist.spec.ts b/e2e/a11y/template-assist.spec.ts
+index 0bd8a6cc2..3d57e3b89 100644
+--- a/e2e/a11y/template-assist.spec.ts
++++ b/e2e/a11y/template-assist.spec.ts
+@@ -1,9 +1,10 @@
+ // The AI help in the staff's template editor (track TUI05), on a template of its own: one journey
+ // with one sign-in. The owner opens the "Views" tab with its note, makes a view, describes a change,
+ // reads the proposal with its page and applies it: the draft holds it, the versions stay as they
+-// were. Only the AI's words are scripted (`e2e/assist.ts`). That support has no way to the editor is
+-// seen in e2e/admin/templates.spec.ts.
++// were. Only the AI's words are scripted (`e2e/assist.ts`). Afterwards the template is gone. That
++// support has no way to the editor is seen in e2e/admin/templates.spec.ts.
+ import { expect, type Page, test } from '@playwright/test';
++import postgres from 'postgres';
+ import { newId } from '../../packages/db/src/id';
+ import { ADMIN, signInStaff } from '../admin/helpers';
+ import { addPageAnswer, answerPropose } from '../assist';
+@@ -24,6 +25,8 @@ const NOTE =
+ 
+ let page: Page;
+ let templateId: string;
++/** The stored draft with the new view, which the proposal is made on. */
++let before: Parameters<typeof addPageAnswer>[0];
+ 
+ // biome-ignore lint/suspicious/noExplicitAny: the shape of the answer depends on the procedure
+ async function ok(procedure: string, input: unknown): Promise<any> {
+@@ -35,6 +38,8 @@ const stored = () => ok('templates.draftGet', { templateId });
+ 
+ test.beforeAll(async ({ browser }) => {
+   page = await (await browser.newContext()).newPage();
++  // The staff app loads while the owner signs in: its one load of this journey.
++  await page.goto(`http://${ADMIN}/login`, { waitUntil: 'commit' });
+   await signInStaff(page, 'owner');
+   templateId = (await ok('templates.create', { key, name: `Template ${key}` })).id;
+   const allow = { allow: true };
+@@ -62,33 +67,46 @@ test.beforeAll(async ({ browser }) => {
+   });
+ });
+ 
++// Also after a failure: no template of this file. The staff API removes none, and this one is never
++// published, so its rows may go.
+ test.afterAll(async () => {
++  // The page first: a write of its own that is still on its way must not come after.
+   await page?.context().close();
++  const sql = postgres(process.env.MIGRATOR_PLATFORM_DATABASE_URL ?? '', { max: 1 });
++  try {
++    await sql`delete from platform.template_versions v using platform.templates t
++      where t.id = v.template_id and t.key = ${key}`;
++    await sql`delete from platform.templates where key = ${key}`;
++  } finally {
++    await sql.end({ timeout: 5 });
++  }
+ });
+ 
+ test('QU05.66: the Views tab of a template says what a workspace needs, and a new view is made', async () => {
+-  await page.goto(`http://${ADMIN}/templates/${templateId}/edit`);
++  // The sign-in page, or the first page behind it: the app runs. Then to the editor without a second
++  // load, as a link of the app goes there: its router follows the browser's history.
++  await page.locator('main, form').first().waitFor();
++  await page.evaluate((path) => history.pushState(null, '', path), `/templates/${templateId}/edit`);
+   await page
+     .getByRole('navigation', { name: 'Sections' })
+     .getByRole('button', { name: 'Views', exact: true })
+-    .click();
++    .press('Enter');
+   const editor = page.locator('[data-slot="views-editor"]');
+   await expect(editor.locator('[data-slot="views-note"]')).toHaveText(NOTE);
+   await scanState(page, 'views tab of a template with its note');
+ 
+-  await editor.getByRole('button', { name: 'New view' }).click();
++  await editor.getByRole('button', { name: 'New view' }).press('Enter');
+   const form = editor.locator('[data-slot="view-form"]');
+   await form.getByLabel('Text in en').fill('All things');
+   await form.getByLabel('Record type').selectOption(TYPE);
+   await form.getByRole('button', { name: 'Create view' }).press('Enter');
+   await expect(editor.getByRole('heading', { name: 'All things' })).toBeFocused();
+-  const { doc } = await stored();
+-  const views = doc.objects.filter((o: { kind: string }) => o.kind === 'view');
+-  expect(views.map((v: { body: { typeId: string } }) => v.body.typeId)).toEqual([TYPE]);
++  before = await stored();
++  const views = before.doc.objects.filter((o) => o.kind === 'view');
++  expect(views.map((v) => v.body?.typeId)).toEqual([TYPE]);
+ });
+ 
+ test('QU05.93 and .95: staff describe a change, read the proposal with its page and apply it; no version is written', async () => {
+-  const before = await stored();
+   const answer = addPageAnswer(before, title, {
+     type: 'list',
+     v: 1,
+@@ -115,7 +133,7 @@ test('QU05.93 and .95: staff describe a change, read the proposal with its page
+   list.settings.columns.push({ field: added });
+   await answerPropose(page, 'templates.aiPropose', answer);
+ 
+-  await page.locator('[data-slot="assist-open"]').click();
++  await page.locator('[data-slot="assist-open"]').press('Enter');
+   const drawer = page.locator('[data-slot="assist-panel"]');
+   await expect(drawer.locator('[data-slot="assist-reads"]')).toHaveText(
+     'It reads this template only, never the data of a customer.',
+@@ -136,12 +154,16 @@ test('QU05.93 and .95: staff describe a change, read the proposal with its page
+   ]);
+   await scanState(page, "a template's proposal with its page");
+ 
+-  await view.getByRole('button', { name: 'Apply to the draft' }).click();
++  await view.getByRole('button', { name: 'Apply to the draft' }).press('Enter');
+   await view.waitFor({ state: 'detached' });
+   await expect(page.locator('[data-slot="assist-status"]')).toHaveText(
+     'Applied to your draft. Nobody else sees it before you publish.',
+   );
+-  const ids = (await stored()).doc.objects.map((o: { id: string }) => o.id);
++  const [after, { versions }] = await Promise.all([
++    stored(),
++    ok('templates.versions', { templateId }),
++  ]);
++  const ids = after.doc.objects.map((o: { id: string }) => o.id);
+   expect(ids).toEqual(expect.arrayContaining([answer.pageId, added]));
+-  expect((await ok('templates.versions', { templateId })).versions).toEqual([]);
++  expect(versions).toEqual([]);
+ });
 -- 
 2.43.0
 
