@@ -417,3 +417,12 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TSCH2 (owner rul
 | TSCH2 | TSCH2S06 | In the lead view: meetings the AI booked, with cancel | `schedule.bookings.upcoming`, `schedule.cancel` |
 
 The calendar screen also shows the calendars that may only be read, not selectable (`canWrite`), the last sync and the error (report of TSCH2S06).
+
+### Sign-in pages no track names (order 603 of the board, chain F; noted by TUI01 on 25 December 2026)
+
+Read by chain F, not by TUI01. Until both exist no customer may be REQUIRED to use a second factor. Not built by TUI01 by the chain session's ruling of 25 December.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| none yet | order 603 | A person signed in renews lost or used backup codes of the second factor and sees the new ones once | sign-in's own |
+| none yet | order 603 | The forgotten password of a person with a second factor: the step that asks for it before the new password counts | sign-in's own |
