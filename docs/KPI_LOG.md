@@ -2579,3 +2579,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | T13AS10 | KI1 | warm p95 254.5 ms | target missed; warm p95 254.5 ms, warm median 223.6 ms, cold median 257.6 ms, warm/cold median 0.87 (at most 0.6); cold p95 307.4 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
 | 2026-12-24 | S081 | K6 | navigation p95 85 ms; shell 320.77 kB gzip | target met; visited p95 85 ms, hovered p95 35.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-24 | TUI05S11 | K6 | navigation p95 82.8 ms; shell 322.13 kB gzip | target met; visited p95 82.8 ms, hovered p95 49.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TUI05S11c | K1 | 0 leaks (3831 cases, 0 failed; tenant tables covered 130 of 130; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69) | target met; pnpm kpi:k1 --gate, 395 s with new databases; for TUI05S11b and S11c together, on the tree with S24 and S30 |
