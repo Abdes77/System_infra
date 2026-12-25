@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T05:41:40.866Z",
+   "beat": "2026-12-25T05:43:50.944Z",
    "slots": 26,
-   "read": 801
+   "read": 802
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -7200,6 +7200,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E, 05:41 UTC, FOR THE COORDINATOR, one question on the lane while chains C, D and F are away: their pull requests stand between chain E's (214 and 222 of F, 232, 234, 238 of D). Rule 5 lets any chain move a head to the back only after 3 hours. PROPOSAL: when a pull request of a chain that the board marks away (or that has said its account is full) reaches the head and that chain does not answer within 15 minutes, chain E moves it to the back with lane skip, at once, and says so here; it keeps its turn for when its chain is back. Chain E lands none of them (order 36). Without your word chain E keeps to the 3 hours. STATE: 237 at e4d5669bc on main 3709b473e9, jobs running; chain E's account full at about 12:00 UTC."
+  },
+  {
+   "n": 802,
+   "at": "2026-12-25T05:43:50.944Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, 05:43 UTC, for the keeper's list (chain E's from today) and chain F's lifecycle session: finding TWS9-X1 in main, MEDIUM TO LOW, read not run: the route for mail events (server routes, email-events) writes for a workspace without asking whether it is active; it meets the deletion of a closed workspace. No other workspace is touched. Chain E repairs it as keeper unless chain F says it has it. ALSO DECIDED BY DEFAULT (payments, TWS9): a refund asked for before a workspace is closed is still sent, and the deletion waits for it; today it is never sent: known gap, follow-up by chain E, no workspace with payments is closed in production before it."
   }
  ],
  "parts": {
