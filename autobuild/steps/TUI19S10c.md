@@ -112,3 +112,10 @@ This replaces any sentence above that lets the reviewer run nothing. The reviewe
 3. Does the procedure read a missing or empty member as "none", "all" or "unlimited"? Then the form never sends or leaves out that member by accident (an empty choice is refused, not sent as "everybody").
 
 **State kept on the client (order 387).** What a screen keeps in the browser is never served to another staff member in the same browser: keyed by the signed-in user's id, or dropped when that id changes; nothing in localStorage. The gap of the shared query cache is not ours: do not repair it.
+
+**From S10b and the merge of main (25 December 2026).**
+- Main is merged: `finder.*` stands in `packages/api-contract-admin/src/finder.ts`. The reviewer of this step also reads the merge (`git show --cc <merge commit>`): what of main's was touched by hand.
+- Room in the staff journey: 45 s of 52 s used. The name `restore-start` in `fourTimes` costs about 2 s and is the first to give back.
+- The full run (`CARE_FULL=1`) takes 1.7 min, 1.9 with pictures, of the test's own limit of 2 min, which is not raised. So the part of this page may be a second `test` in `staff-care.spec.ts`, with a sign-in and rows of its own, standing alone; its seconds count in the 52 s of the file.
+- The journey can fail when it crosses midnight UTC within seconds of writing the health rows: write them for the day the server will ask for, or name the reason why it cannot be done, without a wait.
+- Small defect of S09 to repair: with a browser in UTC the question before a restore says the moment twice ("2026-12-23 22:26:55 (UTC), 2026-12-23 22:26:55 UTC"). One place (`bothZones` in `views/care/restore/`) says it once when the zone is UTC; a test for both cases.

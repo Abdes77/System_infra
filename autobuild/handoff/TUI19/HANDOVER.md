@@ -1,23 +1,24 @@
 # TUI19 (part 59, looking after customers as staff): hand-over
 
-Written at 24 December 2026, 22:30 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
+Written at 25 December 2026, 02:00 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
 
 ## Where it stands
 
-- `node autobuild/ab.mjs status` and `autobuild/state.json` are the truth. Done, reviewed and pushed: S01, S02a, S02b, S03, S04, S05a, S05b, S06, S07, S10a, S08, S09. Main 4b92b1610 is merged (the merge commit names 42dad6d6b by mistake) (after S05b). S10b is issued to a builder; its unfinished work is only in the container of this session.
+- `node autobuild/ab.mjs status` and `autobuild/state.json` are the truth. Done, reviewed and pushed: S01, S02a, S02b, S03, S04, S05a, S05b, S06, S07, S10a, S08, S09, S10b. Main 3ba862cac is merged (d9a6fbba0, after S10b; K1 `--gate` exit 0 after it). S10c is issued to a builder; its unfinished work is only in the container of this session.
 - Steps run one after the other in the order of `plan.json`; the review of each is by an agent that did not see the work.
 
 ## How to go on
 
 1. `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`.
 2. `node autobuild/ab.mjs takeover`, then `node autobuild/ab.mjs start`; follow `autobuild/ORCHESTRATOR.md`. Start the agents with the type and model printed (general-purpose: the lean types of an old session may carry the old rule 16).
-3. A plan or brief is changed only between two steps: edit, `validate`, commit, `takeover`, `watchdog <your check-in id>`, `next` (`replan` refuses once a step is issued). A sonnet step that failed its first gate: set it to opus/high in `plan.json`, then the same.
+3. A plan or brief is changed only between two steps: edit, `validate`, commit, `takeover`, `watchdog <your check-in id>`, `next` (`replan` refuses once a step is issued; right after a closed milestone nothing is issued and `replan` works). A sonnet step that failed its first gate: set it to opus/high in `plan.json`, then the same.
 4. Main is merged again at closing, or between two steps when a step needs it: always with a real merge commit, then `erp_test` new, typecheck, lint, check and the tests of `apps/admin`.
 
 ## Rulings not yet built
 
 - S10a: three billing alert kinds, S10b: "Close with a note" (`alerts.resolve`): full text in the two briefs. `alerts.resolve` comes with TUI08 (claude/final-build-tui08). Not in main at S10b: leave the button out, say so in the report and in `FINDINGS.md`, and add it as the LAST step before "ready". Never build against a copy of the contract. Beside the note stands a hint: no name, e-mail address or card number (it cannot be erased). An alert about a second subscription that staff cancelled by hand at Stripe can only be marked as seen: no button that promises more.
-- Page of the catalogue of businesses (part 39): TLFC is in main since 24 December, 20:16 UTC. It is step S10c (brief `autobuild/steps/TUI19S10c.md`, QU19.21), after S10b. Merge main right before it: the contract is not in this branch yet. Its reviewer reads `git show <built>`, not the range, which then holds the merge.
+- Page of the catalogue of businesses (part 39): TLFC is in main since 24 December, 20:16 UTC. It is step S10c (brief `autobuild/steps/TUI19S10c.md`, QU19.21), after S10b. Its reviewer also reads the merge of main d9a6fbba0.
+- S14b (QU19.22): the four payment alerts of TUI08, closing with a note, the closed ones, the count in the menu. `alerts.resolve` only when it is in the tree's contract.
 - TUP5's switch page has its own route folder; whoever lands second moves its entry to `views/care/nav.ts`, after "Alerts".
 - Browser time: 74 s for the track (orders 132, 139): staff journey about 52, workspace about 22. No spec file needs rows of another. The whole `test:e2e` is not run locally: the proof is our own specs plus GitHub's `e2e`; the row says "not run whole locally", never "met".
 - Two tests red by chance, `packages/db/test/isolation-probe.test.ts` and `packages/server/test/isolation/definer-temp-types.test.ts` (`feed.expire`, 55P03): the chain session allows three passes alone in place of a second full verify. The checks script refuses that form and was NOT changed: run the verify again.

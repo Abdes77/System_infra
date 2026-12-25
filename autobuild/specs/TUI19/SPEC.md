@@ -95,6 +95,8 @@ All server work is in main. Nothing here is built a second time.
 
 **QU19.21 The catalogue of businesses** (part 39, TLFC; added 24 December 2026, after TLFC came into main). Route `/catalogue?part=`, menu entry "Business catalogue". Seen with `advertising.read`, changed with `advertising.manage`. Calls `finder.catalogue.list/activate`, `finder.changes.list/undo`, `finder.removals.list/add`; the comments of `packages/api-contract-admin/src/finder.ts` are its rules. Everything here holds for every customer at once and every question says so. Putting a release into use sends the `content` that was looked at. A business is "hidden now" only when the server answers `inUse: true`; `false` and null say that nothing was hidden or that nobody looked. The alert `finder_canary_missing` brings its own words. Step S10c.
 
+**QU19.22 Payment alerts to the end** (chain D, 25 December 2026). On `/alerts`: the four billing rules of TUI08 with a sentence per state and reason of what happened and what to do (money is never returned by itself); "Close with a note" (`alerts.resolve`) where the server says `resolvable`, else why a person cannot close it; tabs for open and closed ones; links to the workspace and the sign-up; the count of open alerts beside the menu entry, from `fleet.overview`. A rule nobody knows is shown by its code and params, never dropped. Step S14b.
+
 ### The staff's own workspace app
 
 **QU19.9 The client app as an entry, and the first staff block.**
