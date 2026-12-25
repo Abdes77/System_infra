@@ -1,6 +1,6 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 21:19 UTC. Seventeenth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
+Written 25 December 2026, 21:20 UTC. Eighteenth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
 is empty after the last plant). `autobuild/handoff/TUP5/S09-wip.patch` holds:
 (a) the repair of findings 3 and 4 (the check, two fixtures, its test), green: `pnpm exec vitest run
 tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/personal-tables.mjs` (7334 files);
@@ -198,6 +198,24 @@ differ, the patch is right: `git checkout HEAD -- apps packages tools docs && gi
    notice of the first one's change. State: only read, low, not repaired (a case would have to order two microtasks of the query
    library); for the chain session. Known and not of this track: a tab that has not read `me` since another staff member signed
    in in another tab sends with the cookie of the second; the server's audit row names who the session is.
+
+13. **Judged by reading alone (21:18 to 21:20), nothing to repair found:** (a) `memberContext` (packages/server/src/personal/caller.ts):
+   the request context has three kinds of caller, a user with a session, an API key and a portal visitor; the last two are refused,
+   a device and a voice caller are the member's own session, and `delegation.ts` is about handing out roles, nobody acts as
+   another member but staff in a support session. (b) `kpiEnv()` of tools/kpi/personal/shared.mjs sets `NODE_ENV: 'test'`: two
+   places of the server read it, `localRun()` (packages/server/src/domain.ts: a request without an address is not counted, for a
+   `.test` domain) and `inSoftwareTest()` (experiments/kinds.ts); no limit of the layer reads it, and `TENANT_TX_LIMIT_MS` and
+   `LIMITS_ENFORCE` are taken out of the environment so the defaults hold. (c) `voice_recordings` is `main`'s table of one
+   person's recordings with its own 30 days and its own sweep; the sweep, `forgetPersonal` and the quiet list of this track are
+   not expected to know it (it is not in `OWNER_COLUMN`), and the archive keeps its rows out by `main`'s `ABOUT_RECORDING`.
+   (d) 141 tenant tables in packages/db/src/tenant-tables.ts: 61 `restore`, 70 `keep`, 5 `transient`, 3 `guard`, 2 `counter`;
+   `personal_users` is `restore`. (e) `TENANT_BUSY`: packages/server/src/middleware/busy.ts answers it for every procedure whose
+   write waited on the swap's locks (`isWriteHeldUp`), so a personal procedure gives it as any other; in the sweep such a
+   write fails that one user (`noteFailure`), the others go on, and a run that stamped nobody throws and comes again. (f) the
+   restore's points: (a) nowhere TUP2 reads says that the values a member kept of a record a restore deletes again wait for the
+   sweep (no brief of TUP2 is on this branch; docs/design is not a step's to edit): for the chain session; (b) nobody listens to
+   `personal.swept` (sweep.test.ts asserts `subscribersOf` empty; webhooks/events.ts and feed/ do not name it); (c) T12I's hook:
+   for the chain session. docs/THREAT_MODEL.md has its section since 21:20 (rows PL-1 to PL-5 and "What remains").
 
 ## Drafts of report lines (found by `grep -rlE` over apps, packages, tools without tests; 21:07)
 
