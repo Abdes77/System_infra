@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-24T23:47:22Z",
   "runner": "016RdqYiPTR5jn1bhv3vzDAE",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TPO12S06a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "0369a2aeec3e613a38881643bccbc758d250fd91",
+    "issued": false,
+    "issued_at": "2026-12-25T05:04:40Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TPO12S01": {
       "status": "done",
@@ -60,7 +69,7 @@
     },
     "TPO12S06a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TPO12S06b": {
       "status": "todo",
@@ -111,6 +120,5 @@
     "TPO12S08"
   ],
   "watchdog": "trig_01QNN7TUn2juyvE9Nr8HRwtM",
-  "runner_started_at": "2026-12-24T23:47:24Z",
-  "reason": "findings of the second reading of TPO12S05 at the step boundary"
+  "runner_started_at": "2026-12-24T23:47:24Z"
 }
