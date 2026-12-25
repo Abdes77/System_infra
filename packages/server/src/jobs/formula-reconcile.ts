@@ -17,7 +17,7 @@ import {
 } from '@erp/jobs';
 import { type FormulaReconcilePlan, reconcileComputed, type SchemaView } from '@erp/records';
 import { defaultSchemaOf } from '../usage-sweep.ts';
-import { FORMULA_RECALC_JOB } from './formula-recalc.ts';
+import { FORMULA_RECALC_JOB, OPEN_RECALC } from './formula-recalc.ts';
 
 export const FORMULA_RECONCILE_JOB = 'formula.reconcile';
 
@@ -38,9 +38,6 @@ function typesOf(plan: unknown): string[] {
   return out;
 }
 
-/** An outbox row with this many attempts failed for good (`failEvent` of `@erp/db`). */
-const FAILED_ATTEMPTS = 10;
-
 /**
  * The daily pass (review G, G3): a record type with a field still `filling` whose
  * `formula.recalc` job is gone or failed for good (killed outside its handler while the tenant's
@@ -53,9 +50,8 @@ export async function requeueLostRecalcs(ctx: Pick<JobContext, 'db' | 'actor'>):
       `select distinct c.type_id::text as type_id from tenant.computed_fields c
         where c.tenant_id = $1::uuid and c.state = 'filling'
           and not exists (select 1 from ${OUTBOX_SOURCE} o
-                           where o.tenant_id = c.tenant_id and o.topic = $2
-                             and o.payload ->> 'typeId' = c.type_id::text
-                             and o.processed_at is null and o.attempts < ${FAILED_ATTEMPTS})
+                           where o.tenant_id = c.tenant_id and ${OPEN_RECALC}
+                             and o.payload ->> 'typeId' = c.type_id::text)
         order by 1`,
       [tx.tenantId, `job.${FORMULA_RECALC_JOB}`],
     ),

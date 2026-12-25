@@ -6,7 +6,7 @@
 // values are written as the system without a new version, history row or `record.*` event
 // (records.md §6.15). A run that fails is retried by the queue; the fifth failed attempt sets the
 // type's `filling` fields `failed` with an error code instead of failing once more.
-import { type Change, commitChange } from '@erp/db';
+import { type Change, commitChange, OUTBOX_SOURCE, type TenantDb } from '@erp/db';
 import {
   defineJob,
   type JobContext,
@@ -23,6 +23,14 @@ export const FORMULA_RECALC_JOB = 'formula.recalc';
 export const FORMULA_RECALC_PAGE = RECALC_PAGE_MAX;
 /** The attempt that ends the run with `failed` instead of an error (the queue `bulk` gives five). */
 export const FORMULA_RECALC_ATTEMPTS = 5;
+
+/** An outbox row with this many attempts failed for good (`failEvent` of `@erp/db`). */
+export const FAILED_ATTEMPTS = 10;
+/**
+ * The condition of an event `o` of the outbox that will still run `formula.recalc` for a type;
+ * `$2` is the job's topic. Shared with the daily pass (`formula-reconcile.ts`).
+ */
+export const OPEN_RECALC = `o.topic = $2 and o.processed_at is null and o.attempts < ${FAILED_ATTEMPTS}`;
 
 export interface FormulaRecalcOptions {
   /** The published schema of a tenant; default `defaultSchemaOf`. */
@@ -102,6 +110,28 @@ export async function recalcFormulas(
   }
 }
 
+/**
+ * Whether another open event than `eventId` will recalculate the type: a newer publish set its
+ * fields `filling` again and queued its own run, so the end of an older one is not their end
+ * (review R5, SHOULD C). `eventId` null: any open event.
+ */
+async function otherRecalcOpen(
+  db: TenantDb,
+  typeId: string,
+  eventId: string | null,
+): Promise<boolean> {
+  const found = await db.read((tx) =>
+    tx.query(
+      `select 1 from ${OUTBOX_SOURCE} o
+        where o.tenant_id = $1::uuid and ${OPEN_RECALC} and o.payload ->> 'typeId' = $3
+          and ($4::uuid is null or o.id <> $4::uuid)
+        limit 1`,
+      [tx.tenantId, `job.${FORMULA_RECALC_JOB}`, typeId, eventId],
+    ),
+  );
+  return found.length > 0;
+}
+
 /** Defines `formula.recalc`, unless this process knows it already. */
 export function registerFormulaRecalcJob(options: FormulaRecalcOptions = {}): JobDef {
   const known = jobByName(FORMULA_RECALC_JOB);
@@ -113,10 +143,11 @@ export function registerFormulaRecalcJob(options: FormulaRecalcOptions = {}): Jo
     feature: 'core',
     handler: (ctx) => recalcFormulas(ctx, options),
     // Failed for good outside the handler (review G, G3): the type's `filling` fields become
-    // `failed`, as the handler does on its last attempt, so `formulas.retry` takes them.
+    // `failed`, as the handler does on its last attempt, so `formulas.retry` takes them. While
+    // another event will still recalculate the type, the fields are that run's and stay `filling`.
     failed: async (ctx) => {
       const typeId = typeOf(ctx);
-      if (!typeId) return;
+      if (!typeId || (await otherRecalcOpen(ctx.db, typeId, ctx.event?.id ?? null))) return;
       await failComputed(
         { db: ctx.db, schema: { types: [] }, requestId: ctx.actor.requestId },
         { typeId, code: ctx.code },

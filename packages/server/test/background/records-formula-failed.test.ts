@@ -4,6 +4,8 @@
 // sets the field `failed`; a job killed with no runner at all is queued again by the daily run of
 // `formula.reconcile` (`requeueLostRecalcs`).
 import { failEvent } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { jobByName, runFailedHook } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
@@ -104,4 +106,66 @@ it('G3: a recalculation killed with no runner is queued again by the daily pass 
   await runJobsUntilIdle({ tenantIds: [k.tenant.tenantId] });
   expect((await statesOf(k)).get(k.ids.a)).toMatchObject({ state: 'ready' });
   expect(await requeueLostRecalcs({ db: k.db, actor })).toEqual([]);
+}, 90_000);
+
+it('G3: an old recalculation that failed for good leaves the field to the run of a newer publish; alone it sets it failed (review R5, SHOULD C)', async () => {
+  const { k, eventId } = await filling();
+  // A second publish with another formula, before the first recalculation ran.
+  cur.s = schemaWith('json', k.ids, { a: 'number * 3' });
+  await reconcileFormulas(
+    contextOf(k, FORMULA_RECONCILE_JOB, 'config.published', { version: 3, source: 'publish' }),
+    { schemaOf },
+  );
+  const events = await rowsOf<{ id: string }>(
+    k.tenant.tenantId,
+    "select id::text as id from tenant.outbox where topic = 'job.formula.recalc' order by id",
+    [],
+  );
+  expect(events).toHaveLength(2);
+  const newer = events.find((e) => e.id !== eventId)?.id as string;
+  const job = jobByName(FORMULA_RECALC_JOB);
+  const hook = (id: string) =>
+    job?.failed?.({
+      job: FORMULA_RECALC_JOB,
+      tenantId: k.tenant.tenantId,
+      db: k.db,
+      actor,
+      event: {
+        id,
+        topic: 'job.formula.recalc',
+        payload: { typeId: k.type.id },
+        createdAt: new Date(),
+      },
+      code: 'expired',
+      signal: new AbortController().signal,
+    });
+  await failEvent(k.db, eventId);
+  await hook(eventId);
+  expect((await statesOf(k)).get(k.ids.a)).toMatchObject({ state: 'filling' });
+  // The newer one failed for good too: nothing will fill the field any more.
+  await failEvent(k.db, newer);
+  await hook(newer);
+  expect((await statesOf(k)).get(k.ids.a)).toMatchObject({ state: 'failed' });
+}, 90_000);
+
+it('G3: with the newer event waiting, the field an old event left ends ready with the newer formula', async () => {
+  const { k, eventId } = await filling();
+  cur.s = schemaWith('json', k.ids, { a: 'number * 3' });
+  await reconcileFormulas(
+    contextOf(k, FORMULA_RECONCILE_JOB, 'config.published', { version: 3, source: 'publish' }),
+    { schemaOf },
+  );
+  await failEvent(k.db, eventId);
+  await runFailedHook(
+    {
+      id: newId(),
+      job: FORMULA_RECALC_JOB,
+      tenantId: k.tenant.tenantId,
+      ref: eventId,
+      code: 'expired',
+    },
+    'client',
+  );
+  await runJobsUntilIdle({ tenantIds: [k.tenant.tenantId] });
+  expect((await statesOf(k)).get(k.ids.a)).toMatchObject({ state: 'ready' });
 }, 90_000);
