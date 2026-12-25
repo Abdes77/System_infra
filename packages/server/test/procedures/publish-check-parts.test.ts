@@ -1,0 +1,102 @@
+// How `publishCheck` puts its parts together (configuration.md §7.14), without a request or a
+// database: it runs on stacks given to it. The delegation rule refuses a role that opens a field
+// already, so what the check asks of the roles the write leaves is seen here with that rule silent:
+// the second line must hold by itself.
+import type { ConfigStack } from '@erp/config';
+import type { PublishCheckInput } from '@erp/config/server';
+import type { TenantDb } from '@erp/db';
+import { describe, expect, it, vi } from 'vitest';
+import { publishCheck } from '../../src/procedures/publishing.ts';
+
+const rule = vi.hoisted(() => ({ silent: false }));
+vi.mock('@erp/config', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/config')>();
+  return {
+    ...real,
+    roleDelegationIssues: (...args: Parameters<typeof real.roleDelegationIssues>) =>
+      rule.silent ? [] : real.roleDelegationIssues(...args),
+  };
+});
+
+const id = (n: number) => `0190f820-0000-7000-8000-${String(n).padStart(12, '0')}`;
+const [TYPE, NAME, SECRET, ROLE, USER] = [id(1), id(2), id(3), id(4), id(5)];
+const en = (text: string) => ({ en: text });
+const type = {
+  id: TYPE,
+  kind: 'record_type',
+  key: 'x_ticket',
+  rev: 1,
+  body: { name: en('Ticket'), pluralName: en('Tickets'), storage: 'json' },
+};
+const field = (fieldId: string, key: string) => ({
+  id: fieldId,
+  kind: 'field',
+  key,
+  rev: 1,
+  body: { typeId: TYPE, type: 'text', name: en(key), order: 1 },
+});
+const role = (fields: object) => ({
+  id: ROLE,
+  kind: 'role',
+  key: 'x_editor',
+  rev: 1,
+  body: {
+    name: en('Editor'),
+    grants: { 'config.publish': true },
+    rules: { [TYPE]: { read: { allow: true }, fields } },
+  },
+});
+const stack = (...objects: object[]): ConfigStack => ({
+  layers: [],
+  doc: { schemaVersion: 1, objects: [type, field(NAME, 'x_name'), ...objects] },
+});
+
+/** The issues of a write, as `path message`, and which reads of the past the check asked for. */
+async function judged(before: ConfigStack, after: ConfigStack) {
+  const asked: string[] = [];
+  const input: PublishCheckInput = {
+    before,
+    after,
+    roleIdsOf: async () => [ROLE],
+    inTransaction: async () => {
+      throw new Error('no transaction here');
+    },
+    neverHeld: async (ids) => {
+      asked.push('neverHeld');
+      return [...ids];
+    },
+    lastFields: async () => {
+      asked.push('lastFields');
+      return new Map();
+    },
+  };
+  const check = publishCheck({ userId: USER, staffId: null }, {}, {} as TenantDb);
+  const issues = await check(input).then(
+    () => [],
+    (error: { issues: { path: string; code: string; message?: string }[] }) => error.issues,
+  );
+  return { issues: issues.map((i) => `${i.path} ${i.message ?? i.code}`), asked };
+}
+
+describe('publishCheck', () => {
+  const hides = role({ [SECRET]: 'hidden' });
+  const before = stack(field(SECRET, 'x_secret'), hides);
+  const opens = stack(field(SECRET, 'x_secret'), role({}));
+
+  it('asks the roles as the write leaves them, also were the delegation rule to let them pass', async () => {
+    expect((await judged(before, opens)).issues).toEqual([`objects.${ROLE} exceeds_own_rights`]);
+    rule.silent = true;
+    try {
+      expect((await judged(before, opens)).issues).toEqual([`objects.${SECRET} field_shown`]);
+      expect((await judged(before, before)).issues).toEqual([]);
+    } finally {
+      rule.silent = false;
+    }
+  });
+
+  it('reads the past only when the write adds a field', async () => {
+    const more = stack(field(SECRET, 'x_secret'), hides, field(id(6), 'x_more'));
+    expect(await judged(before, more)).toEqual({ issues: [], asked: ['lastFields'] });
+    expect(await judged(more, before)).toEqual({ issues: [], asked: [] });
+  });
+});

@@ -354,6 +354,26 @@ describe('a definition that reads a field hidden from who publishes it', () => {
     ok(await call(admin, 'builder.rollback', { toVersion: withAll }));
   });
 
+  it('refuses the builder to hand out a role that reads what is calculated from the amount', async () => {
+    const id = newId();
+    const calculated = {
+      v: 1,
+      root: { op: 'gte', left: { field: CALC }, right: { value: 1000 } },
+    };
+    ok(
+      await publishAs(admin, [
+        roleOp(id, 'x_calculated', { read: { allow: true, when: calculated } }),
+      ]),
+    );
+    const { userId } = ws.mover;
+    await setUserRoles(ws.db, seedActor, userId, []);
+    const input = { userId, roleIds: [id] };
+    expect(refusals(await call(builder, 'members.setRoles', input))).toEqual([
+      `roleIds.${id} exceeds_own_rights`,
+    ]);
+    ok(await call(admin, 'members.setRoles', input));
+  });
+
   it('lets the builder publish a record type of their own with formulas over its own fields', async () => {
     const [type, one, two] = [newId(), newId(), newId()];
     const own = (id: string, key: string, body: object) => ({
