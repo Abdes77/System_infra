@@ -11266,3 +11266,18 @@ Where the design leaves the first cut or chooses between ways; all decisions wit
 - A service is booked against the plan of the workers (part 54), not against the appointment calendar, which knows one calendar and one length.
 - An auction ends by the time of the database, not by a job; a bid in the last two minutes moves the end by two minutes. No automatic bidding up to a secret limit, no ratings, no fee (C56-1).
 - No official legal text could be opened during the design: every legal point is marked as unread and stands in `docs/HUMAN_TODO.md` as 12.TSHO-1 to 12.TSHO-3.
+
+## Design of part 52: sales and agreements (24 December 2026, chain F)
+
+The design is `docs/design/part-52.md` (28 decisions in its section 3). What other parts must know:
+
+- Twenty-one tracks instead of seven, 242 steps; `TSAL0`, the ground, first. Signing is `TSAL11` and no longer `TSAL4`; consent is `TSAL15` and no longer `TSAL7`; the sale itself is `TSAL8`.
+- One table, `tenant.unit_bookings`, says whether a unit is free. Every module asks `holdUnit` in its own change; an end lapses by reading, a job only tidies up. Rejected: an exclusion constraint of the database, and `schedule_holds`.
+- Part 48, section 15, is answered: the holder changes at the handover; a credit note never undoes a sale by itself, a person does with `sales.undo`; only part 52 calls `setSalePrice`; a line with `into` is held and its state and holder are not moved.
+- A sale is won at the customer's yes (default) or at the last signature. States: `open`, `won`, `lost`, `undone`.
+- The sale is a type of its own in the module `sales`; the deal and the quote of the template `crm` stay.
+- Cost and margin of a sale carry the tag `unit_cost`. A limit for discounts is told as a discount, never as a minimum margin.
+- Agreements and signing are separate from sales: module `agreements`, and `requestSignature` for any file.
+- Two records are merged by moving every link through the record store, with a way back for 30 days; posted documents stay. It will change two clauses of `docs/contracts/records.md` (track `TSAL6`).
+- Campaigns get a stream of mail of their own, so that they can never stop invoices.
+- Price rules and price lists for selling are not planned: no row of the inventory asks for them.
