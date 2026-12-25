@@ -419,10 +419,14 @@ no code is shown.
 | `queue-lag` | The oldest ready job or due pointer has waited more than 600 s, counted from the time it was due; work planned for later is no lag. | Check that the job workers run and the cron route is called; see "When the scheduled job stops" and "Run the job workers". |
 | `jobs-dead` | More than 50 jobs failed after their last attempt in the last hour. | Open the failed jobs and fix the cause; see "Failed jobs". |
 | `configuration-missing` | A setting production needs (`AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `CRON_SECRET`, the job queue) is empty. | Set it in the host's environment and redeploy. The names are in the logs (`health: configuration_missing`), never in the answer. |
+| `client-address-missing` | A sign-in request reached the client app without a usable client address in the last ten minutes. Such requests share one count, so a few of them (the sixth code request in ten minutes) refuse sign-in to everybody who comes the same way. | Find the way in that names no client address: a proxy that does not write `x-forwarded-for`, or a `CLIENT_IP_HEADER` that this proxy does not send. Correct `CLIENT_IP_HEADER` or `TRUSTED_PROXY_HOPS`, or close that way in. The log names the route once a minute (`[auth] client_address_missing`, with `staff` for the staff sign-in, which has no readiness route). |
 
 The limits: queue lag above 600 s (the work queues of the clients and their due pointers; the
 `staff` queue is not counted); more than 50 open job failures of the last hour, `staff` not
 counted (one page of 100 failures is read). A fact that cannot be read gives no code.
+Not seen by any code: a second proxy in front while `TRUSTED_PROXY_HOPS` is still 1. Then everybody
+behind it has that proxy's address and one count. Whenever a proxy is put in front, repeat the
+check of `docs/HUMAN_TODO.md` 12.T12F-1 with a second network.
 
 The client API leaves the migrations fact out: `schema_migrations` can be read only by the admin
 database role, and this track adds no grant. `migrations-pending` therefore appears only where a

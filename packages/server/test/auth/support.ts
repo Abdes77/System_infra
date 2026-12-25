@@ -48,8 +48,9 @@ export function codeBox() {
  * a local run leaves out for a request without an address, are test/security/C-1 and F-03.
  */
 export async function signInAtDeployment(email: string, host: string): Promise<TestSession> {
-  await forgetCount(authDb(), 'auth', `otp-email:${email}`);
-  const address = `203.0.113.${1 + Math.floor(Math.random() * 254)}`;
+  await forgetCount(authDb(), 'auth', `otp-email:${email.toLowerCase()}`);
+  const part = () => Math.floor(Math.random() * 256);
+  const address = `198.18.${part()}.${part()}`;
   return signInAs(email, host, {
     ...testApp(),
     fetch: (sent) => {

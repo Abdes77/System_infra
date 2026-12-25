@@ -27,6 +27,12 @@ export interface ReadinessDeps {
   ping?: () => Promise<void>;
   /** Opens the queue of one tenant database (default `openQueue`, as `erp_dispatch`). */
   openQueue?: (options: { databaseId: string }) => Promise<ReadinessQueue>;
+  /**
+   * Whether sign-in requests without a client address are counted now. Given by the client app
+   * (../routes/index.ts); without it the fact is null. The portal has no member sign-in, and its
+   * bundle holds none of its code (check `deploy-build`).
+   */
+  signInWithoutAddress?: () => Promise<boolean | null>;
   /** The environment the settings and the queue's configuration are read from. */
   env?: NodeJS.ProcessEnv;
   /** The clock of the one-hour window of dead jobs. */
@@ -201,6 +207,18 @@ function missingConfiguration(env: NodeJS.ProcessEnv): string[] {
   return names;
 }
 
+/** Whether sign-in requests share the count of those without an address; null when unreadable. */
+async function addressFact(deps: ReadinessDeps, deadlineMs: number): Promise<boolean | null> {
+  const read = deps.signInWithoutAddress;
+  if (read === undefined) return null;
+  try {
+    return await withinDeadline(Promise.resolve().then(read), deadlineMs);
+  } catch (error) {
+    console.error('health: sign_in_count_unreadable', scrubError(error));
+    return null;
+  }
+}
+
 /** The facts of the readiness verdict. Never rejects. */
 export async function gatherReadinessFacts(deps: ReadinessDeps = {}): Promise<ReadinessFacts> {
   const env = deps.env ?? process.env;
@@ -211,10 +229,10 @@ export async function gatherReadinessFacts(deps: ReadinessDeps = {}): Promise<Re
     deps.ping ?? (() => pingDb('client')),
     deadlineMs,
   );
-  const queue =
+  const [queue, withoutAddress] =
     database === 'ok'
-      ? await queueFacts(deps, env, now, deadlineMs)
-      : { queueLagSeconds: null, deadJobs: null };
+      ? await Promise.all([queueFacts(deps, env, now, deadlineMs), addressFact(deps, deadlineMs)])
+      : [{ queueLagSeconds: null, deadJobs: null }, null];
   return {
     database,
     // Unknown on purpose: the client role cannot read `schema_migrations`, and readiness adds
@@ -222,5 +240,6 @@ export async function gatherReadinessFacts(deps: ReadinessDeps = {}): Promise<Re
     migrationsPending: null,
     ...queue,
     missingConfiguration: missingConfiguration(env),
+    signInWithoutAddress: withoutAddress,
   };
 }

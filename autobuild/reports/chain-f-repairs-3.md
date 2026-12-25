@@ -25,18 +25,21 @@ Left, for the chain:
 
 Not in this branch: C-3 (chain E), C-4 (the keeper).
 
-## Hand-over, 25 December, 02:12 UTC
+## Independent review
 
-Done: all repairs of the table, the two staff forms and the SSO count, pushed; draft pull request #223; main fccd63fb6 is merged in.
-Reviewed: independent reading of ae4ac4497 says "may ship" with low findings only, answered in a9b983db8 (three tests, one line of THREAT_MODEL).
-Checks: the changed tests, typecheck, lint and `pnpm check` pass. `node tools/checks/frozen.mjs --reviewed` passes; it needs the whole history (`git fetch --unshallow origin main`).
+`chain-f-repairs-3.review.md`: may ship, on two conditions; 45 planted faults, 39 caught by the tests, 2 only by the reviewer's own cases, 4 equal in effect.
+- M-1, tests that met each other's shared count: repaired (`signInAtDeployment`; `F-03` no longer asks that a row others may write is absent).
+- M-2, a deployment that counts everybody as one said so nowhere: the readiness code `client-address-missing` and a log line a minute. Not seen by any code: a second proxy the hops do not know (runbook, 12.T12F-1).
+- L-1: the reviewer's two cases are `packages/server/test/auth/signin-code-order.test.ts`. L-2: said in the head of `typed-by.test.tsx`.
+The check `deploy-build` refused the first form of M-2: it brought the sign-in library into the portal's bundle. The client app now hands the fact in.
+
+## Hand-over, 25 December, 03:05 UTC
+
 Open, in this order:
-1. The reviewer's second part, planted faults on a9b983db8, was started 02:07; its report goes to `autobuild/reports/chain-f-repairs-3.review.md`. If it is lost, start one new independent reviewer on the whole diff.
-2. A full verify of the last commit: none has completed yet. GitHub runs it on #223. Its run on d59d5e2db was red in two cases of `test/tenant-domain/deploy-mode.test.ts`: they imitate a deployment whose sign-ins name no client address, and met the new shared count. They, and `test/auth/deploy-mode-session.test.ts`, now sign in as through the host's proxy (`signInAtDeployment`); no expectation changed.
-3. Browser specs `support`, `device/wipe`, `signin`, `admin/tenants`; last green (support, device/wipe) before ae4ac4497.
-4. `pnpm kpi:k1 --gate`.
-5. Report to chain F's chain session; no lane, no merge. C-3 waits for its word.
+1. The reviewer reads the additions after a9b983db8.
+2. A full verify of the last commit, here and on GitHub (#223). GitHub's run on a9b983db8: static, tests 1 and 2 passed; tests 3 red in the two cases of `deploy-mode.test.ts`, repaired since.
+3. Browser specs `support`, `device/wipe`, `signin`, `admin/tenants`.
+4. `pnpm kpi:k1 --gate`. `node tools/checks/frozen.mjs --reviewed` passes; it needs the whole history (`git fetch --unshallow origin main`).
+5. Report to chain F's chain session; no lane, no merge.
 
-Next branch, after pull request 138 is in main and on the chain session's word: C-3 (the portal lock-out) and J-3 of `autobuild/reviews/chain-f/J-open-by-default.md` (branch `claude/chain-f-records-2`).
-J-3, decided by the board at 02:14 UTC: saved sign-in rules and the saved network list stay in force whatever the plan, only editing them is locked; a deployment without totp and passkey must not turn "required" into "optional" silently. Plan first the case that would lock somebody out: company sign-on whose own feature left the plan. Independent review.
-Third task for that branch (chain session, 02:28 UTC), section 3 of `autobuild/reviews/chain-f/C-sign-in.md`: an OpenID connection to an issuer that serves many companies lets in any account of that issuer with an address in the verified domain (`packages/server/src/sso/oidc.ts:70-86`). For Google the token's `hd` claim must be one of the connection's verified domains; for any issuer a missing `email_verified` is not proof unless the issuer is the company's own; the setup page says what is asked. Read the providers' own documentation first; red tests with a stand-in issuer; independent review.
+Next branch, after pull request 138 is in main and on the chain session's word: C-3, J-3 and the suspicion of section 3 of review C, all three in chain F's records. Their briefs are not in this repository, because it is public; the chain session has their main points.

@@ -155,6 +155,47 @@ export async function forgetCount(
   await db.query(statement, [keyUuid(`rate-limit:${key}`)]);
 }
 
+/** When this process last said that a hosted request named no client address, per schema. */
+const saidAt = new Map<RateLimitSchema, number>();
+const SAY_EVERY_MS = 60_000;
+
+/** Says in the log, at most once a minute, that a hosted request was counted without an address. */
+function sayNoAddress(schema: RateLimitSchema, path: string): void {
+  const now = Date.now();
+  const last = saidAt.get(schema);
+  if (last !== undefined && now - last < SAY_EVERY_MS && now >= last) return;
+  saidAt.set(schema, now);
+  console.error(
+    `[auth] client_address_missing: ${schema} ${path}: requests without a client address share ` +
+      'one count; check TRUSTED_PROXY_HOPS and CLIENT_IP_HEADER',
+  );
+}
+
+/** The routes a person signs in by, whose shared count would refuse everybody. */
+const SIGN_IN_PATHS: readonly string[] = [
+  ...CODE_SEND_PATHS,
+  '/sign-in/email-otp',
+  '/sign-in/email',
+];
+
+/**
+ * Whether a sign-in request without a usable client address is being counted right now: such
+ * requests share one count, so a few of them refuse everybody else who comes without one. Null in
+ * a local run, where they are not counted. For the readiness of the client deployment.
+ */
+export async function signInWithoutAddress(db: SqlRunner): Promise<boolean | null> {
+  if (localRun()) return null;
+  recordAuthCall('verification', 'signInWithoutAddress', 'id');
+  for (const path of SIGN_IN_PATHS) {
+    const [row] = await db.query<{ expires_at: string }>(
+      `select r->>'expires_at' as expires_at from platform_api.auth_verification_get($1::uuid) r`,
+      [keyUuid(`rate-limit:${NO_CLIENT_ADDRESS}|${path}`)],
+    );
+    if (row && new Date(row.expires_at).getTime() > Date.now()) return true;
+  }
+  return false;
+}
+
 /** The library's `rateLimit.customStorage`, counting in `<schema>.verification`. */
 export function rateLimitStorage(
   schema: RateLimitSchema,
@@ -165,7 +206,9 @@ export function rateLimitStorage(
       const address = key.split('|', 1)[0] ?? '';
       if (!UNADDRESSED.has(address)) return countRequest(db, schema, key, rule);
       if (localRun()) return { allowed: true, retryAfter: null };
-      const shared = `${NO_CLIENT_ADDRESS}${key.slice(address.length)}`;
+      const path = key.slice(address.length + 1);
+      sayNoAddress(schema, path);
+      const shared = `${NO_CLIENT_ADDRESS}|${path}`;
       return countRequest(db, schema, shared, rule);
     },
   };

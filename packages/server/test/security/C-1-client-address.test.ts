@@ -3,13 +3,21 @@
 // client wrote, and a request without a usable address meets a limit too; a request that mails no
 // code uses up none of a person's codes. Client addresses are 198.18.<random>.<random>, fresh per
 // run, so counts left by an earlier run do not interfere.
+
+import { authDb } from '@erp/db';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keyUuid } from '../../src/auth/adapter.ts';
 import { AUTH_BASE_PATH, authRouter, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import { instanceOf } from '../../src/auth/instance.ts';
-import { CLIENT_ADDRESS_HEADER, rateLimitStorage } from '../../src/auth/rate-limit.ts';
+import {
+  CLIENT_ADDRESS_HEADER,
+  rateLimitStorage,
+  signInWithoutAddress,
+} from '../../src/auth/rate-limit.ts';
 import { addressKey } from '../../src/middleware/route-limiter.ts';
 import { countedAddress } from '../../src/network.ts';
+import { routes } from '../../src/routes/index.ts';
+import { testApp } from '../../src/testing.ts';
 import { sql, unique } from '../auth/support.ts';
 
 const appHost = `app.${process.env.APP_DOMAIN ?? 'erp.test'}`;
@@ -126,10 +134,77 @@ describe('C-1: the limits per client address behind proxies that append', () => 
     const got = await statuses(6, (i) =>
       post(SEND, { email: newEmail('c1none'), type: 'sign-in' }, without[i]),
     );
+    // The deployment says so: its readiness while the count runs, and the log.
+    const said = await signInWithoutAddress(authDb());
+    vi.stubEnv('CRON_SECRET', 'c1-readiness-token');
+    const ready = await testApp({ routes }).fetch(
+      new Request(`https://${appHost}/api/health/ready`, {
+        headers: { authorization: 'Bearer c1-readiness-token' },
+      }),
+    );
+    const { codes } = (await ready.json()) as { codes: string[] };
     await sql('delete from auth.verification where id = $1::uuid', [
       keyUuid(`rate-limit:no-trusted-ip|${SEND}`),
     ]);
     expect(got).toEqual([200, 200, 200, 200, 200, 429]);
+    expect(said).toBe(true);
+    expect([ready.status, codes]).toEqual([
+      503,
+      expect.arrayContaining(['client-address-missing']),
+    ]);
+  });
+
+  it('readiness hears of a count of requests without an address, only while it runs and only when hosted', async () => {
+    const minute = (n: number) => new Date(Date.now() + n * 60_000).toISOString();
+    let row: { expires_at: string } | undefined;
+    const ids: unknown[] = [];
+    const db = {
+      query: async (_text: string, params?: readonly unknown[]) => {
+        ids.push(params?.[0]);
+        return (row ? [row] : []) as never;
+      },
+    };
+    row = { expires_at: minute(1) };
+    expect(await signInWithoutAddress(db)).toBeNull();
+    expect(ids).toEqual([]);
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(await signInWithoutAddress(db)).toBe(true);
+    row = { expires_at: minute(-1) };
+    expect(await signInWithoutAddress(db)).toBe(false);
+    row = undefined;
+    ids.length = 0;
+    expect(await signInWithoutAddress(db)).toBe(false);
+    const paths = [
+      SEND,
+      '/email-otp/request-password-reset',
+      '/sign-in/email-otp',
+      '/sign-in/email',
+    ];
+    expect(ids).toEqual(paths.map((path) => keyUuid(`rate-limit:no-trusted-ip|${path}`)));
+  });
+
+  it('a hosted request counted without an address is said in the log, once a minute, without its key', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 3_600_000 });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const answer = async () => [{ count: 1, expires_at: new Date() }] as never;
+    const storage = rateLimitStorage('staff', { query: answer });
+    const ask = (key: string) => storage.consume(key, { window: 60, max: 1 });
+    try {
+      await ask('198.18.0.1|/sign-in/email-otp');
+      expect(error).not.toHaveBeenCalled();
+      for (let i = 0; i < 3; i++) await ask('no-trusted-ip|/sign-in/email-otp');
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(error.mock.calls[0]?.[0]).toMatch(
+        /^\[auth\] client_address_missing: staff \/sign-in\/email-otp: /,
+      );
+      vi.setSystemTime(Date.now() + 61_000);
+      await ask('no-trusted-ip|/get-session');
+      expect(error).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+      error.mockRestore();
+    }
   });
 
   it('one address asked for codes without a client address is counted too', async () => {

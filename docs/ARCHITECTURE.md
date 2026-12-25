@@ -7220,7 +7220,9 @@ no screen.
 - **Facts.** `packages/server/src/health/facts.ts` gathers them from existing code: `pingDb` and
   `assertSafeDbRole` for the database, `queue.stats()` for the lag, `failures.list` of the queue for
   the dead jobs of the last hour (the `staff` queue left out), the production predicate of
-  `domain.ts` for the missing settings. Each database read has a 5 s deadline, and the databases are
+  `domain.ts` for the missing settings, `signInWithoutAddress` (`auth/rate-limit.ts`, handed in by
+  `routes/index.ts`) for sign-in requests counted without a client address (null in a local run and
+  in the portal, whose bundle holds no member sign-in). Each database read has a 5 s deadline, and the databases are
   read in parallel. The migrations fact is left null in the client API.
 - **Route.** `GET /api/health/ready` (`routes/health.ts`): `200` or `503`, `no-store`; `{status}`
   for anyone, `{status, codes}` for the holder of `CRON_SECRET`. Operation: `docs/RUNBOOK.md`.

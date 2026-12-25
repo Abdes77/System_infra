@@ -1,7 +1,9 @@
 // The reason of a resumed tenant's mail and the note of a month's availability belong to the staff
 // member who typed them (order 501, point 3; the support form: support-reason.test.tsx): each is
 // sent with who that is, and when the staff API answers that somebody else is signed in by now, the
-// page is drawn anew for that one. The console's own query client and its real `Root`; the staff
+// page is drawn anew for that one. What refuses another's session is the server
+// (packages/server-admin/test); that the page keeps who typed apart from who it knows now is a
+// second layer these cases cannot tell apart, since `Root` draws a page anew for each. The console's own query client and its real `Root`; the staff
 // API is a fake.
 import { I18nextProvider, initI18n } from '@erp/i18n';
 import { QueryClientProvider } from '@tanstack/react-query';
