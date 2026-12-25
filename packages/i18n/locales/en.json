@@ -4571,6 +4571,8 @@
       "oauth_no_refresh_token": "The access of the connection ran out. Connect it again in the settings.",
       "oauth_refresh_failed": "The access of the connection could not be renewed. Connect it again in the settings.",
       "oauth_refresh_busy": "The access of the connection is being renewed. Try again in a moment.",
+      "oauth_refresh_paused": "The service refuses to renew the access of the connection right now. It is tried again by itself.",
+      "oauth_refresh_unavailable": "The service could not renew the access of the connection for a moment. Try again later.",
       "oauth_bad_answer": "The sign-in service of the connection gave an answer that could not be read.",
       "invalid_answer": "The outside service answered in a form this connection does not know."
     }
@@ -4736,6 +4738,12 @@
       },
       "oauth_refresh_busy": {
         "next": "Run the import again in a moment."
+      },
+      "oauth_refresh_paused": {
+        "next": "Run the import again later. If it still does not work tomorrow, ask the people who run the platform."
+      },
+      "oauth_refresh_unavailable": {
+        "next": "Run the import again later."
       },
       "oauth_refresh_failed": {
         "next": "Connect the connection again in the settings, under Connections, then run the import again."
