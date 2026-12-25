@@ -2542,7 +2542,7 @@ Every change of a connection (its name, its address, its secrets, off and on aga
 | `feature_off` | switch on `imports.scheduled` and `records.csv`; it goes on by itself |
 | `workspace_read_only` | settle the workspace's status or billing; it goes on by itself |
 
-**Limits.** Staff with `plans.write` raise a tenant's `imports.schedules` (how many schedules; default 10) and `datasources.calls_month` (calls of `dataSources.rows` and `importSchedules.preview`; default 20,000) with `overrides.setLimit` `{ tenantId, key, value }`; `value: null` removes the override. Firings do not count in `datasources.calls_month`.
+**Limits.** Staff with `plans.write` raise a tenant's `imports.schedules` (how many schedules; default 10) and `datasources.calls_month` (calls of `dataSources.rows`, `importSchedules.preview` and the firings of schedules; default 20,000) with `overrides.setLimit` `{ tenantId, key, value }`; `value: null` removes the override. A schedule whose last code is `quota_exceeded` met that limit or the one on records (`records.count`); it fires again at its next time.
 
 **A silent schedule** (active, `nextAt` in the past, nothing fires): check that the job worker runs. `import_schedules.arm` queues a firing for each active schedule without a pending job, after each publish and once a day.
 
