@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T08:18:28Z",
   "runner": "016RdqYjSegVZKqwGKqACn5K",
   "lean": true,
-  "current": {
-    "id": "TAS5S24",
-    "phase": "review",
-    "attempt": 1,
-    "base": "073873dc3e6bf7417e2c33141448f13e56ea571f",
-    "issued": false,
-    "issued_at": "2026-12-25T18:56:58Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS5S01": {
       "status": "done",
@@ -225,8 +216,12 @@
       "review": "applied"
     },
     "TAS5S24": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T21:07:39Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TAS5S18": {
       "status": "todo",
@@ -306,5 +301,6 @@
   ],
   "watchdog": "trig_01K5ouqBah5roK3tsKCYxYvF",
   "runner_started_at": "2026-12-23T08:18:41Z",
-  "taken_over_at": "2026-12-25T02:39:28Z"
+  "taken_over_at": "2026-12-25T02:39:28Z",
+  "reason": "TAS5: merge of main c235e15c79 between two steps"
 }

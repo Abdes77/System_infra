@@ -5,7 +5,7 @@
 import type { Json } from '@erp/db';
 import { AUDIT_LOG_SOURCE, commitChange, getTenantDb, OUTBOX_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { type SqlRunner, withConn } from '@erp/db/testing';
 import { type JobContext, jobByName, jobEvent, registeredSchedules } from '@erp/jobs';
 import { resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -688,12 +688,20 @@ describe('what the statements of a run read', () => {
     await sharesExpireRun({ ...expireContext(t.tenantId), db, commit }, { now: NOW });
     return sent;
   };
-  /** The nodes of the plan of a statement, nothing run; a scan of the few rows here priced out. */
-  const planOf = (t: Tenant, { text, params }: { text: string; params: readonly unknown[] }) =>
+  /**
+   * The nodes of the plan of a statement, nothing run; a scan of the few rows here priced out.
+   * `prepare` runs before it in the same transaction, which is rolled back.
+   */
+  const planOf = (
+    t: Tenant,
+    { text, params }: { text: string; params: readonly unknown[] },
+    prepare: (c: SqlRunner) => Promise<void> = async () => {},
+  ) =>
     withConn('migrator', 'tenant', async (c) => {
       await c.query('begin');
       try {
         await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+        await prepare(c);
         await c.query('set local enable_seqscan = off');
         const [row] = await c.query<{ 'QUERY PLAN': { Plan: PlanNode }[] }>(
           `explain (format json) ${text}`,
@@ -704,6 +712,26 @@ describe('what the statements of a run read', () => {
         await c.query('rollback');
       }
     });
+  /**
+   * `pg_temp.shared_screens`: the shares of the tenant alone, with the indexes the database has now,
+   * under their names, the same row policy and figures of their own. The planner keeps figures of a
+   * whole table, never of a tenant: beside some 2,000 shares other suites made by the real clock,
+   * nearly nothing seems to end after the `NOW` of this file and nearly all to be old, and the index
+   * of the ends looks cheaper. Where all shares have one clock it never does.
+   */
+  const ownShares = async (c: SqlRunner) => {
+    await c.query(
+      `create temp table shared_screens on commit drop as select * from tenant.shared_screens`,
+    );
+    const indexes = await c.query<{ indexdef: string }>(
+      `select indexdef from pg_indexes where schemaname = 'tenant' and tablename = 'shared_screens'`,
+    );
+    for (const { indexdef } of indexes) {
+      await c.query(indexdef.replace(' ON tenant.shared_screens ', ' ON pg_temp.shared_screens '));
+    }
+    await c.query(`select tenant_fn.protect('pg_temp.shared_screens')`);
+    await c.query('analyze pg_temp.shared_screens');
+  };
 
   it('the rule on old addresses is bounded by the time in its index', async () => {
     const t = await shareTenant();
@@ -722,14 +750,17 @@ describe('what the statements of a run read', () => {
               lateral (select $3::timestamptz - g * interval '40 minutes' as at) d`,
       [t.tenantId, t.members[0], NOW.toISOString()],
     );
-    // The planner's figures of today: without them it takes any index of the tenant for as good.
-    await inTenant(t.tenantId, 'analyze tenant.shared_screens');
     const found = (await sentBy(t)).filter(
       ({ text }) => text.startsWith('select id') && text.includes('coalesce(sent_at'),
     );
     expect(found).toHaveLength(1);
     expect((await shareOf(t, old)).recipients).toEqual([]);
-    const scans = (await planOf(t, found[0] as (typeof found)[0])).filter((n) => n['Index Name']);
+    const { text, params } = found[0] as (typeof found)[0];
+    const own = {
+      text: text.replaceAll('tenant.shared_screens', 'pg_temp.shared_screens'),
+      params,
+    };
+    const scans = (await planOf(t, own, ownShares)).filter((n) => n['Index Name']);
     expect(scans.map((n) => n['Index Name'])).toEqual(['shared_screens_recipients_idx']);
     expect(scans[0]?.['Index Cond']).toMatch(/created_at </);
   });

@@ -206,7 +206,10 @@ describe('the send job', () => {
     expect(pdfs()).toEqual([]);
   });
 
-  it('names a sender whose name holds a web address by their e-mail address', async () => {
+  it.each([
+    { what: 'holds a web address', name: 'Support https://evil.test/a' },
+    { what: 'shows nothing', name: '\u200b\u2060' },
+  ])('names a sender whose name $what by their e-mail address', async ({ name: typed }) => {
     const rename = (name: string) =>
       withConn('migrator', 'platform', (c) =>
         c.query('update auth."user" set name = $2 where id = $1::uuid', [sender, name]),
@@ -216,7 +219,7 @@ describe('the send job', () => {
     );
     const before = row?.name ?? '';
     const guest = outsider();
-    await rename('Support https://evil.test/a');
+    await rename(typed);
     try {
       await shareLink(ws, [guest]);
       expect(await runQueue(ws)).toEqual(['done']);

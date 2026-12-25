@@ -46,7 +46,7 @@ import { exportAccess } from '../print/access.ts';
 import { mayExport, mayExportTypes } from '../reports/may-export.ts';
 import { makeScreenCopy, ScreenCopyError } from './copy.ts';
 import type { ScreenTree } from './page.ts';
-import { holdsWebAddress } from './plain-line.ts';
+import { hasSomethingToSee, holdsWebAddress } from './plain-line.ts';
 import {
   endShare,
   giveUpRecipient,
@@ -298,6 +298,9 @@ async function inTime<T>(run: Run, work: (signal: AbortSignal) => Promise<T>): P
   }
 }
 
+/** Whether a name can stand in the sentences of the mail: it shows something and no web address. */
+const mayNameSender = (name: string) => hasSomethingToSee(name) && !holdsWebAddress(name);
+
 /** Sends the mail of a recipient this run holds, and writes what became of it. */
 async function sendTaken(
   run: Run,
@@ -313,7 +316,7 @@ async function sendTaken(
   try {
     const message = await screenShareMessage(recipient.address, {
       kind: share.kind,
-      sender: sender.name && !holdsWebAddress(sender.name) ? sender.name : sender.email,
+      sender: mayNameSender(sender.name) ? sender.name : sender.email,
       workspace,
       title: shareTitle(share.title, share.lang),
       note: share.note,
