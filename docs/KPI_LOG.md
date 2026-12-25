@@ -2572,3 +2572,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | S081 | K6 | navigation p95 65.8 ms; shell 319.89 kB gzip | target met; visited p95 65.8 ms, hovered p95 36.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | S083 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 40 ms, p95 2052 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-23 | S081 | K6 | navigation p95 60.8 ms; shell 321.44 kB gzip | target met; visited p95 60.8 ms, hovered p95 41.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPVJS09 | K6 | navigation p95 94.4 ms; shell 319.83 kB gzip | target met; visited p95 94.4 ms, hovered p95 57.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPVJS09 | KIMP20 | 100 % (915 rows read, 0 missing, 0 repeated; 34 pages, 34 stops) | target met; `pnpm test packages/server/test/intake/sources`, the source `jobber` against the made-up vendor; fake only: Jobber was not called |
+| 2026-12-25 | TIMPVJS09 | KIMP21 | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another (1,633 requests; badRequests 0, badBuilds 0) | target met; the same run; fake only: Jobber was not called |
+| 2026-12-25 | TIMPVJS09 | KIMP22 | 0 of 2 planted secrets found in pages, codes, call records and audit rows | target met; the same run; fake only: Jobber was not called; `\u` form not covered until TIMPVGS10a is in main |
+| 2026-12-25 | TIMPVJS09 | K6 | navigation p95 86.6 ms; shell 319.83 kB gzip | target met; visited p95 86.6 ms, hovered p95 65.6 ms; browser test e2e/perf/navigation.spec.ts |
