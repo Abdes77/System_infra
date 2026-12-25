@@ -17,7 +17,6 @@
 // conversation's, whose record the caller's store returned in the same call; `aiState` is lead-wide
 // (`leadPaused`), so a hold on a thread the caller cannot reach answers `paused` without naming it.
 import {
-  type Actor,
   commitChange,
   ForbiddenError,
   type TenantDb,
@@ -27,13 +26,10 @@ import {
 } from '@erp/db';
 import { jobEvent } from '@erp/jobs';
 import {
-  type AccessPolicy,
   ConflictError,
   mayWrite,
   NotFoundError,
   type RecordRow,
-  type RecordStore,
-  type SchemaView,
   type ValuesPatch,
 } from '@erp/records';
 import type { InboxBindings } from '../binding.ts';
@@ -44,7 +40,7 @@ import {
   pauseLead,
   releaseLead,
 } from '../handoff/locks.ts';
-import { readable, readableConversation } from '../leads.ts';
+import { type InboxCaller, readable, readableConversation } from '../leads.ts';
 import { MAX_OUTBOUND_PER_CHANNEL_PER_DAY } from '../limits.ts';
 import { INBOX_SEND_JOB, mirrorHold, OUTBOUND_TEXT_MAX, outboundPreview } from '../outbound.ts';
 import { inboxRecords } from '../records.ts';
@@ -75,17 +71,6 @@ export class InboxAiConflictError extends Error {
 
 /** The AI's state of a conversation as the procedures answer it (the bound `ai_state` options). */
 export type AiState = 'on' | 'paused' | 'off';
-
-/** The parts of a member's request the procedures here use (a `TenantContext` is one). */
-export interface InboxCaller {
-  db: TenantDb;
-  actor: Actor;
-  /** The caller's own record store (`ctx.store`). */
-  store: RecordStore;
-  /** The schema and the policy that store was built with. */
-  schema: SchemaView;
-  policy: AccessPolicy;
-}
 
 /** Whether the caller's policy lets them update the conversation `id` as it is stored now. */
 function mayUpdate(caller: InboxCaller, b: InboxBindings, id: string): Promise<boolean> {

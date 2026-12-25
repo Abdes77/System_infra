@@ -473,7 +473,7 @@ export const inbox = {
     retry: impl.inbox.messages.retry.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
       return asMember(errors, async () =>
-        retryMessage(t.db, t.actor, t.store, await boundInbox(t.db), input.messageId),
+        retryMessage(t, await boundInbox(t.db), input.messageId),
       );
     }),
 

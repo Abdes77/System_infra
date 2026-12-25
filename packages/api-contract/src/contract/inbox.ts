@@ -448,8 +448,10 @@ export const inbox = {
       )
       .output(inboxMessageItemSchema),
     /**
-     * Queues a `failed` outbound message again. `NOT_FOUND` when the caller cannot read it;
-     * `VALIDATION` code `inbox_not_failed` when it is no failed outbound message.
+     * Queues a `failed` outbound message again, with the rights of `send`. `NOT_FOUND` when the
+     * caller cannot read it, its conversation or its lead; `FORBIDDEN` when they may not create such
+     * a message; `VALIDATION` codes `inbox_not_failed` when it is no failed outbound message,
+     * `member_required` for a session without a member.
      */
     retry: procedure({ ...member, effect: 'change' })
       .input(z.object({ messageId: z.string() }))

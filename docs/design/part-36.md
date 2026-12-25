@@ -333,7 +333,7 @@ Procedures (contract `packages/api-contract/src/contract/inbox.ts`, handlers
 | `inbox.conversations.assign` | `inbox.core`, none | `{ id, expectedVersion, userId \| null }` → row |
 | `inbox.messages.list` | `inbox.core`, none | `{ conversationId, cursor? }` → message rows plus delivery state |
 | `inbox.messages.send` | `inbox.core`, none | `{ conversationId, text, commandId }` → message row; `ctx.store.create` with the member's rights, then queued |
-| `inbox.messages.retry` | `inbox.core`, none | `{ messageId }` → state; only a `failed` outbound message the caller can read |
+| `inbox.messages.retry` | `inbox.core`, none | `{ messageId }` → state; only a `failed` outbound message, with the rights `inbox.messages.send` asks |
 | `inbox.test.receive` | `inbox.test`, `customize` | `{ channelId, from, text }` → `{ messageId }`: stages an inbound message on a test channel (how a tenant tries the inbox without a provider) |
 
 A procedure without a grant still needs the record rights: reading, creating and updating go

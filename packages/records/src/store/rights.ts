@@ -35,12 +35,16 @@ import { checkOrgUnitValues } from './org-units.ts';
  * action's rule (its `when` or a link-rule branch) holds on the stored row. False for an unknown
  * type, a record that does not exist or is deleted, one the caller may not read, and an action
  * the policy does not allow. Writes nothing; a write that follows still decides again.
+ *
+ * `create` asks whether the stored row is one the caller could have created: the create rule holds
+ * on it, as `create` tests its condition on the row it has just written. For a procedure that lets
+ * an existing record do again what creating one does (a failed message sent again).
  */
 export async function mayWrite(
   deps: RecordStoreDeps,
   typeId: string,
   id: string,
-  action: 'update' | 'delete',
+  action: 'create' | 'update' | 'delete',
 ): Promise<boolean> {
   const ctx: StoreContext = {
     db: deps.db,
