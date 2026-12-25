@@ -112,9 +112,16 @@
       "review": "applied"
     },
     "TWS9S10": {
-      "status": "todo",
-      "attempts": 0,
-      "rescued": true
+      "status": "done",
+      "attempts": 3,
+      "rescued": true,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 3/3"
+      ],
+      "done_at": "2026-12-25T03:25:21Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TWS9S10b": {
       "status": "todo",
