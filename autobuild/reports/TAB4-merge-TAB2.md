@@ -56,3 +56,32 @@ Merged by hand:
 - packages/server/src/experiments/index.ts, packages/server-admin/src/experiments/index.ts, packages/server-admin/src/audit.ts (`READ_ONLY_PROCEDURES`), packages/api-contract-admin/src/contract.ts (the permission of each procedure): unions.
 - packages/server-admin/src/lifecycle/export-columns.ts: what leaves in an export (point 4 above).
 - packages/db/src/tenant-tables.ts, packages/db/test/client-role.extras.json, packages/db/test/tenant-tables.test.ts, packages/server-admin/test/gate/gate.test.ts, packages/api-contract-admin/test/contract.test.ts: exact lists of rights, tables and procedures, unions.
+
+## Repairs after the merge
+
+On the committed merge c4d5f577a.
+
+- packages/server/test/export/export-secrets.test.ts was red (a guard of main, not among the suites named for this merge): `experiment_proposals.input_tokens` and `.output_tokens` look like secrets by name. They are counts of what the model used, as `ai_messages.tokens`, and stand in its list with that reason, which is how the guard asks for it.
+- packages/server-admin/test/export-delete/export-delete.test.ts: our case also proves that a proposal declined by staff is exported with `staff` in `decided_by` and without the id.
+
+## Results
+
+- `pnpm db:migrate`, `--target test`, `--target split`: exit 0 each; 31, 31 and 47 files applied.
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each, before and after the repairs.
+- `node tools/checks/frozen.mjs --reviewed`: exit 0, `54 frozen files match the manifest and are reviewed`.
+- The ten suites named for this merge, on c4d5f577a: exit 0, `Test Files 379 passed (379)`, `Tests 11233 passed (11233)`. Not run again after the two repairs, which change only the two test files above.
+- Beyond them: packages/server/test/{export,ai,ai-eval,api-keys}, packages/records/test/owner, packages/server-admin/test/{export-delete,overrides,restore}, tools/checks, apps/admin/test: exit 1, 1 failed, 2737 passed, 1 skipped (api-keys/latency.test.ts runs one of its two cases by `ERP_KC9`); the failure is the one repaired above. A first start of this run was cut off when the container restarted and counts for nothing.
+- After the repair: packages/server/test/export, packages/server-admin/test/{export-delete,lifecycle}: exit 0, `Test Files 23 passed (23)`, `Tests 348 passed (348)`.
+- With both repairs in: all of packages/server-admin, packages/server/test/{auth,jobs}, packages/api-contract and tools: exit 0, `Test Files 501 passed | 3 skipped (504)`, `Tests 8939 passed | 8 skipped (8947)`. Which 8 were skipped was not looked up.
+- Not run: a full `pnpm verify`, browser tests, `pnpm kpi:k1 --gate` (all of TAB4M2).
+
+## For TAB4M2 and the briefs after it
+
+- The head is `main` 44bf6a0d1, not 15774e4fd. In the folders of the experiments of both servers and in packages/experiment-rules only the comment of packages/server/src/experiments/tenant-tick.ts differs. The signatures TAB4M2 quotes were compared by reading and are the same.
+- TAB4M2, "Done when", asks for a line in docs/DECISIONS.md that the head was taken before TAB2 is in `main`. That is no longer so: TAB2 is in `main`, and the merge line says it.
+- The reports of TAB2 are in autobuild/archive/TAB2/reports/. `Frozen:` is none: this branch changed no frozen file.
+- That comment holds a new rule of main: a step that applies a result asks `accountOpen` of `@erp/jobs` with the tenant's billing stage, and does nothing while the account is not open. Our loop asks the AI for a tenant after `tenant_runtime` alone (`askTenant`, propose/runner.ts), and TAB4S04b starts tests. Not changed here, because it is a rule of behaviour and no repair of the merge; it has to be settled before TAB4S04b.
+- `startPlatformTest` of TAB2 reads its forecast on a second connection inside the caller's transaction (at most 5 s, then none). Rule 8 of TAB4-common.md forbids that; the briefs expect `forecastAhead` of TAB3 to end it, so it stays as it is until TAB4M3.
+- New for every table or column a later step adds in schema `tenant`: packages/server-admin/src/lifecycle/export-columns.ts. For every procedure that opens a tenant: its row in docs/ARCHITECTURE.md.
+- New rule 17 of autobuild/RULES.md and CLAUDE.md, blocks first: TAB4S07c builds pages, so its report needs `NOT FROM BLOCKS: <screen>: <reason>` for what is coded by hand.
+- Counts for the merge of TAB3: `keep` is 71 and 66 now, so with one table more 72 and 67, not the 68 and 66 of TAB4-session.md. Fleet rules are 15, all rules 22.

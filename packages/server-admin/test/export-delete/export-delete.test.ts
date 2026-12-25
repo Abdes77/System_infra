@@ -1500,9 +1500,10 @@ describe('tenant export and deletion', () => {
         'select x::text as r from tenant.experiment_proposals x where x.tenant_id = $1::uuid order by x.id',
         [owner],
       );
-    // One that is an end, one that waits for its question and one that waits for staff.
+    // One that staff declined, one that waits for its question and one that waits for staff.
+    const staffId = newId();
     const planted: Record<string, unknown>[] = [
-      { state: 'declined' },
+      { state: 'declined', decided_by: staffId },
       { state: 'due', asked_at: null, sha256: null, versions: null, reason: null },
       { state: 'waits', test_id: newId(), test_rev: 1, waits_since: '2026-01-02T10:00:00Z' },
     ];
@@ -1524,6 +1525,9 @@ describe('tenant export and deletion', () => {
     const exported = tableLines(entries, 'experiment_proposals');
     expect(exported.map((r) => r.state).sort()).toEqual(['declined', 'due', 'waits']);
     expect(exported.map((r) => r.tenant_id)).toEqual([tenantId, tenantId, tenantId]);
+    // Who of the staff declined it is not told: the customer reads that it was staff.
+    expect(exported.map((r) => r.decided_by).sort()).toEqual(['staff', null, null].sort());
+    expect(JSON.stringify(exported)).not.toContain(staffId);
 
     await deleteTenant(tenantId);
     expect(await rowsOf(tenantId)).toEqual([]);

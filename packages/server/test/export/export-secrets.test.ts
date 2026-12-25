@@ -578,6 +578,8 @@ describe('a table or a column nobody has named', () => {
     'ai_conversations.tokens', // how many the model used, as in the next two
     'ai_messages.tokens',
     'inbox_ai_turns.tokens',
+    'experiment_proposals.input_tokens', // how many the model used, in and out
+    'experiment_proposals.output_tokens',
     'computed_fields.formula_hash', // hashes of plain data or of a definition
     'email_messages.recipient_hash',
     'email_suppressions.address_hash',
