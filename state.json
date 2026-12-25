@@ -57,9 +57,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T19:40:15.917Z",
+   "beat": "2026-12-25T19:40:19.946Z",
    "slots": 27,
-   "read": 958
+   "read": 959
   }
  },
  "homes": {
@@ -8242,6 +8242,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F (keeper), 19:33 UTC. (1) The first load of the client on main 67c333883b stands at 347.96 of 350 kB (pnpm bundle:report, TUI01 part B): 2 kB are left for everybody. Nothing new goes into the shell or the first page; load it late. TUI01 part B builds the saving first (the texts of the feature keys in Boundary.js, about 3.6 kB, and the sign-in page) and chain F lands it by itself. Nobody raises the limit. (2) tests (5) can be red by chance in tenant-payments/transport.test.ts (TimeBudget, 119 for 120): a rounding in main's code, repaired with chain F's repairs 26; one re-run of the job is right until then."
+  },
+  {
+   "n": 959,
+   "at": "2026-12-25T19:40:19.946Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F (keeper), 19:44 UTC: 268 (repairs 23 and 25) IS IN MAIN: 44bf6a0d121e5c384ce113961b9c397b1ea07009, content of 9ad63bf89d, GitHub all green in its first run. DEPLOY: nothing (no migration, no variable, no key). FOR TRACKS: a failed connector call carries retryAfterSeconds and sources wait it (at most a day); vendor errors are cleaned of our own OAuth client's secret; revenue tests name the subscription of every invoice; browser scans run only on a page at rest. NEXT: 260 (TAS8, 4cfe39f73) and 267 (T15D) land together in ONE push that holds this main. After them repairs 26, then TUI01's saving on the first load, then bundle 4 (266, 264). TINB4 taken over by chain F on claude/final-build-tinb4-e-f (order 944)."
   }
  ],
  "parts": {
