@@ -4,9 +4,9 @@
 
 Branch `claude/final-build-tws1`. Written again at every closed step; this file and the branch are enough to go on.
 
-## Where it stands (25 December 2026, 04:59 UTC)
+## Where it stands (25 December 2026, 05:12 UTC)
 
-Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, S05, S06, S07, S08a1, 9 of 18. S08a2 is built, with a full verify that ended with exit 0 in 3,694 s; it is NOT reviewed until a commit "TWS1S08a2: review" is on the branch. Next: that review, then S08b.
+Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, S05, S06, S07, S08a1, 9 of 18. S08a2 is built and its review is complete, but the review changed code (`headers.ts` and two tests), and **the full verify after it is owed**. The change is in `wip.patch`. A run started on 25 December, 05:20 UTC writes and pushes `verify-S08a2-review.txt` here by itself. If that file says exit 0: apply the patch, add its line `Verify: exit 0 in <n> s` to `autobuild/reports/TWS1S08a2.review.md`, then `node autobuild/ab.mjs gate --wait 540`. If the file is missing or red: run the full verify again.
 
 ## What comes next
 

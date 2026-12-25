@@ -9,6 +9,9 @@ Not in the plan yet: add it (for example `TWS1S08a3`, Opus high, reviewed) with 
 1. **An old style address answers with today's file for 60 s**, as the script already does, so that a page the network still keeps never shows without style after a release. Test as ruled: a release that changes the style, then the old address: 200 with today's bytes inside the window, 404 after it. To settle when building: the script's rule as built is a cache time of 60 s on the answer for any other hash, not a window that ends in a 404; look at `routes.ts`, and if the two cannot both hold, say so to the chain session.
 2. **robots.txt allows `/_s/style/`, `/_s/script/` and `/_s/i/`**, the rest of `/_s/` stays disallowed: search engines must see a page as people do. Test: the three allowed, every other `/_s/` path refused, and nothing private served under the three (the test names what lives there).
 
+   **Against it stands a finding of S08a2's review**: a search engine that may not fetch `/_s/preview/...` never sees its `noindex`, so a private link somebody publishes could be listed with its token. `Allow: /_s/preview/` would cure that and contradicts "every other `/_s/` path refused": asked of the chain session on 25 December, 05:20 UTC; without an answer build the ruling as it stands.
+3. Not ruled on: every picture width from 1 to 1,920 is an address of its own in the network, so a stranger can force up to 1,920 reads of the store for each picture and minute (`autobuild/reports/TWS1S08a2.review.md`).
+
 ## Put into the prompts of the coming steps (besides the brief)
 
 - **S08a2 review**: a full verify only if it changes code or tests. The style after a release and robots.txt are ruled on above; not the review's work.
