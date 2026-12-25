@@ -6,6 +6,7 @@ import { Badge, Button, Input } from '@erp/ui';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import type { BlockProps } from '../../contract.ts';
 import { useAsk } from '../../hooks.ts';
+import { ConversationList } from './ConversationList.tsx';
 import { Messages } from './Messages.tsx';
 import type { ChatSettings } from './settings.ts';
 import { useConversation } from './useConversation.ts';
@@ -58,6 +59,12 @@ export default function ChatBlock({ id, settings }: BlockProps<ChatSettings>) {
     toInput.current = true;
     view.startNew();
   };
+  // From the list the input may be there already, and the focus moves at once.
+  const startFromList = () => {
+    view.startNew();
+    if (input.current) input.current.focus();
+    else toInput.current = true;
+  };
   const openAgain = () => {
     toInput.current = true;
     if (view.id !== null) view.open(view.id);
@@ -77,71 +84,76 @@ export default function ChatBlock({ id, settings }: BlockProps<ChatSettings>) {
       data-slot="chat-block"
       data-block-id={id}
       aria-label={heading}
-      className="bg-card text-card-foreground relative flex min-w-0 flex-col gap-3.5 rounded-xl border p-4.5"
+      className="bg-card text-card-foreground @container relative flex w-full min-w-0 flex-col rounded-xl border p-4.5"
     >
-      <div className="flex items-center gap-2.5">
-        <h2 className="min-w-0 text-base font-bold wrap-anywhere">{heading}</h2>
-        <Badge variant="signal">{t('chat.badge')}</Badge>
-      </div>
-      <Messages view={view} decisions={null} />
-      {failed && failed.errorKey !== ended ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <p role="alert" className="text-destructive text-sm">
-            {t(`chat.${failed.errorKey}`)}
-          </p>
-          {failed.retry ? (
-            <Button variant="outline" size="sm" onClick={retry}>
-              {t('chat.history.retry')}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {asks ? (
-        <form className="flex gap-2" onSubmit={send}>
-          <Input
-            ref={input}
-            value={draft}
-            maxLength={4000}
-            placeholder={placeholder}
-            aria-label={t('chat.input')}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          <Button type="submit" disabled={pending || status !== 'ready' || draft.trim() === ''}>
-            {t('chat.send')}
-          </Button>
-        </form>
-      ) : (
-        <div className="flex flex-col items-start gap-2.5">
-          <p
-            id={noticeId}
-            // Said at once, but not when a full conversation is opened or just got its last answer.
-            role={state === 'full' && !failed ? undefined : 'alert'}
-            className="text-sm"
-          >
-            {t(`chat.${ended ?? 'history.loadFailed'}`)}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {ended === null ? (
-              <Button ref={wayOn} variant="outline" onClick={openAgain}>
-                {t('chat.history.retry')}
-              </Button>
-            ) : null}
-            <Button
-              ref={ended === null ? undefined : wayOn}
-              aria-describedby={noticeId}
-              onClick={startNew}
-            >
-              {t('chat.history.new')}
-            </Button>
+      <div className="flex min-w-0 flex-col gap-3.5 @3xl:flex-row @3xl:items-start">
+        {view.kept ? <ConversationList view={view} onNew={startFromList} /> : null}
+        <div className="flex min-w-0 flex-1 flex-col gap-3.5">
+          <div className="flex items-center gap-2.5">
+            <h2 className="min-w-0 text-base font-bold wrap-anywhere">{heading}</h2>
+            <Badge variant="signal">{t('chat.badge')}</Badge>
           </div>
+          <Messages view={view} decisions={null} />
+          {failed && failed.errorKey !== ended ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <p role="alert" className="text-destructive text-sm">
+                {t(`chat.${failed.errorKey}`)}
+              </p>
+              {failed.retry ? (
+                <Button variant="outline" size="sm" onClick={retry}>
+                  {t('chat.history.retry')}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {asks ? (
+            <form className="flex gap-2" onSubmit={send}>
+              <Input
+                ref={input}
+                value={draft}
+                maxLength={4000}
+                placeholder={placeholder}
+                aria-label={t('chat.input')}
+                onChange={(e) => setDraft(e.target.value)}
+              />
+              <Button type="submit" disabled={pending || status !== 'ready' || draft.trim() === ''}>
+                {t('chat.send')}
+              </Button>
+            </form>
+          ) : (
+            <div className="flex flex-col items-start gap-2.5">
+              <p
+                id={noticeId}
+                // Said at once, but not when a full conversation is opened or just got its last answer.
+                role={state === 'full' && !failed ? undefined : 'alert'}
+                className="text-sm"
+              >
+                {t(`chat.${ended ?? 'history.loadFailed'}`)}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {ended === null ? (
+                  <Button ref={wayOn} variant="outline" onClick={openAgain}>
+                    {t('chat.history.retry')}
+                  </Button>
+                ) : null}
+                <Button
+                  ref={ended === null ? undefined : wayOn}
+                  aria-describedby={noticeId}
+                  onClick={startNew}
+                >
+                  {t('chat.history.new')}
+                </Button>
+              </div>
+            </div>
+          )}
+          {view.kept ? null : (
+            <p className="text-muted-foreground text-xs">{t('chat.history.notKept')}</p>
+          )}
+          <p role="status" className="sr-only">
+            {said}
+          </p>
         </div>
-      )}
-      {view.kept ? null : (
-        <p className="text-muted-foreground text-xs">{t('chat.history.notKept')}</p>
-      )}
-      <p role="status" className="sr-only">
-        {said}
-      </p>
+      </div>
     </section>
   );
 }

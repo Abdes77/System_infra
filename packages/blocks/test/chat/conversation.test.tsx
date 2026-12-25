@@ -97,8 +97,11 @@ const send = async (text: string) => {
   await setValue(q('input'), text);
   await click(q('button[type="submit"]'));
 };
+/** A button of the conversation; the list beside it has its own (list.test.tsx). */
 const button = (name: string) =>
-  [...page.host.querySelectorAll('button')].find((b) => b.textContent === name);
+  [...page.host.querySelectorAll('button')].find(
+    (b) => b.textContent === name && !b.closest('[data-slot="conversation-list"]'),
+  );
 const log = () => q('[role="log"]')?.textContent ?? '';
 const said = () => q('[role="status"]')?.textContent ?? '';
 const alert = () => q('[role="alert"]')?.textContent ?? null;

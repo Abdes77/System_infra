@@ -224,7 +224,10 @@ describe('chat block', () => {
     expect(items[3]?.textContent).toContain('You have 3 deals.');
     expect(q('[role="alert"]')).toBeNull();
     expect(ask).not.toHaveBeenCalled();
-    for (const member of Object.values(others)) expect(member).not.toHaveBeenCalled();
+    // The list of conversations reads its first page; nothing else is asked for by itself.
+    const { list, ...untouched } = others;
+    expect(list).toHaveBeenCalled();
+    for (const member of Object.values(untouched)) expect(member).not.toHaveBeenCalled();
   });
 
   it('shows a short notice when the runtime has no chat', async () => {

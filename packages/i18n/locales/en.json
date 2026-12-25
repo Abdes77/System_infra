@@ -663,6 +663,21 @@
       "settings": {
         "title": "Title",
         "placeholder": "Input hint"
+      },
+      "list": {
+        "title": "Conversations",
+        "loading": "Loading the conversations…",
+        "none": "No conversations yet.",
+        "failed": "The conversations could not be loaded.",
+        "more": "Load more",
+        "moreFailed": "No more conversations could be loaded. Try again.",
+        "closed": "Closed",
+        "delete": "Delete: {{title}}",
+        "deleteTitle": "Delete this conversation?",
+        "deleteText": "It is deleted for good, with its answers. Proposals that are not confirmed end with it.",
+        "remove": "Delete",
+        "cancel": "Cancel",
+        "deleteFailed": "The conversation could not be deleted. Try again."
       }
     },
     "figure": {

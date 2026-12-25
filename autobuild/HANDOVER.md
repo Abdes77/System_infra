@@ -49,3 +49,12 @@ Board order 440 gives the track to chain E. Two points decided for the review of
    it right; an accessibility finding is repaired, never silenced.
 
 `packages/server/test/scim/harden.test.ts` ("T12E harden 10", 401 in place of 429) is not the step's: run once more, report, not changed.
+
+**To settle at the merge of `main` that holds pull request 216 (board order 477):** two users of one browser. The chat keeps the open
+conversation in the block's own state (`useConversation`), outside the query clients. Check that it is emptied when `me` names
+another person (`onOtherUser` of `@erp/runtime`; a block may not import the runtime, so through the runner or the shell's own part), with
+a test. In S05's step: the list of conversations, the same question.
+
+**For the review of TUI16S05 (board order 644):** a list that pages must start over from its first page when the server refuses its cursor
+(`invalid_cursor`; for the chat's list `packages/server/src/procedures/ai.ts`, `listConversations`), never show an error for it. "Load
+more" of `useConversations.ts` is judged on this, with a test; every other failed "Load more" keeps what is shown, as the brief says.

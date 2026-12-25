@@ -9703,3 +9703,11 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI16S04: the reason of an ended conversation is said by its notice (`role="alert"`) and the title of a closed or gone one is dropped too; the focus goes to "New conversation" only when it was lost with the input.
 - TUI16S04: the list of messages is an `ol` inside the element with `role="log"`, not the log itself (an `li` directly in a log is a serious finding of the accessibility scan).
 - TUI16S04: `packages/blocks/test/standard.test.ts` lists `@erp/db/id` among the modules a block may import (the chat makes the id of a question with `newId()`; the import rules of `.dependency-cruiser.cjs` already allow blocks this one entry of `@erp/db`, and `@erp/db` itself stays refused).
+- TUI16S05: in a narrow container the list of conversations is a panel behind a button and not a native select (default 4 of the track's spec: an entry also has Delete and says "closed").
+- TUI16S05: an entry's button holds the title only and covers the entry; the day and "Closed" are its description (with the date inside the button its name did not hold what it shows, a finding of the accessibility scan).
+- TUI16S05: the icon button that deletes shows the character "×", as the filter editor of the list does (`@erp/ui` exports no icon, its source is frozen for this step, and a block imports none from elsewhere).
+- TUI16S05: when the first page is read again, entries behind it stay; one that the page covers and no longer holds is dropped, and when page and list have nothing in common the list starts again from the page (no gap, no entry twice).
+- TUI16S05: the panel closes on "New conversation" too, and the focus goes to the question; after choosing an entry it goes to "Conversations".
+- TUI16S05: pressing the entry of the open conversation reads it again instead of opening it anew (a question on its way stays on screen).
+- TUI16S05: the test "asks with converse" in `chat.test.tsx` now expects `list` to be called, and the helper of `conversation.test.tsx` that finds a button skips the list, which has its own "New conversation" (both held only while there was no list).
+- TUI16S05: a page of "Load more" that comes after the list was started again is left out, and "Load more" reads on from the new list (it would leave a gap).

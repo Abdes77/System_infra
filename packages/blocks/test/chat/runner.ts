@@ -8,6 +8,7 @@ import type {
   AskRunner,
   Conversation,
   ConversationMessage,
+  ConversationPage,
   ConverseAnswer,
   ConverseInput,
 } from '../../src';
@@ -43,6 +44,15 @@ export interface FakeRunner {
   asked: Call<readonly AskMessage[], AskAnswer>[];
   conversed: Call<ConverseInput, ConverseAnswer>[];
   got: Call<string, Conversation>[];
+}
+
+/** As `fakeRunner`, where the list and deleting wait for the test too. */
+export function listRunner() {
+  const fake = fakeRunner();
+  const listed = queue<string | undefined, ConversationPage>();
+  const removed = queue<string, void>();
+  fake.runner = { ...fake.runner, list: listed.call, remove: removed.call };
+  return { ...fake, listed: listed.calls, removed: removed.calls };
 }
 
 export function fakeRunner(): FakeRunner {

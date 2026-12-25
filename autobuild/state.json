@@ -4,7 +4,16 @@
   "started_at": "2026-12-24T03:32:33Z",
   "runner": "01LiNex3pji4HERxwXibVezg",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI16S05",
+    "phase": "review",
+    "attempt": 3,
+    "base": "454b927c5365e900f4b35eb4827a1b974630f672",
+    "issued": false,
+    "issued_at": "2026-12-25T01:15:07Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI16S01": {
       "status": "todo",
@@ -37,7 +46,7 @@
     },
     "TUI16S05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 3
     },
     "TUI16S06": {
       "status": "todo",
@@ -114,12 +123,12 @@
   "watchdog": "trig_0157sAhsAnf1Rk7GPwy6fvmJ",
   "runner_started_at": "2026-12-24T03:32:36Z",
   "last_failure": {
-    "id": "TUI16S01",
+    "id": "TUI16S05",
     "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI16S01.md) says:\nTUI16S01: the limit fix is done and its two checks pass. `pnpm verify` is still red on one test outside this step (`ai/actions.test.ts` lacks a cleanup line), which the brief forbids repairing here.\n\n## What blocks\n\n`packages/server/test/support/staff-member.test.ts` > \"every test file that makes one removes them at its end\" fails in the full run and when run alone:\n\n    AssertionError: expected [ 'ai/actions.test.ts' ] to deeply equal []\n\n`packages/server/test/ai/actions.test.ts` calls `supportSession(app, ...)` (line 1687), which makes a staff member, but the file never registers the cleanup. The file and the check were last touched by T13B commits and the TUI16 merge e3bdd5f62, not by this step.\n\nFix (not applied, outside \"Owns\"), in `packages/server/test/ai/actions.test.ts`, next to the other imports and top-level hooks:\n\n    import { removeSupportStaff } from '../support/staff-member.ts';\n    afterAll(removeSupportStaff);\n\nThe check's pattern wants the second line exactly, at the start of a line. `afterAll` is already imported (line 31). The brief or plan needs to let a step make this edit.\n\n## Done when\n\n- `pnpm verify` exits 0: NOT MET.\n\n      Verify: exit 1 in 2237 s\n\n  It ",
-    "log": null,
-    "at": "2026-12-24T04:21:13Z"
+    "attempt": 2,
+    "summary": "\"node autobuild/steps/tui16-checks.mjs report TUI16S05\" exited with code 1 (twice in a row). Last output:\ntui16-checks report: autobuild/reports/TUI16S05.md lacks the line \"Verify: exit 0 in <n> s\" (one full pnpm verify, run to its end)",
+    "log": "autobuild/logs/TUI16S05.build.2.log",
+    "at": "2026-12-25T01:15:07Z"
   },
   "taken_over_at": "2026-12-24T21:53:58Z"
 }
