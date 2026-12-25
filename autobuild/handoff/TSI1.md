@@ -1,33 +1,27 @@
-# Hand-over of track TSI1, 24 December 2026, before chain A's pause
+# Hand-over of track TSI1, 25 December 2026 (chain E, branch claude/final-build-tsi1-a-e)
 
-Branch `claude/final-build-tsi1-a`. Read `autobuild/PLAN_NOTES.md` ("Actions you must take") before anything else: it corrects the
-models `ab.mjs` prints and says when `main` is merged. Continue with `node autobuild/ab.mjs takeover`, then `resume`, then `start`.
+Chain A began the track; chain E continues it on a copy (chain session `session_01LiNex1M42LrVkP4TRdz6q8`). Read `autobuild/PLAN_NOTES.md` ("Actions you must take") before anything else. In a new session:
+`node autobuild/ab.mjs takeover`, `resume` when paused, `start`; `lean on` when the agent types autobuild-builder and autobuild-reviewer exist. `autobuild/state.json` says where the run stands.
 
 ## Where it stands
 
-- Done, reviewed, pushed: S02 (recorded requests), S03 (platform tables and functions), S04 (units), S05 (registering). 4 of 16.
-- **S06 (picking a version, the record): built and committed, NOT reviewed.**
-- Next after S06's review: S08, S07, S09, S10, S11, S12, S10a, S10b, S10c, S13, S14 (order of the plan).
-
-## S06
-
-- Built, its gate passed and it is committed (`TSI1S06: Picking a version, ...`). **The next action is its review** (Opus, high):
-  `node autobuild/ab.mjs next` prints it after `resume`.
-- Two full runs of `pnpm verify` were red on time limits in files the step does not touch (`tools/db/prune-test-tenants.test.ts` both
-  times); the third, on local databases made anew with nothing else running, ended with exit 0 in 2,596 s (78,656 passed, 0 failed).
-- For the reviewer: the savepoint is an `exception` block inside the database, not one from the process as in `arm.ts`; a touch can be
-  counted twice when another run of the unit wrote in between; `registry.test.ts` starts its import walk at `hash.ts`; `fast-check` is a
-  new development dependency of `packages/server`.
+- Done, reviewed, pushed: S02 to S10 (S08 and S10 reviewed on Fable; S10's review also read the tenant isolation of S07). 9 of 16.
+- Next: S11 (isolation attacks), S12 (measuring), S10a, S10b, S10c (the pages), then `main` is merged once (PLAN_NOTES, action 4), S13 (acceptance), S14 (documents).
+- Fable: only S11's review, and only when its report names repaired product code (action 3), under 70 % of the account's usage; it stood at 62 % on 25 December 06:49 UTC.
 
 ## Traps
 
-- Local databases that knew an earlier 4401: `remake-dbs` (the review of S03 changed it). In a fresh container `pnpm db:setup && pnpm db:migrate` is enough.
-- The full run takes 37 to 47 minutes here. The test database grows with closed test tenants and slows down; order 260 point 5 says `main`
-  repairs that by itself. `main` is merged once, before S13 (PLAN_NOTES, action 4); order 198 and 260 list what changes for tests then.
-- Never two vitest runs side by side: each closes the stale test tenants of the other.
-- `replan` is refused while a step is open: `pause`, run the gate, change the plan, `replan`, `resume`.
-- S10's brief was changed after S05's review: a put-back also sets aside a waiting base (rule 4), and two known limits go to S14.
-- This branch holds TSI0 (pull request 165), the part 58 design (168) and the shared staff page parts of TUI08 and TUI19 (442d25f13).
-  TKNW2 is in `main` since 3dc414200. TSI1's pull request comes after 165.
-- Reviews on Fable: S08 and S10 only (and S11 if it repairs product code), under 70 % of the account's Fable usage; 13 % on 23 December (read it again).
-- Check-in of the first session: `trig_019QS6XVwMWvhkh9p3WTEVso`, switched off at the pause; a new session makes its own.
+- **A full `pnpm verify` takes 38 to 44 minutes** and is red at `tools/db/prune-test-tenants.test.ts` (120 s) once some thousand test tenants are left in `erp_test`. Clear them first (`autobuild/steps/TSI1-common.md` says how); the case then takes 6 s.
+- Never two vitest runs side by side. `vacuumdb --full` on `erp_test` without `-j` (with it, it deadlocks) and only while no test runs.
+- `replan` is refused while a step is open: `pause` before the gate of the review, run the gate, change the briefs, `replan`, `resume`.
+- The script's commits carry the session line of the first session; that is its plan file, not a second session at work.
+
+## For the merge of main and the closing
+
+- PLAN_NOTES, action 4, holds the list of the board's orders. Besides: the keeper's repairs 6 (`packages/server/src/ai/allowance.ts`, `refuseAiCall` and `writeAiUsage`) change the knowledge extraction that S08 changed too, and `model-callers.test.ts` lists the callers; no pushes while a pull request is open and not at the head (675); main's new time-sorted cursors (`utcText`, `afterSql`) are imported, not copied.
+- `lockActiveTenant` in packages/server-admin/src/automations/store.ts becomes main's `lockTenant`.
+- Wanted value of the new job `automations.results` once `defineJob({ account })` is in main (order 684): `waits`. It only counts what was done and asks no model; nothing is lost while it waits. The removal of old units runs inside `lifecycle.sweep`, which has a value of its own.
+
+## For TSI2 and TSI3
+
+- S14's brief holds them: the chain session's decision on design 5.4 and three facts of part 43 about modes. From S10's review: who may grant the feature `automations.trials` should be held as tightly as `automations.manage`.

@@ -38,6 +38,11 @@ Attacks on the borders this track touches, as tests that stay: tenant A never re
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0 **(gate)**; you may run K1 once to see that its detail counts every tenant table and every job
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0; the report has the line `Verify: exit 0 in <seconds> s`
 
+## What a pushed text may say (order 685: the repository is public)
+
+- A hole in code that is **already in `main`** (tenancy, sign-in, permissions, money; anything not first added by this track): the report says number, area and severity and that the orchestrator was told, nothing of how it is done, and no test that shows it is added. The steps go into your final message only. A hole in this track's own, unmerged code is repaired here and described as usual.
+- No line you write uses `URL.canParse` (order 679); `new URL` in a try.
+
 ## For the reviewer
 
 Name the attack that is missing, and write it. If the report names product code under `Repaired:`, judge each repair first: does it close the hole or only the attack?
