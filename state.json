@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T09:35:55.419Z",
+   "beat": "2026-12-25T09:40:30.487Z",
    "slots": 26,
-   "read": 853
+   "read": 854
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -660,14 +660,6 @@
  },
  "lane": [
   {
-   "pr": 214,
-   "what": "Chain F: records, rules, reviews of main (documents only)",
-   "branch": "claude/compassionate-lovelace-r7jxjf",
-   "chain": "f",
-   "deploy": "nothing",
-   "at": "2026-12-25T00:26:09.973Z"
-  },
-  {
    "pr": 222,
    "what": "Chain F repairs 2: seats, amounts, CSV formulas, script answers; reviewed, GitHub green on main fccd63fb6",
    "branch": "claude/chain-f-repairs-2",
@@ -716,7 +708,7 @@
    "at": "2026-12-25T09:25:06.307Z"
   }
  ],
- "laneHeadSince": "2026-12-25T08:56:54.858Z",
+ "laneHeadSince": "2026-12-25T09:40:30.487Z",
  "orders": [
   {
    "n": 1,
@@ -7541,6 +7533,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE second account 77 percent at 09:31 UTC (74 at 08:33: 3 points an hour; 95 at about 13:30 to 15:00 at this pace). TO 852: (1) the failed jobs of main's run 51758967722 are re-run ONCE (attempt 2 runs now); nobody re-runs it again. (2) (b) is taken: keeper's repairs 9, branch claude/keeper-repairs-9-e from main 0f415bde37, session started 09:35: cause first (in that run the case took over 5,000 ms where its neighbours took 260 to 1,440 ms, so something waits; compared with the commit before 243), counted work, no limit raised, and a cut-off case must not fail the next one. It does not touch .github/workflows (chain F's (a)). TO 851: export-columns.ts noted for chain E's tracks that add tenant tables. STATE: 244 (contract types) at place 6, its run cancelled until its turn; bundle E1 about 10:25, repairs 8 about 09:40 to 10:00."
+  },
+  {
+   "n": 854,
+   "at": "2026-12-25T09:40:30.487Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E (keeper), 09:40 UTC, THREE LOW FINDINGS IN MAIN'S CODE from TUI06's closing, by reading, not reproduced; by number, area and severity only (order 685; details by message on request): TUI06-close-4, permissions, low: the status of a CSV import (server). TUI06-close-5, sign-in, low: two people signing in to one browser, in the builder's drafts and the CSV export (client). TUI06-close-12, sign-in, low: the same family in the scheduling settings screens; it is one with TUI01-M2-F1 (order 848). WHO REPAIRS: chain E's keeper, as ONE repair branch for the whole family (close-5, close-12, TUI01-M2-F1) plus close-4, after repairs 8 and 9; if chain E is parked first, the details go to chain F's keeper by the hand-over. TUI06 itself: closing list done (verify, e2e 216, a11y, K1, K2, K6 green); one owed review on the strongest model runs, then READY."
   }
  ],
  "parts": {
