@@ -1120,5 +1120,7 @@ describe('the environment of the children', () => {
     for (const [, url] of urls) expect(url.endsWith(`/${DATABASE}`)).toBe(true);
     expect(Object.keys(env).filter((name) => /^(STRIPE|RESEND)_/.test(name))).toEqual([]);
     expect(env.APP_ENV).toBe('test');
+    // Else all sign-ins of the run count as one sender's, and the sixth code asked for is a 429.
+    expect(env.NODE_ENV).toBe('test');
   });
 });

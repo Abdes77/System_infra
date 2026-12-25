@@ -1044,6 +1044,9 @@ export function paymentsEnv(base, { folder }) {
   }
   // What one child compiled the next one reads.
   env.NODE_COMPILE_CACHE = join(folder, 'compiled');
+  // The owners sign in with no proxy before the app that names their address: only a test's process
+  // leaves those uncounted (`localRun` in packages/server/src/auth/rate-limit.ts).
+  env.NODE_ENV = 'test';
   // Of this measurement alone: without it no payment starts.
   env.SITES_SIGNING_KEY = 'kpi-sites-signing-key-0123456789abcdef';
   return env;
