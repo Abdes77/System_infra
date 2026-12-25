@@ -177,16 +177,17 @@ export const SENDING_STEP_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The run goes on after a pause longer than `ACCOUNT_WAIT_LIMIT_MS`: it is `running` again and
- * remembers the wait in its `vars` (`ACCOUNT_WAITED_VAR`) until it ends at a step that sends or a
- * person retries it (`retryRun` forgets it). A change of its own before the step runs, so a run
- * that dies on the way still knows.
+ * The run goes on after a pause longer than `ACCOUNT_WAIT_LIMIT_MS`: it remembers the wait in its
+ * `vars` (`ACCOUNT_WAITED_VAR`) until a person retries it (`retryRun` forgets it). A change of its
+ * own before the step runs, once; the step's end moves the run on (`advanceRun`), so a step that
+ * is tried again still finds the run `paused` since the same time.
  */
 async function resumeAfterLongWait(
   ctx: JobContext,
   run: RunRow,
   stepRun: StepRunRow,
 ): Promise<void> {
+  if (run.vars[ACCOUNT_WAITED_VAR] === true) return;
   await commitChange(ctx.db, {
     actor: stepActor(run, stepRun),
     action: 'workflow.run.resume',
@@ -196,9 +197,8 @@ async function resumeAfterLongWait(
     async apply(tx) {
       await tx.query(
         `update tenant.workflow_runs
-            set status = 'running', vars = vars || jsonb_build_object($3::text, true),
-                updated_at = now()
-          where tenant_id = $1::uuid and id = $2::uuid and status = 'paused'`,
+            set vars = vars || jsonb_build_object($3::text, true)
+          where tenant_id = $1::uuid and id = $2::uuid and finished_at is null`,
         [tx.tenantId, run.id, ACCOUNT_WAITED_VAR],
       );
       return { runId: run.id, stepRunId: stepRun.id };
@@ -312,8 +312,8 @@ async function runStep(ctx: JobContext): Promise<JobResult> {
     // late by itself (review R5, MUST 2 and SHOULD A): judged where the run goes on, whatever that
     // step is, and kept on the run, so that it stops before the first step that sends, this one or
     // a later one. It ends `failed`, `account_waited`, named in its history, and a person retries
-    // it (`workflows.retry`) or leaves it. `updated_at` is the time of the pause: nothing writes
-    // the run while it is paused.
+    // it (`workflows.retry`) or leaves it. `updated_at` is the time of the pause: nothing moves
+    // it while the run is paused.
     const waitedNow =
       run.status === 'paused' && Date.now() - run.updatedAt.getTime() > ACCOUNT_WAIT_LIMIT_MS;
     if (SENDING_STEP_TYPES.has(step.type) && (waitedNow || run.vars[ACCOUNT_WAITED_VAR] === true)) {
