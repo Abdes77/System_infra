@@ -842,16 +842,15 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 4. Pull request 214, Chain F: records, rules, reviews of main (documents only), chain f. Deploy: nothing
 5. Pull request 222, Chain F repairs 2: seats, amounts, CSV formulas, script answers; reviewed, GitHub green on main fccd63fb6, chain f. Deploy: no migration; the script dispatch Worker is deployed again when script steps go online
 6. Pull request 228, TADG follow-up: the Google binding's repairs after the isolation and money reviews (packages/ads-wire-google and documents only; imported by no app), chain e. Deploy: nothing
-7. Pull request 231, TADB follow-up: the Microsoft binding's repairs after its three reviews (packages/ads-wire-microsoft, one server test and documents; imported by no app), chain e. Deploy: nothing
-8. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
-9. Pull request 234, TIMPVG, chain d. Deploy: nothing
-10. Pull request 235, TPO9, chain e. Deploy: nothing (no migration, variable, procedure, page or job; no app imports the package)
-11. Pull request 236, TAS3, chain e. Deploy: Tenant migration 4620_voice_recordings (one new table). Client app headers change (microphone=(self), media-src 'self' blob:). No new variable needed to start; without AZURE_SPEECH_KEY and AZURE_SPEECH_REGION speech answers not available. Feature assistant.voice starts off, in no plan.
-12. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
-13. Pull request 239, TAB2, chain e. Deploy: Platform migrations 4310, 4312, 4313 (index built concurrently, outside a transaction), 4314; tenant migration 4311; no variable; no start-up check. Staff worker reads Stripe events daily when STRIPE_SECRET_KEY is set.
-14. Pull request 240, TWS5, chain e. Deploy: Tenant migrations 4540 to 4543, additive; no variable; no start-up check; workers before the web apps. Features knowledge.core and knowledge.crawl start off.
-15. Pull request 241, TADL follow-up, part 1: LinkedIn first half of the binding (switched off) and seven repairs of main, chain e. Deploy: nothing
-16. Pull request 242, TLFK, chain e. Deploy: nothing (no variable, start-up check, migration or feature key; package @erp/finder is imported by nothing)
+7. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
+8. Pull request 234, TIMPVG, chain d. Deploy: nothing
+9. Pull request 235, TPO9, chain e. Deploy: nothing (no migration, variable, procedure, page or job; no app imports the package)
+10. Pull request 236, TAS3, chain e. Deploy: Tenant migration 4620_voice_recordings (one new table). Client app headers change (microphone=(self), media-src 'self' blob:). No new variable needed to start; without AZURE_SPEECH_KEY and AZURE_SPEECH_REGION speech answers not available. Feature assistant.voice starts off, in no plan.
+11. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
+12. Pull request 239, TAB2, chain e. Deploy: Platform migrations 4310, 4312, 4313 (index built concurrently, outside a transaction), 4314; tenant migration 4311; no variable; no start-up check. Staff worker reads Stripe events daily when STRIPE_SECRET_KEY is set.
+13. Pull request 240, TWS5, chain e. Deploy: Tenant migrations 4540 to 4543, additive; no variable; no start-up check; workers before the web apps. Features knowledge.core and knowledge.crawl start off.
+14. Pull request 241, TADL follow-up, part 1: LinkedIn first half of the binding (switched off) and seven repairs of main, chain e. Deploy: nothing
+15. Pull request 242, TLFK, chain e. Deploy: nothing (no variable, start-up check, migration or feature key; package @erp/finder is imported by nothing)
 
 ## Who builds what
 
@@ -947,7 +946,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 816; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T06:27Z, orders read 813 of 816; 12 places
 - d: last heard from 2026-12-25T06:23Z, orders read 810 of 816; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T06:37Z, orders read 816 of 816; 26 places
+- e: last heard from 2026-12-25T06:38Z, orders read 816 of 816; 26 places
 - f: last heard from 2026-12-25T05:47Z, orders read 805 of 816; 27 places
 
 ## Held by the owner
