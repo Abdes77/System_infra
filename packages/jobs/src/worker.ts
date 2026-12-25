@@ -1,53 +1,95 @@
 // The worker loop (docs/design/part-02.md sections 2.5 to 2.7 and 4, "Processes"): a process that
-// never stops. Per configured tenant database it opens one queue with pg-boss's supervise pass on,
-// writes its heartbeat into `jobs.workers` before it takes a job and every 10 seconds after, runs
-// the jobs of its queues through `runJob`, and, when asked, dispatches the due pointers once a
-// second, syncs its schedules at start and claims the due ones every 10 seconds (client only),
-// and takes the final failures of queue `dead`. On `stop()` it takes no new job, stops
-// dispatching, leaves the live builds (a heartbeat without its build), lets the running jobs end for
-// up to 25 seconds and closes its queues. A job cut off
-// returns to the queue when it expires. A lost database connection is logged and tried again; it
-// never ends the process.
-import type { DbRole } from '@erp/db';
+// never stops. It keeps one lane (`lane.ts`) per tenant database of a list: the queue, the
+// heartbeat, the jobs and the loops of that database. The list is `queueDatabases()`, the
+// environment and the registry together (TS6CS08), and is asked for again every 60
+// seconds (track TS6C): a new id gets a lane, an id that left loses it, and the other lanes never
+// notice. At the start `main` alone is opened without it: only the registry knows whether another
+// database of the environment is a restored copy, or disabled. A list that fails, or has not
+// answered after 30 seconds, closes and opens nothing. Every 10 seconds the worker writes on the
+// platform which databases it serves (`ServesNote`), for the drain pass.
+//
+// A worker lets an idle dedicated database sleep (TS6CS09a), once an operator allows it
+// (`readSleepSwitch`): the client worker, and the staff worker on a note of its own (TS6CS09b).
+// One loop, the watch, reads the registry's list and the switch every 10 seconds while there is a
+// dedicated database. It tells each lane its database's touch, asks the idle ones for their next
+// work, notes on the platform that one sleeps and closes its lane; and it opens the lane again
+// when that work is due, after a new touch, or when the switch says so. A worker that starts finds the databases asleep that another worker, or the drain pass, put to
+// sleep: it leaves them closed and takes over the watch (`meet`).
+//
+// On `stop()` every lane takes no new job, stops dispatching, leaves the live builds (a heartbeat
+// without its build), lets the running jobs end for up to 25 seconds and closes its queue. A job
+// cut off returns to the queue when it expires. A lost database connection is logged and tried
+// again; it never ends the process.
+import { type DbRole, listDatabases, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   assertDispatchConfigured,
   dispatchDatabaseIds,
-  JobFailure,
-  type JobFailureInfo,
-  MAX_CLAIM,
-  openQueue,
-  type Queue,
+  type QueueDatabase,
+  queueDatabases,
+  queueMayRunOn,
   type WorkerKind,
-  type WorkHandler,
   type WorkQueueName,
 } from '@erp/db/queue';
-import { consumeDead } from './dead.ts';
-import { buildsOverlap, dispatchOnce } from './dispatch.ts';
+import {
+  answersWithin,
+  BEAT_LOST_MS,
+  BEAT_MS,
+  DISPATCH_EVERY_MS,
+  type Lane,
+  type LaneSettings,
+  logError,
+  MIN_CLOSE_MS,
+  namedDatabases,
+  pauses,
+  type ServedDatabase,
+  type ServesNote,
+  servesCursor,
+  settlesWithin,
+  startLane,
+  turns,
+} from './lane.ts';
 import { configuredReporter, scrubMessage } from './registry.ts';
 import { reportableError, settleReports, throttledReport } from './report.ts';
-import { runJob } from './run.ts';
-import { runSchedules, SCHEDULE_EVERY_MS, syncSchedules } from './schedules.ts';
+import { SCHEDULE_EVERY_MS } from './schedules.ts';
+import {
+  isAsleep,
+  logSleep,
+  logWake,
+  readSleepState,
+  readSleepSwitch,
+  type SleepNote,
+  type SleepReason,
+  sleepAllowed,
+  sleepsNow,
+  wakeReason,
+  writeSleepNote,
+} from './sleep.ts';
 
 /** How long a stopping worker lets its running jobs end (design section 4). */
 export const STOP_GRACE_MS = 25_000;
-/** The heartbeat interval in milliseconds. */
-export const BEAT_MS = 10_000;
-/** The pause between two dispatch passes that found fewer than 500 pointers. */
-export const DISPATCH_EVERY_MS = 1_000;
+/** How often the list of tenant databases is asked for again. */
+export const DATABASES_EVERY_MS = 60_000;
+/** How often the touches of the dedicated databases and the switch of sleeping are read. */
+export const TOUCH_POLL_MS = 10_000;
+/** After this long one such read counts as failed; the sleeping ones still wake by time. */
+const TOUCH_WAIT_MS = 10_000;
+/** The database that is served whatever the platform answers, unless its registry row forbids it. */
+const MAIN = 'main';
+/** After this long a question to the platform counts as failed. */
+const PLATFORM_WAIT_MS = 30_000;
+/** How many lanes are opened at once, and after how long one that hangs counts no more. */
+const OPEN_AT_ONCE = 8;
+const OPEN_TURN_MS = 10_000;
 /**
- * How long after its first heartbeat an event still counts as one an older build may have sent
- * without a job of this build (T08ES16b; `runJob`'s `since`): the clocks of the process and the
- * database may differ by that much.
+ * How long a start waits for the first list and its lanes, once `main` was tried, and how long a
+ * database that is new waits for what the platform says about its sleep.
  */
-const SINCE_SLACK_MS = 10_000;
-/** The pause between two passes over queue `dead` (its polling interval). */
-const DEAD_EVERY_MS = 2_000;
-/** How often old rows of `jobs.failures` are deleted, and from what age (days). */
-const CLEANUP_EVERY_MS = 60 * 60 * 1000;
-const FAILURE_DAYS = 90;
+const START_WAIT_MS = 5_000;
 /** The pause before a queue that could not be opened is tried again. */
 const REOPEN_MS = 5_000;
+/** What `stop()` gives a lane beside the grace of its jobs; then it resolves without that lane. */
+const STOP_SLACK_MS = 5_000;
 const MAX_LOG_MESSAGE = 300;
 
 export interface StartWorkerOptions {
@@ -79,10 +121,36 @@ export interface StartWorkerOptions {
   /** Sync and claim only these of the registered schedules (with `dispatch`, client only). */
   scheduleNames?: readonly string[];
   /**
-   * Test seam: the tenant databases to open (default: every one with a dispatch URL). A scratch
-   * `schema` exists in one database only, so a test that passes `schema` names that database.
+   * Test seam: the ids of the tenant databases to serve, asked for at the start and every
+   * `DATABASES_EVERY_MS` after (default: `queueDatabases()`, with `main` opened before the first
+   * answer). An answer that rejects, or does not come within 30 seconds, changes nothing. An id
+   * has no kind here, so it is opened as a shared database.
+   */
+  databases?: () => Promise<readonly string[]>;
+  /**
+   * Test seam: a fixed list of tenant databases of the environment or the registry, never asked
+   * for again (not with `databases`). A scratch `schema` exists in one database only, so a test that passes `schema` names that
+   * database.
    */
   databaseIds?: readonly string[];
+  /** Test seam: the pause between two looks at `databases` (default `DATABASES_EVERY_MS`). */
+  refreshMs?: number;
+  /** Test seam: the pause before a database that could not be opened is tried again (5000). */
+  reopenMs?: number;
+  /**
+   * Test seam: whether the worker says on the platform which databases it serves (`ServesNote`).
+   * Default true, but false with `tenantIds` or `schema`: such a worker serves only a part of a
+   * database. The same for its notes about the databases it put to sleep (`SleepNote`).
+   */
+  serves?: boolean;
+  /** Test seam: the clock idling and sleeping are counted by, in ms (default `Date.now`). */
+  now?: () => number;
+  /** Test seam: the pause between two looks at the touches (default `TOUCH_POLL_MS`). */
+  touchPollMs?: number;
+  /** Test seam: the pause between two dispatch passes (default `DISPATCH_EVERY_MS`). */
+  dispatchEveryMs?: number;
+  /** Test seam: the pause between two claims of the due schedules (default `SCHEDULE_EVERY_MS`). */
+  scheduleEveryMs?: number;
 }
 
 /** A running worker. `stop()` resolves once its queues are closed; it is safe to call again. */
@@ -92,20 +160,8 @@ export interface WorkerHandle {
   stop(): Promise<void>;
 }
 
-/**
- * One JSON line on stderr; only a code and a shortened message of an error. For the errors of
- * the worker's own passes (the queue, the database), never for an error a job may have made.
- */
-function logError(event: string, fields: Record<string, unknown>, error: unknown): void {
-  const e = error as { code?: unknown; message?: unknown } | null | undefined;
-  console.error(
-    `${event} ${JSON.stringify({
-      ...fields,
-      code: typeof e?.code === 'string' ? e.code : undefined,
-      message: String(e?.message ?? error).slice(0, MAX_LOG_MESSAGE),
-    })}`,
-  );
-}
+/** A database as the worker's list names it; a list of a test knows no touch. */
+type ListedDatabase = ServedDatabase & Partial<Pick<QueueDatabase, 'touchedAt'>>;
 
 /** What the line of a stray error keeps of a code: the shape the runner keeps (`run.ts`). */
 const CODE = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -159,253 +215,391 @@ export async function reportStray(
 }
 
 /**
- * The handler of `queue.work`: one `runJob`. The runner settles a job itself (complete, fail);
- * under `work` pg-boss settles it after the handler, so the runner's settle of this job is
- * answered here and handed to pg-boss: a fail becomes a thrown `JobFailure` with the runner's
- * cleaned `{ code, message }`, a complete becomes a normal return. One job, one settle.
- */
-function workHandler(
-  queue: Queue,
-  role: DbRole,
-  overlap: () => Promise<boolean>,
-  since: Date,
-): WorkHandler {
-  return async (job) => {
-    let failure: JobFailureInfo | null = null;
-    const view: Queue = {
-      ...queue,
-      async complete(name, id) {
-        if (name === job.queue && id === job.id) return true;
-        return queue.complete(name, id);
-      },
-      async fail(name, id, info) {
-        if (name === job.queue && id === job.id) {
-          failure = info;
-          return true;
-        }
-        return queue.fail(name, id, info);
-      },
-    };
-    await runJob(job, { queue: view, role, overlap, since });
-    const failed = failure as JobFailureInfo | null;
-    if (failed) throw new JobFailure(failed.code, failed.message);
-  };
-}
-
-/**
- * Starts the worker loop in this process. Resolves once every configured tenant database was
- * tried once; a database that could not be reached is tried again every 5 seconds. Throws
- * `DbEnvError` (from `assertDispatchConfigured`) when the queue's connection URL is not set.
+ * Starts the worker loop in this process. Resolves once every tenant database of the list was
+ * tried once, but does not wait for a slow platform: 5 seconds after `main` was tried it resolves
+ * all the same. A database that could not be reached is tried again every 5 seconds, a list that
+ * could not be read likewise until it was read once. Throws `DbEnvError` (from
+ * `assertDispatchConfigured`) when the queue's connection URL is not set, and `TypeError` for an id
+ * of `databaseIds` nobody knows.
  */
 export async function startWorker(options: StartWorkerOptions): Promise<WorkerHandle> {
   const { role, kind, dispatch } = options;
   const queues = [...options.queues];
   const build = options.build ?? null;
   const graceMs = options.stopGraceMs ?? STOP_GRACE_MS;
+  const refreshMs = options.refreshMs ?? DATABASES_EVERY_MS;
+  const reopenMs = options.reopenMs ?? REOPEN_MS;
+  if (options.databaseIds && options.databases) {
+    throw new TypeError('startWorker takes databaseIds or databases, not both');
+  }
   // The error names the variable.
   assertDispatchConfigured();
-  const configured = dispatchDatabaseIds();
-  const databaseIds = options.databaseIds ? [...options.databaseIds] : configured;
-  for (const databaseId of databaseIds) {
-    if (!configured.includes(databaseId)) {
-      throw new TypeError(`startWorker: no dispatch URL for tenant database "${databaseId}"`);
-    }
-  }
+  const fixed = options.databaseIds && (await namedDatabases(options.databaseIds, 'startWorker'));
+  const { databases } = options;
+  const list = databases
+    ? async (): Promise<ListedDatabase[]> =>
+        (await databases()).map((databaseId) => ({ id: databaseId, kind: 'shared' }))
+    : // Never the answer to an earlier look, which the 60 seconds of the cache would allow: a new
+      // database would then wait for two looks.
+      () => queueDatabases({ maxAgeMs: 0 });
   const id = newId();
-  const startedAt = new Date();
-  const open = new Map<string, Queue>();
-  const loops: Promise<void>[] = [];
-  const wakers = new Set<() => void>();
+  const now = options.now ?? Date.now;
+  const touchPollMs = options.touchPollMs ?? TOUCH_POLL_MS;
+  /** The dedicated databases the switch allows to sleep, as the watch last read it. */
+  let sleepers = new Set<string>();
+  /** The sleeping databases, by id: none of them is in `wanted`. */
+  const asleep = new Map<string, { database: ServedDatabase; note: SleepNote }>();
+  /** Woken but not open yet: they were served until they slept, so a failed look stops none. */
+  const woken = new Set<string>();
+  /** Whether the last look at the list failed: then nothing but `main` is opened. */
+  let lookFailed = false;
+  const settings: LaneSettings = {
+    id,
+    startedAt: new Date(),
+    role,
+    kind,
+    queues,
+    dispatch,
+    build,
+    graceMs,
+    reopenMs,
+    turn: turns(OPEN_AT_ONCE, OPEN_TURN_MS),
+    // A database that is not open yet may have been retired since the last list that answered.
+    mayOpen: (databaseId) => !lookFailed || databaseId === MAIN || woken.has(databaseId),
+    maySleep: (databaseId) => sleepers.has(databaseId),
+    onOpened: (databaseId) => {
+      woken.delete(databaseId);
+      if (noted.has(databaseId)) void clearNote(databaseId);
+    },
+    now,
+    dispatchEveryMs: options.dispatchEveryMs ?? DISPATCH_EVERY_MS,
+    scheduleEveryMs: options.scheduleEveryMs ?? SCHEDULE_EVERY_MS,
+    ...(options.schema === undefined ? {} : { schema: options.schema }),
+    ...(options.superviseIntervalSeconds === undefined
+      ? {}
+      : { superviseIntervalSeconds: options.superviseIntervalSeconds }),
+    ...(options.tenantIds === undefined ? {} : { tenantIds: options.tenantIds }),
+    ...(options.scheduleNames === undefined ? {} : { scheduleNames: options.scheduleNames }),
+  };
+  /** The databases that should have a lane, and the lanes there are, closing ones included. */
+  const wanted = new Map<string, ServedDatabase>();
+  const lanes = new Map<string, Lane>();
+  const { pause, wake } = pauses();
   let stopping = false;
   let stopped: Promise<void> | null = null;
 
-  /** Waits `ms`, or less when the worker stops. */
-  const pause = (ms: number) =>
-    new Promise<void>((resolve) => {
-      const done = () => {
-        clearTimeout(timer);
-        wakers.delete(done);
-        resolve();
-      };
-      const timer = setTimeout(done, ms);
-      wakers.add(done);
-    });
-
-  const beat = async (queue: Queue) => {
-    await queue.beat({ id, kind, queues, build, startedAt });
+  /** The `touched_at` of each database as last read. */
+  const touches = new Map<string, number | null>();
+  /** Gives a database its lane; one whose lane still closes gets a new one after the close. */
+  const openLane = (database: ServedDatabase): void => {
+    if (stopping) return;
+    const databaseId = database.id;
+    wanted.set(databaseId, database);
+    if (lanes.has(databaseId)) return;
+    lanes.set(databaseId, startLane(database, settings, touches.get(databaseId)));
   };
 
-  /** A worker scoped to `tenantIds` (a test) leaves the shared `jobs.failures` alone. */
-  const cleans = options.tenantIds === undefined;
-  const cleanup = (queue: Queue) =>
-    queue.failures
-      .deleteOlderThan(FAILURE_DAYS)
-      .catch((error) =>
-        logError('worker.error', { step: 'cleanup', databaseId: queue.databaseId }, error),
-      );
+  /** Closes the lane of a database. Resolves once it is closed; never rejects. */
+  const closeLane = async (databaseId: string): Promise<void> => {
+    wanted.delete(databaseId);
+    woken.delete(databaseId);
+    const lane = lanes.get(databaseId);
+    if (!lane) return;
+    await lane.close();
+    if (lanes.get(databaseId) === lane) lanes.delete(databaseId);
+    // It came back meanwhile.
+    const again = wanted.get(databaseId);
+    if (again) openLane(again);
+  };
 
-  /** Repeats `pass` until the worker stops; an error is logged and the pass runs again later. */
-  const loop = (
-    step: string,
-    queue: Queue,
-    everyMs: number,
-    pass: () => Promise<boolean>,
-  ): Promise<void> =>
-    (async () => {
-      while (!stopping) {
-        let again = false;
-        try {
-          again = await pass();
-        } catch (error) {
-          logError('worker.error', { step, databaseId: queue.databaseId }, error);
-        }
-        if (!again && !stopping) await pause(everyMs);
-      }
-    })();
-
-  /** Opens the queue of one database, beats, and starts its work and loops. */
-  const openLane = async (databaseId: string): Promise<void> => {
-    let queue: Queue | null = null;
+  const says = options.serves ?? (options.tenantIds === undefined && options.schema === undefined);
+  /** The databases with a note on the platform that is this worker's to clear, or perhaps with one. */
+  const noted = new Set<string>();
+  /** When the watch last read the platform, by the clock of the heartbeats. */
+  let watchedAt: number | null = null;
+  /** Whether this worker has a watch, so may let a database sleep. */
+  const watches = kind === 'staff' || (role === 'client' && dispatch);
+  /** The dedicated databases whose note was looked at: from then on this worker knows better. */
+  const met = new Set<string>();
+  /**
+   * A dedicated database that is new to this worker. One that sleeps by its note stays closed, and
+   * this worker watches it from now on; any other is opened, and what stands in its note is cleared
+   * once it is open, whoever wrote it. What cannot be read means awake.
+   */
+  const meet = async (database: ListedDatabase): Promise<void> => {
+    const { id: databaseId, kind: is, touchedAt = null } = database;
+    met.add(databaseId);
+    let note: SleepNote | null = null;
     try {
-      queue = await openQueue({
-        databaseId,
-        supervise: true,
-        ...(options.superviseIntervalSeconds === undefined
-          ? {}
-          : { superviseIntervalSeconds: options.superviseIntervalSeconds }),
-        ...(options.schema === undefined ? {} : { schema: options.schema }),
-        ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
-      });
-      // A scratch schema of a test has its queues already, with the test's short limits.
-      if (options.schema === undefined) await queue.ensureQueues();
-      // The first heartbeat comes before the first job.
-      await beat(queue);
-      // Builds are counted as the dispatcher counts them (with `tenantIds`, a test: this worker).
-      const counted = options.tenantIds ? [id] : undefined;
-      const lane = queue;
-      const since = new Date(Date.now() + SINCE_SLACK_MS);
-      const handler = workHandler(queue, role, () => buildsOverlap(lane, counted, build), since);
-      for (const name of queues) await queue.work(name, handler);
-      // A stop meanwhile has not seen this queue: it is closed here instead.
-      if (stopping) throw new Error('the worker stopped while it started');
+      const [allowed, state] = await answersWithin(
+        START_WAIT_MS,
+        Promise.all([readSleepSwitch(role), readSleepState(kind, databaseId, role)]),
+      );
+      if (!state.empty) noted.add(databaseId);
+      if (sleepsNow({ id: databaseId, kind: is, touchedAt }, allowed, state.note, now())) {
+        note = state.note;
+      }
     } catch (error) {
-      await queue?.close({ timeoutMs: 1000 }).catch(() => {});
-      throw error;
+      noted.add(databaseId);
+      logError('worker.error', { step: 'sleep', databaseId }, error);
     }
-    const q = queue;
-    open.set(databaseId, q);
-    if (cleans) void cleanup(q);
-    if (dispatch) {
-      const dispatchOptions = options.tenantIds
-        ? { tenantIds: options.tenantIds, workerIds: [id] }
-        : {};
-      // A pass that found a full batch runs the next one at once.
-      loops.push(
-        loop(
-          'dispatch',
-          q,
-          DISPATCH_EVERY_MS,
-          async () => (await dispatchOnce(q, dispatchOptions)).claimed >= MAX_CLAIM,
-        ),
-      );
-    }
-    // A schedule is for a tenant job: the staff worker claims none.
-    if (dispatch && role === 'client') {
-      const scheduleOptions = {
-        ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
-        ...(options.scheduleNames ? { scheduleNames: options.scheduleNames } : {}),
-      };
-      let synced = false;
-      loops.push(
-        loop('schedules', q, SCHEDULE_EVERY_MS, async () => {
-          if (!synced) {
-            await syncSchedules(q, scheduleOptions);
-            synced = true;
-          }
-          await runSchedules(q, scheduleOptions);
-          return false;
-        }),
-      );
-    }
-    if (kind === 'worker') {
-      loops.push(
-        loop('dead', q, DEAD_EVERY_MS, async () => {
-          await consumeDead(q, { role });
-          return false;
-        }),
-      );
-    }
+    if (stopping) return;
+    if (!note) return openLane({ id: databaseId, kind: is });
+    // The list with its touch has just been read.
+    watchedAt = Date.now();
+    const own = { ...note, worker: id };
+    asleep.set(databaseId, { database: { id: databaseId, kind: is }, note: own });
+    logSleep(kind, databaseId, own);
+    // The database sleeps all the same when this fails: the note there is stays as it was.
+    await answersWithin(START_WAIT_MS, writeSleepNote(kind, databaseId, own, role)).catch((error) =>
+      logError('worker.error', { step: 'sleep', databaseId }, error),
+    );
   };
 
-  /** Tries one database until it is open or the worker stops. */
-  const reopen = async (databaseId: string): Promise<void> => {
+  /**
+   * Asks for the list once and starts what it changes. It waits for no lane, only for the notes
+   * about the dedicated databases that are new to it.
+   */
+  const refresh = async (): Promise<boolean> => {
+    let found: Map<string, ListedDatabase>;
+    try {
+      const answer = await answersWithin(PLATFORM_WAIT_MS, list());
+      // `openQueue` knows an id in lower case: two spellings are one database, so one lane.
+      found = new Map(
+        answer.map((entry) => [entry.id.toLowerCase(), { ...entry, id: entry.id.toLowerCase() }]),
+      );
+    } catch (error) {
+      lookFailed = true;
+      if (!stopping) logError('worker.error', { step: 'databases' }, error);
+      return false;
+    }
+    lookFailed = false;
+    if (stopping) return true;
+    const fromEnvironment = new Set(dispatchDatabaseIds());
+    for (const [databaseId, database] of [...wanted]) {
+      if (!found.has(databaseId)) {
+        void closeLane(databaseId);
+      } else if (lanes.get(databaseId)?.refused() && !fromEnvironment.has(databaseId)) {
+        // The password was changed: only a new opening reads the credential of the registry again.
+        // A variable cannot change while this process runs, so there it would change nothing.
+        void closeLane(databaseId);
+        openLane(database);
+      }
+    }
+    // A sleeping one that left the list stays closed; one that is in it is the watch's to wake.
+    for (const databaseId of [...asleep.keys()]) {
+      if (!found.has(databaseId)) asleep.delete(databaseId);
+    }
+    const unmet: ListedDatabase[] = [];
+    for (const database of found.values()) {
+      const { id: databaseId, kind: is, touchedAt } = database;
+      if (asleep.has(databaseId)) continue;
+      // From here on the watch reads it.
+      if (!touches.has(databaseId) && touchedAt !== undefined) {
+        touches.set(databaseId, touchedAt?.getTime() ?? null);
+      }
+      const known = met.has(databaseId) || lanes.has(databaseId);
+      if (is === 'dedicated' && watches && says && !known) unmet.push(database);
+      else openLane({ id: databaseId, kind: is });
+    }
+    await Promise.all(unmet.map(meet));
+    return true;
+  };
+
+  /** Asks again until the worker stops, one look after the other. Nobody waits for it. */
+  const refreshLoop = async (read: boolean): Promise<void> => {
+    let known = read;
     while (!stopping) {
-      await pause(REOPEN_MS);
-      if (stopping) return;
-      try {
-        await openLane(databaseId);
-        return;
-      } catch (error) {
-        logError('worker.error', { step: 'open', databaseId }, error);
-      }
+      // Without any list yet there is `main` at most: that is tried again as soon as a database is.
+      await pause(known ? refreshMs : Math.min(reopenMs, refreshMs));
+      if (!stopping) known = (await refresh()) || known;
     }
   };
 
-  for (const databaseId of databaseIds) {
+  /** The databases being asked or put to sleep now. */
+  const dozing = new Set<string>();
+
+  /** Clears the note about a database that is awake again. A failure is tried again by the watch. */
+  const clearNote = async (databaseId: string): Promise<void> => {
     try {
-      await openLane(databaseId);
+      await answersWithin(PLATFORM_WAIT_MS, writeSleepNote(kind, databaseId, null, role));
+      noted.delete(databaseId);
     } catch (error) {
-      logError('worker.error', { step: 'open', databaseId }, error);
-      loops.push(reopen(databaseId));
+      logError('worker.error', { step: 'sleep', databaseId }, error);
     }
+  };
+
+  /** Asks an idle lane once, and puts its database to sleep when the answer allows it. */
+  const fallAsleep = async (lane: Lane): Promise<void> => {
+    const { databaseId } = lane;
+    if (dozing.has(databaseId)) return;
+    dozing.add(databaseId);
+    try {
+      const rest = await lane.rest();
+      if (!rest) return;
+      const note: SleepNote = { worker: id, ...rest.note };
+      if (says) {
+        noted.add(databaseId);
+        await answersWithin(PLATFORM_WAIT_MS, writeSleepNote(kind, databaseId, note, role));
+      }
+      const database = lanes.get(databaseId) === lane ? wanted.get(databaseId) : undefined;
+      if (stopping || !database || !sleepers.has(databaseId) || !rest.holds()) {
+        // Something happened while the note was written.
+        if (says) await clearNote(databaseId);
+        return;
+      }
+      const sleep = { database, note };
+      asleep.set(databaseId, sleep);
+      logSleep(kind, databaseId, note);
+      await closeLane(databaseId);
+      // The last pass of the lane took work that nobody has run yet.
+      if (!rest.holds() && asleep.get(databaseId) === sleep) wakeLane(databaseId, 'due');
+    } catch (error) {
+      // Without its note no database sleeps.
+      logError('worker.error', { step: 'sleep', databaseId }, error);
+    } finally {
+      dozing.delete(databaseId);
+    }
+  };
+
+  /** Ends the sleep of a database: its lane opens as after any close. */
+  const wakeLane = (databaseId: string, reason: SleepReason | 'touched' | 'off'): void => {
+    const sleep = asleep.get(databaseId);
+    if (!sleep || stopping) return;
+    asleep.delete(databaseId);
+    logWake(kind, databaseId, reason);
+    woken.add(databaseId);
+    openLane(sleep.database);
+  };
+
+  /** Wakes the sleeping databases whose time has come, or that were touched since. */
+  const wakeDue = (): void => {
+    for (const [databaseId, { database, note }] of asleep) {
+      const touchedAt = touches.get(databaseId) ?? null;
+      const at = now();
+      // The last case: this machine's clock was set back, so its times say nothing any more.
+      const reason =
+        wakeReason(at, note, touchedAt) ??
+        (isAsleep(note, { kind: database.kind, touchedAt, now: at }) ? null : 'check');
+      if (reason) wakeLane(databaseId, reason);
+    }
+  };
+
+  /** One look at the touches and the switch, for all dedicated databases at once. */
+  const look = async (): Promise<void> => {
+    const [listed, allowed] = await answersWithin(
+      TOUCH_WAIT_MS,
+      Promise.all([listDatabases({ role, maxAgeMs: 0 }), readSleepSwitch(role)]),
+    );
+    if (stopping) return;
+    watchedAt = Date.now();
+    const served = new Map(
+      listed.filter(queueMayRunOn).map((entry) => [entry.id.toLowerCase(), entry]),
+    );
+    sleepers = new Set([...served].filter(([, e]) => sleepAllowed(e, allowed)).map(([key]) => key));
+    for (const [databaseId, { touchedAt }] of served) {
+      touches.set(databaseId, touchedAt?.getTime() ?? null);
+    }
+    for (const [databaseId, { database }] of asleep) {
+      const entry = served.get(databaseId);
+      // Out of service: it stays closed. Back in service, the next look at the list opens it.
+      if (!entry) asleep.delete(databaseId);
+      else if (!sleepers.has(databaseId)) {
+        database.kind = entry.kind;
+        wakeLane(databaseId, 'off');
+      }
+    }
+    for (const lane of lanes.values()) {
+      const touchedAt = touches.get(lane.databaseId);
+      if (!served.has(lane.databaseId) || touchedAt === undefined) continue;
+      lane.touched(touchedAt);
+      // One whose note could not be cleared yet is not asked: a new note comes after the clearing.
+      if (noted.has(lane.databaseId) && !dozing.has(lane.databaseId)) {
+        if (lane.isOpen()) void clearNote(lane.databaseId);
+      } else void fallAsleep(lane);
+    }
+  };
+
+  /** Looks every `touchPollMs`, and at the time a sleeping database is due. Nobody waits for it. */
+  const watch = async (): Promise<void> => {
+    let lookedAt = Number.NEGATIVE_INFINITY;
+    while (!stopping) {
+      const since = Date.now() - lookedAt;
+      if (since >= touchPollMs || since < 0) {
+        lookedAt = Date.now();
+        const dedicated = [...wanted.values()].some((database) => database.kind === 'dedicated');
+        if (dedicated || asleep.size > 0) {
+          await look().catch((error) => {
+            if (!stopping) logError('worker.error', { step: 'watch' }, error);
+          });
+        }
+      }
+      wakeDue();
+      const dueIn = Math.min(...[...asleep.values()].map(({ note }) => note.until - now()));
+      const lookIn = touchPollMs - Math.max(0, Date.now() - lookedAt);
+      await pause(Math.max(0, Math.min(lookIn, dueIn)));
+    }
+  };
+
+  let saying: Promise<void> | null = null;
+  /** Says which databases this worker serves: one write for all, never two at once. */
+  const say = (): void => {
+    if (!says || saying || stopping) return;
+    const serves = [...lanes.values()].filter((l) => l.serves()).map((l) => l.databaseId);
+    // A sleeping one is served by the watch, while that can see its touches.
+    if (watchedAt !== null && Date.now() - watchedAt < BEAT_LOST_MS) serves.push(...asleep.keys());
+    const note: ServesNote = { at: new Date().toISOString(), worker: id, serves };
+    const write = async () =>
+      platformApi(role).job_cursor_set(servesCursor(kind), JSON.stringify(note));
+    saying = answersWithin(PLATFORM_WAIT_MS, write())
+      .catch((error) => logError('worker.error', { step: 'serves' }, error))
+      .finally(() => {
+        saying = null;
+      });
+  };
+  const sayTimer = setInterval(say, BEAT_MS);
+
+  /** Every lane there is now was tried once. */
+  const allTried = async (): Promise<void> => {
+    await Promise.all([...lanes.values()].map((lane) => lane.tried));
+  };
+  if (fixed) {
+    for (const database of fixed) openLane(database);
+    await allTried();
+  } else {
+    if (!databases) openLane({ id: MAIN, kind: 'shared' });
+    const first = refresh();
+    void first.then(refreshLoop);
+    // Without the registry's list as its source the start waits for what the test gave it.
+    if (!databases) await allTried();
+    const rest = first.then(allTried);
+    if (databases) await rest;
+    else await settlesWithin(START_WAIT_MS, rest);
   }
 
-  const beats = setInterval(() => {
-    for (const q of open.values()) {
-      beat(q).catch((error) =>
-        logError('worker.error', { step: 'beat', databaseId: q.databaseId }, error),
-      );
-    }
-  }, BEAT_MS);
-  const cleanups = setInterval(() => {
-    if (cleans) for (const q of open.values()) void cleanup(q);
-  }, CLEANUP_EVERY_MS);
-
+  const openIds = [...lanes.values()].filter((l) => l.isOpen()).map((l) => l.databaseId);
+  if (watches) void watch();
   console.log(
-    `worker.started ${JSON.stringify({ id, kind, queues, dispatch, build, databases: [...open.keys()] })}`,
+    `worker.started ${JSON.stringify({ id, kind, queues, dispatch, build, databases: openIds })}`,
   );
+  say();
 
   const stop = async (): Promise<void> => {
     stopping = true;
-    clearInterval(beats);
-    clearInterval(cleanups);
-    for (const wake of [...wakers]) wake();
+    clearInterval(sayTimer);
+    wake();
     console.log(`worker.stopping ${JSON.stringify({ id, kind, graceMs })}`);
-    // The dispatch and dead passes under way end first: they use the queue's connections.
-    await Promise.allSettled(loops);
-    // It leaves the live builds before its last jobs end (T08ES16b): a heartbeat without its
-    // build, which `liveBuilds` does not count. Another build alone may then close events; this
-    // one's last runs close none (`buildsOverlap` misses this process's own build).
-    await Promise.allSettled(
-      [...open.values()].map((q) =>
-        q
-          .beat({ id, kind, queues, build: null, startedAt })
-          .catch((error) =>
-            logError('worker.error', { step: 'leave', databaseId: q.databaseId }, error),
-          ),
-      ),
+    await Promise.all(
+      [...lanes.values()].map(async (lane) => {
+        // A database that hangs must not hold the process: it has the grace of its jobs and the
+        // slack, one that never opened (it runs no job) the grace alone.
+        const ms = Math.max(graceMs, MIN_CLOSE_MS) + (lane.isOpen() ? STOP_SLACK_MS : 0);
+        if (await settlesWithin(ms, lane.close())) return;
+        const error = new Error('the lane did not close in time');
+        logError('worker.error', { step: 'close', databaseId: lane.databaseId }, error);
+      }),
     );
-    // No new job from here; running jobs end within the grace, then the connections close.
-    await Promise.allSettled(
-      [...open.values()].map((q) =>
-        q
-          .close({ timeoutMs: graceMs })
-          .catch((error) =>
-            logError('worker.error', { step: 'close', databaseId: q.databaseId }, error),
-          ),
-      ),
-    );
-    open.clear();
+    if (saying) await settlesWithin(STOP_SLACK_MS, saying);
     console.log(`worker.stopped ${JSON.stringify({ id, kind })}`);
   };
 

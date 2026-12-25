@@ -701,6 +701,11 @@ async function cookieSession(ctx: SessionLookupContext): Promise<OldSession | nu
   return (await cookieSessionFound(ctx))?.session ?? null;
 }
 
+/** The person of the request's own unexpired session cookie, or null. */
+export async function sessionUserId(ctx: SessionLookupContext): Promise<string | null> {
+  return (await cookieSessionFound(ctx))?.session.userId ?? null;
+}
+
 /** The route that stores a new passkey (design 2.11). */
 export const PASSKEY_REGISTER_ROUTE = '/passkey/verify-registration';
 /** The route that removes one of the person's passkeys. */

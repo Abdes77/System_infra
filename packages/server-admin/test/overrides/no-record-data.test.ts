@@ -223,7 +223,12 @@ describe('no record data in a staff answer', () => {
       'emailOps.paused': {},
       'emailOps.pause': { tenantId, reason: `sentinel test` },
       'emailOps.resume': { tenantId, reason: `sentinel test` },
-      'support.start': { tenantId, userId: member.members[0]?.userId, reason: 'sentinel test' },
+      'support.start': {
+        tenantId,
+        userId: member.members[0]?.userId,
+        reason: 'sentinel test',
+        staffId: owner.staffId,
+      },
       'signin.authenticatorRemove': { tenantId, userId: member.members[0]?.userId },
       'jobs.overview': undefined,
       'jobs.failures': { tenantId },
