@@ -560,6 +560,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 5. Pull request 219, TADK: the advertising spend guard, package @erp/ads (pure arithmetic; nothing imports it yet), chain c. Deploy: nothing: no migration, no variable, no feature key; no app imports the package
 6. Pull request 220, TS6C, chain e. Deploy: platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on
 7. Pull request 128, Chain E bundle 1: TADB (132), TADG (124), TADW (139), TLFR (135) and chain E's records with the catalog entries of TADR and TADQ; it answers the single entries 135, 139, 124, 132, chain e. Deploy: nothing
+8. Pull request 214, Chain F: records, rules, reviews of main (documents only), chain f. Deploy: nothing
 
 ## Who builds what
 
@@ -663,7 +664,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - c: last heard from 2026-12-25T00:25Z, orders read 545 of 546; 12 places
 - d: last heard from 2026-12-25T00:23Z, orders read 543 of 546; 14 places
 - e: last heard from 2026-12-25T00:25Z, orders read 546 of 546; 26 places
-- f: last heard from 2026-12-25T00:18Z, orders read 538 of 546; 27 places
+- f: last heard from 2026-12-25T00:26Z, orders read 538 of 546; 27 places
 
 ## Held by the owner
 

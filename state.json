@@ -43,7 +43,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T00:18:26.313Z",
+   "beat": "2026-12-25T00:26:09.973Z",
    "slots": 27,
    "read": 538
   }
@@ -740,6 +740,14 @@
    "chain": "e",
    "deploy": "nothing",
    "at": "2026-12-25T00:20:22.383Z"
+  },
+  {
+   "pr": 214,
+   "what": "Chain F: records, rules, reviews of main (documents only)",
+   "branch": "claude/compassionate-lovelace-r7jxjf",
+   "chain": "f",
+   "deploy": "nothing",
+   "at": "2026-12-25T00:26:09.973Z"
   }
  ],
  "laneHeadSince": "2026-12-24T21:34:33.892Z",
