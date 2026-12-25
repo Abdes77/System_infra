@@ -934,15 +934,15 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
-2. Pull request 234, TIMPVG, chain d. Deploy: nothing
-3. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
-4. Pull request 245, TS10S; reviewed twice on the strongest model, verify, e2e, K1, K2 green on 8a8fd3a7b, chain f. Deploy: platform migration 3310, additive; no variable
-5. Pull request 250, BUNDLE E1 of chain E: nine tracks (212, 228, 231, 235, 236, 239, 240, 241, 242); verify 127,724, e2e 213, K1 0 leaks on main 9d38f8b31, chain e. Deploy: tenant migrations 4311, 4540 to 4543, 4620; platform 0670, 4310, 4312, 4313 (index built concurrently), 4314; all additive; workers before the web apps
-6. Pull request 252, TWS18, chain e. Deploy: platform migrations 4578, 4579 before the release, additive; no variable needed to start; SITES_SIGNING_KEY only with the sites' project; client cron runs door-clean
-7. Pull request 253, TWS9, chain e. Deploy: after TWS18; platform migration 4530 (and 4578 of TWS18), tenant 4531 to 4533, all additive; no variable needed to start; payments.tenant stays off until docs/HUMAN_TODO.md 12.TWS9-1 is done
-8. Pull request 249, TIMPVN: import from Notion, key off, chain f. Deploy: nothing to migrate; one optional variable INTAKE_NOTION_TOKEN (live test only)
-9. Pull request 256, TUI01 part A: the shared shell (menu, Today, Settings, phone); part B of TUI01 stays open, chain e. Deploy: nothing to set; pnpm seed:templates publishes a new version of the template crm; staff upgrade existing workspaces; no migration
+1. Pull request 234, TIMPVG, chain d. Deploy: nothing
+2. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
+3. Pull request 245, TS10S; reviewed twice on the strongest model, verify, e2e, K1, K2 green on 8a8fd3a7b, chain f. Deploy: platform migration 3310, additive; no variable
+4. Pull request 250, BUNDLE E1 of chain E: nine tracks (212, 228, 231, 235, 236, 239, 240, 241, 242); verify 127,724, e2e 213, K1 0 leaks on main 9d38f8b31, chain e. Deploy: tenant migrations 4311, 4540 to 4543, 4620; platform 0670, 4310, 4312, 4313 (index built concurrently), 4314; all additive; workers before the web apps
+5. Pull request 252, TWS18, chain e. Deploy: platform migrations 4578, 4579 before the release, additive; no variable needed to start; SITES_SIGNING_KEY only with the sites' project; client cron runs door-clean
+6. Pull request 253, TWS9, chain e. Deploy: after TWS18; platform migration 4530 (and 4578 of TWS18), tenant 4531 to 4533, all additive; no variable needed to start; payments.tenant stays off until docs/HUMAN_TODO.md 12.TWS9-1 is done
+7. Pull request 249, TIMPVN: import from Notion, key off, chain f. Deploy: nothing to migrate; one optional variable INTAKE_NOTION_TOKEN (live test only)
+8. Pull request 256, TUI01 part A: the shared shell (menu, Today, Settings, phone); part B of TUI01 stays open, chain e. Deploy: nothing to set; pnpm seed:templates publishes a new version of the template crm; staff upgrade existing workspaces; no migration
+9. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
 
 ## Who builds what
 
@@ -1036,7 +1036,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 914; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T08:26Z, orders read 839 of 914; marked away until 2026-12-29T21:00Z; 12 places
 - d: last heard from 2026-12-25T08:21Z, orders read 837 of 914; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T14:06Z, orders read 913 of 914; 26 places
+- e: last heard from 2026-12-25T14:15Z, orders read 913 of 914; 26 places
 - f: last heard from 2026-12-25T14:10Z, orders read 914 of 914; 27 places
 
 ## Held by the owner
