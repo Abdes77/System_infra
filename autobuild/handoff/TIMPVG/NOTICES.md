@@ -28,18 +28,18 @@ A notice is `{ code, object?, column?, count }`, never a cell's text. Its senten
 | `too_many_columns` | fields | put the needed columns further left |
 | `columns_not_looked_at` | fields | the same |
 | `rows_above_header` | read | look whether a title only was left out |
-| `columns_added` | read | read the columns again, then import |
+| `columns_added` | read | read the columns again, then import; after `too_many_columns` it is about the same columns: put the needed ones further left |
 | `cells_without_column` | read | the same; or name the column in the header row |
 | `rows_added` | read | import again |
 | `error_cells` | read, column | repair the formulas, import again |
 | `loading_cells` | read, column | open the sheet, wait, import again |
-| `currency_not_read` | read, column | choose the currency for the column, or give the cells a format that names it (`SEK`, `€`) |
+| `currency_not_read` | read, column | choose the currency for the column, or give the cells a format that names it (`SEK`, `€`); also given when the currency is clear but the field is not of the type `money` |
 | `time_cut` | read, column | format the column as date and time if the time matters |
 | `time_zone_unknown` | read, column | set a time zone in the sheet's settings |
 | `date_as_number` | read, column | correct the dates, or clear the date format of plain numbers |
 | `time_as_number` | read, column | know that 1.5 is 36 hours, or format the column as a number |
 | `percent_as_fraction` | read, column | know that 0.5 is 50%; the value is right |
-| `zeros_cut` | read, column | format the column as plain text if the zeros matter (`01,234`, `007 kr`) |
+| `zeros_cut` | read, column | format the column as plain text if the zeros matter (`01,234`, `01.234` for 1234, `007 kr`) |
 
 ## Google Contacts
 

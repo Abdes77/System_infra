@@ -351,7 +351,8 @@ describe('import_groups', () => {
 
   it('a missing list is no rows; other shapes and tokens are bad_answer', async () => {
     s.fault = says({ nextSyncToken: 'a b' });
-    expect(await output('import_groups', { size: 10 })).toEqual({ rows: [] });
+    // Of the sync token, which is never sent back, only that it is there.
+    expect(await output('import_groups', { size: 10 })).toEqual({ rows: [], last: true });
     const odd: Json[] = [
       { contactGroups: {} },
       { contactGroups: [1] },

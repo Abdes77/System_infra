@@ -2303,8 +2303,185 @@ describe('H14: what would look right and be wrong', () => {
       const cursor = JSON.stringify({ ...place, x });
       expect(await codeOf(q, fields, { cursor }), String(x)).toBe('cursor_expired');
     }
+    // `x` is 2 here, more than a longest stretch of 1.
+    for (const m of [0, 1, 65, 2.5, '2', null]) {
+      const cursor = JSON.stringify({ ...place, m });
+      expect(await codeOf(q, fields, { cursor }), `m ${m}`).toBe('cursor_expired');
+    }
     expect(q.sent).toEqual([]);
   });
+});
+
+// ---------- H15 ----------
+
+describe('H15: a stretch that is too large or too late', () => {
+  const lastRange = (url: URL) => rangesOf(url).at(-1) ?? { from: 1, to: 0 };
+  /** The rows of the third range: only a later page has one. */
+  const stretchOf = (url: URL): number => {
+    const { from, to } = lastRange(url);
+    return maskOf(url) === 'cells' && rangesOf(url).length === 3 ? to - from + 1 : 0;
+  };
+  /** Rows at the start, a block in the middle that takes three pages, and one in the last row. */
+  function gridOfRows(count: number): { rows: Value[][]; want: string[] } {
+    const BLANK: Value[] = [];
+    const rows: Value[][] = Array.from({ length: count }, () => BLANK);
+    rows.splice(0, 3, ...people(2));
+    const middle = Math.floor(count / 2) + 7;
+    for (let i = middle; i < middle + 2_500; i += 1) rows[i] = [`Person ${i + 1}`, 'Lund'];
+    rows[count - 1] = ['Last', 'Lund'];
+    // A plain reading of the same rows.
+    return { rows, want: rows.flatMap((row, i) => (i > 0 && row.length > 0 ? [`${i + 1}`] : [])) };
+  }
+  /**
+   * The most pages a grid may take when more than `most` rows at once fail: for each of its two blank
+   * parts the rows at the longest stretch that works, the 7 sizes from 1 to 64 pages before and after
+   * a failure, and 6 failures; then the first page and the pages of the block.
+   */
+  const pagesFor = (count: number, most: number): number => {
+    const works = 1_000 * 2 ** Math.floor(Math.log2(Math.min(most, 64_000) / 1_000));
+    return Math.ceil(count / works) + 2 * (7 + 7 + 6) + 5;
+  };
+
+  /** `over` is what stands for an answer to more than `most` rows. */
+  async function readOver(
+    q: Quick,
+    long: () => number,
+    count: number,
+    most: number,
+    want: string[],
+  ) {
+    const fields = await savedFields(q, KEY);
+    const read = await wholeRead(q, fields);
+    expect([read.code, read.end.read.done]).toEqual(['done', true]);
+    expect(read.ids).toEqual(want);
+    expect(read.pages.length).toBeLessThanOrEqual(pagesFor(count, most));
+    // A length that failed is not tried again in the same blank part, of which there are two.
+    expect(long()).toBe(most < 64_000 ? 2 : 0);
+    // Nothing else makes the pages smaller, so the block does not take more of them.
+    expect(read.end.read.size).toBe(1_000);
+    return read;
+  }
+
+  const FAILURES: [string, Reply][] = [
+    ['too large', raw(' '.repeat(SOURCE_LIMITS.answerBytes + 1))],
+    ['not answered in time by Google (503)', raw('{}', 503)],
+  ];
+  it.each(
+    FAILURES.flatMap(([name, reply]) =>
+      (
+        [
+          [64_000, 45],
+          [8_000, 264],
+          [1_000, 2_003],
+        ] as const
+      ).map(([most, pages]) => [name, most, pages, reply] as const),
+    ),
+  )(
+    '%s over %i rows: 2,000,000 rows are read whole in %i pages',
+    async (_n, most, pages, reply) => {
+      const { rows, want } = gridOfRows(2_000_000);
+      const answers = answersOf({ [ID]: bookOf(rows, { columnCount: 2 }) });
+      let failed = 0;
+      const q = await quick(sheets, (url) => {
+        if (stretchOf(url) <= most) return answers(url);
+        failed += 1;
+        return reply;
+      });
+      const read = await readOver(q, () => failed, 2_000_000, most, want);
+      // Two calls for each page, and two for the fields.
+      expect([read.pages.length, q.sent.length]).toEqual([pages, 2 * pages + 2]);
+    },
+  );
+
+  it('filled rows close behind a blank part make a stretch fail at most six times', async () => {
+    const BLANK: Value[] = [];
+    // Blank as far as the shorter stretches reach, so that several of them run into the full rows.
+    const rows: Value[][] = Array.from({ length: 99_500 }, () => BLANK);
+    rows.splice(0, 2, ...people(1));
+    for (let i = 99_500; i < 190_000; i += 1) rows[i] = [`Person ${i + 1}`, 'Lund'];
+    const answers = answersOf({ [ID]: bookOf(rows, { columnCount: 2 }) });
+    const failed: number[] = [];
+    const q = await quick(sheets, (url) => {
+      const { from, to } = lastRange(url);
+      if (stretchOf(url) <= 1_000 || to <= 99_500) return answers(url);
+      failed.push(to - from + 1);
+      return raw(' '.repeat(SOURCE_LIMITS.answerBytes + 1));
+    });
+    const read = await wholeRead(q, await savedFields(q, KEY));
+    expect([read.code, read.ids]).toEqual(['done', ['2', ...range(99_501, 190_000)]]);
+    // Each is at most half as long as the one before, so there are never more than six.
+    expect(failed).toEqual([64_000, 32_000, 4_000, 2_000]);
+  });
+
+  /** The real gate in front of `rows`; what `fails` holds for is over 4 MiB, or is never answered. */
+  async function gated(rows: Value[][], how: 'large' | 'late', fails: (url: URL) => boolean) {
+    const on = await start(sheets, googleSheetsFake);
+    const answers = answersOf({ [ID]: bookOf(rows, { columnCount: 2 }) });
+    const urlOf = (path: string) => new URL(path, 'https://sheets.googleapis.com');
+    let failed = 0;
+    on.fault = (req) => {
+      const url = urlOf(req.url);
+      const said = answers(url) as JsonObject;
+      if (!fails(url)) return json(said);
+      failed += 1;
+      if (how === 'late') return { hang: true };
+      return json({ ...said, more: ' '.repeat(SOURCE_LIMITS.answerBytes) });
+    };
+    // The 6 s of a call are 50 ms for what never comes, and stay 6 s for every other answer.
+    Object.defineProperty(on, 'timeoutMs', {
+      get: () => (how === 'late' && fails(new URL(on.handed.at(-1)?.url ?? '')) ? 50 : null),
+    });
+    const q: Quick = {
+      open: await on.open(),
+      sent: [],
+      params: SHEET_PARAMS as unknown as ReadQuery['params'],
+    };
+    return { on, q, failed: () => failed };
+  }
+
+  it.each(
+    (['large', 'late'] as const).flatMap((how) =>
+      (
+        [
+          [64_000, 300_000],
+          [8_000, 100_000],
+          [1_000, 40_000],
+        ] as const
+      ).map(([most, count]) => [how, most, count] as const),
+    ),
+  )('through the gate, too %s over %i rows: %i rows are read whole', async (how, most, count) => {
+    const { rows, want } = gridOfRows(count);
+    const { on, q, failed } = await gated(rows, how, (url) => stretchOf(url) > most);
+    const read = await readOver(q, failed, count, most, want);
+    expect(on.handed.length).toBe(2 * read.pages.length + 2);
+    const codes = on.outcomes.flatMap((one) => (one.ok ? [] : [one.code]));
+    const code = how === 'large' ? 'too_large' : 'unavailable';
+    expect(codes).toEqual(Array.from({ length: failed() }, () => code));
+  });
+
+  it.each([
+    ['large', 'too_large'],
+    ['late', 'unavailable'],
+  ] as const)(
+    'when even one row is too %s the read ends with %s, never as done',
+    async (how, code) => {
+      const { rows } = gridOfRows(40_000);
+      // From the block on nothing is answered, however little is asked for.
+      const { on, q, failed } = await gated(rows, how, (url) => lastRange(url).to > 20_007);
+      const read = await wholeRead(q, await savedFields(q, KEY));
+      expect(read.end).toMatchObject({ state: 'stopped', code, read: { done: false } });
+      // What was handed on before is all there is, and the place to go on from is kept.
+      expect(read.ids).toEqual(['2', '3']);
+      expect(read.end.read.rows).toBe(2);
+      expect(JSON.parse(read.end.read.cursor as string).n).toBe(20_008);
+      expect([stretchOf(new URL(on.handed.at(-1)?.url ?? '')), read.end.read.size]).toEqual([1, 1]);
+      // Too large: each size from 1,000 to 1 once, and 3 stretches. Too late: a day of longer and
+      // longer waits, whose spread hangs on the time, so the number is not the same each time.
+      if (how === 'large') expect([failed(), on.handed.length]).toEqual([13, 60]);
+      expect(failed()).toBeLessThan(70);
+      expect(on.handed.length).toBeLessThan(200);
+    },
+  );
 });
 
 // ---------- the texts ----------

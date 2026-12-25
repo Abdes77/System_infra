@@ -8,7 +8,8 @@
 // The number of rows of a tab does not say where its content ends, so every row is asked for. After a
 // page without a filled row the next one asks for twice as many: Google leaves blank rows out of an
 // answer (from the notes, not checked against Google), so a long blank stretch costs little. More rows
-// found than a page may have are not handed on: the next page begins after the last one that was.
+// found than a page may have are not handed on: the next page begins after the last one that was. A
+// stretch that fails is halved for the rest of the blank part, so it fails at most six times there.
 //
 // Known limits:
 // - `objects` and `fields` are paged by the caller without a pace, and `Paged` has no `waitMs`; a 429
@@ -245,8 +246,11 @@ const rowsPlace = z
     c: z.int().min(1).max(MAX_COLUMNS),
     /** Pages asked for at once, there only after a page without a filled row. */
     x: z.int().min(2).max(MAX_STRETCH).optional(),
+    /** The most pages at once in this blank part, there only after a longer stretch failed in it. */
+    m: z.int().min(1).max(MAX_STRETCH).optional(),
   })
-  .refine(({ h, l, n, r }) => h <= l && l < n && n <= r);
+  .refine(({ h, l, n, r }) => h <= l && l < n && n <= r)
+  .refine(({ x = 1, m = MAX_STRETCH }) => x <= m);
 
 type SearchPlace = z.infer<typeof searchPlace>;
 type RowsPlace = z.infer<typeof rowsPlace>;
@@ -743,7 +747,7 @@ async function laterRows(
   if (listed.value === null) return failed('bad_answer');
   const sheet = listed.value;
   const tab = sheet.tabs.find((one) => String(one.id) === key.sheet);
-  const { x = 1, ...at } = place;
+  const { x = 1, m = MAX_STRETCH, ...at } = place;
   const { h, n, l, r, c } = at;
   // A renamed tab, or another one that took the name; a tab that shrank cannot be asked so far.
   if (tab === undefined || titleHash(key.id, tab, sheet.timeZone) !== place.t) return gone;
@@ -757,8 +761,13 @@ async function laterRows(
   ] as const;
   const answer = await askCells(ctx, key.id, tab.title, c, [...asked], true);
   if (!answer.ok) {
-    // The stretch was not blank after all: the same place again, with the rows of one page.
-    if (answer.code === 'too_large' && x > 1) return pageOf(q, [], [], JSON.stringify(at));
+    // The stretch was not blank after all, or took too long: the same place again with the rows of
+    // one page, and no stretch so long until a filled row is found. Left to the runner, one that is
+    // always too slow would be asked again for a day, or make every later page small.
+    if (x > 1 && (answer.code === 'too_large' || answer.code === 'unavailable')) {
+      const shorter = { ...at, m: Math.floor(x / 2) } satisfies RowsPlace;
+      return pageOf(q, [], [], JSON.stringify(shorter));
+    }
     return answer;
   }
   if (answer.value === null) return failed('bad_answer');
@@ -778,11 +787,12 @@ async function laterRows(
   const next = end < block.rows.length ? n + end : asked[2].to + 1;
   let cursor: string | null = null;
   if (next <= r) {
+    const longer = Math.min(x * 2, m);
     cursor = JSON.stringify({
       ...at,
       n: next,
       ...(last === null
-        ? { x: Math.min(x * 2, MAX_STRETCH) }
+        ? { ...(longer > 1 && { x: longer }), ...(m < MAX_STRETCH && { m }) }
         : { l: last.n, w: rowHash(last.row, saved) }),
     } satisfies RowsPlace);
   } else notices.add('rows_added', page.rows - r);

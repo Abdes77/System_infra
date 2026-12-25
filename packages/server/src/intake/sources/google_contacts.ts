@@ -537,8 +537,8 @@ async function read(ctx: SourceContext, q: ReadQuery): Promise<Outcome<SourcePag
     const next = typeof value.next === 'string' ? value.next : null;
     const sync = typeof value.sync === 'string' ? value.sync : null;
     // As the end of a read, an answer with nothing in the middle would leave the rest out without a
-    // word. An empty 204 or 304 is one too.
-    const nothing = rows.length === 0 && next === null && sync === null;
+    // word. An empty 204 or 304 is one too. Of the labels `last` stands for the sync token.
+    const nothing = rows.length === 0 && next === null && sync === null && value.last !== true;
     if (nothing && pageToken !== null) return failed('bad_answer');
     const made = onceEach(people ? peopleIn(rows, q.fields) : groupRowsIn(rows));
     return good<SourcePage>({

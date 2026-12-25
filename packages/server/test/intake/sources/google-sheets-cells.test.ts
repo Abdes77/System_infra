@@ -425,6 +425,9 @@ describe('shown form', () => {
     ['a negative number with the minus of Swedish', -7, '\u2212007', '\u2212007'],
     ['a decimal point', 7.5, '007.50', '007.50'],
     ['a negative decimal', -7.5, '-007.50', '-007.50'],
+    ['three decimals', 1.234, '01.234', '01.234'],
+    ['a thousands dot behind one zero', 123, '0.123', '123'],
+    ['a phone number with one dot', 701_234_567, '070.1234567', '070.1234567'],
     ['zero in five digits', 0, '00000', '00000'],
     ['a negative number without a zero', -12, '-12', '-12'],
     ['a small negative number', -0.5, '-0.50', '-0.5'],
@@ -441,6 +444,9 @@ describe('shown form', () => {
   it.each([
     // It can be read as 1234 and as 1.234, so the number is given, and what it lost is said.
     ['a thousands comma', 1_234, '01,234', '1234'],
+    // The same with a dot, which as text would be read as 1.234.
+    ['a thousands dot', 1_234, '01.234', '1234'],
+    ['a thousands dot and a minus', -7_500, '-007.500', '-7500'],
     ['a decimal comma', 7.5, '007,50', '7.5'],
     ['letters', 7, '007 kr', '7'],
     ['brackets for a minus', -12, '(012)', '-12'],

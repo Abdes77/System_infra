@@ -534,7 +534,12 @@ function peopleOf(answer: JsonObject): Record<string, Json> {
 
 function groupsOf(answer: JsonObject): Record<string, Json> {
   const next = givenToken(answer.nextPageToken);
-  return { rows: listOf(answer.contactGroups), ...(next !== undefined && { next }) };
+  return {
+    rows: listOf(answer.contactGroups),
+    ...(next !== undefined && { next }),
+    // The sync token is never sent back, so only its being there is told: the list ends here.
+    ...(answer.nextSyncToken && { last: true }),
+  };
 }
 
 function accountOf(answer: JsonObject): Record<string, Json> {

@@ -647,6 +647,10 @@ describe('hostile answers', () => {
     expect(JSON.parse((await good([], { cursor })).cursor as string).p).toBe('q');
     give(CONNECTIONS, { connections: [person('1', { metadata: { deleted: true } })] });
     expect((await good([], { cursor })).deleted).toEqual(['1']);
+    // The list of labels ends with a sync token too, though it is not read by one.
+    give(GROUP_PATH, { nextSyncToken: 'end' });
+    const labels = await good([], { object: GROUPS, cursor });
+    expect([labels.ids, labels.cursor, labels.mark]).toEqual([[], null, undefined]);
   });
 
   it('refuses answers of another shape, and too many rows before it looks at one', async () => {

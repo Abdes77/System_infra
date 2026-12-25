@@ -213,20 +213,24 @@ const DIGITS = /^\d+$/;
 const BLANKS = /[ \u00a0\u2007\u202f]/g;
 /** A sign, digits with a zero before another digit, and a decimal point: read one way only. */
 const PLAIN = /^[+-]?0\d+(?:\.\d+)?$/;
+/** One dot before the last three digits of up to six: `01.234` is 1234 or 1.234. */
+const ONE_DOT = /^[+-]?\d{1,3}\.\d{3}$/;
 /** The first digit is a zero with another digit behind it: `007 kr`, but not `0.50`. */
 const LEADING_ZERO = /^\D*0\d/;
 
 /** The shown form of a number when the number would lose a leading zero or `+` of it. */
 function keptForm(n: number, shown: unknown): string | null {
   if (typeof shown !== 'string') return null;
+  // Some languages write the minus as U+2212.
+  const plain = shown.replace(BLANKS, '').replace('\u2212', '-');
+  // As text, a thousands dot would be read as a decimal point.
+  if (ONE_DOT.test(plain) && Number(plain) !== n) return null;
   let digits = shown.replace(SEPARATORS, '');
   const plus = digits.startsWith('+');
   if (plus) digits = digits.slice(1);
   if (n !== 0 && DIGITS.test(digits) && Number(digits) === n) {
     if (digits.startsWith('0') || (plus && digits.length >= 7)) return shown;
   }
-  // Some languages write the minus as U+2212.
-  const plain = shown.replace(BLANKS, '').replace('\u2212', '-');
   return PLAIN.test(plain) && Number(plain) === n ? shown : null;
 }
 
