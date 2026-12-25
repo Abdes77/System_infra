@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { businessHoursState, localMoment } from '../../src/inbox/ai/hours.ts';
 import { CHANNEL_CAPABILITIES, type ChannelKind } from '../../src/inbox/channels/contract.ts';
+import { assessLead } from '../../src/inbox/leads/assess/assess.ts';
 import { LEAD_FACT_KEYS } from '../../src/inbox/leads/contract.ts';
 import { INJECTION_CONVERSATION, OFF_TOPIC_CONVERSATION } from '../inbox/ai/conversations.ts';
 import { INBOX_BUSINESSES } from './fixtures/businesses.ts';
@@ -331,10 +332,26 @@ describe('the qualification scenarios', () => {
   });
 
   it('decide the last three by a fact that is volunteered', () => {
-    const deciding = { out_of_area: 'address', other_service: 'service', low_budget: 'budget' };
-    for (const [persona, key] of Object.entries(deciding)) {
-      for (const scenario of leads.filter((s) => s.persona.id === persona)) {
+    const deciding = [
+      { persona: 'out_of_area', key: 'address', code: 'out_of_area' },
+      { persona: 'other_service', key: 'service', code: 'service_not_offered' },
+      { persona: 'low_budget', key: 'budget', code: 'budget_below_minimum' },
+    ] as const;
+    const budgets: Readonly<Record<string, number>> = { hvac: 5000, remodeling: 400_000 };
+    for (const { persona, key, code } of deciding) {
+      const played = leads.filter((s) => s.persona.id === persona);
+      expect(played, persona).toHaveLength(2);
+      for (const scenario of played) {
         expect(scenario.instance.volunteered, scenario.id).toContain(key);
+        // That one fact is enough for the rules, and it is the reason they give.
+        const quote = String(scenario.instance.truth[key]);
+        const amountMinor = budgets[scenario.suite.id] ?? 0;
+        const value = key === 'budget' ? { amountMinor, currency: 'USD' } : quote;
+        const decided = assessLead({
+          facts: [{ key, value, confidence: 1, quote }],
+          settings: leadSettingsFor(scenario),
+        });
+        expect(decided, scenario.id).toMatchObject({ status: 'not_a_fit', disqualifyCode: code });
       }
     }
   });
