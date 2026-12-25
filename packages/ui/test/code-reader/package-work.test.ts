@@ -1,5 +1,6 @@
 // The worker's side: what it does with a question, and which attempt a camera frame gets.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createConfirm } from '../../src/components/code-reader/confirm.ts';
 import type { Answer } from '../../src/components/code-reader/package/messages.ts';
 import { createTurns } from '../../src/components/code-reader/package/turns.ts';
 import { createWork } from '../../src/components/code-reader/package/work.ts';
@@ -130,12 +131,63 @@ describe('the attempt of a camera frame', () => {
     expect(attemptsFor(LINES, [], [], LINES, LINES, [], LINES)).toEqual([0, 0, 1, 0, 0, 2, 0]);
   });
 
+  it('looks once more the same way when another bar code takes the place of the first', () => {
+    const OTHER = [{ text: '40123455', format: 'ean_8' as const }];
+    //                          read   again  other angle  other  again  other angle  known
+    expect(attemptsFor(LINES, LINES, [], OTHER, OTHER, [], OTHER)).toEqual([0, 0, 1, 0, 0, 2, 0]);
+    // A wrong reading first: the right one still gets its second look.
+    expect(attemptsFor(OTHER, LINES, LINES, [])).toEqual([0, 0, 0, 1]);
+
+    // At a frame a second the kept attempt alone comes back after 2 s, too late to confirm it.
+    const [turns, confirm] = [createTurns(), createConfirm()];
+    const counted: string[] = [];
+    for (let frame = 0; frame < 20; frame += 1) {
+      const codes = turns.next() % 12 === 0 ? (frame < 5 ? LINES : OTHER) : [];
+      turns.read(codes);
+      const code = confirm(codes, frame * 1000);
+      if (code) counted.push(code.text);
+    }
+    expect(counted).toEqual(['20123451', '40123455']);
+  });
+
   it('does not wait at a code that corrects its own errors, and comes back to it', () => {
     expect(attemptsFor([], SQUARE, [], SQUARE, [], SQUARE, [])).toEqual([0, 1, 2, 1, 3, 1, 4]);
   });
 
-  it('keeps the attempt that read something last', () => {
-    expect(attemptsFor(SQUARE, [], SQUARE, SQUARE, [], SQUARE)).toEqual([0, 1, 0, 2, 3, 2]);
+  it('keeps its place when another attempt reads the same code, until it reads nothing', () => {
+    //                      kept          kept  same  kept      kept
+    expect(attemptsFor(SQUARE, [], SQUARE, SQUARE, SQUARE, [], SQUARE)).toEqual([
+      0, 1, 0, 2, 0, 3, 0,
+    ]);
+    //                      kept     missed  read  so this one is kept
+    expect(attemptsFor(SQUARE, [], [], SQUARE, [], SQUARE)).toEqual([0, 1, 0, 2, 3, 2]);
+  });
+
+  it('one that reads less takes no place away, one that reads more does', () => {
+    const BOTH = [...SQUARE, ...LINES];
+    // Nearly every attempt reads the square one, only the first the bar code too.
+    const seen = attemptsFor(BOTH, BOTH, SQUARE, BOTH, SQUARE, BOTH, SQUARE, BOTH);
+    expect(seen).toEqual([0, 0, 1, 0, 2, 0, 3, 0]);
+    //                       kept    square  kept    both  again  kept alone
+    const more = attemptsFor(SQUARE, SQUARE, SQUARE, BOTH, BOTH, SQUARE, BOTH, SQUARE, BOTH);
+    expect(more).toEqual([0, 1, 0, 2, 2, 3, 2, 4, 2]);
+  });
+
+  it('keeps two when neither reads all, in turns, and no more than two', () => {
+    const OTHER = [{ text: 'P-1', format: 'pdf417' as const }];
+    const THIRD = [{ text: 'P-2', format: 'pdf417' as const }];
+    /** The attempts of `count` frames when each attempt reads what it reads. */
+    const attemptsOf = (reads: FoundCode[][], count: number) => {
+      const turns = createTurns();
+      return Array.from({ length: count }, () => {
+        const attempt = turns.next();
+        turns.read(reads[attempt] ?? []);
+        return attempt;
+      });
+    };
+    expect(attemptsOf([SQUARE, OTHER], 11)).toEqual([0, 1, 2, 0, 3, 1, 4, 0, 5, 1, 6]);
+    // A third one takes the place of the one that waits longest.
+    expect(attemptsOf([SQUARE, OTHER, THIRD], 10)).toEqual([0, 1, 2, 3, 1, 4, 2, 5, 1, 6]);
   });
 
   it('gives it up when it read nothing four times in a row', () => {

@@ -1,7 +1,7 @@
 // The package with what is around it, on small drawn pictures (seeds below 1000). How much it reads
 // is measured by KIP10; here is what must always hold.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createConfirm } from '../../src/components/code-reader/confirm.ts';
+import { ABSENT_FRAMES, createConfirm } from '../../src/components/code-reader/confirm.ts';
 import { SUPPORTED_FORMATS } from '../../src/components/code-reader/formats.ts';
 import {
   ATTEMPTS,
@@ -369,6 +369,62 @@ describe('a code that lies still counts once while it is in view', () => {
         if (code) counted.push(code.text);
       }
       expect(counted, `${beat} ms a frame`).toEqual([CODES[format].text]);
+    }
+  });
+});
+
+describe('two codes that lie still count once each while they are in view', () => {
+  const SIDE = 480;
+  /** Two pictures beside each other. */
+  function beside(...entries: CodeEntry[]) {
+    const width = SIDE * entries.length;
+    const data = new Uint8ClampedArray(width * SIDE * 4);
+    entries
+      .map((one) => drawCode(one))
+      .forEach((one, place) => {
+        for (let y = 0; y < SIDE; y += 1) {
+          const row = one.data.subarray(y * SIDE * 4, (y + 1) * SIDE * 4);
+          data.set(row, (y * width + place * SIDE) * 4);
+        }
+      });
+    return { data, width, height: SIDE };
+  }
+  const small = { module: 3, width: SIDE, height: SIDE };
+  const EAN = { ...entryOf('ean_13'), ...small };
+
+  it.each<[string, CodeEntry, CodeEntry]>([
+    [
+      'a QR code, which nearly every angle reads, and an EAN-13',
+      { ...entryOf('qr'), ...small },
+      EAN,
+    ],
+    ['a QR code and a PDF417', { ...entryOf('qr'), ...small }, { ...entryOf('pdf417'), ...small }],
+    [
+      'two EAN-13 at a right angle, which no attempt reads together',
+      EAN,
+      { ...EAN, text: '4006381333931', turn: 90 },
+    ],
+  ])('%s', (_name, one, two) => {
+    const picture = beside(one, two);
+    const formats = [...new Set([one.format, two.format])];
+    const decode = createDecoder();
+    const read = new Map<number, FoundCode[]>();
+    const answerOf = (attempt: number) => {
+      const way = attempt % (2 * ATTEMPTS);
+      const codes = read.get(way) ?? decode(picture, formats, { kind: 'camera', attempt: way });
+      read.set(way, codes);
+      return codes;
+    };
+    for (const beat of [150, 250, 400, 700]) {
+      const [turns, confirm] = [createTurns(), createConfirm(ABSENT_FRAMES)];
+      const counted: string[] = [];
+      for (let frame = 0; frame < 200; frame += 1) {
+        const codes = answerOf(turns.next());
+        turns.read(codes);
+        const code = confirm(codes, frame * beat);
+        if (code) counted.push(code.text);
+      }
+      expect(counted.sort(), `${beat} ms a frame`).toEqual([one.text, two.text].sort());
     }
   });
 });

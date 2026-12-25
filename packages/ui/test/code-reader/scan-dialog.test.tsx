@@ -621,6 +621,42 @@ describe('the rare cases of the dialog', () => {
     expect(onCode).toHaveBeenCalledTimes(2);
   });
 
+  it('38: continuous, a slow reader that misses a code that lies still: it counts once', async () => {
+    // As the package on a slow phone: it reads the code in every fourth frame, 2 s apart.
+    let frame = 0;
+    detector.held = true;
+    const detect = detector.detect.bind(detector);
+    vi.spyOn(detector, 'detect').mockImplementation((bitmap, options) => {
+      const holds = frame % 4 === 0 ? [QR] : [];
+      frame += 1;
+      setTimeout(() => detector.answer(holds), 500);
+      return detect(bitmap, options);
+    });
+    await openCamera(true);
+    await pass(30_000);
+    expect(frame).toBeGreaterThan(50);
+    expect(onCode).toHaveBeenCalledTimes(1);
+    await pass(32_000);
+    expect(track.stops).toBe(1);
+    expect(inside()).toBe(texts.ended);
+  });
+
+  it('38: continuous, a code that was taken away for 3 s counts again', async () => {
+    const gone = Array.from({ length: 20 }, (): FoundCode[] => []);
+    detector.next.push([QR], [QR], ...gone, [QR], [QR]);
+    await openCamera(true);
+    await pass(4_000);
+    expect(onCode).toHaveBeenCalledTimes(2);
+  });
+
+  it('41: continuous, a QR code that lies still counts once at 2 s a frame', async () => {
+    readsEvery(2_000, [QR]);
+    await openCamera(true);
+    await pass(63_000);
+    expect(onCode).toHaveBeenCalledTimes(1);
+    expect(track.stops).toBe(1);
+  });
+
   it('39: the frame is what the page shows of the picture', async () => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(240);

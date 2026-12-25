@@ -46,6 +46,8 @@ export interface CameraOptions {
   openDetector(signal: AbortSignal): Promise<CodeDetector>;
   /** What one frame holds, with the time the frame was taken by the steady clock. It must not throw. */
   onCodes(codes: FoundCode[], at: number): void;
+  /** A frame that held nothing. */
+  onNothing?(at: number): void;
   /** The picture stood still for a while: frames from before and after confirm nothing together. */
   onBreak?(): void;
   onView(view: CameraView): void;
@@ -114,7 +116,7 @@ export const TIME: CameraTime = {
 };
 
 export function createCamera(options: CameraOptions): Camera {
-  const { video, openDetector, onCodes, onBreak, onView, time = TIME } = options;
+  const { video, openDetector, onCodes, onNothing, onBreak, onView, time = TIME } = options;
   const page = options.document ?? document;
   let run: Run | null = null;
   let view = OFF;
@@ -290,6 +292,11 @@ export function createCamera(options: CameraOptions): Camera {
         // A picture is told of a little after it is shown: this one may have been read already.
         if (!(presentationTime <= me.takenAt)) me.fresh = true;
         ask();
+        // The first one comes a moment after `play()`: the loop does not wait a beat for it.
+        if (me.detector && me.takenAt === Number.NEGATIVE_INFINITY && me.dropTick) {
+          me.dropTick();
+          void look(me);
+        }
       });
     };
     ask();
@@ -346,7 +353,9 @@ export function createCamera(options: CameraOptions): Camera {
     if (run !== me) return;
     // The device may have slept while the frame was read: a code from before does not go on counting.
     if (isOver(me)) letGo('ended');
-    else if (codes.length > 0 && me.breaks === breaks) onCodes(codes, at);
+    else if (me.breaks !== breaks) return;
+    else if (codes.length > 0) onCodes(codes, at);
+    else onNothing?.(at);
   }
 
   async function listCameras(me: Run, devices: MediaDevices) {

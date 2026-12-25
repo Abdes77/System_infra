@@ -612,6 +612,23 @@ describe('the loop that reads', () => {
     expect(frames.made.map((one) => one.closed)).toEqual([1]);
   });
 
+  it('38: a frame that held nothing is told of too, but not one from before a break', async () => {
+    const onNothing = vi.fn();
+    make({ onNothing });
+    detector.next.push([], [CODE]);
+    const track = await open();
+    expect(onNothing.mock.calls).toEqual([[1_000_000]]);
+    await time.pass(150);
+    expect(onNothing).toHaveBeenCalledTimes(1);
+    expect(onCodes).toHaveBeenCalledTimes(1);
+    detector.held = true;
+    await time.pass(150);
+    track.mute(true);
+    detector.answer([]);
+    await settle();
+    expect(onNothing).toHaveBeenCalledTimes(1);
+  });
+
   it('19: a way that never answers: the next one goes on with a new frame', async () => {
     detector.held = true;
     detector.failsWhenClosed = false;
@@ -839,6 +856,38 @@ describe('40: a picture is read once', () => {
     expect(video.asked.size).toBe(0);
   });
 
+  it('the first picture is read when it is told of, not a beat later; the beat goes on', async () => {
+    video.saysPictures();
+    detector.next.push([CODE]);
+    await open();
+    await time.pass(3);
+    video.newPicture();
+    await settle();
+    expect(detector.frames).toHaveLength(1);
+    expect(onCodes.mock.calls).toEqual([[[CODE], 1_000_003]]);
+    // One loop and not two, and no frame sooner than a beat after the first.
+    video.newPicture();
+    await time.pass(149);
+    expect(detector.frames).toHaveLength(1);
+    await time.pass(1);
+    expect(detector.frames).toHaveLength(2);
+    for (let i = 0; i < 10; i += 1) {
+      video.newPicture();
+      await time.pass(150);
+    }
+    expect(detector.frames).toHaveLength(12);
+  });
+
+  it('the first picture comes when the 60 s are over: off, and nobody asks any more', async () => {
+    video.saysPictures();
+    await open();
+    time.sleep(2 * HOUR);
+    video.newPicture();
+    expect([state(), live()]).toEqual(['ended', []]);
+    expect(video.asked.size).toBe(0);
+    expect(frames.parts).toHaveLength(0);
+  });
+
   it('a picture that comes while the one before is read is a new one', async () => {
     video.saysPictures();
     detector.held = true;
@@ -856,10 +905,11 @@ describe('40: a picture is read once', () => {
     video.saysPictures();
     await open();
     video.newPicture();
+    const taken = time.clock;
     await time.pass(150);
     expect(detector.frames).toHaveLength(1);
     // Shown a moment before the frame was taken.
-    video.newPicture(time.clock - 10);
+    video.newPicture(taken - 10);
     await time.pass(3_000);
     expect(detector.frames).toHaveLength(1);
     video.newPicture(time.clock);

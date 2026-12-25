@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createConfirm } from '../../src/components/code-reader/confirm.ts';
+import { ABSENT_FRAMES, createConfirm } from '../../src/components/code-reader/confirm.ts';
 import { SUPPORTED_FORMATS } from '../../src/components/code-reader/index.ts';
+import { MISSES } from '../../src/components/code-reader/package/turns.ts';
 import type { CodeFormat, FoundCode } from '../../src/components/code-reader/types.ts';
 
 const code = (text: string, format: CodeFormat = 'code_128'): FoundCode => ({ text, format });
@@ -158,6 +159,28 @@ describe('several codes in view', () => {
     expect(run([0, wrong], [700, A], [800, wrong], [1400, B], [1501, wrong])).toEqual(
       new Array(5).fill(null),
     );
+  });
+
+  it('with a slow reader a code is gone only when enough frames were without it', () => {
+    // Half a second a frame: `gap` frames without the code pass 1.5 s from the third on.
+    const again = (gap: number, beat = 500) => {
+      const confirm = createConfirm(ABSENT_FRAMES);
+      const texts = [confirm([P], 0)?.text];
+      for (let i = 1; i <= gap; i += 1) confirm(i % 2 ? [] : [Q], i * beat);
+      texts.push(confirm([P], (gap + 1) * beat)?.text);
+      return texts;
+    };
+    expect(again(0, 2000)).toEqual(['P', undefined]);
+    expect(again(ABSENT_FRAMES - 1)).toEqual(['P', undefined]);
+    expect(again(ABSENT_FRAMES)).toEqual(['P', 'P']);
+    // Frames enough, but not 1.5 s: it is still the same one.
+    expect(again(ABSENT_FRAMES, 150)).toEqual(['P', undefined]);
+    expect(again(ABSENT_FRAMES + 1, 150)).toEqual(['P', 'P']);
+    // As often as the package gives a kept attempt that reads nothing.
+    expect(ABSENT_FRAMES).toBe(2 * MISSES);
+    // The 1.5 s of confirming are the same.
+    const confirm = createConfirm(ABSENT_FRAMES);
+    expect([confirm([A], 0), confirm([], 800), confirm([A], 1600)]).toEqual([null, null, null]);
   });
 
   it('forgets what confirms nothing any more, but not what has counted', () => {

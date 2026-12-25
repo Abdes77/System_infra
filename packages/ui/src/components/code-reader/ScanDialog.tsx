@@ -16,7 +16,7 @@ import {
 } from '../ui/dialog';
 import { CodeField } from './CodeField.tsx';
 import { type Camera, type CameraView, createCamera } from './camera.ts';
-import { createConfirm } from './confirm.ts';
+import { ABSENT_FRAMES, createConfirm } from './confirm.ts';
 import { openDetector, WAYS } from './open-detector.ts';
 import { PictureButton } from './PictureButton.tsx';
 import { usePictureReading } from './picture-reading.ts';
@@ -156,11 +156,12 @@ function Scan({ open, label, formats, continuous, onSound, onCode, onClose }: Sc
   // A layout effect: its cleanup runs in the same step in which the dialog closes or goes away.
   useLayoutEffect(() => {
     if (!open || !video.current) return;
-    const confirm = createConfirm();
+    const confirm = createConfirm(ABSENT_FRAMES);
     const refusals = createRefusals();
     const mine = createCamera({
       video: video.current,
       openDetector: (signal) => openReader(signal),
+      onNothing: (at) => confirm([], at),
       onBreak: () => confirm.forget(),
       onCodes(codes, at) {
         const refusal = refusals.judge(codes, at);
