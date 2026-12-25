@@ -23,10 +23,10 @@
   },
   "kpis": [
     {
-      "id": "KIP10",
+      "id": "TIP10-KIP10",
       "name": "60 pictures read; read wrongly; bytes added to the start of the app",
       "target": ">= 95 % read (57 of 60); 0 read wrongly; 0 bytes",
-      "how": "node tools/kpi/industry.mjs --only KIP10 --gate writes autobuild/kpi.json",
+      "how": "node tools/kpi/industry.mjs --only KIP10 --gate; writes autobuild/kpi.json (TIP10-KIP10) and a row of docs/KPI_LOG.md",
       "step": "TIP10S06"
     }
   ],
@@ -326,7 +326,12 @@
         "packages/server",
         "e2e",
         "tools/accept",
-        "tools/checks/deploy-config.mjs"
+        "tools/checks/deploy-config.mjs",
+        "packages/ui/src/components/code-reader/CodeField.tsx",
+        "tools/kpi/industry.mjs",
+        "tools/kpi/test/industry.test.ts",
+        "tools/kpi/test/industry-files.test.ts",
+        "tools/kpi/test/industry-fixtures"
       ],
       "skip_verify": true,
       "review": {
@@ -418,7 +423,11 @@
         "e2e",
         "tools/deploy",
         "pnpm-lock.yaml",
-        "pnpm-workspace.yaml"
+        "pnpm-workspace.yaml",
+        "tools/kpi/industry.mjs",
+        "tools/kpi/test/industry.test.ts",
+        "tools/kpi/test/industry-files.test.ts",
+        "tools/kpi/test/industry-fixtures"
       ],
       "skip_verify": true,
       "review": {
@@ -430,7 +439,7 @@
       "id": "TIP10S05",
       "title": "Both ways joined; every state, by keyboard, for screen readers and right to left",
       "milestone": "M2",
-      "kind": "build",
+      "kind": "integrate",
       "model": "sonnet",
       "effort": "medium",
       "why": "One package, with a table of states and the tests named; the hard parts (camera, falling over, package) are finished before it, and the opus review checks what a screen reader hears.",
@@ -445,7 +454,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ui/test/code-reader apps/client/test/code-reader-bytes.test.ts",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ui/test/code-reader apps/client/test/code-reader-bytes.test.ts packages/i18n",
           "timeout_s": 600
         },
         {
@@ -500,8 +509,102 @@
         "packages/ui/src/components/code-reader/package",
         "packages/ui/src/components/code-reader/picture.ts",
         "packages/ui/src/components/code-reader/formats.ts",
-        "packages/ui/src/components/code-reader/text.ts",
         "packages/ui/src/components/code-reader/confirm.ts",
+        "packages/ui/src/index.ts",
+        "packages/i18n/src",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "apps",
+        "packages/server",
+        "e2e",
+        "tools",
+        "packages/ui/src/components/code-reader/camera.ts"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TIP10S09",
+      "title": "The rare cases of the camera and the reading loop, each with a proof",
+      "milestone": "M2",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "25 cases of late answers, frozen pages, clocks and readers that hang, which race with each other, and the rule when a code counts (section 13: concurrency is Opus); each needs judgment whether a guard is there and a test that fails without it.",
+      "depends_on": [
+        "TIP10S02",
+        "TIP10S03",
+        "TIP10S05"
+      ],
+      "covers": [
+        "Q48.1001",
+        "Q48.1006"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ui/test/code-reader apps/client/test/code-reader-bytes.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "for n in 1 2 3 4 5 7 8 9 10 11 12 13 14 17 18 19 23 24 25 26 29 38 39 40 41; do grep -qE \"^\\| *$n *\\| *(guarded|repaired|not applicable) *\\|\" autobuild/reports/TIP10S09.md || { echo \"the report has no row for case $n\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "{ grep -q '^- TIP10S09: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md lacks: ^- TIP10S09: '; exit 1; }; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/TIP10S09.md || { echo 'TIP10S09: the report lacks the line Verify: exit 0'; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "protect": [
+        ".claude",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/security",
+        "packages/db",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/server/src",
+        "packages/server-admin",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/contract-frozen.json",
+        "tools/e2e-gate-allow.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        "turbo.json",
+        "biome.json",
+        ".github",
+        "packages/ui/test/code-reader/pictures60.json",
+        "packages/ui/test/code-reader/support",
+        "packages/ui/src/components/code-reader/types.ts",
         "packages/ui/src/index.ts",
         "packages/i18n",
         "pnpm-lock.yaml",
@@ -510,6 +613,100 @@
         "packages/server",
         "e2e",
         "tools"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TIP10S10",
+      "title": "The rare cases of the component, each with a proof",
+      "milestone": "M2",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "11 cases of drawing again, mounting twice, closing and focus, which race with the camera and the reader (section 13: concurrency is Opus); each needs judgment whether a guard is there and a test that fails without it.",
+      "depends_on": [
+        "TIP10S05",
+        "TIP10S09"
+      ],
+      "covers": [
+        "Q48.1001",
+        "Q48.1002",
+        "Q48.1006"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ui/test/code-reader apps/client/test/code-reader-bytes.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "for n in 6 15 16 27 28 30 35 36 42 43 44; do grep -qE \"^\\| *$n *\\| *(guarded|repaired|not applicable) *\\|\" autobuild/reports/TIP10S10.md || { echo \"the report has no row for case $n\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/TIP10S10.md || { echo 'TIP10S10: the report lacks the line Verify: exit 0'; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "protect": [
+        ".claude",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/security",
+        "packages/db",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/server/src",
+        "packages/server-admin",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/contract-frozen.json",
+        "tools/e2e-gate-allow.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        "turbo.json",
+        "biome.json",
+        ".github",
+        "packages/ui/test/code-reader/pictures60.json",
+        "packages/ui/test/code-reader/support",
+        "packages/ui/src/components/code-reader/types.ts",
+        "packages/ui/src/index.ts",
+        "packages/i18n",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "apps",
+        "packages/server",
+        "e2e",
+        "tools",
+        "packages/ui/src/components/code-reader/confirm.ts",
+        "packages/ui/src/components/code-reader/package",
+        "packages/ui/src/components/code-reader/picture.ts",
+        "packages/ui/src/components/code-reader/formats.ts"
       ],
       "skip_verify": true,
       "review": {
@@ -527,7 +724,9 @@
       "why": "Builds a page, real headers and a camera out of a picture across e2e, apps and @erp/ui inside 15 seconds; a test that would pass without the header would prove nothing.",
       "depends_on": [
         "TIP10S04",
-        "TIP10S05"
+        "TIP10S05",
+        "TIP10S09",
+        "TIP10S10"
       ],
       "covers": [
         "Q48.1004",
@@ -633,23 +832,25 @@
       "why": "A measurement across tools, the client build and @erp/ui that must be able to fail, and it may have to improve the reader without fitting it to the pictures.",
       "depends_on": [
         "TIP10S03",
-        "TIP10S05"
+        "TIP10S05",
+        "TIP10S09",
+        "TIP10S10"
       ],
       "covers": [
         "Q48.1003"
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test tools/kpi/test/kip10.test.ts tools/bundle packages/ui/test/code-reader apps/client/test/code-reader-bytes.test.ts",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test tools/kpi/test/kip10.test.ts tools/kpi/test/industry-files.test.ts tools/bundle packages/ui/test/code-reader apps/client/test/code-reader-bytes.test.ts",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/kpi/industry/KIP10.mjs",
+          "cmd": "mkdir -p .tmp/tip10; node tools/kpi/industry.mjs --only KIP10 --no-write > .tmp/tip10/kip10-gate.txt; code=$?; cat .tmp/tip10/kip10-gate.txt; [ $code -eq 0 ] || { echo \"KIP10 was not measured (exit $code)\"; exit 1; }; grep -qE '^KIP10 \\(TIP10\\): target (met|missed: pictures read [0-9.]+ % \\(at least 95 %\\))(;|$)' .tmp/tip10/kip10-gate.txt || { echo 'KIP10: something other than the 95 % is missed: a wrong read, bytes at the start or a missing number'; exit 1; }",
           "timeout_s": 900
         },
         {
-          "cmd": "node tools/checks/kpi-log.mjs KIP10",
-          "timeout_s": 30
+          "cmd": "node tools/kpi/industry.mjs --list | grep -qE '^KIP10  TIP10  .*: pictures read at least 95 %; read wrongly at most 0; bytes added to the start exactly 0$' || { echo 'the figures of KIP10 are not those of the brief'; exit 1; }; node -e \"const fs=require('fs');const k=require('./autobuild/kpi.json')['TIP10-KIP10'];const r=fs.readFileSync('docs/KPI_LOG.md','utf8').split(String.fromCharCode(10)).map((l)=>l.split('|').map((c)=>c.trim())).filter((c)=>c[2]==='TIP10S06'&&c[3]==='TIP10-KIP10').pop();const g=fs.readFileSync('.tmp/tip10/kip10-gate.txt','utf8').split(String.fromCharCode(10)).filter((l)=>l.startsWith('KIP10 (TIP10): ')).pop()||'';const met=g.includes(': target met');const bad=!k||!Number.isFinite(k.value)?'autobuild/kpi.json has no reading TIP10-KIP10':k.target!=='pictures read at least 95 %; read wrongly at most 0; bytes added to the start exactly 0'?'the figures of KIP10 have other targets: '+k.target:!r?'docs/KPI_LOG.md has no row TIP10-KIP10 of TIP10S06':!k.detail.startsWith(r[4])?'the row and autobuild/kpi.json are not of the same run':k.pass!==met||(!met&&!g.includes('pictures read '+k.value+' %'))?'the stored reading is not what the gate measured: '+k.detail:'';if(bad){console.error(bad);process.exit(1)}console.log(r[4])\"",
+          "timeout_s": 60
         },
         {
           "cmd": "for w in 'First reading: '; do grep -q \"^$w\" autobuild/reports/TIP10S06.md || { echo \"the report lacks a line: $w\"; exit 1; }; done",
@@ -725,7 +926,13 @@
         "pnpm-workspace.yaml",
         "apps",
         "e2e",
-        "tools/kpi/lib.mjs"
+        "tools/kpi/lib.mjs",
+        "tools/bundle/test/ui-side-effects.test.ts",
+        "packages/ui/src/components/code-reader/CodeField.tsx",
+        "tools/kpi/industry.mjs",
+        "tools/kpi/test/industry.test.ts",
+        "tools/kpi/test/industry-files.test.ts",
+        "tools/kpi/test/industry-fixtures"
       ],
       "skip_verify": true,
       "review": {
@@ -748,7 +955,9 @@
         "TIP10S04",
         "TIP10S05",
         "TIP10S06",
-        "TIP10S07"
+        "TIP10S07",
+        "TIP10S09",
+        "TIP10S10"
       ],
       "covers": [
         "Q48.1001"
@@ -759,12 +968,16 @@
           "timeout_s": 2700
         },
         {
-          "cmd": "node tools/kpi/industry.mjs --only KIP10 --gate",
+          "cmd": "node tools/kpi/industry.mjs --only KIP10 --gate --no-write",
           "timeout_s": 900
         },
         {
           "cmd": "pnpm bundle:report",
           "timeout_s": 300
+        },
+        {
+          "cmd": "node -e \"const k=require('./autobuild/kpi.json').K6;const r=require('fs').readFileSync('docs/KPI_LOG.md','utf8').split(String.fromCharCode(10)).map((l)=>l.split('|').map((c)=>c.trim())).filter((c)=>c[2]==='TIP10S08'&&c[3]==='K6').pop();const bad=!r?'docs/KPI_LOG.md has no K6 row of TIP10S08':!k||k.pass!==true?'K6 in autobuild/kpi.json is not a pass':!r[5].startsWith('target met')?'the last K6 row of TIP10S08 missed the target':!r[4].includes('shell '+k.value.shellKb+' kB')?'the row and autobuild/kpi.json are not of the same run':'';if(bad){console.error(bad);process.exit(1)}console.log(r[4])\"",
+          "timeout_s": 30
         },
         {
           "cmd": "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed && node tools/checks/findings.mjs --report",
@@ -775,7 +988,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "for w in 'Deploy: ' 'K1 and K2: not touched, not run separately' 'K6: ' 'KIP10: .*text' 'Browser time: '; do grep -q \"^$w\" autobuild/reports/TIP10S08.md || { echo \"the report lacks a line: $w\"; exit 1; }; done",
+          "cmd": "for w in 'Deploy: ' 'K1 and K2: not touched, not run separately' 'K6: .*main' 'KIP10: .*text' 'Browser time: '; do grep -q \"^$w\" autobuild/reports/TIP10S08.md || { echo \"the report lacks a line: $w\"; exit 1; }; done",
           "timeout_s": 30
         },
         {
@@ -836,7 +1049,10 @@
         "packages/ui/src/index.ts",
         "packages/i18n",
         "pnpm-lock.yaml",
-        "pnpm-workspace.yaml"
+        "pnpm-workspace.yaml",
+        "tools/kpi/test/industry.test.ts",
+        "tools/kpi/test/industry-files.test.ts",
+        "tools/kpi/test/industry-fixtures"
       ],
       "skip_verify": true,
       "review": {

@@ -11225,3 +11225,4 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIP10S02: at its opening the focus goes to the dialog itself, not to its field: on a phone the field would open the keyboard over the picture of the camera.
 - TIP10S02: a code that closes the dialog is said by the page only when the dialog is gone (after its fading), because until then the page is hidden from screen readers and nobody would hear it.
 - TIP10S02: what the caller's `onCode` throws for a code of the camera goes to `reportError`, the same place where an exception from the field ends up; with `continuous` the camera goes on.
+- TIP10 orchestrator, 25 December 2026: the runner `tools/kpi/industry.mjs` with its tests is taken over byte for byte from TIP1 (commit 61163375c, reviewed there: `autobuild/reports/TIP1S15.review.md` on its branch) instead of building a second one; at the merge both sides are equal.
