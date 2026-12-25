@@ -18,3 +18,11 @@ Part 2 of the build session chain-f-lifecycle-1. Plan (reviewed twice): `chain-f
 - Finding, not this page's: the primary button under the pointer has a contrast of 4.48 to 1 (4.5 wanted) with acme's teal;
   a hover colour of `@erp/ui`. The scan moves the pointer away first; no rule is excluded.
 - Only unit tests cover: the 429 by address, NETWORK_NOT_ALLOWED, policy_changed, 5xx and the 409.
+
+### Sign-in review and repairs (25 December, 08:25 UTC)
+
+- Independent review (fable, high) of 75d6e25f4: CHANGES, one MUST; no way in, no way past the second factor, no open redirect, no leak. 56 faults planted, 51 caught.
+- Repaired in ce1f39165: M1 (the refusal of a build too old, or of a busy server, comes in the API's form and was not read), S1 (the suite's command and file list are held by a test), S2 (no dead backup codes when the sign-in was gone), S3 (typed codes and password no longer in the markup), S4 ("Start again" in the password view), S6 (the page replaces the history entry: tested), the download's address is taken back after a second.
+- S5 stays: the rows in `autobuild/UI_DEFERRED.md` are the chain session's order.
+- 14 faults planted against the repairs, one at a time, all red by the test meant for them; the run without a fault green.
+- `pnpm test:second-factor` 12 of 12 on ce1f39165; typecheck, lint, check 0; frozen ok. The reviewer looks at the repairs again.
