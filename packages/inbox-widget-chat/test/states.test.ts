@@ -247,12 +247,30 @@ describe('the session ended and a new one needs a name', () => {
     return chat;
   }
 
-  it('the form asks for it again, and what waited goes out after it, once', async () => {
+  it('the form asks for it again, and what waited goes out after it by itself, once', async () => {
     const chat = await comeBack();
     world.server.revoke(chat.token());
+    // This one was refused, which a page on another site reads as not sent.
     await chat.write('Are you there?');
+    expect(chat.lines().at(-1)).toBe('Are you there? (Not sent.)');
+    // This one waits, because the session is being checked.
+    let go = () => {};
+    chat.wire.via = async (kind, call) => {
+      if (kind === 'session') {
+        await new Promise<void>((resolve) => {
+          go = resolve;
+        });
+      }
+      return call();
+    };
+    await world.advance(5 * SECOND);
+    expect(chat.notice()).toBe(texts.reconnecting);
+    await chat.write('Hello again');
+    expect(chat.lines().at(-1)).toBe('Hello again (Sending…)');
     chat.type('textarea', 'half a wor');
-    await world.advance(20 * SECOND);
+    chat.wire.via = (_kind, call) => call();
+    go();
+    await world.settle();
     expect(chat.status()).toBe('profile');
     expect(chat.shown('.form')).toBe(true);
     expect(chat.shown('.talk')).toBe(false);
@@ -277,12 +295,13 @@ describe('the session ended and a new one needs a name', () => {
     expect(chat.shown('.talk')).toBe(true);
     expect(chat.notice()).toBe('');
     expect(chat.value('textarea')).toBe('half a wor');
-    const bodies = sentTo(world).map(({ body }) => body);
-    // The one that was refused goes out again; the other conversation is out of reach.
-    expect(bodies[0]).toBe('Hello');
-    if (chat.lines()[0]?.includes(texts.failed)) await chat.press(texts.again, '.message');
-    expect(sentTo(world).map(({ body }) => body)).toEqual(['Hello', 'Are you there?']);
-    expect(chat.lines()).toEqual(['Are you there?']);
+    const bodies = () => sentTo(world).map(({ body }) => body);
+    // The other conversation is out of reach. What waited is out; what was not sent has its button.
+    expect(bodies()).toEqual(['Hello', 'Hello again']);
+    expect(chat.lines().sort()).toEqual(['Are you there? (Not sent.)', 'Hello again']);
+    await chat.press(texts.again, '.message');
+    expect(bodies()).toEqual(['Hello', 'Hello again', 'Are you there?']);
+    expect(chat.lines().sort()).toEqual(['Are you there?', 'Hello again']);
   });
 
   it('a start that does not connect then: the one text, and the form stays', async () => {
@@ -354,6 +373,23 @@ describe('too many', () => {
     expect(chat.lines()).toEqual(['Hello', 'And?']);
   });
 
+  it('every message that was not sent waits, an older one too, and can go after it', async () => {
+    const chat = await talking();
+    world.server.answerWith(503);
+    await chat.write('one');
+    world.server.answerWith(null);
+    chat.wire.via = answering('post', 429, 10);
+    await chat.write('two');
+    const waiting = () =>
+      (chat.all('.message .link') as unknown as HTMLButtonElement[])
+        .filter(({ textContent }) => textContent === texts.again)
+        .map(({ disabled }) => disabled);
+    expect(chat.lines()).toEqual(['one (Not sent.)', 'two (Not sent.)']);
+    expect(waiting()).toEqual([true, true]);
+    await world.advance(10 * SECOND);
+    expect(waiting()).toEqual([false, false]);
+  });
+
   it('new sessions: the form keeps its words and its button waits', async () => {
     const address = '203.0.113.7';
     for (let i = 0; i < 10; i++) {
@@ -376,6 +412,31 @@ describe('too many', () => {
     expect(chat.notice()).toBe('');
     await chat.press(texts.start);
     expect(chat.shown('.talk')).toBe(true);
+  });
+
+  it('opened again during the wait: it starts nothing, and after it the form can', async () => {
+    const first = await talking();
+    first.client.stop();
+    const chat = openChat(world, { storage: first.storage });
+    await world.settle();
+    chat.wire.via = answering('session', 429, 60);
+    await chat.toggle();
+    expect(chat.notice()).toBe(texts.wait.replace('{time}', '1:00'));
+    const calls = chat.calls.length;
+    await world.advance(10 * SECOND);
+    await chat.toggle();
+    await chat.toggle();
+    expect(chat.calls).toHaveLength(calls);
+    expect(chat.notice()).toBe(texts.wait.replace('{time}', '0:50'));
+    expect(chat.shown('.form')).toBe(true);
+
+    chat.wire.via = (_kind, go) => go();
+    await world.advance(50 * SECOND);
+    expect(chat.calls).toHaveLength(calls);
+    chat.type('#name', NAME);
+    await chat.press(texts.start);
+    expect(chat.shown('.talk')).toBe(true);
+    expect(await world.server.sessions()).toBe(1);
   });
 
   it('at "Try again" of a conversation: after the wait the button is back', async () => {

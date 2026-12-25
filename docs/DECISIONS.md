@@ -10723,3 +10723,4 @@ Where the design leaves the first cut or the build report; all decisions with th
 - TUI18S16: a text is refused as too long by the client's own check, not with `maxlength`, which would cut pasted words and count an emoji twice. The words go back into the field.
 - TUI18S16: the message list stays at its end unless the visitor scrolled up. That is asked when they scroll, not when something comes, because a notice or an error that takes room from the list is no wish to read older messages.
 - TUI18S16: the bubble's name says "new messages" together with the mark already now, since a mark without words says nothing to a screen reader; the rest of that is S17's.
+- TUI18S16 (review): a panel opened again during the wait of a 429 asks nothing, not even whether the stored session lives; after the wait the form goes on with that session. Before, each opening made a look and a start inside the wait.

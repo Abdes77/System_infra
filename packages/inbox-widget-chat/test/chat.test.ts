@@ -47,6 +47,9 @@ describe('the whole way', () => {
     expect(chat.shown('.form')).toBe(false);
     expect(chat.get('.greeting').textContent).toBe('greeting');
     expect(chat.rows()).toEqual([]);
+    // The field says what it is for, also when something stands in it.
+    expect(chat.get('textarea').getAttribute('aria-label')).toBe(texts.write);
+    expect(chat.get('textarea').getAttribute('placeholder')).toBe(texts.write);
     expect(chat.of('session').map(({ body }) => body)).toEqual([
       { key: world.server.key, name: NAME, email: 'nia@example.com' },
     ]);

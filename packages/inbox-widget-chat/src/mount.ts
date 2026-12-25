@@ -194,8 +194,9 @@ export function mount({ document, window, client, css, colors, texts, config }: 
     draw();
     if (!open) return;
     talk.toEnd();
-    // In the status `profile` the client waits for a name, whatever is stored.
-    if (begun || starting || status === 'profile') return;
+    // In the status `profile` the client waits for a name, whatever is stored. During the wait of a
+    // 429 nothing starts; after it the form goes on with the stored session.
+    if (begun || starting || left > 0 || status === 'profile') return;
     if (client.hasStoredSession()) void resume();
   };
 
