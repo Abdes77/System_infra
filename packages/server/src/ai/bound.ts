@@ -16,7 +16,7 @@ import { failure } from './parts.ts';
  * of a wide type is cut to about 35 rows. A step has at most four results.
  */
 export const MAX_RESULT_BYTES = 32_000;
-/** Kept free for the note and the members around a cut list. */
+/** Kept free for the note and the members around a cut list; a cursor is measured by itself. */
 const NOTE_ROOM = 1_000;
 const ROOM = MAX_RESULT_BYTES - NOTE_ROOM;
 
@@ -44,16 +44,22 @@ export interface ShownPage<R> {
   nextCursor: string | null;
 }
 
+/**
+ * The largest cursor given. The store's cursor holds the sort values of the last row, so its size
+ * follows the data; one that would leave too little room for the row is left out, and the note says so.
+ */
+const MAX_CURSOR_BYTES = ROOM / 2;
+
 /** A row that is too large alone: the first of its values that fit, and how many are missing. */
-function cutRow<R extends ShownRow>(row: R): R & { valuesLeftOut: number } {
+function cutRow<R extends ShownRow>(row: R, room: number): R & { valuesLeftOut: number } {
   const entries = Object.entries(row.values);
-  const room = ROOM - sizeOf({ ...row, values: {} });
+  const free = room - sizeOf({ ...row, values: {} });
   const values: [string, unknown][] = [];
   let used = 0;
   // A value that is too large alone is passed over, so it does not hide the ones after it.
   for (const entry of entries) {
     const size = sizeOf(entry) + 1;
-    if (used + size > room) continue;
+    if (used + size > free) continue;
     used += size;
     values.push(entry);
   }
@@ -66,7 +72,7 @@ function cutRow<R extends ShownRow>(row: R): R & { valuesLeftOut: number } {
 
 /**
  * A page of rows that fits. `read` reads the page with at most `limit` rows; a page that is too
- * large is read again with the number that fitted, so that the cursor given is the store's own and
+ * large with its cursor is read again with the number that fitted, so that the cursor given is the store's own and
  * goes on after the last row the model has. `rows` are the page's rows, `output` is what the model is given.
  */
 export async function boundedPage<R extends ShownRow, P extends ShownPage<R>>(
@@ -77,7 +83,14 @@ export async function boundedPage<R extends ShownRow, P extends ShownPage<R>>(
   for (;;) {
     const page = await read(asked);
     const { rows, nextCursor } = page;
-    const kept = fitting(rows);
+    const cursorFits = sizeOf(nextCursor) <= MAX_CURSOR_BYTES;
+    const room = cursorFits ? ROOM - sizeOf(nextCursor) : ROOM;
+    const kept = fitting(rows, room);
+    if (kept >= rows.length && !cursorFits) {
+      const note =
+        'More rows follow, but the place to go on from is too long to give: sort by another field, or ask for less with a filter.';
+      return { page, output: { rows, note } };
+    }
     if (kept >= rows.length) {
       const note =
         'The answer was cut to fit: more rows follow than are shown here. Go on with nextCursor, or ask for less with a filter or with fieldIds.';
@@ -87,9 +100,12 @@ export async function boundedPage<R extends ShownRow, P extends ShownPage<R>>(
       };
     }
     if (asked <= 1 || rows.length <= 1) {
-      const note =
-        'The answer was cut to fit: only one record is shown, without all of its values (valuesLeftOut says how many are missing). Name the fields you need in fieldIds; nextCursor goes on with the next record.';
-      return { page, output: { rows: rows.slice(0, 1).map(cutRow), nextCursor, note } };
+      const next = cursorFits
+        ? 'nextCursor goes on with the next record.'
+        : 'More rows follow, but the place to go on from is too long to give: sort by another field.';
+      const note = `The answer was cut to fit: only one record is shown, without all of its values (valuesLeftOut says how many are missing). Name the fields you need in fieldIds. ${next}`;
+      const shown = rows.slice(0, 1).map((row) => cutRow(row, room));
+      return { page, output: { rows: shown, ...(cursorFits ? { nextCursor } : {}), note } };
     }
     // Fewer each time, so this ends; a row may have grown between two reads.
     asked = Math.max(1, Math.min(kept, asked - 1));

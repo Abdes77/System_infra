@@ -272,8 +272,10 @@ async function runTool(
           return { rows: rows.map((row) => rowOf(row, fieldIds)), nextCursor };
         });
         if (pastBound(noting, page.rows)) return result(tooManyRecords(), true);
-        note(noting, page.rows);
-        return result(output);
+        const given = boundedResult(result(output));
+        // Rows that are not given are no grounds.
+        if (!given.isError) note(noting, page.rows);
+        return given;
       }
       default: {
         const query = parsed.data as z.infer<typeof schemas.totalsQuerySchema>;
