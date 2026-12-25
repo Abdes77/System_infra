@@ -86,7 +86,7 @@ async function pick(
     state = await limit.race(readState(key, tenantId));
     known = true;
     // With the switch `base` no content is used.
-    if (state && !state.base) state = await readContents(key, tenantId, state, limit);
+    if (state && !state.base) state = await readContents(def, tenantId, state, limit);
     takes = await limit.race(takesPart(state, tenantId)).catch(() => false);
   } catch (error) {
     if (!signal.aborted) logFault('state_unreadable', { key, tenantId }, error);

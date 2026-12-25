@@ -110,6 +110,53 @@ function checkPart(part: PartDef, value: unknown, tools: readonly string[]): Che
   }
 }
 
+/** Of each content `checkContent` made: the very definition that judged it. */
+const judgedBy = new WeakMap<object, AutomationDef>();
+/** Definitions seen to be fixed; what is frozen stays so. */
+const fixedDefs = new WeakSet<AutomationDef>();
+
+/** Frozen all the way down: plain values only, nothing inherited, no getter. */
+function isFixed(value: unknown): boolean {
+  if (typeof value === 'function') return false;
+  if (typeof value !== 'object' || value === null) return true;
+  const kind = Object.getPrototypeOf(value);
+  return (
+    Object.isFrozen(value) &&
+    (kind === Object.prototype || kind === Array.prototype) &&
+    Object.values(Object.getOwnPropertyDescriptors(value)).every(
+      (member) => 'value' in member && isFixed(member.value),
+    )
+  );
+}
+
+/** Whether the rules `checkContent` reads in `def` can never change, as `defineAutomation` leaves them. */
+function hasFixedRules(def: AutomationDef): boolean {
+  if (fixedDefs.has(def)) return true;
+  try {
+    const { parts, toolNames } = Object.getOwnPropertyDescriptors(def);
+    const fixed =
+      Object.isFrozen(def) &&
+      Object.getPrototypeOf(def) === Object.prototype &&
+      [parts, toolNames].every(
+        (member) => member === undefined || ('value' in member && isFixed(member.value)),
+      );
+    if (fixed) fixedDefs.add(def);
+    return fixed;
+  } catch {
+    // A circle, or a proxy that does not let itself be looked at.
+    return false;
+  }
+}
+
+/**
+ * Whether `content` is the very object `checkContent` made when `def` itself accepted it. Such an
+ * object is frozen with everything in it, so the answer would be the same again. A copy of it, or
+ * another definition with the same key, is not known here. Inside this package only.
+ */
+export function isJudged(def: AutomationDef, content: unknown): content is Content {
+  return typeof content === 'object' && content !== null && judgedBy.get(content) === def;
+}
+
 export function checkContent(
   def: AutomationDef,
   content: unknown,
@@ -165,7 +212,11 @@ export function checkContent(
   }
   if (tooLarge(members)) problems.unshift({ part: '', code: 'too_large' });
 
-  return problems.length > 0 ? refused(problems) : { ok: true, content: Object.freeze(out) };
+  if (problems.length > 0) return refused(problems);
+  const accepted: Content = Object.freeze(out);
+  // A definition that can still change may refuse tomorrow what it accepts today.
+  if (hasFixedRules(def)) judgedBy.set(accepted, def);
+  return { ok: true, content: accepted };
 }
 
 const same = (a: PartValue, b: PartValue): boolean =>

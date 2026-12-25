@@ -2,7 +2,13 @@
 // docs/design/part-44.md sections 5.6 to 5.8): the state per automation and tenant, the contents by
 // key and number, and the tools the files beside it share. Nothing here may stop an automation: a
 // read is bounded by a timer of the process, and a failure is a code for one log line.
-import type { AutomationState, Content, VersionRow } from '@erp/automations';
+import {
+  type AutomationDef,
+  type AutomationState,
+  type Content,
+  checkContent,
+  type VersionRow,
+} from '@erp/automations';
 import {
   type AutomationStateRow,
   type AutomationVersionHead,
@@ -214,13 +220,16 @@ export async function readState(key: string, tenantId: string): Promise<Automati
   return state;
 }
 
-async function fetchContent(key: string, version: VersionRow): Promise<void> {
+async function fetchContent(def: AutomationDef, version: VersionRow): Promise<void> {
+  const { key } = def;
   const got = await automationPlatform().automation_content(key, version.number);
   if (!got || got.sha256 !== version.sha256 || got.format !== version.format) {
     throw new AutomationFault('content_missing');
   }
-  // As it was read: `checkContent` of the kernel judges it before a run gets it.
-  const content = got.content as Content;
+  // Judged once, here: the kernel knows the object `checkContent` made and does not judge it again.
+  // A refused one is kept as it was read, so that the kernel refuses it in every run.
+  const checked = checkContent(def, got.content);
+  const content = checked.ok ? checked.content : (got.content as Content);
   contents.set(contentName(key, version.number), { sha256: got.sha256, content });
 }
 
@@ -230,11 +239,12 @@ async function fetchContent(key: string, version: VersionRow): Promise<void> {
  * unreadable.
  */
 export async function readContents(
-  key: string,
+  def: AutomationDef,
   tenantId: string,
   state: AutomationState,
   limit: TimeLimit,
 ): Promise<AutomationState> {
+  const { key } = def;
   const missing = [state.inUse, state.previous].filter(
     (version): version is VersionRow => version !== null && version.content === NO_CONTENT,
   );
@@ -242,7 +252,7 @@ export async function readContents(
   await Promise.all(
     missing.map(async (version) => {
       try {
-        await limit.race(fetchContent(key, version));
+        await limit.race(fetchContent(def, version));
       } catch (error) {
         logFault('content_unreadable', { key, tenantId, number: version.number }, error);
       }
