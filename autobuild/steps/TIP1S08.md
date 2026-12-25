@@ -27,9 +27,24 @@ margin. No text, name or list is copied from a product. Money is in minor units 
 
 ## Do not change
 
-- packages/country-packs (nothing is shared or moved: two small registries with different checks); `src/check/`.
+- packages/country-packs (nothing is shared or moved: two small registries with different checks); `src/check/`, and of the rest of `src/` what "Faster" does not name.
 
 ## Interfaces
+
+**Faster** (asked by track TIP8, which measured two cases of `checkPack` close to their time limit of 5 s; do this first, it is small). Files, for this only: src/sections/address.ts,
+src/words/define.ts, test/check-any.test.ts, test/check.test.ts, test/sections.test.ts. There is no repeated work, but each of the 330 texts and keys of a small pack is normalised and searched
+six times, and most can be no address:
+
+- `looksLikeAddress` answers `false` at once for a text made only of printable ASCII, space, tab, line feed, vertical tab, form feed and carriage return, without `.`, `/`, `:`, `\`, that does
+  not hold `localhost` in any case (each rule behind it needs one of the four signs or that word, and NFKC changes no ASCII). What stands there today becomes `readsAsAddress`, exported from the
+  file for the test only, not from src/index.ts.
+- `tooLong` of define.ts answers `false` at once for a form of at most `PACK_LIMITS.wordForm - 2` UTF-16 units: a capital first letter adds two at most.
+- Tests in sections.test.ts titled `shortcut:`: `looksLikeAddress` equals `readsAsAddress` for random texts made of the signs and words that matter (`.`, `:`, `/`, `\`, `@`, `localhost`, `www`,
+  tab, U+0085, U+3002, U+FF0E, U+00AD, U+212A, letters, digits); each of the 128 ASCII signs alone and between letters; `wordFormFault` for forms of 36 to 42 characters that begin with a letter whose
+  capital is longer (`ß`, `ﬃ`, `ΐ`, `ij`).
+- The case "never throws: for a member removed, renamed or given another JSON value" becomes three, one for each kind, 500 runs each or more; "limits: 1,000 different issues, however large the
+  broken part is" becomes one case for each of its eleven broken parts and one for 999, 1,000 and 1,001. **Every input stays, no limit is raised, nothing is skipped.** Report under `Faster:` the
+  time of each new case and of the good sample through `checkPack`, before and after; put the commit note `For TIP8:` with it.
 
 ```ts
 export const PACKS: readonly unknown[]                           // src/packs.ts: the files as they were imported, in the order of the list

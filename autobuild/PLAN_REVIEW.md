@@ -199,6 +199,7 @@ TIP1S06, TIP1S07, TIP1S12, TIP1S08, TIP1S09, TIP1S10 and TIP1S11 were built once
 | which check each broken pack goes through (`checkPack` itself could stay unmeasured); a gate that tries two false checks, because an empty KIP1 passed; a fourth pack does not stop the figure; how KIP2 reads the output | S13 and its gate |
 | three statements the code contradicts (`post_kinds`, "Add a word", "Add a pack"); a gate on the content of the documents, because empty sections passed; item TIP1-2 always; a commit in `autobuild/` alone does not ask for another full verify | S14 and its gates |
 | `VINs`, digits, NFC, what stands between the words of a phrase, a broken allow file, and the known limits by name: found while writing 304 hostile cases | S12 |
+| two cases near their time limit, measured by TIP8: a shortcut in `looksLikeAddress` and `tooLong` (same answers for 1,500,000 random texts, the sample 30 to 45 % faster) and smaller cases | S08 |
 | 100 fields need two classes; a closed first module; how deep the answers are frozen; when the copy is made; long paths in the message: found while writing 230 hostile cases for the two steps | S07, S08 |
 
 - **Run**: trial code of the nine steps; 46 attempts of all 13 kinds against the check as it stood at 09:46 UTC, every whole answer as the rules say; S12's gives the numbers of the table on all 15 files; S06 and S07 with the platform's parser, `stackIssues`, `tsc` and the browser bundle.
