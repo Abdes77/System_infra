@@ -86,7 +86,7 @@ export function seriesOf(
 }
 
 /** The rows `totals` takes: without a broken one, and without a day that has two. */
-function soundRows(days: readonly DayPoint[]): DayPoint[] {
+export function soundRows(days: readonly DayPoint[]): DayPoint[] {
   const times = new Map<string, number>();
   for (const { day } of days) times.set(day, (times.get(day) ?? 0) + 1);
   return days.filter((row) => {
