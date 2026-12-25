@@ -351,7 +351,8 @@ const ORDER_BOARD = board(
 const STAGE_LABELS: Label[] = [
   { id: 7, label: 'Won', order: 1 },
   { id: 1, label: 'Lost|gone', order: 0 },
-  { id: 3, label: 'Asked', order: 2 },
+  // The pages show a label with the id 0: a reader must not take it for an empty cell.
+  { id: 0, label: 'Asked', order: 2 },
   // The grey one nobody gave a name.
   { id: 5, label: '', order: 3 },
 ];
@@ -558,7 +559,7 @@ const PROJECT_BOARD = board(
   ],
   [
     item('8500000001', 'House', 100, { status_1: 7, text: 'top' }),
-    item('8500000002', 'Walls', 101, { status_1: 3 }, { parent: '8500000001' }),
+    item('8500000002', 'Walls', 101, { status_1: 0 }, { parent: '8500000001' }),
     ...(
       [
         [3, 'North wall', 7, '100', '2026-05-01', ['2026-04-01', '2026-04-20']],
@@ -591,7 +592,7 @@ const PROJECT_BOARD = board(
       'Fence',
       105,
       {
-        status: 3,
+        status: 0,
         numbers: '12',
         date: { date: '2026-07-01', time: null },
         timeline: ['2026-06-20', '2026-07-01'],
@@ -624,7 +625,7 @@ const JOB_BOARD = board(
     subtasks('Tasks', BOARDS.jobsChild),
   ],
   JOB_SIZES.map((_, i) =>
-    item(jobId(i + 1), `Job ${i + 1}`, 200 + i, { status: i % 2 === 0 ? 7 : 3, numbers: `${i}` }),
+    item(jobId(i + 1), `Job ${i + 1}`, 200 + i, { status: i % 2 === 0 ? 7 : 0, numbers: `${i}` }),
   ),
 );
 const JOB_CHILD_BOARD = board(
@@ -886,7 +887,8 @@ const VALUES: Readonly<Record<string, (raw: Json, place: Place) => JsonObject>> 
   link: (raw) => {
     if (raw === null) return { text: '', url: null, url_text: null };
     const { url = null, text = null } = raw as JsonObject;
-    return { text: `${text ?? ''} - ${url}`, url, url_text: text };
+    // With an address and no text the page gives `""`, not null.
+    return { text: `${text ?? ''} - ${url}`, url, url_text: text ?? '' };
   },
   location: (raw) => ({ text: raw ?? '', address: raw }),
   country: (raw) => ({
@@ -1077,6 +1079,8 @@ export interface Switches {
   rowCost: number;
   /** `t` stands on `complexityMinute`. */
   resetGiven: boolean;
+  /** `r` of a budget that was exceeded stays what is left of it, instead of 0 as the page says. */
+  budgetLeftShown: boolean;
   /** The HTTP status of an error, where it is not the one of `ERRORS`. */
   forms: Partial<Record<MondayError, number>>;
   /** The last word on an answer: its JSON, and its headers (`null` in place of a header drops it). */
@@ -1129,7 +1133,7 @@ export interface MondayWorld extends FakeWorld {
   moveInList(list: 'boards' | 'users', id: string, to: number): void;
 
   // A board is named by its id or by the key of an object, so also a board of subitems.
-  /** Another type gives each row a value of that type. */
+  /** Another type: rows get a value of a text or number type, and are empty in any other. */
   changeColumn(object: string, id: string, change: { type?: string; archived?: boolean }): void;
   removeColumn(object: string, id: string): void;
   /** Adds the label, or writes over the one with its id. */
@@ -1197,6 +1201,7 @@ export function mondayWorld(documents: Documents = DOCUMENTS): MondayWorld {
     budget: 10_000_000,
     rowCost: 10,
     resetGiven: true,
+    budgetLeftShown: false,
     forms: {},
     rewrite: null,
     headers: {},
@@ -1549,10 +1554,13 @@ export function mondayWorld(documents: Documents = DOCUMENTS): MondayWorld {
                   // A group that is gone is no error: the list is empty.
                   one: one.groups
                     .filter((known) => known.id === group)
-                    .map((known) => ({
-                      id: known.id,
-                      items_page: pageIn(known.id, ['boards', i, 'one', 0, 'items_page']),
-                    })),
+                    // An error in it makes the group null, and the board stays.
+                    .map((known) =>
+                      part(() => ({
+                        id: known.id,
+                        items_page: pageIn(known.id, ['boards', i, 'one', 0, 'items_page']),
+                      })),
+                    ),
                 }
               : { ...start, items_page: pageIn(null, ['boards', i, 'items_page']) };
             const code = 'FIELD_LIMIT_EXCEEDED';
@@ -1583,8 +1591,9 @@ export function mondayWorld(documents: Documents = DOCUMENTS): MondayWorld {
       const t = met || always ? `;t=${met && name === 'concurrency' ? waitOf(code) : reset}` : '';
       return `"${name}";r=${met ? 0 : Math.max(0, left)}${t}`;
     };
-    // A query dearer than what is left does not empty the budget: `r` stays what it was.
-    const points = budget - minute.points;
+    // "When a limit is exceeded, the remaining value drops to `0`": said of every limit.
+    const empty = over === 'COMPLEXITY_BUDGET_EXHAUSTED' && !switches.budgetLeftShown;
+    const points = empty ? 0 : budget - minute.points;
     return {
       'ratelimit-policy': `"minuteRate";q=${calls};w=60, "concurrency";q=100;qu="concurrent-requests", "complexityMinute";q=${budget};w=60;qu="content-bytes"`,
       ratelimit: [
@@ -1834,10 +1843,9 @@ export function mondayWorld(documents: Documents = DOCUMENTS): MondayWorld {
     },
     deleteRow(objectOrList, id) {
       if (objectOrList === 'users') {
-        users.splice(
-          users.findIndex((one) => one.id === id),
-          1,
-        );
+        const at = users.findIndex((one) => one.id === id);
+        if (at === -1) throw new Error(`monday fake: no user ${id}`);
+        users.splice(at, 1);
         return;
       }
       const of = boardOf(objectOrList);
@@ -2312,15 +2320,18 @@ export const mondayFake: SourceFake = {
     if (form === undefined) return body;
     if (form === 'items') {
       const row = change.row ?? ((given: JsonObject) => given);
+      // Null beside an error: there is nothing to write into.
+      if (!Array.isArray(data.items)) return body;
       const items = change.noRows ? [] : (data.items as JsonObject[]).map(row);
       return { ...body, data: { ...data, items } };
     }
-    const pageIn = (holder: JsonObject): JsonObject => ({
-      ...holder,
-      items_page: editPage(holder.items_page, change, form === 'parents'),
-    });
-    const boards = (data.boards as JsonObject[]).map((one) =>
-      Array.isArray(one.one) ? { ...one, one: (one.one as JsonObject[]).map(pageIn) } : pageIn(one),
+    // A board or a group is null beside an error; there is nothing to write into.
+    const pageIn = (holder: Json): Json =>
+      isObject(holder)
+        ? { ...holder, items_page: editPage(holder.items_page, change, form === 'parents') }
+        : holder;
+    const boards = (data.boards as Json[]).map((one) =>
+      isObject(one) && Array.isArray(one.one) ? { ...one, one: one.one.map(pageIn) } : pageIn(one),
     );
     return { ...body, data: { ...data, boards } };
   },

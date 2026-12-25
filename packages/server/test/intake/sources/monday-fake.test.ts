@@ -472,13 +472,13 @@ describe('boards', () => {
       labels: [
         { id: 7, index: 1, label: 'Won' },
         { id: 1, index: 0, label: 'Lost|gone' },
-        { id: 3, index: 2, label: 'Asked' },
+        { id: 0, index: 2, label: 'Asked' },
         { id: 5, index: 3, label: '' },
       ],
     });
     world.switches.oldSettings = true;
     expect(JSON.parse((await settingsOf('status')) as string)).toEqual({
-      labels: { 7: 'Won', 1: 'Lost|gone', 3: 'Asked', 5: '' },
+      labels: { 7: 'Won', 1: 'Lost|gone', 0: 'Asked', 5: '' },
     });
   });
 });
@@ -537,6 +537,10 @@ describe('items', () => {
     for (const [document, variables] of others) {
       expect(codeIn(await ask(world, document, variables))).toBe('CursorException');
     }
+    // As in any GraphQL answer the null stops at the group: the board looks whole beside the error.
+    const refused = (await ask(world, 'page_group', { ...SUPPORT, group: 'topics', cursor })).body;
+    expect(refused.data.boards[0]).toMatchObject({ id: BOARDS.support, one: [null] });
+    expect(refused.errors[0].path).toEqual(['boards', 0, 'one', 0, 'items_page']);
     world.switches.cursorsCross = true;
     const crossed = pageIn(await ask(world, 'page', { ...ORDERS, cursor }));
     expect(crossed.items[0]?.board).toEqual({ id: BOARDS.support });
@@ -624,6 +628,13 @@ describe('items', () => {
     expect(empty.get('vote')).toMatchObject({ vote_count: 0, text: '0' });
     expect(empty.get('checkbox')).toMatchObject({ checked: false, text: '' });
     expect(empty.get('email')).toMatchObject({ email: null, text: '' });
+    expect(empty.get('link')).toMatchObject({ url: null, url_text: null, text: '' });
+    // An address without a text: `""`, not null.
+    expect(valuesOf(rows[2]).get('link')).toMatchObject({
+      url: 'https://example.com/ase',
+      url_text: '',
+      text: ' - https://example.com/ase',
+    });
     expect(valuesOf(rows[2]).get('long_text')?.text).toBe(LONG_TEXT);
     expect(valuesOf(rows[2]).get('people')?.persons_and_teams).toEqual([
       { id: '5002', kind: 'person' },
@@ -722,7 +733,8 @@ describe('subitems', () => {
     ] as const) {
       const got = await ask(world, document, { ...variables, ...more });
       expect([got.status, codeIn(got)]).toEqual([200, 'InvalidArgumentException']);
-      expect(got.body.data.boards).toEqual([null]);
+      const [board] = got.body.data.boards;
+      expect(document === 'page' ? board : board.one[0]).toBeNull();
     }
   });
 
@@ -841,7 +853,7 @@ describe('levels', () => {
     });
     expect(statusOf('8500000006')).toMatchObject({
       is_leaf: true,
-      battery_value: [{ key: '3', count: 1 }],
+      battery_value: [{ key: '0', count: 1 }],
     });
   });
 
@@ -919,6 +931,8 @@ describe('users', () => {
     const last = async () =>
       (await ask(world, 'users_next', GOOD.users_next)).body.data.before.at(-1).id;
     const was = await last();
+    expect(() => world.deleteRow('users', '1')).toThrow('no user 1');
+    expect(await last()).toBe(was);
     world.deleteRow('users', '5003');
     expect(await last()).not.toBe(was);
     world.addUser('Nils Ny');
@@ -1018,6 +1032,12 @@ describe('limits', () => {
     const small = await ask(world, 'page', ORDERS);
     expect([small.status, codeIn(small)]).toEqual([429, 'COMPLEXITY_BUDGET_EXHAUSTED']);
     expect(small.body.data).toBeUndefined();
+    // "The remaining value drops to 0", with `t`; by a switch what is left stays to be seen.
+    const left = (got: Got) => parts(got.headers.ratelimit).get('complexityMinute');
+    expect(left(small)).toEqual({ r: '0', t: expect.any(String) });
+    expect(left(await ask(world, 'account', {}))?.r).toBe('699980');
+    world.switches.budgetLeftShown = true;
+    expect(left(await ask(world, 'page', ORDERS))?.r).toBe('699980');
     world.switches.forms.COMPLEXITY_BUDGET_EXHAUSTED = 200;
     const other = await ask(world, 'page', ORDERS);
     expect([other.status, codeIn(other)]).toEqual([200, 'COMPLEXITY_BUDGET_EXHAUSTED']);
@@ -1331,6 +1351,21 @@ describe('edit', () => {
     for (const document of ['objects', 'users', 'fields', 'account'] as const) {
       const other = await edit(document, GOOD[document], { noRows: true, next: 'n' });
       expect(other.body).toEqual(other.was);
+    }
+  });
+
+  it('leaves a refused page as it is: nothing stands where the rows would be', async () => {
+    const change = { noRows: true, next: 'n', row: (row: JsonObject) => row };
+    const many = Array.from({ length: 101 }, (_, i) => String(8_100_000_001 + i));
+    for (const [document, variables] of [
+      ['page', { ...SUPPORT, cursor: 'made up' }],
+      ['page_group', { ...SUPPORT, group: 'closed', cursor: 'made up' }],
+      ['children', { ...JOBS, cursor: 'made up' }],
+      ['items', { ...GOOD.items, ids: many }],
+    ] as const) {
+      const { body, was } = await edit(document, variables, change);
+      expect(was.errors.length).toBe(1);
+      expect(body).toEqual(was);
     }
   });
 
