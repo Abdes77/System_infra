@@ -245,9 +245,12 @@ describe('a tenant restore and its scheduled imports', () => {
       // The rows of the point are back as they were; the job of the first is set aside.
       const restored = await schedulesOf(a);
       expect([...restored.keys()].sort()).toEqual([S.lost, S.kept, S.paused].sort());
-      expect(restored.get(S.lost)).toEqual({ ...atPoint.get(S.lost), live: [] });
-      expect(restored.get(S.kept)).toEqual(atPoint.get(S.kept));
-      expect(restored.get(S.paused)).toEqual(atPoint.get(S.paused));
+      // Their version aside: one above the greatest before the swap, 2 of the paused one since
+      // the point (docs/DECISIONS.md KR3-2).
+      const version = 3;
+      expect(restored.get(S.lost)).toEqual({ ...atPoint.get(S.lost), version, live: [] });
+      expect(restored.get(S.kept)).toEqual({ ...atPoint.get(S.kept), version });
+      expect(restored.get(S.paused)).toEqual({ ...atPoint.get(S.paused), version });
 
       // The worker's turn: the event of the restore starts the job.
       const before = new Date();
@@ -260,12 +263,12 @@ describe('a tenant restore and its scheduled imports', () => {
       expect(ran.filter((r) => r.job === IMPORT_SCHEDULES_FIRE_JOB)).toEqual([]);
       const armed = await schedulesOf(a);
       const lost = armed.get(S.lost) as ScheduleState;
-      expect(lost).toMatchObject({ status: 'active', version: 1, lastCode: null });
+      expect(lost).toMatchObject({ status: 'active', version, lastCode: null });
       expect(lost.outboxId).not.toBe(atPoint.get(S.lost)?.outboxId);
       expect(lost.live).toEqual([{ id: lost.outboxId, at: lost.nextAt }]);
       expect(Date.parse(String(lost.nextAt))).toBeGreaterThan(before.getTime());
-      expect(armed.get(S.kept)).toEqual(atPoint.get(S.kept));
-      expect(armed.get(S.paused)).toEqual(atPoint.get(S.paused));
+      expect(armed.get(S.kept)).toEqual({ ...atPoint.get(S.kept), version });
+      expect(armed.get(S.paused)).toEqual({ ...atPoint.get(S.paused), version });
 
       // Once: the job again finds nothing to do.
       await commitChange(getTenantDb(a.tenantId), {

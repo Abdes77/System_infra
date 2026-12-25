@@ -47,7 +47,8 @@ export type PackApplierAnswer = void | readonly OutboxEvent[] | 'skipped';
  * - it writes only through `tx`, the caller's transaction; a throw rolls the whole apply back and
  *   reaches the caller unchanged. Nothing at run time stops platform code that opens a transaction
  *   of its own, ends this one or changes its tenant, so no file that calls `definePackApplier` may
- *   name `getTenantDb`, `commitChange`, a `.db`, `set_config`, `app.tenant_id` or `commit` and its
+ *   name `getTenantDb`, `commitChange`, a `.db`, `set_config`, `app.tenant_id`, the database schema
+ *   `hosting` (`hosting.enter` sets the tenant too), `search_path`, `reset all` or `commit` and its
  *   like as a statement (`test/packs/hardening.test.ts` reads every such file);
  * - it changes nothing when `ctx.appliedVersion` equals `pack.version` (it is called all the same:
  *   another part may be the reason of this apply);

@@ -1,0 +1,32 @@
+{
+  "texts": [
+    {
+      "headlines": ["Corte fade en Hialeah", "Barba con toalla caliente", "Cejas bien perfiladas"],
+      "longHeadlines": [],
+      "descriptions": ["Corte, barba y cejas", "Hecho con calma", "Pásate por la barbería"],
+      "primaryTexts": [
+        "Un fade limpio, la barba bien marcada y las cejas en su sitio. Pásate por Barbería Don Chucho en Hialeah.",
+        "Toalla caliente, navaja y buena mano. Así trabajamos la barba en Don Chucho.",
+        "Dinos cómo te gusta el corte y nosotros nos encargamos del resto."
+      ],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": ["Llega sin cita", "Tu barbería en Hialeah", "Siéntate y relájate"],
+      "longHeadlines": [],
+      "descriptions": [
+        "Aquí no hace falta cita",
+        "Buena charla, buen corte",
+        "Te esperamos en la silla"
+      ],
+      "primaryTexts": [
+        "¿Ya toca corte? Llega sin cita a Barbería Don Chucho y siéntate tranquilo.",
+        "Entra, saluda y escoge tu estilo. En Hialeah, Florida, te recibimos con buena conversación.",
+        "Sin llamadas ni agenda. Ven cuando te quede bien y sal con el corte fresco."
+      ],
+      "paths": [],
+      "businessName": ""
+    }
+  ]
+}

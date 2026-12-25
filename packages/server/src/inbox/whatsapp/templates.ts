@@ -73,6 +73,11 @@ export function templateVariables(body: string): string[] {
   return seen;
 }
 
+/** Whether a body's variables (`templateVariables`) are positions (`{{1}}`), not names. */
+export function positionalVariables(variables: readonly string[]): boolean {
+  return variables.length > 0 && variables.every((v) => POSITION.test(v));
+}
+
 /** Fills `{{name}}` (or `{{1}}`) placeholders; unknown ones stay as they are. */
 export function renderTemplateBody(body: string, values: Readonly<Record<string, string>>): string {
   return body.replace(VARIABLE, (whole, name: string) =>
@@ -90,6 +95,57 @@ export function bodyOf(components: readonly unknown[]): string | null {
     }
   }
   return null;
+}
+
+/** What a template says around its body, as its reader sees it. */
+export interface TemplateFrame {
+  header?: string;
+  footer?: string;
+  /** The words on its buttons, in their order. */
+  buttons?: string[];
+}
+
+/** The buttons that go out as they are; any other kind takes a value with each send. */
+const PLAIN_BUTTONS = ['QUICK_REPLY', 'PHONE_NUMBER', 'URL'];
+
+/**
+ * The header, footer and buttons of a template that a send with body values alone can carry
+ * (`templateMessage`); null for one that needs more, which Meta would refuse: a picture, video,
+ * document or place as header, a variable in the header or in a button's address, or a part or
+ * button this version does not know.
+ */
+export function plainFrame(components: readonly unknown[]): TemplateFrame | null {
+  const frame: TemplateFrame = {};
+  for (const component of components) {
+    if (component === null || typeof component !== 'object') continue;
+    const { type, format, text, buttons } = component as Record<string, unknown>;
+    const said = typeof text === 'string' ? text : '';
+    switch (String(type).toUpperCase()) {
+      case 'BODY':
+        break;
+      case 'HEADER':
+        if (String(format ?? 'TEXT').toUpperCase() !== 'TEXT' || said.includes('{{')) return null;
+        if (said !== '') frame.header = said;
+        break;
+      case 'FOOTER':
+        if (said !== '') frame.footer = said;
+        break;
+      case 'BUTTONS': {
+        const words: string[] = [];
+        for (const button of Array.isArray(buttons) ? buttons : []) {
+          const { type: kind, text: word, url } = (button ?? {}) as Record<string, unknown>;
+          if (!PLAIN_BUTTONS.includes(String(kind).toUpperCase())) return null;
+          if (typeof url === 'string' && url.includes('{{')) return null;
+          if (typeof word === 'string' && word !== '') words.push(word);
+        }
+        if (words.length > 0) frame.buttons = words;
+        break;
+      }
+      default:
+        return null;
+    }
+  }
+  return frame;
 }
 
 /** Meta's template states (webhook `event` or API `status`) as ours. Null: leave as is. */
@@ -163,7 +219,7 @@ export function checkTemplateParams(
   params: TemplateParams | undefined,
 ): TemplateParamCheck {
   const variables = templateVariables(body);
-  const positional = variables.length > 0 && variables.every((v) => POSITION.test(v));
+  const positional = positionalVariables(variables);
   const given =
     params === undefined ? 0 : Array.isArray(params) ? params.length : Object.keys(params).length;
   const refused = { ok: false as const, expected: variables.length, given };
