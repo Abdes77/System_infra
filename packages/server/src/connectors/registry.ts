@@ -48,6 +48,27 @@ export interface ConnectionView {
   settings: JsonObject;
 }
 
+/** Who caused a call; `connector_calls_source_check` holds these and later tracks' values. */
+export type ConnectorCallSource =
+  | 'test'
+  | 'workflow'
+  | 'schedule'
+  | 'datasource'
+  | 'import'
+  | 'script'
+  | 'inbox';
+
+/** Every `ConnectorCallSource` once: the compiler refuses a word too few or too many. */
+const CALL_SOURCES: Record<ConnectorCallSource, true> = {
+  test: true,
+  workflow: true,
+  schedule: true,
+  datasource: true,
+  import: true,
+  script: true,
+  inbox: true,
+};
+
 export interface ConnectorOperation {
   key: string;
   labelKey: string;
@@ -86,6 +107,26 @@ export interface ConnectorOperation {
    * gate's `response_too_large`).
    */
   raw?: true;
+  /**
+   * The callers that may use the operation (`mayCall`); absent means every one. `callConnector`
+   * refuses another, and `connections.types` leaves the operation out unless it lists `workflow`.
+   */
+  sources?: readonly ConnectorCallSource[];
+}
+
+/** Whether this caller may use the operation (`ConnectorOperation.sources`). */
+export function mayCall(op: ConnectorOperation, source: ConnectorCallSource): boolean {
+  return op.sources === undefined || op.sources.includes(source);
+}
+
+/** Why `ConnectorOperation.sources` is refused, or null. */
+function sourcesIssue(given: unknown): string | null {
+  if (given === undefined) return null;
+  if (!Array.isArray(given) || given.length === 0) return 'is no list of callers';
+  const words: unknown[] = given;
+  const known = (word: unknown) => typeof word === 'string' && Object.hasOwn(CALL_SOURCES, word);
+  if (!words.every(known)) return 'names an unknown caller';
+  return new Set(words).size === words.length ? null : 'names a caller twice';
 }
 
 /**
@@ -432,11 +473,21 @@ export function defineConnector(def: ConnectorDef): ConnectorDef {
     if (op.raw !== undefined && op.raw !== true) {
       throw new TypeError(`defineConnector: ${def.key}.${op.key} has a raw that is not true`);
     }
+    const issue = sourcesIssue(op.sources);
+    if (issue !== null) {
+      throw new TypeError(`defineConnector: ${def.key}.${op.key} sources ${issue}`);
+    }
     if (ops.has(op.key)) throw new TypeError(`defineConnector: ${def.key}.${op.key} is repeated`);
     ops.add(op.key);
   }
-  if (def.test && !ops.has(def.test.operation)) {
-    throw new TypeError(`defineConnector: ${def.key} tests a missing operation`);
+  if (def.test) {
+    const tested = def.operations.find((op) => op.key === def.test?.operation);
+    if (tested === undefined) {
+      throw new TypeError(`defineConnector: ${def.key} tests a missing operation`);
+    }
+    if (!mayCall(tested, 'test')) {
+      throw new TypeError(`defineConnector: ${def.key} tests an operation closed to test`);
+    }
   }
   for (const secret of def.secrets) {
     if (OAUTH_SECRET_NAMES.includes(secret.name)) {

@@ -43,6 +43,7 @@ import { isOwnHost } from '../domain.ts';
 import { refreshConnection } from './oauth/refresh.ts';
 import {
   accountHosts,
+  type ConnectorCallSource,
   type ConnectorDef,
   ConnectorInputError,
   type ConnectorOperation,
@@ -50,6 +51,7 @@ import {
   getConnector,
   hostOf,
   hostsForm,
+  mayCall,
   namesGateValue,
   OAUTH_GATE_NAME,
   oauthFlowUsable,
@@ -62,15 +64,7 @@ import {
 import { openSecrets, SecretsUnavailableError } from './secret-box.ts';
 import { boxOwner, type ConnectionRow, readConnection } from './store.ts';
 
-/** Who caused a call; `connector_calls_source_check` holds these and later tracks' values. */
-export type ConnectorCallSource =
-  | 'test'
-  | 'workflow'
-  | 'schedule'
-  | 'datasource'
-  | 'import'
-  | 'script'
-  | 'inbox';
+export type { ConnectorCallSource };
 
 /** The most bytes of an answer a caller can ask for with `ConnectorCallInput.body`. */
 export const CONNECTOR_BODY_MAX_BYTES = 5_242_880;
@@ -494,7 +488,8 @@ async function prepare(
   // Before the token refresh, and also for a connection without a secret box.
   if (!accountHostFits(connection, def)) return { refusal: 'secrets_unavailable' };
   const op = def.operations.find((o) => o.key === c.operation);
-  if (op === undefined) return { refusal: 'invalid_input' };
+  // An operation closed to this caller is answered like one the connector does not have.
+  if (op === undefined || !mayCall(op, c.source)) return { refusal: 'invalid_input' };
   // Asked again after a refresh, of the row as it is then.
   const own = platformOf(def, connection.settings, c.input);
   return 'refusal' in own ? own : { connection, def, op, platform: own.platform };

@@ -223,6 +223,17 @@ const CODES_OF_CALLS: ReadonlyMap<string, SourceErrorCode> = new Map([
 const codeOfCall = ({ code, transient }: { code: string; transient: boolean }): SourceErrorCode =>
   CODES_OF_CALLS.get(code) ?? (transient ? 'unavailable' : 'refused');
 
+/**
+ * The code an operation's `readError` read in the body of a failed call, for a vendor that says
+ * "limit reached" only there. `bad_answer` is what `readAnswer` gives for any body nobody can
+ * read, so it says nothing: a passing 502 with HTML must not end the read.
+ */
+function codeOfDetail(detail: JsonObject | undefined): SourceErrorCode | undefined {
+  if (detail === undefined || !Object.hasOwn(detail, 'error')) return undefined;
+  const { error } = detail;
+  return isSourceCode(error) && error !== 'bad_answer' ? error : undefined;
+}
+
 // ---------- one connection ----------
 
 /** What an `OpenSource` stands for; it never leaves this file. */
@@ -340,7 +351,8 @@ async function callVendor(bound: Bound, operation: string, input: JsonObject): P
       ...(status !== undefined && { status }),
     });
     if (!result.ok) {
-      return { outcome: failed(codeOfCall(result)), timedOut: result.code === 'timeout' };
+      const code = codeOfDetail(result.detail) ?? codeOfCall(result);
+      return { outcome: failed(code), timedOut: result.code === 'timeout' };
     }
     const value = recordOf(result.output) as Record<string, Json>;
     // A vendor's error inside a 200, or an answer nobody can read (`readAnswer`).

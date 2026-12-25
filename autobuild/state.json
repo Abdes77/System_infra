@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-24T23:45:07Z",
   "runner": "016RdqYmk1GTFEK8bqcYL78Y",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPVHS06",
+    "phase": "review",
+    "attempt": 1,
+    "base": "c1626cd6870d6b51c41767f3a04387607be00b24",
+    "issued": false,
+    "issued_at": "2026-12-25T11:24:08Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPVHS01": {
       "status": "done",
@@ -56,7 +65,7 @@
     },
     "TIMPVHS06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPVHS07": {
       "status": "todo",
@@ -98,6 +107,5 @@
     "TIMPVHS09"
   ],
   "watchdog": "trig_01W7mXM3Bh8gxVVkKa3Mepns",
-  "runner_started_at": "2026-12-24T23:45:11Z",
-  "reason": "briefs of S06 and S07 get the second review of S04c and TIMPVD's F8"
+  "runner_started_at": "2026-12-24T23:45:11Z"
 }
