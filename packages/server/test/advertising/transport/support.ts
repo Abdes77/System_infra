@@ -380,6 +380,7 @@ export const READS: Readonly<
       headers: {
         authorization: 'Bearer {{secret:oauthAccessToken}}',
         'linkedin-version': '202611',
+        'x-restli-protocol-version': '2.0.0',
       },
       secrets: ['oauthAccessToken'],
     },

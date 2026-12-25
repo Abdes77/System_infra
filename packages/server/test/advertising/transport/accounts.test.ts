@@ -14,7 +14,7 @@ import {
   ADS_PLATFORMS,
   type BuiltAdsPlatform,
 } from '../../../src/advertising/transport/platforms.ts';
-import { checkRequest } from '../../../src/advertising/transport/request.ts';
+import { checkRequest, LINKEDIN_HEADERS } from '../../../src/advertising/transport/request.ts';
 import type { WireRequest } from '../../../src/advertising/transport/wire-types.ts';
 import { foreignId, SAMPLES, type Sample } from './requests.ts';
 
@@ -512,7 +512,13 @@ describe('the door of discovery', () => {
   const get = (platform: BuiltAdsPlatform, address: string) =>
     at({
       platform,
-      request: { method: 'GET', url: `https://${address}`, headers: {}, secrets: [] },
+      request: {
+        method: 'GET',
+        url: `https://${address}`,
+        // Without them no request of LinkedIn gets as far as its account.
+        headers: platform === 'linkedin' ? LINKEDIN_HEADERS : {},
+        secrets: [],
+      },
     });
   const NEEDED = ['listAccounts', 'listIdentities', 'getAccount'];
   const needed = ALL.filter((s) => s.kind !== 'manager' && NEEDED.includes(s.operation));

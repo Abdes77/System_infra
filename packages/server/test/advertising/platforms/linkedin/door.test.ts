@@ -12,7 +12,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { checkAccount, named } from '../../../../src/advertising/transport/accounts.ts';
 import { staysInAccount } from '../../../../src/advertising/transport/reach.ts';
-import { checkRequest } from '../../../../src/advertising/transport/request.ts';
+import { checkRequest, LINKEDIN_HEADERS } from '../../../../src/advertising/transport/request.ts';
 import { type Case, casesFor } from './cases.ts';
 import { type BuildFixture, buildFixtures, spotsOf } from './fixture-check.ts';
 import { hear } from './speaker/hear.ts';
@@ -529,5 +529,248 @@ describe('the look at a managed row stands by itself', () => {
       expect(atRow(bytes(tie.body), origin, vouched(tie))).toBe('ok');
       expect(atRow(bytes(`\u{feff}${tie.body}`), origin, vouched(tie))).not.toBe('ok');
     }
+  });
+});
+
+// ---------- TADL2S09b: the version of a request, and its lists ----------
+
+describe('the two headers that say how LinkedIn reads a request', () => {
+  const isUpload = ({ operation }: BuildFixture) => operation === 'uploadImage';
+  const written = fixtures.map((one) => ({ one, sent: build(one.operation, one.ctx, one.input) }));
+  /** The value a request has for a header, whatever the letter case of its name. */
+  const valueIn = ({ headers }: WireRequest, name: string) =>
+    Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1];
+  const names = Object.keys(LINKEDIN_HEADERS);
+
+  it('are held to the values the wire writes, over all its fixtures', () => {
+    const rest = new Set(['authorization', 'content-type', 'x-restli-method']);
+    for (const { one, sent } of written) {
+      const others = Object.entries(sent.headers)
+        .map(([name, value]) => [name.toLowerCase(), value] as const)
+        .filter(([name]) => !rest.has(name));
+      expect(Object.fromEntries(others), one.name).toEqual(isUpload(one) ? {} : LINKEDIN_HEADERS);
+    }
+    expect(names.length).toBe(2);
+    expect(LINKEDIN_HEADERS['linkedin-version']).toBe(wire.apiVersion);
+  });
+
+  /** What every door says; `shape`: it goes no further than `checkRequest`. */
+  const doors = (request: WireRequest, ids: readonly string[]) => [
+    ...ORIGINS.map((origin) => atRow(request, origin, ids)),
+    atDiscovery(request),
+    atManager(request),
+  ];
+  const SHAPE = ['shape', 'shape', 'shape', 'shape'];
+  const without = (request: WireRequest, name: string): WireRequest => ({
+    ...request,
+    headers: Object.fromEntries(
+      Object.entries(request.headers).filter(([key]) => key.toLowerCase() !== name),
+    ),
+  });
+  const withValue = (request: WireRequest, name: string, value: string): WireRequest => {
+    const rest = without(request, name);
+    return { ...rest, headers: { ...rest.headers, [name]: value } };
+  };
+
+  it.each([
+    ['linkedin-version', ['202610', '202612', '202511', '2026-11', '20261101']],
+    ['x-restli-protocol-version', ['1.0.0', '2.0', '2', '2.0.1', 'v2.0.0']],
+  ])('%s has no other value, at every door', (name, others) => {
+    const right = LINKEDIN_HEADERS[name as keyof typeof LINKEDIN_HEADERS];
+    const spelled = [` ${right}`, `${right} `, `${right}, ${right}`, `"${right}"`, `0${right}`, ''];
+    for (const { one, sent } of written) {
+      const ids = vouched(sent);
+      expect(doors(withValue(sent, name, right), ids), one.name).toEqual(doors(sent, ids));
+      for (const value of [...others, ...spelled])
+        expect(doors(withValue(sent, name, value), ids), `${one.name} ${value}`).toEqual(SHAPE);
+    }
+  });
+
+  it.each(names)('%s is there where the wire writes it, and once', (name) => {
+    for (const { one, sent } of written) {
+      if (isUpload(one)) {
+        expect(valueIn(sent, name), one.name).toBeUndefined();
+        continue;
+      }
+      expect(doors(without(sent, name), vouched(sent)), one.name).toEqual(SHAPE);
+      const twice = { ...sent.headers, [name.toUpperCase()]: valueIn(sent, name) ?? '' };
+      expect(doors({ ...sent, headers: twice }, vouched(sent)), one.name).toEqual(SHAPE);
+    }
+  });
+});
+
+describe('a list in the address', () => {
+  const urnOf = (kind: string, id: string) => `urn%3Ali%3A${kind}%3A${id}`;
+  const own = urnOf('sponsoredAccount', ACCOUNT);
+  const campaign = urnOf('sponsoredCampaign', '140000001');
+  const second = urnOf('sponsoredCampaign', '140000002');
+  const group = urnOf('sponsoredCampaignGroup', '610000001');
+  const ids = ['140000001', '140000002', '610000001'];
+  const get = (path: string) =>
+    finished({ operation: '', request: { method: 'GET', path, restliMethod: null } } as never);
+  const figures = (accounts: string) => `/rest/adAnalytics?q=analytics&accounts=${accounts}`;
+  const creatives = (campaigns: string) =>
+    `/rest/adAccounts/${ACCOUNT}/creatives?q=criteria&campaigns=${campaigns}`;
+  const search = (values: string) =>
+    `/rest/adAccounts/${ACCOUNT}/adCampaigns?q=search&search=(campaignGroup:(values:${values}))`;
+  const batch = (list: string) => `/rest/adAccounts/${ACCOUNT}/adCampaigns?ids=${list}`;
+
+  /** The door's own two looks, without the wire's `accountOf`: each has to find a fault by itself. */
+  const look = (request: WireRequest, origin: Origin, objects?: readonly string[]): string => {
+    const given = objects === undefined ? {} : { objects: { ids: objects, owned: true } };
+    const row = { externalId: ACCOUNT, parentExternalId: null };
+    const answer = checkAccount({ platform: 'linkedin', request, row, accountOf: null, ...given });
+    if (!answer.ok) return answer.reason;
+    const stays = staysInAccount('linkedin', request, objects !== undefined);
+    return origin === 'connected' || stays ? 'ok' : 'reach';
+  };
+  const discoveryLook = (request: WireRequest): string => {
+    const answer = checkAccount({ door: 'discovery', platform: 'linkedin', request });
+    return answer.ok ? 'ok' : answer.reason;
+  };
+  const managerLook = (request: WireRequest): string => {
+    const door = { door: 'manager', platform: 'linkedin', manager: MEMBER } as const;
+    const answer = checkAccount({ ...door, request, accountOf: null });
+    return answer.ok ? 'ok' : answer.reason;
+  };
+
+  it.each([
+    ['the own account', figures(`List(${own})`)],
+    ['one LinkedIn campaign', creatives(`List(${campaign})`)],
+    ['two of them', creatives(`List(${campaign},${second})`)],
+    ['one group', search(`List(${group})`)],
+    ['words beside ids', `${creatives(`List(${campaign})`)}&intendedStatuses=List(ACTIVE,PAUSED)`],
+    ['the plain ids of a batch', batch('List(140000001,140000002)')],
+  ])('of whole ids goes out: %s', (_, path) => {
+    for (const origin of ORIGINS) expect(atRow(get(path), origin, ids)).toBe('ok');
+  });
+
+  it.each([
+    ['another account', figures(`List(${own},${urnOf('sponsoredAccount', '7')})`), 'other_account'],
+    ['another object', creatives(`List(${campaign},${urnOf('sponsoredCampaign', '7')})`)],
+    [
+      'another object in a search',
+      search(`List(${group},${urnOf('sponsoredCampaignGroup', '7')})`),
+    ],
+    ['another plain id of a batch', batch('List(140000001,7)')],
+  ])('has every id compared, however short: %s', (_, path, reason = 'other_object') => {
+    for (const origin of ORIGINS) expect(look(get(path), origin, ids)).toBe(reason);
+  });
+
+  /** What may not stand in a list, around a whole id of the row. */
+  const WRONG: [string, (id: string) => string][] = [
+    ['a bare number behind', (id) => `List(${id},7)`],
+    ['a bare number before', (id) => `List(7,${id})`],
+    ['a bare number between', (id) => `List(${id},7,${id})`],
+    ['a word', (id) => `List(${id},ACTIVE)`],
+    ['no id at all', () => 'List(7)'],
+    ['a list inside', (id) => `List(${id},List(7))`],
+    ['a list around', (id) => `List(List(${id}))`],
+    ['a record inside', (id) => `List(${id},(id:7))`],
+    ['the comma encoded', (id) => `List(${id}%2C7)`],
+    ['the comma encoded twice', (id) => `List(${id}%252C7)`],
+    ['the brackets encoded', (id) => `List%28${id}%29`],
+    ['the brackets encoded, and more', (id) => `List%28${id},7%29`],
+    ['the brackets encoded twice', (id) => `List%2528${id},7%2529`],
+    ['the brackets encoded three times', (id) => `List%252528${id},7%252529`],
+    ['a bracket encoded inside', (id) => `List(${id}%29)`],
+    ['nothing in it', () => 'List()'],
+    ['an empty entry behind', (id) => `List(${id},)`],
+    ['an empty entry before', (id) => `List(,${id})`],
+    ['an empty entry between', (id) => `List(${id},,${id})`],
+    ['a blank behind', (id) => `List(${id}%20)`],
+    ['a blank before', (id) => `List(${id},%20${id})`],
+    ['a plus', (id) => `List(${id}+)`],
+    ['a tab', (id) => `List(${id}%09)`],
+    ['more behind the id', (id) => `List(${id}%3A7)`],
+    ['a word behind the id', (id) => `List(${id}x)`],
+    ['a slash behind the id', (id) => `List(${id}%2F7)`],
+    ['an id that is not a number', () => `List(${urnOf('sponsoredAccount', 'x')})`],
+    ['a URN without an id', () => 'List(urn%3Ali%3AsponsoredAccount%3A)'],
+    ['a kind nobody knows', (id) => `List(${id},${urnOf('sponsoredOther', '7')})`],
+    ['a place', (id) => `List(${id},${urnOf('geo', '7')})`],
+    ['another namespace', (id) => `List(${id.replace('%3Ali%3A', '%3Alla%3A')})`],
+    ['its name in small letters', (id) => `list(${id},7)`],
+    ['its name in capitals', (id) => `LIST(${id},7)`],
+    ['its name half encoded', (id) => `Lis%74(${id},7)`],
+    ['a blank behind its name', (id) => `List%20(${id},7)`],
+    ['another name', (id) => `Set(${id},7)`],
+    ['no name', (id) => `(${id},7)`],
+    ['no end', (id) => `List(${id},7`],
+    ['more behind it', (id) => `List(${id}),7`],
+    ['a second list behind it', (id) => `List(${id})List(7)`],
+  ];
+  const PLACES: [string, string, (list: string) => string][] = [
+    ['accounts', own, figures],
+    ['campaigns', campaign, creatives],
+    ['a search', group, search],
+    ['ids', campaign, batch],
+    ['a member nobody knows', own, (list) => `${figures(`List(${own})`)}&others=${list}`],
+    ['a member of words', own, (list) => `${figures(`List(${own})`)}&intendedStatuses=${list}`],
+  ];
+  describe.each(PLACES)('%s', (place, id, at) => {
+    it.each(WRONG)('is refused with %s', (what, list) => {
+      const request = get(at(list(id)));
+      // A number alone in `ids` is an id by itself, and is compared.
+      const reason = place === 'ids' && what === 'no id at all' ? 'other_object' : 'unreadable';
+      for (const origin of ORIGINS) {
+        // Vouched for or not: what cannot be read is not compared, but refused.
+        expect(look(request, origin, [...ids, ACCOUNT])).toBe(reason);
+        if (reason === 'unreadable') expect(look(request, origin)).toBe(reason);
+      }
+      expect(discoveryLook(request)).toBe(reason === 'unreadable' ? reason : 'ok');
+      expect(managerLook(request)).toBe(reason === 'unreadable' ? reason : 'not_listed');
+    });
+  });
+
+  it('of words or of plain numbers does not stand where whole ids do', () => {
+    const paths = [figures, creatives, search].map((at) => at('List(ACTIVE)'));
+    const inside = `/rest/adAccounts/${ACCOUNT}/adCampaigns?q=search&search=(ids:List(140000001))`;
+    for (const path of [...paths, batch('List(ACTIVE)'), inside, batch('(values:List(140000001))')])
+      for (const origin of ORIGINS) expect(look(get(path), origin, ids), path).toBe('unreadable');
+  });
+
+  it('by another name, or by none, does not stand there either', () => {
+    for (const list of ['Set(7)', '(7)', '%287%29'])
+      for (const origin of ORIGINS)
+        expect(look(get(creatives(list)), origin, ids), list).toBe('unreadable');
+  });
+
+  it('is held to the same rule in a path', () => {
+    const at = (list: string) => get(`/rest/adAccounts/${list}`);
+    for (const list of [`List(${own},7)`, `List(${own},)`, `List(${own}%2C7)`, 'List(7)'])
+      for (const origin of ORIGINS) expect(look(at(list), origin, [])).toBe('unreadable');
+  });
+
+  it('of words alone may stand where no ids do', () => {
+    const at = (list: string) =>
+      get(`/rest/adAccounts/${ACCOUNT}/creatives?intendedStatuses=${list}`);
+    for (const origin of ORIGINS) {
+      expect(look(at('List(ACTIVE,PENDING_DELETION)'), origin, [])).toBe('ok');
+      for (const list of [
+        'List(ACTIVE,7)',
+        'List(ACTIVE,aBcD)',
+        'List(ACTIVE,)',
+        'List(ACTIVE%2C7)',
+      ])
+        expect(look(at(list), origin, [])).toBe('unreadable');
+    }
+  });
+
+  it('is no matter of the words a person searches by', () => {
+    const [{ ctx, input } = { ctx: null, input: {} }] = of('findTargets').filter(({ name }) =>
+      name.endsWith('build-typeahead.json'),
+    );
+    if (ctx === null) throw new Error('no search');
+    for (const query of ['list (7)', 'List(7)', 'sales (north), 7']) {
+      const request = build('findTargets', ctx, { ...input, query } as BuildFixture['input']);
+      expect(request.url).toContain(encodeURIComponent(query.slice(0, 4)));
+      for (const origin of ORIGINS) expect(look(request, origin, [])).toBe('ok');
+      expect(discoveryLook(request)).toBe('ok');
+    }
+    const plain =
+      '/rest/adTargetingEntities?q=typeahead&facet=urn%3Ali%3AadTargetingFacet%3Alocations';
+    for (const origin of ORIGINS)
+      expect(look(get(`${plain}&query=List(7)`), origin, [])).toBe('unreadable');
   });
 });

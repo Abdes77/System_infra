@@ -9,6 +9,7 @@ import {
   addressParts,
   checkBodyForSecrets,
   checkRequest,
+  LINKEDIN_HEADERS,
 } from '../../../src/advertising/transport/request.ts';
 import { secretForms } from '../../../src/advertising/transport/secrets.ts';
 import type { WireRequest, WireSecretName } from '../../../src/advertising/transport/wire-types.ts';
@@ -194,7 +195,11 @@ describe('the placeholders', () => {
       for (const name of [...names, 'refreshToken', 'appSecret', 'constructor']) {
         const s = find(platform, 'getAccount');
         const url = s.request.url.split('?')[0];
-        const headers = { x: `{{secret:${name}}}`, 'content-type': 'application/json' };
+        const headers = {
+          ...(platform === 'linkedin' ? LINKEDIN_HEADERS : {}),
+          x: `{{secret:${name}}}`,
+          'content-type': 'application/json',
+        };
         const answer = refusal(s, { url, headers, secrets: [name] });
         const known = (has[platform] as string[]).includes(name);
         expect(answer, `${platform} ${name}`).toBe(
@@ -256,6 +261,24 @@ describe('headers, methods and sizes', () => {
     expect(refusal(s, { headers: { ...headers, x: 'a\r\nb: c' } })).toBe('header');
     expect(refusal(s, { headers: { ...headers, 'a b': 'c' } })).toBe('header');
     expect(refusal(s, { headers: { ...headers, x: 1 } })).toBe('header');
+  });
+
+  it('takes the version of LinkedIn and of its notation only as its wire writes them', () => {
+    const upload = find('linkedin', 'uploadImage');
+    for (const [name, right] of Object.entries(LINKEDIN_HEADERS)) {
+      const rest = Object.entries(headers).filter(([key]) => key.toLowerCase() !== name);
+      const others = Object.fromEntries(rest);
+      expect(refusal(s, { headers: others }), name).toBe('version');
+      expect(refusal(s, { headers: { ...others, [name]: right } }), name).toBe('');
+      const uploading = (value: string) => ({ ...upload.request.headers, [name]: value });
+      expect(refusal(upload, { headers: uploading(right) }), name).toBe('');
+      for (const value of ['', '1', `${right} `, `${right},${right}`, 'constructor']) {
+        expect(refusal(s, { headers: { ...others, [name]: value } }), value).toBe('version');
+        expect(refusal(upload, { headers: uploading(value) }), value).toBe('version');
+      }
+    }
+    // The other platforms have no such header, and nobody looks for one there.
+    expect(refusal(find('google', 'getAccount'))).toBe('');
   });
 
   it('takes LinkedIn’s own method header only as its wire sends it', () => {

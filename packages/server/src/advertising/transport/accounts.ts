@@ -137,6 +137,12 @@ const HEADERS: Readonly<Partial<Record<BuiltAdsPlatform, ReadonlyMap<string, Nam
   microsoft: members({ account: 'customeraccountid', manager: 'customerid' }),
 };
 
+/** LinkedIn: members whose value is a text of a person or a mark of its own, not its notation. */
+const LINKEDIN_TEXTS: ReadonlySet<string> = new Set(['query', 'pagetoken']);
+/** What stands in a list of LinkedIn: an object of an account by its whole URN, or a word. */
+const LISTED_URN = /^urn:li:sponsored(?:Account|CampaignGroup|Campaign|Creative):\d+$/;
+const LISTED_WORD = /^[A-Z]+(?:_[A-Z]+)*$/;
+
 /** Five digits or more in a row: an id where nothing else is expected. */
 const DIGITS = /\d{5}/;
 
@@ -193,6 +199,7 @@ class Look {
       // A second layer of encoding, or a sign that would split or end the segment at the far end:
       // Java servers cut a segment at `;`.
       if (/[%/\\;\p{Cc}]/u.test(segment)) throw new Unreadable();
+      if (this.platform === 'linkedin') checkLists('', raw);
       this.readSegment(segment, before);
       before = segment.toLowerCase();
     }
@@ -220,6 +227,7 @@ class Look {
       if (name === null || decoded(rawName).includes('[')) throw new Unreadable();
       const value = decoded(rawValue.replaceAll('+', ' '));
       this.noteName(decoded(rawName).trim(), value, '');
+      if (this.platform === 'linkedin') checkLists(name, rawValue);
       // A search word may begin like JSON; with a quoted member in it, it is JSON.
       if (/^\s*[[{]/.test(value) && (isJson(value) || value.includes('"')))
         this.walk(parsed(value), name, []);
@@ -384,6 +392,63 @@ class Look {
     if (ids === '') return;
     for (const id of ids.split('~')) if (!/^-\d+$/.test(id)) this.add('object', id);
   }
+}
+
+/**
+ * Holds every list in a value of a LinkedIn address to the way its wire writes one (`restli.ts` of
+ * `@erp/ads-wire-linkedin`). Where ids stand each entry is a whole URN, or in `ids` itself each a
+ * number, so that `Look` reads every one of them; elsewhere each is a word. A value with brackets
+ * that holds ids or a list and is not in that notation, each sign plain and all else encoded, is not
+ * read. Other values with brackets (a projection) hold neither, and `reach.ts` looks at them.
+ */
+function checkLists(member: string, raw: string): void {
+  const plain = decoded(raw);
+  const isText = LINKEDIN_TEXTS.has(member);
+  if (!(isText ? /[()]/.test(raw) : /[()]|%(?:25)*2[89]/.test(plain))) return;
+  if (!MEMBERS.linkedin.has(member) && !/list|urn[:%]/i.test(plain)) return;
+  let rest = raw;
+  const take = (form: RegExp): string => {
+    const hit = form.exec(rest)?.[0];
+    if (hit === undefined) throw new Unreadable();
+    rest = rest.slice(hit.length);
+    return hit;
+  };
+  const text = (): string => {
+    const entry = decoded(take(/^[\w.~%-]+/));
+    if (/[(),%\s\p{Cc}]/u.test(entry)) throw new Unreadable();
+    return entry;
+  };
+  const value = (name: string): void => {
+    if (rest.startsWith('List(')) {
+      const isWhole = rest === raw;
+      take(/^List/);
+      const entries: string[] = [];
+      do {
+        take(/^[(,]/);
+        entries.push(text());
+      } while (rest.startsWith(','));
+      const all = (form: RegExp) => entries.every((entry) => form.test(entry));
+      const fits =
+        all(LISTED_URN) ||
+        (isWhole && name === 'ids' && all(/^\d+$/)) ||
+        (!MEMBERS.linkedin.has(name) && all(LISTED_WORD));
+      if (!fits) throw new Unreadable();
+    } else if (rest.startsWith('(')) {
+      do {
+        take(/^[(,]/);
+        const inner = lower(take(/^[A-Za-z]\w*/));
+        take(/^:/);
+        // `search=(campaignGroup:(values:List(...)))`: the ids are those of `campaignGroup`.
+        value(inner === 'values' ? name : inner);
+      } while (rest.startsWith(','));
+    } else {
+      text();
+      return;
+    }
+    take(/^\)/);
+  };
+  value(member);
+  if (rest !== '') throw new Unreadable();
 }
 
 const lower = (name: string): string => name.trim().toLowerCase();
