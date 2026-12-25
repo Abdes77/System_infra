@@ -1401,5 +1401,57 @@ moved (now it reads `origin/main` right before saying so, and waiting pull reque
 turn); it started the design bring-over on orders it had not yet read (fifty orders behind): the
 board is read BEFORE a new session is started.
 
+### 25 December, 02:40 to 03:50 UTC: 225 in main, 208 next, three repair batches ready on their branches
+
+**In main now (`f4948a84c`, 03:11 UTC):** pull request 225, the keeper's repairs 5 (pages of a list
+sorted by a time; the slow filtered list; the test clock left in 2103; the helpers of order 454),
+landed from the coordinator's conversation after GitHub's run was green in all nine jobs.
+
+**The coordinator's rule since 02:48 (orders 675, 704):** GitHub's machines are clogged; only the
+NEXT pull request in the lane is pushed; a branch that is ready waits WITHOUT a pull request. Order
+of landing: 208, then 189 (chain D), 220, 138, 214, 226.
+
+**Chain C's pull requests and ready branches, as of 03:50 UTC:**
+
+| What | Branch, pushed head | State | For whoever brings it through |
+| --- | --- | --- | --- |
+| 208, T15K, NEXT | `claude/final-build-t15k` ad2696a17, holds main f4948a84c | Merge reviewed; K1 0 leaks in 3,882 cases (356 s of 240, not met on time); GitHub's run under way. The chain session says READY on the board when all nine jobs are green. | `autobuild/handoff/T15K/HANDOVER.md` and order 659: the merge rule and script. Carries the repair of main's `resolved-cache.test.ts` (keys counted, not drawn: order 693). Tenant migrations 1500 to 1502. |
+| 226, TUI17 | `claude/final-build-tui17` f3605ffc0 (on main fccd63fb6) | Green in all nine jobs on that head after ONE re-run of `tests (1)` (main's `totals-tenant-parallel` test). Conflicts with main f4948a84c in three record files; the merge is made, checked and reviewed LOCALLY in its session (bfc75d78b) and not pushed. | At its turn: merge main (FINDINGS, DECISIONS, KPI_LOG: both sides), typecheck, lint, check, frozen, e2e-gate, main's `inbox/time-paging.test.ts`, its browser tests, one push. |
+| Keeper's repairs 3 (tenant restore), no pull request yet | `claude/keeper-repairs-3-c` 8a5ee93c0, on main fccd63fb6 | Ready. K1 0 leaks in 3,831 cases; restore suites 206 passed; both rehearsals 0; C-4 repaired and reviewed. Whole verify NOT green: 110,551 passed, 1 failed by a time limit of chain E's `packages/ads-text/test/hardening.test.ts` (208 of 200 ms); accepted without a third run. | `autobuild/handoff/KEEPER3/HANDOVER.md`. Open: KR3-23, KR3-24, KR3-27 (`applyTenantAccess` without the tenant lock). No conflict with main by a dry merge. |
+| Keeper's repairs 6 (month's AI quota), no pull request yet | `claude/keeper-repairs-6-c` 9da8effce, on main b069e2035 | Ready. Whole verify exit 0 (96,820 passed); K1 0 leaks; K2 complete, over time; review PASS twice. | `autobuild/handoff/KEEPER6/HANDOVER.md`. At the merge of main its test `model-callers.test.ts` is red until main's `ads.text` asks the quota through `refuseAiCall` / `writeAiUsage` (the lines are in the hand-over). Helper: `packages/server/src/ai/allowance.ts`. |
+| Keeper's repairs 2 (K1 and K2 time, KINB9, time-out tests, the budget table) | `claude/keeper-repairs-2-c` ac6c3ae1f, holds main f4948a84c | Whole verify GREEN on its merge of fccd63fb6 (110,546 passed, 3,182 s). KINB9's missing margin: cause in the measurement, repaired in the test file, in review. Not ready yet. | Its HANDOVER on the branch. No limit, cap or minPassed changed; owner question CACC-1. |
+| Keeper's repairs 7 (six items) | `claude/keeper-repairs-7-c` 5bc778d14 | All six reviewed: the markup test by counted work (take ONLY `packages/blocks/test/chat/markup.test.ts` and `work.ts` at 76f148e70: order 721); the last answer after a refused read (528); the lifecycle isolation case split (634); "load more" on `invalid_cursor` (644); `totals-tenant-parallel` (690, 697); a late download saved for the next user (696, reproduced on main). Merging main, then its whole verify. | `autobuild/handoff/KEEPER7/HANDOVER.md`. |
+
+**Building tracks (told at 02:30 to push after every piece and keep a HANDOVER):** TUI01
+`claude/final-build-tui01-c` 912676fcf (S06 built, in review; then S05b, S07 to S09); TUI06
+`claude/final-build-tui06` 3bddea67a; TUI18 `claude/final-build-tui18` 21801b14e; TADY
+`claude/final-build-tady-c` ae1f0750c (14c in review, then 15 to 17; chain E's price reading is NOT
+built in TADY: order 655); T15I `claude/final-build-t15i` 937426735 (fills RETAINED_ON_DELETION in
+T15IS17; merges T15D's e62ebe79c after S08); T15D `claude/final-build-t15d` e62ebe79c (S13 of 15,
+its whole verify running; holds `countPostedDocuments`). Sessions as in the table above this entry.
+Closed: repairs 5 (225 in main), the design reader (chain F's branch is the one version of the
+designs of parts 49, 53, 55, 57; its nine points are order 656, all taken up by chain F: 664).
+
+**Usage, third account:** 84 % at 02:24, 86 at 02:45, 87 at 03:04, 89 at 03:25, 90 at 03:47 UTC.
+At 95 % the chain session marks chains C and D away on the board until Tuesday 29 December 21:00
+UTC. Reminders: hourly check-in at minute 25; a usage line every 20 minutes; after the five-hour
+reset 06:36 UTC; weekly 29 December 21:06 UTC.
+
+**Tests of main that fail by chance or by a busy machine, found or named in this stretch** (each
+with its owner; none is weakened, a run red only by one of them is named and not counted):
+`resolved-cache.test.ts` set-up (random key, with 208); `totals-tenant-parallel.test.ts` (repairs
+7); `export-delete.test.ts` and `cross-cutting.test.ts` sign-in cases 11 and 12 at 5 s, with
+"network: 1" depending on them (owner wanted: order 718); the lifecycle isolation case (repairs 7);
+KINB9 (repairs 2); `ads-text/test/hardening.test.ts` (chain E); `intake/test/plan-size.test.ts`
+(chain D); `billing-stage/states.test.ts` (chain F, 92a6080f42); `prune-test-tenants` and
+`billing-policies` "edits default" (free: order 714); `knowledge/profile.test.ts` (chain E's TWS5).
+
+**The chain session's errors in this stretch:** it told TUI17 to merge and push out of turn before
+reading the coordinator's orders 675 and 704 (corrected in fourteen minutes; nothing was pushed);
+it first called 208's red job "208's until shown otherwise" (it was main's test; corrected on the
+board and in the pull request comment); it named commit 76f148e70 as takeable whole when it also
+holds two files of another item (corrected in order 721); it put the parallel-totals red down to
+the worker pool before repairs 7 showed the emptied-table statistics (corrected in 697).
+
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
