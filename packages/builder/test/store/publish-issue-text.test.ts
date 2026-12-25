@@ -40,6 +40,7 @@ describe('the text of a refused publish', () => {
       );
     expect(at('objects.7')).toContain('in the field “Total”, which is hidden from you');
     expect(at('objects.7', 'field_hidden')).toContain('The field “Total” is hidden from you');
+    expect(at('objects.7', 'field_returning')).toContain('The field “Total” was removed earlier');
     expect(at('objects.8')).toContain('in the field “8”');
   });
 });

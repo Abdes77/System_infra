@@ -127,7 +127,7 @@ describe('publishCheck', () => {
 
   it('a field that comes back was hidden when the roles of then or those of today hide it', async () => {
     const back = field(SECRET, 'x_secret');
-    const gone = `objects.${SECRET} field_shown`;
+    const gone = `objects.${SECRET} field_returning`;
     expect((await judged(stack(role({})), stack(role({}), back), opens)).issues).toEqual([]);
     expect((await judged(stack(role({})), stack(role({}), back), before)).issues).toEqual([gone]);
     // The rule of today speaks of a tag the field had then.
@@ -143,7 +143,7 @@ describe('publishCheck', () => {
     const then = stack(field(SECRET, 'x_secret'), role({}), other);
     expect((await judged(gone, back, then, true)).issues).toEqual([]);
     expect((await judged(gone, back, then, false)).issues).toEqual([
-      `objects.${SECRET} field_shown`,
+      `objects.${SECRET} field_returning`,
     ]);
   });
 

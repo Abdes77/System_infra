@@ -10,6 +10,8 @@ import { withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { testApp } from '../../src/testing.ts';
+import { supportSession } from '../device/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import {
   answer,
   crmWorkspace,
@@ -100,6 +102,8 @@ interface Failure {
   code: string;
   data?: { issues?: { path: string; code: string }[] };
 }
+
+afterAll(removeSupportStaff);
 
 const app = testApp();
 const seedActor = { userId: null, staffId: null, requestId: 'unique-test' };
@@ -368,6 +372,14 @@ describe('a builder from whom a unique field is hidden', () => {
     ]);
     const own = await asHiding<Status>('records.uniqueStatus', { typeId: OWN_TYPE });
     expect(own.data).toEqual({ fields: [] });
+  });
+  it('is judged as the member in a support session as well', async () => {
+    const support = await supportSession(fresh, ws.mover.userId, ws);
+    const res = await answer<Status>(
+      fresh.as(support, ws.host).call('records.uniqueStatus', { typeId: DEAL }),
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data.fields.map((f) => f.fieldId)).toEqual([CODE_2]);
   });
   it('is answered for a hidden one as for a field that is not unique, and starts nothing', async () => {
     const [state, queued] = [await stateRow(CODE), await builds(CODE)];

@@ -1038,6 +1038,7 @@
       "invalid_formula": "A formula does not work, or uses a field that is hidden from you. Someone who can see that field can publish it.",
       "exceeds_own_rights": "This goes beyond your own permissions, or it uses or opens a field that is hidden from you. Someone with those permissions can publish it.",
       "field_shown": "This would show you the values stored in the field “{{field}}”, which is hidden from you. Someone who can see it can publish this.",
+      "field_returning": "The field “{{field}}” was removed earlier, and the values stored in it may come back with it. We cannot confirm that you were allowed to see them, so you cannot bring it back. Someone who could see it before it was removed, and still can by their roles, can bring it back. Or add a new field instead; it starts empty.",
       "field_hidden": "The field “{{field}}” is hidden from you, or would be after this, so you cannot publish or change how it is filled, when it is shown, whether its values are unique, what it links to or what happens when a linked record is deleted. Someone who can see it can publish this."
     },
     "notAllowed": "Your workspace does not have the builder, or you may not change its configuration.",

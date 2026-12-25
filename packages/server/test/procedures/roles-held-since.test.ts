@@ -1,5 +1,5 @@
 // `rolesHeldSince` (../../src/delegation.ts): the roles a member held when a version began and has
-// not lost since, by the audit log. Whoever publishes a field that was taken out is judged with
+// every later change found them with, by the audit log. Whoever publishes a field that was taken out is judged with
 // them (configuration.md §7.14). The tests run in order.
 import { publishedVersionIn } from '@erp/config/server';
 import { setUserRoles } from '@erp/permissions/server';
@@ -35,7 +35,7 @@ describe('rolesHeldSince', () => {
     expect(await since(member.userId, 0)).toBeNull();
   });
   it('is what every change found, whatever the order of the changes', async () => {
-    const found = (lists: string[][] | null, held: string[] = []) =>
+    const found = (lists: unknown[] | null, held: string[] = []) =>
       rolesHeldSince(
         {
           tenantId: ws.tenantId,
@@ -53,5 +53,10 @@ describe('rolesHeldSince', () => {
     expect(await found([[sales]], [admin])).toEqual([sales]);
     expect(await found([[sales, admin], [sales]], [admin])).toEqual([sales]);
     expect(await found([[sales], []], [sales])).toEqual([]);
+    // A row that does not tell what it found counts as nothing held, wherever it stands.
+    for (const unread of [null, undefined, {}, sales]) {
+      expect(await found([unread], [sales])).toEqual([]);
+      expect(await found([[sales], unread], [sales])).toEqual([]);
+    }
   });
 });

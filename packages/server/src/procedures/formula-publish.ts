@@ -45,7 +45,7 @@ export interface FormulaPublishInput {
 }
 
 /** Why a field is refused with `exceeds_own_rights`: the `message` of the issue. */
-export type FieldRefusal = 'field_shown' | 'field_hidden';
+export type FieldRefusal = 'field_shown' | 'field_returning' | 'field_hidden';
 
 const refusal = (fieldId: string, message: FieldRefusal): ValidationIssue => ({
   path: `objects.${fieldId}`,
@@ -140,9 +140,9 @@ export interface HeldField {
 }
 
 /**
- * `exceeds_own_rights` (`field_shown`) at each field that was hidden from the publisher and that
- * they see once the write is live: in the published version, or, for a field the write brings back
- * under its id, in a version that held it (`heldBy`). The whole of both definitions is
+ * `exceeds_own_rights` at each field that was hidden from the publisher and that they see once the
+ * write is live: in the published version (`field_shown`), or, for a field the write brings back
+ * under its id, in a version that held it (`heldBy`; `field_returning`, since nobody sees it now). The whole of both definitions is
  * compared, so it does not matter what opens the field: its own formula, default or number
  * pattern, those of a field it reads, a tag or a role. The values stored in it stay, and so does
  * their history.
@@ -165,7 +165,7 @@ export function fieldsShown({ prev, next, rights, earlier }: FieldsShownInput): 
         was === undefined ? (earlier?.get(id) ?? []).some((held) => held.hid(id)) : before(was, id);
       if (!hidden) continue;
       if (after.every((stillHidden) => stillHidden(type.id, id))) continue;
-      issues.push(refusal(id, 'field_shown'));
+      issues.push(refusal(id, was === undefined ? 'field_returning' : 'field_shown'));
     }
   }
   return issues.sort(byPath);

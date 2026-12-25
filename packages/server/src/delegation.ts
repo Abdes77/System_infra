@@ -104,10 +104,11 @@ export async function memberRoleIdsIn(
 export const ROLE_HISTORY_DAYS = 365;
 
 /**
- * The roles a member held when the configuration version `version` began and has not lost since, as
- * the audit log tells: `setUserRoles`, the only writer of role assignments, notes the roles before
- * each change. What every change since found them with, in no order, so a role that was given and
- * taken in between, or by two changes at once, does not count. Null where the log cannot tell: the
+ * The roles a member held when the configuration version `version` began, as the audit log tells:
+ * `setUserRoles`, the only writer of role assignments, notes the roles before each change. Given
+ * are the roles that every change since found them with, in no order, so one that was given since,
+ * also by two changes at once, does not count. One that only the last change took away does: they
+ * held it at the time. What they hold now is for the caller to judge. Null where the log cannot tell: the
  * version is unknown or older than `days`. A role given by who holds members is judged by the
  * version published when its transaction began or a later one (`withDelegation`), so a change that
  * was judged by `version` is never older than it here.

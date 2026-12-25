@@ -260,7 +260,9 @@ describe('formulaPublishIssues', () => {
     const gone = stack([...BASE, ticket()]);
     const back = stack([...BASE, ticket(), field(F.calc, 'x_calc')]);
     expect(shown(gone, back)).toEqual([]);
-    expect(shown(gone, back, [[F.calc, before]]).map((i) => i.path)).toEqual([`objects.${F.calc}`]);
+    expect(shown(gone, back, [[F.calc, before]])).toMatchObject([
+      { path: `objects.${F.calc}`, message: 'field_returning' },
+    ]);
     expect(shown(gone, back, [[F.calc, back]])).toEqual([]);
     // Hidden by its tag then and now: not opened.
     const [had, none] = [withTag(['pii']), stack([...rest, byTag, ticket()])];

@@ -15,7 +15,7 @@ import {
   publishDesk,
   refusals,
   remove,
-  shown,
+  returning,
   unseen,
   update,
 } from './publish-desk.ts';
@@ -97,7 +97,7 @@ describe('what was hidden from the publisher stays judged', () => {
     const cleaned = { op: 'update', id: EDITOR, body: role([AMOUNT, LINK, LOOSE, KEPT_BACK]) };
     ok(await desk.publishAs(admin, [remove(CODE), cleaned]));
     expect(refusals(await desk.publishAs(editor, [add(CODE, 'x_code', text)]))).toEqual([
-      shown(CODE),
+      returning(CODE),
     ]);
     expect(await desk.sees(editor, deal)).not.toContain(CODE);
   });
@@ -123,7 +123,7 @@ describe('what was hidden from the publisher stays judged', () => {
   });
   it('by the version that held the id as a field: it comes back', async () => {
     const res = await desk.publishAs(editor, [add(TOTAL, 'x_total', plain)]);
-    expect(refusals(res)).toEqual([shown(TOTAL)]);
+    expect(refusals(res)).toEqual([returning(TOTAL)]);
   });
 
   it('a field that comes back hidden keeps what fills it', async () => {
@@ -175,11 +175,15 @@ describe('what was hidden from the publisher stays judged', () => {
       ok(await desk.publishAs(admin, [{ op: 'add', object: { ...viewer, body } }]));
       ok(await desk.publishAs(admin, [remove(KEPT_BACK), editorHides([])]));
       await roles(editor, [EDITOR, VIEWER]);
-      expect(refusals(await back(editor, KEPT_BACK, 'x_kept_back'))).toEqual([shown(KEPT_BACK)]);
+      expect(refusals(await back(editor, KEPT_BACK, 'x_kept_back'))).toEqual([
+        returning(KEPT_BACK),
+      ]);
     });
     it('nor does it when the hiding role is gone and another change followed', async () => {
       await roles(editor, [VIEWER]);
-      expect(refusals(await back(editor, KEPT_BACK, 'x_kept_back'))).toEqual([shown(KEPT_BACK)]);
+      expect(refusals(await back(editor, KEPT_BACK, 'x_kept_back'))).toEqual([
+        returning(KEPT_BACK),
+      ]);
     });
     it('who held a role that showed it brings it back, also with another role since', async () => {
       const again = [add(KEPT_BACK, 'x_kept_back', text), editorHides([KEPT_BACK])];

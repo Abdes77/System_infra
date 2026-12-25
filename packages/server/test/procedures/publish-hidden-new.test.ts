@@ -64,14 +64,18 @@ describe('a field that comes to be hidden from who publishes it', () => {
     const op = update(fieldId, key, { ...body, ...secret });
     expect(refusals(await desk.publishAs(editor, [op]))).toEqual([unseen(fieldId)]);
   });
-  it.each([
+  const plain: [string, object][] = [
     ['a text', text],
     ['a link', link],
-  ])('%s that answers for nothing is made hidden, and hidden later', async (_, body) => {
-    const [one, two] = [next(), next()];
-    ok(await desk.publishAs(editor, [add(one.fieldId, one.key, { ...body, ...secret })]));
-    ok(await desk.publishAs(editor, [add(two.fieldId, two.key, body)]));
-    ok(await desk.publishAs(editor, [update(two.fieldId, two.key, { ...body, ...secret })]));
+  ];
+  it.each(plain)('%s that answers for nothing is made hidden', async (_, body) => {
+    const { fieldId, key } = next();
+    ok(await desk.publishAs(editor, [add(fieldId, key, { ...body, ...secret })]));
+  });
+  it.each(plain)('%s that answers for nothing is hidden later', async (_, body) => {
+    const { fieldId, key } = next();
+    ok(await desk.publishAs(editor, [add(fieldId, key, body)]));
+    ok(await desk.publishAs(editor, [update(fieldId, key, { ...body, ...secret })]));
   });
 
   const typeOps = (typeId: string, rules?: (fieldIds: string[]) => object) => {
