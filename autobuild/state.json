@@ -3,13 +3,13 @@
   "status": "paused",
   "started_at": "2026-12-23T07:50:19Z",
   "runner": "016RdqYjF7ACNRMKuW6wfAWG",
-  "lean": true,
+  "lean": false,
   "current": {
     "id": "TAB3S12",
     "phase": "review",
     "attempt": 1,
     "base": "d2bb5ff90ea403f2ea6e513a29dc5d27b5b12176",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T22:10:46Z",
     "idle": 1,
     "review_try": 1,
@@ -236,9 +236,9 @@
     "TAB3S15",
     "TAB3S16"
   ],
-  "watchdog": "trig_01Lu8qZNnid1SddqDMDCKQqW",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T07:50:22Z",
-  "taken_over_at": "2026-12-25T18:06:38Z",
+  "taken_over_at": "2026-12-25T22:11:07Z",
   "push_failures": 1,
   "reason": "account's weekly limit until Thursday 31 December 2026, 13:00 UTC; read autobuild/handoff/TAB3/HANDOVER.md",
   "hold_at": "2026-12-25T22:10:55Z"
