@@ -171,7 +171,8 @@ const MAX_TAB = 1000;
 const MAX_COLUMNS = 500;
 const MAX_ROW = 10_000_000;
 const MAX_BLOCKS = 3;
-const MAX_BLOCK_ROWS = 1000;
+/** 64 pages: the source asks for so many only where the rows before were blank. */
+const MAX_BLOCK_ROWS = 64_000;
 const MAX_HEADS = 20;
 const MAX_HEAD_ROWS = 20;
 /** No spreadsheet has this id. */

@@ -65,7 +65,7 @@ Tests are in google-harden.test.ts unless another file is named. `quick` there i
 | H6 | 29 patterns in 5 forms of 100,000 characters through every exported function and through the reads; 1,000 rows of 500 columns; 20,000 date cells | `H6`; finding 9. A full page of 20,000 dates with a named zone takes about 0.5 s of the thread |
 | H7 | five page sizes with blank rows; an id twice on a page, also after U+0000 is removed; `c0`, 2^53+1, 40 and 41 digits; 6,100 pages with deletions only | `H7`; finding 6 |
 | H8 | the brief's list, zones of +14, -12 and Kathmandu, unknown zones such as `__proto__`; 5,000 random numbers round the edges | `H8`; nothing found |
-| H9 | the token written into names, cells, page tokens, headers and errors; two answers of each question compared for shared objects | `H9`; who can call: google-connectors.test.ts `who can call`, unchanged since TIMPVGS05a |
+| H9 | the token written into names, cells, page tokens, headers and errors; two answers of each question compared for shared objects | `H9`; **corrected by TIMPVGS10b:** this proved contacts only. For sheets the fault broke the JSON, so every answer was `bad_answer` and nothing was shown; TIMPVGS10a repaired the test. Who can call: google-connectors.test.ts `who can call`, unchanged since TIMPVGS05a |
 | H10 | 20,000 random inputs for each connector; addresses in every place of an answer | `H10`; nothing found |
 | H11 | cells of 100,000 and 100,001 characters, a page over 3.5 MB through the gate, size 1, a header row that is too large alone, a contact with 500 of everything | `H11`; nothing found |
 | H12 | 403 for scope, API off and administrator, everywhere and on `people/me` only; 401 | `H12`; nothing found. All three are `not_allowed`: a screen can say that access was refused, not which of the three it was |
@@ -97,10 +97,10 @@ Known limits:
 - The new check of `fields` sees fewer rows only. A row deleted above the header while another is added elsewhere, or cells deleted and shifted up, keeps `rowCount` and is not seen. `read` compares the header's names, so it is `cursor_expired` there unless they still match.
 - `objects` and `fields` have no pace; 429 there is `rate_limited` and the same cursor works later (tested).
 - A tab that is blank for more than 6,000 pages ends as `bad_answer`.
-- A 200 with `{}` in the middle of the contacts is read as the last page, without a mark. Google leaves empty lists out, and whether it always sends a sync token at the end is not confirmed, so I did not refuse it.
+- A 200 with `{}` in the middle of the contacts is read as the last page, without a mark. Google leaves empty lists out, and whether it always sends a sync token at the end is not confirmed, so I did not refuse it. **Corrected by TIMPVGS10b:** it is `bad_answer` now.
 - A volatile formula (`NOW()`) in the header or the last row handed on is `cursor_expired` at each page.
 - When a clock hour comes twice, the first one is taken.
-- A token that Google sends back split or in JSON escapes is not cleaned (docs/THREAT_MODEL.md, known limits 1 and 2).
+- A token that Google sends back split or in JSON escapes is not cleaned (docs/THREAT_MODEL.md, known limits 1 and 2). **Corrected by TIMPVGS10b:** the limit was one line, not the gate: what an operation read was cleaned again, but only of the refresh token and named values. Since TIMPVGS10a it is cleaned of the sent token too, so the escapes are closed; the split token is not.
 
 For the orchestrator, outside this step:
 

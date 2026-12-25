@@ -2641,6 +2641,7 @@
       "params": {
         "spreadsheets": "Links to the sheets"
       },
+      "importNote": "If someone moves or deletes rows in the sheet while it is being imported, a row can be missing without a message. Do not edit the sheet during an import, or run the import again afterwards.",
       "operations": {
         "import_spreadsheet": {
           "label": "Read the tabs of a sheet"
@@ -2665,6 +2666,10 @@
     },
     "google_contacts": {
       "name": "Google Contacts",
+      "objects": {
+        "contacts": "Contacts",
+        "contact_groups": "Labels"
+      },
       "operations": {
         "import_page": {
           "label": "Read a page of contacts"
@@ -2687,6 +2692,36 @@
           "sync_token": "Mark of the last read"
         }
       }
+    },
+    "importNotices": {
+      "link_not_valid": "This text is not a link to a Google Sheet, so nothing was read from it.",
+      "not_a_google_sheet": "This file is not a Google Sheet, so it was left out; an Excel file in Drive must first be saved as a Google Sheet.",
+      "sheet_not_found": "This sheet was not found, so it was left out; check the link.",
+      "sheet_not_allowed": "The connected Google account may not open this sheet, so it was left out.",
+      "tabs_not_checked": "Tabs listed without looking whether they hold a table: {{count}}.",
+      "tab_not_a_table": "This tab holds no cells, only a chart for example, so it was left out.",
+      "tab_name_not_read": "The name of this tab cannot be read, so the tab was left out; rename it in the sheet.",
+      "tab_without_header": "The first 20 rows of this tab are empty, so it was left out.",
+      "header_not_sure": "Rows with more filled cells than the row that gives the column names: {{count}}; check that the names come from the right row and that no column lacks one.",
+      "rows_above_header": "Filled rows above the column names that were not imported: {{count}}.",
+      "too_many_columns": "Columns left out because an import takes at most 500 fields from a tab: {{count}}.",
+      "columns_not_looked_at": "Columns after the first 500 that were not looked at: {{count}}.",
+      "columns_added": "New columns to the right of the imported ones that were left out: {{count}}.",
+      "cells_without_column": "Filled cells to the right of the imported columns that were left out: {{count}}.",
+      "rows_added": "Rows added to the tab during the import that were not read: {{count}}.",
+      "error_cells": "Cells that show an error in the sheet and were imported as empty: {{count}}.",
+      "loading_cells": "Cells that were still loading in the sheet and were imported as empty: {{count}}.",
+      "currency_not_read": "Amounts imported without their currency, because the sheet does not make clear which one it is: {{count}}.",
+      "time_cut": "Dates that also held a time of day, which was left out: {{count}}.",
+      "time_zone_unknown": "Dates with a time that were imported without a time zone, because the one of the sheet is not known: {{count}}.",
+      "date_as_number": "Dates outside the years 1 to 9999 that were imported as a plain number: {{count}}.",
+      "time_as_number": "Times below 0 or from 24 hours on that were imported as a number of days, so 36 hours is 1.5: {{count}}.",
+      "percent_as_fraction": "Percentages imported as a fraction, so 50% is 0.5: {{count}}.",
+      "zeros_cut": "Numbers imported without the zeros the sheet shows in front of them: {{count}}.",
+      "too_many_options": "There are more labels than can be looked up, so a contact can show an id in place of a label.",
+      "row_repeated": "Entries that came twice in one answer, of which the later one was kept: {{count}}.",
+      "row_without_id": "Contacts left out because Google gave no id for them: {{count}}.",
+      "deleted_without_id": "Deleted contacts that could not be told apart, because Google gave no id for them: {{count}}."
     },
     "google_ads": {
       "name": "Google Ads"

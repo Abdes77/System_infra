@@ -17,10 +17,14 @@
 // start with the `size` of the stopped read: with `pace.pageSize` the same page would be too large
 // again, and the read would never end.
 //
+// After a page token an answer needs a row, a next page or a sync token: one with none of them (`{}`)
+// is `bad_answer`, for as the end of the read it would leave the rest out without a word.
+//
 // The lists of objects and fields are one call each and hold no pace. Google sends no header about
 // what is left, so no `waitMs`: the runner waits by itself after a 429.
 import type { Json } from '@erp/config';
 import { z } from 'zod';
+import { connectorText } from '../../connectors/text.ts';
 import { cellOf, choiceCell, cleanText, isoTime } from './cells.ts';
 import {
   type CallOutcome,
@@ -357,12 +361,18 @@ async function objects(ctx: SourceContext, q: PageQuery): Promise<Outcome<Paged<
   const items: SourceObject[] = [
     {
       key: PEOPLE,
-      label: 'Contacts',
+      label: connectorText('google_contacts.objects.contacts'),
       idField: 'contact_source_id',
       count: answer.value.count as number,
       changes: 'mark',
     },
-    { key: GROUPS, label: 'Labels', idField: 'resourceName', count: null, changes: 'full' },
+    {
+      key: GROUPS,
+      label: connectorText('google_contacts.objects.contact_groups'),
+      idField: 'resourceName',
+      count: null,
+      changes: 'full',
+    },
   ];
   return good({ items, cursor: null });
 }
@@ -521,14 +531,16 @@ async function read(ctx: SourceContext, q: ReadQuery): Promise<Outcome<SourcePag
   });
   if (!answer.ok) return failureOf(answer, pageToken !== null || syncToken !== null);
   const { value } = answer;
-  // As the end of a read, an empty answer in the middle would leave the rest out without a word.
-  if (value.empty === true && pageToken !== null) return failed('bad_answer');
 
   return answerOrBad(() => {
     const rows = rowsIn(value);
-    const made = onceEach(people ? peopleIn(rows, q.fields) : groupRowsIn(rows));
     const next = typeof value.next === 'string' ? value.next : null;
     const sync = typeof value.sync === 'string' ? value.sync : null;
+    // As the end of a read, an answer with nothing in the middle would leave the rest out without a
+    // word. An empty 204 or 304 is one too.
+    const nothing = rows.length === 0 && next === null && sync === null;
+    if (nothing && pageToken !== null) return failed('bad_answer');
+    const made = onceEach(people ? peopleIn(rows, q.fields) : groupRowsIn(rows));
     return good<SourcePage>({
       table: {
         name: q.object,

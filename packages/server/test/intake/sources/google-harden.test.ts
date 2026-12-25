@@ -6,11 +6,12 @@
 // Two ways to ask. `quick` puts the connector's own `build` and `read` behind the real runner and the
 // real source, with no gate and no database between them, so thousands of wrong answers can be tried.
 // `startSource` of the kit sends everything through `callConnector` and the gate, where that matters.
+import { readFileSync } from 'node:fs';
 import type { Json, JsonObject } from '@erp/config';
 import type { EgressRequest, EgressResponse } from '@erp/egress';
 import { isValidTimeZone } from '@erp/scheduling';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ConnectorInputError } from '../../../src/connectors/index.ts';
+import { ConnectorInputError, connectorText } from '../../../src/connectors/index.ts';
 import type { ConnectorDef } from '../../../src/connectors/registry.ts';
 import {
   googleContacts as contactsConnector,
@@ -1084,20 +1085,19 @@ describe('H5: a sheet that does not stay', () => {
     expect(read.pages).toHaveLength(1);
   });
 
-  it('10,000,000 rows without content end after the pages without rows, and say so', async () => {
-    const q = await quickBook(
-      bookOf(
-        [
-          ['Name', 'Town'],
-          ['A', 'B'],
-        ],
-        { rowCount: 10_000_000 },
-      ),
-    );
-    const read = await wholeRead(q, await savedFields(q, KEY));
-    expect(read.code).toBe('bad_answer');
-    expect(read.ids).toEqual(['2']);
-    expect(read.pages.length).toBeLessThanOrEqual(6_002);
+  it('10,000,000 rows without content are read to the end, or end after the pages without rows', async () => {
+    const book = bookOf([...people(1)], { rowCount: 10_000_000 });
+    const q = await quickBook(book);
+    const fields = await savedFields(q, KEY);
+    // Since a blank stretch is asked for in longer pieces (H14), such a tab has an end.
+    const read = await wholeRead(q, fields);
+    expect([read.code, read.ids]).toEqual(['done', ['2']]);
+    expect(read.pages.length).toBeLessThan(170);
+    // A size of one row makes the pieces short: more pages without rows than a read may have.
+    const slow = await wholeRead(q, fields, { size: 1 });
+    expect([slow.code, slow.ids]).toEqual(['bad_answer', ['2']]);
+    expect(slow.pages.length).toBeGreaterThan(6_000);
+    expect(slow.pages.length).toBeLessThanOrEqual(6_022);
   });
 
   it('a number of rows that grows for ever ends at the rows of the first page', async () => {
@@ -1455,11 +1455,11 @@ describe('H8: dates', () => {
     ['23:59:59.7 of a time', 0.999996528, 'TIME', '23:59:59'],
     ['23:59:59.7 of a date and time', 46_083.999996528, 'DATE_TIME', '2026-03-02T23:00:00.000Z'],
     ['23:59:59.7 of a date', 46_083.999996528, 'DATE', '2026-03-02', 'time_cut'],
-    ['a year before 1', -693_594, 'DATE', '-693594'],
-    ['a year after 9999', 2_958_466, 'DATE_TIME', '2958466'],
-    ['a number no calendar has', 1e308, 'DATE_TIME', `1${'0'.repeat(308)}`],
+    ['a year before 1', -693_594, 'DATE', '-693594', 'date_as_number'],
+    ['a year after 9999', 2_958_466, 'DATE_TIME', '2958466', 'date_as_number'],
+    ['a number no calendar has', 1e308, 'DATE_TIME', `1${'0'.repeat(308)}`, 'date_as_number'],
     ['minus zero', -0, 'DATE', '1899-12-30'],
-    ['a duration of 25 hours', 25 / 24, 'TIME', '1.0416666666666667'],
+    ['a duration of 25 hours', 25 / 24, 'TIME', '1.0416666666666667', 'time_as_number'],
   ])('%s', async (_name, serial, type, text, ...notices) => {
     expect(await read(dated(serial, type), 'Europe/Stockholm')).toEqual([text, ...notices]);
   });
@@ -2073,5 +2073,302 @@ describe('H13: tenant and feature', () => {
       expect(JSON.stringify(alone[0])).not.toContain('South');
       expect(JSON.stringify(alone[1])).not.toContain('North');
     }
+  });
+});
+
+// ---------- H14 ----------
+
+describe('H14: what would look right and be wrong', () => {
+  const shown = (serial: number, type: string, formattedValue: string): JsonObject => ({
+    effectiveValue: { numberValue: serial },
+    formattedValue,
+    effectiveFormat: { numberFormat: { type, pattern: '0' } },
+  });
+
+  /** The notices of `fields` and of the first page, and the calls of each. */
+  async function first(rows: Value[][]) {
+    const q = await quickBook(bookOf(rows));
+    const listed = await fieldsAt(q, KEY);
+    if (!listed.ok) throw new Error(listed.code);
+    const calls = [q.sent.length];
+    const { fields } = joinFields([listed.value]);
+    const page = await goodPage(q, fields);
+    calls.push(q.sent.length - (calls[0] as number));
+    return { fields, page, calls, notices: [listed.value.notices ?? [], page.notices ?? []] };
+  }
+
+  it('a title of two cells taken as the header is said by the fields and the first page', async () => {
+    const { fields, page, calls, notices } = await first([
+      ['Customer list', 'exported 2026-01-01'],
+      ['Name', 'Town', 'Phone'],
+      ['Anna', 'Lund', '08-1'],
+      ['Bo', 'Lund', null],
+    ]);
+    const said = [{ code: 'header_not_sure', count: 2 }];
+    expect(notices).toEqual([said, said]);
+    // The choice stays, and so does the number of calls.
+    expect(fields[0]?.label).toBe('Customer list');
+    expect(page.ids).toEqual(['2', '3', '4']);
+    expect(calls).toEqual([2, 2]);
+  });
+
+  it.each<[string, Value[][]]>([
+    ['a plain table', people(300)],
+    ['a table with holes', [['Name', 'Town', 'Phone'], ['Anna', null, '08-1'], [], ['Bo']]],
+    ['titles of one cell', [['Customer list'], [], ['Name', 'Town'], ['Anna', 'Lund']]],
+    ['one column', [['Name'], ['Anna'], ['Bo']]],
+    [
+      'empty text beyond the header',
+      [
+        ['Name', 'Town'],
+        ['Anna', 'Lund', ''],
+      ],
+    ],
+  ])('%s says nothing about the header', async (_name, rows) => {
+    const { notices } = await first(rows);
+    expect(notices.flatMap(codes).filter((code) => code !== 'rows_above_header')).toEqual([]);
+  });
+
+  it('only the first page says it, and a fuller row further down than was asked does not', async () => {
+    const rows = people(300);
+    rows[250] = ['Person 251', 'Lund', 'more'];
+    expect((await first(rows)).notices).toEqual([[], []]);
+    rows[1] = ['Person 2', 'Lund', 'more'];
+    const q = await quickBook(bookOf(rows));
+    const read = await wholeRead(q, await savedFields(q, KEY), { size: 100 });
+    expect(read.pages.map((page) => codes(page.notices).includes('header_not_sure'))).toEqual([
+      true,
+      ...read.pages.slice(1).map(() => false),
+    ]);
+  });
+
+  it('cells that change their meaning are counted for their column', async () => {
+    const { page } = await first([
+      ['Hours', 'Born', 'Share', 'Code', 'Fine'],
+      [shown(1.5, 'TIME', '36:00:00'), shown(3e6, 'DATE', '?'), shown(0.5, 'PERCENT', '50%')],
+      [shown(-0.25, 'TIME', '-6:00'), shown(3e6, 'DATE_TIME', '?'), shown(1, 'PERCENT', '100%')],
+      [shown(0.375, 'TIME', '09:00'), shown(46_083, 'DATE', '?'), shown(0, 'PERCENT', '0%')],
+      [null, null, null, shown(-7, 'NUMBER', '-007'), shown(0.5, 'NUMBER', '0.50')],
+      [null, null, null, shown(7.5, 'NUMBER', '007.50'), shown(1005, 'NUMBER', '1,005')],
+      [null, null, null, shown(1234, 'NUMBER', '01,234'), shown(-3, 'NUMBER', '-3')],
+    ]);
+    expect(page.table.rows.map((row) => row.slice(0, 5))).toEqual([
+      ['1.5', '3000000', '0.5', null, null],
+      ['-0.25', '3000000', '1', null, null],
+      ['09:00:00', '2026-03-02', '0', null, null],
+      [null, null, null, '-007', '0.5'],
+      [null, null, null, '007.50', '1005'],
+      [null, null, null, '1234', '-3'],
+    ]);
+    expect(page.notices).toEqual([
+      { code: 'time_as_number', column: 'Hours', count: 2 },
+      { code: 'date_as_number', column: 'Born', count: 2 },
+      { code: 'percent_as_fraction', column: 'Share', count: 2 },
+      { code: 'zeros_cut', column: 'Code', count: 1 },
+    ]);
+  });
+
+  const TOO_LARGE = raw(' '.repeat(SOURCE_LIMITS.answerBytes + 1));
+  const lastRange = (url: string) => rangesOf(new URL(url)).at(-1) ?? { from: 1, to: 0 };
+  /** The rows of each request for cells, in turn. */
+  const askedRows = (sent: string[]): number[] =>
+    sent
+      .filter((url) => maskOf(new URL(url)) === 'cells')
+      .map((url) => lastRange(url).to - lastRange(url).from + 1);
+
+  it('50 rows of one column in a grid of 2,000,000 take 80 calls, and one in its last row comes', async () => {
+    const BLANK: Value[] = [];
+    const rows: Value[][] = Array.from({ length: 2_000_000 }, () => BLANK);
+    rows[0] = ['Name'];
+    for (let i = 1; i <= 50; i += 1) rows[i] = [`Person ${i + 1}`];
+    const q = await quickBook(bookOf(rows, { columnCount: 1 }));
+    const fields = await savedFields(q, KEY);
+    const read = await wholeRead(q, fields);
+    expect([read.code, read.ids]).toEqual(['done', range(2, 51)]);
+    // Before: 2,001 pages and 4,004 calls, those of the fields among them.
+    expect([read.pages.length, q.sent.length]).toEqual([39, 80]);
+    expect(Math.max(...askedRows(q.sent))).toBe(64_000);
+    rows[1_999_999] = ['Last'];
+    expect((await wholeRead(q, fields)).ids).toEqual([...range(2, 51), '2000000']);
+  });
+
+  it('a stretch that is not blank after all gives no more rows than a page, and none is lost', async () => {
+    const BLANK: Value[] = [];
+    const rows: Value[][] = Array.from({ length: 20_000 }, () => BLANK);
+    rows.splice(0, 2, ...people(1));
+    for (let i = 9_000; i < 15_000; i += 1) rows[i] = [`Person ${i + 1}`, 'Lund'];
+    const q = await quickBook(bookOf(rows));
+    const read = await wholeRead(q, await savedFields(q, KEY));
+    expect(read.ids).toEqual(['2', ...range(9_001, 15_000)]);
+    expect(Math.max(...read.pages.map((page) => page.ids.length))).toBe(1_000);
+    // The fields, the first page, blank rows in growing stretches, then pages of the plain size.
+    const asked = [220, 20, 1_000, 1_000 * 2, 4_000, 8_000];
+    expect(askedRows(q.sent).slice(0, 7)).toEqual([...asked, 1_000]);
+  });
+
+  it('a stretch that is too large goes back to the plain size, and the size of the read stays', async () => {
+    const BLANK: Value[] = [];
+    const rows: Value[][] = Array.from({ length: 9_000 }, () => BLANK);
+    rows.splice(0, 2, ...people(1));
+    for (let i = 5_000; i < 9_000; i += 1) rows[i] = [`Person ${i + 1}`, 'Lund'];
+    const answers = answersOf({ [ID]: bookOf(rows) });
+    const q = await quick(sheets, (url) => {
+      if (maskOf(url) !== 'cells') return answers(url);
+      const { from, to } = lastRange(url.href);
+      const filled = rows.slice(from - 1, to).filter((row) => row.length > 0).length;
+      return filled > 1_000 ? TOO_LARGE : answers(url);
+    });
+    const read = await wholeRead(q, await savedFields(q, KEY));
+    expect([read.code, read.end.read.size]).toEqual(['done', 1_000]);
+    expect(read.ids).toEqual(['2', ...range(5_001, 9_000)]);
+    const asked = [220, 20, 1_000, 2_000, 4_000, 1_000, 2_000];
+    expect(askedRows(q.sent).slice(0, 7)).toEqual(asked);
+  });
+
+  it('random sheets with long blank stretches read as they stand, at any size', async () => {
+    const random = randomFrom(10_006);
+    const BLANK: Value[] = [];
+    let [stretched, back, cut] = [0, 0, 0];
+    for (let n = 0; n < 40; n += 1) {
+      const rows: Value[][] = people(1);
+      // Blank stretches and filled ones in turn; some filled only to the right of the saved columns.
+      for (let part = 0; part < 6; part += 1) {
+        const blank = Math.floor(random() ** 3 * 4_000);
+        for (let i = 0; i < blank; i += 1) rows.push(BLANK);
+        const filled = Math.floor(random() ** 3 * 700);
+        const kind = random();
+        for (let i = 0; i < filled; i += 1) {
+          const name = `Person ${rows.length + 1}`;
+          if (kind < 0.2) rows.push([null, null, 'beyond']);
+          else rows.push(random() < 0.1 ? BLANK : [name, null, ...(kind < 0.4 ? ['beyond'] : [])]);
+        }
+      }
+      const limit = random() < 0.5 ? 150 : Number.POSITIVE_INFINITY;
+      const answers = answersOf({ [ID]: bookOf(rows, { rowCount: rows.length + 700 }) });
+      const q = await quick(sheets, (url) => {
+        const { from, to } = lastRange(url.href);
+        const filled = rows.slice(from - 1, to).filter((row) => row.length > 0).length;
+        if (maskOf(url) === 'cells' && filled > limit) {
+          back += 1;
+          return TOO_LARGE;
+        }
+        return answers(url);
+      });
+      const field = (key: string, label: string): SourceField => ({
+        key,
+        column: label,
+        label,
+        custom: true,
+        type: 'text',
+      });
+      const fields = [field('A', 'Name'), field('B', 'Town')];
+      // A plain reading: every row with a filled cell in A or B, below the header.
+      const want = rows.flatMap((row, i) => (i > 0 && row[0] ? [[String(i + 1), row[0]]] : []));
+      const beyond = rows.filter((row) => row[2] === 'beyond').length;
+      for (const size of [1_000, 333, 50, 9]) {
+        q.sent.length = 0;
+        const read = await wholeRead(q, fields, { size });
+        const why = `sheet ${n}, size ${size}`;
+        expect(read.code, why).toBe('done');
+        const got = read.pages.flatMap((p) => p.ids.map((id, i) => [id, p.table.rows[i]?.[0]]));
+        expect(got, why).toEqual(want);
+        const counted = read.pages.flatMap((page) => page.notices ?? []);
+        const right = counted.filter((one) => one.code === 'cells_without_column');
+        expect(
+          right.reduce((sum, one) => sum + one.count, 0),
+          why,
+        ).toBe(beyond);
+        expect(Math.max(...read.pages.map((page) => page.ids.length)), why).toBeLessThanOrEqual(
+          size,
+        );
+        const asked = askedRows(q.sent);
+        stretched += asked.filter((rowsAsked) => rowsAsked > size).length;
+        cut += read.pages.filter((page) => page.ids.length === size).length;
+      }
+    }
+    // The sheets did meet what is tried here.
+    expect(Math.min(stretched, back, cut)).toBeGreaterThan(50);
+  });
+
+  it('a stretch in a cursor that was not written here is cursor_expired, without a request', async () => {
+    const rows: Value[][] = [...people(1), ...Array.from({ length: 5_000 }, (): Value[] => [])];
+    const q = await quickBook(bookOf(rows));
+    const fields = await savedFields(q, KEY);
+    const plain = await goodPage(q, fields);
+    const blank = await goodPage(q, fields, { cursor: plain.cursor });
+    const place = JSON.parse(blank.cursor as string) as JsonObject;
+    expect(place.x).toBe(2);
+    q.sent.length = 0;
+    for (const x of [0, 1, 65, 1.5, -2, '2', null]) {
+      const cursor = JSON.stringify({ ...place, x });
+      expect(await codeOf(q, fields, { cursor }), String(x)).toBe('cursor_expired');
+    }
+    expect(q.sent).toEqual([]);
+  });
+});
+
+// ---------- the texts ----------
+
+describe('built-in texts', () => {
+  const root = new URL('../../../', import.meta.url);
+  const textIn = (path: string): string => readFileSync(new URL(path, root), 'utf8');
+  const localeOf = (name: string) =>
+    JSON.parse(textIn(`../i18n/locales/${name}.json`)).connectors as {
+      importNotices: Record<string, string>;
+      google_sheets: { importNote: string };
+      google_contacts: { objects: Record<string, string> };
+    };
+  const [en, xb] = [localeOf('en'), localeOf('ar-XB')];
+
+  /** Words in the source files that look like a code and are no notice. */
+  const NO_NOTICE = new Set<string>([
+    ...['signed_out', 'not_allowed', 'not_found', 'rate_limited', 'quota_spent', 'cursor_expired'],
+    ...['too_large', 'bad_answer', 'connection_off'],
+    ...[sheets, contacts].flatMap((one) => [one.key, one.kind, ...one.operations]),
+    ...['text_list', 'row_number', 'contact_source_id', GROUPS],
+  ]);
+  /** Every word of the form of a code, and every word where a notice is made. */
+  const noticeCodes = (): string[] => {
+    const files = ['google-sheets-cells', 'google_sheets', 'google_contacts'];
+    const source = files.map((name) => textIn(`src/intake/sources/${name}.ts`)).join('\n');
+    const words = [...source.matchAll(/'([a-z][a-z0-9]*(?:_[a-z0-9]+)+)'/g)];
+    const made = [
+      ...source.matchAll(/(?:\bcode: |\bnotice: |\badd\(|\bskip\()'([a-z][a-z0-9_]*)'/g),
+    ];
+    return [...new Set([...words, ...made].map((found) => found[1] as string))]
+      .filter((word) => !NO_NOTICE.has(word))
+      .sort();
+  };
+
+  it('every notice code in the two sources has a sentence in both languages', () => {
+    const found = noticeCodes();
+    // One made in each way the files have, so that the search is known to find them.
+    for (const code of ['link_not_valid', 'sheet_not_found', 'rows_added', 'zeros_cut']) {
+      expect(found).toContain(code);
+    }
+    const without = found.filter((code) =>
+      [en, xb].some((one) => !/[.⟧]$/.test(one.importNotices[code] ?? '')),
+    );
+    expect(without).toEqual([]);
+  });
+
+  it('the two objects of contacts have the same names in the server and for a screen', async () => {
+    // The names are the same words as before, so only the file shows where they come from.
+    expect(textIn('src/intake/sources/google_contacts.ts')).not.toMatch(/label: ['"`]/);
+    const listed = await objectsOf(await quick(contacts, () => ({ totalItems: 1 })));
+    const items = listed.ok ? listed.value.items : [];
+    expect(items.map((one) => one.key)).toEqual([PEOPLE, GROUPS]);
+    for (const { key, label } of items) {
+      expect(label).toBe(connectorText(`google_contacts.objects.${key}`));
+      expect(label).toBe(en.google_contacts.objects[key]);
+      expect(xb.google_contacts.objects[key]).toEqual(expect.any(String));
+    }
+  });
+
+  it('what an import of a sheet cannot see is told beforehand', () => {
+    expect(en.google_sheets.importNote).toBe(
+      'If someone moves or deletes rows in the sheet while it is being imported, a row can be missing without a message. Do not edit the sheet during an import, or run the import again afterwards.',
+    );
+    expect(xb.google_sheets.importNote).toEqual(expect.any(String));
   });
 });

@@ -51,7 +51,7 @@ No frozen contract file and no path of the protected list was changed, by the st
   `numbers`: 0 differences. Marks drawn: one 97,867 times, two 845, three 1,288. A first run was thrown away: it had read `call.ts` while a planted fault was in it.
 - **Planted faults** in `call.test.ts` (49 tests): "one draw only" 9 red, "a cut result is taken" 13 red (the builder had 12).
 - **Tried to break the sheets source**, with a throwaway test (deleted): 2,500 made-up sheets with blank rows, titles above the header and answers that are too large, at five page sizes, against a plain
-  reading of the same rows. All 2,495 that have a header were read whole. Then one edit between two calls (a row deleted, added, moved or changed) in 2,403 reads: 779 stopped with a known code, and
+  reading of the same rows. All 2,495 that have a header were read whole, which means below the row the source takes for the header (**corrected by TIMPVGS10b:** a title row with two filled cells was not among the sheets; it is taken for the header, the real header becomes a record, and that was said nowhere until `header_not_sure`). Then one edit between two calls (a row deleted, added, moved or changed) in 2,403 reads: 779 stopped with a known code, and
   of those that went on only one left a row out: a row pushed past the end by an added one, said by `rows_added`.
 - **Who can call.** Read `who can call` in google-connectors.test.ts, which passes: a workflow step on a colleague's sign-in is answered (the known gap until TIMPVH), a data source is refused.
 - **Read:** the brief, the whole diff, both sources, the connector, `cleanData` and its tests, all of google-harden.test.ts.

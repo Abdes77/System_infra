@@ -751,6 +751,11 @@ export const googleSheetsFake: SourceFake = {
   objects,
   notices: [
     { code: 'rows_above_header', count: 1 },
+    // Row 5 of `Kunder` fills the column without a name.
+    { code: 'header_not_sure', count: 1 },
+    // Of the rows 3 to 3250 of `Kunder`: 2,598 are above 0 %, less the blank 7, 789, 1501 and 1502 and
+    // row 4, which has two cells.
+    { code: 'percent_as_fraction', column: 'Rabatt', count: 2593 },
     { code: 'cells_without_column', count: 1 },
     { code: 'error_cells', column: 'Status', count: 1 },
     { code: 'loading_cells', column: 'Status', count: 1 },

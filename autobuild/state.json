@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TIMPVGS10b",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "35e9442cdeeb78c50c98a4d11b57a27f778c4c13",
-    "issued": true,
-    "issued_at": "2026-12-24T23:05:46Z"
+    "issued": false,
+    "issued_at": "2026-12-24T23:05:46Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPVGS01": {

@@ -707,9 +707,9 @@ describe('refuses', () => {
       [{ from: 2, to: 20.5 }],
       [{ from: '2', to: '20' }],
       [{ from: 2, to: Number.NaN }],
-      [{ from: 1, to: 1001 }],
+      [{ from: 1, to: 64_001 }],
       [{ from: 9_999_999, to: 10_000_001 }],
-      [BLOCK, { from: 1, to: 1001 }],
+      [BLOCK, { from: 1, to: 64_001 }],
     ].map((bad): [string, JsonObject, string, string] => [
       'import_page',
       { ...PAGE, rows: bad as Json },
@@ -795,7 +795,7 @@ describe('refuses', () => {
       ['import_spreadsheet', { spreadsheet: 'a'.repeat(20), tab: null }],
       ['import_spreadsheet', { spreadsheet: '_-'.repeat(64) }],
       ['import_page', { ...PAGE, tab: 'a'.repeat(1000), columns: 1 }],
-      ['import_page', { ...PAGE, columns: 500, rows: [{ from: 1, to: 1000 }] }],
+      ['import_page', { ...PAGE, columns: 500, rows: [{ from: 1, to: 64_000 }] }],
       ['import_page', { ...PAGE, rows: [{ from: 10_000_000, to: 10_000_000 }, BLOCK, BLOCK] }],
       ['import_heads', { ...SHEET, tabs: Array.from({ length: 20 }, () => ({ ...HEAD, to: 1 })) }],
     ];

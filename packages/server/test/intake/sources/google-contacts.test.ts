@@ -618,6 +618,37 @@ describe('hostile answers', () => {
     });
   }
 
+  it('takes an answer with nothing in it after a page token as bad, never as the end', async () => {
+    const fields = await s.fields(PEOPLE);
+    const nothings: Json[] = [{}, { totalItems: 500 }, { connections: [], contactGroups: [] }];
+    for (const nothing of nothings) {
+      // 2 people of 500, then nothing: this was `done`.
+      give(CONNECTIONS, { connections: [person('1'), person('2')], nextPageToken: 'p' }, nothing);
+      const d = await s.drive(PEOPLE, { fields });
+      expect([...d.rows.keys()]).toEqual(['1', '2']);
+      expect(d.end.state).not.toBe('done');
+      expect(d.end).toMatchObject({ code: 'bad_answer' });
+      const cursor = JSON.stringify({ v: 1, p: 'p', s: 200 });
+      const since = { at: AT, mark: '1.200.t' };
+      expect(await codeOf(fields, { cursor, since })).toBe('bad_answer');
+      give(GROUP_PATH, nothing);
+      expect(await codeOf([], { object: GROUPS, cursor })).toBe('bad_answer');
+      // Without a page token it is an address book, or a list of labels, with nothing in it.
+      expect((await good([], { object: GROUPS })).cursor).toBeNull();
+      give(CONNECTIONS, nothing);
+      expect((await good(fields)).ids).toEqual([]);
+    }
+  });
+
+  it('takes a last page with only a sync token, a next page or a deletion as it is', async () => {
+    const cursor = JSON.stringify({ v: 1, p: 'p', s: 200 });
+    give(CONNECTIONS, { nextSyncToken: 'end' }, { nextPageToken: 'q' });
+    expect((await good([], { cursor })).mark).toBe('1.200.end');
+    expect(JSON.parse((await good([], { cursor })).cursor as string).p).toBe('q');
+    give(CONNECTIONS, { connections: [person('1', { metadata: { deleted: true } })] });
+    expect((await good([], { cursor })).deleted).toEqual(['1']);
+  });
+
   it('refuses answers of another shape, and too many rows before it looks at one', async () => {
     const fields = await s.fields(PEOPLE);
     const rows: Json[] = [

@@ -5,6 +5,7 @@ import type { SheetCell } from '../../../src/connectors/types/google.ts';
 import { joinFields } from '../../../src/intake/sources/cells.ts';
 import {
   currencyOf,
+  fullerRows,
   headerOf,
   headerText,
   readLink,
@@ -123,6 +124,22 @@ describe('header', () => {
   });
 
   it.each([
+    [
+      'a title of two cells',
+      [two, [text('a'), text('b'), text('c')], [text('x'), num(1), num(2)]],
+      2,
+    ],
+    ['rows as wide as the header', [two, two, [text('a')], []], 0],
+    ['empty text beyond the header', [two, [...two, text(''), null]], 0],
+    ['an error beyond the header', [two, [...two, { e: 'N_A' }]], 1],
+    ['a header of one cell', [[text('Namn')], [text('Anna')], two], 1],
+    ['no rows', [two], 0],
+  ])('counts the rows below that are fuller: %s', (_name, rows, expected) => {
+    const [header = [], ...below] = rows as (SheetCell | null)[][];
+    expect(fullerRows(header, below)).toBe(expected);
+  });
+
+  it.each([
     ['the shown form', num(5, ' 5 kr '), '5 kr'],
     ['text without a shown form', text('  Namn '), 'Namn'],
     ['a number without a shown form', num(2026), '2026'],
@@ -138,6 +155,7 @@ describe('header', () => {
     for (const odd of ODD) {
       expect(() => headerOf(odd as never)).not.toThrow();
       expect(() => headerText(odd as never)).not.toThrow();
+      expect(() => fullerRows(odd as never, odd as never)).not.toThrow();
     }
   });
 });
@@ -289,14 +307,17 @@ describe('cells', () => {
       num(1023, '1 023,00 kr', 'CURRENCY', '#,##0.00 "kr"'),
       { text: '1023', currency: null, notice: 'currency_not_read' },
     ],
-    ['25 %', num(0.25, '25 %', 'PERCENT', '0%'), { text: '0.25' }],
+    ['25 %', num(0.25, '25 %', 'PERCENT', '0%'), { text: '0.25', notice: 'percent_as_fraction' }],
+    ['0 %', num(0, '0 %', 'PERCENT', '0%'), { text: '0' }],
+    ['text in a percent column', { v: 'n/a', t: 'PERCENT' }, { text: 'n/a' }],
     ['a number', num(1250, '1.250', 'NUMBER', '#,##0'), { text: '1250' }],
     ['a small number', num(1e-7), { text: '0.0000001' }],
     ['a time of day', num(0.375, '09:00', 'TIME'), { text: '09:00:00' }],
     ['midnight', num(0, '00:00', 'TIME'), { text: '00:00:00' }],
     ['23:59:59.7 as a time of day', num(0.999996528, '23:59:59', 'TIME'), { text: '23:59:59' }],
-    ['a duration', num(1.5, '36:00', 'TIME'), { text: '1.5' }],
-    ['a negative time', num(-0.5, '', 'TIME'), { text: '-0.5' }],
+    ['36 hours', num(1.5, '36:00', 'TIME'), { text: '1.5', notice: 'time_as_number' }],
+    ['24 hours', num(1, '24:00', 'TIME'), { text: '1', notice: 'time_as_number' }],
+    ['a negative time', num(-0.25, '-6:00', 'TIME'), { text: '-0.25', notice: 'time_as_number' }],
     ['text in a currency column', { v: 'n/a', t: 'CURRENCY' }, { text: 'n/a' }],
   ])('writes %s', (_name, cell, expected) => {
     expect(sheetCell(cell, STOCKHOLM)).toEqual(expected);
@@ -327,8 +348,8 @@ describe('dates and zones', () => {
     ['23:59:59.7', 46_083.999996528, { text: '2026-03-02', notice: 'time_cut' }],
     ['the first day', -693_593, { text: '0001-01-01' }],
     ['the last day', 2_958_465, { text: '9999-12-31' }],
-    ['the day before year 1', -693_594, { text: '-693594' }],
-    ['the day after 9999', 2_958_466, { text: '2958466' }],
+    ['the day before year 1', -693_594, { text: '-693594', notice: 'date_as_number' }],
+    ['the day after 9999', 2_958_466, { text: '2958466', notice: 'date_as_number' }],
   ])('reads %s', (_name, serial, expected) => {
     expect(sheetCell({ v: serial, t: 'DATE' }, STOCKHOLM)).toEqual(expected);
   });
@@ -377,7 +398,10 @@ describe('dates and zones', () => {
     ['far outside', 1e12, '1000000000000'],
   ])('keeps the number of a date and time %s', (_name, serial, expected) => {
     for (const zone of [STOCKHOLM, 'GMT-07:00', 'Mars/Olympus']) {
-      expect(sheetCell({ v: serial, t: 'DATE_TIME' }, zone)).toEqual({ text: expected });
+      expect(sheetCell({ v: serial, t: 'DATE_TIME' }, zone)).toEqual({
+        text: expected,
+        notice: 'date_as_number',
+      });
     }
   });
 });
@@ -397,18 +421,38 @@ describe('shown form', () => {
     ['a thousands dot', 1250, '1.250', '1250'],
     ['zero with decimals', 0, '0.00', '0'],
     ['a decimal', 0.5, '0.50', '0.5'],
-    ['another value', 5, '012', '5'],
-    ['letters', 7, '007 kr', '7'],
-    ['a negative number', -12, '-012', '-12'],
+    ['a negative number', -7, '-007', '-007'],
+    ['a negative number with the minus of Swedish', -7, '\u2212007', '\u2212007'],
+    ['a decimal point', 7.5, '007.50', '007.50'],
+    ['a negative decimal', -7.5, '-007.50', '-007.50'],
+    ['zero in five digits', 0, '00000', '00000'],
+    ['a negative number without a zero', -12, '-12', '-12'],
+    ['a small negative number', -0.5, '-0.50', '-0.5'],
+    ['a decimal comma', 0.5, '0,50', '0.5'],
+    ['thousands with commas', 1_005, '1,005', '1005'],
+    ['an exponent', 123_000, '1.23E+05', '123000'],
+    ['a fraction', 0.5, '0 1/2', '0.5'],
     ['a zero the sheet does not show', 701_234_567, '701234567', '701234567'],
   ])('of %s', (_name, v, shown, expected) => {
     expect(sheetCell(num(v, shown, 'NUMBER'), STOCKHOLM)).toEqual({ text: expected });
     expect(sheetCell(num(v, shown), STOCKHOLM)).toEqual({ text: expected });
   });
 
+  it.each([
+    // It can be read as 1234 and as 1.234, so the number is given, and what it lost is said.
+    ['a thousands comma', 1_234, '01,234', '1234'],
+    ['a decimal comma', 7.5, '007,50', '7.5'],
+    ['letters', 7, '007 kr', '7'],
+    ['brackets for a minus', -12, '(012)', '-12'],
+    ['a rounded number', 7.456, '007.5', '7.456'],
+    ['another value', 5, '012', '5'],
+  ])('is not kept with %s, and the zeros are said', (_name, v, shown, expected) => {
+    expect(sheetCell(num(v, shown), STOCKHOLM)).toEqual({ text: expected, notice: 'zeros_cut' });
+  });
+
   it('does not apply to a percentage or a duration', () => {
-    expect(sheetCell(num(7, '007', 'PERCENT'), STOCKHOLM)).toEqual({ text: '7' });
-    expect(sheetCell(num(7, '007', 'TIME'), STOCKHOLM)).toEqual({ text: '7' });
+    expect(sheetCell(num(7, '007', 'PERCENT'), STOCKHOLM).text).toBe('7');
+    expect(sheetCell(num(7, '007', 'TIME'), STOCKHOLM).text).toBe('7');
   });
 
   it('is quick on long text', () => {

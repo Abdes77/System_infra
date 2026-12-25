@@ -24,6 +24,8 @@ function isFilled(cell: unknown): boolean {
   return known !== null && (isError(known) || cellOf(known.v) !== null);
 }
 
+const filledCells = (row: unknown): number => rowOf(row).filter(isFilled).length;
+
 // Links
 
 const BARE_ID = /^[A-Za-z0-9_-]{20,128}$/;
@@ -45,11 +47,20 @@ export function headerOf(rows: readonly SheetRow[]): { index: number; sure: bool
   if (!Array.isArray(rows)) return null;
   let single: number | null = null;
   for (let index = 0; index < rows.length; index += 1) {
-    const filled = rowOf(rows[index]).filter(isFilled).length;
+    const filled = filledCells(rows[index]);
     if (filled >= 2) return { index, sure: true };
     if (filled === 1) single ??= index;
   }
   return single === null ? null : { index: single, sure: false };
+}
+
+/**
+ * How many rows below the header have more filled cells than it. A title of two cells above the real
+ * header is taken for the header, and shows itself so; so does a column that has no name.
+ */
+export function fullerRows(header: SheetRow, below: readonly SheetRow[]): number {
+  const own = filledCells(header);
+  return (Array.isArray(below) ? below : []).filter((row) => filledCells(row) > own).length;
 }
 
 /** What the sheet shows in a header cell, trimmed; empty for none. */
@@ -199,6 +210,11 @@ function timeOfDay(serial: number): string | null {
 
 const SEPARATORS = /[ \u00a0\u2007\u202f\u2010\u2011()./-]/g;
 const DIGITS = /^\d+$/;
+const BLANKS = /[ \u00a0\u2007\u202f]/g;
+/** A sign, digits with a zero before another digit, and a decimal point: read one way only. */
+const PLAIN = /^[+-]?0\d+(?:\.\d+)?$/;
+/** The first digit is a zero with another digit behind it: `007 kr`, but not `0.50`. */
+const LEADING_ZERO = /^\D*0\d/;
 
 /** The shown form of a number when the number would lose a leading zero or `+` of it. */
 function keptForm(n: number, shown: unknown): string | null {
@@ -206,17 +222,33 @@ function keptForm(n: number, shown: unknown): string | null {
   let digits = shown.replace(SEPARATORS, '');
   const plus = digits.startsWith('+');
   if (plus) digits = digits.slice(1);
-  if (!DIGITS.test(digits) || Number(digits) !== n || n === 0) return null;
-  return digits.startsWith('0') || (plus && digits.length >= 7) ? shown : null;
+  if (n !== 0 && DIGITS.test(digits) && Number(digits) === n) {
+    if (digits.startsWith('0') || (plus && digits.length >= 7)) return shown;
+  }
+  // Some languages write the minus as U+2212.
+  const plain = shown.replace(BLANKS, '').replace('\u2212', '-');
+  return PLAIN.test(plain) && Number(plain) === n ? shown : null;
 }
 
 // Cells
+
+/** What a cell lost or how its meaning changed; the page counts it for its column. */
+type CellNotice =
+  | 'error_cells'
+  | 'loading_cells'
+  | 'currency_not_read'
+  | 'time_cut'
+  | 'time_zone_unknown'
+  | 'date_as_number'
+  | 'time_as_number'
+  | 'percent_as_fraction'
+  | 'zeros_cut';
 
 export interface CellText {
   text: Cell;
   /** Of a `CURRENCY` cell only; `null` when it is not clear. */
   currency?: string | null;
-  notice?: 'error_cells' | 'loading_cells' | 'currency_not_read' | 'time_cut' | 'time_zone_unknown';
+  notice?: CellNotice;
 }
 
 /** One cell as our text. `zone` is the time zone of the spreadsheet. */
@@ -236,15 +268,22 @@ export function sheetCell(cell: SheetCell | null | undefined, zone: string): Cel
         : { text: cellOf(v), currency };
     }
     case 'PERCENT':
-      return { text: cellOf(v) };
+      // 0 % is 0 either way.
+      return v === 0 ? { text: cellOf(v) } : { text: cellOf(v), notice: 'percent_as_fraction' };
     case 'DATE':
-      return dateOf(v) ?? { text: cellOf(v) };
+      return dateOf(v) ?? { text: cellOf(v), notice: 'date_as_number' };
     case 'DATE_TIME':
-      return dateTimeOf(v, zone) ?? { text: cellOf(v) };
-    case 'TIME':
-      return { text: cellOf(timeOfDay(v) ?? v) };
-    default:
-      return { text: cellOf(keptForm(v, known.f) ?? v) };
+      return dateTimeOf(v, zone) ?? { text: cellOf(v), notice: 'date_as_number' };
+    case 'TIME': {
+      const time = timeOfDay(v);
+      return time === null ? { text: cellOf(v), notice: 'time_as_number' } : { text: time };
+    }
+    default: {
+      const kept = keptForm(v, known.f);
+      if (kept !== null) return { text: cellOf(kept) };
+      const zeros = typeof known.f === 'string' && LEADING_ZERO.test(known.f);
+      return zeros ? { text: cellOf(v), notice: 'zeros_cut' } : { text: cellOf(v) };
+    }
   }
 }
 

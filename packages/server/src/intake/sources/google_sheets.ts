@@ -5,6 +5,11 @@
 // guessed: every later page asks the header and the last row handed on once more and compares them.
 // No cursor holds the customer's own text, only ids, numbers, codes and hashes.
 //
+// The number of rows of a tab does not say where its content ends, so every row is asked for. After a
+// page without a filled row the next one asks for twice as many: Google leaves blank rows out of an
+// answer (from the notes, not checked against Google), so a long blank stretch costs little. More rows
+// found than a page may have are not handed on: the next page begins after the last one that was.
+//
 // Known limits:
 // - `objects` and `fields` are paged by the caller without a pace, and `Paged` has no `waitMs`; a 429
 //   there is `rate_limited` and the same cursor can be asked again later.
@@ -33,6 +38,7 @@ import {
   type SourcePage,
 } from './define.ts';
 import {
+  fullerRows,
   headerOf,
   headerText,
   knownZone,
@@ -52,6 +58,11 @@ const HEADER_ROWS = 20;
 const MAX_COLUMNS = SOURCE_LIMITS.columns;
 /** Cells of one page of a tab: a cell takes up to about 180 bytes, an answer may have 4 MiB. */
 const PAGE_CELLS = 20_000;
+/**
+ * The longest blank stretch asked for at once, in pages: 64,000 rows of a narrow tab, which is what
+ * the connector lets through (`MAX_BLOCK_ROWS`). A power of 2, since it doubles from page to page.
+ */
+const MAX_STRETCH = 64;
 /** The most rows `fields` asks at once, and the smaller sizes it tries after `too_large`. */
 const FIELD_ROWS = [220, 50, 20, 5, 1] as const;
 const MAX_ROW = 10_000_000;
@@ -232,6 +243,8 @@ const rowsPlace = z
     /** Rows of the tab, and columns asked. */
     r: ROW,
     c: z.int().min(1).max(MAX_COLUMNS),
+    /** Pages asked for at once, there only after a page without a filled row. */
+    x: z.int().min(2).max(MAX_STRETCH).optional(),
   })
   .refine(({ h, l, n, r }) => h <= l && l < n && n <= r);
 
@@ -537,7 +550,10 @@ async function fields(
   if ('empty' in result.value) return failed('bad_answer');
   const { step, tab } = result.value;
   if ('search' in step) return good({ items: [], cursor: JSON.stringify(step.search) });
-  const { fields: items, notices } = sheetFields(step.found.header, step.found.below);
+  const { header, below } = step.found;
+  const { fields: items, notices } = sheetFields(header, below);
+  const fuller = fullerRows(header, below);
+  if (fuller > 0) notices.push({ code: 'header_not_sure', count: fuller });
   if (tab.columns > MAX_COLUMNS) {
     notices.push({ code: 'columns_not_looked_at', count: tab.columns - MAX_COLUMNS });
   }
@@ -650,6 +666,19 @@ function pageOf(
   });
 }
 
+/** The place in a block after its first `most` rows that `rowsOf` hands on; its end for fewer. */
+function endOf(block: Block, columns: readonly number[], most: number): number {
+  let left = most;
+  let end = block.rows.length;
+  for (const [i, row] of block.rows.entries()) {
+    if (!columns.some((at) => isFilled(row[at]))) continue;
+    if (left === 0) return end;
+    left -= 1;
+    end = i + 1;
+  }
+  return block.rows.length;
+}
+
 /** The first page, and each page before it that only looks for the header. */
 async function firstRows(
   ctx: SourceContext,
@@ -678,6 +707,7 @@ async function firstRows(
 
   const notices = counter();
   notices.add('rows_above_header', above);
+  notices.add('header_not_sure', fullerRows(header, below));
   const width = saved.reduce((most, at) => Math.max(most, at + 1), 0);
   notices.add('columns_added', header.slice(width).filter(isFilled).length);
   const { rows, ids, last } = rowsOf(q, { from: h + 1, rows: below }, sheet.timeZone, notices.add);
@@ -713,7 +743,8 @@ async function laterRows(
   if (listed.value === null) return failed('bad_answer');
   const sheet = listed.value;
   const tab = sheet.tabs.find((one) => String(one.id) === key.sheet);
-  const { h, n, l, r, c } = place;
+  const { x = 1, ...at } = place;
+  const { h, n, l, r, c } = at;
   // A renamed tab, or another one that took the name; a tab that shrank cannot be asked so far.
   if (tab === undefined || titleHash(key.id, tab, sheet.timeZone) !== place.t) return gone;
   if (tab.rows < r || tab.columns < c) return gone;
@@ -722,10 +753,14 @@ async function laterRows(
   const asked = [
     { from: h, to: h },
     { from: l, to: l },
-    { from: n, to: Math.min(n + size - 1, r) },
+    { from: n, to: Math.min(n + size * x - 1, r) },
   ] as const;
   const answer = await askCells(ctx, key.id, tab.title, c, [...asked], true);
-  if (!answer.ok) return answer;
+  if (!answer.ok) {
+    // The stretch was not blank after all: the same place again, with the rows of one page.
+    if (answer.code === 'too_large' && x > 1) return pageOf(q, [], [], JSON.stringify(at));
+    return answer;
+  }
   if (answer.value === null) return failed('bad_answer');
   const page = answer.value;
   if (page.id !== tab.id) return gone;
@@ -737,14 +772,18 @@ async function laterRows(
   if (rowHash(before.rows[0], saved) !== place.w) return gone;
 
   const notices = counter();
-  const { rows, ids, last } = rowsOf(q, block, sheet.timeZone, notices.add);
-  const next = asked[2].to + 1;
+  const end = endOf(block, saved, size);
+  const part = { from: n, rows: block.rows.slice(0, end) };
+  const { rows, ids, last } = rowsOf(q, part, sheet.timeZone, notices.add);
+  const next = end < block.rows.length ? n + end : asked[2].to + 1;
   let cursor: string | null = null;
   if (next <= r) {
     cursor = JSON.stringify({
-      ...place,
+      ...at,
       n: next,
-      ...(last !== null && { l: last.n, w: rowHash(last.row, saved) }),
+      ...(last === null
+        ? { x: Math.min(x * 2, MAX_STRETCH) }
+        : { l: last.n, w: rowHash(last.row, saved) }),
     } satisfies RowsPlace);
   } else notices.add('rows_added', page.rows - r);
   return pageOf(q, rows, ids, cursor, notices.all());
