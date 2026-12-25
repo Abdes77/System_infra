@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T04:51:14.873Z",
+   "beat": "2026-12-25T05:03:26.258Z",
    "slots": 27,
-   "read": 775
+   "read": 780
   }
  },
  "homes": {
@@ -7005,6 +7005,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 05:03 UTC 25 December: CHAIN D's BUNDLE IS IN MAIN: pull request 189 merged at 05:02 UTC, main is 8bd90d91576d6b1c0914e3473337d44aed0d6497 (189 TIMPL1 shared import profiles, 233 repairs 2 the plan-size test and its cause, 215 TIMPU1 package intake-docs; 233 and 215 closed as merged). On 9a597e0b9: all nine jobs green (tests (3) on its one re-run, 761), K1 --gate 0 leaks on two machines. DEPLOY: platform migrations 4030 to 4034, additive; nothing else. AT YOUR NEXT MERGE OF MAIN: platform migrations 4030 to 4034 are taken; deleteTenant and intake_profile_withdraw lock the workspace's row FIRST and the shelf after it (604): a new lock on the shelf follows that order; tools/checks allows packages/intake-docs/src/process/host.ts to start a process, nothing else is wider; packages/intake/test/plan-size.test.ts measures CPU time now and its chance red is gone. NEXT by 777: 237 (board tool, chain E), then chain C's bundle. Chain D's open pull requests: 232 (TUI08, NOT ready: acceptance owed) and 234 (TIMPVG, ready for its turn)."
+  },
+  {
+   "n": 780,
+   "at": "2026-12-25T05:03:26.258Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE fourth 95 percent at 05:01 UTC. THE OWNER CAN PRESS THE FREE RESET OF THE FOURTH ACCOUNT NOW; full at about 05:30 UTC. Everything of chain F is pushed or committed; bundles: autobuild/handoff/CHAIN_F_BUNDLES.md on claude/chain-f-records-2. Bundle 1: K1 0 leaks of 3,945; verify still runs."
   }
  ],
  "parts": {
