@@ -1,6 +1,6 @@
 // Loads the component of a panel, once per panel. A failed load is forgotten, so that a later call
 // tries again (`React.lazy` would keep the failure).
-import type { ComponentType } from 'react';
+import { type ComponentType, isValidElement } from 'react';
 import type { PanelRecord, RecordPanel } from '../../panels.ts';
 
 export type PanelComponent = ComponentType<PanelRecord>;
@@ -14,10 +14,10 @@ export const nameOf = (panel: RecordPanel): string => `panel "${panel.key}" on "
 /** The component of a panel that was loaded before. */
 export const loadedPanel = (panel: RecordPanel): PanelComponent | undefined => loaded.get(panel);
 
-/** A function, or what `memo`, `lazy` and `forwardRef` make. */
+/** A function, or what `memo`, `lazy` and `forwardRef` make; an element (`<Overview />`) is none. */
 const isComponent = (value: unknown): value is PanelComponent =>
   typeof value === 'function' ||
-  (typeof value === 'object' && value !== null && '$$typeof' in value);
+  (typeof value === 'object' && value !== null && '$$typeof' in value && !isValidElement(value));
 
 async function load(panel: RecordPanel): Promise<PanelComponent> {
   let answer: { default?: unknown } | null | undefined;

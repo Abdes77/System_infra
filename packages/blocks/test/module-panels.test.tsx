@@ -477,6 +477,7 @@ describe('a panel that fails', () => {
     ['nothing', undefined],
     ['a text as default', { default: 'Overview' }],
     ['null as default', { default: null }],
+    ['an element as default', { default: <p>drawn already</p> }],
   ])('a load that answers %s says how a panel is registered', async (_name, answered) => {
     let module = answered;
     panel('good');
