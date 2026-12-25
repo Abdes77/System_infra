@@ -11,7 +11,10 @@ import type {
 import { NO_ACCOUNT_FACTS } from '@erp/posts';
 import { mediaOf, planOf } from '../../../posts/test/walk/run.ts';
 import { accounts, facts, readAccounts, readFacts } from '../../src/accounts.ts';
+import { edit, remove } from '../../src/change.ts';
+import { errorOf } from '../../src/errors.ts';
 import { figures } from '../../src/figures.ts';
+import { look, readLook } from '../../src/look.ts';
 import { prepare, publish, readPrepare, readPublish } from '../../src/post.ts';
 import type { RequestKey } from './keys.ts';
 
@@ -109,6 +112,25 @@ const sentParts = (done: Prepared, count: number, more: Record<string, string> =
 const SHORT_STARTED = videoStarted('EXAMPLE1', '', 1_055_736, 1);
 const LONG_STARTED = videoStarted('EXAMPLE7', 'EXAMPLE-TOKEN', 26_214_400, 7);
 
+/** LinkedIn's samples of a post are of 2027-01-15T08:00:00Z: it stands half a minute after the sending. */
+const lookedFor = (externalId: string | null, needs: readonly string[]): Recorded => {
+  const t = planned({ externalId, sentAt: '2027-01-15T07:59:30.000Z' });
+  return {
+    build: () => look(t, doneWith({}), null),
+    read: (r) => readLook(r, t, doneWith({}), null),
+    needs,
+  };
+};
+const changed = (sent: WireRequest): Recorded => ({
+  build: () => sent,
+  read: (r) => {
+    const error = errorOf(r, sent);
+    return error === null ? { ok: true, value: null } : { ok: false, error };
+  },
+  needs: [],
+});
+const STANDING = 'urn:li:share:7000000000000000001';
+
 export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
   'accounts.list': listed(null, [
     'body.elements',
@@ -179,4 +201,8 @@ export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
   ),
   'post.picture': posted(ONE, ready(1)),
   'post.pictures': posted(planned({ media: pictures('First', 'Second') }), ready(2)),
+  'look.one': lookedFor(STANDING, ['body.id', 'body.lifecycleState']),
+  'look.list': lookedFor(null, ['body.elements', 'body.elements.0.id']),
+  edit: changed(edit(ACCOUNT, STANDING, 'Example new text')),
+  remove: changed(remove(ACCOUNT, STANDING)),
 };

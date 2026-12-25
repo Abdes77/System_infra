@@ -1143,6 +1143,9 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Page: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11
 - Read: 2026-12-24
 - Confirmed: yes
+- Not confirmed: that the address `https://www.linkedin.com/feed/update/<urn>/` opens a post whose URN is a `urn:li:share:`; `posts` shows the `ugcPost` form alone.
+- Careful behaviour: the same form is given for a `share`; a wrong address harms nothing.
+- Live check: share_view_address
 
 ### look.list
 
@@ -1160,6 +1163,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Page: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11
 - Read: 2026-12-24
 - Confirmed: yes
+- Of a reshare (`schema`, read 2026-12-24): `reshareContext` is "The context in which the post was re-shared - only be set for re-shares." with `parent` ("the direct parent of the post") and `root`. Built: an entry counts as a reshare when one of the two is named; an empty or missing `reshareContext` leaves nothing out.
 
 ### edit
 

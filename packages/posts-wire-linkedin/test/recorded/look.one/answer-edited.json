@@ -1,0 +1,33 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/ugc-post-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The older page names this state and shows no post in it.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "id": "urn:li:share:7000000000000000001",
+      "author": "urn:li:organization:1000001",
+      "commentary": "Example text",
+      "visibility": "PUBLIC",
+      "lifecycleState": "PUBLISHED_EDITED",
+      "createdAt": 1800000000000,
+      "lastModifiedAt": 1800000000000,
+      "publishedAt": 1800000000000,
+      "distribution": {
+        "feedDistribution": "MAIN_FEED",
+        "thirdPartyDistributionChannels": []
+      },
+      "lifecycleStateInfo": {
+        "isEditedByAuthor": true
+      },
+      "isReshareDisabledByAuthor": false
+    }
+  },
+  "value": {
+    "state": "published",
+    "externalId": "urn:li:share:7000000000000000001",
+    "url": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000001/"
+  }
+}

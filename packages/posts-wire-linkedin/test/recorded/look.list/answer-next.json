@@ -1,0 +1,58 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page says in words that a link names the next page; its form is that of the paging page.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 50,
+        "links": [
+          {
+            "type": "application/json",
+            "rel": "next",
+            "href": "/rest/posts?author=urn%3Ali%3Aorganization%3A1000001&count=50&q=author&start=50"
+          }
+        ]
+      },
+      "elements": [
+        {
+          "id": "urn:li:ugcPost:7000000000000000004",
+          "author": "urn:li:organization:1000001",
+          "commentary": "Example text",
+          "visibility": "PUBLIC",
+          "lifecycleState": "PUBLISHED",
+          "createdAt": 1800000000000,
+          "lastModifiedAt": 1800000000000,
+          "publishedAt": 1800000000000,
+          "distribution": {
+            "feedDistribution": "MAIN_FEED",
+            "thirdPartyDistributionChannels": []
+          },
+          "lifecycleStateInfo": {
+            "isEditedByAuthor": false
+          },
+          "isReshareDisabledByAuthor": false
+        }
+      ]
+    }
+  },
+  "value": {
+    "state": "candidates",
+    "posts": [
+      {
+        "externalId": "urn:li:ugcPost:7000000000000000004",
+        "state": "public",
+        "url": "https://www.linkedin.com/feed/update/urn:li:ugcPost:7000000000000000004/",
+        "text": "Example text",
+        "link": null,
+        "at": "2027-01-15T08:00:00.000Z",
+        "ours": null
+      }
+    ],
+    "next": "50"
+  }
+}
