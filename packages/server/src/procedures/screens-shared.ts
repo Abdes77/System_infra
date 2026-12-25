@@ -35,8 +35,8 @@ import {
   openableShare,
   publicState,
   revokeShare,
+  type ShareFacts,
   type ShareKind,
-  type ShareRow,
 } from '../share/store.ts';
 import { impl } from './base.ts';
 import { catalogLang, refuse, zoneOf } from './print.ts';
@@ -121,7 +121,7 @@ function typedLines(text: string | undefined): string | null {
 
 const sharedPath = (kind: ShareKind, id: string) => (kind === 'link' ? `/shared/${id}` : null);
 
-const sharedScreen = (row: ShareRow, now: Date) => ({
+const sharedScreen = (row: ShareFacts, now: Date) => ({
   id: row.id,
   kind: row.kind,
   title: shareTitle(row.title, row.lang),

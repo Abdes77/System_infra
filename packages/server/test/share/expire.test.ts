@@ -22,6 +22,7 @@ import {
   openableShare,
   publicState,
   readShare,
+  SHARE_OPENS_SLICE,
   SHARES_CLOSE_SLICE,
   SHARES_EXPIRE_SLICE,
   type ShareRecipient,
@@ -43,7 +44,7 @@ import {
   toldOf,
   wholeScreen,
 } from './send-support.ts';
-import { newCopy, newShare, opensOf, personActor, shareTenant } from './support.ts';
+import { newCopy, newShare, opensOf, personActor, shareTenant, watched } from './support.ts';
 
 /** Seam: runs once before the send job takes the recipient with this number. */
 const seam = vi.hoisted(() => ({ before: null as null | { n: number; run: () => Promise<void> } }));
@@ -526,6 +527,231 @@ describe('screens.share.expire', () => {
     expect(await shareOf(t, stuck)).toMatchObject({ state: 'failed', code: 'timeout' });
     expect(await told(t)).toEqual([]);
   });
+});
+
+describe('openings in slices', () => {
+  /** `days` openings of a share by each of `people` people who are nobody else's. */
+  const opened = (t: { tenantId: string }, id: string, people: number, days: number) =>
+    inTenant(
+      t.tenantId,
+      `insert into tenant.shared_screen_opens (tenant_id, share_id, user_id, opened_on, opened_at)
+       select $1::uuid, $2::uuid, u.id, date '2031-01-01' + d, now()
+         from (select gen_random_uuid() as id from generate_series(1, $3::int)) u,
+              generate_series(1, $4::int) d`,
+      [t.tenantId, id, people, days],
+    );
+  const openings = async (t: { tenantId: string }, id: string) =>
+    (await opensOf(t.tenantId, id)).length;
+  /** `n` shares a day past their end; their ids. */
+  const manyEnded = async (t: Tenant, n: number) => {
+    const rows = await inTenant<{ id: string }>(
+      t.tenantId,
+      `insert into tenant.shared_screens
+         (tenant_id, id, owner_id, kind, screen, lang, state, command_id, created_at, expires_at)
+       select $1::uuid, gen_random_uuid(), $2::uuid, 'link', '{}'::jsonb, 'en', 'ready',
+              gen_random_uuid(), $3::timestamptz - interval '91 days',
+              $3::timestamptz - interval '1 day'
+         from generate_series(1, $4::int)
+       returning id::text as id`,
+      [t.tenantId, t.members[0], NOW.toISOString(), n],
+    );
+    return rows.map((r) => r.id);
+  };
+  const FULL = { removed: 0, emptied: 0, closed: 0, openings: 10_000 };
+
+  it('takes two runs for a share with 10,001 openings, which stays until the second', async () => {
+    expect(SHARE_OPENS_SLICE).toBe(10_000);
+    const t = await shareTenant();
+    const id = await made(t, 91 * DAY);
+    await opened(t, id, 10_001, 1);
+
+    expect(await expire(t)).toEqual(AGAIN);
+    expect(await gone(t, id)).toBe(false);
+    expect(await openings(t, id)).toBe(1);
+    // Committed, with its audit row and its event.
+    const first = await written(t);
+    expect(first.audit).toEqual([{ object_id: t.tenantId, actor: null, detail: FULL }]);
+    expect(first.events).toEqual([FULL]);
+
+    expect(await expire(t)).toBeUndefined();
+    expect(await gone(t, id)).toBe(true);
+    expect(await openings(t, id)).toBe(0);
+    expect((await countsOf(t)).slice(1)).toEqual([{ removed: 1, emptied: 0, closed: 0 }]);
+    expect(await expire(t)).toBeUndefined();
+    expect(await countsOf(t)).toHaveLength(2);
+  }, 60_000);
+
+  it('removes a share with 9,999 openings in one run, and one with 10,000 in the next', async () => {
+    const t = await shareTenant();
+    const below = await made(t, 91 * DAY);
+    await opened(t, below, 9_999, 1);
+    expect(await expire(t)).toBeUndefined();
+    expect([await gone(t, below), await openings(t, below)]).toEqual([true, 0]);
+    const at = await made(t, 91 * DAY);
+    await opened(t, at, 5_000, 2);
+    expect(await expire(t)).toEqual(AGAIN);
+    expect([await gone(t, at), await openings(t, at)]).toEqual([false, 0]);
+    expect(await expire(t)).toBeUndefined();
+    expect(await gone(t, at)).toBe(true);
+    const removed = { removed: 1, emptied: 0, closed: 0 };
+    expect(await countsOf(t)).toEqual([removed, FULL, removed]);
+  }, 60_000);
+
+  it('clears an old address and a stuck share in the run whose slice was full, beside 1,000 due', async () => {
+    const t = await shareTenant();
+    await mayShare(t);
+    const ids = await manyEnded(t, SHARES_EXPIRE_SLICE);
+    // The slice ends in the middle of a share, wherever the ids put it.
+    for (const id of ids.slice(0, 3)) await opened(t, id, 40, 90);
+    const old = await made(t, 40 * DAY, { note: 'For you', addresses: ['one@mail.test'] });
+    await sentAt(t, old, 35 * DAY);
+    const stuck = await made(t, 2 * DAY, { addresses: ['one@mail.test'] });
+
+    expect(await expire(t)).toEqual(AGAIN);
+    expect(await shareOf(t, old)).toMatchObject({ recipients: [], note: null });
+    expect(await shareOf(t, stuck)).toMatchObject({ state: 'failed', code: 'timeout' });
+    const left = await Promise.all(ids.slice(0, 3).map((id) => openings(t, id)));
+    expect(left.reduce((sum, n) => sum + n, 0)).toBe(800);
+    expect(await expire(t)).toEqual(AGAIN);
+    expect(await expire(t)).toBeUndefined();
+    expect(await countsOf(t)).toEqual([
+      { ...FULL, emptied: 1, closed: 1 },
+      { removed: 1000, emptied: 0, closed: 0 },
+    ]);
+    for (const id of ids.slice(0, 3)) {
+      expect([await gone(t, id), await openings(t, id)]).toEqual([true, 0]);
+    }
+  }, 60_000);
+
+  it("leaves the openings of a share that stands, and another tenant's", async () => {
+    const t = await shareTenant();
+    const other = await shareTenant();
+    // One made before and one after the share that has ended: its openings lie between theirs.
+    const stands = [await made(t, 89 * DAY)];
+    const ended = await made(t, 91 * DAY);
+    stands.push(await made(t, DAY));
+    const theirs = await made(other, 91 * DAY);
+    for (const id of stands) await opened(t, id, 10, 30);
+    await opened(t, ended, 10_001, 1);
+    await opened(other, theirs, 10_001, 1);
+
+    expect(await expire(t)).toEqual(AGAIN);
+    expect(await expire(t)).toBeUndefined();
+    expect(await gone(t, ended)).toBe(true);
+    for (const id of stands) {
+      expect([await gone(t, id), await openings(t, id)]).toEqual([false, 300]);
+    }
+    expect([await gone(other, theirs), await openings(other, theirs)]).toEqual([false, 10_001]);
+    expect(await countsOf(other)).toEqual([]);
+  }, 60_000);
+
+  it('called twice at the same moment, removes nothing twice and no share with openings left', async () => {
+    const t = await shareTenant();
+    const id = await made(t, 91 * DAY);
+    await opened(t, id, 10_001, 2);
+    let runs: Promise<unknown[]> = Promise.resolve([]);
+    // Both have found the share and wait for it.
+    await holding(
+      t.tenantId,
+      {
+        sql: `select 1 from tenant.shared_screens where tenant_id = $1::uuid and id = $2::uuid
+               for update`,
+        params: [t.tenantId, id],
+        end: 'rollback',
+      },
+      async ({ blocked, behind }) => {
+        runs = Promise.all([expire(t), expire(t)]);
+        await blocked();
+        await behind();
+      },
+    );
+    expect(await runs).toEqual([AGAIN, AGAIN]);
+    expect([await gone(t, id), await openings(t, id)]).toEqual([false, 2]);
+    expect(await countsOf(t)).toEqual([FULL, FULL]);
+    // The last two go with the share, once.
+    await Promise.all([expire(t), expire(t)]);
+    expect([await gone(t, id), await openings(t, id)]).toEqual([true, 0]);
+    expect((await countsOf(t)).slice(2)).toEqual([{ removed: 1, emptied: 0, closed: 0 }]);
+  }, 60_000);
+});
+
+describe('what the statements of a run read', () => {
+  interface PlanNode {
+    'Index Name'?: string;
+    'Index Cond'?: string;
+    Plans?: PlanNode[];
+  }
+  const nodesOf = (node: PlanNode): PlanNode[] => [node, ...(node.Plans ?? []).flatMap(nodesOf)];
+  /** The statements a run on `t` sent. */
+  const sentBy = async (t: Tenant) => {
+    const { sent, db, commit } = watched(t.db);
+    await sharesExpireRun({ ...expireContext(t.tenantId), db, commit }, { now: NOW });
+    return sent;
+  };
+  /** The nodes of the plan of a statement, nothing run; a scan of the few rows here priced out. */
+  const planOf = (t: Tenant, { text, params }: { text: string; params: readonly unknown[] }) =>
+    withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+        await c.query('set local enable_seqscan = off');
+        const [row] = await c.query<{ 'QUERY PLAN': { Plan: PlanNode }[] }>(
+          `explain (format json) ${text}`,
+          [...params],
+        );
+        return nodesOf(row?.['QUERY PLAN'][0]?.Plan as PlanNode);
+      } finally {
+        await c.query('rollback');
+      }
+    });
+
+  it('the rule on old addresses is bounded by the time in its index', async () => {
+    const t = await shareTenant();
+    const old = await made(t, 40 * DAY, { addresses: ['one@mail.test'] });
+    await sentAt(t, old, 35 * DAY);
+    // Beside it a thousand shares with an address, over less than 30 days.
+    await inTenant(
+      t.tenantId,
+      `insert into tenant.shared_screens
+         (tenant_id, id, owner_id, kind, screen, lang, state, recipients, command_id, created_at,
+          sent_at, expires_at)
+       select $1::uuid, gen_random_uuid(), $2::uuid, 'link', '{}'::jsonb, 'en', 'done',
+              '[{"n": 1, "address": "one@mail.test", "state": "sent"}]'::jsonb, gen_random_uuid(),
+              d.at, d.at, d.at + interval '90 days'
+         from generate_series(1, 1000) g,
+              lateral (select $3::timestamptz - g * interval '40 minutes' as at) d`,
+      [t.tenantId, t.members[0], NOW.toISOString()],
+    );
+    // The planner's figures of today: without them it takes any index of the tenant for as good.
+    await inTenant(t.tenantId, 'analyze tenant.shared_screens');
+    const found = (await sentBy(t)).filter(
+      ({ text }) => text.startsWith('select id') && text.includes('coalesce(sent_at'),
+    );
+    expect(found).toHaveLength(1);
+    expect((await shareOf(t, old)).recipients).toEqual([]);
+    const scans = (await planOf(t, found[0] as (typeof found)[0])).filter((n) => n['Index Name']);
+    expect(scans.map((n) => n['Index Name'])).toEqual(['shared_screens_recipients_idx']);
+    expect(scans[0]?.['Index Cond']).toMatch(/created_at </);
+  });
+
+  it('the openings are found and removed through the primary key', async () => {
+    const t = await shareTenant();
+    const id = await made(t, 91 * DAY);
+    await inTenant(
+      t.tenantId,
+      `insert into tenant.shared_screen_opens (tenant_id, share_id, user_id, opened_on)
+       select $1::uuid, $2::uuid, gen_random_uuid(), '2031-01-01' from generate_series(1, 10001)`,
+      [t.tenantId, id],
+    );
+    const found = (await sentBy(t)).filter(({ text }) => text.includes('shared_screen_opens'));
+    // The end of the slice, and the slice.
+    expect(found).toHaveLength(2);
+    for (const statement of found) {
+      const scans = (await planOf(t, statement)).filter((n) => n['Index Name']);
+      expect(scans.map((n) => n['Index Name'])).toEqual(['shared_screen_opens_pkey']);
+      expect(scans[0]?.['Index Cond']).toMatch(/share_id/);
+    }
+  }, 60_000);
 });
 
 describe('screens.share.expire beside the send job', () => {

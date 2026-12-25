@@ -7,6 +7,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { addressHash } from '../../src/email/hash.ts';
 import {
   createShare,
+  endShare,
+  expireShares,
   listShares,
   type NewShare,
   noteOpen,
@@ -15,6 +17,7 @@ import {
   revokeShare,
   SCREENS_SHARE_SEND_JOB,
   SHARE_LIMITS,
+  type ShareRow,
 } from '../../src/share/store.ts';
 import { inTenant } from '../print/support.ts';
 import {
@@ -32,6 +35,7 @@ import {
   setRecipientStates,
   sharesOf,
   shareTenant,
+  watched,
 } from './support.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -500,10 +504,47 @@ describe('reading a share', () => {
     await revokeShare(ws.db, actor, actor.userId, old.id);
     const { items, nextCursor } = await listShares(ws.db, actor.userId, {});
     expect(items.map((s) => s.id)).toEqual([last.id, mid.id, old.id]);
-    expect(items[1]).toEqual(await readShare(ws.db, mid.id));
+    // Without the screen, which a list does not read (TAS5S23).
+    const { screen, ...facts } = (await readShare(ws.db, mid.id)) as ShareRow;
+    expect(screen).toEqual(expect.objectContaining({ format: 1 }));
+    expect(items[1]).toStrictEqual(facts);
     expect(nextCursor).toBeNull();
     expect((await listShares(other.db, actor.userId, {})).items).toEqual([]);
     expect(await listShares(ws.db, 'nobody', {})).toEqual({ items: [], nextCursor: null });
+  });
+
+  it('reads the stored screen to open a share, never for a list, a lock or a close', async () => {
+    const t = await shareTenant();
+    const owner = personActor(t.members[0]);
+    const { sent, db, commit } = watched(t.db);
+    /** What `work` sent, in order; `[]` afterwards. */
+    const during = async (work: () => Promise<unknown>) => {
+      await work();
+      return sent.splice(0).map(({ text }) => text);
+    };
+    const mailed = async (at: Date) => (await createShare(t.db, owner, newCopy(), { now: at })).id;
+    const now = new Date();
+    const id = await mailed(now);
+    const stuck = await mailed(new Date(now.getTime() - 2 * DAY));
+    const job = { userId: null, staffId: null, requestId: 'share-store-test' };
+
+    // The control: the statement of `readShare` names it.
+    expect(await during(() => readShare(db, id))).toEqual([expect.stringMatching(/\bscreen\b/)]);
+    const list = await during(() => listShares(db, owner.userId, {}));
+    // `endShare` begins with `lockShare`, as every change of a recipient does.
+    const lock = await during(() => endShare(commit, job, id, { state: 'failed', code: 'x' }));
+    const close = await during(() =>
+      expireShares({ tenantId: t.tenantId, db, actor: job, commit }, now),
+    );
+    for (const ended of [id, stuck]) {
+      expect(await readShare(t.db, ended)).toMatchObject({ state: 'failed' });
+    }
+    const reads = [...list, ...lock, ...close].filter((text) => text.includes('recipients,'));
+    expect(reads).toHaveLength(3);
+    expect(reads.filter((text) => /for update/.test(text))).toHaveLength(2);
+    for (const text of [...list, ...lock, ...close]) {
+      expect(text).not.toMatch(/\bscreen\b|select \*/);
+    }
   });
 
   it('pages without a gap or a repeat over equal times and microseconds', async () => {

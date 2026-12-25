@@ -1,7 +1,8 @@
 // The job `screens.share.expire` (docs/design/part-46.md, step TAS5S08r): a schedule runs it daily
 // per tenant. One run clears one slice of the tenant's shared screens (`expireShares`): shares past
-// their end go, addresses and notes go 30 days after sending, and a share whose sending never ended
-// is closed. A full slice returns `again`, so the next run goes on until none is left.
+// their end go with their openings, addresses and notes go 30 days after sending, and a
+// share whose sending never ended is closed. A full slice, of openings or of shares, returns
+// `again`, so the next run goes on until none is left.
 //
 // It is the only thing that limits how long addresses and notes are kept. Its feature is therefore
 // `core`, not `assistant.share`: a schedule queues a job only for tenants that have the feature, and

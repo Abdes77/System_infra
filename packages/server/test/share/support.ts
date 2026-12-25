@@ -1,11 +1,20 @@
 // Helpers of the share suites (docs/design/part-46.md, track TAS5): a tenant with members, a
 // share to create, and what the tables, the audit log, the outbox and the command log hold.
 import type { BlockNode } from '@erp/config';
-import { type Actor, AUDIT_LOG_SOURCE, getTenantDb, type Json, OUTBOX_SOURCE } from '@erp/db';
+import {
+  type Actor,
+  AUDIT_LOG_SOURCE,
+  commitChange,
+  getTenantDb,
+  type Json,
+  OUTBOX_SOURCE,
+  type TenantDb,
+  type TenantReadTx,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { ScreenTree } from '../../src/share/page.ts';
-import type { NewShare } from '../../src/share/store.ts';
+import type { CommitShare, NewShare } from '../../src/share/store.ts';
 import { seedTenant } from '../../src/testing.ts';
 import { inTenant } from '../print/support.ts';
 import { unique } from '../request-path/support.ts';
@@ -19,6 +28,29 @@ export async function shareTenant(count = 1) {
     db: getTenantDb(tenant.tenantId),
     members: emails.map((email) => tenant.users[email] as string),
   };
+}
+
+/**
+ * The database and the commit of a run on `db` that keep every statement sent through them in
+ * `sent`, with its parameters.
+ */
+export function watched(db: TenantDb) {
+  const sent: { text: string; params: readonly unknown[] }[] = [];
+  const watch = <Tx extends TenantReadTx>(tx: Tx): Tx => ({
+    ...tx,
+    query: (text: string, params: readonly unknown[] = []) => {
+      sent.push({ text, params });
+      return tx.query(text, params);
+    },
+  });
+  const seen: TenantDb = { tenantId: db.tenantId, read: (fn) => db.read((tx) => fn(watch(tx))) };
+  const commit: CommitShare = (change) =>
+    commitChange(db, {
+      ...change,
+      validate: (tx) => change.validate(watch(tx)),
+      apply: (tx) => change.apply(watch(tx)),
+    });
+  return { sent, db: seen, commit };
 }
 
 /** The actor of a request of one person; a new person when none is given. */
