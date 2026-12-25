@@ -34,6 +34,12 @@
 // a row twice, the later one right; from one still to come into one already read, it is missing now
 // and comes with the next read of changes, whose token is older than the move.
 //
+// A person who answers from a folder outside the list is in Deleted Items, and so deleted, only when
+// the list is whole. When folders were left out (`cut` in the place) the two look the same, and the
+// person is neither a row nor deleted. In a whole read the default folder comes before the walk, and
+// nobody knows by then whether folders will be left out: the place notes such a deletion (`out`), and
+// a walk that leaves folders out after it ends the read, for everything to be read anew.
+//
 // Known limits: people who did not change keep the old name of a renamed folder until the next whole
 // read; a person moved during a read into a folder made after its walk is `deleted` until the next
 // read of changes; while the default folder is unknown, a person moved to Deleted Items stays.
@@ -569,6 +575,8 @@ async function folderList(
   if (added === null) return failed('bad_answer');
   const { on } = page.value;
   if (added.cut > 0) {
+    // Whoever was named as deleted before the walk may live in one of these.
+    if (place.out === true) return failed('cursor_expired');
     const to = next(added.place, changes, true);
     const cut = notice('too_many_folders', added.cut);
     return contactsPage(q, since, place, to, [], [cut]);
@@ -631,8 +639,9 @@ interface Found {
 }
 
 /**
- * Where one person is now; `null`: there, but outside the address book, which counts as deleted. That
- * needs no proof: the mailbox answered for this very person. A 404 is handed back as it is.
+ * Where one person is now; `null`: there, but in no folder of the list (`lookUp` says what that
+ * means). That needs no proof: the mailbox answered for this very person. A 404 is handed back as it
+ * is.
  */
 async function lookedUp(
   ctx: SourceContext,
@@ -651,8 +660,7 @@ async function lookedUp(
   if (listed !== undefined) return good({ row: person, folder: listed[0] });
   // Whoever answers without a folder is there, and nobody knows where: that is no deletion.
   if (home !== null && !isId(parent)) return failed('bad_answer');
-  // Any other folder is outside the address book: one in Deleted Items may still answer. While the
-  // default folder is unknown it may be that one.
+  // One in Deleted Items may still answer. While the default folder is unknown it may be that one.
   return good(home === null ? { row: person, folder: null } : null);
 }
 
@@ -667,6 +675,13 @@ async function lookUp(
   const rows: JsonObject[] = [];
   const deleted: string[] = [];
   const notices: SourceNotice[] = [];
+  let { out } = place;
+  /** Somebody who answers from a folder outside the list. */
+  const outside = (id: string): void => {
+    if (place.cut === true) return;
+    deleted.push(id);
+    out = true;
+  };
   let name: unknown = null;
   let left = rest;
   let folder: string | null = null;
@@ -695,14 +710,14 @@ async function lookUp(
       deleted.push(first);
     }
   } else {
-    if (found.value === null) deleted.push(first);
+    if (found.value === null) outside(first);
     else rows.push(found.value.row);
     // Two calls are left. Whoever needs more than one of them waits as the first of the next page.
     for (const id of rest.slice(0, 2)) {
       const other = await lookedUp(ctx, place, id);
       if (!other.ok && other.status !== 404) return other;
       if (!other.ok || (other.value !== null && other.value.folder !== null)) break;
-      if (other.value === null) deleted.push(id);
+      if (other.value === null) outside(id);
       else rows.push(other.value.row);
       left = left.slice(1);
     }
@@ -710,7 +725,7 @@ async function lookUp(
   const people = peopleMade(rows, name);
   if (!people.ok) return people;
   const { q: _q, gone: _gone, ...without } = place;
-  const to: Place = { ...without, ...(left.length > 0 && { q: left }) };
+  const to: Place = { ...without, ...(left.length > 0 && { q: left }), ...(out && { out }) };
   const token = place.folders.find(([id]) => id === folder)?.[1];
   if (rows.length > 0 && token === null && !inMark(since, folder ?? '')) to.ahead = true;
   notices.push(...people.value.notices);

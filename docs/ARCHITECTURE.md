@@ -11279,9 +11279,19 @@ then the default folder, then the others, each with its token; a new folder is r
 Microsoft is taken to say of a moved person what it says of a deleted one, and the tokens of the folders are of
 different moments. While ids wait, a page only looks people up (`import_person`, three calls at most): found in the
 default folder or a listed one is a row; found in another folder is `deleted`, and so is a 404 that is proven (below);
+when folders were left out (next paragraph), found in another folder is neither a row nor `deleted`;
 while the default folder is unknown, a person who answers is a row. When the person's folder answers 404 to the question
 for its name, and that is proven, the person is `deleted` with the notice `folder_gone`; for a folder of the mark, the
 read is `cursor_expired`.
+
+**Folders left out (`too_many_folders`).** The place remembers it (`cut`) from the page of the limit to the end of the
+read; the next read of changes walks anew and finds out again. A person who answers from a folder that is not listed may
+then live in one that was left out, or lie in Deleted Items: nothing tells the two apart, so nobody of them is named.
+The person stays with the caller as the last read had them, also one who really was moved to Deleted Items. A proven 404
+is still `deleted`. In a whole read the default folder comes before the walk, when nobody knows whether folders will be
+left out: whoever answers from another folder then is named as `deleted` (and comes as a row later when that folder is
+read), the place notes it (`out`), and if the walk leaves folders out after that, the read is `cursor_expired`, not
+`done`. The caller removes nobody before the read is done, and the read that starts anew no longer meets that move.
 
 **A 404 alone is never believed.** Microsoft also answers 404 when the mailbox is moving, has lost its licence or is not
 there. What answers 404 is gone only when, after that and on the same page, the mailbox itself answered 200, and the
@@ -11310,7 +11320,8 @@ For contacts, one cursor holds where the read stands, every folder with its toke
 up. One mark, given at the end, holds the default folder's id, its token and the pair of id and token of every other
 folder. Both say (`me`) when the default folder's token came from `/me/contacts/delta`: it goes back there only, also
 when the id is known by then. The cursor of groups holds the place in their list and the ids of one page of it. The
-place also holds the folder whose 404 is to be asked for once more (`gone`). Both hold ids, numbers, codes, fixed words
+place also holds the folder whose 404 is to be asked for once more (`gone`), that folders were left out (`cut`) and that
+somebody who answered was named as deleted (`out`). Both hold ids, numbers, codes, fixed words
 and Microsoft's tokens only, **never a text of the customer** (a folder's name is asked for again each time).
 
 Bounds: 200 folders besides the default one and 40,000 characters of their list (more is `too_many_folders`); 5
@@ -11356,7 +11367,7 @@ not ask for is left out of the table; Graph is asked for every member all the sa
 | Notice | Object | What it means to a person |
 | --- | --- | --- |
 | `default_folder_unknown` | contacts | we could not tell which folder is the main one; subfolders of it may be missing |
-| `too_many_folders` (count) | contacts | more folders than we read; the counted ones, at least, are missing |
+| `too_many_folders` (count) | contacts | more folders than we read; the counted ones, at least, are missing, and who moved into one stays as last read |
 | `changes_not_kept` | contacts | the next update cannot fetch changes only; everything is read again |
 | `folder_gone` | contacts | a folder was removed while we read; its contacts are not included |
 | `internal_address` (column `email`, count) | contacts | these contacts have an address that only works inside the company's own system; it is not used as the main address |
@@ -11436,6 +11447,9 @@ From the `$select` (`PEOPLE_SELECT`, 37 members) and the types of `@microsoft/mi
   missed (`cursor_expired`), new ones come with the next read of changes; until then a person who was moved into a new
   one is named as deleted, and in a whole read the people of all such folders are missing without a notice.
 - `too_many_folders` counts the folders of the page on which the limit was reached, not those never listed.
+- After a read with `too_many_folders` a person moved to Deleted Items while folders were left out stays, and so does one
+  who is deleted later in a folder that was left out: no read of changes names them. Only a whole read without that
+  notice shows who is there. More than 6,000 pages in a row that find only such people stop the read as `bad_answer`.
 - A group is stored under the id in its own answer.
 - No `waitMs` is given: no header of Microsoft is known that says how much of a limit is left, and `Retry-After` does
   not reach a source.
@@ -11451,3 +11465,4 @@ read**, not only at the start of a project: neither the source nor the kit can. 
 and a new sign-in on the same connection may choose another account; the default folder's id gives a second mailbox away
 only when something answers 404 in between. **A whole read that is `done` without a row and with the notices
 `default_folder_unknown` and `changes_not_kept` says nothing about who is there**: nobody is taken for deleted by it.
+When an import is over, disable or remove the connection: the refresh job keeps it alive for as long as it is active.

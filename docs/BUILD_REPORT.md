@@ -6909,9 +6909,10 @@ migration, no procedure, no job, no screen. No file was copied and no dependency
 | TIMPVMS10 | Repairs after an outside reading: a 404 is believed only from a mailbox that answers; an empty answer is not "nothing changed"; 4 s a call | done | not run; check, typecheck, lint and the tests of the sources and connectors |
 | TIMPVMS11 | Texts for the eight notices and the two objects; one sign-in of the registered connector from start to finish | done | not run; the same, and the tests of `packages/i18n` |
 | TIMPVMS12 | These documents after the outside reading, and the feature's description | done | not run; check, typecheck and the tests of `packages/config` and `packages/api-contract` |
+| TIMPVMS13 | Nobody who answers is named as deleted once folders were left out | done | not run; check, typecheck, lint and the tests of the sources and connectors |
 
 The review of TIMPVMS11 found that a person in a folder left out by `too_many_folders` was named deleted although
-alive. That is being repaired in its own step, TIMPVMS13: `autobuild/archive/TIMPVM/reports/TIMPVMS13.md`.
+alive. TIMPVMS13 repaired it: `autobuild/archive/TIMPVM/reports/TIMPVMS13.md`.
 
 | Command (TIMPVMS08, before its review changed the live test file) | Result |
 | --- | --- |

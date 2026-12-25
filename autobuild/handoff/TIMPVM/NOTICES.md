@@ -73,8 +73,8 @@ only `oauth_...`: also `tenant_locked`, `connector_off`, `secrets_unavailable`, 
 - `unavailable` at the end is "not read", never "nobody there". A whole read that is `done` without a row and with `default_folder_unknown`
   and `changes_not_kept` says nothing about who is there: say so, and take nobody for deleted.
 - After `changes_not_kept`, and after `cursor_expired` in a read of changes, start a WHOLE read (`since: null`): the old mark can fail each time.
-- With `too_many_folders` take nobody for deleted: in a read of changes a person moved into a folder that was left out is `deleted` although
-  alive, and is missing from every whole read too. Two more wrong deletions remain: two outages, one at each question for a person (put right
-  by the next WHOLE read, so one is needed now and then), and a person moved into a folder made during the read (by the next read of changes).
+- With `too_many_folders` take nobody for deleted who is only missing from a whole read. Who moved into a folder left out, or into Deleted
+  Items, is not named and stays as last read, until a WHOLE read without that notice. Two wrong deletions remain: two outages, one at each
+  question for a person (put right by the next WHOLE read), and a move into a folder made during the read (by the next read of changes).
 - Groups are read whole each time; no read names a deleted group, and after `group_gone` a missing group is not proof by itself.
 - The lists other than rows give no wait (`Paged` has no `waitMs`): TIMPVW paces them. 1,000 deletions take 1,000 pages, at least 5 minutes.

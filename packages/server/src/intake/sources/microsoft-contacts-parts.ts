@@ -286,6 +286,10 @@ const contactsPlace = z
       .refine((q) => JSON.stringify(q).length <= MAX_QUEUE_CHARS)
       .optional(),
     lost: z.literal(true).optional(),
+    /** The walk left folders out: the list is not every folder of the address book. */
+    cut: z.literal(true).optional(),
+    /** A person who answered was named as deleted, since the list did not have their folder. */
+    out: z.literal(true).optional(),
     /** A lookup handed on a person of a folder that is still to be read and that no mark holds. */
     ahead: z.literal(true).optional(),
     /** The folder that answered 404 on the page before, while the mailbox answered. */
@@ -348,8 +352,9 @@ const listChars = (folders: readonly Folder[]): number =>
   JSON.stringify(folders.map(([id]) => [id, null])).length;
 
 /**
- * Puts new folders at the end of the list; `cut` is how many did not fit. `null`: a row without a
- * usable id. While the default folder is unknown, folders above the rows are noted in `up`.
+ * Puts new folders at the end of the list; `cut` is how many did not fit, and the place remembers
+ * that some did not. `null`: a row without a usable id. While the default folder is unknown, folders
+ * above the rows are noted in `up`.
  */
 export function addFolders(place: Place, rows: unknown): { place: Place; cut: number } | null {
   const folders = [...place.folders];
@@ -380,7 +385,12 @@ export function addFolders(place: Place, rows: unknown): { place: Place; cut: nu
     }
   }
   return {
-    place: { ...place, folders, ...(up.length > 0 && { up }) },
+    place: {
+      ...place,
+      folders,
+      ...(up.length > 0 && { up }),
+      ...(left.size > 0 && { cut: true as const }),
+    },
     cut: left.size,
   };
 }

@@ -406,6 +406,33 @@ describe('folder walk', () => {
     expect(JSON.stringify([...kept, [long[78], null]]).length).toBeGreaterThan(40_000);
   });
 
+  it.each([
+    ['200 folders', 200, 4],
+    ['40,000 characters', 78, 500],
+  ])(
+    'remembers past %s that folders were left out, to the end of the read',
+    (_what, fit, chars) => {
+      const named = (n: number) =>
+        rowsOf(Array.from({ length: n }, (_, i) => `${i}`.padStart(chars, 'a')));
+      const at = walkStart({ home: 'h' });
+      expect(addFolders(at, named(fit))?.place.cut).toBeUndefined();
+      let place = addFolders(at, named(fit + 1))?.place as Place;
+      expect(place.cut).toBe(true);
+      // A later page of the list on which everything fits or is known does not take it back.
+      expect(addFolders(place, named(1))?.place.cut).toBe(true);
+      for (const changes of [false, true]) {
+        place = next({ ...place, s: 'top' }, changes, true);
+        for (let i = 0; place.s !== 'end'; i += 1) {
+          expect(place.cut).toBe(true);
+          expect(readPlace(writePlace(place).text)).toEqual(place);
+          expect(i).toBeLessThan(300);
+          place = next(place, changes, false);
+        }
+        expect(place.cut).toBe(true);
+      }
+    },
+  );
+
   it('refuses hostile ids', () => {
     for (const id of ['a/b', '../x', 'a b', '', 'a'.repeat(501), 'ä', 7, null, undefined, {}]) {
       expect(addFolders(place(), [{ id: 'ok' }, { id }])).toBeNull();
@@ -520,6 +547,8 @@ describe('cursor and mark', () => {
     place({ s: 'rest', n: 1, folders: full, q: ['p1'], me: true, token: 'd', lost: true }),
     place({ s: 'end', q: [], token: 'd', home: 'h' }),
     place({ s: 'end', token: 'd', home: 'h', ahead: true }),
+    place({ s: 'rest', n: 1, folders: full, home: 'h', cut: true, q: ['p1'] }),
+    place({ s: 'top', home: 'h', q: ['p1'], out: true }),
   ];
 
   it('writes and reads each stage', () => {
@@ -551,6 +580,9 @@ describe('cursor and mark', () => {
     { ...good, home: 'a/b' },
     { ...good, home: 'Delta' },
     { ...good, ahead: false },
+    { ...good, cut: false },
+    { ...good, cut: 1 },
+    { ...good, out: false },
     { ...good, token: 'a b' },
     { ...good, folders: {} },
     { ...good, folders: [['a']] },
@@ -744,6 +776,9 @@ describe('limits', () => {
     expect(text.length).toBeGreaterThan(58_000);
     expect(text.length).toBeLessThanOrEqual(59_096);
     expect(readPlace(text)).toEqual(largest);
+    const cut: Place = { ...largest, cut: true, out: true };
+    expect(writePlace(cut).text.length).toBeLessThanOrEqual(60_000);
+    expect(readPlace(writePlace(cut).text)).toEqual(cut);
   });
 
   it('gives no group place over 60,000 characters', () => {
