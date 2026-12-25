@@ -556,7 +556,7 @@ describe('tenant export and deletion', () => {
     for (const id of theirs.filter((x) => !a.ids.includes(x))) expect(text, id).not.toContain(id);
   });
 
-  /** The ids the tenant's rows of a record table have, read as the migrator. */
+  /** The ids of the tenant's rows in one of the two record tables, in order. */
   const idsOf = (table: 'records' | 'records_v2', tenantId: string) =>
     withConn('migrator', TARGET, async (conn) => {
       await conn.query('begin');
@@ -585,7 +585,7 @@ describe('tenant export and deletion', () => {
     for (const id of stale) expect(text, id).not.toContain(id);
   });
 
-  // A case of its own: one export takes over 2 s and grows with every tenant table.
+  // The other way round is a case of its own: each makes a whole export, about 2 of its 5 seconds.
   it('archives the record table of the tenant’s layout only: no row of records_v2 for a legacy tenant', async () => {
     const { entries: of } = await downloaded(b.tenantId, b.subdomain);
     expect(tableEntries(of, 'records_v2')).toEqual([]);
