@@ -1,0 +1,198 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T02:31:38Z",
+  "runner": "01Mqro98oJc1HiNVZxccAcin",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TLFCS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:40:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFCS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:21:25Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TLFCS03": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TLFCS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:30:55Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TLFCS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:23:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFCS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:26:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFCS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T01:44:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFCS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T01:50:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFCS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T01:57:43Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TLFCS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:06:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFCS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:10:29Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TLFCS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:16:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFCS13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:20:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFCS14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:25:35Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TLFCS15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:29:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFCS16": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:32:13Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TLFCS17": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T03:59:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFCS18": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:11:01Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TLFCS03a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:49:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFCS03b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T19:35:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFCS03c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:19:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TLFCS01",
+    "TLFCS02",
+    "TLFCS03",
+    "TLFCS04",
+    "TLFCS05",
+    "TLFCS06",
+    "TLFCS07",
+    "TLFCS08",
+    "TLFCS09",
+    "TLFCS10",
+    "TLFCS11",
+    "TLFCS12",
+    "TLFCS13",
+    "TLFCS14",
+    "TLFCS15",
+    "TLFCS16",
+    "TLFCS17",
+    "TLFCS18"
+  ],
+  "watchdog": "trig_01NhaEZWxHHC8cvzP6YHSbJx",
+  "runner_started_at": "2026-12-23T02:31:40Z",
+  "taken_over_at": "2026-12-23T18:07:22Z",
+  "finished_at": "2026-12-24T04:11:06Z"
+}

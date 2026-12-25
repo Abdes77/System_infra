@@ -317,6 +317,7 @@ export interface PlatformArg {
     | 'text'
     | 'text[]'
     | 'int'
+    | 'bigint'
     | 'jsonb'
     | 'timestamptz'
     | 'boolean'

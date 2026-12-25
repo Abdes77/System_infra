@@ -16,6 +16,7 @@ import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapt
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
+import { withManagerRows } from '../../../db/test/ads-managers-lock.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { createExportRunner } from '../../src/lifecycle/export.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
@@ -1039,6 +1040,77 @@ describe('tenant export and deletion', () => {
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await namesOfB()).toEqual(before);
   });
+
+  it('deletes the advertising pacing and alarm rows of the tenant (TADHS06) and keeps those of B', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xa'),
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    const seed = (owner: string) =>
+      withConn('migrator', 'platform', async (c) => {
+        for (const platform of ['google', 'amazon']) {
+          // In the future, so that no call of another test file cleans the window up.
+          await c.query(
+            `insert into platform.ads_pace_tenants (platform, window_start, tenant_id, used)
+             values ($1, now() + interval '1 day', $2::uuid, 1)`,
+            [platform, owner],
+          );
+          await c.query(
+            `insert into platform.ads_alarms (platform, tenant_id, day, code)
+             values ($1, $2::uuid, current_date, 'wrong_account')`,
+            [platform, owner],
+          );
+        }
+      });
+    await seed(tenantId);
+    await seed(b.tenantId);
+    const rowsOf = (owner: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select x::text as r from platform.ads_pace_tenants x where x.tenant_id = $1::uuid
+            union all
+           select x::text from platform.ads_alarms x where x.tenant_id = $1::uuid
+            order by 1`,
+          [owner],
+        ),
+      );
+    expect(await rowsOf(tenantId)).toHaveLength(4);
+    const ofB = await rowsOf(b.tenantId);
+    expect(ofB).toHaveLength(4);
+    await deleteTenant(tenantId);
+    expect(await rowsOf(tenantId)).toEqual([]);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await rowsOf(b.tenantId)).toEqual(ofB);
+  });
+
+  it('leaves the manager credentials of the platform alone (TADHS07): they belong to no tenant', async () => {
+    const release = await withManagerRows();
+    try {
+      const rows = () =>
+        withConn('migrator', 'platform', (c) =>
+          c.query('select xmin::text as version, x::text as r from platform.ads_managers x'),
+        );
+      const { tenantId } = await seedTenant({
+        subdomain: unique('xg'),
+        plan: 'standard',
+        users: [`${unique('g')}@example.test`],
+      });
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.ads_managers (platform, external_id, state)
+           values ('google', '1234567890', 'received')`,
+        ),
+      );
+      const before = await rows();
+      expect(before).toHaveLength(1);
+      await deleteTenant(tenantId);
+      expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+      expect(await rows()).toEqual(before);
+    } finally {
+      await release();
+    }
+  }, 120_000);
 
   it('deletes the Calendly routes of the tenant (TSCHS03b) and keeps those of B', async () => {
     const subdomain = unique('xs');

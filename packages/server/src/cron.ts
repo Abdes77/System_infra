@@ -2,6 +2,7 @@
 // route calls `run(tenant, budget)` for every job and every tenant, so a later step (the daily
 // usage sweep) adds a line to `jobs` and the route stays as it is.
 import { type OutboxHandler, platformApi, processOutbox } from '@erp/db';
+import { adsManagersJob } from './advertising/transport/managers-job.ts';
 import { applyPolicy, applySsoRequired } from './auth/index.ts';
 import { billingAdvanceJob } from './billing/advance-job.ts';
 import { domainRecheckJob } from './custom-domains.ts';
@@ -92,7 +93,8 @@ export const jobs: readonly CronJob[] = [
   emailDailyJob(),
   billingAdvanceJob(),
   doorCleanJob(),
-  // The rates fetch stays the last entry (packages/server/test/money/fx-fetch.test.ts).
   feedExpireJob(),
+  adsManagersJob(),
+  // The rates fetch stays the last entry (packages/server/test/money/fx-fetch.test.ts).
   fxFetchJob(),
 ];
